@@ -50,6 +50,12 @@ _TAGGED_MODELS: dict[str, str] = {
     "SemiParametricRegressionModel": (
         "surpyval.univariate.regression.semi_parametric_regression_model"
     ),
+    "CaseCohortModel": (
+        "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    ),
+    "NestedCaseControlModel": (
+        "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    ),
     "FrailtyModel": ("surpyval.univariate.regression.frailty.frailty_model"),
     "CoxFrailtyModel": ("surpyval.univariate.regression.frailty.cox_frailty"),
     "CoxMixedEffectsModel": (

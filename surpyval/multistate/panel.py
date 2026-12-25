@@ -1675,7 +1675,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2845,7 +2845,7 @@ class PanelMultiState(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2952,7 +2952,7 @@ class PanelMultiState(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -3369,7 +3369,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3417,7 +3417,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """The confidence bound on :meth:`mean_sojourn` (as

@@ -29,7 +29,7 @@ from scipy import stats
 
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import AT_A_MAXIMUM, ordinary_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 __all__ = [
@@ -1618,6 +1618,14 @@ def from_model(
             f"or a Bayesian fit; got {type(model).__name__}."
         )
     maximum = getattr(model, "maximum", None)
+    if maximum in AT_A_MAXIMUM and not ordinary_maximum(model):
+        raise ValueError(
+            "The earlier fit is on the boundary of its support (an "
+            "observation holds it there: model.held_at), where its "
+            "covariance is approximate and cannot be trusted as a summary "
+            "of its data. Pass the old data instead: "
+            "prior.from_data(x_old, c_old, ...)."
+        )
     if maximum not in AT_A_MAXIMUM:
         raise ValueError(
             f"The earlier fit's maximum is {maximum!r}, not 'verified', so "

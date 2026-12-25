@@ -441,6 +441,10 @@ MISSING: dict[str, dict[str, Entry]] = {
             _not_built("the next failure"),
             "param_cb(name) for its parameters",
         ),
+        "next_failure_qf_cb": (
+            _not_built("a quantile of the time to the next failure"),
+            "param_cb(name) for its parameters",
+        ),
     },
     "NonParametricCounting": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
@@ -522,6 +526,8 @@ MISSING: dict[str, dict[str, Entry]] = {
             "mtbf_cb",
             "current_rate_cb",
             "next_failure_sf_cb",
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
         )
     },
     # -- degradation ------------------------------------------------------
@@ -644,6 +650,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         remaining_faults_cb="remaining_faults_cri()",
         current_rate_cb="current_rate_cri()",
         next_failure_sf_cb="cri(x)",
+        next_failure_qf_cb="quantile_cri(p)",
         cif_cb="cri(x, on='cif')",
         iif_cb="cri(x, on='iif')",
         mtbf_cb="1 / current_rate_cri()",
@@ -654,6 +661,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         cb="cri(x) for the time to the next failure",
         param_cb="param_cri(name)",
         next_failure_sf_cb="cri(x)",
+        next_failure_qf_cb="quantile_cri(p)",
         current_rate_cb="current_rate_cri()",
         quantile_cb="quantile_cri(p) for the time to the next failure",
         mean_cb="quantile_cri(0.5), of the median time to the next failure "
@@ -685,6 +693,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         quantile_cb="next_failure_cri(x)",
         mean_cb="next_failure_cri(x)",
         next_failure_sf_cb="next_failure_cri(x)",
+        next_failure_qf_cb="next_failure_cri(x)",
     ),
     "BayesianCauseSpecific": _credible(
         cb="cri(x, event)",

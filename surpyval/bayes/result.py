@@ -60,7 +60,7 @@ GRID_MAX = 3
 #: outside of for the two to be said to disagree.
 CONFLICT_LEVEL = 0.99
 #: The replicates of a posterior predictive check.
-REPLICATES = 200
+REPLICATES = 1000
 #: A posterior predictive p-value outside ``(P_EXTREME, 1 - P_EXTREME)``
 #: is flagged.
 P_EXTREME = 0.025
@@ -1427,7 +1427,7 @@ class BayesianResult(SerialisableMixin):
             (``statistics``), or a function of a data set as the
             family simulates it. By default the family's first.
         replicates : int, optional
-            How many data sets. Default 200.
+            How many data sets. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed, by the one seed rule (``None``: numpy's global
             stream).

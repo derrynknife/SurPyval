@@ -31,10 +31,12 @@ from surpyval.tests.conformance.registry_fixtures import (
     Z_STRESS,
     Z_STRESS2,
     ah_data,
+    case_cohort_data,
     cr_data,
     discrete_data,
     grouped_reg_data,
     ic_reg_data,
+    nested_case_control_data,
     reg_data,
     stratified_reg_data,
     stress_data,
@@ -369,6 +371,10 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     ),
     "surpyval.NeverOccurs": "a fixed model, not fitted",
     "surpyval.InstantlyOccurs": "a fixed model, not fitted",
+    "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    ".CaseCohortModel": (
+        "the estimating equation of a pseudo-likelihood, by Newton's method"
+    ),
     "surpyval.univariate.regression.AdditiveHazardsModel": (
         "Lin and Ying's estimating equations, a linear system"
     ),
@@ -1348,6 +1354,50 @@ def _semi_parametric():
         coefficients=_beta,
         intercept=True,
     )
+    sampled = "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    case_cohort = regression(
+        "CoxPH[case-cohort]",
+        sp.CoxPH,
+        data=case_cohort_data,
+        fitters=(),
+        fit=lambda d: sp.CoxPH.fit_case_cohort(**d),
+        model_class=f"{sampled}.CaseCohortModel",
+        jump_functions=("hf", "df"),
+        rows=("x", "Z", "c", "subcohort"),
+        paths={},
+        drops_missing_covariate=False,
+        exclude={
+            "df_hf_sf": step,
+            "counts": "one row per unit sampled: the fit takes no counts",
+            **dict.fromkeys(
+                ("aliasing", "aliasing_constant"),
+                "an aliased column is refused, saying to drop it (R's cch "
+                "refuses it too)",
+            ),
+        },
+        rtol=1e-6,
+        coefficients=_beta,
+        intercept=True,
+    )
+    nested = regression(
+        "CoxPH[nested case-control]",
+        sp.CoxPH,
+        data=nested_case_control_data,
+        fitters=(),
+        fit=lambda d: sp.CoxPH.fit_nested_case_control(**d),
+        model_class=f"{sampled}.NestedCaseControlModel",
+        jump_functions=("hf", "df"),
+        rows=("x", "Z", "case", "sets", "at_risk"),
+        paths={},
+        drops_missing_covariate=False,
+        exclude={
+            "df_hf_sf": step,
+            "counts": "one row per unit sampled: the fit takes no counts",
+        },
+        rtol=1e-6,
+        coefficients=_beta,
+        intercept=True,
+    )
     cox_frailty = regression(
         "CoxFrailty",
         sp.CoxFrailty,
@@ -1678,6 +1728,8 @@ def _semi_parametric():
     return [
         cox,
         strat,
+        case_cohort,
+        nested,
         cox_frailty,
         *laplace_cox,
         cox_me,

@@ -1725,7 +1725,7 @@ class FirstPassageProcessModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1767,7 +1767,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 
@@ -1834,7 +1834,7 @@ class FirstPassageProcessModel(
         *,
         y0: float | None = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1872,7 +1872,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 

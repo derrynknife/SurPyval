@@ -1462,6 +1462,13 @@ def assemble_regression_model(
         if J is not None:
             fit_centring = (params_c, centring.center, J)
         data = raw
+    check_fitted = getattr(fitter.dist, "check_fitted", None)
+    if check_fitted is not None:
+        # (a spline baseline can fit best where it is no distribution)
+        check_fitted(
+            np.asarray(params, dtype=float)[: fitter.k_dist],
+            float(res.fun) if neg_ll is None else neg_ll,
+        )
     model = ParametricRegressionModel()
     model.center = center
     model._fit_centring = fit_centring
@@ -2393,7 +2400,11 @@ _LEVEL = "laws of different spreads fit the data equally well"
 
 
 def unless_level(
-    verdict: SearchVerdict, data: SurpyvalData, dist: Any, words: Any
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    dist: Any,
+    words: Any,
 ) -> SearchVerdict:
     """``verdict``, of a fit that is not one of many with the highest
     likelihood there is (``_no_maximum.refuse_level``). Along the curve of
@@ -2402,8 +2413,7 @@ def unless_level(
     likelihood keeps increasing" was said of a value that it had reached.
     Such a fit is refused, or, where a refusal is not wanted, "unverified":
     its parameters are one choice of many."""
-    H = None if verdict.derivatives is None else verdict.derivatives[0]
-    if not refuse_level(data, dist, float(verdict.res.fun), H, words):
+    if not refuse_level(data, dist, fun, verdict.res.x, words):
         return verdict
     return verdict._replace(
         maximum="unverified", runaway=[], baseline=(), reason=_LEVEL
@@ -2411,7 +2421,11 @@ def unless_level(
 
 
 def with_the_answer(
-    verdict: SearchVerdict, data: SurpyvalData, fitter: Any, fixed: dict
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
 ) -> SearchVerdict:
     """``verdict`` put right by what the check before the search proved of
     the data (``data._answer``, an
@@ -2422,7 +2436,7 @@ def with_the_answer(
     better (``answer.to_beat``), a fit no higher than that limit is not a
     maximum."""
     words = LIFE if hasattr(fitter, "life_model") else COVARIATES
-    verdict = unless_level(verdict, data, fitter.dist, words)
+    verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
     if answer is None or verdict.reason == _LEVEL:
         return verdict
@@ -2995,7 +3009,7 @@ def fit_log_linear(
         )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
-        verdict = with_the_answer(verdict, data, fitter, fixed)
+        verdict = with_the_answer(fun, verdict, data, fitter, fixed)
         if log_linear:
             verdict = prove_verdict(
                 fun,

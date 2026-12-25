@@ -4,6 +4,7 @@ on it."""
 
 import numpy as np
 import pytest
+from scipy.stats import poisson
 
 import surpyval as sp
 from surpyval.recurrent import (
@@ -13,7 +14,11 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
 )
 from surpyval.recurrent.renewal import _ahead_counts
-from surpyval.recurrent.renewal._ahead_counts import expected_ahead, refusal
+from surpyval.recurrent.renewal._ahead_counts import (
+    chances_ahead,
+    expected_ahead,
+    refusal,
+)
 from surpyval.recurrent.renewal._repair_counts import NotResolved
 
 MODELS = {
@@ -83,7 +88,7 @@ def test_a_unit_that_has_not_failed_has_what_is_left_of_the_mcf(name):
 
 
 def test_what_is_left_to_simulation():
-    assert "memory" in refusal(ARA.from_params([10.0, 2.0], 0.4, m=2))
+    assert refusal(ARA.from_params([10.0, 2.0], 0.4, m=2)) == ""
     assert "infinite" in refusal(
         GeneralizedOneRenewal.from_params([10.0, 2.0], -0.1)
     )
@@ -92,25 +97,126 @@ def test_what_is_left_to_simulation():
     assert refusal(GeneralizedRenewal.from_params([10.0, 2.0], 0.4)) == ""
 
 
+# -- the chance of each number ----------------------------------------------
+
+MANY = {
+    **MODELS,
+    "ARA m=3": (ARA, 0.4, {"m": 3}),
+    "ARI m=2": (ARI, 0.4, {"m": 2}),
+    "as new": (GeneralizedRenewal, 0.0, {}),
+    "as old": (GeneralizedRenewal, 1.0, {}),
+}
+
+
+@pytest.mark.parametrize("shape", [0.7, 2.0])
+@pytest.mark.parametrize("name", list(MANY))
+def test_the_chances_are_those_of_simulated_futures(name, shape):
+    fitter, restoration, options = MANY[name]
+    model = fitter.from_params([10.0, shape], restoration, **options)
+    states = model.states(failures=FAILURES, now=NOW)
+    span = np.array([[3.0, 10.0], [3.0, 3.0], [0.0, 10.0]])
+    total, each = chances_ahead(model, states, span)
+    expected = expected_ahead(model, states, span)
+    items = 20_000
+    unit, future, ahead = model._simulate_from_states(states, 10.0, items, 6)
+    for i in range(3):
+        for k in range(2):
+            start = span[i, 0] if k else 0.0
+            for chance, after in ((total[i][k], 0.0), (each[i][k], start)):
+                n = np.arange(chance.size)
+                mean = expected[i, k] - (expected[i, 0] if after else 0.0)
+                if start == span[i, k] and after == start:
+                    mean = 0.0
+                assert abs(chance @ n - mean) < 1e-3 * max(mean, 1.0)
+                here = (unit == i) & (ahead > after) & (ahead <= span[i, k])
+                counts = np.bincount(future[here], minlength=items)
+                seen = np.bincount(counts, minlength=chance.size) / items
+                assert seen.size == chance.size
+                # (at each number or fewer)
+                below = np.cumsum(chance)
+                se = np.sqrt(np.maximum(below * (1 - below), 1e-4) / items)
+                assert np.all(np.abs(np.cumsum(seen) - below) < 4.5 * se)
+
+
+@pytest.mark.parametrize("name", list(MANY))
+def test_a_new_unit_has_the_chances_of_count(name):
+    fitter, restoration, options = MANY[name]
+    model = fitter.from_params([10.0, 1.6], restoration, **options)
+    total, _ = chances_ahead(
+        model, model.states(age=[0.0]), np.array([[8.0, 25.0]])
+    )
+    for chance, x in zip(total[0], (8.0, 25.0)):
+        n = np.arange(chance.size)
+        np.testing.assert_allclose(chance, model.count(x).pmf(n), atol=3e-4)
+
+
+def test_a_fleet_of_exponential_lives_is_poisson():
+    """Whose repairs make no difference."""
+    model = ARA.from_params([0.3], 0.4, m=2, dist=sp.Exponential)
+    result = sp.forecast(
+        model, age=np.arange(12.0), horizon=[2.0, 7.0], uncertainty=None
+    )
+    mean = 12 * 0.3 * np.array([2.0, 7.0])
+    np.testing.assert_allclose(result.expected, mean, rtol=1e-4)
+    np.testing.assert_allclose(result.variance, mean, rtol=1e-3)
+    np.testing.assert_array_equal(result.lower, poisson.ppf(0.025, mean))
+    np.testing.assert_array_equal(result.upper, poisson.ppf(0.975, mean))
+    period = 12 * 0.3 * np.array([2.0, 5.0])
+    np.testing.assert_array_equal(
+        result.period_lower, poisson.ppf(0.025, period)
+    )
+    np.testing.assert_array_equal(
+        result.period_upper, poisson.ppf(0.975, period)
+    )
+
+
+def test_a_forecast_is_that_of_many_simulated_futures():
+    model = ARA.from_params([10.0, 2.0], 0.4, m=2)
+    ask = {
+        "age": np.linspace(0, 12, 9),
+        "horizon": [5.0, 10.0, 20.0],
+        "uncertainty": None,
+    }
+    found = sp.forecast(model, **ask, limit=25.0)
+    items = 50_000
+    drawn = sp.forecast(model, **ask, limit=25.0, items=items, random_state=7)
+    assert found.simulations is None and drawn.simulations == items
+    # (the standard error of a variance is about sqrt(2 / items) of it)
+    close = 4 * np.sqrt(2 / items)
+    np.testing.assert_allclose(found.variance, drawn.variance, rtol=close)
+    for end in ("lower", "upper", "period_lower", "period_upper"):
+        gap = getattr(found, end) - getattr(drawn, end)
+        assert np.all(np.abs(gap) <= 1) and np.mean(gap != 0) <= 1 / 3
+
+
 def test_a_forecast_does_not_depend_on_the_seed():
-    """Its expected numbers were averages over 1000 simulated futures."""
+    """Its numbers were those of 1000 simulated futures."""
     model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
-    ask = {"age": [0.0, 4.0, 4.0, 30.0], "horizon": [5.0, 20.0]}
+    ask = {
+        "age": [0.0, 4.0, 4.0, 30.0],
+        "horizon": [5.0, 20.0],
+        "uncertainty": None,
+    }
     one = sp.forecast(model, **ask, random_state=1)
-    two = sp.forecast(model, **ask, items=50, random_state=2)
-    np.testing.assert_array_equal(one.per_unit, two.per_unit)
-    np.testing.assert_array_equal(one.period_expected, two.period_expected)
-    np.testing.assert_allclose(one.period_expected.sum(), one.expected[-1])
-    assert not one.expected_simulated
-    assert "intervals from 1000 simulated futures" in repr(one)
+    two = sp.forecast(model, **ask, random_state=2)
+    assert one.to_dict() == two.to_dict()
+    assert one.simulations is None and not one.expected_simulated
+    assert "simulated" not in repr(one)
     assert np.all((one.lower <= one.expected) & (one.expected <= one.upper))
+    np.testing.assert_allclose(one.period_expected.sum(), one.expected[-1])
+    few = sp.forecast(model, **ask, items=50, random_state=2)
+    assert "intervals from 50 simulated futures" in repr(few)
+    np.testing.assert_array_equal(one.per_unit, few.per_unit)
+    np.testing.assert_array_equal(one.period_expected, few.period_expected)
 
 
 def test_a_forecast_left_to_simulation_says_so():
-    model = ARA.from_params([10.0, 1.8], 0.4, m=2)
-    result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    result = sp.forecast(
+        model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+    )
     assert result.expected_simulated
-    assert "(1000 simulated futures per unit)" in repr(result)
+    assert "(10000 simulated futures per unit)" in repr(result)
 
 
 def test_a_calculation_that_does_not_settle_warns(monkeypatch):
@@ -120,5 +226,32 @@ def test_a_calculation_that_does_not_settle_warns(monkeypatch):
     monkeypatch.setattr(_ahead_counts, "expected_ahead", unsettled)
     model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
     with pytest.warns(UserWarning, match="did not settle"):
-        result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
+        result = sp.forecast(
+            model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+        )
     assert result.expected_simulated and result.expected[0] > 0
+
+
+def test_a_unit_with_very_many_failures_ahead_is_simulated():
+    model = ARI.from_params([1.0, 1.0], 0.0, m=1)
+    ask = {"age": [3.0], "random_state": 1, "uncertainty": None}
+    few = sp.forecast(model, **ask, horizon=49.0)
+    many = sp.forecast(model, **ask, horizon=51.0)
+    assert few.simulations is None and many.simulations == 10_000
+    assert not many.expected_simulated
+    np.testing.assert_allclose(
+        [few.variance, many.variance], [[49], [51]], 0.05
+    )
+
+
+def test_chances_that_do_not_settle_are_simulated(monkeypatch):
+    def unsettled(*args):
+        raise NotResolved
+
+    monkeypatch.setattr(_ahead_counts, "chances_ahead", unsettled)
+    model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
+    with pytest.warns(UserWarning, match="variance and the intervals did not"):
+        result = sp.forecast(
+            model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+        )
+    assert result.simulations == 10_000 and not result.expected_simulated

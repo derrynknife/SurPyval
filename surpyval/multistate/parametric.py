@@ -1162,6 +1162,17 @@ class _ParametricMultiStateBase(SerialisableMixin):
 
         return combined_gap(self._models())
 
+    @property
+    def held_at(self) -> dict | None:
+        """The transitions whose fit an observation holds on the boundary of
+        its support, by ``(from, to)``, each with the time of that
+        observation (its own model's ``held_at``): additive hazards ones.
+        ``None`` where none is known to be; a transition fitted together
+        with others does not say."""
+        from surpyval.utils.no_maximum import combined_held
+
+        return combined_held(zip(self.transitions.transitions, self._models()))
+
     def neg_ll(self) -> float:
         """The negative log-likelihood: the sum of the transitions' (with
         interval-censored moves, that of the joint fit)."""
@@ -2257,7 +2268,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2429,7 +2440,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3393,7 +3404,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3511,7 +3522,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """Pointwise confidence bounds on :meth:`length_of_stay`, as

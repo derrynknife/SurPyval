@@ -795,15 +795,21 @@ Checked against: the maximum-likelihood fit (with ``lfp_p`` uniform and
 the other priors flat, the posterior density on the parameters' own
 scales peaks at it), the exact posterior on the grid (above), and
 simulation-based calibration of the coverage of the intervals
-(a reduced run of 60 repetitions, 200 units: the 90% intervals held
-the truth in 0.87 to 0.92 of them for the five parameters, no fit
-refused; the latency coefficient's 50% coverage, 0.383, was below the
-band, by chance: an independent review's 400 further repetitions gave
-0.520; the full study of 300 runs with the calibration studies). Over 400 such repetitions an independent review
-found the shape ``beta`` mildly biased: the truth's posterior
-probability averaged 0.459 rather than 0.5 (a uniformity test's p-value
-0.005), so the posterior sits a little high on ``beta``, though its 50%
-and 90% intervals held the truth as often as they should.
+(300 repetitions, 200 units: the 90% intervals held the truth in 0.87 to
+0.90 of them for the five parameters, no fit refused).
+
+**The shape sits a little high, and** ``importance=True`` **puts it right.** In
+those 300 repetitions the truth of ``beta`` was on average at the 0.435 point
+of its posterior, not the 0.5 of an exact one (a uniformity test's p-value
+0.0005; an independent review had found 0.459 in 400 others). The cause is the
+normal approximation on ``log beta``, not the model or the priors: on the
+same data sets the reweighted posteriors had it at 0.478 (Monte Carlo
+standard error 0.017, p-value 0.26), and their 90% intervals held it 0.903 of
+the time in place of 0.867. The exact posterior on the grid, with the
+coefficients held (16 of the data sets), differs from the normal the same
+way. The shift is about a tenth of a posterior standard deviation; the other
+parameters move by a quarter of that or less. Where the shape matters, pass
+``importance=True``.
 
 A flexible baseline: the Royston-Parmar spline
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -181,10 +181,10 @@ def _future_count(model, failures, now, horizon, rng):
 @pytest.mark.parametrize("key", list(FAMILIES))
 def test_615_forecast_starts_each_unit_from_its_state(key):
     model = _fitted(key)
-    result = sp.forecast(model, horizon=[5.0, 15.0], random_state=1)
-    assert result.simulations == 1000
-    # only a memory of 2 or more failures, not all, is left to simulation
-    assert result.expected_simulated == (key in ("ARA m=2", "ARI m=2"))
+    # (at the fitted parameters, calculated)
+    result = sp.forecast(model, horizon=[5.0, 15.0], uncertainty=None)
+    assert result.simulations is None
+    assert not result.expected_simulated
     assert list(result.units) == list(model.data.item_ids)
     rng = np.random.default_rng(2)
     reps = 1500
@@ -195,8 +195,7 @@ def test_615_forecast_starts_each_unit_from_its_state(key):
                 for _ in range(reps)
             ]
         )
-        drawn = 1 / reps + result.expected_simulated / 1000
-        se = np.sqrt(by_definition.var() * drawn)
+        se = np.sqrt(by_definition.var() / reps)
         assert abs(result.per_unit[k, 1] - by_definition.mean()) < 4.5 * se
     # The chance of a failure within the horizon is the exact one.
     np.testing.assert_allclose(
@@ -222,6 +221,7 @@ def test_615_new_units_and_limits():
         horizon=[5.0],
         limit=[100.0, 12.0, 30.0],
         random_state=3,
+        uncertainty=None,
     )
     np.testing.assert_allclose(
         result.probability[:, 0],
@@ -233,7 +233,9 @@ def test_615_new_units_and_limits():
     )
     assert result.per_unit[2, 0] == 0
     # A new unit's expected number is the model's own from new.
-    again = sp.forecast(model, age=[0.0], horizon=[40.0], random_state=4)
+    again = sp.forecast(
+        model, age=[0.0], horizon=[40.0], random_state=4, uncertainty=None
+    )
     assert again.per_unit[0, 0] == pytest.approx(model.mcf(40.0), rel=1e-4)
 
 
