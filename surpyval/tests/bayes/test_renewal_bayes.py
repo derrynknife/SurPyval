@@ -35,7 +35,12 @@ from scipy import stats
 from scipy.special import logsumexp
 
 import surpyval as sp
-from surpyval.recurrent import ARA, ARI, GeneralizedRenewal
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+)
 from surpyval.recurrent.renewal import _posterior_counts
 from surpyval.recurrent.renewal._settling import NotResolved
 from surpyval.recurrent.renewal.bayes import (
@@ -83,6 +88,8 @@ def at_end():
         (ARA, [10.0, 2.5], 0.7, {"m": 2}),
         (ARA, [10.0, 2.5], 0.6, {"m": np.inf}),
         (ARI, [5.0, 1.8], 0.4, {"m": 2}),
+        (GeneralizedOneRenewal, [10.0, 2.5], 0.1, {}),
+        (GeneralizedOneRenewal, [10.0, 2.5], -0.1, {}),
     ],
 )
 def test_rows_likelihood_is_the_fitters(fitter, params, r, kw):
@@ -91,8 +98,8 @@ def test_rows_likelihood_is_the_fitters(fitter, params, r, kw):
     assert target._vector
     rng = np.random.default_rng(3)
     theta = target.estimates() * np.exp(0.2 * rng.standard_normal((50, 3)))
-    high = target.bounds[0][1]
-    theta[:, 0] = np.clip(theta[:, 0], 1e-3, 0.999 if high else None)
+    low, high = target.bounds[0]
+    theta[:, 0] = np.clip(theta[:, 0], low + 1e-3, 0.999 if high else None)
     fast = target.log_lik(theta)
     slow = np.array([-target.neg_ll(t) for t in theta])
     ok = np.isfinite(slow)
@@ -215,6 +222,7 @@ def test_the_grid_reaches_into_the_tail_at_the_end(at_end):
         (GeneralizedRenewal, [10.0, 2.5], 0.5, {"kijima": "ii"}),
         (ARA, [10.0, 2.5], 0.7, {"m": 2}),
         (ARI, [5.0, 1.8], 0.4, {"m": 2}),
+        (GeneralizedOneRenewal, [10.0, 2.5], 0.1, {}),
     ],
 )
 def test_next_failure_is_the_models_at_each_point(fitter, params, r, kw):
@@ -561,7 +569,7 @@ def test_the_average_is_that_over_every_point(at_end):
         assert len(asked) <= _posterior_counts.MOST + _posterior_counts.MORE
 
 
-@pytest.mark.parametrize("name", ["ARA 1", "ARA 2", "Kijima I", "ARI 1"])
+@pytest.mark.parametrize("name", ["ARA 1", "ARA 2", "Kijima I", "ARI 1", "G1"])
 def test_mcf_is_the_average_of_simulated_systems(name):
     fit = {
         "ARA 1": lambda: ARA.fit_bayes(*AT_END[:2], c=AT_END[2]),
@@ -570,6 +578,10 @@ def test_mcf_is_the_average_of_simulated_systems(name):
             *INSIDE[:2], c=INSIDE[2]
         ),
         "ARI 1": lambda: ARI.fit_bayes(*INSIDE[:2], c=INSIDE[2]),
+        # (its gaps cannot shrink: the mean would be infinite)
+        "G1": lambda: GeneralizedOneRenewal.fit_bayes(
+            *INSIDE[:2], c=INSIDE[2], priors={"q": sp.prior.uniform(0, 1)}
+        ),
     }[name]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

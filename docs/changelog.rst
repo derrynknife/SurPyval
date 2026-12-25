@@ -54,6 +54,14 @@ v0.36 (unreleased)
   what it gives alone at the same seed. A call for one period gives exactly
   what it did.
 
+- **A Bayesian fit of the G1 renewal process**:
+  ``GeneralizedOneRenewal.fit_bayes`` and ``fit_bayes_from_df``, with what the
+  other repair models' have. The summary gives the probability that each time
+  between failures is shorter than the one before (``q < 0``). Given no prior,
+  ``q`` is uniform from -0.5 to 1. The expected number of failures is infinite
+  where the posterior gives any weight to ``q < 0``, so ``mcf`` then gives
+  ``inf`` with a warning, and ``count`` how likely that is.
+
 **Changed.**
 
 - **The prediction ranges of existing ``forecast`` calls on a repairable fleet
@@ -682,6 +690,11 @@ v0.36 (unreleased)
   ``next_failure_hf`` below 0. The intensity now stops at 0, after which the
   unit fails no more: ``next_failure_sf`` levels off, and a failure that never
   comes is ``inf`` in ``next_failure_qf`` and ``next_failure_random``.
+- **Some Bayesian fits of a repair model** whose prior on the repair parameter
+  stops where the posterior is still high, as ``uniform(0, 0.7)`` can, took
+  longer than they needed to: a rounding error could leave the prior's end off
+  the grid. The grid's own check saw it, so the results were within the
+  accuracy they state.
 - ``next_failure_sf(np.inf)`` of a repair model is the chance that the unit never
   fails again: above 0 for an ``ARI`` with a falling baseline, or one whose total
   is finite, and 0 for the others. It was 1 for the first of these (as at any

@@ -1,5 +1,6 @@
 """``fit_bayes`` for the renewal and imperfect-repair fitters
-(``GeneralizedRenewal``, ``ARA``, ``ARI``); the computation is in
+(``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA``, ``ARI``); the
+computation is in
 :mod:`surpyval.recurrent.renewal.bayes`."""
 
 from __future__ import annotations
@@ -35,7 +36,9 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
         the likelihood ``fit`` uses.
 
         In words: each repair leaves a system somewhere between as good as
-        new and as bad as old, and the repair parameter says where. A few
+        new and as bad as old, and the repair parameter says where (under G1
+        it says how much longer or shorter each time between failures is than
+        the one before). A few
         failures a system leave it poorly determined, and often the data
         are consistent with one end of its range (the maximum-likelihood
         estimate is then on that end, with no standard error). The
@@ -60,9 +63,10 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
             system's observation; or an event-history container.
         priors : dict, joint prior or list, optional
             A dict gives a prior for each parameter it names: the repair
-            parameter (``q`` for ``GeneralizedRenewal``, ``rho`` for ARA
-            and ARI), from engineering judgement (``surpyval.prior.uniform
-            (0, 1)``, a ``surpyval.Beta.from_params([a, b])``,
+            parameter (``q`` for ``GeneralizedRenewal`` and
+            ``GeneralizedOneRenewal``, ``rho`` for ARA and ARI), from
+            engineering judgement (``surpyval.prior.uniform(0, 1)``, a
+            ``surpyval.Beta.from_params([a, b])``,
             ``surpyval.prior.between(low, high)``), and the life's
             parameters. The life's prior from a non-repairable fit of
             comparable lives is ``surpyval.prior.from_model(life_fit)``
@@ -72,8 +76,10 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
             ``surpyval.prior.from_model(earlier)``. A list combines them.
             The repair parameter with no prior is uniform over its range
             (a Kijima ``q`` from 0 to 2, from as good as new to twice as
-            bad as old), stated in ``default_priors``; the life's
-            parameters with no prior are flat on their log scale.
+            bad as old; a G1 ``q`` from -0.5 to 1, from each time between
+            failures half the one before to twice it), stated in
+            ``default_priors``; the life's parameters with no prior are flat
+            on their log scale.
         method : {'auto', 'grid', 'laplace'}, optional
             The engine. ``'auto'`` (the default): the grid for one to
             three free parameters, the Laplace approximation beyond.
@@ -84,7 +90,8 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
             The grid's starting points per parameter.
         **options
             The model's own options, as for ``fit``: ``dist`` and
-            ``kijima`` (GeneralizedRenewal), ``dist`` and ``m`` (ARA),
+            ``kijima`` (GeneralizedRenewal), ``dist``
+            (GeneralizedOneRenewal), ``dist`` and ``m`` (ARA),
             ``baseline`` and ``m`` (ARI), and ``tl``.
 
         Returns

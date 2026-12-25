@@ -3757,6 +3757,7 @@ def _bayes_renewals():
     out = []
     for name, kw in (
         ("GeneralizedRenewal", {}),
+        ("GeneralizedOneRenewal", {}),
         ("ARA", {"m": 2}),
         ("ARI", {"m": 1}),
     ):
@@ -4971,6 +4972,9 @@ def _df_paths():
     )
     paths["GeneralizedRenewal[bayes]"] = _bayes_col_df(
         rc.GeneralizedRenewal, ("x", "i", "c", "n")
+    )
+    paths["GeneralizedOneRenewal[bayes]"] = _bayes_col_df(
+        rc.GeneralizedOneRenewal, ("x", "i", "c", "n")
     )
     paths["ARA[bayes]"] = _bayes_col_df(rc.ARA, ("x", "i", "c", "n"), m=2)
     paths["ARI[bayes]"] = _bayes_col_df(rc.ARI, ("x", "i", "c", "n"), m=1)

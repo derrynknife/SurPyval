@@ -20,10 +20,9 @@ free parameters) is computed on the grid, not by the Laplace
 approximation: a posterior piled against an end of a range is far from
 a normal. The grid is laid on the parameters' unconstrained scales (the
 log of a Kijima ``q``, of ``1 + q`` for G1, the logit of a ``rho``), where
-an end of the range is at infinity: mass near the end is a long tail, which the
-grid's
-stretched lattice reaches (its cells grow exponentially away from the
-peak, and it is widened until the density on every face is below
+an end of the range is at infinity: mass near the end is a long tail,
+which the grid's stretched lattice reaches (its cells grow exponentially away
+from the peak, and it is widened until the density on every face is below
 ``1e-8`` of the peak). The mass within a distance of an end is then the
 posterior probability of a tail the grid holds.
 
@@ -89,7 +88,6 @@ DEFAULT_RANGE = {
     "GeneralizedRenewal": (0.0, 2.0),
     "GeneralizedOneRenewal": (-0.5, 1.0),
 }
-GRP_Q_UPPER = DEFAULT_RANGE["GeneralizedRenewal"][1]
 #: The trial points of the all-rows likelihood's check against the
 #: fitter's own: the restoration moved by these factors.
 _TRIALS = (1.0, 0.8, 1.1)
@@ -1150,10 +1148,9 @@ class BayesianRenewal(BayesianResult):
                 out = np.exp(-drop)
             else:
                 v = state[:, :, None]
-                if beside is not None:
-                    x = x / beside[:, :, None]
+                ahead = x if beside is None else x / beside[:, :, None]
                 out = np.exp(
-                    np.asarray(life.log_sf(v + x, *cols), dtype=float)
+                    np.asarray(life.log_sf(v + ahead, *cols), dtype=float)
                     - np.asarray(life.log_sf(v, *cols), dtype=float)
                 )
         out = np.where(x == 0, 1.0, out)
