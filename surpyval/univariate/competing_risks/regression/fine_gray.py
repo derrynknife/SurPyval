@@ -1632,7 +1632,7 @@ FINE_GRAY_WAYS = (
 FINE_GRAY_WAYS_ALONE = f"{LEAVE_OUT}."
 
 
-def _said(cause: Any) -> dict[str, str]:
+def _said(cause: Any) -> dict[str, Any]:
     """How the run-off of the fit of ``cause`` is spoken of."""
     return {
         "event": f"every failure from cause {to_native(cause)!r}",
@@ -1644,13 +1644,13 @@ def _said(cause: Any) -> dict[str, str]:
 
 
 def subdistribution_rows(
+    Z: npt.NDArray,
     x: npt.NDArray,
     is_event: npt.NDArray,
     is_competing: npt.NDArray,
     n: npt.NDArray,
     strata: npt.NDArray | None,
     tl: npt.NDArray | None,
-    Z: npt.NDArray,
 ) -> tuple:
     """The rows whose Cox partial likelihood runs off where the weighted one
     of Fine and Gray does (:func:`_runoff_of_cause`), as
@@ -1728,7 +1728,7 @@ def _runoff_of_cause(
     if not suspect:
         return none, maximum, None
     Z, kept, cause = data[:3]
-    rows = subdistribution_rows(*data[3:], Z=Z)
+    rows = subdistribution_rows(Z, *data[3:])
     refuse_if_separated(rows, ways, kept=kept, **_said(cause))
     x, _, c, n, tl, strata = rows
     found = runoff_direction(x, Z[:, kept], c, n, tl, strata, "breslow")

@@ -89,9 +89,7 @@ def fit_fine_gray_penalised(
     if free.size:
         # The penalty does not hold these back
         refuse_if_separated(
-            subdistribution_rows(
-                x, is_event, is_competing, n, strata, tl, Z=Z
-            ),
+            subdistribution_rows(Z, x, is_event, is_competing, n, strata, tl),
             PENALISE_IT,
             kept=free,
             **_said(cause),
