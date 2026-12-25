@@ -1078,7 +1078,7 @@ class ProportionalOddsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1117,7 +1117,7 @@ class ProportionalOddsModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 

@@ -1226,7 +1226,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         bound_type: str = "log-log",
         variance: str = "aalen",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1255,7 +1255,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
             (``'lr'``) is refused: the baselines have no likelihood to
             profile.
         n_boot : int, optional
-            The number of bootstrap refits. Defaults to 200.
+            The number of bootstrap refits. Defaults to 1000.
         random_state : int, numpy Generator or None, optional
             The seed of the resampling. ``None`` draws from numpy's
             global generator.

@@ -2830,7 +2830,7 @@ class FineGrayModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         stratum: Any = None,
     ) -> npt.NDArray:
@@ -2886,7 +2886,7 @@ class FineGrayModel(
         method : str, optional
             ``"bootstrap"`` (the default) or ``"wald"``.
         n_boot : int, optional
-            The number of refits, by default 200 (bootstrap only).
+            The number of refits, by default 1000 (bootstrap only).
         random_state : optional
             The seed of the resamples, as every SurPyval draw takes it.
         stratum : optional
