@@ -9,7 +9,7 @@ less and less, all the way out, and a search stops anywhere on the way.
 """
 
 from collections.abc import Callable
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -31,6 +31,9 @@ _RIGHT_TO = 1e-6
 _LOST = 10.0
 #: The same of the shapes, for the ``Beta4`` and the gamma.
 _BETA_LOST, _GAMMA_LOST = 32.0, 4.0
+#: The parts that a row's times are cut into for an integral over them, and
+#: the nodes in each (``Differences.right``).
+_PARTS, _NODES = 16, 16
 
 
 class Differences(NamedTuple):
@@ -45,6 +48,8 @@ class Differences(NamedTuple):
     low: npt.NDArray
     high: npt.NDArray
     n: npt.NDArray
+    #: Which of them are windows
+    seen: npt.NDArray
 
     @classmethod
     def of(cls, data: SurpyvalData) -> "Differences":
@@ -52,8 +57,44 @@ class Differences(NamedTuple):
         low = np.concatenate([data.tl_unique, data.x_il])
         high = np.concatenate([data.tr_unique, data.x_ir])
         n = np.concatenate([data.n_t_unique, data.n_i])
+        seen = np.arange(n.size) < data.n_t_unique.size
         both = np.isfinite(low) & np.isfinite(high)
-        return cls(low[both], high[both], n[both])
+        return cls(low[both], high[both], n[both], seen[both])
+
+    def right(self, dist: Any, params: npt.ArrayLike) -> bool:
+        """Whether the log-likelihood that ``dist``, the ``Beta4``, gives
+        ``params`` is right to ``_RIGHT_TO``: looked at, where rounding could
+        decide it (``lost_by``), against the integral of the density over
+        each row's times. That takes no difference, and is as good as exact
+        where the law is much wider than they are."""
+        if not self.lost_by(params):
+            return True
+        alpha, beta, a, b = np.asarray(params, dtype=float)
+        low, high = np.maximum(self.low, a), np.minimum(self.high, b)
+        half = 0.5 * (high - low)
+        middle = low + half
+        at, weight = np.polynomial.legendre.leggauss(_NODES)
+        centres = (2.0 * np.arange(_PARTS) + 1.0) / _PARTS - 1.0
+        nodes = np.add.outer(centres, at / _PARTS).ravel()
+        weights = np.tile(weight / _PARTS, _PARTS)
+        with np.errstate(all="ignore"):
+            off = half[:, None] * nodes
+            # (the density over that at the middle, whose digits are lost in
+            # the distance from an end far off)
+            ratio = (alpha - 1.0) * np.log1p(off / (middle - a)[:, None])
+            ratio += (beta - 1.0) * np.log1p(-off / (b - middle)[:, None])
+            mass = np.log(half * (np.exp(ratio) @ weights))
+            mass += np.asarray(dist.log_df(middle, alpha, beta, a, b))
+            wrong = 0.0
+            for rows in (self.seen, ~self.seen):
+                given = dist.ll_interval_or_truncated(
+                    self.low[rows],
+                    self.high[rows],
+                    self.n[rows],
+                    *(alpha, beta, a, b, 0.0, 0.0, 1.0),
+                )
+                wrong += abs(float(given) - np.sum((self.n * mass)[rows]))
+        return bool(wrong <= _RIGHT_TO)
 
     def lost_by(self, params: npt.ArrayLike) -> bool:
         """Whether rounding decides the log-likelihood of the ``Beta4``

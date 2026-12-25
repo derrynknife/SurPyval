@@ -83,6 +83,25 @@ def test_the_fit_is_no_worse_than_the_search_found(k, before):
     assert all(limit.neg_ll > exact for limit in far_limits(data))
 
 
+def test_an_answer_that_is_right_where_it_could_be_rounding_is_kept():
+    # Lives all over their window: the search ends 9e9 below them, where its
+    # likelihood is right to 4e-8 by the integral. It was dropped unseen for
+    # a member next to a limit, 0.039 less likely
+    r = np.random.default_rng([2043, 3333, 72])
+    r.choice(4), r.uniform(size=2), r.choice(3), r.choice(3)
+    r.uniform(), r.random(), r.uniform(), r.choice(2)
+    x = (100 + 1000 * r.uniform(0.59, 0.76, 105))[:100]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Beta4.fit(x, tl=690.0, tr=860.0)
+    exact = _exact_beta4(model.params, x, 690.0, 860.0)
+    assert model.neg_ll() == pytest.approx(exact, abs=1e-6)
+    assert exact < 513.540713 + 1e-6
+    rows = Differences.of(model.surv_data)
+    assert rows.lost_by(model.params)
+    assert rows.right(sp.Beta4, model.params)
+
+
 def _members(spread):
     """Laws ``spread`` wide about the window, at both ends of the family."""
     for p, q in ((2.0, 1e5), (1e5, 2.0), (3e4, 1e5), (40.0, 1e4)):
@@ -98,11 +117,15 @@ def test_what_rounding_takes_is_known(spread):
     data = SurpyvalData(x, tl=tl, tr=tr)
     rows = Differences.of(data)
     assert (rows.low, rows.high, rows.n) == (0.23, 0.66, 94)
+    assert rows.seen.all()
     for member in _members(spread):
         given = sp.Beta4._neg_ll_func(data, *member, 0.0, 0.0, 1.0)
         off = abs(given - _exact_beta4(member, x, tl, tr))
         lost = rows.lost_by(member)
         assert lost or off < 1e-6
+        # (with room at 1e-6 itself, for another processor)
+        right = rows.right(sp.Beta4, member)
+        assert off < 2e-6 if right else off > 5e-7
         # (where it begins in between hangs on the law)
         assert lost or spread < 1e7
         assert not lost or spread > 10
@@ -129,8 +152,9 @@ def test_which_rows_take_a_difference():
         assert not rows.lost_by_gamma(-1e9, 2.0, 1e9)
     # An interval takes one with no window too
     rows = Differences.of(SurpyvalData(xl=x, xr=x + 0.1))
-    assert rows.n.sum() == 3
+    assert rows.n.sum() == 3 and not rows.seen.any()
     assert rows.lost_by(wide) and rows.lost_by_gamma(-1e9, 2.0, 1e9)
     assert not rows.lost_by((2.0, 3.0, 0.0, 1.0))
     # and one that is no law at all is lost
     assert rows.lost_by((np.nan, 3.0, 0.0, 1.0))
+    assert not rows.right(sp.Beta4, (np.nan, 3.0, 0.0, 1.0))

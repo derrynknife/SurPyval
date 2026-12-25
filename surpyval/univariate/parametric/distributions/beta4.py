@@ -644,7 +644,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
                 )
 
         reached = float(results["_neg_ll"])
-        if differences.lost_by(results["params"]):
+        if not differences.right(self, results["params"]):
             reached = np.inf
         limits = far_limits(surv_data)
         if not limits:
@@ -658,7 +658,8 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         # A member is more likely than the limit: there is a maximum by it
         info: dict = {}
         again = search(info, start)
-        better = neg_ll(again["params"]) < reached
+        better = again.get("_neg_ll", np.inf) < reached
+        better = better and differences.right(self, again["params"])
         if again.get("_verified", False) and better:
             fitting_info.clear()
             fitting_info.update(info)
