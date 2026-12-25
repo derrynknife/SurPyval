@@ -23,7 +23,10 @@ def law_logs(law, y, m, s):
     with np.errstate(all="ignore"):
         if law in ("Exponential", "Weibull"):
             H = np.exp(z)
-            return np.log(s) + z - H, np.log(-np.expm1(-H)), -H
+            # (log(1 - exp(-H)) is z where H is next to 0, or underflows: the
+            # first run of check_package.py lost it, and with it a survival)
+            lF = np.where(z < -30, z, np.log(-np.expm1(-H)))
+            return np.log(s) + z - H, lF, -H
         if law == "LogLogistic":
             return (np.log(s) + z - 2 * np.logaddexp(0, z),
                     -np.logaddexp(0, -z), -np.logaddexp(0, z))

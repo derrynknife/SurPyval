@@ -5,7 +5,9 @@ zero-inflated (`S = q (1 - F)`, `q = 1 - f0`) regressions, with `F` an
 Exponential, Weibull, LogNormal, LogLogistic or Gamma. When does the
 likelihood have a highest point, and when is a fit proven to be it?
 
-**Status:** each section says who has read it.
+**Status.** A second reader has derived Lemmas 0 and 1 and section 1 again, with code of
+their own: no false claim, four additions (now in the text, marked *reader*). Sections 2 to 4
+are being read. Nothing below them is proven until then.
 
 ## Setting
 
@@ -25,7 +27,9 @@ any value for each group can be reached.
 **Lemma 0 (no maximum, by multipliers).** Let `L` be concave on the convex set
 `C`, `C` be inside `{h_j < 0}` with each `h_j` convex, and `t*` be a limit of
 points of `C` at which `L` and the `h_j` are continuous, `h_j(t*) = 0`, with
-one-sided derivatives in every direction into `C` that are linear in it. If
+one-sided derivatives in every direction into `C` that are linear in it. (*Reader*: `C` is
+open here; linearity is more than needed, `L'(t*; t - t*) <= sum m_j h_j'(t*; t - t*)` for each `t`
+in `C` will do.) If
 
     grad L(t*) = sum_j m_j grad h_j(t*),   every m_j >= 0 and some m_j > 0,
 
@@ -46,7 +50,9 @@ supremum.
 
 ## 1. Zero-inflated
 
-**1.1 Rows that all say whether the unit was a zero.** A zero adds `log f0`. A
+**1.1 Rows that all say whether the unit was a zero:** none found failed by an age from new
+(a range `(0, b]` counts as that), and no window that ends on a unit watched from new, whose
+denominator `1 - q S(r)` keeps `q` (*reader*). A zero adds `log f0`. A
 unit watched from new that is `r`, `o` above 0 or `i` with `a > 0` adds
 `log q` and its plain term. A unit that entered at `l > 0`, with a window that
 ends or not, adds its plain term alone: `q` cancels in
@@ -59,6 +65,11 @@ have no parameter in common and any pair of values is allowed. Therefore:
 - a fit is short of it by the sum of what each part is short by;
 - if either part has no maximum, neither has `L`.
 
+*Rank (reader).* Each part's columns have to be free of mixes on the rows that inform it: the
+units from new for the share, the units that worked for the life. With a share by group and a
+group that all entered late, or a life by group and a group of zeros only, `L` is the same all
+along a line and has no one maximum.
+
 `L_share` is a binomial regression, concave in its coefficients for the logit,
 probit and cloglog links. It has no maximum exactly when the covariates separate
 the zeros from the rest, or there are none or only zeros.
@@ -66,7 +77,7 @@ the zeros from the rest, or there are none or only zeros.
 worked, whatever is proven of that (life covariates on the scale alone, log
 link; `mu` with the identity link).
 
-**1.2 The Gamma's life, exact failures.** With rates `beta_i`, put
+**1.2 The Gamma's life, exact failures from new.** With rates `beta_i`, put
 `xi_i = log beta_i - log alpha = x_i'zeta`. Then, with `N` the number of units,
 
     L_life = alpha g(zeta) + k(alpha),
@@ -93,9 +104,20 @@ share and life both grouped.* Let `kappa = log q` in each share group and
 | `i`, `a > 0` | `kappa - lam a + log(1 - exp(-lam (b - a)))` | concave |
 | entered late | as the plain Exponential's, without `kappa` | concave in `lam` |
 
-So `L` is concave on a convex set. The way out `f0 -> 0` in some groups is
-`h = kappa_g`, and Lemma 0 applies: `t*` is the best with `kappa_g = 0` there and
-`m_g` the slope of `L` in `kappa_g`.
+So `L` is concave on a convex set. Its edges (*reader*, the second): `f0 -> 0` in some group,
+`h = kappa_g`; and a rate to 0, `h = -lam_g`, the law "fails at zero or never", which is finite where
+a life group has no exact failure and no range with `a > 0`. Lemma 0 applies to both together: `t*`
+is the best on the closed set, `m` the slopes there. (Found failed by 1: 3 units, running at 2: 3
+units. The best is `kappa = -log 2`, `lam = 0`, with a slope of -3 in `lam`: no maximum.) `L` goes
+to minus infinity at the other ends, `kappa_g -> -inf` and `lam_g -> inf`, unless the share group has
+only zeros and rows found failed from new, or the life group only zeros, units running at 0 and
+rows found failed by some age.
+
+*A flat top (reader).* If all that is known of a `kappa` and a `lam` is from rows at one age `x`
+found failed or running, `L` depends on `kappa - lam x` alone, and a whole line is highest. In
+general `L` is strictly concave, and has one highest point, only where the mixes of the coordinates
+that the zeros, failures, ranges and found-failed rows curve in span them all. The package asks for
+that rank before it says "verified".
 
 *Weibull*: the same at each shape, with `x^b` in place of `x`. *The others*: open.
 
@@ -208,7 +230,16 @@ most `r_g log b - b sum (Y_g - y) + r_g log(1 + q) - n_g q`, whose top in `q >= 
 `r_g log(r_g/n_g) - r_g + n_g`. So `L_g` is at most a constant, `+ r_g log b - b D_g`,
 `D_g = sum (Y_g - y)`: concave, and falling for large `b` if some set has two failure ages.
 The same holds with all units as one set (`Y` the last failure of all) and
-`sup over c of [sum_E n x's c - sum over those seen to Y of n exp(x's c)]` for the first two.
+`sup over c of [sum_E n x's c - sum over those seen to Y of n exp(x's c)]` for the first two; and
+with an earlier failure's age as `Y`, a unit that failed later being bounded alone, by
+`log b - 1 - y`, and left out of those seen to `Y`.
+
+**3.3b There is a maximum.** Say the ceilings are at most 1e-6 above a fit's `L`, those of the far
+shapes below it, and that where a range's ceiling is not below it the ceilings of the edges alone
+(`p_g = 1`, or `lam_g = 0`: 3.1 and 3.2 hold for them too) are. Then the points at least as likely as
+the fit have shapes in a closed range, and are off the edges; at each shape they are a bounded set,
+as `L` is strictly concave in the rest and has a highest point there. So they are inside the model,
+closed and bounded, and `L` has a maximum among them.
 
 **3.4 No maximum.** Lemma 1: at every `b` either `P(b)` is below the supremum, or some
 multiplier is above 0 and none below. The multipliers at `b`:
@@ -267,11 +298,51 @@ And `theta_i F(x_i) <= exp(s shift_i) min(lam w_i, 1)/lam`, which is
 `exp(s (shift_i + beta min(y_i, Y)))` or less: at most 1. So `L >= R (log b - 1) - ... `, without
 end as `s` grows. With all failures at one age this is 4.3.
 
-## 5. Open
+## 5. Mixture cure, a covariate that is a number
 
-- Mixture with a covariate that is a number: not concave. See section 6.
+**5.1 There can be two peaks.** Even for an Exponential with one covariate, on the share alone.
+Ten units (`two_peaks_exact.py`, 50 digits: slopes below 1e-56, all curvatures below 0):
+
+| | log-likelihood | share's log odds at `Z = 0`, slope | log mean life |
+|---|---|---|---|
+| higher | -5.164237 | 0.4405, 0.4574 | -0.9961 |
+| lower | -5.543680 | 4.1203, 2.0602 | -0.0151 |
+
+`two_peaks.py` found two in 5 of 346 random samples of ten units, and in 6 of 204 with the
+covariate on the life too. So no coordinates make this likelihood concave, and no check at a fit
+can prove it.
+
+**5.2 And it can be highest at an end.** With `c` running off the share becomes a step: 1 on one
+side of some value of `Z`, 0 on the other. All failures on the first side and running units on the
+second add 0 at best. That limit was above the best peak inside in 7% to 27% of random samples of 12
+to 40 units (`missed.py`, before the change below).
+
+**5.3 A ceiling.** At a fixed latency the running rows add `log(1 + S e^a) - log(1 + e^a)`, `a = x'c`:
+the first part is convex, so a ceiling needs its chord on cells of every `a`, that is of every share
+coefficient, beside the latency's own numbers. With one covariate on share and life that is five
+numbers for a Weibull. The majorising bound behind the EM algorithm goes the wrong way: it is below
+`L`. Letting every running unit have a share of its own is a ceiling, but one with nothing left of the
+running units (each takes 0). Not practical within the cost allowed; not built.
+
+**5.4 What the fit should do.** The package starts once, from the fit without covariates.
+`extra_starts.py` compares cheap further starts, all from the package's own answer: log odds `a` at
+the mean and a slope of `+-t` per standard deviation of one covariate. Samples left short of the
+highest value that any search found (94 fits, four settings): package alone 46; `a = 2, t = 1` 21;
+`a = 0, t = 2` 28; `a = 2, t = 4` 9; the first and third together 5. The package now takes the third,
+two short searches a covariate; keeps the higher of two peaks; and where the likelihood is higher at an
+end than at the peak inside, keeps the peak, calls it a "local maximum" and says so.
+
+## 6. Open
+
+- Mixture with a covariate that is a number: not concave. See section 5.
 - LogLogistic, both cure models: no coordinates found. 4.1 to 4.3 hold.
 - Life covariates that are numbers (cure models), covariates on a shape.
+- Zero-inflated with rows that do not say, an Exponential with no maximum: 1.3 proves it, but the
+  package only warns.
+- Promotion time with a Gamma or LogNormal whose failure ages are all reproduced by `theta`'s
+  covariates: 4.5 is for a Weibull (and a LogLogistic, by the same steps).
+- Promotion time with a Weibull where every set of units has one failure age: 3.3 has no bound for
+  large shapes.
 - Late entry: mixture (`-log(1 - p F(l))` is convex in the natural parameters); promotion
   time with a Weibull (3.1 fails: `+ integral over (0, w(l))` rises). Promotion time with the
   other three is covered by 2.1.
@@ -281,3 +352,16 @@ end as `s` grows. With all failures at one age this is 4.3.
   Gamma.
 - Mixture with a Weibull, some groups' best share 1 and others' below, no maximum: 3.4 has no
   bound for the multipliers over a range of `b`.
+
+## 7. Tests
+
+Seeds and counts were fixed before each run. `own.py` was written apart from the package.
+
+- `check_zi.py`, 1.1: the joint search against the two parts, 48 samples: equal to 4e-15.
+- `check_short.py`, 2.3: 480 samples of 12 units. 479 agree. In the other (`hard_sample.py`) the
+  search stopped 1.4e-4 below the limit; in 60 digits the limit is beaten by 1.9e-5 at sigma 22,
+  and the rule's slope, 0.0261808, is that of the likelihood.
+- `check_package.py`: what the package says against the search, 1,080 samples of 16 units (seeds 300
+  and 301), five laws, three models, six kinds of data. The first run reported two contradictions, both
+  from an underflow in `own.py` (`log(1 - exp(-H))` with `H` below the doubles; the exact value there is
+  -10^1215505). With that formula corrected and the same seeds: none.
