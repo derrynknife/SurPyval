@@ -48,12 +48,17 @@ def _family(dist: Any, what: str) -> Family:
 
 
 def as_surpyval_data(
-    what: str, data: Any = None, **arrays: Any
+    what: str,
+    data: Any = None,
+    takes_covariates: bool = False,
+    **arrays: Any,
 ) -> SurpyvalData:
     """``data`` as a :class:`SurpyvalData`, or one built from the arrays
     in SurPyval's usual forms, with the checks every ``fit`` runs. The
     arrays keep their order (``group_and_sort=False``), so a parameter
-    given per row lines up with the rows as passed."""
+    given per row lines up with the rows as passed. What the data hold and
+    ``what`` has no place for (event types, and the covariates unless
+    ``takes_covariates``) is refused."""
     given = [k for k in _DATA_ARGS if arrays.get(k) is not None]
     data = notation_as_data(data)
     if isinstance(data, SurpyvalData):
@@ -73,9 +78,13 @@ def as_surpyval_data(
             "whose robust covariance gives valid Wald intervals, or pass "
             "the data without its weights (data.x, data.c, data.n, data.t).",
         )
-        from surpyval.utils.surpyval_data import refuse_multi_state
+        from surpyval.utils.surpyval_data import (
+            refuse_multi_state,
+            refuse_unused_parts,
+        )
 
         refuse_multi_state(data, what)
+        refuse_unused_parts(data, what, takes_covariates)
         return data
     if data is not None:
         if hasattr(data, "to_xcnt") or hasattr(data, "x_i"):
@@ -312,7 +321,17 @@ def _term(
             )
         family = _family(dist, what)
     data = as_surpyval_data(
-        what, data, x=x, c=c, n=n, t=t, xl=xl, xr=xr, tl=tl, tr=tr
+        what,
+        data,
+        takes_covariates=kind is not None,
+        x=x,
+        c=c,
+        n=n,
+        t=t,
+        xl=xl,
+        xr=xr,
+        tl=tl,
+        tr=tr,
     )
     if kind is None:
         return _build(pt, dist, family, data, params, what)

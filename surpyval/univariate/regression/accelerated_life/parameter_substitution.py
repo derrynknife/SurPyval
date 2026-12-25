@@ -804,7 +804,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 )
             if life_model is not self.life_model:
                 return self._with_life_model(life_model).fit(
-                    x, Z_arr, c=c, n=n, t=t, init=init, fixed=fixed
+                    x, Z_arr, c=c, n=n, t=t, init=init, fixed=fixed, w=w
                 )
         rows_given, Z_given = len(data), Z_arr
         data, Z_arr = drop_nonfinite_covariates(data, Z_arr)

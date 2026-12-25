@@ -2549,6 +2549,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
             transitions,
             intervals=True,
         )
+        data = _with_truncation(data, col(tr_col, "tr_col"), reached)
         data = _with_carry_on(data, col(carry_on_col, "carry_on_col"))
         Z_arr, _ = _covariates(Z, data.x.size)
         from surpyval import WeibullPH
