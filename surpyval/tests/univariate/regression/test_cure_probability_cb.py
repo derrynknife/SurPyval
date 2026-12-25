@@ -9,6 +9,7 @@ mixture-cure and the promotion-time cure regressions.
   (``test_promotion_time_cure.test_against_flexsurvcure``).
 """
 
+import inspect
 import warnings
 
 import numpy as np
@@ -105,6 +106,13 @@ def test_is_the_parameters_bound_through_the_function(fitted, method):
                 ROWS, alpha_ci=0.025, bound=side, **kw
             )
             np.testing.assert_allclose(one, two[:, end], rtol=1e-6)
+
+
+def test_takes_the_defaults_of_param_cb(fitted):
+    ours = inspect.signature(fitted[1].cure_probability_cb).parameters
+    theirs = inspect.signature(fitted[1].param_cb).parameters
+    for name in ("alpha_ci", "bound", "method", "n_boot", "random_state"):
+        assert ours[name].default == theirs[name].default, name
 
 
 def test_lr_bound_does_not_depend_on_the_link(data):
