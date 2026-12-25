@@ -817,8 +817,10 @@ says so of the joint likelihood itself, not of the fits that start its
 search:
 
 - Where no unit with one value of a covariate made a move, that move's
-  coefficient runs off to minus infinity. The fit warns "No finite
-  maximum" and names the transition.
+  coefficient runs off to minus infinity. A transition fitted on its own is
+  refused then, as its regression refuses such data, with its name. One
+  tied to others is fitted, warns "No finite maximum" and names the
+  transition and the coefficient.
 - Where a single time is consistent with everything seen of a transition,
   or its intervals only meet at one, a distribution gathered ever more
   tightly around that time explains it ever better. A transition fitted on

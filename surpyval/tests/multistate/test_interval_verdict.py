@@ -26,7 +26,7 @@ from surpyval.multistate import (
 )
 from surpyval.multistate._data import check_spells
 from surpyval.multistate._interval import IntervalLikelihood
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, warn_unverified
 
 #: A row ``(l, r)``: the move was made after ``l`` and by ``r``, at ``l``
 #: where they are equal, or not by ``l`` where ``r`` is ``None``.
@@ -126,7 +126,8 @@ def test_one_time_is_never_a_verified_maximum(rows, dist):
 def test_what_is_said_names_the_transition():
     x = [[lo, lo if hi is None else hi] for lo, hi in ALL_AT_3]
     e = [None if hi is None else "down" for _, hi in ALL_AT_3]
-    with pytest.raises(NoFiniteMaximumError, match="transition up -> down: "):
+    named = r"the transition \('up', 'down'\): "
+    with pytest.raises(NoFiniteMaximumError, match=named):
         ParametricMultiState.fit(x, state=["up"] * 6, e=e, dist=sp.Weibull)
 
 
@@ -400,10 +401,34 @@ def test_a_regression_apart_is_its_own_fit(name):
     assert_allclose(moves[1], plain[1], rtol=1e-4)
 
 
-def test_a_search_that_did_not_verify_its_maximum_is_taken_up():
-    """The proportional odds search on a LogNormal stops a little short, and
-    says so. The answer is the maximum."""
-    plain, moves = (_outcome(fit) for fit in _regression("LogNormalPO"))
-    assert plain[0] == "unverified"
-    assert moves[0] == "verified" and moves[3] == 0
-    assert moves[2] <= plain[2]
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalPO"])
+def test_a_search_that_did_not_verify_its_maximum_is_taken_up(
+    name, monkeypatch
+):
+    """The transition's own fit is made to stop 2% short, and to say so.
+    The search goes on from there, and what the first said is not said."""
+    own_fit = ParametricMultiStateRegression._fit_one
+    stopped = []
+
+    def stops_short(*args):
+        model = own_fit(*args)
+        short = model.with_params(1.02 * np.asarray(model._estimates()))
+        short.maximum = "unverified"
+        warn_unverified("The search")
+        stopped.append(np.asarray(short.params))
+        return short
+
+    fit, moves = _regression(name)
+    with warnings.catch_warnings():
+        # (whether the search verifies this one itself is not asked here)
+        warnings.simplefilter("ignore")
+        plain = fit()
+    monkeypatch.setattr(
+        ParametricMultiStateRegression, "_fit_one", staticmethod(stops_short)
+    )
+    maximum, params, neg_ll, said = _outcome(moves)
+    assert len(stopped) == 1
+    assert np.all(np.abs(stopped[0] / plain.params - 1) > 0.019)
+    assert maximum == "verified" and said == 0
+    assert_allclose(params, plain.params, rtol=1e-3)
+    assert neg_ll <= plain.neg_ll() + 1e-6

@@ -477,16 +477,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
         for h in np.flatnonzero(apart).tolist():
             this = np.arange(apart.size) == h
             with collecting_warnings() as said[h]:
-                try:
-                    models.update(
-                        cls._fit_transitions(
-                            data, Z, fitters, clock, this, found
-                        )
-                    )
-                except NoFiniteMaximumError as err:
-                    raise NoFiniteMaximumError(
-                        f"The transition {names[h]}: {err}"
-                    ) from err
+                models.update(
+                    cls._fit_transitions(data, Z, fitters, clock, this, found)
+                )
             if getattr(models[pairs[h]], "maximum", None) == "unverified":
                 unsure.append(h)
         others = np.flatnonzero(~apart).tolist()

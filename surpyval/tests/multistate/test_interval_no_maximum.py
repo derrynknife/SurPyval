@@ -1,10 +1,11 @@
-"""A joint fit to interval-censored moves on a likelihood with no finite
-maximum: ``maximum`` and the warning agree, and are about that likelihood.
+"""A fit to interval-censored moves on a likelihood with no finite maximum:
+``maximum`` and the warning agree, and are about that likelihood.
 
 The transitions' own fits, to each interval's middle, start the search.
 They warned "No finite maximum" of their data while the joint fit called
 itself "verified", and said nothing where only the intervals lack a
-maximum.
+maximum. A transition with a likelihood of its own is refused where its
+data prove that there is no maximum, as its regression refuses them.
 """
 
 import warnings
@@ -13,10 +14,8 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.multistate import (
-    ParametricMultiState,
-    ParametricMultiStateRegression,
-)
+from surpyval.multistate import ParametricMultiStateRegression
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: Rows of one transition: seen to have made it in ``(l, r]``, at ``l`` where
 #: the two are equal, or (``None``) not to have made it by ``l``.
@@ -72,50 +71,48 @@ def test_the_verdict_is_exact_on_small_samples():
             _group_has_maximum([q for q, g in zip(rows, z) if g == group])
             for group in (0, 1)
         )
-        model, said = _fit(rows, z[:, None].astype(float))
+        Z = z[:, None].astype(float)
         if truth:
+            model, said = _fit(rows, Z)
             assert model.maximum == "verified" and not said, (rows, z)
         else:
-            assert model.maximum == "no finite maximum", (rows, z)
-            assert len(said) == 1 and "up -> down" in said[0], (rows, z)
+            with pytest.raises(NoFiniteMaximumError, match="'up', 'down'"):
+                _fit(rows, Z)
         count[truth] += 1
 
 
-@pytest.mark.parametrize("model", ["ExponentialPH", "WeibullPH", "WeibullAFT"])
+MODELS = ["ExponentialPH", "WeibullPH", "WeibullAFT"]
+
+
+@pytest.mark.parametrize("model", MODELS)
 @pytest.mark.parametrize("unit", [1.0, 1000.0])
-def test_a_group_that_never_moved(model, unit):
+def test_a_group_that_never_moved_is_refused(model, unit):
     rows = [(1, 2), (5, 5), (9, 9), (10, None), (10, None), (10, None)]
     Z = unit * np.array([[0.0], [0], [0], [1], [1], [1]])
-    fit, said = _fit(rows, Z, getattr(sp, model))
-    assert fit.maximum == "no finite maximum"
-    assert len(said) == 1
-    assert said[0].startswith("No finite maximum: for up -> down, ")
-    assert "coefficient(s) [0]" in said[0]
-    restored = type(fit).from_dict(fit.to_dict())
-    assert restored.maximum == "no finite maximum"
-    # The rest of the fit is that of the group that moved
-    alone = ParametricMultiState.fit(
-        [[1, 2], [5, 5], [9, 9]],
-        state=["up"] * 3,
-        e=["down"] * 3,
-        dist=sp.Weibull if "Weibull" in model else sp.Exponential,
-    )
-    np.testing.assert_allclose(fit.neg_ll(), alone.neg_ll(), atol=1e-4)
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        _fit(rows, Z, getattr(sp, model))
+    text = str(refused.value)
+    assert "the transition ('up', 'down')" in text and "'z0'" in text
 
 
-def test_only_the_transition_that_runs_off_is_named():
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("unit", [1.0, 1000.0])
+def test_only_the_transition_that_runs_off_is_named(model, unit):
     """Two ways out of the first state, the second never taken where the
-    covariate is 1."""
+    covariate is not 0: tied together, they are searched at once."""
     x = [[1, 2], [3, 3], [4, 6], [5, 5], [2, 3], [4, 4], [7, 7], [8, 8]]
     e = ["ill", "dead", "ill", "dead", "ill", "ill", None, None]
-    Z = np.array([[0.0], [0], [0], [0], [1], [1], [0], [1]])
+    Z = unit * np.array([[0.0], [0], [0], [0], [1], [1], [0], [1]])
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
         fit = ParametricMultiStateRegression.fit(
-            x, Z=Z, state=["well"] * 8, e=e, model=sp.ExponentialPH
+            x, Z=Z, state=["well"] * 8, e=e, model=getattr(sp, model)
         )
     text = str(caught[0].message)
     assert len(caught) == 1 and fit.maximum == "no finite maximum"
-    assert "well -> dead: z0" in text and "well -> ill" not in text
+    assert "well -> dead: z0 (" in text and "well -> ill" not in text
+    assert "one level with no" in text
+    restored = type(fit).from_dict(fit.to_dict())
+    assert restored.maximum == "no finite maximum"
 
 
 def test_a_maximum_is_still_verified_in_silence():
