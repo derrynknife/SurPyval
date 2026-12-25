@@ -639,17 +639,18 @@ def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
     )
 
 
-def few_ages_refusal(name: str, ages: int) -> str:
+def few_ages_refusal(name: str, ages: int, wanted: str = "a third") -> str:
     """The refusal of a limited failure population whose units were only
-    inspected, at one age or two."""
+    inspected, at one age or two; ``wanted`` is the further age to ask
+    for."""
     seen = "one age" if ages == 1 else "two ages"
     return no_maximum_refusal(
         name,
         f"the units were only seen at {seen}, with no exact failure time, "
         f"and with lfp=True a whole curve of parameters gives the same "
         f"chance of failure there",
-        "Provide exact failure times or observations at a third age, or fit "
-        "without `lfp=True`",
+        f"Provide exact failure times or observations at {wanted} age, or "
+        "fit without `lfp=True`",
         "has no single best answer",
     )
 

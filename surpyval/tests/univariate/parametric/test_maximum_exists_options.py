@@ -530,7 +530,6 @@ def test_a_law_placed_along_the_ages_does_not_depend_on_where_they_lie(
         (sp.Weibull, dict(lfp=True, fixed={"beta": 2.0})),
         (sp.Weibull, dict(fixed={"alpha": 9.0, "beta": 2.0})),
         # Families that no rule was proven for
-        (sp.Gamma, dict(lfp=True)),
         (sp.InverseGaussian, dict(lfp=True)),
         (sp.BirnbaumSaunders, dict(lfp=True)),
         (sp.GeneralizedGamma, dict(zi=True)),
