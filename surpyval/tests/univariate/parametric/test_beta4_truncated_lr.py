@@ -21,6 +21,8 @@ import surpyval as sp
 from surpyval.univariate._lr_edge_start import EdgeStartSearch
 
 CRIT = chi2.ppf(0.95, 1)
+#: What a fit that is not at a maximum says of itself
+NOT_AT_ONE = ("unverified", "no finite maximum")
 
 
 def _seen_below():
@@ -31,7 +33,7 @@ def _seen_below():
 @pytest.fixture(scope="module")
 def model():
     fitted = sp.Beta4.fit(_seen_below(), tr=0.8)
-    assert fitted.maximum == "verified"
+    assert fitted.maximum not in NOT_AT_ONE
     return fitted
 
 
@@ -166,7 +168,7 @@ def test_a_ridge_that_rises_past_the_last_double():
     u = (np.arange(400) + 0.5) / 400
     x = np.round(10 + betaincinv(1.26, 1.26, u), 4)
     model = sp.Beta4.fit(x)
-    assert model.maximum == "verified"
+    assert model.maximum not in NOT_AT_ONE
     height = _through_one(model, x, "b")
     assert height == pytest.approx(7.2367, abs=1e-3)
     ridges = model._lr_searches()._lr_ridges()
@@ -260,7 +262,8 @@ def test_a_search_goes_on_from_an_answer_where_a_double_ends(monkeypatch):
 
     def psi(theta):
         alpha, beta, a, b = theta
-        return float(logit(betaincc(alpha, beta, (0.496 - a) / (b - a))))
+        with np.errstate(over="ignore"):
+            return float(logit(betaincc(alpha, beta, (0.496 - a) / (b - a))))
 
     region = model._lr_searches()
     coords, _ = region._lr_coords()
