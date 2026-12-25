@@ -2874,7 +2874,11 @@ class TVCEvaluationMixin:
         """
         check_alpha_ci(alpha_ci)
         from ._bootstrap import bound_method, function_bounds, tvc_refits
-        from ._likelihood_ratio import cb_tvc_lr, lr_search
+        from ._likelihood_ratio import (
+            cb_tvc_lr,
+            lr_search,
+            warn_on_the_boundary,
+        )
         from .tvc_path import CovariatePath
 
         method = bound_method(self, "cb_tvc", method, bca=True)
@@ -2939,9 +2943,11 @@ class TVCEvaluationMixin:
             xq, H, Z, g if on_path else None, accuracy, (params, center)
         )
         if lr:
-            return cb_tvc_lr(
+            found = cb_tvc_lr(
                 search, xq, H_of, H_of(params), on, alpha_ci, bound, g
             )
+            warn_on_the_boundary(self, found)
+            return found
         if method in ("bootstrap", "bca"):
             on = {"R": "sf", "F": "ff"}.get(on, on)
             return function_bounds(
