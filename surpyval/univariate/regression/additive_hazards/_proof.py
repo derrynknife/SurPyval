@@ -29,6 +29,7 @@ once (:func:`_ceiling`), or there is no proof.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -37,7 +38,11 @@ from scipy.optimize import linprog, nnls
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
-from ._linear_region import LinearRegion, region_of_fit
+from ._linear_region import (
+    LinearRegion,
+    baseline_is_constant,
+    region_of_fit,
+)
 
 #: The room to a limit, in standard errors, below which it is first tried for
 #: holding the fit: none of them, for a fit inside the support, then the
@@ -165,7 +170,12 @@ def ceiling_over(region: LinearRegion) -> Ceiling | None:
                 continue
             steepest = float(np.max(np.abs(region.lived * unit)))
             holds = np.flatnonzero(push > _HOLDS * steepest)
-            by_covariates = np.any(rows[holds][:, region.free > 0], axis=1)
+            # (those that are the baseline's own: it is not below 0)
+            own = np.eye(1, region.estimate.size)[0]
+            if region.origin is not None:
+                own[1:] = region.origin
+            own = own[region.free] / max(np.linalg.norm(own), 1e-300)
+            by_covariates = np.any(np.abs(rows[holds] - own) > 1e-9, axis=1)
             return Ceiling(
                 gap, bool(np.any(by_covariates)), not np.all(by_covariates)
             )
@@ -188,8 +198,9 @@ def _rounding(
     rows, offset = region.ended
     left = 1.0 / np.expm1(rows @ v + offset)
     part = region.n_ended * left
-    each.append(part * (1 + left) * (np.abs(rows) @ size + np.abs(offset)))
-    sums = sums + part @ (np.abs(rows) * unit)
+    through = region.ended_through
+    each.append(part * (1 + left) * (through @ size + np.abs(offset)))
+    sums = sums + part @ (through * unit)
     return _ROUNDING * np.concatenate(each), _ROUNDING * sums
 
 
@@ -372,18 +383,49 @@ def prove(
     stopped, near enough or not. (Each step further takes digits from the
     covariance, and its Wald bounds with them.)"""
     with np.errstate(all="ignore"):
-        region = region_of_fit(fitter, data, params, free)
-        if region is None or not _agree(region.top, neg_ll):
-            return None
-        found = ceiling_over(region)
-        if found is not None and found.near:
-            return Proof(params, found.gap, found.held)
-        if (found is not None and found.at_0) or not region.settle():
-            return None
-        found = ceiling_over(region)
-        if found is None or found.at_0 or not found.near:
-            return None
-        return Proof(region.own(region.estimate), found.gap, found.held)
+        regions: list[LinearRegion] = []
+        for region in _views(fitter, data, params, free):
+            if not (regions or _agree(region.top, neg_ll)):
+                return None
+            regions.append(region)
+            found = ceiling_over(region)
+            if found is None:
+                continue
+            gap = found.gap + abs(region.top + neg_ll)
+            if gap <= PROVEN_WITHIN:
+                return Proof(params, gap, found.held)
+            if found.at_0:
+                return None
+        for region in regions:
+            found = ceiling_over(region) if region.settle() else None
+            if found is not None and found.at_0:
+                return None
+            if found is not None and found.near:
+                there = region.own(region.estimate)
+                return Proof(there, found.gap, found.held)
+    return None
+
+
+def _views(
+    fitter: Any, data: Any, params: npt.NDArray, free: list[int]
+) -> Iterator[LinearRegion]:
+    """The fit's :class:`LinearRegion`, and where the baseline's hazard is
+    constant the same with the covariates measured from a unit's: the one that
+    failed at the lowest hazard. From 0 a hazard can be the small difference
+    of two large numbers, where the covariates are far from it or one group's
+    hazard is a millionth of another's, and rounding hides the maximum."""
+    region = region_of_fit(fitter, data, params, free)
+    if region is None:
+        return
+    yield region
+    if not baseline_is_constant(region.baseline) or 0 not in free:
+        return
+    h = region.reads_h(data.x_o, data.Z_o) @ region.estimate
+    if h.size:
+        lowest = np.asarray(data.Z_o, dtype=float)[int(np.argmin(h))]
+        region = region_of_fit(fitter, data, params, free, lowest)
+        if region is not None:
+            yield region
 
 
 def _agree(level: float, neg_ll: float) -> bool:

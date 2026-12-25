@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -103,18 +104,39 @@ def linear_region(search: Any) -> LinearRegion | None:
 
 
 def region_of_fit(
-    fitter: Any, data: Any, params: npt.ArrayLike, free: npt.ArrayLike
+    fitter: Any,
+    data: Any,
+    params: npt.ArrayLike,
+    free: npt.ArrayLike,
+    about: npt.NDArray | None = None,
 ) -> LinearRegion | None:
     """:func:`linear_region` of an additive hazards ``fitter``'s fit to
-    ``data``: its ``params``, of which those at ``free`` are not held."""
+    ``data``: its ``params``, of which those at ``free`` are not held. With
+    ``about``, for a baseline whose hazard is constant, the same with the
+    covariates measured from that point and ``w`` the hazard there."""
     baseline = BASELINES.get(baseline_kind(fitter.dist))
     if baseline is None or not concave(data):
         return None
     params = np.array(params, dtype=float)
     params[0] = baseline.weight(params[0])
     free = np.asarray(free, dtype=int)
-    region = LinearRegion(fitter, data, baseline, params, free)
+    origin = None
+    if about is not None:
+        from .._fit_skeleton import centred_copy
+
+        data, origin = centred_copy(data, about), -about
+        params[0] = _plus(params[0], params[1:], about)
+    region = LinearRegion(fitter, data, baseline, params, free, origin)
     return region if region.usable else None
+
+
+def _plus(w: float, coef: npt.NDArray, z: npt.NDArray) -> float:
+    """``w + coef'z``, to the last digit: it can be the small difference of
+    two that are not."""
+    total = Fraction(float(w))
+    for b, value in zip(coef, z):
+        total += Fraction(float(b)) * Fraction(float(value))
+    return float(total)
 
 
 def concave(data: Any) -> bool:
@@ -141,7 +163,11 @@ class LinearRegion:
         baseline: Baseline,
         estimate: npt.NDArray,
         free: npt.NDArray,
+        origin: npt.NDArray | None = None,
     ) -> None:
+        #: Where the covariates of ``data`` are those at which ``w`` is not
+        #: to be below 0, the baseline's own point (0 where not given)
+        self.origin = origin
         self.baseline = baseline
         self.estimate = np.array(estimate, dtype=float)
         self.free = free
@@ -161,6 +187,10 @@ class LinearRegion:
         over = H(data.x_ir, data.Z_i) - before
         self.ended = split(np.vstack([H(data.x_l, data.Z_l), over]))
         self.n_ended = np.concatenate([data.n_l, data.n_i])
+        #: The size of the terms of each row of ``ended``
+        self.ended_through = np.vstack(
+            [np.abs(H(data.x_l, data.Z_l)), np.abs(over) + 2 * np.abs(before)]
+        )[:, self.free]
         entry = np.asarray(data.x_tl, dtype=float)
         entry = np.where(np.isfinite(entry), entry, 0.0)
         total = (
@@ -178,6 +208,8 @@ class LinearRegion:
             + data.n_t @ np.abs(H(entry, data.Z_t))
         )[self.free]
         limits = [np.eye(1, held.size)]
+        if origin is not None:
+            limits[0][0, 1:] = origin
         for x, Z, observed in fitter._observed_points(data):
             limits.append(H(x, Z))
             if observed:
@@ -198,7 +230,10 @@ class LinearRegion:
 
     def own(self, theta: npt.NDArray) -> npt.NDArray:
         """The model's own parameters."""
-        own = np.r_[self.baseline.parameter(float(theta[0])), theta[1:]]
+        w = float(theta[0])
+        if self.origin is not None:
+            w = _plus(w, theta[1:], self.origin)
+        own = np.r_[self.baseline.parameter(w), theta[1:]]
         return own if self.shape is None else np.insert(own, *self.shape)
 
     @property

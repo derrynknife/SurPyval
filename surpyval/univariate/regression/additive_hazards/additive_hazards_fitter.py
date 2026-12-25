@@ -813,13 +813,15 @@ class AdditiveHazardsFitter(
         n_obs: float,
         floor: npt.ArrayLike,
         params: tuple[Any, Any, list[int], Any],
-    ) -> tuple[Any, float, float | None] | None:
+    ) -> tuple[Any, float | None, float | None] | None:
         """The answer ``res`` of the search proven to be the maximum over
         every parameter value (``_proof.prove``), where the hazard is linear
         in the parameters: the answer, taken to the maximum where it was more
-        than 1e-6 short of it, the most it can still be short by, and the
-        time of the observation that holds it on the boundary of the support
-        (``None`` inside it). ``None`` with no proof. ``params`` is as
+        than 1e-6 short of it, the most it can still be short by (``None``
+        where rounding of the numbers themselves can cost it more: with a
+        covariate of 1e9 and up, say), and the time of the observation that
+        holds it on the boundary of the support (``None`` inside it).
+        ``None`` with no proof. ``params`` is as
         :meth:`_derivative_free`'s, after the parameters' way to the search's
         coordinates."""
         to_search, params_of, free, bounds = params
@@ -827,22 +829,26 @@ class AdditiveHazardsFitter(
         found = prove(self, data, here, free, float(neg_ll(res.x)))
         if found is None:
             return None
-        there = found.params
+        there, held = found.params, found.held
+        gap: float | None = found.gap
         if there is not here:
             x = np.asarray(to_search(there), dtype=float)[free]
             there = np.asarray(params_of(x), dtype=float)
-            res = OptimizeResult(x=x, fun=float(neg_ll(x)), success=True)
+            moved = OptimizeResult(x=x, fun=float(neg_ll(x)), success=True)
+            if not moved.fun < float(neg_ll(res.x)):
+                return None
+            res = moved
             # (there and back through the search's scale: proven as it is)
             found = prove(self, data, there, free, res.fun)
-            if found is None or found.params is not there:
-                return None
-        if not found.held:
-            return res, found.gap, None
+            near = found is not None and found.params is there
+            gap = found.gap if found is not None and near else None
+        if not held:
+            return res, gap, None
         free_ll = functools.partial(self._neg_ll_anywhere, data)
         at = held_at(self, data, free_ll, there, free, bounds, floor, n_obs)
         if at is None:
             _, at = least_share(self, data, there)
-        return res, found.gap, at
+        return res, gap, at
 
     def _rate_absorbs(
         self, center: bool, data: SurpyvalData, fixed: dict
@@ -1058,7 +1064,7 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
-            gap = None
+            gap, settled = None, False
             if not estimates_only_active():
                 proven = self._proven(
                     data,
@@ -1070,6 +1076,7 @@ class AdditiveHazardsFitter(
                 )
                 if proven is not None:
                     (res, gap, held), converged = proven, True
+                    settled = True
 
             params = inv_trans(const(res.x))
 
@@ -1096,15 +1103,15 @@ class AdditiveHazardsFitter(
             find_ridge, self, data, params, set(range(len(params))) - set(free)
         )
         at = None
-        if gap is None or held is not None:
+        if held is not None or not settled:
             at = self._warn_if_on_support_boundary(data, params, held, find)
-        if at is not None or gap is not None:
+        if at is not None or settled:
             # On the boundary, at its maximum (``held``) or short of it,
             # which the search's checks take for a likelihood still rising
-            # (said in its own words); or proven, which they cannot better.
+            # (said in its own words); or settled, which they cannot better.
             verdict = SearchVerdict(
                 res,
-                reached(held is not None, proven=gap is not None),
+                reached(settled or held is not None, proven=gap is not None),
                 search_derivatives(true_neg_ll, res.x),
                 [],
             )

@@ -199,29 +199,38 @@ def test_a_slope_that_is_small_beside_the_others_is_not_nothing(off):
     assert found is None or found.gap > 0.999
 
 
-def test_a_curvature_that_is_small_beside_the_others_is_not_nothing():
-    # A covariate far from 0: two groups at 1e9 and 1e9 + 1. The search stops
-    # 3.3 short, where the likelihood curves in one direction ten billion
-    # times less than in the other
+@pytest.mark.parametrize("off", [1e3, 1e6, 1e9, 1e12, 1e14])
+def test_a_covariate_far_from_0(off):
+    # Two groups, at ``off`` and one more. The search stops 3.3 short, where
+    # the likelihood curves in one direction ``off`` squared times less than
+    # in the other, and said "No finite maximum"
     x = [1.0, 2.0, 3.0, 0.2, 0.3, 0.1]
-    Z = 1e9 + np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])[:, None]
-    m = quietly(sp.ExponentialAH.fit, x, Z)
+    group = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
+    m = quietly(sp.ExponentialAH.fit, x, (off + group)[:, None])
     greatest = 3 * np.log(3 / 6) + 3 * np.log(3 / 0.6) - 6
+    # (each hazard is a difference of two numbers of about 4.5 off, in which
+    # rounding leaves 1e-15 off)
+    rounding = 1e-14 * off
     short = greatest + m.neg_ll()
-    assert m.maximum != "verified" or short <= m.maximum_gap
+    if m.maximum == "verified":
+        assert short <= m.maximum_gap + min(rounding, 1e-7)
+    assert off > 1e12 or m.maximum in ("verified", "not proven")
+    assert off > 1e12 or short < 1e-6 + rounding
+    assert off > 1e6 or m.maximum == "verified"
 
 
-@pytest.mark.parametrize("ratio", [1e4, 1e6, 1e8])
+@pytest.mark.parametrize("ratio", [1e4, 1e6, 1e8, 1e10, 1e12])
 def test_two_groups_whose_hazards_are_far_apart(ratio):
-    # The search stopped 23 to 46 short, with "No finite maximum"
+    # The search stopped 23 to 93 short, with "No finite maximum"
     x = np.array([0.5, 1.0, 1.5, 0.7, 1.3])
     other = ratio * np.array([0.4, 1.0, 1.6, 0.6, 1.4])
     Z = np.repeat([0.0, 1.0], 5)[:, None]
     m = quietly(sp.ExponentialAH.fit, np.r_[x, other], Z)
-    assert m.maximum == "verified"
     greatest = -5 * np.log(ratio) - 10  # (each group's mean is 1 or ratio)
-    # (a hazard of 1 / ratio is a difference of two of about 1)
-    assert greatest + m.neg_ll() <= m.maximum_gap + 1e-15 * ratio
+    # (a hazard of 1 / ratio is a difference of two of about 1: at 1e10 they
+    # are not good for a proof to 1e-6)
+    assert m.maximum == ("verified" if ratio < 1e10 else "not proven")
+    assert greatest + m.neg_ll() <= 1e-6 + 1e-15 * ratio
     np.testing.assert_allclose(np.sum(m.params) * ratio, 1.0, rtol=1e-3)
 
 
