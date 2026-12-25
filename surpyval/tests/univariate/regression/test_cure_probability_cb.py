@@ -178,3 +178,21 @@ def test_no_wald_bound_where_nobody_is_cured(fitter):
         lower, upper = model.cure_probability_cb([[0.0]], method="lr")[0]
     # (the likelihood-ratio bound says how large the share can be)
     assert lower < 1e-6 and 0 < upper < 0.2
+
+
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullMixtureCure, sp.WeibullPromotionTimeCure]
+)
+def test_warns_where_failures_are_still_arriving(fitter):
+    rng = np.random.default_rng(20261225)
+    z = np.repeat([0.0, 1.0], 150)
+    life = np.where(rng.random(300) < 0.3, np.inf, 10 * rng.weibull(2.0, 300))
+    for end, warned in ((9.0, True), (30.0, False)):
+        x, c = np.minimum(life, end), (life > end).astype(int)
+        with fit_anyway():
+            model = fitter.fit(x, z, c=c)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model.cure_probability_cb([[0.0]])
+        said = [str(w.message) for w in caught]
+        assert any("still arriving" in m for m in said) is warned, said

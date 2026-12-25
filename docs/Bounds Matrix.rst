@@ -88,25 +88,25 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 148
    * - offered (coverage study recorded)
-     - 481
-     - 246
+     - 482
+     - 247
      - 13
      - 109
      - 27
      - 91
      - 2
      - 7
-     - 976
+     - 978
    * - offered (no reference recorded)
-     - 1134
-     - 1151
+     - 1133
+     - 1150
      - 18
      - 1721
      - 1527
      - 54
      - 16
      - 116
-     - 5737
+     - 5735
    * - offered (reference recorded)
      - 23
      - 20
@@ -1012,7 +1012,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, GeneralizedGamma, Geometric (+5 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, GeneralizedGamma, Geometric (+6 more)
    * - Parametric
      - param_cb
      - ●
@@ -1024,7 +1024,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+9 more)
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+8 more)
    * - Parametric
      - param_cb
      - ●c
@@ -5029,7 +5029,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - PanelCountRegression: mcf_cb ``bootstrap`` (1).
 - PanelMultiState: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (1).
 - PanelMultiStateRegression: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); param_cb ``bca`` (1); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (2); sojourn_cb ``wald`` (2).
-- Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (19); param_cb ``pivotal`` (1); param_cb ``wald`` (20); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
+- Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
 - ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
 - ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='cif') ``bca`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='cif') ``lr`` (1); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
 - ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (3); length_of_stay_cb ``wald`` (3).

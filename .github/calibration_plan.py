@@ -664,6 +664,7 @@ _NAMED: tuple[Group, ...] = (
         "new-pool-families",
         (
             _c("test_coverage_generalized_gamma.py"),
+            _c("test_coverage_cured_share.py"),
             _c("test_coverage_promotion_time_cure.py"),
             _c("test_coverage_laplace_frailty.py"),
         ),
