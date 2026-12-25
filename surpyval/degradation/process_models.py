@@ -51,6 +51,7 @@ import pandas as pd
 from scipy.integrate import quad
 from scipy.optimize import OptimizeResult, minimize, minimize_scalar
 from scipy.special import (
+    erfcx,
     gammainc,
     gammaincc,
     gammaincinv,
@@ -1747,7 +1748,8 @@ class FirstPassageProcessModel(
         replacement, each with all its readings (a path drawn twice is two
         units), and the model refitted to each as it was fitted (``n_boot``
         refits, seeded by ``random_state``; Davison & Hinkley 1997,
-        sections 3.8 and 5.3).
+        sections 3.8 and 5.3). With fewer than 10 units they are too
+        narrow, and a warning says by how much.
 
         A model built from its parameters, or restored from a dict, keeps
         no data, and offers the Wald bound alone (from a stored
@@ -3014,12 +3016,6 @@ class WienerProcessModel(FirstPassageProcessModel):
         self._init_stress(gamma, stress_ref)
         self._init_y0(y0)
 
-    @property
-    def _variance(self) -> float:
-        """``sigma**2``, infinite where that is beyond a float (Python's
-        power raises there, which stopped a likelihood-ratio search)."""
-        return self.sigma * self.sigma
-
     def _ig_terms(
         self, t: npt.NDArray, distance: float
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -3037,13 +3033,32 @@ class WienerProcessModel(FirstPassageProcessModel):
         ``exp(2 mu D / sigma**2)``. The second term is formed in log space
         because ``exp(2 mu D / sigma**2)`` overflows once it passes ~709 (a
         low-noise or high-threshold process), which made ``sf``/``ff``
-        nan. The log is always at most about ``-log(b)``.
+        nan. The log is always at most about ``-log(b)``: ``2 mu D /
+        sigma**2 = (b**2 - a**2) / 2``, so for ``b > 0`` it is ``-a**2 / 2``
+        and the log of ``Phi(-b) exp(b**2 / 2)``, with no difference of
+        two large numbers and no ``sigma**2`` (a likelihood-ratio search
+        tries spreads whose square is not a float).
         """
-        root = self.sigma * np.sqrt(t)
-        a = (self.mu * t - distance) / root
-        b = (self.mu * t + distance) / root
-        log_second = 2.0 * self.mu * distance / self._variance + log_ndtr(-b)
+        with np.errstate(all="ignore"):
+            root = np.float64(self.sigma) * np.sqrt(t)
+            a = (self.mu * t - distance) / root
+            b = (self.mu * t + distance) / root
+            log_second = np.where(
+                b > 0,
+                np.log(erfcx(np.maximum(b, 0.0) / np.sqrt(2.0)) / 2.0)
+                - 0.5 * a**2,
+                self._log_never(distance) + log_ndtr(-b),
+            )
         return a, log_second
+
+    def _log_never(self, distance: float) -> float:
+        """``2 mu D / sigma**2``, the log of the chance that a process
+        drifting away ever crosses ``distance``."""
+        if self.mu == 0:
+            return 0.0
+        with np.errstate(all="ignore"):
+            each = np.float64(distance) / self.sigma
+            return 2.0 * (self.mu / np.float64(self.sigma)) * each
 
     def _ff_distance(self, t: npt.ArrayLike, distance: float) -> npt.NDArray:
         # Inverse-Gaussian first-passage CDF over ``distance``.
@@ -3062,7 +3077,7 @@ class WienerProcessModel(FirstPassageProcessModel):
         # (#665: sf, ff and Hf at inf were nan with a RuntimeWarning).
         if self.mu > 0:
             return 1.0
-        return float(np.exp(2.0 * self.mu * distance / self._variance))
+        return float(np.exp(self._log_never(distance)))
 
     def _log_sf_distance(
         self, t: npt.ArrayLike, distance: float
@@ -3094,11 +3109,14 @@ class WienerProcessModel(FirstPassageProcessModel):
         out = np.full_like(t, -np.inf, dtype=float)
         pos = (t > 0) & np.isfinite(t)
         tp = t[pos]
-        out[pos] = (
-            np.log(distance / self.sigma)
-            - 0.5 * np.log(2.0 * np.pi * tp**3)
-            - (distance - self.mu * tp) ** 2 / (2.0 * self._variance * tp)
-        )
+        with np.errstate(all="ignore"):
+            sigma = np.float64(self.sigma)
+            apart = (distance - self.mu * tp) / (sigma * np.sqrt(tp))
+            out[pos] = (
+                np.log(distance / sigma)
+                - 0.5 * np.log(2.0 * np.pi * tp**3)
+                - 0.5 * apart**2
+            )
         return out
 
     def _df0(self, t: npt.NDArray, distance: float) -> npt.NDArray:
@@ -3119,12 +3137,14 @@ class WienerProcessModel(FirstPassageProcessModel):
         # ``D**2 / sigma**2`` of the diffusion when there is no mean
         if self.mu > 0:
             return distance / self.mu
-        return distance**2 / self._variance
+        with np.errstate(all="ignore"):
+            each = np.float64(distance) / self.sigma
+            return float(np.clip(each * each, 1e-300, 1e300))
 
     def _random0(
         self, size: int, rng: np.random.Generator, distance: float
     ) -> npt.NDArray:
-        lam = distance**2 / self._variance
+        lam = (distance / self.sigma) ** 2
         if self.mu > 0:
             return rng.wald(distance / self.mu, lam, size=size)
         if self.mu == 0:
