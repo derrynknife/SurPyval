@@ -24,14 +24,21 @@ per dimension.
 
 from __future__ import annotations
 
+import functools
+import inspect
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.ways_out import MEANING, who_takes
+from surpyval.utils.weights import TAKES_WEIGHTS, WeightedRefusal
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 
 def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
@@ -58,6 +65,34 @@ _ONE_TIME = (
     "series); got shape {}. Give an interval by its ends, xl and xr, with "
     "c = 2 for that row and series."
 )
+
+
+def _refusing_other_letters(init: F) -> F:
+    """``init``, with the letters of the data model that rows of several
+    values do not have (``e``, ``i``, ``w``, ...) refused with what takes
+    them, not with Python's ``TypeError`` (principle 1)."""
+    held = inspect.signature(init).parameters
+
+    @functools.wraps(init)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> None:
+        given = [k for k in MEANING if k in kwargs and k not in held]
+        if given:
+            said = ", ".join(f"{k} ({MEANING[k]})" for k in given)
+            ways = dict.fromkeys(who_takes(k, "copula") for k in given)
+            raise ValueError(
+                f"MultivariateSurpyvalData does not hold {said}. "
+                + " ".join(ways)
+            )
+        if "w" in kwargs:
+            raise WeightedRefusal(
+                "MultivariateSurpyvalData does not hold weights (w): no "
+                "multivariate fit takes them. Give identical rows as counts "
+                "n, or fit each series on its own, with its weights, by one "
+                f"of the models that take w: {TAKES_WEIGHTS}."
+            )
+        init(self, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 class MultivariateSurpyvalData:
@@ -131,6 +166,7 @@ class MultivariateSurpyvalData:
     array([3., 9.])
     """
 
+    @_refusing_other_letters
     def __init__(
         self,
         x: npt.ArrayLike,

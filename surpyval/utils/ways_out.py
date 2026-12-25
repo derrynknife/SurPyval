@@ -1410,20 +1410,21 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
     def decorate(method: F) -> F:
         method = takes_ranges(method)
         check = refuse_other_letters(method, answered)
-        weightless = method.__name__ == "fit" and not {
-            "w",
-            "kwargs",
-            "options",
-        } & set(inspect.signature(method).parameters)
+        names = set(inspect.signature(method).parameters)
+        weights = None
+        if method.__name__ == "fit" and not {"w", "kwargs", "options"} & names:
+            weights = "w"
+        elif method.__name__ == "fit_from_df" and "w_col" not in names:
+            weights = "w_col"
 
         @functools.wraps(method)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             check(args, kwargs)
-            if weightless and "w" in kwargs:
+            if weights is not None and weights in kwargs:
                 from surpyval.utils.weights import refuse_unsupported_weights
 
                 raise refuse_unsupported_weights(
-                    args[0] if args else None, method.__qualname__
+                    args[0] if args else None, method.__qualname__, weights
                 )
             return method(*args, **kwargs)
 

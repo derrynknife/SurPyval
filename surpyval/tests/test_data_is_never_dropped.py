@@ -17,7 +17,11 @@ import surpyval.multistate as ms
 import surpyval.recurrent as rc
 from surpyval import life_models
 from surpyval.bayes import log_likelihood_fn, prior
-from surpyval.multivariate import Clayton, Dabrowska
+from surpyval.multivariate import (
+    Clayton,
+    Dabrowska,
+    MultivariateSurpyvalData,
+)
 from surpyval.pymc.likelihood import as_surpyval_data
 
 # Repeated failures of three units, each row a stretch of its unit's life
@@ -275,3 +279,42 @@ def test_pairs_where_one_time_is_read():
     x, Z = [[3.0, 5.0], [6.0, 6.0]], [[0.0], [0.0]]
     with pytest.raises(ValueError, match="ProportionalIntensityNHPP"):
         rc.AndersenGill.fit(x, Z, [1, 1])
+
+
+@pytest.mark.parametrize(
+    "letter, instead",
+    [
+        ("tl", "take truncation as t, of shape"),
+        ("tr", "take truncation as t, of shape"),
+        ("e", "CompetingRisks"),
+        ("i", "one row"),
+        ("s", "MultiState"),
+        ("a", "JointFrailty"),
+        ("Z", "CoxFrailty"),
+        ("w", "Weibull.fit"),
+    ],
+)
+def test_letters_that_rows_of_two_lives_do_not_have(letter, instead):
+    # Python's TypeError, which offered 't' for 'tl'
+    with pytest.raises(ValueError, match=rf"\b{letter}\b.*{instead}"):
+        MultivariateSurpyvalData(np.ones((3, 2)), **{letter: [1, 2, 3]})
+    with pytest.raises(TypeError, match="colour"):
+        MultivariateSurpyvalData(np.ones((3, 2)), colour=[1, 2, 3])
+
+
+def test_columns_of_a_frame_a_fit_does_not_take():
+    log = pd.DataFrame(
+        {"x": [3.0, 9.0, 4.0, 8.0], "lo": [2.0, 9.0, 3.0, 8.0], "w": 1.0}
+    )
+    log = log.assign(i=[1, 1, 2, 2], c=[0, 1, 0, 1], died=[0, 1, 0, 0])
+    rows = dict(i_col="i", c_col="c", terminal_col="died")
+    fit = rc.JointFrailty.fit_from_df
+    # "unhashable type: 'list'"
+    with pytest.raises(ValueError, match="ProportionalIntensityNHPP"):
+        fit(log, None, xl_col="lo", xr_col="x", **rows)
+    # Python's TypeError; and the fit has no counts to offer
+    with pytest.raises(ValueError, match="w_col.*KaplanMeier") as said:
+        fit(log, "x", w_col="w", **rows)
+    assert "counts" not in str(said.value)
+    with pytest.raises(ValueError, match="w_col.*counts, n.*KaplanMeier"):
+        Dabrowska.fit_from_df(log, ["x", "lo"], w_col="w")
