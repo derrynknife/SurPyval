@@ -80,6 +80,7 @@ from .._fit_skeleton import (
     require_finite_fit,
     say_verdict,
     uniform_draws,
+    unless_level,
     verdict_limits,
 )
 from .._likelihood import (
@@ -90,6 +91,7 @@ from .._likelihood import (
 )
 from .._log_age import in_range
 from .._no_maximum import (
+    COVARIATES,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -814,6 +816,7 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
+            verdict = unless_level(verdict, data, self.dist, COVARIATES)
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(

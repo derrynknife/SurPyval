@@ -105,7 +105,9 @@ from .._fit_skeleton import (
     say_verdict,
     search_derivatives,
     uniform_draws,
+    unless_level,
 )
+from .._no_maximum import COVARIATES
 from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
@@ -1032,6 +1034,7 @@ class AdditiveHazardsFitter(
             verdict = judge_search(
                 true_neg_ll, res, coefs, init, n_obs, verified=converged
             )
+            verdict = unless_level(verdict, data, self.dist, COVARIATES)
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if verdict.no_maximum:

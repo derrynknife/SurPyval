@@ -2639,7 +2639,7 @@ Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
 
-Sometimes there is a highest likelihood, but laws of every spread reach it. That
+Sometimes there is a highest likelihood, but laws of many spreads reach it. That
 is so where all you know of each group is the share that failed by one age, or in
 one stretch of ages (``tl`` to the inspection). The refusal then says "No single
 best fit". Look at units of a group at more than one age, or give the law's shape
