@@ -1978,6 +1978,12 @@ The band is pointwise 95%. ``prio``'s line rises steadily, while
 falls only after (to -0.015 by week 52): older prisoners were arrested
 less often, but mainly in the second half of the year.
 
+The fit goes on for as long as the units at risk can tell the covariates
+apart. Once every unit of one arm has left, for example, nothing is left to
+estimate the arm's effect from: the fit stops there and warns,
+``stopped_at`` is the time, and predictions after it are ``nan``. When that
+is does not depend on the units, the origin or the coding of the covariates.
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:

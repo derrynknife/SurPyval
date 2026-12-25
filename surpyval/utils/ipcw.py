@@ -134,8 +134,12 @@ def censoring_factors(
     whole = bool(np.all(n == np.floor(n)))
     with np.errstate(invalid="ignore"):
         # (as one less a share it is rounding where those censored weigh by
-        # far the most; of whole counts it keeps the bits it always had)
-        factor = 1.0 - cens_here / at_risk if whole else stay / at_risk
+        # far the most; of whole counts it else keeps the bits it always had)
+        factor = np.where(
+            whole & (stay > 1e-3 * at_risk),
+            1.0 - cens_here / at_risk,
+            stay / at_risk,
+        )
     # A time nobody is at risk at leaves G as it is.
     return times, np.where(at_risk > 0, factor, 1.0)
 
