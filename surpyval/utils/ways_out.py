@@ -1432,7 +1432,13 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
         @functools.wraps(method)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             check(args, kwargs)
-            if weights is not None and weights in kwargs:
+            if (
+                weights is not None
+                and weights in kwargs
+                # (a fit_from_df may read w_col among its other keywords)
+                and "w"
+                not in _letters_taken(method, args[0] if args else None)
+            ):
                 from surpyval.utils.weights import refuse_unsupported_weights
 
                 raise refuse_unsupported_weights(
