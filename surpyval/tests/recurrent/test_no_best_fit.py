@@ -403,7 +403,7 @@ def test_an_exact_tie_has_no_maximum():
     # and just above it there is one
     nearly = [(2, 6, (3, 4.2))]
     model = CrowAMSAA.fit(**arrays(nearly))
-    assert model.maximum == "not proven" and 0 < model.params[1] < 0.5
+    assert model.maximum == "verified" and 0 < model.params[1] < 0.5
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -467,7 +467,7 @@ def test_a_late_start_is_refused_with_its_numbers():
     assert has_maximum(CoxLewis, late) and has_maximum(GoelOkumoto, late)
     # A system watched from 0 among them settles it, whatever its events
     both = [*late, (0, 10, ())]
-    assert CrowAMSAA.fit(**arrays(both)).maximum == "not proven"
+    assert CrowAMSAA.fit(**arrays(both)).maximum == "verified"
 
 
 def test_counts_and_truncated_data_are_left_to_the_fit():
@@ -762,7 +762,7 @@ def test_a_covariate_can_give_a_late_start_a_maximum():
         Duane.fit(**rows)
     Z = [[float(item)] for item in rows["i"]]
     model = ProportionalIntensityNHPP.fit(**rows, Z=Z, baseline=Duane)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     # (each system's rate at its best: its events over the curve's rise)
     b = np.linspace(0.01, 12, 200_001)
     best = np.zeros_like(b)

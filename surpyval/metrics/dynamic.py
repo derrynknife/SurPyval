@@ -368,7 +368,8 @@ def _refit(fitter: Any, train: Any, at: npt.NDArray, w: float) -> Any:
     from surpyval.univariate.landmark.landmark_cox import LandmarkCox
 
     if fitter is LandmarkCox:
-        return LandmarkCox.fit(train, at=at, horizon=w)
+        with fit_anyway():
+            return LandmarkCox.fit(train, at=at, horizon=w)
     fit = getattr(fitter, "fit", None)
     if callable(fit):
         try:

@@ -224,10 +224,14 @@ def _competing(d):
     return {"x": d["x"], "Z": d["Z"], "e": e, "n": d["n"]}
 
 
-def test_fine_gray_warns_as_cox_does():
+def test_fine_gray_is_refused_as_cox_is():
     # BFGS reported success at -12.2, and the fit returned silently.
     d = _competing(_no_events(reg_data()))
-    model, w = _fit(lambda: FineGray.fit(**d, event="a"))
+    message = "every failure from cause 'a' has the lowest value of column 0"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        FineGray.fit(**d, event="a")
+    with fit_anyway():
+        model, w = _fit(lambda: FineGray.fit(**d, event="a"))
     assert len(w) == 1, [str(x.message) for x in w]
     assert str(w[0].message).startswith(MONOTONE)
     assert "coefficient(s) [0] grow" in str(w[0].message)
@@ -237,11 +241,17 @@ def test_fine_gray_warns_as_cox_does():
     assert not w, [str(x.message) for x in w]
 
 
-def test_competing_risks_fine_gray_warns_once_for_both_causes():
+def test_competing_risks_fine_gray_names_the_cause():
     d = _competing(_no_events(reg_data()))
-    _, w = _fit(
-        lambda: CompetingRisksProportionalHazards.fit(**d, model="Fine-Gray")
-    )
+    with pytest.raises(NoFiniteMaximumError, match="failure from cause 'a'"):
+        CompetingRisksProportionalHazards.fit(**d, model="Fine-Gray")
+    # Fitted all the same, it warns once for both causes
+    with fit_anyway():
+        _, w = _fit(
+            lambda: CompetingRisksProportionalHazards.fit(
+                **d, model="Fine-Gray"
+            )
+        )
     assert len(w) == 1, [str(x.message) for x in w]
     message = str(w[0].message)
     assert message.startswith(MONOTONE)
@@ -1196,16 +1206,18 @@ def test_760_the_newton_finish_can_go_to_the_rounding():
 # ---------------------------------------------------------------------------
 
 
-def test_cox_warns_on_monotone_likelihood():
+def test_cox_refuses_a_monotone_likelihood():
     rng = np.random.default_rng(2)
     x = np.r_[np.full(10, 1.0), np.full(10, 5.0)] + rng.uniform(0, 0.1, 20)
     Z = np.r_[np.ones(10), np.zeros(10)]
     c = np.r_[np.zeros(10), np.ones(10)]
-    with pytest.warns(UserWarning, match=MONOTONE):
-        CoxPH.fit(x=x, Z=Z, c=c)
-    with warnings.catch_warnings(record=True) as caught:
+    late = np.r_[np.full(10, 0.5), np.zeros(10)]
+    for tl in (None, late):
+        with pytest.raises(NoFiniteMaximumError, match=MONOTONE):
+            CoxPH.fit(x=x, Z=Z, c=c, tl=tl)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
-        CoxPH.fit(x=x, Z=Z, c=c, tl=np.r_[np.full(10, 0.5), np.zeros(10)])
+        CoxPH.fit(x=x, Z=Z, c=c, tl=late)
     kinds = {type(w.message) for w in caught}
     assert kinds == {UserWarning}  # no RuntimeWarnings alongside it
 
@@ -1218,7 +1230,7 @@ def test_648_cox_runaway_coefficient_has_nan_standard_error():
     x = np.r_[np.arange(1.0, 16.0), np.arange(20.0, 35.0)]
     Z = np.c_[np.r_[np.ones(15), np.zeros(15)], rng.normal(size=30)]
     c = np.r_[np.zeros(15), np.ones(15)]
-    with pytest.warns(UserWarning, match=MONOTONE):
+    with pytest.warns(UserWarning, match=MONOTONE), fit_anyway():
         model = CoxPH.fit(x=x, Z=Z, c=c)
     se = model.standard_errors()
     assert np.isnan(se[0]) and np.isnan(model.p_values[0])

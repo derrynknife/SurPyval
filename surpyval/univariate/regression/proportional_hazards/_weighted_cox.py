@@ -433,7 +433,9 @@ def fit_weighted_cox(
     )
     from .cox_separation import (
         FAR,
+        LEAVE_OUT,
         information_collapsed,
+        refuse_if_separated,
         runoff_direction,
     )
 
@@ -494,10 +496,18 @@ def fit_weighted_cox(
         info_kept = info_at_start[np.ix_(kept, kept)]
         if (
             not converged
+            or gap is None
             or far
             or information_collapsed(info, info_kept)
             or _diverged_columns(info, info_kept).size
         ):
+            refuse_if_separated(
+                (x, Z, c, n, tl, None),
+                f"{LEAVE_OUT}; or keep it with a penalty, penalizer=0.1, "
+                "which takes the weights too.",
+                tie_method,
+                kept,
+            )
             found = runoff_direction(x, Z[:, kept], c, n, tl, None, tie_method)
             if found is not None:
                 direction, alone = found
