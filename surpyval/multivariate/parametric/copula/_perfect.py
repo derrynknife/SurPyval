@@ -2,19 +2,26 @@
 to a perfect one, so that its likelihood has no finite maximum.
 
 **With the margins held** each row is a point, an interval or a rectangle of
-probabilities ``(u, v)``. As the family tends to ``v = u`` (or ``v = 1 -
-u``), the density of a row seen in both series tends to 0 unless it is *on*
-that line, exponentially in the parameter for the families here whose
-parameter grows without bound and in ``1 / (1 - rho^2)`` for the Gaussian. A
-row on the line has a density that grows without bound, as a power of
-the same. A censored row's probability tends to that of the part of the line
-in its rectangle. So the likelihood grows without bound where every row seen
-in both series is on the line, at least one is, and every other row's rectangle
-has a part of it; and one row off the line is enough for it to fall to
-nothing there. The order of the rows says nothing of this: any two are in
-one order, or in the other. (For the Student-t a row off the line costs a power
-only, so that data with many on it and a few off can run off too: that is left
-to the likelihood.)
+probabilities ``(u, v)``. As the family tends to ``v = u`` (or ``v = 1 - u``),
+the density of a row seen in both series tends to 0 unless it is *on* that
+line, exponentially in the parameter for the families here whose parameter
+grows without bound and in ``1 / (1 - rho^2)`` for the Gaussian. A row on the
+line has a density that grows without bound, as a power of the same. A
+censored row's probability tends to that of the part of the line in its
+rectangle. So the likelihood grows without bound where every row seen in both
+series is on the line, at least one is, and every other row's rectangle has a
+part of it; and one row off the line is enough for it to fall to nothing
+there. (With truncation a row is divided by its window's mass, which can fall
+as fast where the window leaves the line out: nothing is claimed of such a
+row.) The order of the rows says nothing of this: any two are in one order, or
+in the other. (For the Student-t a row off the line costs a power only, so
+that data with many on it and a few off can run off too: that is left to the
+likelihood.)
+
+A row censored in both series whose rectangle only touches the line, at a
+corner, has a probability that falls as ``1 / theta`` (for the elliptical ones
+as ``sqrt(1 - rho^2)``), as the density of one on the line grows. So those on
+the line have to outweigh those that touch it.
 
 **Where the margins are fitted with the copula** they can put the rows on the
 line. :func:`can_be_put_on_the_line` looks for margins of the families that
@@ -31,8 +38,10 @@ import numpy.typing as npt
 #: How far from the line a row may be and count as on it: the rounding of
 #: two known margins (a share of the distance to the nearest side, and
 #: some of the last digits), and the accuracy to which a fit finds the
-#: parameters of margins that map one series onto the other.
-_ROUNDING, _FITTED = 1e-12, 1e-6
+#: parameters of margins that map one series onto the other: so much, and
+#: no more than such a share of the distance to the nearest side, as with
+#: rare failures every probability is next to 0.
+_ROUNDING, _FITTED, _FITTED_SHARE = 1e-12, 1e-6, 2e-3
 #: The same for margins solved for (:func:`can_be_put_on_the_line`), as a
 #: share of the range of the rows' probabilities: margins that grow flat
 #: bring any rows together, and lose more likelihood than that gains.
@@ -70,15 +79,23 @@ def on_the_line(
         e, f = 1.0 - f, 1.0 - e
     side = onp.minimum(a, 1.0 - a)
     off = _ROUNDING * side + 4e-16
-    if fitted:
-        off = onp.full(a.shape, _FITTED if fitted is True else float(fitted))
+    if fitted is True:
+        near = onp.minimum(side, onp.minimum(e, 1.0 - e))
+        near = onp.where(both, near, 0.5)
+        off = onp.minimum(_FITTED, _FITTED_SHARE * near)
+    elif fitted:
+        off = onp.full(a.shape, float(fitted))
     if (onp.abs(a - e) > off)[both].any():
         return False
     # The part of the line in each other row's rectangle: a point is enough
-    # where one series is seen, and a length is needed where neither is
+    # where one series is seen; where neither is, one is a corner that touches
     part = onp.minimum(b, f) - onp.maximum(a, e)
-    seen = (c0 == 0) | (c1 == 0)
-    return bool(onp.all(onp.where(seen, part >= -off, part > off)))
+    if (part < -off).any():
+        return False
+    neither = (c0 != 0) & (c1 != 0)
+    counts = onp.asarray(weights, dtype=float)[counted]
+    touching = counts[neither & (part <= off)].sum()
+    return bool(counts[both].sum() > touching)
 
 
 def _contradicted(sign: int, data: Any, i: int, j: int) -> bool:
