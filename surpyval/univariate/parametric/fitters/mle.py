@@ -1627,11 +1627,14 @@ def fitted_covariance(
             asym = np.max(np.abs(hess_u - hess_u.T)) > 1e-4 * max(
                 np.max(np.abs(hess_u)), 1.0
             )
-            if np.isnan(hess_u).any() or asym:
+            by_steps = bool(np.isnan(hess_u).any() or asym)
+            if by_steps:
                 hess_u = Hessian(transformed_fun)(u_var)
             cov_u = inv(hess_u)
             if np.isnan(cov_u).any():
+                by_steps = True
                 cov_u = inv(Hessian(transformed_fun)(u_var))
+            model._covariance_by_steps = by_steps
             jac_u = jacobian(u_to_phi)(u_var)
             # Covariance of the extended vector (*params, p?, f0?);
             # fixed parameters have zero rows and columns

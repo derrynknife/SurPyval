@@ -20,11 +20,12 @@ row with ``n = 3`` is three independent units (three groups), and with
 clusters its three units share the row's label. Either way the result is
 that of the data written out one row per unit.
 
-The scores are the gradient, by central differences, of each row's own
-log-likelihood: the terms of
-:func:`~surpyval.univariate.regression._likelihood.regression_neg_ll`
-computed row by row, so every kind of censoring and truncation the fit
-takes is in them.
+The scores are the gradient of each row's own log-likelihood: the terms
+of :func:`~surpyval.univariate.regression._likelihood.regression_neg_ll`
+row by row, so every kind of censoring and truncation the fit takes is in
+them. They are taken by automatic differentiation, as a weighted fit's
+are, and by central differences where a baseline has no derivative to
+give.
 """
 
 from __future__ import annotations
@@ -80,8 +81,86 @@ def row_scores(
     step: npt.NDArray,
 ) -> npt.NDArray:
     """The ``(rows, len(p_hat))`` matrix of each row's score for one unit
-    at ``p_hat``: central differences of :func:`row_log_likelihood` in
-    the ``free`` parameters (``step`` theirs), 0 in the others."""
+    at ``p_hat``: the derivative of :func:`row_log_likelihood` in the
+    ``free`` parameters, 0 in the others.
+
+    By automatic differentiation (:func:`surpyval.utils.weights.row_scores`,
+    one pass a parameter). A central difference (``step`` the free
+    parameters') has few digits left in a narrow interval's row, whose
+    log-likelihood is itself known to few; it stands where a derivative
+    is refused (a baseline with none, such as one the user wrote) or not
+    finite, or where the rows' do not add up to the gradient the fit was
+    made with."""
+    traced = _traced_scores(model, data, p_hat, free)
+    if traced is None:
+        return _scores_by_difference(model, data, p_hat, free, step)
+    scores = np.zeros((len(data), len(p_hat)))
+    scores[:, free] = traced
+    return scores
+
+
+#: How far the rows' scores may add up from the likelihood's gradient, as
+#: a share of the sum of their sizes: rounding, against a missing term.
+_ADDS_UP = 1e-6
+
+
+def _traced_scores(
+    model: ParametricRegressionModel,
+    data: SurpyvalData,
+    p_hat: npt.NDArray,
+    free: list,
+) -> npt.NDArray | None:
+    """The ``(rows, len(free))`` scores by automatic differentiation;
+    ``None`` where they are not to be had: the model has a function that
+    cannot be differentiated, a score is not finite, or the scores do not
+    add up to the gradient. (They are a derivative of the gradient in the
+    rows' counts, so a function whose derivative is not itself traced
+    would drop out of them and not of the gradient.)"""
+    from autograd import grad
+
+    from surpyval.utils.weights import row_scores as traced_row_scores
+    from surpyval.utils.weights import with_counts
+
+    fitter = model.model
+    held = np.asarray(p_hat, dtype=float)
+
+    def loglik(rows: Any, theta: Any) -> Any:
+        full = list(held)
+        for k, i in enumerate(free):
+            full[i] = theta[k]
+        return -fitter.neg_ll(rows, *full)
+
+    try:
+        scores = traced_row_scores(loglik, data, held[free])
+        ones = with_counts(data, np.ones(len(data)))
+        with np.errstate(all="ignore"):
+            total = grad(lambda theta: loglik(ones, theta))(held[free])
+    except (
+        ArithmeticError,
+        AttributeError,
+        NotImplementedError,
+        TypeError,
+        ValueError,
+    ):
+        # (what autograd raises at a function it has no derivative of, or
+        # that turns a traced value into a number)
+        return None
+    if not np.isfinite(scores).all():
+        return None
+    off = np.abs(scores.sum(axis=0) - total)
+    if not np.all(off <= _ADDS_UP * np.abs(scores).sum(axis=0)):
+        return None
+    return scores
+
+
+def _scores_by_difference(
+    model: ParametricRegressionModel,
+    data: SurpyvalData,
+    p_hat: npt.NDArray,
+    free: list,
+    step: npt.NDArray,
+) -> npt.NDArray:
+    """:func:`row_scores` by central differences of ``step``."""
     scores = np.zeros((len(data), len(p_hat)))
     fitter = model.model
     with np.errstate(all="ignore"):
