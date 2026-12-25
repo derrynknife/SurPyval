@@ -28,7 +28,12 @@ chi-squared test rejected 14% to 21% with 3 items a group and 9% to 14%
 with 5; the permutation and t tests 1.5% to 6% and 1.5% to 7% in every
 design; at a rate ratio of 2 the permutation test had the more power in
 18 of the 24 designs and weights (up to 6 points with the frailty) and
-the t test in 2 (up to 3.5 points).
+the t test in 2 (up to 3.5 points). This file's first full run (the same
+day, on b8936291; 30 minutes on four workers): the permutation test
+rejected 1.45% to 6.1% under the null, the t test 1.45% to 6.65%, the
+chi-squared 4.5% to 21.35% (31 and 32 designs of 48 over the tolerance);
+the powers as above, to the third decimal but where the random
+arrangements differ.
 """
 
 import os
