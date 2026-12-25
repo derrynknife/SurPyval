@@ -214,10 +214,10 @@ def test_no_covariates_with_left_censoring_is_the_univariate_fit(as_left):
 def test_two_stages_are_the_joint_maximum(fitted):
     model, x, c, Z = fitted
     assert model.fit_route == "two-stage"
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     joint = sp.WeibullZeroInflated.fit(x, Z, c=c, method="joint")
     assert joint.fit_route == "joint"
-    assert joint.maximum == "not proven"
+    assert joint.maximum == "verified"
     assert_allclose(model.neg_ll(), joint.neg_ll(), rtol=1e-11)
     assert_allclose(model.params, joint.params, rtol=1e-4, atol=1e-5)
     se = np.sqrt(np.diag(model.covariance()))
@@ -289,7 +289,7 @@ def test_late_entry_says_nothing_of_f0():
     x, c, Z, entry = x[keep], c[keep], Z[keep], entry[keep]
     model = sp.WeibullZeroInflated.fit(x, Z, c=c, tl=entry)
     assert model.fit_route == "two-stage"
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     # Stage 1 is the binary regression of the units that entered at 0
     at_zero = entry == 0
     first = _incidence_fit(
@@ -468,7 +468,7 @@ def test_links_formulas_and_named_columns():
             x, Z, c=c, method="joint"
         )
         assert model.incidence_link == link
-        assert model.maximum == "not proven"
+        assert model.maximum == "verified"
         assert_allclose(model.neg_ll(), joint.neg_ll(), rtol=1e-10)
         # another link, nearly the same fitted probabilities
         assert_allclose(

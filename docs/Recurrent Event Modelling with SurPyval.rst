@@ -566,13 +566,16 @@ whether the same systems changed at an intervention.)
 
     assert abs(result.diff(10) - 2 / 3) < 1e-12
     assert result.p_value > 0.05 and result.tests["linear"]["p_value"] > 0.05
+    assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). The
-warnings say that three items are too few for either answer: the interval is
-too narrow and the p-values too small. ``result.plot()`` draws the difference
-with its interval and a line at zero. The difference stops at the end of the shorter follow-up
+and neither test finds a clear difference (p-values 0.39 and 0.38). Three
+pumps a site can be split into two groups of three in only 20 ways, too few
+for a permutation p-value below 0.1, so the tests are referred to Student's
+t, and a warning says so. The other warning says that three items are too
+few for the interval: it is too narrow. ``result.plot()`` draws the
+difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
 
@@ -594,19 +597,34 @@ over the times both groups are observed, up to the last such time
 :math:`\tau`. ``tests["constant"]`` uses :math:`w` as it is;
 ``tests["linear"]`` multiplies it by :math:`(\tau - t)/\tau`, giving early
 times more weight, which compares the average gap between the curves
-rather than the gap at the end. :math:`U^2 / \widehat{Var}(U)` is
-chi-squared with one degree of freedom when the groups' rates are the
-same. The robust variance of :math:`U` (the default) sums the square of
-each item's weighted deviations from its group's steps, so it allows for
-items differing in their rates; ``test_variance="poisson"`` assumes every
-item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+rather than the gap at the end. :math:`U` is divided by its robust
+standard error: each group's share of its variance is the jackknife one,
+the group's part of :math:`U` with each of its items left out in turn, so
+it allows for items differing in their rates. Its p-value is the share of
+the ways of splitting the items into groups of the same sizes (all of
+them up to 10,000, 999 at random past that, ``n_perm=``) whose statistic
+is at least as large as the observed one: a permutation test, which holds
+its level with few items. ``method="t"`` refers it to Student's t with
+Satterthwaite's degrees of freedom instead (with every item watched for
+the same time it is Welch's t test of the items' numbers of events), as
+the permutation test does where its splits are too few to reach the
+level. ``method="chi2"`` is the test as Cook, Lawless and Nadeau published
+it: :math:`U^2 / \widehat{Var}(U)` against chi-squared with one degree of
+freedom, with the Lawless-Nadeau robust variance (each item's weighted
+deviations from its group's steps, summed and squared), or, with
+``test_variance="poisson"``, a variance that assumes every item follows
+one Poisson process and is too small when they do not. The differences,
+their variances and the chi-squared tests match R's ``reda::mcfDiff`` and
+``reda::mcfDiff.test``.
 
-The robust variance is told from how the items of a group differ, so it
-takes a number of them. In simulations of groups that are the same, a 5%
-test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
-with 10 and 7% with 20. Below 10 items in either group a warning says so.
-It also says so where the items of a group do not differ at all, as in a
+The chi-squared test rests on large-sample theory, and with few items its
+variance is too small. In simulations of groups that are the same, a 5%
+chi-squared test rejected 14% to 21% of the time with 3 items per group, 9%
+to 14% with 5, 6% to 9% with 10 and 4.5% to 7% with 30; the permutation
+test 1.5% to 6% and the t test 1.5% to 7%, in each of 48 designs
+(``surpyval/tests/calibration/test_coverage_mcf_diff.py``). With
+``method="chi2"``, below 10 items in either group a warning says so. It
+also says so where the items of a group do not differ at all, as in a
 group without events: that group's share of the variance is then 0. Where
 the items of neither group differ (three machines with three failures each,
 against three with none) the whole variance is 0, which does not mean that

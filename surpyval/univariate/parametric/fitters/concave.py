@@ -3,7 +3,9 @@ coordinates, for the proof that a fit is the maximum
 (:mod:`surpyval.utils.maximum_proof`).
 
 A model that is not listed here is not known to be concave, and is not
-proven: a fit of it is only checked where it stopped.
+proven: a fit of it is only checked where it stopped. (Normal and LogNormal
+fits to failures and running units with late starts are proven another way,
+by :mod:`~surpyval.univariate.parametric.fitters.one_peak`.)
 
 Why each is concave
 -------------------
@@ -39,7 +41,8 @@ parameter at a value is, where it is a linear equation in them.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
   linear in the coefficients too. (Of a DiscreteWeibull and a Geometric,
   proportional hazards: a failure on count ``k`` is one between ``k - 1``
-  and ``k`` of the Weibull and the Exponential regression.)
+  and ``k`` of the Weibull and the Exponential regression.) A Gamma's has
+  coordinates of its own (:func:`_gamma_rates`).
 """
 
 from collections.abc import Callable
@@ -80,7 +83,7 @@ def _both(first: Any, second: Any) -> Any:
 
 
 #: z = a + b log(x), with b the shape: Weibull and LogLogistic.
-_SHAPE_ON_LOG = Coordinates(
+SHAPE_ON_LOG = Coordinates(
     _ANY,
     (1,),
     lambda p: _both(-p[1] * np.log(p[0]), p[1]),
@@ -175,8 +178,8 @@ cox_lewis_coordinates = Coordinates(
 #: Each family's coordinates, by the name of its class, the first that
 #: takes the data being used.
 _FAMILIES: "dict[str, tuple[Coordinates, ...]]" = {
-    "Weibull_": (_SHAPE_ON_LOG, _WEIBULL_HAZARD),
-    "LogLogistic_": (_SHAPE_ON_LOG,),
+    "Weibull_": (SHAPE_ON_LOG, _WEIBULL_HAZARD),
+    "LogLogistic_": (SHAPE_ON_LOG,),
     "LogNormal_": (_LOCATION_SCALE, _NORMAL_NATURAL),
     "Normal_": (_LOCATION_SCALE, _NORMAL_NATURAL),
     "Logistic_": (_LOCATION_SCALE,),
@@ -327,7 +330,19 @@ _REGRESSIONS = {
     ("Accelerated Failure Time", "Weibull_"),
     ("Accelerated Failure Time", "Exponential_"),
     ("Accelerated Failure Time", "LogNormal_"),
+    ("Accelerated Failure Time", "LogLogistic_"),
+    ("Accelerated Failure Time", "Gamma_"),
     ("Proportional Odds", "Logistic_"),
+    # (covariates on the life alone)
+    ("Distributional", "Weibull_"),
+    ("Distributional", "Exponential_"),
+    ("Distributional", "LogNormal_"),
+    ("Distributional", "LogLogistic_"),
+    ("Distributional", "Gamma_"),
+    ("Distributional", "Normal_"),
+    ("Distributional", "Logistic_"),
+    ("Distributional", "Gumbel_"),
+    ("Distributional", "GumbelLEV_"),
 }
 #: An Exponential in the log of its rate, which a linear predictor adds to.
 _LOG_RATE = Coordinates(
@@ -367,11 +382,15 @@ def regression_coordinates(
     family = family_of(dist)
     if (kind, family) not in _REGRESSIONS:
         return None
-    known = _LOG_RATES.get(family) or _FAMILIES[family]
     kinds = kinds_of_data(data, dist.support)
+    if family == "Gamma_":
+        gamma = _gamma_rates(k_coef)
+        covered = kinds <= gamma.data and set(fixed) <= set(gamma.held)
+        return gamma if covered else None
+    known = _LOG_RATES.get(family) or _FAMILIES[family]
     k = 1 if family in _LOG_RATES else 2
     on_baseline = {i for i in fixed if i < k}
-    scaled = kind == "Accelerated Failure Time" and k == 2
+    scaled = kind in ("Accelerated Failure Time", "Distributional") and k == 2
     for each in known:
         if each is _NORMAL_NATURAL:
             # (a linear predictor is not linear in these)
@@ -379,6 +398,36 @@ def regression_coordinates(
         if kinds <= each.data and on_baseline <= set(each.held):
             return with_coefficients(each, k, k_coef, scaled)
     return None
+
+
+def _gamma_rates(extra: int) -> Coordinates:
+    """``(alpha, alpha log(rate / alpha), alpha coefficients)``, for a Gamma
+    whose log rate the covariates act on. With ``s`` the log of a unit's rate
+    over ``alpha``, an exact failure adds ``alpha (s + log x - x exp(s))``,
+    the perspective of a concave function of ``s``, and ``alpha log(alpha) -
+    log Gamma(alpha)``, whose second derivative, ``1 / alpha -
+    trigamma(alpha)``, is below 0."""
+
+    def to(p: Any) -> Any:
+        head = np.array([p[0], p[0] * (np.log(p[1]) - np.log(p[0]))])
+        return np.concatenate([head, p[0] * p[2:]])
+
+    def back(t: Any) -> Any:
+        head = np.array([t[0], t[0] * np.exp(t[1] / t[0])])
+        return np.concatenate([head, t[2:] / t[0]])
+
+    def on_coefficient(j: int) -> Callable:
+        def held(v: float) -> tuple:
+            row = onp.zeros(2 + extra)
+            row[0], row[2 + j] = -v, 1.0
+            return tuple(row), 0.0
+
+        return held
+
+    # (the rate held at a value is no linear equation)
+    held: dict = {2 + j: on_coefficient(j) for j in range(extra)}
+    held[0] = lambda v: ((1.0,) + (0.0,) * (1 + extra), v)
+    return Coordinates(frozenset({"exact"}), (0,), to, back, held)
 
 
 def with_coefficients(
@@ -493,7 +542,7 @@ def _by_slopes(
 
 def prove_in(
     neg_ll: Callable[[Any], Any],
-    where: "tuple[Callable, Callable, tuple]",
+    where: "tuple[Callable, Callable, tuple | Callable]",
     flat: Flat,
     params: npt.ArrayLike,
     covariance: "npt.ArrayLike | None" = None,
@@ -503,10 +552,11 @@ def prove_in(
     is of: ``params``, or those that Newton's method leads to.
 
     ``where`` is ``(to, back, positive)`` of the coordinates in which it is
-    concave (:class:`Coordinates`), ``flat`` what held parameters leave of
-    them, and ``covariance`` the parameters' covariance matrix, where the
-    fit has it. ``None`` where the coordinates of ``params`` are not
-    finite."""
+    concave (:class:`Coordinates`), ``positive`` those of them that must be
+    above 0 or a function that says whether a point is in the convex set they
+    fill, ``flat`` what held parameters leave of them, and ``covariance`` the
+    parameters' covariance matrix, where the fit has it. ``None`` where the
+    coordinates of ``params`` are not finite."""
     to, back, positive = where
     params = onp.asarray(params, dtype=float)
 
@@ -531,9 +581,11 @@ def prove_in(
 
     def inside(s: npt.NDArray) -> bool:
         t = flat.up(s)
-        return bool(onp.all(onp.isfinite(t))) and all(
-            t[i] > 0 for i in positive
-        )
+        if not onp.all(onp.isfinite(t)):
+            return False
+        if callable(positive):
+            return bool(positive(t))
+        return all(t[i] > 0 for i in positive)
 
     with onp.errstate(all="ignore"):
         t = onp.asarray(to(params), dtype=float)

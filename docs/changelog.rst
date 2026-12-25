@@ -55,6 +55,19 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- **The p-values of** ``mcf_diff`` **change: its robust tests are permutation
+  tests by default** (``method="permutation"``), which hold their level with
+  few items. In 48 designs of groups that are the same, the chi-squared test
+  rejected 14 to 21% of them at 5% with 3 items a group, 9 to 14% with 5 and 6
+  to 9% with 10; the permutation test 1.5 to 6%. Its statistic is the score
+  over its jackknife standard error, and its p-value counts the ways of
+  splitting the items into the two groups (all of them up to 10,000, else
+  ``n_perm=999`` at random, seeded by ``random_state``). Where those are too
+  few to reach ``alpha_ci`` (3 items against 3 split 20 ways, none below 0.1)
+  it uses Student's t with Satterthwaite's degrees of freedom, with a warning;
+  ``method="t"`` asks for that. ``method="chi2"`` gives the earlier p-values,
+  those of ``reda::mcfDiff.test``. ``test_variance="poisson"`` and the
+  difference and its interval do not change.
 - **The prediction ranges of existing ``forecast`` calls on a repairable fleet
   change; the expected numbers do not.** The ranges carry the fit's uncertainty
   by default (``uncertainty="fit"``): Poisson processes with and without
@@ -292,22 +305,6 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
-- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
-  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
-  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
-  so a bound could move visibly from one ``random_state`` to another. The numbers
-  change by about that much, the movement is a little under half of what it was,
-  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
-  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
-  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
-  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
-  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
-- **Simulated counts average 10,000 histories by default**, not 1,000, so their
-  error is about a third of what it was: ``mcf``, ``plot`` and a repair model's
-  ``forecast``, where the count is simulated.
-  ``items=1000`` with the same ``random_state`` gives the old numbers, for a
-  fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
-  all is simulated a group of units at a time, which bounds the memory it takes.
 - **Fit again if you used either of these:** weights ``w`` in an accelerated-life fit
   with ``GeneralLinear`` or ``GeneralLogLinear``, or ``tr_col`` and ``reached`` in
   ``ParametricMultiStateRegression.fit_from_df``. Both were read and then not used,
@@ -364,9 +361,24 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
-  simulates and gives the numbers it gave (with ``items=1000``, where it gave
-  only ``random_state``); one that relied on ``np.random.seed`` alone needs
-  ``method="simulation"``. With ``q < 0`` nothing changes.
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
 - **A repair model's expected count is calculated, not simulated**: ``mcf(x)``
   and ``plot()`` of ``GeneralizedOneRenewal`` with ``q >= 0``,
   ``GeneralizedRenewal`` (both Kijima types), ``ARA`` and ``ARI``. They averaged
@@ -383,13 +395,13 @@ v0.36 (unreleased)
   ``method="exact"`` then refuses and says why: a ``GeneralizedOneRenewal`` with
   ``q < 0``, Kijima II with ``q > 1`` and a hazard that keeps rising, and a
   lifetime with a longest value that the repairs let the age reach.
-- **A repair model's forecast is calculated, not simulated**: the expected
-  numbers, the variance and the prediction limits of ``forecast`` for the same
-  four models came from 1000 simulated futures of each unit, different on every
-  call (the expected numbers 0.5% to 1.5% out). They now come from the
-  probability of each number of failures of each unit, from its current state,
-  and ``simulations`` is ``None``. It takes longer: about 0.1 to 2 seconds a
-  unit in the models tried.
+- **A repair model's forecast is calculated, not simulated** (with
+  ``uncertainty=None``): the expected numbers, the variance and the prediction
+  limits of ``forecast`` for the same four models came from 1000 simulated
+  futures of each unit, different on every call (the expected numbers 0.5% to
+  1.5% out). They now come from the probability of each number of failures of
+  each unit, from its current state, and ``simulations`` is ``None``. It takes
+  longer: about 0.1 to 2 seconds a unit in the models tried.
 
   ``items=`` simulates the variance and the limits, which is quicker for a large
   fleet; the expected numbers stay calculated. ``random_state=`` alone does not
@@ -410,14 +422,6 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
-- **Late-entry data whose failures came early are refused by a** ``Weibull``,
-  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
-  each) and the failures' mean age (its log for the first two) is below the middle of the
-  time watched, the likelihood has no maximum: it keeps increasing as the distribution
-  spreads out. The fit used to return where the search stopped, with a warning. It now
-  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
-  multi-state model with such a cause or transition is refused too. Bootstrap refits
-  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
@@ -1014,8 +1018,7 @@ v0.36 (unreleased)
   took 0.1 s.
 - ``CoxPH.fit_case_cohort`` models have pointwise Wald bounds on ``sf``, ``ff`` and ``Hf``
   (``cb``), which allow for the sampling of the subcohort, for every method. Both kinds of
-  sampled-cohort model save and load (``to_dict``, ``to_json``). A Prentice fit whose
-  variance step did not converge reports ``maximum == "unverified"``.
+  sampled-cohort model save and load (``to_dict``, ``to_json``).
 - ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
   cohort's number at risk then, the model has a baseline hazard, the curves and their
   bounds.
@@ -1052,6 +1055,63 @@ v0.36 (unreleased)
   ``draws=`` sets of parameters drawn from the fit (1000 by default). With few failures
   these fall short: at 90%, with six failures, they held 79%. The docstring says so and
   names ``fit_bayes(...).count`` for that case.
+- **Log-logistic proportional odds and accelerated failure time fits with the shape held**
+  (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
+  shape lets fail. They gave a scale such as 1e-28, at times with no warning.
+- **Limited-failure fits** (``lfp=True``) **where fewer than 1 in 10 million units would
+  still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
+  to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
+  were off by up to 0.2 in deviance. It now keeps its digits. Other fits do not change.
+- **Fine-Gray fits with late entries and sampling weights over many orders of magnitude.**
+  Where the rows that enter late weigh about 1e12 times the others, the weights of the
+  censoring and entry distributions were rounding, and could be negative. They are summed
+  over the units at risk. Ordinary weights are not affected.
+- **Case-cohort fits say what went wrong.** A fit whose coefficients run off is refused for
+  that, and no longer for a constant covariate or with ``nan`` coefficients.
+  ``method="prentice"`` gives its estimate where only its variance, which is taken at
+  Self-Prentice's estimate, does not exist: the standard errors are ``nan``, and a warning
+  names ``barlow`` and ``lin-ying``.
+- ``maximum_gap`` is never smaller than the rounding of the log-likelihood.
+- **Cure and zero-inflated regressions are proven, or refused.** ``model.maximum`` can be
+  ``"verified"`` for the promotion-time cure, mixture cure and zero-inflated regressions,
+  with a ``model.maximum_gap``; "Proof of the maximum" in Parametric Estimation lists the
+  data that this covers. Data proven to have no best fit are refused
+  (``NoFiniteMaximumError``) where they gave a warning: a follow-up too short to show units
+  that never fail (the message names the group, the plain model to fit, and what a cured
+  share needs), a cure regression in which every unit failed, covariates that reproduce
+  every failure age, and a zero-inflated regression whose working units have no best life
+  of their own. ``fit_anyway()`` returns the fit as before.
+- A mixture cure regression with a numeric covariate searches from two more starts per
+  covariate, so an estimate can move, to a higher maximum. It says ``"local maximum"``, with
+  a warning, where the likelihood is higher still as the coefficients of the cured share
+  run off.
+- Cure regressions no longer refuse data in which a unit that entered late was found
+  failed, as if one failure age explained them.
+- Cure and zero-inflated regressions of units each looked at once, at few ages: a fit that
+  reaches the shares that failed is ``"verified"`` where it has as many parameters as there
+  are looks, and refused with "No single best fit" where it has more. Regressions of groups
+  looked at at several ages are refused so too, where they have parameters to spare.
+- ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
+  regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
+  be the highest point of the likelihood.
+- **Laws of counts with a window far out** kept too few digits of its probability: a
+  ``Poisson`` fitted to 300 counts of mean 5, and one known to lie between 45 and 60, gave a
+  mean of 9.8. It is 5.2. The same loss beside a limited share, zeros or a known hazard
+  ratio is cured too.
+- **Joint models with failure modes:** the chance of failing by each mode was wrong where a
+  mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
+  chance of failing at all was right.
+- **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
+  too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
+  of an item's life. The integral over age is now split on both sides of it, at no cost in
+  time.
+- A joint fit whose failures lie all but on one Weibull law no longer ends in an
+  ``AttributeError``.
+- **LogNormal and Normal fits with late entry and running units are proven.** Fitted to
+  failures and right censored units of which some were first watched late (``tl``), they are
+  ``"verified"`` with a ``maximum_gap``. Before they were ``"not proven"``. Their
+  log-likelihood is not known to be concave, but it has one peak at most, and the fit is
+  shown to be at it.
 
 v0.35 (24 December 2026)
 ------------------------

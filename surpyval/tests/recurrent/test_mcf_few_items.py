@@ -39,7 +39,7 @@ def group(times, terminal=False, end=10.0):
 def test_no_spread_is_no_exact_difference(times, terminal):
     a, b = group(times, terminal), group([()] * 3, terminal)
     with pytest.warns(UserWarning, match="no answer with the constant") as w:
-        result = mcf_diff(a, b)
+        result = mcf_diff(a, b, method="chi2")
     said = str(w[0].message)
     assert f"3 items and {3 * len(times[0])} events in group a" in said
     assert "linear weight is too small" in said
@@ -55,6 +55,10 @@ def test_no_spread_is_no_exact_difference(times, terminal):
     again = MCFDiffResult.from_dict(result.to_dict())
     with pytest.warns(UserWarning, match="bounds are nan at 1 time"):
         assert np.isnan(again.diff_cb(9)).all()
+    # The permutation test (the default) has no answer either, and says so
+    with pytest.warns(UserWarning, match="no answer with the constant"):
+        default = mcf_diff(a, b)
+    assert np.isnan(default.p_value)
 
 
 def test_the_poisson_variance_answers():
@@ -79,16 +83,20 @@ def test_too_few_items_and_a_group_without_events(terminal):
         warnings.simplefilter("error")
         mcf_diff(big, big).diff_cb([3, 9])
     with pytest.warns(UserWarning, match="15 items in group a and 4 in"):
-        result = mcf_diff(big, few)
+        result = mcf_diff(big, few, method="chi2")
     with pytest.warns(UserWarning, match="15 items in group a and 4 in"):
         result.diff_cb(9)
     with pytest.warns(UserWarning, match="group b has no events in its 15"):
-        result = mcf_diff(big, empty)
+        result = mcf_diff(big, empty, method="chi2")
     assert result.p_value < 0.05
     with pytest.warns(UserWarning, match="group b has no events in its 15"):
         result.diff_cb(9)
     with pytest.warns(UserWarning, match="15 item.* group b do not differ"):
-        mcf_diff(big, group([(k / 2,) for k in range(1, 16)], terminal))
+        mcf_diff(
+            big,
+            group([(k / 2,) for k in range(1, 16)], terminal),
+            method="chi2",
+        )
 
 
 def test_a_score_of_zero_needs_no_variance():
@@ -101,16 +109,23 @@ def test_a_score_of_zero_needs_no_variance():
 
 
 def test_it_is_welchs_test_of_the_counts_but_for_the_correction():
-    """Items all watched for the same time: the statistic is Welch's with
-    each group's variance over ``n`` in place of ``n - 1``, so what a
-    correction would have to do is known exactly."""
+    """Items all watched for the same time: the chi-squared statistic is
+    Welch's with each group's variance over ``n`` in place of ``n - 1``;
+    the jackknife variance of the permutation and t references makes that
+    correction, so theirs is Welch's."""
     rng = np.random.default_rng(51)
     counts = [rng.poisson(3.0, 12), rng.poisson(4.0, 12)]
     a, b = (
         group([np.sort(rng.uniform(0, 10, n)) for n in own]) for own in counts
     )
     welch = ttest_ind(*counts, equal_var=False).statistic
-    assert_allclose(mcf_diff(a, b).statistic, welch**2 * 12 / 11, rtol=1e-10)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        chi = mcf_diff(a, b, method="chi2").statistic
+    assert_allclose(chi, welch**2 * 12 / 11, rtol=1e-10)
+    for method in ("t", "permutation"):
+        got = mcf_diff(a, b, method=method, random_state=1).statistic
+        assert_allclose(got, welch**2, rtol=1e-10)
 
 
 @KINDS
