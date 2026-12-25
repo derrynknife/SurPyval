@@ -64,7 +64,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.weights import few_effective_said_later
+from surpyval.utils.weights import as_weighted, few_effective_said_later
 
 from .._aliasing import (
     aliased_columns,
@@ -982,9 +982,9 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         if higher is not None:
-            bound._say_higher(higher)
+            bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
-        model.maximum_gap = verdict.gap
+        model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
         # parameter: that baseline parameter is the one the origin moves

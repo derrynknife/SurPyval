@@ -41,16 +41,29 @@ from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     FLOATS,
     LIST,
+    SCHEMA_FIRTH_TRIALS,
     TOLIST,
     Field,
     SerialisableMixin,
     declared_from_dict,
     declared_to_dict,
 )
+from surpyval.univariate.trial_firth import FirthTrials
+from surpyval.univariate.trial_newton import (
+    climb,
+    trial_curvature,
+    trial_score,
+)
+from surpyval.univariate.trials_maximum import (
+    binomial_shortfall,
+    is_proven,
+    separated_columns,
+    state,
+    warn_state,
+)
 from surpyval.utils.dataframe import fit_from_columns, named_columns
-from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
-from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
+from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -171,80 +184,21 @@ def score_and_information(
     return X.T @ s, X.T @ (W[:, None] * X)
 
 
-def fitted_state(
-    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str, b: npt.NDArray
-) -> "tuple[str, float | None]":
-    """The ``maximum`` of a fit with the coefficients ``b``, and its
-    ``maximum_gap``. The log-likelihood is concave in the coefficients,
-    whatever they are, as the logs of the probability of a failure and of
-    a success both are in the linear predictor, for the three links: they
-    are the logs of the two tails of a logistic, normal or extreme value
-    law, whose densities are log-concave. So the fit is proven to be its
-    maximum (``utils.maximum_proof``)."""
-
-    from surpyval.univariate.trial_newton import trial_curvature, trial_score
-
-    with np.errstate(all="ignore"):
-        curved = trial_curvature(y, m, link, X @ b)
-    return concave_state(
-        lambda t: X.T @ trial_score(y, m, link, X @ t),
-        b,
-        X.T @ (curved[:, None] * X),
-    )
-
-
-def fit_proven(
-    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
-) -> tuple[npt.NDArray, bool]:
-    """:func:`fit_glm`'s ``(b, converged)``. Far from the maximum (a million
-    trials in one row) the expected information can be all but 0, and the
-    scoring stops there as if it had arrived. Where its answer is not proven
-    (:func:`fitted_state`), that of Newton's method from there, or from 0, is
-    taken if it is."""
-    b, _, converged = fit_glm(y, m, X, link)
-    if fitted_state(y, m, X, link, b)[0] != "verified":
-        for start in (b, np.zeros(b.size)):
-            if not np.all(np.isfinite(start)):
-                continue
-            found = _newton(y, m, X, link, np.zeros(y.size), start)
-            if (
-                found is not None
-                and fitted_state(y, m, X, link, found[0])[0] == "verified"
-            ):
-                return found[0], True
-    return b, converged
-
-
-def _newton(
+def _start(
     y: npt.NDArray,
     m: npt.NDArray,
     X: npt.NDArray,
     link: str,
-    off: npt.NDArray,
-    start: npt.NDArray,
-) -> tuple[npt.NDArray, float] | None:
-    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
-    method from ``start`` (:mod:`~surpyval.univariate.trial_newton`);
-    ``None`` where it does not converge."""
-    from surpyval.univariate.trial_newton import (
-        climb,
-        trial_curvature,
-        trial_score,
-    )
+    off: npt.NDArray | float = 0.0,
+) -> npt.NDArray:
+    """R's start: each row's ``(y + 1/2) / (m + 1)`` on the link scale,
+    least squares weighted by the demands."""
+    from surpyval.univariate.regression.distributional._links import link as g
 
-    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-        eta = off + X @ b
-        W = trial_curvature(y, m, link, eta)
-        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
-
-    b, ll, converged = climb(
-        lambda b: _log_likelihood(y, m, link, off + X @ b),
-        slopes,
-        lambda step: float(np.max(np.abs(X @ step))),
-        start,
-        _DECREMENT,
-    )
-    return (b, ll) if converged else None
+    with np.errstate(divide="ignore", invalid="ignore"):
+        target = g(link, (y + 0.5) / (m + 1.0)) - off
+    root = np.sqrt(m)
+    return np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
 
 
 @np.errstate(all="ignore")
@@ -264,19 +218,12 @@ def fit_glm(
     when the squared Newton decrement is below ``_DECREMENT``. On data
     with no finite maximum the coefficients run off and the search stops
     at ``_MAX_ITER`` steps, the probabilities close to their limits."""
-    from surpyval.univariate.regression.distributional._links import link as g
-
     n, k = X.shape
     off = np.zeros(n) if offset is None else np.asarray(offset, float)
     if k == 0:
         return np.zeros(0), _log_likelihood(y, m, link, off), True
     if start is None:
-        # R's start: each row's (y + 1/2) / (m + 1) on the link scale,
-        # least squares weighted by the demands.
-        with np.errstate(divide="ignore", invalid="ignore"):
-            target = g(link, (y + 0.5) / (m + 1.0)) - off
-        root = np.sqrt(m)
-        b = np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
+        b = _start(y, m, X, link, off)
     else:
         b = np.asarray(start, dtype=float).copy()
     first = b
@@ -308,47 +255,63 @@ def fit_glm(
             break
         b, ll = trial, ll_trial
     if not converged and np.all(np.isfinite(b)):
-        # (the expected information can be far from the second derivative):
-        # from where the scoring stopped, and where it began
-        for at in (b, first):
-            found = _newton(y, m, X, link, off, at)
-            if found is not None:
-                return *found, True
+        # (the expected information can be far from the second derivative)
+        found = _newton(y, m, X, link, off, (b, first))
+        if found is not None:
+            return *found, True
     return b, ll, converged
 
 
-def separated(
+def _newton(
     y: npt.NDArray,
     m: npt.NDArray,
-    Z: npt.NDArray,
-    log: "npt.NDArray | None" = None,
-) -> bool:
-    """Whether the likelihood is proven to have no finite maximum: some
-    direction ``d`` of the constant and of the coefficients of ``Z`` (the
-    covariates as given) moves no row with failures and successes
-    (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
-    of all failures down (``x'd >= 0``), and moves at least one of them
-    (Albert and Anderson 1984's separation, for grouped rows). ``log`` is a
-    column whose log is a covariate too.
+    X: npt.NDArray,
+    link: str,
+    off: npt.NDArray,
+    starts: tuple,
+) -> tuple[npt.NDArray, float] | None:
+    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
+    method (:mod:`~surpyval.univariate.trial_newton`), from the first of
+    ``starts`` that leads there; ``None`` where none does."""
 
-    A linear programme suggests the direction, to its tolerance, about
-    1e-7 of the columns' spread. It is taken only where exact arithmetic
-    confirms it on every row (``utils.no_maximum_proof``): rows that
-    overlap by less than that do have a maximum, however far out."""
-    if not np.any((y == 0) | (y == m)):
-        return False
-    # A row of all successes is like a unit still running at an age, one of
-    # all failures like one found failed by it, and one with both like a
-    # unit that failed at it
-    rows = rows_of(
-        np.where((y == m) & (y > 0), 0.0, 1.0),
-        np.where(y == 0, np.inf, 1.0),
-        Z if log is None else np.column_stack([np.log(log), Z]),
-        m,
-        exact_Z=None if log is None else np.column_stack([log, Z]),
-        logs=None if log is None else (True,) + (False,) * Z.shape[1],
-    )
-    return raising_direction(Model(), rows, spread=False) is not None
+    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        eta = off + X @ b
+        W = trial_curvature(y, m, link, eta)
+        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
+
+    for at in starts:
+        b, ll, converged = climb(
+            lambda b: _log_likelihood(y, m, link, off + X @ b),
+            slopes,
+            lambda step: float(np.max(np.abs(X @ step))),
+            at,
+            _DECREMENT,
+        )
+        if converged:
+            return b, ll
+    return None
+
+
+def fit_proven(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
+) -> tuple[npt.NDArray, bool, bool]:
+    """:func:`fit_glm`'s ``(b, converged)``, and whether ``b`` is proven to
+    be the maximum. Far from it (a million trials in one row) the expected
+    information can be all but 0, and the scoring stops there as if it had
+    arrived; where its answer is not proven, that of Newton's method from
+    there, or from 0, is taken if it is."""
+    b, _, converged = fit_glm(y, m, X, link)
+    if is_proven(binomial_shortfall(y, m, X, link, b)):
+        return b, True, True
+    if np.all(np.isfinite(b)):
+        at = np.zeros(b.size)
+        for start in (b, at):
+            found = _newton(y, m, X, link, np.zeros(y.size), (start,))
+            if found is not None and is_proven(
+                binomial_shortfall(y, m, X, link, found[0])
+            ):
+                return found[0], True, True
+    return b, converged, False
 
 
 # ---------------------------------------------------------------------------
@@ -475,21 +438,35 @@ class BinomialRegressionModel(SerialisableMixin):
         The indices of the columns of ``Z`` whose coefficients the data
         do not determine (a constant column, or one a combination of
         others): ``nan`` in ``params``, and taken as 0 in predictions.
+    firth : bool
+        Whether the fit is Firth's (``fit(..., firth=True)``): the estimates
+        maximise the penalised likelihood, not the likelihood.
     log_likelihood : float
         The maximised binomial log-likelihood, with the constant
-        :math:`\sum \log \binom{m}{y}` as R's ``logLik`` has it.
+        :math:`\sum \log \binom{m}{y}` as R's ``logLik`` has it. After a
+        Firth fit, the same at its estimates, where it is not at its
+        maximum.
+    penalised_log_likelihood : float or None
+        After a Firth fit, its maximised penalised log-likelihood:
+        ``log_likelihood`` plus half the log determinant of the Fisher
+        information of ``params``. ``None`` otherwise.
     deviance, null_deviance : float
         Twice the log-likelihood below the saturated model's (each row its
-        own probability), at the fit and with the intercept alone.
+        own probability), at the fit and with the intercept alone (each
+        at Firth's estimates after a Firth fit).
     df_residual : int
         The rows less the estimated parameters.
     maximum : str
-        ``"verified"``: the log-likelihood is proven to be nowhere more
-        than 1e-6 above the fit's (a fit with no finite maximum is
-        refused); ``"not proven"`` where it could not be shown.
+        ``"verified"``: proven to be the maximum. (The likelihood is
+        concave, and data on which it has no finite maximum are refused.)
+        ``"not proven"`` where the rounding is too coarse for the proof,
+        and for a Firth fit, whose penalised likelihood need not be concave:
+        it passed the checks at its answer, a maximum with every direction
+        leading down, and the highest that the search found from several
+        starts, but a higher one can exist.
     maximum_gap : float or None
-        The most the log-likelihood can be below its maximum, where that
-        is proven.
+        The most the log-likelihood can be below its maximum, at most
+        0.000001; ``None`` where there is no proof.
 
     Examples
     --------
@@ -514,8 +491,10 @@ class BinomialRegressionModel(SerialisableMixin):
         demands: npt.NDArray,
         Z: npt.NDArray,
         names: list[str] | None,
+        firth: bool = False,
     ) -> None:
         self.link = link
+        self.firth = bool(firth)
         self.failures = np.asarray(failures, dtype=float)
         self.demands = np.asarray(demands, dtype=float)
         self.Z = np.asarray(Z, dtype=float).reshape(self.failures.size, -1)
@@ -558,18 +537,48 @@ class BinomialRegressionModel(SerialisableMixin):
         self.log_likelihood = _log_likelihood(y, m, link, eta) + const
         saturated = _saturated(y, m) + const
         self.deviance = max(0.0, 2.0 * (saturated - self.log_likelihood))
-        _, null_ll, _ = fit_glm(y, m, self._X[:, :1], link)
+        null_ll = self._null_log_likelihood()
         self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
         self.df_residual = int(y.size - p)
-        self.maximum, self.maximum_gap = fitted_state(
-            y, m, self._X, link, self._bs
-        )
-        _, info = score_and_information(y, m, self._X, link, eta)
+        score, info = score_and_information(y, m, self._X, link, eta)
         try:
             cov_s = np.linalg.inv(info)
         except np.linalg.LinAlgError:
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
+        self.maximum_gap: float | None
+        self.penalised_log_likelihood: float | None = None
+        if self.firth:
+            penalised = self._penalised
+            assert penalised is not None
+            # (the information of params, not of the standardised ones)
+            self.penalised_log_likelihood = float(
+                penalised.value(self._bs) + const + np.sum(np.log(self._sd))
+            )
+            self.maximum_gap = None
+            self.maximum = reached(penalised.is_maximum(self._bs))
+        else:
+            self.maximum_gap = binomial_shortfall(
+                y, m, self._X, link, self._bs
+            )
+            self.maximum = state(self.maximum_gap, score, cov_s)
+
+    @property
+    def _penalised(self) -> FirthTrials | None:
+        """The penalised likelihood of a Firth fit, in the fit's own
+        coordinates; ``None`` otherwise."""
+        if not self.firth:
+            return None
+        return FirthTrials(self.failures, self.demands, self._X, self.link)
+
+    def _null_log_likelihood(self) -> float:
+        """The log-likelihood (without its constant) of the intercept
+        alone, at its own estimate."""
+        y, m, X = self.failures, self.demands, self._X[:, :1]
+        if not self.firth:
+            return fit_glm(y, m, X, self.link)[1]
+        b, _ = FirthTrials(y, m, X, self.link).fit()
+        return _log_likelihood(y, m, self.link, X @ b)
 
     # -- the parameters ---------------------------------------------------
 
@@ -577,7 +586,9 @@ class BinomialRegressionModel(SerialisableMixin):
         """The covariance of :attr:`params`: the inverse of the Fisher
         (expected) information, which R's ``vcov`` and ``summary.glm``
         report (for the logit link it equals the observed information);
-        ``nan`` rows and columns for an aliased coefficient.
+        ``nan`` rows and columns for an aliased coefficient. A Firth fit's
+        is that of the likelihood's information, without the penalty's, at
+        its estimates, as Heinze and Schemper (2002) take it.
 
         Examples
         --------
@@ -609,7 +620,8 @@ class BinomialRegressionModel(SerialisableMixin):
             return np.sqrt(np.diag(self.covariance()))
 
     def neg_ll(self) -> float:
-        """``-log_likelihood``, as on every fitted model.
+        """``-log_likelihood``, as on every fitted model (after a Firth
+        fit, the likelihood's without the penalty).
 
         Examples
         --------
@@ -622,7 +634,8 @@ class BinomialRegressionModel(SerialisableMixin):
 
     def aic(self) -> float:
         """Akaike's criterion, ``2k - 2 log L`` with ``k`` the estimated
-        parameters (R's ``AIC``).
+        parameters (R's ``AIC``). Refused after a Firth fit, which does
+        not maximise the likelihood.
 
         Examples
         --------
@@ -631,12 +644,14 @@ class BinomialRegressionModel(SerialisableMixin):
         >>> round(model.aic(), 4)
         18.0047
         """
+        self._refuse_criterion("aic()")
         return float(2.0 * (self._kept.size + 1) - 2.0 * self.log_likelihood)
 
     def bic(self) -> float:
         """The Bayesian criterion, ``k log N - 2 log L`` with ``N`` the
         total demands (the trials). R's ``BIC`` takes ``N`` as the rows,
         which changes when the same demands are grouped differently.
+        Refused after a Firth fit, as :meth:`aic` is.
 
         Examples
         --------
@@ -645,15 +660,35 @@ class BinomialRegressionModel(SerialisableMixin):
         >>> round(model.bic(), 4)
         21.7084
         """
+        self._refuse_criterion("bic()")
         k = self._kept.size + 1
         return float(
             k * np.log(self.demands.sum()) - 2.0 * self.log_likelihood
         )
 
+    def _refuse_criterion(self, name: str) -> None:
+        """Refuse the information criterion ``name`` of a Firth fit."""
+        if self.firth:
+            from surpyval.univariate.regression.proportional_hazards.cox_firth import (  # noqa: E501
+                FirthRefusal,
+            )
+
+            raise FirthRefusal(
+                f"{name} is not available for a binomial regression fitted "
+                "with firth=True: it maximises the penalised likelihood, "
+                "which is not a likelihood to compare models by, and the "
+                "likelihood is not at its maximum at the penalised "
+                "estimate. Refit without firth for AIC and BIC where that "
+                "fit has a maximum, or judge a covariate by whether its "
+                "param_cb(name, method='lr') bounds hold 0."
+            )
+
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """The coefficients with their standard errors, Wald ``z`` and
         two-sided p-values (R's ``summary.glm``) and Wald bounds,
-        ``nan`` for an aliased one.
+        ``nan`` for an aliased one. Where a covariate separates the
+        failures (a Firth fit), Wald's are poor: use
+        ``param_cb(name, method="lr")``.
 
         Examples
         --------
@@ -798,7 +833,9 @@ class BinomialRegressionModel(SerialisableMixin):
         - ``method="lr"``: the likelihood-ratio bounds, the values of
           :math:`\eta` at which the profile log-likelihood is
           :math:`z^2 / 2` below its maximum; better than Wald's with few
-          failures. A side the data leave open runs to 0 or 1.
+          failures. A side the data leave open runs to 0 or 1. After a
+          Firth fit, the profile of the *penalised* likelihood (Heinze
+          and Schemper 2002), whose bounds are finite.
         - ``method="parametric_bootstrap"``: the parametric bootstrap's
           percentile bounds (Efron & Tibshirani 1993, section 6.5;
           Davison & Hinkley 1997, section 2.2), conditional on the
@@ -807,6 +844,7 @@ class BinomialRegressionModel(SerialisableMixin):
           probability and refits. A replicate with no finite maximum
           (no failures at all, say, with rare failures) is kept with its
           probabilities at their limits, and counted in one warning.
+          After a Firth fit each refit is Firth's, and all are finite.
 
         Parameters
         ----------
@@ -1019,6 +1057,7 @@ class BinomialRegressionModel(SerialisableMixin):
             self._cov_s,
             a,
             crit,
+            self._penalised,
         )
 
     def _bootstrap(self, n_boot: int, random_state: Any) -> npt.NDArray:
@@ -1029,15 +1068,24 @@ class BinomialRegressionModel(SerialisableMixin):
         _check_n_boot(n_boot)
         rng = as_generator(random_state)
         m, X, Zk = self.demands, self._X, self.Z[:, self._kept]
+        together = np.zeros(m.size)
         p = -np.expm1(link_pieces(self.link, X @ self._bs)[1])
         out = np.empty((int(n_boot), X.shape[1]))
         open_ = 0
         for r in range(int(n_boot)):
             ys = rng.binomial(m.astype(np.int64), p).astype(float)
-            if separated(ys, m, Zk):
-                open_ += 1
+            if self.firth:
+                drawn = FirthTrials(ys, m, X, self.link)
+                out[r] = drawn.fit(self._bs, wide=False)[0]
+                continue
             b, _, _ = fit_glm(ys, m, X, self.link, start=self._bs)
             out[r] = b
+            open_ += (
+                not ys.any()
+                or np.array_equal(ys, m)
+                or not is_proven(binomial_shortfall(ys, m, X, self.link, b))
+                and separated_columns(ys, m, Zk, together) is not None
+            )
         if open_:
             warnings.warn(
                 f"{open_} of {n_boot} bootstrap refits had no finite "
@@ -1092,6 +1140,13 @@ class BinomialRegressionModel(SerialisableMixin):
         Field("failures", FLOATS.numbers()),
         Field("demands", FLOATS.numbers()),
         Field("Z", TOLIST),
+        # (left out of a maximum-likelihood fit's dictionary)
+        Field(
+            "firth",
+            optional=True,
+            get=lambda model: model.firth or None,
+            since=SCHEMA_FIRTH_TRIALS,
+        ),
     )
 
     @classmethod
@@ -1107,14 +1162,22 @@ class BinomialRegressionModel(SerialisableMixin):
             values.pop("demands"),
             values.pop("Z").reshape(y.size, -1),
             values.pop("parameter_names")[1:],
+            bool(values.pop("firth", False)),
         )
 
     def __repr__(self) -> str:
         table = self.summary().round(6).to_string()
+        fitted = ""
+        if self.firth:
+            fitted = (
+                "Fitted by  : Firth's penalised likelihood (Jeffreys' prior),"
+                " not maximum likelihood\n"
+            )
         return (
             "Binomial Regression\n"
             "===================\n"
             f"Link       : {self.link}\n"
+            f"{fitted}"
             f"Rows       : {self.failures.size} ({self.demands.sum():g} "
             f"demands, {self.failures.sum():g} failures)\n"
             f"Log-Like   : {self.log_likelihood:.6g}\n"
@@ -1133,11 +1196,14 @@ def _profile(
     cov_s: npt.NDArray,
     a: npt.NDArray,
     crit: float,
+    penalised: FirthTrials | None = None,
 ) -> tuple[float, float]:
     """The values of ``a @ bs`` at which twice the profile
     log-likelihood's fall from its maximum is ``crit``: the
     coefficients held to ``a'b = t`` by writing them as ``t a / a'a``
-    plus a free part orthogonal to ``a``, a fit with an offset."""
+    plus a free part orthogonal to ``a``, a fit with an offset.
+    ``penalised``: the profile of a Firth fit's penalised likelihood
+    (its information that of every coefficient, the held one too)."""
     from scipy.linalg import null_space
     from scipy.optimize import brentq
 
@@ -1148,15 +1214,29 @@ def _profile(
     N = null_space(a[None, :])
     XN = X @ N
     along = X @ a / float(a @ a)
-    ll_hat = _log_likelihood(y, m, link, X @ bs)
+    if penalised is None:
+        ll_hat = _log_likelihood(y, m, link, X @ bs)
+    else:
+        ll_hat = penalised.value(bs)
     start = {"u": N.T @ bs}
+    # (a penalised profile can have two maxima at one ``t``, and the one
+    # found depend on where the search came from: each ``t`` is asked once)
+    known = {t_hat: -crit}
 
     def gap(t: float) -> float:
-        u, ll, _ = fit_glm(y, m, XN, link, offset=t * along, start=start["u"])
+        if penalised is not None and t in known:
+            return known[t]
+        if penalised is None:
+            u, ll, _ = fit_glm(
+                y, m, XN, link, offset=t * along, start=start["u"]
+            )
+        else:
+            u, ll = penalised.held(t * a / float(a @ a), N, start["u"])
         if np.all(np.isfinite(u)):
             start["u"] = u
         out = 2.0 * (ll_hat - ll) - crit
-        return out if np.isfinite(out) else np.inf
+        known[t] = out = out if np.isfinite(out) else np.inf
+        return out
 
     ends = []
     for side in (-1.0, 1.0):
@@ -1227,7 +1307,8 @@ class BinomialRegression_:
     demands, :data:`surpyval.Binomial`'s ``p``. With failures so rare
     that no row has any, the probability's maximum-likelihood estimate is
     0 and the fit refuses: :data:`surpyval.Bernoulli`'s exact
-    (Clopper-Pearson) upper bound is the answer then, and
+    (Clopper-Pearson) upper bound is the answer then, or
+    ``fit(..., firth=True)``, whose penalised estimates are finite, and
     :func:`surpyval.pooled_rate` (``kind="probability"``) pools several
     sources' counts. The go/no-go fit of a stress threshold
     (:func:`surpyval.test_planning.sensitivity_fit`) is the probit or logit
@@ -1259,6 +1340,7 @@ class BinomialRegression_:
         Z: Any = None,
         link: str = "logit",
         w: Any = None,
+        firth: bool = False,
     ) -> BinomialRegressionModel:
         """Fit the probability of failing on a demand to each row's
         failures and demands.
@@ -1279,6 +1361,18 @@ class BinomialRegression_:
             Weights: refused (not built), naming the models that take
             them; rows alike are one row with their failures and demands
             added.
+        firth : bool, optional
+            ``True`` fits by Firth's penalised likelihood (Firth 1993;
+            Heinze and Schemper 2002): half the log determinant of the
+            Fisher information, the log of Jeffreys' prior, is added to
+            the log-likelihood. Its estimates are finite whatever the
+            failures: with none, or with a covariate that separates them,
+            where the likelihood has no maximum. Under the logit link it
+            also removes the first-order bias of the maximum-likelihood
+            estimates (R's ``logistf``); under the others it is Jeffreys'
+            prior, finite but not bias-removing. Use ``method="lr"`` for
+            its bounds, the penalised likelihood's profile. Defaults to
+            ``False``, maximum likelihood.
 
         Returns
         -------
@@ -1286,11 +1380,13 @@ class BinomialRegression_:
 
         Raises
         ------
-        ValueError
-            When the likelihood has no finite maximum: no row has a
-            failure (or every demand failed), or the covariates separate
-            the rows without failures from the rest, so some probability
-            runs to 0 or 1. The message says what to use instead.
+        NoFiniteMaximumError
+            (A ``ValueError``.) When it is proven that the likelihood has no
+            finite maximum: no row has a failure (or every demand failed),
+            or the covariates separate the rows without failures from the
+            rest, so some probability runs to 0 or 1. The message names the
+            covariates and says what to use instead. Not raised with
+            ``firth=True``.
 
         Notes
         -----
@@ -1307,6 +1403,16 @@ class BinomialRegression_:
         ...                                [10.0, 20.0, 30.0], link="probit")
         >>> model.params.round(4)
         array([-2.2086,  0.0327])
+
+        No failure in one group: the likelihood has no maximum, and Firth's
+        fit adds, for these two groups, a half to each count.
+
+        >>> model = BinomialRegression.fit([0, 4], [20, 20], [0, 1],
+        ...                                firth=True)
+        >>> model.failure_probability([0, 1]).round(4)
+        array([0.0238, 0.2143])
+        >>> model.param_cb("coef_0", method="lr").round(4)
+        array([0.0694, 7.3281])
         """
         if w is not None:
             from surpyval.utils.weights import refuse_unsupported_weights
@@ -1335,7 +1441,7 @@ class BinomialRegression_:
                     "Every row has a missing value: no row is left to fit."
                 )
         _check_counts(y, m)
-        return _fit(y, m, Zarr, names, link)
+        return _fit(y, m, Zarr, names, link, _flag(firth))
 
     def fit_from_df(
         self,
@@ -1345,10 +1451,12 @@ class BinomialRegression_:
         Z_cols: str | list[str] | None = None,
         link: str = "logit",
         w_col: str | None = None,
+        firth: bool = False,
     ) -> BinomialRegressionModel:
         """Fit from a DataFrame: the failures, demands and covariate
         columns by name (``Z_cols``, none by default), as :meth:`fit`
-        (which refuses weights, so ``w_col`` is refused too).
+        (which refuses weights, so ``w_col`` is refused too), with its
+        ``link`` and ``firth``.
 
         Examples
         --------
@@ -1376,6 +1484,7 @@ def _fit(
     Z: npt.NDArray,
     names: list[str] | None,
     link: str,
+    firth: bool = False,
 ) -> BinomialRegressionModel:
     from surpyval.univariate.regression._aliasing import (
         aliased_columns,
@@ -1409,24 +1518,74 @@ def _fit(
     sd = Zk.std(axis=0)
     sd = np.where(sd > 0, sd, 1.0)
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
-    if separated(y, m, Zk):
-        raise ValueError(_no_maximum_message(y, m))
-    bs, converged = fit_proven(y, m, X, link)
-    if not converged:
+    if firth:
+        penalised = FirthTrials(y, m, X, link)
+        bs, _ = penalised.fit(_start(y, m, X, link), np.zeros(X.shape[1]))
+        return _model(link, bs, (mean, sd, kept), y, m, Z, names, True)
+    if not y.any() or np.all(y == m):
+        raise NoFiniteMaximumError(_no_maximum_message(y, m, []))
+    bs, converged, proven = fit_proven(y, m, X, link)
+    if not proven:
+        moved = separated_columns(y, m, Zk, np.zeros(y.size))
+        if moved is not None:
+            ran = kept[moved].tolist()
+            raise NoFiniteMaximumError(
+                _no_maximum_message(
+                    y, m, [names[j] if names else f"coef_{j}" for j in ran]
+                )
+            )
+    if not (converged or proven):
         raise ValueError(
             "The binomial regression did not converge in "
-            f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them; or for one that "
-            "all but separates the rows with no failures from the others, "
-            "which is to be rounded, or its levels merged."
+            f"{_MAX_ITER} Fisher scoring steps, nor by Newton's "
+            "method. Check the covariates for values far from the rest, "
+            "or rescale them; or for one that all but separates the rows "
+            "with no failures from the others, which is to be rounded, or "
+            "its levels merged."
         )
-    params = np.full(k + 1, np.nan)
+    return _model(link, bs, (mean, sd, kept), y, m, Z, names, False)
+
+
+def _model(
+    link: str,
+    bs: npt.NDArray,
+    scaling: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    y: npt.NDArray,
+    m: npt.NDArray,
+    Z: npt.NDArray,
+    names: list[str] | None,
+    firth: bool,
+) -> BinomialRegressionModel:
+    """The model of the standardised coefficients ``bs``, of the columns
+    ``kept`` of ``Z`` less their ``mean`` over their ``sd``."""
+    mean, sd, kept = scaling
+    params = np.full(Z.shape[1] + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))
     params[kept + 1] = bs[1:] / sd
-    return BinomialRegressionModel(link, params, y, m, Z, names)
+    model = BinomialRegressionModel(link, params, y, m, Z, names, firth)
+    warn_state(
+        model.maximum,
+        (
+            "Firth's penalised binomial regression"
+            if firth
+            else "The binomial regression"
+        ),
+    )
+    return model
 
 
-def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
+def _flag(firth: Any) -> bool:
+    """``firth`` as given, refused where it is not True or False."""
+    if not isinstance(firth, (bool, np.bool_)):
+        raise ValueError(
+            f"firth must be True (Firth's penalised likelihood) or False "
+            f"(maximum likelihood), got {firth!r}."
+        )
+    return bool(firth)
+
+
+def _no_maximum_message(y: npt.NDArray, m: npt.NDArray, ran: list[str]) -> str:
+    """The refusal of data whose covariates ``ran`` separate the rows."""
     total = f"{y.sum():g} failures in {m.sum():g} demands"
     if not y.any():
         return (
@@ -1435,20 +1594,26 @@ def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
             " Bound the probability instead with the exact (Clopper-"
             "Pearson) upper bound, surpyval.Bernoulli.fit([0], n=[demands])"
             ".param_cb('p', bound='upper'), or pool several sources' "
-            "counts with surpyval.pooled_rate(..., kind='probability')."
+            "counts with surpyval.pooled_rate(..., kind='probability'), or "
+            "fit with firth=True (Firth's penalised likelihood), whose "
+            "estimates are finite."
         )
     if np.all(y == m):
         return (
             f"The binomial regression has no finite maximum: every demand "
             f"failed ({total}), so the estimate of every probability is 1."
             " Bound it with surpyval.Bernoulli.fit([1], n=[demands])"
-            ".param_cb('p', bound='lower')."
+            ".param_cb('p', bound='lower'), or fit with firth=True (Firth's "
+            "penalised likelihood), whose estimates are finite."
         )
     return (
-        "The binomial regression has no finite maximum: the covariates "
+        "The binomial regression has no finite maximum: the covariate(s) "
+        f"{', '.join(repr(name) for name in ran)} "
         "separate the rows with no failures (or with every demand failed) "
         f"from the rest ({total}), so some probabilities run to 0 or 1 and "
-        "their coefficients to infinity. Merge the covariate levels that "
+        "their coefficients to infinity. Fit with firth=True (Firth's "
+        "penalised likelihood), whose estimates and method='lr' bounds are "
+        "finite, or merge the covariate levels that "
         "have no failures with others, or leave the separating covariate "
         "out, or fit those rows on their own with surpyval.Bernoulli's "
         "exact bound (param_cb)."

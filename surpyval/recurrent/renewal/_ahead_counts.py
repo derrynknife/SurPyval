@@ -28,7 +28,7 @@ found all the same: they add up to 1 less that of infinitely many.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -137,6 +137,10 @@ def expected_ahead(
     out = np.zeros(span.shape)
     if not np.any(span > 0):
         return out
+    if states.intensity_ratio is not None:
+        for rows, plain, own in _plain_units(model, states):
+            out[rows] = expected_ahead(plain, own, span[rows], tol)
+        return out
     if model._family() == "GeneralizedOneRenewal":
         return _stretched(model, states, span, tol)
     if _repair_counts._is_minimal(model):
@@ -175,6 +179,22 @@ def expected_ahead(
     return out
 
 
+def _plain_units(
+    model: Any, states: "UnitStates"
+) -> Iterator[tuple[np.ndarray, Any, "UnitStates"]]:
+    """The units of a model with covariates: those of one intensity ratio
+    are units of one plain model. Their rows, that model and their states."""
+    assert states.intensity_ratio is not None
+    for ratio in np.unique(states.intensity_ratio):
+        rows = np.flatnonzero(states.intensity_ratio == ratio)
+        plain = model._plain_at(float(ratio))
+        # (its own states: an ARI reduction is a sum of its intensities)
+        own = plain._state_of(
+            None, [states.failures[k] for k in rows], states.now[rows]
+        )
+        yield rows, plain, own
+
+
 def chances_ahead(
     model: Any, states: "UnitStates", span: np.ndarray, tol: float = CHANCE_TOL
 ) -> tuple[list[list[np.ndarray]], list[list[np.ndarray]]]:
@@ -192,6 +212,14 @@ def chances_ahead(
     if reason:
         raise NoDirectCount(reason)
     span = np.asarray(span, dtype=float)
+    if states.intensity_ratio is not None:
+        of_all: list = [None] * len(span)
+        for rows, plain, own in _plain_units(model, states):
+            for k, *both in zip(
+                rows, *chances_ahead(plain, own, span[rows], tol)
+            ):
+                of_all[k] = both
+        return [one[0] for one in of_all], [one[1] for one in of_all]
     key = np.c_[
         states.now,
         states.since_failure,
@@ -498,12 +526,14 @@ def _by_age(
 ) -> np.ndarray:
     """Every unit of a model whose state is its virtual age, from one
     march."""
-    rate = float(model.restoration)
-    keep = 1.0 - rate if model._family() == "ARA" else rate
+    keep = float(model.restoration)
+    if model._family() == "ARA":
+        keep = 1.0 - keep
     hazard, _ = _repair_counts._virtual_age_functions(model)
+    aged = _repair_counts._aged_hazard(model)
     ages, back = np.unique(states.age, return_inverse=True)
     at = np.unique(span[span > 0])
-    solver = VirtualAgeCount(hazard, keep, float(at[-1]), ages)
+    solver = VirtualAgeCount(hazard, keep, float(at[-1]), ages, aged)
     value, change = settle(
         lambda level: solver.march(level).count_from(at).ravel(), 9, tol
     )

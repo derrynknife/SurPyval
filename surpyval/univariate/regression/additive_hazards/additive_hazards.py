@@ -62,6 +62,7 @@ from surpyval.univariate.regression._penalised import PENALTY
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import fit_from_columns
@@ -101,6 +102,7 @@ from ..regression_data import (
     prepare_Z,
     semi_parametric_inputs,
 )
+from ._lin_ying_bounds import LinYingBoundsMixin
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -181,7 +183,7 @@ class _Sums(NamedTuple):
     d_at: npt.NDArray
 
 
-def _estimating_equations(
+def estimating_equations(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, Z: npt.NDArray
 ) -> _Sums:
     """The sums of Lin and Ying's estimating equations on the checked
@@ -251,6 +253,7 @@ def _baseline(
 
 @names_its_missing_bounds
 class AdditiveHazardsModel(
+    LinYingBoundsMixin,
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
@@ -961,7 +964,7 @@ class AdditiveHazards_(FitterRepr):
         """
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         unique_x, bucket, Zbar = sums.unique_x, sums.bucket, sums.Zbar
         A, b, w_event = sums.A, sums.b, sums.w_event
 
@@ -1123,7 +1126,7 @@ class AdditiveHazards_(FitterRepr):
         refuse_weights(w)
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         # The coefficients are rates: penalised in the unit of the mean
         # follow-up, the fit does not depend on the unit of time.
         tau = float(n @ x / n.sum())
@@ -1178,6 +1181,7 @@ class AdditiveHazards_(FitterRepr):
         model.maximum = reached(res.verified)
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1191,6 +1195,25 @@ class AdditiveHazards_(FitterRepr):
         """
         Fit the additive hazards model from a pandas DataFrame, retaining the
         covariate names for prediction (see :meth:`fit` for the model).
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            The data.
+        x_col : str
+            The column of the observed times.
+        Z_cols : str or list of str, optional
+            The covariate column(s). Give this or ``formula``.
+        c_col, n_col : str, optional
+            The columns of the censoring flags and counts.
+        formula : str, optional
+            A ``formulaic`` formula for the covariates (``"age + C(site)"``)
+            instead of ``Z_cols``.
+
+        Returns
+        -------
+        AdditiveHazardsModel
+            The fitted model.
         """
         return fit_from_columns(self, locals(), design=True)
 

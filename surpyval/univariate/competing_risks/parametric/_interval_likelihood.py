@@ -60,19 +60,19 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.warnings import ignoring_warnings
 
 # Gauss-Legendre nodes and weights on (0, 1).
-_GL_X, _GL_W = np.polynomial.legendre.leggauss(8)
-_GL_X = 0.5 * (_GL_X + 1.0)
-_GL_W = 0.5 * _GL_W
+GL_X, GL_W = np.polynomial.legendre.leggauss(8)
+GL_X = 0.5 * (GL_X + 1.0)
+GL_W = 0.5 * GL_W
 # The first panels of a window on its probability scale; a window from
 # the start of the support (p = 0) is graded towards it in half decades,
 # and one reaching the far tail towards p = 1, where the derivatives of
 # the integrand in the parameters (a log t in a shape's) are integrably
 # singular. The panels are then halved where the integral at the
 # reference parameters is not yet accurate.
-_BASE = np.array([0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
-_TO_ZERO = 10.0 ** np.arange(-16.0, -1.0, 0.5)
-_TO_ONE = 1.0 - 10.0 ** np.arange(-2.0, -9.0, -1.0)
-_RTOL = 1e-12
+PANEL_BASE = np.array([0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
+PANEL_TO_ZERO = 10.0 ** np.arange(-16.0, -1.0, 0.5)
+PANEL_TO_ONE = 1.0 - 10.0 ** np.arange(-2.0, -9.0, -1.0)
+PANEL_RTOL = 1e-12
 _MAX_PANELS = 400
 
 
@@ -80,17 +80,19 @@ def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
     """Gauss-Legendre nodes and weights over each panel ``(lo, hi)``,
     one row per panel."""
     width = hi - lo
-    return lo[:, None] + width[:, None] * _GL_X, width[:, None] * _GL_W
+    return lo[:, None] + width[:, None] * GL_X, width[:, None] * GL_W
 
 
 def _panels(phi: Any, lo: float, hi: float) -> npt.NDArray:
     """Breakpoints on ``(lo, hi)``, graded, then halved where the
     eight-point rule on a panel and on its two halves differ by more than
-    ``_RTOL`` of the whole integral of ``phi`` (a vectorised function)."""
-    edges = lo + (hi - lo) * _BASE
+    ``PANEL_RTOL`` of the whole integral of ``phi`` (a vectorised function)."""
+    edges = lo + (hi - lo) * PANEL_BASE
     if lo == 0:
-        edges = np.concatenate([edges, hi * _TO_ZERO])
-    edges = np.concatenate([edges, _TO_ONE[(_TO_ONE > lo) & (_TO_ONE < hi)]])
+        edges = np.concatenate([edges, hi * PANEL_TO_ZERO])
+    edges = np.concatenate(
+        [edges, PANEL_TO_ONE[(PANEL_TO_ONE > lo) & (PANEL_TO_ONE < hi)]]
+    )
     edges = np.unique(edges)
     while True:
         a, b = edges[:-1], edges[1:]
@@ -101,7 +103,7 @@ def _panels(phi: Any, lo: float, hi: float) -> npt.NDArray:
         xr, wr = _gl(mid, b)
         halves = np.sum(wl * phi(xl), axis=1) + np.sum(wr * phi(xr), axis=1)
         total = max(abs(float(np.sum(halves))), 1e-300)
-        split = np.abs(halves - whole) > _RTOL * total
+        split = np.abs(halves - whole) > PANEL_RTOL * total
         if not split.any() or edges.size > _MAX_PANELS:
             return edges
         edges = np.sort(np.concatenate([edges, mid[split]]))

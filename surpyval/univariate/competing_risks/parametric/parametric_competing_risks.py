@@ -78,6 +78,9 @@ from surpyval.univariate.competing_risks.parametric import (
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
+from surpyval.univariate.competing_risks.parametric._life_bounds import (
+    LifeBoundsMixin,
+)
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.parametric import Uniform, Weibull
@@ -270,6 +273,7 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
 
 @names_its_missing_bounds
 class ParametricCompetingRisks(
+    LifeBoundsMixin,
     SummedCriteriaMixin,
     ParameterBoundsMixin,
     DiagnoseMixin,

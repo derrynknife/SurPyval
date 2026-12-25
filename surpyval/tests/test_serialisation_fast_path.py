@@ -413,17 +413,31 @@ def _old_required_schema(model_dict):
             and d.get("strata") is not None
         )
 
-    # Schema 8 (v0.36), which takes precedence over every other rule: a
-    # Bayesian Cox fit whose tied failures have Efron's steps.
-    def schema_8(d):
-        return d.get("target") == "cox" and d.get("efron_steps") is True
-
     # Schema 7 (v0.33), which takes precedence over the rules below: a
     # panel multi-state model with misclassified states.
     def schema_7(d):
         return d.get("misclassification") is not None and d.get("model") in (
             "PanelMultiState",
             "PanelMultiStateRegression",
+        )
+
+    # Schema 8 (v0.36), which takes precedence over every other rule: a
+    # Bayesian Cox fit whose tied failures have Efron's steps, a frailty
+    # model fitted with delayed entry, a competing-risks regression
+    # whose causes were fitted jointly, or a panel multi-state model with
+    # covariates on its misclassification or initial probabilities.
+    def schema_8(d):
+        if d.get("target") == "cox" and d.get("efron_steps") is True:
+            return True
+        if d.get("model") == "FrailtyModel":
+            return d.get("entry_selects") is not None
+        if d.get("model") == "ParametricCompetingRisksRegression":
+            return d.get("joint") is not None
+        if d.get("counts_likelihood") is True:  # a discrete baseline
+            return True
+        return schema_7(d) and (
+            d.get("misclassification_covariates") is not None
+            or d.get("initial_covariates") is not None
         )
 
     # Schema 6 (v0.30), which takes precedence over the rules below: a

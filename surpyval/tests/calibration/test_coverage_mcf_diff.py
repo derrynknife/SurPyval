@@ -131,7 +131,15 @@ def _rates(k, reps):
     with process_pool(max_workers=WORKERS) as pool:
         out = list(pool.map(_one, [(k, r) for r in range(reps)]))
     p = {m: np.array([o[m] for o in out], dtype=float) for m in METHODS}
-    # (no answer, a nan p-value, is no rejection)
+    # (no answer, a nan p-value, is no rejection; its share is printed,
+    # as it is what a user with few items meets)
+    for m in METHODS:
+        print(
+            "  ({} reference: no p-value in {} of {} data sets, by weight; "
+            "a group whose items do not differ)".format(
+                m, np.isnan(p[m]).sum(axis=0).tolist(), reps
+            )
+        )
     return {m: np.mean(p[m] <= LEVEL, axis=0) for m in METHODS}
 
 

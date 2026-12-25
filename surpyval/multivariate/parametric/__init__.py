@@ -3,6 +3,8 @@ from .copula import (
     Clayton,
     Copula,
     CopulaModel,
+    CopulaRegression,
+    CopulaRegressionModel,
     Frank,
     Gaussian,
     Gumbel,
@@ -16,6 +18,8 @@ from .data import MultivariateSurpyvalData
 __all__ = [
     "Copula",
     "CopulaModel",
+    "CopulaRegression",
+    "CopulaRegressionModel",
     "MultivariateSurpyvalData",
     "Independence",
     "Clayton",

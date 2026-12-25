@@ -42,6 +42,7 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/recurrent/renewal/_bayes_fit.py",
     "surpyval/recurrent/renewal/event_counts.py",
     "surpyval/recurrent/renewal/fit_mixin.py",
     "surpyval/recurrent/renewal/generalized_one_renewal.py",

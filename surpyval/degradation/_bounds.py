@@ -840,4 +840,6 @@ def _curves_resampling(
 
 
 def _on_method(on: str) -> str:
-    return {"sf": "sf", "R": "sf", "ff": "ff", "F": "ff", "Hf": "Hf"}[on]
+    # ("qf": x is then the probabilities, for the bounds of the quantiles)
+    names = {"R": "sf", "F": "ff", "sf": "sf", "ff": "ff", "Hf": "Hf"}
+    return {**names, "qf": "qf"}[on]

@@ -453,3 +453,21 @@ def test_the_allowance_for_rounding_covers_the_worst_rows_found(
     ]
     _, allowed = _proof.Problem(family, dims, np.ones(1)).value(theta)
     assert off < allowed
+
+
+@pytest.mark.parametrize("ranks", [False, True])
+def test_a_row_that_touches_the_line_is_no_reason_to_refuse(ranks):
+    """One row on ``v = 1 - u`` and one, censored in both, whose quadrant only
+    touches it: the last digit of ``1 - 0.7`` put a part of the line inside,
+    and the fit was refused. The maximum is at 3.7762 (log-likelihood -1.40260,
+    against -1.75281 far out on the negative side)."""
+    p = np.array([[0.35, 0.65], [0.3, 0.7]])
+    if ranks:
+        p = np.array([[9.0, 11.0], [7.0, 13.0]]) / 20
+    margin = W.from_params([1.0, 1.0])
+    model = Frank.fit(
+        -np.log1p(-p), c=np.array([[0, 0], [1, 1]]), margins=[margin] * 2
+    )
+    assert model.params[0] > 0
+    if not ranks:
+        assert model.params[0] == pytest.approx(3.7762, abs=1e-3)

@@ -18,6 +18,7 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
+from surpyval.recurrent.renewal._aged import AGED_GAP, AgedHazard
 from surpyval.recurrent.renewal.event_counts import EventCountsMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -67,6 +68,13 @@ _REPAIR_VALUES: dict[str, dict[str, Any]] = {
         "label": "maximal",
     },
 }
+# With covariates (``renewal_regression``) the repair is the same one
+_REPAIR_VALUES.update(
+    {
+        f"Proportional Intensity {kind}": _REPAIR_VALUES[kind]
+        for kind in list(_REPAIR_VALUES)
+    }
+)
 #: The public name of the repair values (``diagnose()``'s repair checks).
 REPAIR_VALUES = _REPAIR_VALUES
 
@@ -318,6 +326,8 @@ def conditional_gaps(
     The old draw, ``qf(1 - u * sf(v)) - v``, lost all precision once
     ``sf(v)`` fell below about 1e-16 (an expected count of about 37), so
     the next age came back as ``v`` itself and the simulated MCF went flat.
+    ``H`` itself loses a gap that is short beside a large age, and there the
+    hazard rate is integrated over the gap instead (``_aged.AgedHazard``).
 
     ``H`` is inverted with the quantile function while that is accurate
     and by Newton's method on ``H`` beyond it. A mixture's quantile
@@ -341,7 +351,10 @@ def conditional_gaps(
     -------
     numpy.ndarray
         The time from each virtual age to the next failure: a scalar for a
-        scalar age and a scalar ``u``.
+        scalar age and a scalar ``u``. From an age past the largest number
+        (``inf``) it is 0 where the hazard rises with the age, and drawn at
+        the rate the hazard tends to where it does not. It is ``nan`` where
+        the hazard at an age cannot be calculated.
 
     Examples
     --------
@@ -380,22 +393,26 @@ def conditional_gaps_from_energy(
         # One draw of a mixture (what the simulations ask for): the same
         # steps on floats, without numpy's per-call cost on one value.
         gap = _mixture_gap_one(lifetime, _first(v), _first(energy))
-        if gap is not None:
+        if gap is not None and gap >= AGED_GAP * _first(v):
             return np.full(np.broadcast(v, energy).shape, gap)
     hazard, quantile, both = _lifetime_functions(lifetime)
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
         H_v = np.broadcast_to(hazard(v), v.shape)
         target = H_v + energy
+    aged_gap, aged = AgedHazard(lifetime, hazard, both).gaps(v, energy, H_v)
+    if aged.all():
+        return aged_gap
     # No survival past age v (the end of a bounded support): the item
     # fails at once.
-    at_once = np.isinf(H_v) & (H_v > 0)
-    # u == 0 (or an undefined H): an infinitely late event.
-    never = ~at_once & ~np.isfinite(target)
+    at_once = ~aged & np.isinf(H_v) & (H_v > 0)
+    # u == 0: an infinitely late event (and none is known where H is not).
+    never = ~aged & ~at_once & ~np.isfinite(target)
     mixture = both is not None and _is_mixture(lifetime)
-    easy = ~at_once & ~never & (target <= _QF_HAZARD_LIMIT)
+    rest = ~aged & ~at_once & ~never
+    easy = rest & (target <= _QF_HAZARD_LIMIT)
     if mixture:
         easy[...] = False
-    hard = ~at_once & ~never & ~easy
+    hard = rest & ~easy
     x = np.array(v, dtype=float)
     if easy.any():
         x[easy] = quantile(-np.expm1(-target[easy]))
@@ -413,9 +430,11 @@ def conditional_gaps_from_energy(
             H_v=H_v[hard],
             start=start,
         )
-    gap = np.maximum(x - v, 0.0)
+    with np.errstate(invalid="ignore"):
+        gap = np.maximum(x - v, 0.0)
     gap[at_once] = 0.0
-    gap[never] = np.inf
+    gap[never] = np.where(np.isnan(H_v[never]), np.nan, np.inf)
+    gap[aged] = aged_gap[aged]
     return gap
 
 
@@ -692,6 +711,13 @@ def _lifetime_functions(
     return model_hazard, model_quantile, None
 
 
+def hazard_gained(lifetime: Any, v: Any, x: Any) -> np.ndarray:
+    """``H(v + x) - H(v)`` for ``lifetime``: the hazard used up over the
+    time ``x`` from the virtual age ``v``, for ages of any size."""
+    hazard, _, both = _lifetime_functions(lifetime)
+    return AgedHazard(lifetime, hazard, both).gained(v, x)
+
+
 def _log_density(source: Any, x: np.ndarray, *params: float) -> np.ndarray:
     """``log f(x)``: ``source.log_df`` where it has one (finite where the
     density underflows), else the log of ``source.df``."""
@@ -816,11 +842,12 @@ def _invert_cumulative_hazard(
         inside = np.isfinite(step) & (step > lo_a) & (step < hi_a)
         # Outside the bracket: bisect it, or reach further out while
         # nothing above the root has been found.
-        fallback = np.where(
-            np.isfinite(hi_a),
-            lo_a + 0.5 * (hi_a - lo_a),
-            v[a] + 2.0 * np.maximum(lo_a - v[a], first[a]),
-        )
+        with np.errstate(over="ignore"):
+            fallback = np.where(
+                np.isfinite(hi_a),
+                lo_a + 0.5 * (hi_a - lo_a),
+                v[a] + 2.0 * np.maximum(lo_a - v[a], first[a]),
+            )
         tiny = np.isfinite(step) & (size <= _NEWTON_RTOL)
         settled = (
             inside & (size <= _NEWTON_ASYMPTOTIC) & (predicted <= _MACHINE_EPS)
@@ -941,7 +968,8 @@ def _bracket_and_solve(
     everything = np.arange(n)
     lo = np.array(v, dtype=float)
     step = np.maximum(np.abs(lo), 1.0)
-    hi = lo + step
+    with np.errstate(over="ignore"):
+        hi = lo + step
     growing = everything
     for _ in range(2000):
         if not growing.size:
@@ -1152,6 +1180,9 @@ class UnitStates:
     scale: np.ndarray
     #: The intensity reduction in force (ARI), 0 otherwise.
     reduction: np.ndarray
+    #: The factor each unit's covariates multiply its intensity by
+    #: (``exp(beta'Z)``), or ``None`` for a model without covariates.
+    intensity_ratio: "np.ndarray | None" = None
 
     @property
     def failure_count(self) -> np.ndarray:
@@ -1170,6 +1201,11 @@ class UnitStates:
             age=self.age[rows],
             scale=self.scale[rows],
             reduction=self.reduction[rows],
+            intensity_ratio=(
+                None
+                if self.intensity_ratio is None
+                else self.intensity_ratio[rows]
+            ),
         )
 
 
@@ -1351,6 +1387,10 @@ class RenewalModel(
         --------
         from_dict, to_json, from_json
         """
+        return stamp_schema(self._dict_entries())
+
+    def _dict_entries(self) -> dict:
+        """What :meth:`to_dict` stores, before its schema stamp."""
         out: dict = {
             "model": "RenewalModel",
             "family": self._family(),
@@ -1367,7 +1407,7 @@ class RenewalModel(
             out["kijima_type"] = self.kijima_type
         if getattr(self, "m", None) is not None:
             out["m"] = self.m
-        return stamp_schema(out)
+        return out
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> "RenewalModel":
@@ -1382,19 +1422,8 @@ class RenewalModel(
         --------
         to_dict, to_json, from_json
         """
-        import surpyval.recurrent as recurrent
-
         require_model_tag(model_dict, "RenewalModel", "a renewal model")
-        family = model_dict["family"]
-        fitters: "dict[str, Any]" = {
-            "GeneralizedRenewal": recurrent.GeneralizedRenewal,
-            "GeneralizedOneRenewal": recurrent.GeneralizedOneRenewal,
-            "ARA": recurrent.ARA,
-            "ARI": recurrent.ARI,
-        }
-        if family not in fitters:
-            raise ValueError(f"Unknown renewal family {family!r}")
-        out = cls._rebuild(fitters[family], family, model_dict)
+        out = RenewalModel._plain_from_dict(model_dict)
         # A reloaded fit still says it was fitted by MLE (it carries no
         # likelihood, as a reloaded parametric model does not).
         out.how = model_dict.get("how", "from_params")
@@ -1404,6 +1433,22 @@ class RenewalModel(
             np.r_[float(out.restoration), np.asarray(out.model.params)],
         )
         return out
+
+    @staticmethod
+    def _plain_from_dict(model_dict: dict) -> "RenewalModel":
+        """The family's model at the parameters of a dictionary."""
+        import surpyval.recurrent as recurrent
+
+        family = model_dict["family"]
+        fitters: "dict[str, Any]" = {
+            "GeneralizedRenewal": recurrent.GeneralizedRenewal,
+            "GeneralizedOneRenewal": recurrent.GeneralizedOneRenewal,
+            "ARA": recurrent.ARA,
+            "ARI": recurrent.ARI,
+        }
+        if family not in fitters:
+            raise ValueError(f"Unknown renewal family {family!r}")
+        return RenewalModel._rebuild(fitters[family], family, model_dict)
 
     def _covariance_entry(self) -> "list | None":
         """The covariance as ``to_dict`` saves it: the fit's
@@ -1463,6 +1508,21 @@ class RenewalModel(
 
     def _new_batch_sampler(self, n: int) -> Callable:
         return self._sampler_factory(self, n)
+
+    def _state_sampler(self, n: int, states: UnitStates) -> Callable:
+        """The sampler of ``n`` sequences that go on from ``states``."""
+        return self._sampler_factory(self, n, states)
+
+    def _items_sampler(self, n: int) -> Callable:
+        """The sampler of the ``n`` items of the fitted data, each from
+        new, in the sorted order of their ids (the parametric
+        bootstrap's)."""
+        return self._new_batch_sampler(n)
+
+    def _items_covariates(self) -> "np.ndarray | None":
+        """The covariate row of each item of the fitted data, in the
+        sorted order of their ids; ``None`` without covariates."""
+        return None
 
     @property
     def params(self) -> np.ndarray:
@@ -1762,6 +1822,12 @@ class RenewalModel(
         """The units' current states: the fitted data's items at the end
         of their histories (``age=None``), or units that have run ``age``
         since new without a failure."""
+        return self._state_of(*self._histories(age))
+
+    def _histories(self, age: "ArrayLike | None" = None) -> tuple:
+        """What :meth:`_state_of` takes for the units of :meth:`_states`:
+        their labels, their failure times and their times now, none of
+        which depends on the model's parameters."""
         if age is None:
             self._check_has_data("Prediction from each unit's history")
             data = event_data(self)
@@ -1785,7 +1851,17 @@ class RenewalModel(
                 )
             units = None
             failures = [np.zeros(0) for _ in now]
-        return self._state_of(units, failures, now)
+        return units, failures, now
+
+    def _units_covariates(self, age: "ArrayLike | None") -> Any:
+        """The covariates of the units of :meth:`_histories`, for a model
+        that has some."""
+        return None
+
+    def _units_after(self, histories: tuple, covariates: Any) -> UnitStates:
+        """The states of the units of :meth:`_histories`, with their
+        ``covariates``, at this model's parameters."""
+        return self._state_of(*histories)
 
     def _state_of(
         self, units: "list | None", failures: list, now: np.ndarray
@@ -2076,6 +2152,15 @@ class RenewalModel(
     ) -> np.ndarray:
         """``(units, len(x))``: the cumulative intensity each unit
         accumulates over ``(now, now + x]`` if it does not fail."""
+        baseline = self._baseline_next_hazard(states, x)
+        if states.intensity_ratio is None:
+            return baseline
+        return states.intensity_ratio[:, None] * baseline
+
+    def _baseline_next_hazard(
+        self, states: UnitStates, x: np.ndarray
+    ) -> np.ndarray:
+        """:meth:`_next_failure_hazard` without the units' covariates."""
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             if self._family() == "ARI":
                 from ._repair_counts import (
@@ -2086,9 +2171,16 @@ class RenewalModel(
                 now = states.now[:, None]
                 cif, rate = _baseline_functions(self)
                 reduction = states.reduction[:, None]
-                grown = np.asarray(cif(now + x) - cif(now + 0.0 * x))
-                grown = grown - reduction * x
-                past = rate(now + x) < reduction
+                # (no reduction takes nothing off, even over all time)
+                taken = np.where(reduction > 0.0, reduction * x, 0.0)
+                grown = cif(now + x) - cif(now) - taken
+                ends = rate(now + x)
+                # Over all time with a reduction: without end, or nothing
+                # where the repair took all of a constant intensity
+                ever = np.isinf(x) & (reduction > 0.0)
+                grown = np.where(ever & (ends > reduction), np.inf, grown)
+                grown = np.where(ever & (ends == reduction), 0.0, grown)
+                past = ends < reduction
                 if past.any():
                     # A falling baseline: no intensity past its floor of 0
                     floored = reduced_exposure(
@@ -2096,10 +2188,8 @@ class RenewalModel(
                     )
                     grown = np.where(past, floored, grown)
                 return grown
-            hazard, _, _ = _lifetime_functions(self.model)
-            age = states.age[:, None]
             scaled = x / states.scale[:, None]
-            return hazard(age + scaled) - hazard(age + 0.0 * scaled)
+            return hazard_gained(self.model, states.age[:, None], scaled)
 
     @staticmethod
     def _ahead(x: ArrayLike) -> np.ndarray:
@@ -2218,6 +2308,8 @@ class RenewalModel(
                     )
                     / scale
                 )
+        if states.intensity_ratio is not None:
+            out = states.intensity_ratio[:, None] * out
         return out[:, 0] if values.ndim == 0 else out
 
     def next_failure_qf(
@@ -2388,6 +2480,8 @@ class RenewalModel(
             return out
         rows = np.nonzero(inside)[0]
         energy = -np.log1p(-p[inside])
+        if states.intensity_ratio is not None:
+            energy = energy / states.intensity_ratio[rows]
         if self._family() == "ARI":
             from .ari import ari_gaps
 
@@ -2426,15 +2520,16 @@ class RenewalModel(
         to give."""
         from surpyval.recurrent.simulation import (
             MAX_EVENTS_WARNING,
-            STALLED_WARNING,
+            UNKNOWN_NEXT,
             simulate_sequences,
+            warn_ended_early,
         )
         from surpyval.utils.rng import as_generator
 
         k = len(states.now)
         rows = np.repeat(np.arange(k), items)
         run = simulate_sequences(
-            self._sampler_factory(self, rows.size, states.take(rows)),
+            self._state_sampler(rows.size, states.take(rows)),
             rows.size,
             as_generator(random_state),
             close=np.full(rows.size, float(until)),
@@ -2443,6 +2538,12 @@ class RenewalModel(
         )
         from surpyval.utils.warnings import caller_stacklevel
 
+        if np.isfinite(run.lost_from):
+            raise ValueError(
+                "Some simulated futures cannot be followed past "
+                f"{run.lost_from:.4g} ahead: {UNKNOWN_NEXT}. Ask for a "
+                "shorter time ahead."
+            )
         failed = run.c == 0
         sequence = run.i[failed]
         if ends:
@@ -2452,8 +2553,7 @@ class RenewalModel(
             np.maximum.at(last, run.i, run.x)
             stop = np.where(closed, np.inf, last)
             return rows[sequence], sequence % items, run.x[failed], stop
-        if run.stalled:
-            warnings.warn(STALLED_WARNING, stacklevel=caller_stacklevel())
+        warn_ended_early(run, caller_stacklevel())
         if run.hit_max_events:
             warnings.warn(
                 MAX_EVENTS_WARNING.format(max_events),
@@ -2483,9 +2583,7 @@ class RenewalModel(
             # Built from parameters (or restored): no standard errors.
             param_string = "\n".join(
                 f"{name:>10}" + ": " + str(p)
-                for p, name in zip(
-                    self.model.params, self.model.dist.parameter_names
-                )
+                for name, p in self._given_params()
             )
             return (
                 "\n".join(lines)
@@ -2502,6 +2600,11 @@ class RenewalModel(
             lines.append(note)
         lines.append(self._repair_line())
         return "\n".join(lines) + notes_text(self)
+
+    def _given_params(self) -> list:
+        """The names and values the printed model lists where it has no
+        standard errors (the restoration parameter has its own line)."""
+        return list(zip(self.model.dist.parameter_names, self.model.params))
 
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """
@@ -2734,40 +2837,14 @@ class RenewalModel(
         >>> model.param_cb("alpha").round(3)
         array([1.898, 3.033])
         """
+        from surpyval._bootstrap import check_refits
         from surpyval.recurrent.parametric._bounds import (
-            ONE_SYSTEM,
-            ONE_SYSTEM_BCA,
-            ONE_SYSTEM_FIX,
             bootstrap_cb,
             interval,
-            one_system,
         )
-        from surpyval.utils.model_data import event_data
+        from surpyval.univariate.regression._aliasing import aliased_bound
 
-        one = event_data(self) is not None and one_system(self)
-        simulated = self._parametric_bootstrap_refusal()
-        refusals: dict[str, Any] = (
-            {
-                "bootstrap": (
-                    ONE_SYSTEM[0],
-                    ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1],
-                ),
-                "bca": ONE_SYSTEM_BCA,
-            }
-            if one
-            else {}
-        )
-        if simulated is not None:
-            refusals["parametric_bootstrap"] = simulated
-        method = check_bound_method(
-            self,
-            "param_cb",
-            method,
-            ("wald", "lr")
-            + (() if one else ("bootstrap", "bca"))
-            + (("parametric_bootstrap",) if simulated is None else ()),
-            **refusals,
-        )
+        method = self._bound_kind("param_cb", method)
         self._check_inference()
         check_alpha_ci(alpha_ci)
         names = self.parameter_names
@@ -2779,6 +2856,19 @@ class RenewalModel(
             )
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        # A coefficient the data cannot determine, in a regression
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            check=(
+                None
+                if method in ("wald", "lr")
+                else lambda: check_refits(n_boot, random_state)
+            ),
+        )
+        if aliased is not None:
+            return aliased
         idx = names.index(name)
         edge = self._edge_value()
         if method == "wald":
@@ -2802,14 +2892,8 @@ class RenewalModel(
             )
         self._check_fitted()
         if method == "parametric_bootstrap":
-            from surpyval._bootstrap import Simulation
-            from surpyval.recurrent.diagnostics import renewal_resimulation
-
             out = interval(
-                Simulation(
-                    renewal_resimulation(self),
-                    lambda d: self._fitter._refit(self, d),
-                ),
+                self._simulation(),
                 lambda model: np.asarray(model.params, dtype=float)[
                     idx : idx + 1
                 ],
@@ -2838,6 +2922,330 @@ class RenewalModel(
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The kind of bound asked of the bound method ``name``, refused
+        where this fit's data do not give it."""
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            one_system,
+        )
+        from surpyval.utils.model_data import event_data
+
+        one = event_data(self) is not None and one_system(self)
+        simulated = self._parametric_bootstrap_refusal()
+        refusals: dict[str, Any] = (
+            {
+                "bootstrap": (
+                    ONE_SYSTEM[0],
+                    ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1],
+                ),
+                "bca": ONE_SYSTEM_BCA,
+            }
+            if one
+            else {}
+        )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("wald", "lr")
+            + (() if one else ("bootstrap", "bca"))
+            + (("parametric_bootstrap",) if simulated is None else ()),
+            **refusals,
+        )
+
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        age: "ArrayLike | None" = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance that each
+        unit runs a further ``x`` from now without a failure, given its
+        history.
+
+        The parameters are uncertain, and with them each unit's state (its
+        virtual age, or the reduction of its intensity), which is worked
+        out again from its failures at every value of them. The bound is on
+        the log of the cumulative intensity ahead, so it stays between 0
+        and 1:
+
+        - ``"wald"`` (the default): the delta method, from
+          :meth:`covariance`. A restoration parameter on the edge of its
+          range has no variance, so a unit that has failed has no Wald
+          bound then: ``nan``, with a warning.
+        - ``"lr"``: the extremes of the chance over the parameters that the
+          likelihood-ratio test does not reject (Meeker and Escobar 1998,
+          section 8.3).
+        - ``"bootstrap"`` and ``"bca"`` (several units) and
+          ``"parametric_bootstrap"``: as for :meth:`param_cb`. The refits'
+          parameters are read at the histories given.
+
+        Parameters
+        ----------
+        x : array_like
+            Times ahead of now (at least 0).
+        age : array_like, optional
+            Units that have run this long since new without a failure, in
+            place of the fitted data's items.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : str, optional
+            As above.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
+
+        Returns
+        -------
+        numpy.ndarray
+            The shape of :meth:`next_failure_sf`'s result, with a last axis
+            of 2 for two-sided bounds.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import GeneralizedOneRenewal
+        >>> x = [1, 3, 6, 9, 10, 2, 5, 11, 4, 8, 12, 15]
+        >>> i = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3]
+        >>> c = [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+        >>> model = GeneralizedOneRenewal.fit(x, i, c=c)
+        >>> model.next_failure_sf(2.0).round(3)
+        array([0.904, 0.098, 0.588])
+        >>> model.next_failure_sf_cb(2.0).round(3)
+        array([[0.387, 0.989],
+               [0.   , 0.582],
+               [0.093, 0.888]])
+        """
+        from surpyval._function_bounds import FROM_HAZARD
+
+        check_alpha_ci(alpha_ci)
+        method = self._next_failure_kind(
+            "next_failure_sf_cb", alpha_ci, bound, method
+        )
+        values = self._ahead(x)
+        return self._next_failure_bounds(
+            lambda model, states, ahead: model._next_failure_hazard(
+                states, ahead
+            ),
+            values,
+            [f"{v:g}" for v in np.ravel(values)],
+            FROM_HAZARD["sf"],
+            age,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def next_failure_qf_cb(
+        self,
+        p: ArrayLike,
+        age: "ArrayLike | None" = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_qf`, the time ahead of now
+        by which each unit fails with probability ``p``, given its history
+        (its median at ``p=0.5``). A time is a life: its lower bound is the
+        cautious one.
+
+        The Wald bound is on the log of the time. The time is infinite
+        where the unit fails again with a chance below ``p`` (an ARI model
+        on a falling baseline): it has no Wald bound there, ``nan`` with a
+        warning, and the other methods can give a finite lower bound with
+        an infinite upper one. The rest is as for
+        :meth:`next_failure_sf_cb`; the bounds are ``nan`` at ``p`` of 0
+        and 1, whose times are 0 and infinite.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import GeneralizedOneRenewal
+        >>> x = [1, 3, 6, 9, 10, 2, 5, 11, 4, 8, 12, 15]
+        >>> i = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3]
+        >>> c = [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+        >>> model = GeneralizedOneRenewal.fit(x, i, c=c)
+        >>> model.next_failure_qf(0.5).round(2)
+        array([5.24, 0.7 , 2.41])
+        >>> model.next_failure_qf_cb(0.5).round(2)
+        array([[ 1.96, 14.02],
+               [ 0.2 ,  2.42],
+               [ 0.86,  6.78]])
+        """
+        from surpyval._function_bounds import time_scale
+
+        check_alpha_ci(alpha_ci)
+        method = self._next_failure_kind(
+            "next_failure_qf_cb", alpha_ci, bound, method
+        )
+        values = np.asarray(p, dtype=float)
+        outside = warn_outside_unit_interval(values, "next_failure_qf_cb")
+        inside = ~outside & (values > 0) & (values < 1)
+        values = np.where(inside, values, np.nan)
+        half = np.ravel(self.next_failure_qf(0.5, age))
+        half = half[np.isfinite(half) & (half > 0)]
+
+        def never(model: Any, states: Any, probs: np.ndarray) -> np.ndarray:
+            # (how far the most that can build up is below what p takes: it
+            # stops where the intensity falls to 0, however late that is)
+            late = float(np.max(states.now)) * 4.0 ** np.arange(-9, 100)
+            grown = model._next_failure_hazard(states, late)
+            most = np.nanmax(grown, axis=1, keepdims=True)
+            return 1.0 + most / np.log1p(-probs[None, :])
+
+        return self._next_failure_bounds(
+            lambda model, states, probs: model._next_gaps(
+                states, probs[None, :]
+            ),
+            values,
+            [f"p = {v:g}" for v in np.ravel(values)],
+            time_scale(method, float(np.median(half)) if half.size else 1.0),
+            age,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            never,
+        )
+
+    def _next_failure_kind(
+        self, name: str, alpha_ci: float, bound: str, method: Any
+    ) -> str:
+        """The checks of a bound method on the next failure, and its
+        ``method``."""
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._bound_kind(name, method)
+        self._check_inference()
+        warn_past_tested(alpha_ci, method, depth=1)
+        return method
+
+    def _next_failure_bounds(
+        self,
+        ahead_of: Any,
+        values: np.ndarray,
+        names: list[str],
+        scale: Any,
+        age: "ArrayLike | None",
+        method: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: int,
+        random_state: Any,
+        past: Any = None,
+    ) -> np.ndarray:
+        """The bounds of ``ahead_of(model, states, values)``, a row a unit,
+        with each unit's state worked out again from its failures at every
+        value of the parameters (and ``past``, in the same way, of
+        :func:`~surpyval._function_bounds.function_bounds`)."""
+        from surpyval._function_bounds import Source, function_bounds
+        from surpyval.recurrent.parametric._bounds import (
+            bootstrap_cb,
+            interval,
+        )
+
+        flat = np.ravel(values)
+        histories = self._histories(age)
+        covariates = self._units_covariates(age)
+        units = len(histories[2])
+
+        def read(of: Any) -> Any:
+            def value(params: np.ndarray, at: np.ndarray) -> np.ndarray:
+                try:
+                    model = self.with_params(params)
+                except ValueError:
+                    return np.full(at.size, np.nan)
+                rows = of(
+                    model, model._units_after(histories, covariates), flat
+                )
+                return np.ravel(rows)[at]
+
+            return value
+
+        def covariance() -> np.ndarray:
+            # (a restoration parameter on its edge has no variance: nan,
+            # which matters only to a unit that has failed)
+            cov = np.array(self.covariance(), dtype=float)
+            if age is not None and self._restoration_at_edge():
+                cov[0, :] = cov[:, 0] = 0.0
+            return cov
+
+        def region() -> Any:
+            self._check_fitted()
+            return self._lr_region()
+
+        def resampled(values: Any, estimate: np.ndarray, asked: Any) -> Any:
+            self._check_fitted()
+
+            def of(model: Any) -> np.ndarray:
+                return values(np.asarray(model.params, dtype=float))
+
+            level = asked.alpha_ci, asked.bound, asked.n_boot
+            if asked.method != "parametric_bootstrap":
+                return bootstrap_cb(
+                    self,
+                    of,
+                    *level,
+                    asked.random_state,
+                    asked.method == "bca",
+                    refit=self._refit,
+                )
+            return interval(
+                self._simulation(),
+                of,
+                self,
+                *level,
+                asked.random_state,
+                False,
+                names=asked.names,
+            )
+
+        out = function_bounds(
+            Source(self.params, covariance, region, resampled),
+            read(ahead_of),
+            units * flat.size,
+            scale,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            [f"unit {u} at {v}" for u in range(units) for v in names],
+            None if past is None else read(past),
+        )
+        last = out.shape[1:]
+        if values.ndim == 0:
+            return out.reshape((units,) + last)
+        return out.reshape((units, flat.size) + last)
+
+    def _simulation(self) -> Any:
+        """The parametric bootstrap's draw: the items' histories simulated
+        from the fit, and the model refitted to them."""
+        from surpyval._bootstrap import Simulation
+        from surpyval.recurrent.diagnostics import renewal_resimulation
+
+        return Simulation(
+            renewal_resimulation(self),
+            lambda d: self._fitter._refit(self, d),
+        )
 
     def _parametric_bootstrap_refusal(self) -> Any:
         """Why ``method='parametric_bootstrap'`` is not offered, with what
@@ -2906,10 +3314,11 @@ class RenewalModel(
         neg_ll = self._neg_ll
         region = LikelihoodRegion(
             lambda theta: float(neg_ll(theta)),
-            self._mle,
+            self._mle_values(),
             list(self.parameter_names),
             self._parameter_bounds(),
-            set(),
+            # (an aliased coefficient, held at 0 as the fit holds it)
+            set(np.flatnonzero(~self._estimated()).tolist()),
             cov,
             point=point,
         )
@@ -2930,7 +3339,7 @@ class RenewalModel(
         cache = self.__dict__.setdefault("_profile_cache", {})
         if value in cache:
             return cache[value][0]
-        starts = [np.asarray(self._mle[1:], dtype=float)]
+        starts = [self._mle_values()[1:]]
         if cache:
             # The nearest value's maximum is the best start.
             near = min(cache, key=lambda v: abs(v - value))
@@ -3229,7 +3638,7 @@ class RenewalModel(
         ``value`` and test the full fit against it (see
         :meth:`repair_test`)."""
         name = self._restoration_param_name
-        mle = np.asarray(self._mle, dtype=float)
+        mle = self._mle_values()
         lower, upper = self._restoration_bounds
         boundary = value == lower or value == upper
         fun, best_params = self._restricted_maximum(

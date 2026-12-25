@@ -18,9 +18,10 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
+import surpyval
 import surpyval as sp
 from surpyval import BinomialRegression
-from surpyval.univariate.binomial_regression import separated
+from surpyval.univariate.trials_maximum import separated_columns
 
 Y = np.array([1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5])
 M = np.array([120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115])
@@ -450,6 +451,27 @@ def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
     assert_allclose(got, expected, rtol=1e-9)
 
 
+@pytest.mark.parametrize("link", ["logit", "probit", "cloglog"])
+def test_the_maximum_is_proven_and_what_separates_is_named(link):
+    """The fit is proven to be the maximum. Of three covariates the one
+    whose rows without it had no failures is named, in a refusal of its own
+    kind."""
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(12, 3)).round(2)
+    Z[:, 1] = np.arange(12) % 2
+    m = np.full(12, 40)
+    y = rng.binomial(m, 0.2) + 1
+    model = surpyval.BinomialRegression.fit(y, m, Z, link=link)
+    assert model.maximum == "verified" and 0 <= model.maximum_gap < 1e-12
+    back = surpyval.from_dict(model.to_dict())
+    assert back.maximum == "verified"
+    y[Z[:, 1] == 1] = 0
+    with pytest.raises(NoFiniteMaximumError, match="covariate.s. 'coef_1' "):
+        surpyval.BinomialRegression.fit(y, m, Z, link=link)
+
+
 # -- a separation is proven, or not said --------------------------------------
 
 
@@ -542,16 +564,16 @@ def _exactly_separated(y, m, Z):
     return False
 
 
-def test_no_sample_with_a_maximum_is_called_separated():
-    """400 small samples whose rows tie, or nearly do: nothing is said to
-    be separated that is not, and hardly any separation is missed."""
+def test_no_sample_is_called_wrongly():
+    """400 small samples whose rows tie, or nearly do: exactly those that
+    are separated are said to be."""
     called, there = [], []
     for seed in range(400):
         rng = np.random.default_rng([20261225, 51, seed])
-        n, p = int(rng.integers(4, 9)), int(rng.integers(1, 3))
+        n, p = int(rng.integers(4, 9)), int(rng.integers(1, 4))
         hair = rng.integers(-2, 3, (n, p)) * (rng.random((n, p)) < 0.4)
-        Z = rng.integers(0, 4, (n, p)) + 10.0 ** -rng.integers(7, 11) * hair
-        Z = np.round(Z, 11)
+        Z = rng.integers(0, 4, (n, p)) + 10.0 ** -rng.integers(7, 13) * hair
+        Z = np.round(Z, 13)
         X = np.c_[np.ones(n), np.round(Z)]
         if np.linalg.matrix_rank(X) <= p:
             continue
@@ -559,9 +581,30 @@ def test_no_sample_with_a_maximum_is_called_separated():
         score = Z @ (rng.integers(-2, 3, p) + rng.choice([0, 1 / 3], p))
         y = np.where(score > np.median(score), m, 0)
         y = np.where(rng.random(n) < 0.2, rng.integers(0, m + 1), y)
-        called.append(separated(y.astype(float), m.astype(float), Z))
+        if not y.any() or np.all(y == m):
+            continue
+        found = separated_columns(y * 1.0, m * 1.0, Z, np.zeros(n))
+        called.append(found is not None)
         there.append(_exactly_separated(y, m, Z))
     called, there = np.array(called), np.array(there)
     assert min(there.sum(), (~there).sum()) > 50
-    assert not np.any(called & ~there)
-    assert np.mean(called[there]) > 0.98
+    np.testing.assert_array_equal(called, there)
+
+
+@pytest.mark.parametrize(
+    "y, z",
+    [
+        ([0, 1, 1, 0, 1, 0], [[2, -1], [2, -1 + 2e-16]] + [[3, -2]] * 4),
+        (
+            [0, 1, 1, 0, 1, 1],
+            [[1, 0], [3, -2], [2, -1], [0, 1], [3, -2 + 4e-16], [0, 1]],
+        ),
+    ],
+)
+def test_a_separation_by_the_last_digit_is_found(y, z):
+    """Rows on the line ``z1 + z2 = 1`` but for one, a hair above it, that
+    failed: the sum separates them. What a direction raises was summed in
+    doubles, which lost the hair."""
+    y, m, z = np.array(y, dtype=float), np.ones(6), np.array(z, dtype=float)
+    assert _exactly_separated(y, m, z)
+    assert separated_columns(y, m, z, np.zeros(6)).tolist() == [0, 1]
