@@ -20,6 +20,7 @@ from scipy.special import ndtri
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import mle as mle_module
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 CRIT = ndtri(0.975) ** 2  # two-sided 95%
 
@@ -941,10 +942,12 @@ def test_a_two_parameter_fit_off_its_maximum_has_no_bound_at_one_half(bound):
     # Counts less spread than a Poisson's: the NegativeBinomial stops short
     # of its Poisson limit, 0.0014 in deviance from it, so at a one-sided
     # level of one half the fit is outside the region. The search returned
-    # the fit itself there, with no warning (#1998's review).
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+    # the fit itself there, with no warning (#1998's review). The user's own
+    # fit to these counts is refused; one made for a caller that reads its
+    # ``maximum`` is made.
+    with quiet_maximum_warnings():
         model = sp.NegativeBinomial.fit([4, 5, 5, 6, 5, 4, 5, 6])
+    assert model.maximum == "no finite maximum"
     ask = {"alpha_ci": 0.5, "bound": bound, "method": "lr"}
     with pytest.warns(RuntimeWarning, match="not the maximum"):
         model.param_cb("p", **ask)

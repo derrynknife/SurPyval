@@ -21,15 +21,22 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_warnings_quiet,
+    quiet_maximum_warnings,
     warn_no_maximum,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import ignoring_warnings
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
-from ._maximum_exists import covered, limit_to_beat, read_data
+from ._maximum_exists import (
+    covered,
+    limit_to_beat,
+    position_is_fixed,
+    read_data,
+)
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
     windows_decide,
@@ -264,6 +271,10 @@ class FitInputsMixin:
         discrete: bool
         supports_mpp: bool
 
+        def _fit_from_surpyval_data(
+            self, surv_data: SurpyvalData, how: str = "MLE"
+        ) -> Parametric: ...
+
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
@@ -320,18 +331,24 @@ class FitInputsMixin:
             )
 
     def _refuse_without_maximum(
-        self, surv_data: SurpyvalData, hr: float
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
     ) -> None:
         """Refuse, before any search, data that are proven to leave the
-        likelihood of a plain fit without a maximum, for the families
-        whose data can be read for one (``_maximum_exists.read_data``,
-        which has the tests and their proofs, or
-        ``fitters._truncated_maximum`` for truncated data). A fit whose
-        caller reads its ``maximum`` (a bootstrap's refit) is made where it
-        runs to a simpler law, and is held to it afterwards
+        likelihood without a maximum, for the families and options whose
+        data can be read for one (``_maximum_exists.read_data``, which has
+        the tests and their proofs, or ``fitters._truncated_maximum`` for a
+        plain fit to truncated data). A fit whose caller reads its
+        ``maximum`` (a bootstrap's refit) is made where it runs to a
+        simpler law, and is held to it afterwards
         (``_warn_if_limit_not_beaten``)."""
-        answer = read_data(self, surv_data, hr=hr)
-        if answer is None:
+        answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
+        if answer is None and not (offset or lfp or zi or fixed):
             answer = windows_prove_none(self, surv_data, hr)
         if answer is None or answer.refusal is None:
             return
@@ -690,7 +707,10 @@ class FitInputsMixin:
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
-        self._check_censoring_for_method(surv_data, how, heuristic)
+        # (rows that are all left, or all right, censored are read too
+        # where the position alone is fixed)
+        if not (read and position_is_fixed(self, fixed)):
+            self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
             (heuristic == "Turnbull")
@@ -722,7 +742,7 @@ class FitInputsMixin:
         if how == "MPS":
             _check_mps_data(surv_data)
         if read:
-            self._refuse_without_maximum(surv_data, hr)
+            self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
 
         return heuristic
 
@@ -1090,6 +1110,12 @@ class FitInputsMixin:
         x_init[c_init == -1] = (x_init[c_init == -1] + x.min()) / 2
         c_init[c_init == -1] = 0
 
+        # Units still running and nothing else can be fitted where the
+        # position is fixed (``_maximum_exists``). A start needs failures:
+        # it is seeded as if each had failed when last seen.
+        if (c_init == 1).all():
+            c_init = np.zeros_like(c_init)
+
         # check if the one support is -inf or inf and the other is
         # finite. If it isn't, then the distribution cannot be offset.
         # i.e if both finite or both infinite, then cannot be offset,
@@ -1255,7 +1281,7 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone.
+        from the failures alone and one from the fit without it.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1270,7 +1296,32 @@ class FitInputsMixin:
             failures = self._lfp_failures_start(surv_data, offset)
             if failures is not None:
                 starts.append(failures)
+            whole = None if offset else self._lfp_whole_start(surv_data)
+            if whole is not None:
+                starts.append(whole)
         return starts
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """
+        A limited-failure-population starting point where all of the units
+        can fail: the fit without the limited share, with ``p`` next to 1.
+        Only for data with no exact failure that are read for a maximum,
+        where the likelihood stays finite as the distribution flattens: the
+        search can go that way from the other starts, past a maximum that
+        is at ``p = 1``. ``None`` where that fit has no maximum.
+        """
+        if np.any(np.asarray(surv_data.c) == 0) or not covered(
+            self, surv_data, lfp=True
+        ):
+            return None
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                fit = self._fit_from_surpyval_data(surv_data, how="MLE")
+        except (ValueError, ArithmeticError):
+            return None
+        if fit.maximum == "no finite maximum":
+            return None
+        return np.append(np.asarray(fit.params, dtype=float), 0.999)
 
     def _lfp_failures_start(
         self, surv_data: SurpyvalData, offset: bool

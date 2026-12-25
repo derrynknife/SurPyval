@@ -31,7 +31,10 @@ from surpyval.multivariate.parametric.copula.copula import (
     _perfect_dependence,
 )
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 
 def _caught(fit, *args, **kwargs):
@@ -289,14 +292,29 @@ def test_an_ordinary_beta_geometric_fit_is_silent():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("c", [None, [0, 0, 0, 0, 0, 0, 1]])
-def test_a_negative_binomial_fit_in_its_poisson_limit_warns(c):
-    # Under-dispersed counts: it ended at r = 299 "unverified", with the
-    # generic message, after 2.9 s.
-    model, caught = _caught(sp.NegativeBinomial.fit, [4, 5, 5, 6, 5, 4, 6], c)
+def test_a_negative_binomial_fit_in_its_poisson_limit_warns():
+    # Under-dispersed counts, with one unit still running, where no proof
+    # refuses them
+    x, c = [4, 5, 5, 6, 5, 4, 6], [0, 0, 0, 0, 0, 0, 1]
+    model, caught = _caught(sp.NegativeBinomial.fit, x, c)
     _one_no_maximum(caught, "Poisson limit", "use Poisson on x - 1")
     assert model.maximum == "no finite maximum"
-    shifted = sp.Poisson.fit(np.array([4, 5, 5, 6, 5, 4, 6]) - 1.0, c)
+    shifted = sp.Poisson.fit(np.array(x) - 1.0, c)
+    assert model.log_likelihood <= shifted.log_likelihood + 1e-8
+
+
+def test_a_negative_binomial_of_complete_under_dispersed_counts_is_refused():
+    # It ended at r = 299 "unverified", with the generic message, after
+    # 2.9 s; then in its Poisson limit. That nothing beats the limit is
+    # proven where every count is exact (#665)
+    x = [4, 5, 5, 6, 5, 4, 6]
+    with pytest.raises(NoFiniteMaximumError, match="Use Poisson on x - 1"):
+        sp.NegativeBinomial.fit(x)
+    # A fit made as a refit ends at the limit, and says so
+    with quiet_maximum_warnings():
+        model = sp.NegativeBinomial.fit(x)
+    assert model.maximum == "no finite maximum"
+    shifted = sp.Poisson.fit(np.array(x) - 1.0)
     assert model.log_likelihood <= shifted.log_likelihood + 1e-8
 
 

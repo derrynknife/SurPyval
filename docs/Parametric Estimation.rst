@@ -1080,10 +1080,56 @@ worth knowing what they are, because they explain the warnings you may see.
    below it. In between, the fit runs, and reports "no finite maximum" unless
    it is more likely than the best such flat law.
 
-   With truncation, an MLE fit of those seven and the DiscreteWeibull (and a
-   ``Discretize`` of them) reads the rows and their windows. There is a
-   maximum where four things hold: some unit without a left truncation is known to have been
-   running at some time; some unit without a right truncation is known to
+   Some families turn into a simpler law as their parameters run off, and
+   have a maximum where the likelihood rises from that law. An MLE fit works
+   the slope out from the data, and a refusal names the law:
+
+   - The BirnbaumSaunders has two: half of the units never fail, or half fail
+     at once. It also needs the first test above.
+   - The InverseGaussian tends to an infinite mean where too many units
+     outlasted the failures. It needs the first test too.
+   - The NegativeBinomial tends to a Poisson of :math:`x - 1` (on complete
+     data, where the variance is not above the mean of :math:`x - 1`), and
+     the BetaGeometric to a Geometric. Both also tend to a law whose units
+     fail at 1 or never.
+   - The Exponential and Rayleigh need a failure, and a unit that lasted past
+     age 0. A Hypoexponential with two stages, on exact failures and running
+     units, needs one failure.
+   - Counts that are all 0 have no best Poisson, nor values that are all 1 a
+     best Geometric, but they are fitted, with a warning: the estimate stands
+     for a mean of 0 (a chance of 1), and the bound on its other side is
+     right (``param_cb('mu', method='exact')``).
+
+   Where the slope does not settle it, the fit runs and reports "no finite
+   maximum" unless it is more likely than the simpler law.
+
+   One option at a time, without truncation, changes what the data must show:
+
+   - With ``lfp=True``, for the first seven families, one failure time must
+     not explain every unit that failed: those still running may never fail.
+     With no exact failure the fit must instead beat the best law whose units
+     fail at one age or never, which can be the same chance of failure at
+     every age. If no law of any kind beats that one, the data are refused.
+     So are data seen at only one or two ages: a whole curve of parameters
+     fits them equally well, and there is no single best answer.
+   - With ``zi=True``, for the Weibull, LogNormal and LogLogistic with an
+     exact failure above 0, one failure time must not explain every row that
+     cannot be a zero (left censored rows, and intervals from 0, can).
+   - With ``offset=True`` an Exponential or a Rayleigh needs a unit that
+     lasted beyond the first failure, a Gompertz two distinct failure times,
+     and an InverseGaussian on complete data at least three failures for each
+     one at the first failure time.
+   - With the spread fixed (``beta`` or ``sigma``), one unit must have failed
+     and one lasted past some time. With the position fixed (``alpha`` or
+     ``mu``), the fixed value must not itself explain every row, and where
+     every row is left or right censored the chance of failure must rise
+     with age about it.
+
+   With truncation, an MLE fit of the first seven families above (Weibull to
+   GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads
+   the rows and their windows. There is a maximum where four things hold: some
+   unit without a left truncation is known to have been running at some time;
+   some unit without a right truncation is known to
    have failed by some time; some unit is known to have been running at one
    time and to have failed by another (an exact failure is), in a window that
    is open on one side at least; and no single time explains every row. Three
@@ -1118,9 +1164,10 @@ worth knowing what they are, because they explain the warnings you may see.
    unit without a right truncation, running after its entry, is known to have
    failed by a later time.
 
-   Every other fit (another family or option, or MPS, MSE and MOM) needs at
-   least as many distinct non-right-censored values as free parameters.
-   Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never
+   Every other fit (another family, two options at once, an option or truncated
+   data not named above, or MPS, MSE and MOM) needs at least as many distinct
+   non-right-censored values as free parameters. Fixing a parameter needs one
+   fewer. After fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the

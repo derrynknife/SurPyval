@@ -109,17 +109,19 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         neg_ll = results.get("_neg_ll")
         params = np.asarray(results.get("params", []), dtype=float)
         if neg_ll is None or not np.all(np.isfinite(params)):
-            return False
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         try:
             with ignoring_warnings():
                 limit = Geometric._fit_from_surpyval_data(
                     surv_data, zi=zi, lfp=lfp
                 )
         except ValueError:
-            return False
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         margin = 1e-9 * max(1.0, abs(limit._neg_ll))
         if neg_ll < limit._neg_ll - margin:
-            return False
+            # (the family has a second limit, whose units fail at 1 or
+            # never, which the Geometric's says nothing of)
+            return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         a, b = params
         warn_no_maximum(
             "the BetaGeometric likelihood keeps increasing towards its "

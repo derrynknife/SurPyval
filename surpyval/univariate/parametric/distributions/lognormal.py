@@ -12,7 +12,6 @@ from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
 )
-from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -141,18 +140,22 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         try:
             norm_mod = para.Normal.fit(logs, c=c, n=n, how="MLE")
         except NoFiniteMaximumError:
-            # One failure time, say: this start has neither the windows nor
-            # the fixed parameter that can still leave the data a maximum.
-            # The plot gives a start all the same
-            seen = (2 in c) or (-1 in c)
-            with starting_point():
-                norm_mod = para.Normal.fit(
-                    logs,
-                    c=c,
-                    n=n,
-                    how="MPP",
-                    heuristic="Turnbull" if seen else "Nelson-Aalen",
-                )
+            # A start never refuses data that the fit it is for can be made
+            # to: it has neither the windows nor the fixed parameter that
+            # can still leave them a maximum. The Normal's own start on the
+            # logs, or, where one failure time leaves that no spread, their
+            # mean and theirs (1 where they have none)
+            own = SurpyvalData(logs, c, n, group_and_sort=False)
+            with np.errstate(all="ignore"):
+                try:
+                    start = para.Normal._parameter_initialiser(own)
+                except ValueError:
+                    start = np.full(2, np.nan)
+            if np.all(np.isfinite(start)) and start[1] > 0:
+                return start
+            mu = np.average(logs, weights=n)
+            sigma = np.average((logs - mu) ** 2, weights=n) ** 0.5
+            return np.array([mu, sigma if sigma > 0 else 1.0], dtype=float)
         mu, sigma = norm_mod.params
         return np.array([mu, sigma], dtype=float)
 
@@ -632,6 +635,19 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         if not (np.isfinite([gamma, mu, sigma]).all() and gamma < x.min()):
             return None
         return np.array([gamma, mu, sigma])
+
+
+def lognormal_start(data: SurpyvalData) -> tuple[float, float]:
+    """``mu`` and ``sigma`` of the LogNormal fitted to ``data``, from which
+    the families close to it start; ``nan`` where that fit has no maximum:
+    a start never refuses data that its own family can be fitted to."""
+    with np.errstate(all="ignore"):
+        try:
+            model = LogNormal._fit_from_surpyval_data(data, how="MLE")
+        except NoFiniteMaximumError:
+            return np.nan, np.nan
+    mu, sigma = (float(v) for v in model.params)
+    return mu, sigma
 
 
 LogNormal: LogNormal_ = LogNormal_("LogNormal")

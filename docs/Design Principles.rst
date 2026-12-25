@@ -215,11 +215,15 @@ Estimation
     plain univariate MLE of the main families is refused where one failure
     time explains every row (intervals that only touch, such as (1, 3] and
     (3, 5], among them), or where the rows are all left or right censored
-    and the chance of failure does not rise with age
-    (``univariate/parametric/test_maximum_exists.py``, against a direct
-    search on every small case); one to truncated data where the rows and
-    their windows prove it (``test_truncated_maximum.py`` there, against a
-    direct search too). The parametric proportional hazards, proportional
+    and the chance of failure does not rise with age, or where the
+    likelihood does not rise from the simpler law that a family tends to
+    (an InverseGaussian with an infinite mean, a NegativeBinomial that is
+    a Poisson) and that settles it
+    (``univariate/parametric/test_maximum_exists.py`` and
+    ``test_maximum_exists_edges.py``, against a direct search on every
+    small case); one to truncated data where the rows and their windows
+    prove it (``test_truncated_maximum.py`` there, against a direct search
+    too). The parametric proportional hazards, proportional
     odds and accelerated failure time regressions refuse data proven to
     have none before they search: a direction of the parameters that lowers
     no unit's likelihood and raises one, checked on every row in exact

@@ -544,13 +544,16 @@ def no_maximum_refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
-def one_time_refusal(name: str, when: str, spread: str) -> str:
+def one_time_refusal(
+    name: str, when: str, spread: str, of: str = "every observation"
+) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
+    ``of`` says which rows the time explains."""
     return no_maximum_refusal(
         name,
-        f"a single failure time ({when}) is consistent with every "
-        "observation, so a distribution ever more concentrated there "
+        f"a single failure time ({when}) is consistent with {of}, "
+        "so a distribution ever more concentrated there "
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "
@@ -601,6 +604,21 @@ def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
     )
 
 
+def few_ages_refusal(name: str, ages: int) -> str:
+    """The refusal of a limited failure population whose units were only
+    inspected, at one age or two."""
+    seen = "one age" if ages == 1 else "two ages"
+    return no_maximum_refusal(
+        name,
+        f"the units were only seen at {seen}, with no exact failure time, "
+        f"and with lfp=True a whole curve of parameters gives the same "
+        f"chance of failure there",
+        "Provide exact failure times or observations at a third age, or fit "
+        "without `lfp=True`",
+        "has no single best answer",
+    )
+
+
 def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
     """The refusal of left and right censored rows in which the chance of
     failure does not rise with age. ``shown`` is what the data show of it
@@ -618,6 +636,19 @@ def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
         "still working; otherwise provide exact failure times or "
         "intervals, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
+    """The refusal of data on which the likelihood keeps rising towards a
+    simpler ``law`` at the edge of the family ("an InverseGaussian with an
+    infinite mean"), ``why`` it does (empty where there is no more to say)
+    and what to do."""
+    return no_maximum_refusal(
+        name,
+        f"it keeps rising as the distribution tends to {law}, which no "
+        f"{name} reaches" + (f" ({why})" if why else ""),
+        advice,
     )
 
 
