@@ -7,13 +7,14 @@ finds nothing above the claimed ceiling, and there is no claim on data
 without a maximum.
 """
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 from surpyval import LogNormal, Normal, SurpyvalData
 from surpyval.univariate.parametric.fitters import one_peak
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
+
+mp = pytest.importorskip("mpmath")
 
 
 def _watched(seed, n, offset=0.0, scale=1.0):
