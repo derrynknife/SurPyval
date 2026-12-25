@@ -428,7 +428,8 @@ class EventCountsMixin(RecurrenceSimulationMixin):
 
     def _settled(self, change: float, what: str, instead: str) -> None:
         """Warn if a calculation stopped before it settled."""
-        if change <= _g1_counts.TOL:
+        tol = _repair_counts.tolerance(self)
+        if change <= tol:
             return
         moved = (
             f"the last refinement changed it by up to {change:.2g}, so take "
@@ -438,8 +439,9 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         )
         warnings.warn(
             f"The {what} did not settle to its accuracy "
-            f"({_g1_counts.TOL:g}): {moved}. The times asked for are long, "
-            f"or the lifetime or baseline changes very fast. {instead}",
+            f"({tol:g}): {moved}. The times asked for are long, the memory "
+            "is long and the repairs weak, or the lifetime or baseline "
+            f"changes very fast. {instead}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

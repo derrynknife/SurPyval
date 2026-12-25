@@ -14,6 +14,8 @@ the same solvers apply, started elsewhere:
   every age: it is read at the unit's;
 - under ARI with full memory, the share of the intensity removed starts at
   the unit's in place of 0;
+- with a memory of several failures, the points start from the unit's own
+  last few;
 - under G1, a unit's next failure leaves a new process with every gap
   stretched by the same factor, so the count from new is averaged over the
   time of that failure.
@@ -26,15 +28,18 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from surpyval.recurrent.renewal import _g1_counts, _repair_counts
+from surpyval.recurrent.renewal import (
+    _g1_counts,
+    _memory_counts,
+    _repair_counts,
+)
 from surpyval.recurrent.renewal._repair_counts import (
     LastFailureCount,
     NoDirectCount,
-    NotResolved,
     ReductionCount,
     VirtualAgeCount,
-    settle,
 )
+from surpyval.recurrent.renewal._settling import NotResolved, settle
 
 if TYPE_CHECKING:
     from surpyval.recurrent.renewal.renewal_model import UnitStates
@@ -82,15 +87,18 @@ def expected_ahead(
                 for k, row in enumerate(span)
             ]
         )
+    key = np.c_[states.now, states.since_failure, states.reduction, span]
     if _repair_counts._last_failure_solver(model, 1.0) is not None:
         solve: Callable = _by_last_failure
+    elif _repair_counts._by_memory(model):
+        solve = _by_last_failures
+        key = np.c_[key, _last_failures(states, int(model.m))]
     elif model._family() == "ARI":
         solve = _by_reduction
     else:
         return _by_age(model, states, span, tol)
     # Units in the same state (all those with no failure and one age, say)
     # have the same count.
-    key = np.c_[states.now, states.since_failure, states.reduction, span]
     _, rows, back = np.unique(
         key, axis=0, return_index=True, return_inverse=True
     )
@@ -169,6 +177,28 @@ def _by_reduction(
     return settle(
         lambda level: solver.count(at, float(model.restoration), level),
         5,
+        tol,
+    )
+
+
+def _last_failures(states: "UnitStates", m: int) -> np.ndarray:
+    """Each unit's last ``m`` failure times, the latest first, and 0 for
+    those it has not had."""
+    out = np.zeros((len(states.failures), m))
+    for row, failures in zip(out, states.failures):
+        last = failures[::-1][:m]
+        row[: last.size] = last
+    return out
+
+
+def _by_last_failures(
+    model: Any, state: "UnitStates", at: np.ndarray, tol: float
+) -> tuple[np.ndarray, float]:
+    """One unit whose next gap depends on its last ``m`` failure times."""
+    now = float(state.now[0])
+    solver = _repair_counts.memory_solver(model, now + float(at[-1]))
+    return _memory_counts.settled(
+        lambda level: solver.march(now + at, level, now, state.failures[0]),
         tol,
     )
 

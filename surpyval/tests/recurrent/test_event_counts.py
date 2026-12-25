@@ -406,8 +406,6 @@ REPAIRS = {
     "ARA inf": _ARA.from_params([10.0, 2.0], 0.4, m=np.inf),
     "ARI 1": _ARI.from_params([10.0, 2.0], 0.4),
     "ARI inf": _ARI.from_params([10.0, 2.0], 0.4, m=np.inf),
-}
-FINITE_MEMORY = {
     "ARA 2": _ARA.from_params([10.0, 2.0], 0.4, m=2),
     "ARI 3": _ARI.from_params([10.0, 2.0], 0.4, m=3),
 }
@@ -433,41 +431,25 @@ def test_imperfect_repair_is_calculated_unless_asked_to_simulate(name):
         model.mcf(x, random_state=3, method="exact")
 
 
-@pytest.mark.parametrize("name", FINITE_MEMORY)
-def test_a_finite_memory_simulates_and_refuses_exact(name):
-    model = FINITE_MEMORY[name]
+@pytest.mark.parametrize("fitter", [_ARA, _ARI])
+@pytest.mark.parametrize("rho", [0.0, 1.0])
+def test_perfect_and_minimal_repair_leave_the_memory_nothing_to_do(
+    fitter, rho
+):
     x = np.array([5.0, 20.0])
-    np.random.seed(5)
-    a = model.mcf(x)
-    np.random.seed(5)
-    assert np.array_equal(a, model.mcf(x, items=10_000, method="simulation"))
-    with pytest.raises(ValueError, match="memory of m = .*'corrected'"):
-        model.mcf(x, method="exact")
-    with pytest.raises(ValueError, match="time_terminated_simulation_data"):
-        model.count(x)
-    # rho = 0 and rho = 1 leave the memory nothing to do
-    fitter = ARA if name.startswith("ARA") else ARI
-    for rho in (0.0, 1.0):
-        a, b = (
-            fitter.from_params([10.0, 2.0], rho, m=m) for m in (1, model.m)
-        )
-        assert np.array_equal(a.mcf(x), b.mcf(x, method="exact"))
-        assert np.array_equal(a.count(x).pmf([0, 2]), b.count(x).pmf([0, 2]))
+    a, b = (fitter.from_params([10.0, 2.0], rho, m=m) for m in (1, 3))
+    assert np.array_equal(a.mcf(x), b.mcf(x, method="exact"))
+    assert np.array_equal(a.count(x).pmf([0, 2]), b.count(x).pmf([0, 2]))
 
 
-@pytest.mark.parametrize("name", [*REPAIRS, *FINITE_MEMORY])
+@pytest.mark.parametrize("name", REPAIRS)
 def test_the_corrected_simulation(name):
-    model = {**REPAIRS, **FINITE_MEMORY}[name]
+    model = REPAIRS[name]
     x = np.array([5.0, 20.0, 40.0])
     got = model.mcf(x, method="corrected", items=2000, random_state=4)
     again = model.mcf(x, method="corrected", items=2000, random_state=4)
     assert np.array_equal(got, again)
-    best = (
-        model.mcf(x)
-        if name in REPAIRS
-        else model.mcf(x, method="corrected", items=20_000, random_state=8)
-    )
-    assert np.allclose(got, best, rtol=0.02)
+    assert np.allclose(got, model.mcf(x), rtol=0.02)
     for bad in (2, 0, 10.5, True):
         with pytest.raises(ValueError, match="items to be a whole number"):
             model.mcf(x, method="corrected", items=bad)

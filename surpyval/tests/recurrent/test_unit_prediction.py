@@ -183,8 +183,7 @@ def test_615_forecast_starts_each_unit_from_its_state(key):
     model = _fitted(key)
     result = sp.forecast(model, horizon=[5.0, 15.0], random_state=1)
     assert result.simulations == 10_000
-    # only a memory of 2 or more failures, not all, is left to simulation
-    assert result.expected_simulated == (key in ("ARA m=2", "ARI m=2"))
+    assert not result.expected_simulated
     assert list(result.units) == list(model.data.item_ids)
     rng = np.random.default_rng(2)
     reps = 1500
