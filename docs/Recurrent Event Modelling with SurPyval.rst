@@ -1545,13 +1545,10 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity. Its ``mcf`` and ``plot`` solve an equation for the
-expected number of events where the next gap depends on the history through one
-number: the ``GeneralizedOneRenewal`` with ``q >= 0``, both Kijima types of the
-``GeneralizedRenewal``, and ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``.
-For ``ARA`` and ``ARI`` with any other memory, and where the expected number is
-infinite, they simulate many items from the fitted model, as they do for any
-of these models with ``method="simulation"``. Each simulated failure adds an
+cumulative intensity. Its ``mcf`` and ``plot`` calculate the expected number of
+events (:doc:`Recurrent Event Analysis` says how), and
+``method="simulation"`` averages many simulated items instead. Each simulated
+failure adds an
 exponential amount to the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
@@ -1997,10 +1994,16 @@ Will the expected number of events be infinite?
 
 With ``q < 0`` each gap is shorter than the one before by a constant factor, so
 infinitely many fit in a finite time and the expected number of events is
-infinite (:doc:`Recurrent Event Analysis` says exactly when). ``mcf`` then
-falls back to simulation, whose histories are cut short once their gaps are
-tiny, with a warning, and ``mcf(x, method="exact")`` refuses. Whether the data
-really say ``q < 0`` is what ``infinite_count_test`` answers:
+infinite (:doc:`Recurrent Event Analysis` says exactly when), however small the
+chance of that many. ``mcf`` then gives ``inf``, with a warning that says how
+likely it is. (A simulation is the one method that cannot say so: it has to cut
+each history short once its gaps are tiny, so its average is finite, and
+depends on where.) Everything else about the count is finite and is still
+calculated: ``count(x)`` gives the probability of each number, the median and
+limits, ``infinite``, the probability of infinitely many, and ``finite_mean``,
+the expected number without them, which is what ``plot`` draws. The limits of a
+``forecast`` hold in the same way. Whether the data really say ``q < 0`` is what
+``infinite_count_test`` answers:
 
 .. jupyter-execute::
 
@@ -2030,9 +2033,24 @@ units after the last failure, it is 88% certain to have had infinitely many.
 That is a statement about the fitted model carried forward: real data always
 has a finite number of events. Read a "shrinking" verdict as "this trend cannot
 go on", and do not predict near the pile-up time. The probabilities from
-``count`` stay finite at any ``q`` and are the thing to use before it; its
-``infinite`` is the probability of infinitely many events, and its ``mean`` is
-``inf``.
+``count`` are the thing to use before it:
+
+.. jupyter-execute::
+
+    shrinking.count([4, 6])
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _by = shrinking.count([4, 6])
+    assert np.all(np.isinf(_by.mean)) and np.all(np.isfinite(_by.finite_mean))
+    assert 0 < _by.infinite[0] < 1e-9 and 0.003 < _by.infinite[1] < 0.007
+
+A Kijima II ``GeneralizedRenewal`` with ``q > 1`` can run away in the same way:
+each repair multiplies the age, and under a hazard that keeps rising (wear-out)
+the gaps shrink without end. Its ``mcf``, ``count`` and ``forecast`` do the
+same.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2283,7 +2301,10 @@ intervals from that many simulated futures of each item instead, which is
 quicker (and is what happens where an item is expected to have more than 50
 failures). An item that entered observation late
 (``tl``) is as new at its entry (see above), and its times, and so its state,
-count from there.
+count from there. Under a model whose expected number can be infinite (see
+above) the forecast's ``expected`` is ``inf`` too, its interval is still that of
+the count, and ``infinite`` and ``finite_expected`` give the chance of
+infinitely many failures and the expected number without them.
 
 .. jupyter-execute::
     :hide-code:

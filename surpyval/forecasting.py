@@ -117,6 +117,16 @@ class Forecast:
     #: Whether the expected numbers are averages over those futures too:
     #: a renewal model whose expected number is not calculated.
     expected_simulated: bool = False
+    #: The chance of infinitely many failures in ``(0, horizon[k]]`` under
+    #: a renewal model whose failures can pile up (each gap shorter than the
+    #: last, so that infinitely many fit in a finite time): ``expected`` and
+    #: ``variance`` are then ``inf``, and the interval is still that of the
+    #: count. 0 for the other renewal models, ``None`` for the rest.
+    infinite: npt.NDArray | None = None
+    #: The expected failures in ``(0, horizon[k]]`` given that there are not
+    #: infinitely many: ``expected`` where ``infinite`` is 0, and ``None``
+    #: where that is.
+    finite_expected: npt.NDArray | None = None
 
     @property
     def unit_expected(self) -> npt.NDArray:
@@ -216,6 +226,10 @@ class Forecast:
             ("period lower", self.period_lower),
             ("period upper", self.period_upper),
         ]
+        if self.infinite is not None and np.any(self.infinite > 0):
+            columns.append(("P(infinitely many)", self.infinite))
+            assert self.finite_expected is not None
+            columns.append(("expected if not", self.finite_expected))
         cells = [
             [name] + [f"{v:.4g}" for v in values] for name, values in columns
         ]
@@ -281,11 +295,20 @@ def forecast(
       seconds a unit, so ``items=`` is there for a large fleet: the variance
       and the intervals are then those of that many simulated futures of
       each unit. So they are, from 10,000, where a unit is expected to have
-      more than 50 failures, and for the few models whose counts are not
-      calculated (``GeneralizedOneRenewal`` with ``q < 0`` or a discrete
-      lifetime, and a lifetime with a longest value), whose expected number
-      is the average over those futures too: the result's
+      more than 50 failures, and for the one model whose counts are not
+      calculated (``GeneralizedOneRenewal`` with a discrete lifetime), whose
+      expected number is the average over those futures too: the result's
       ``expected_simulated`` is ``True``.
+
+      Under some of these models the failures can pile up: infinitely many
+      fit in a finite time. That is so where each gap is shorter than the
+      last (``GeneralizedOneRenewal`` with ``q < 0``, and a Kijima II model
+      with ``q > 1`` and a hazard that keeps rising), and where the repairs
+      let the age reach a lifetime's longest value. However small its chance,
+      ``expected`` and ``variance`` are then ``inf``. The interval is still
+      that of the count (an end is ``inf`` where infinitely many failures
+      are likely enough), ``infinite`` is their chance, and
+      ``finite_expected`` the expected number without them.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
       from ``fit(..., frailty=...)``): the units of a cluster share an
       unobserved factor on their intensity, so their counts are not
@@ -381,7 +404,8 @@ def forecast(
         cannot be in service under it): their probability, and the
         totals, are ``nan``.
     UserWarning
-        If the calculation of a renewal model's expected numbers, or of
+        If a renewal model's expected number of failures is infinite; and if
+        the calculation of a renewal model's expected numbers, or of
         its variance and intervals, does not settle: they are then those
         of the simulated futures.
 
@@ -969,6 +993,7 @@ def _renewal_forecast(
             "n is not taken for a renewal model: each unit is forecast "
             "from its own state, so give one age per unit"
         )
+    from surpyval.recurrent.renewal._ahead_counts import is_infinite
     from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 
     given = items is not None
@@ -988,9 +1013,11 @@ def _renewal_forecast(
     per_unit = _calculated_counts(model, states, span)
     simulated = per_unit is None
     spread = None
-    few = per_unit is not None and np.max(per_unit, initial=0) <= _MOST_AHEAD
-    if few and not given:
-        spread = _calculated_spread(model, states, span, level)
+    if per_unit is not None and not given:
+        # (one that is infinite says nothing of how many are likely)
+        most = np.max(per_unit, initial=0, where=np.isfinite(per_unit))
+        if most <= _MOST_AHEAD:
+            spread = _calculated_spread(model, states, span, level)
     if spread is None:
         totals, averages = _simulated_counts(
             model, states, span, items, random_state
@@ -1002,23 +1029,43 @@ def _renewal_forecast(
             totals.var(axis=0, ddof=1),
             *np.quantile(totals, level, axis=0, method="inverted_cdf"),
             *np.quantile(period, level, axis=0, method="inverted_cdf"),
+            *_finite_part(totals),
         )
     else:
         items = None
     if per_unit is None:
-        per_unit = averages
-    variance, lower, upper, p_lower, p_upper = spread
+        per_unit = np.where(is_infinite(model, states, span), np.inf, averages)
+    variance, lower, upper, p_lower, p_upper, infinite, rest = spread
     expected = per_unit.sum(axis=0)
+    endless = np.isposinf(expected)
+    if endless.any():
+        warnings.warn(
+            "The expected number of failures is infinite: "
+            f"{model._why_infinite()}. By the last horizon that has the "
+            f"probability {infinite[-1]:.3g} (the result's infinite)"
+            + (
+                f", and without it {rest[-1]:.4g} are expected (its "
+                "finite_expected)"
+                if infinite[-1] < 1
+                else ""
+            )
+            + ". The intervals are those of the count, and hold.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    with np.errstate(invalid="ignore"):
+        # (after infinitely many failures, so many in every later period)
+        in_period = np.where(endless, np.inf, np.diff(expected, prepend=0.0))
     units = None if states.units is None else np.asarray(states.units)
     return Forecast(
         horizon=h,
         probability=prob,
         n=np.ones(k),
         expected=expected,
-        variance=variance,
+        variance=np.where(endless, np.inf, variance),
         lower=lower.astype(float),
         upper=upper.astype(float),
-        period_expected=np.diff(expected, prepend=0.0),
+        period_expected=in_period,
         period_lower=p_lower.astype(float),
         period_upper=p_upper.astype(float),
         alpha_ci=float(alpha_ci),
@@ -1026,7 +1073,19 @@ def _renewal_forecast(
         units=units,
         simulations=items,
         expected_simulated=simulated,
+        infinite=infinite,
+        finite_expected=np.where(endless, rest, expected),
     )
+
+
+def _finite_part(totals: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    """The share of the simulated ``totals`` (futures by horizons) that are
+    infinite, and the mean of the rest (``nan`` where there is none)."""
+    finite = np.isfinite(totals)
+    some = finite.sum(axis=0)
+    whole = np.where(finite, totals, 0.0).sum(axis=0)
+    mean = np.where(some > 0, whole / np.maximum(some, 1), np.nan)
+    return 1.0 - some / len(totals), mean
 
 
 def _simulated_counts(
@@ -1064,8 +1123,9 @@ def _calculated_spread(
     model: Any, states: Any, span: npt.NDArray, level: list[float]
 ) -> tuple[npt.NDArray, ...] | None:
     """The variance of the failures of all the units together over each
-    ``span`` ahead, their quantiles at ``level``, and those of the failures
-    in each period; or ``None`` where they have to be simulated."""
+    ``span`` ahead, their quantiles at ``level``, those of the failures in
+    each period, the chance of infinitely many and the mean if there are not;
+    or ``None`` where they have to be simulated."""
     from surpyval.recurrent.renewal._ahead_counts import chances_ahead
     from surpyval.recurrent.renewal._settling import NotResolved
 
@@ -1088,19 +1148,29 @@ def _calculated_spread(
                 _sum_of_counts([chances[j] for chances in units], level)
             )
     total, period = np.split(np.array(out).T, 2, axis=1)
-    return (*total, *period[1:])
+    return (*total[:3], *period[1:3], *total[3:])
 
 
 def _sum_of_counts(
     chances: list[npt.NDArray], level: list[float]
-) -> tuple[float, float, float]:
-    """The variance and the two quantiles of a sum of independent counts,
-    each with its ``chances`` of 0, 1, 2, ..."""
-    variance = 0.0
+) -> tuple[float, float, float, float, float]:
+    """Of a sum of independent counts, each with its ``chances`` of 0, 1, 2,
+    ..., which lack of 1 that of infinitely many: the variance if it is
+    finite, the two quantiles, the chance that it is infinite, and the mean
+    if it is not."""
+    variance = whole = 0.0
     least, total = 0, np.ones(1)
+    finite = 1.0
     for chance in chances:
+        some = float(chance.sum())
+        if some <= 0.0:
+            return np.inf, np.inf, np.inf, 1.0, np.nan
+        chance = chance / some
+        # (what rounding leaves out is no chance of infinitely many)
+        finite *= some if some < 1.0 - 1e-12 else 1.0
         n = np.arange(chance.size)
         mean = chance @ n
+        whole += float(mean)
         variance += float(chance @ (n - mean) ** 2)
         total = np.convolve(total, chance)
         # (without the tails that have next to no chance)
@@ -1108,9 +1178,14 @@ def _sum_of_counts(
         low = int(np.searchsorted(below, 1e-15))
         high = int(np.searchsorted(below, below[-1] - 1e-15)) + 1
         total, least = total[low:high], least + low
-    at = np.searchsorted(np.cumsum(total) / total.sum(), level)
-    at = np.minimum(at, total.size - 1)
-    return variance, float(least + at[0]), float(least + at[1])
+    below = np.cumsum(total) / total.sum()
+    last = below.size - 1
+    ends = [np.inf, np.inf]
+    for j, q in enumerate(level):
+        if q <= finite:
+            at = min(int(np.searchsorted(below, q / finite)), last)
+            ends[j] = float(least + at)
+    return variance, ends[0], ends[1], 1.0 - finite, whole
 
 
 def _calculated_counts(

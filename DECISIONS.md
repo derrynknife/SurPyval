@@ -336,12 +336,24 @@ Design decisions made while working on the open issues, with the reason for each
 | The chances settle to 3e-4 (of each number or fewer), not 2e-5. | proposed | 10,000 futures give 5e-3. It takes 0.1 to 2 seconds a unit; closer would take several times that, for the same limits. | done |
 | A fleet with a unit expected to have more than 50 failures is simulated, as before. | proposed | The time grows with the square of the number: 5 seconds a unit at 40, minutes at 200. | open |
 
+### Infinite expected counts (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a repair model's expected count is infinite, `mcf` gives `inf` with a warning, by default and with `method="exact"`; the simulation only when it is asked for. The warning gives the chance of infinitely many failures by the last time asked for, and the expected number without them. | maintainer | The average of simulated histories there is finite only because each is cut short once its gaps are tiny, and depends on where. It is the one quantity that is infinite: everything else about the count is finite and can be calculated. | done |
+| `plot` draws the expected count given that it is finite. | proposed | An infinite curve cannot be drawn, and real data always have a finite count. It is the model's curve to the eye where the chance is small, which it is for most fits with `q` just below 0. | done |
+| `count` answers for Kijima II with `q > 1`. A point far older than its gaps are long is taken off the march, and what is still to come is a sum of exponential gaps, tabulated over the ages (`_memory_counts._Runaway`). | maintainer | Its probabilities agree with 1 to 6 million simulated units at three settings, to the simulation's error. | done |
+| It settles to 1e-4, not 2e-5. | proposed | Closer takes up to a minute, and 10,000 histories give 5e-3. | done |
+| `forecast` calculates its limits in these cases too. `expected` and `variance` are `inf`, `infinite` is the chance of infinitely many and `finite_expected` the expected number without them. | maintainer | The limits are those of the count and need no mean. | done |
+| Infinitely many failures before a period count as infinitely many in it. | principle | The model has no process after the failures have piled up. `forecast` with `uncertainty="fit"` takes the same rule. | done |
+| `Forecast.infinite` and `NewUnitCount.finite_mean` are new names. | proposed | An infinite expected number is no help in ranking units or in planning, and the finite one is what a reader looks for next. | done |
+
 ### The chance of each count with full memory (25 Dec 2026)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | `count` answers for Kijima II, and `ARA` and `ARI` with full memory: each weighted point carries the reduction in force, the one number that is the whole past. | maintainer | Asked for as a follow-up. The points agree with the solvers `mcf` has for these models to about 1e-5. | done |
-| Kijima II with `q > 1` and a wear-out lifetime is still refused. | principle | Its failures can run away to infinitely many, and the chance of that is not calculated. | done |
+| Kijima II with `q > 1` and a wear-out lifetime is still refused. | principle | Its failures can run away to infinitely many, and the chance of that is not calculated. | superseded (same day): calculated, above |
 
 ### Repairs with any memory (25 Dec 2026)
 
@@ -394,7 +406,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The expected count of `GeneralizedRenewal`, `ARA` and `ARI` is calculated where the state is one number (Kijima I and `m = 1`: the last failure's time; Kijima II and `ARA` with `m = inf`: the virtual age; `ARI` with `m = inf`: the reduction), for any continuous lifetime or baseline, and the simulation stays as `method="simulation"` with the numbers it gave. | maintainer (24 Dec 2026) | Asked for. | done |
-| It plugs into G1's `mcf(x, items, random_state, *, method)`, and is the default where it applies and the count is finite. Where it is infinite the default simulates and `"exact"` refuses, as for G1 with `q < 0`. | proposed | One API and one rule for the four families. | done |
+| It plugs into G1's `mcf(x, items, random_state, *, method)`, and is the default where it applies and the count is finite. Where it is infinite the default simulates and `"exact"` refuses, as for G1 with `q < 0`. | proposed | One API and one rule for the four families. | superseded where it is infinite (same day): `inf` with a warning, above |
 | `method="corrected"`: the simulated count less `b` times (count - cumulative intensity), `b` estimated at each time. An option for every imperfect-repair model, asked for by name. | proposed | Asked for. For `m` = 2 and 3 the variance fell 7 to over 1000 times (2 to 6 with a falling baseline), and the bias is below 0.1% with 1000 systems. | done |
 | The plain simulation is the default for `ARA` and `ARI` with `2 <= m < inf`; `"corrected"` stays an option. | maintainer (25 Dec 2026) | The traditional simulation is preferred. | superseded (25 Dec 2026): calculated now ("Repairs with any memory"); where the count is simulated, the plain simulation is still the default |
 | The `ARI` draws no longer lose failures under a falling baseline, wherever they are used (`mcf`, the simulations, `forecast`, predictions from units' states, the Bayesian model). Seeded results for those models change. | maintainer (25 Dec 2026) | They bracketed a gap by doubling from 1, which steps over the stretch where a falling intensity is still above the reduction: 6.30, 6.13 or 1.0 failures for one process, by the unit of time (principle 6). Every other seeded result is as it was. | done |
@@ -419,7 +431,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The expected count and the probabilities of each number of events of a `GeneralizedOneRenewal` are calculated, for any lifetime distribution it takes, and simulation stays as an option. For `q < 0` the expected count keeps being simulated. | maintainer (24 Dec 2026) | Asked for. | done |
 | `RenewalModel.mcf(x, items=None, random_state=None, *, method=None)`. With no `method`, giving `items` or `random_state` simulates, with the numbers it gave; otherwise it is `"exact"` for a G1 model with `q >= 0` and `"simulation"` for the rest. `plot` takes the same. `method="exact"` with `items` or `random_state` is refused. | proposed | The default moves only within the simulation's own error, and is the same on every call. A call that had chosen a simulation keeps it. | done |
-| `method="exact"` with `q < 0` refuses any time at which the expected count is infinite, naming `count` and `infinite_count_test`, rather than returning `inf`. Where it is finite (before `g / -q` for a lifetime of at least `g`, or a lifetime with a share that never ends) it answers. | proposed | The refusal was asked for; the two finite cases came out of checking the claim that `q < 0` always means infinite. | done |
+| `method="exact"` with `q < 0` refuses any time at which the expected count is infinite, naming `count` and `infinite_count_test`, rather than returning `inf`. Where it is finite (before `g / -q` for a lifetime of at least `g`, or a lifetime with a share that never ends) it answers. | proposed | The refusal was asked for; the two finite cases came out of checking the claim that `q < 0` always means infinite. | superseded (25 Dec 2026): `inf` with a warning, above |
 | `GeneralizedRenewal`, `ARA` and `ARI` simulate as before; `method="exact"`, `count` and `infinite_count_test` refuse on them and say what to use. | maintainer (24 Dec 2026) | Exact methods for them are a separate question; the names are on the shared `RenewalModel`, so they can be filled in. | superseded (25 Dec 2026): calculated where they can be, above |
 | Accuracy 1e-6 (relative above a count of 1), reached by doubling an even grid until the values settle, at most 65,536 cells, else one warning per grid with the last change. Not an argument. | proposed | As `multistate/_semimarkov.py` does. A fixed grid of a few thousand cells was up to 9e-4 out for densities infinite at 0. | done |
 | `count(duration)` gives the distribution of the number of events, with the members every `count` result has (`mean`, `pmf(k)`, `cdf(k)`, `quantile(p)`, `interval`). It is over the first `duration` of a new unit, at the fitted parameters; `BayesianRenewal.count` is over the next `duration` of the fitted units. | maintainer (25 Dec 2026) | One name and one kind of result for a predictive count. The docstrings state the difference. | done |

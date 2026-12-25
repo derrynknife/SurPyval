@@ -19,6 +19,11 @@ the same solvers apply, started elsewhere:
 - under G1, a unit's next failure leaves a new process with every gap
   stretched by the same factor, so the count from new is averaged over the
   time of that failure.
+
+Where infinitely many failures can fit in the time ahead (G1 with ``q < 0``,
+Kijima II with ``q > 1``, a lifetime whose longest value the repairs let the
+age reach) the expected number is infinite, and the chance of each number is
+found all the same: they add up to 1 less that of infinitely many.
 """
 
 from __future__ import annotations
@@ -58,22 +63,42 @@ def refusal(model: Any) -> str:
     """Why the model's expected count from a state is not calculated, or an
     empty string if it is."""
     if model._family() == "GeneralizedOneRenewal":
-        if float(model.restoration) < 0:
-            return "with q < 0 the expected count is infinite"
         if getattr(model.model.dist, "discrete", False):
             return "the lifetime is discrete"
         return ""
-    reason = _repair_counts.refusal(model)
-    if not reason and np.isfinite(_repair_counts.infinite_from(model)):
-        reason = "the expected count is infinite from some time on"
-    return reason
+    return _repair_counts.refusal(model)
+
+
+def is_infinite(
+    model: Any, states: "UnitStates", span: np.ndarray
+) -> np.ndarray:
+    """``(units, times)``: where the expected number of failures over
+    ``(now, now + span]`` is infinite."""
+    ahead = span > 0
+    if model._family() == "GeneralizedOneRenewal":
+        life = _g1_counts.Lifetime(model.model)
+        ratio = 1.0 + float(model.restoration)
+        after = life.infinite_after(ratio)  # (of a new unit)
+        if np.isinf(after):
+            return np.zeros(span.shape, dtype=bool)
+        first = np.maximum(states.scale * life.start - states.since_failure, 0)
+        rest = states.scale * ratio * after
+        return np.asarray(ahead & (span > (first + rest)[:, None]))
+    start = _repair_counts.infinite_from(model)
+    if np.isinf(start):
+        return np.zeros(span.shape, dtype=bool)
+    if _repair_counts.certain_from(model) > start:
+        # (from when a first failure is possible, at the unit's age)
+        return np.asarray(ahead & (states.age[:, None] + span >= start))
+    return np.asarray(ahead & (states.now[:, None] + span >= start))
 
 
 def expected_ahead(
     model: Any, states: "UnitStates", span: np.ndarray, tol: float = TOL
 ) -> np.ndarray:
     """``(units, times)``: the expected number of failures of each unit of
-    ``states`` over ``(now, now + span]``, ``span`` one row a unit.
+    ``states`` over ``(now, now + span]``, ``span`` one row a unit; ``inf``
+    where it is infinite.
 
     Raises :class:`NoDirectCount` where :func:`refusal` gives a reason, and
     :class:`NotResolved` where the calculation does not settle."""
@@ -81,6 +106,10 @@ def expected_ahead(
     if reason:
         raise NoDirectCount(reason)
     span = np.asarray(span, dtype=float)
+    endless = is_infinite(model, states, span)
+    if endless.any():
+        rest = np.where(endless, 0.0, span)
+        return np.where(endless, np.inf, expected_ahead(model, states, rest))
     out = np.zeros(span.shape)
     if not np.any(span > 0):
         return out
@@ -129,7 +158,9 @@ def chances_ahead(
     The probabilities of 0, 1, 2, ... failures of each unit of ``states``
     over ``(now, now + span]``, and over each period from one ``span`` to the
     next (``span`` one row a unit, not decreasing along it): two lists, one
-    entry a unit, of a list with one array for each span.
+    entry a unit, of a list with one array for each span. What the chances of
+    a span lack of 1 is that of infinitely many: those of a period include
+    the chance that they came before it.
 
     Raises as :func:`expected_ahead` does.
     """
@@ -150,8 +181,9 @@ def chances_ahead(
     _, rows, back = np.unique(
         key, axis=0, return_index=True, return_inverse=True
     )
+    new = _new_unit(model)
     found = [
-        _unit_chances(model, states.take(np.array([k])), span[k], tol)
+        _unit_chances(model, states.take(np.array([k])), span[k], tol, new)
         for k in rows
     ]
     back = np.ravel(back)
@@ -159,14 +191,27 @@ def chances_ahead(
 
 
 def _unit_chances(
-    model: Any, state: "UnitStates", span: np.ndarray, tol: float
+    model: Any,
+    state: "UnitStates",
+    span: np.ndarray,
+    tol: float,
+    numbers: "_g1_counts.Numbers | None",
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
-    """:func:`chances_ahead` of one unit."""
-    none = np.ones(1)
+    """:func:`chances_ahead` of one unit, with :func:`_new_unit`'s."""
+    none, endless = np.ones(1), np.zeros(1)
     ends = np.unique(span[span > 0])
+    if model._family() != "GeneralizedOneRenewal":
+        # (from here on infinitely many are certain)
+        certain = _repair_counts.certain_from(model) - float(state.now[0])
+        beyond = ends[ends >= certain]
+        ends = ends[ends < certain]
+    else:
+        beyond = ends[:0]
+    total: list[np.ndarray] = []
+    each: list[np.ndarray] = []
     if not ends.size:
-        return [none] * span.size, [none] * span.size
-    if (
+        pass
+    elif (
         model._family() != "GeneralizedOneRenewal"
         and _repair_counts._is_minimal(model)
     ):
@@ -175,13 +220,12 @@ def _unit_chances(
         each = [_poisson(m) for m in np.diff(mean, prepend=0.0)]
     else:
         now = float(state.now[0])
-        solver = _points(model, now + float(ends[-1]))
+        solver = _points(model, now + float(ends[-1]), numbers)
         last = None
         for level in _CHANCE_LEVELS:
             rows = solver.chances(now + ends, level, now, state.failures[0])
-            found = [
-                -np.diff(np.r_[1.0, f, 0.0]) for part in rows for f in part
-            ]
+            found = [-np.diff(np.r_[1.0, f]) for part in rows for f in part]
+            away = [f[-1] for part in rows for f in part]
             change = np.inf
             if last is not None:
                 change = max(_most_apart(a, b) for a, b in zip(found, last))
@@ -190,10 +234,13 @@ def _unit_chances(
                 break
         _check(change, tol)
         # (chances that differ by next to nothing can come out below 0)
-        found = [np.maximum(f, 0.0) / np.maximum(f, 0.0).sum() for f in found]
+        found = [np.maximum(f, 0.0) for f in found]
+        found = [f * ((1.0 - a) / f.sum()) for f, a in zip(found, away)]
         total, each = found[: ends.size], found[ends.size :]
+    total = total + [endless] * beyond.size
+    each = each + [endless] * beyond.size
     # A period that ends where it starts, past the unit's limit, has none.
-    place = np.searchsorted(ends, span)
+    place = np.searchsorted(np.r_[ends, beyond], span)
     new = np.diff(span, prepend=0.0) > 0
     return (
         [total[j] if h > 0 else none for j, h in zip(place, span)],
@@ -201,12 +248,54 @@ def _unit_chances(
     )
 
 
-def _points(model: Any, horizon: float) -> _memory_counts.MemoryCount:
+def finite_mean(model: Any, times: np.ndarray, level: int = 2) -> np.ndarray:
+    """The expected number of failures of a new unit by each of the
+    increasing ``times``, given that it is finite (``nan`` where it is sure
+    not to be), at one ``level`` of ``_memory_counts``."""
+    out = np.full(times.shape, np.nan)
+    if model._family() == "GeneralizedOneRenewal":
+        life = _g1_counts.Lifetime(model.model)
+        if life.discrete:
+            ratio = 1.0 + float(model.restoration)
+            rows = [_g1_counts.at_least(life, ratio, float(t)) for t in times]
+            away = np.array([row[-1] for row in rows])
+            some = np.array([(row[1:] - row[-1]).sum() for row in rows])
+            return np.where(
+                away < 1.0, some / np.maximum(1.0 - away, 1e-300), out
+            )
+        at = np.ones(times.shape, dtype=bool)
+    else:
+        at = times < _repair_counts.certain_from(model)
+    if at.any():
+        solver = _points(model, float(times[at][-1]), _new_unit(model))
+        found = solver.march(times[at], level, by_number=True)
+        some = (found - solver.lost[:, None]).sum(axis=1)
+        finite = 1.0 - solver.lost
+        out[at] = np.where(
+            finite > 1e-9, some / np.maximum(finite, 1e-9), out[at]
+        )
+    return out
+
+
+def _new_unit(model: Any) -> "_g1_counts.Numbers | None":
+    """The chances of each number for a new unit at every time, where they
+    are those of a unit that has just failed: G1 with ``q < 0``."""
+    if model._family() != "GeneralizedOneRenewal":
+        return None
+    ratio = 1.0 + float(model.restoration)
+    if ratio >= 1.0:
+        return None
+    return _g1_counts.Numbers(_g1_counts.Lifetime(model.model), ratio)
+
+
+def _points(
+    model: Any, horizon: float, numbers: "_g1_counts.Numbers | None"
+) -> _memory_counts.MemoryCount:
     """The solver by weighted points, for every repair that is not minimal."""
     if model._family() == "GeneralizedOneRenewal":
         hazard, rate, ends = _repair_counts._lifetime(model)
         ratio = 1.0 + float(model.restoration)
-        return _memory_counts.StretchCount(hazard, rate, ratio, ends)
+        return _memory_counts.StretchCount(hazard, rate, ratio, ends, numbers)
     return _repair_counts.memory_solver(model, horizon)
 
 

@@ -320,7 +320,7 @@ def test_count_with_infinitely_many_events():
     assert count.cdf(np.inf) == 1.0
     assert np.isfinite(count.quantile(1 - share - 1e-3))
     assert count.quantile(1 - share + 1e-3) == np.inf
-    assert "P(infinitely many)" in repr(count)
+    assert "P(infinitely many)" in repr(count) and "if finite" in repr(count)
     # It cannot happen: gaps that may never end, or too early for it
     never = g1("Gompertz", [-1.0, 0.2], -0.2).count(100.0)
     assert never.infinite == 0.0 and never.mean < 1
@@ -376,15 +376,36 @@ def test_simulation_options_still_simulate():
         model.mcf(x, method="monte carlo")
 
 
-def test_below_zero_simulates_by_default_and_refuses_exact():
+def test_below_zero_is_infinite_and_says_how_likely():
+    model = g1("Weibull", [10.0, 2.0], -0.1)
+    by = model.count(60.0)
+    assert 1e-3 < by.infinite < 2e-3
+    for options in ({}, {"method": "exact"}):
+        with pytest.warns(UserWarning, match="infinite at 2") as caught:
+            got = model.mcf([0.0, 10.0, 60.0, np.nan], **options)
+        assert np.array_equal(got, [0.0, np.inf, np.inf, np.nan], True)
+        said = str(caught[0].message)
+        assert len(caught) == 1 and "q = -0.1 is below 0" in said
+        assert f"probability {by.infinite:.3g}" in said
+        assert f"number is {by.finite_mean:.4g}" in said
+    # A simulation is still there to ask for, and says that it is cut short
     model = g1("Weibull", [5.0, 1.5], -0.3)
     with pytest.warns(UserWarning, match="possible asymptote"):
-        model.mcf(100.0, random_state=1)
-    with pytest.raises(
-        ValueError, match="infinite.*count.x..pmf.*infinite_co"
-    ):
-        model.mcf([1.0, 2.0], method="exact")
+        model.mcf(100.0, items=100, random_state=1)
     assert model.mcf([0.0, -1.0], method="exact").tolist() == [0.0, 0.0]
+
+
+def test_the_mean_of_the_finite_numbers():
+    model = g1("Weibull", [10.0, 2.0], -0.2)
+    count = model.count([5.0, 45.0])
+    pmf = count.pmf(np.arange(400))
+    assert np.allclose(
+        count.finite_mean, pmf @ np.arange(400) / pmf.sum(axis=1), rtol=1e-6
+    )
+    usual = g1("Weibull", [10.0, 2.0], 0.2).count(20.0)
+    assert usual.infinite == 0 and usual.finite_mean == usual.mean
+    certain = _GRP.from_params([0.0, 10.0], 0.5, dist=sp.Uniform).count(21.0)
+    assert certain.infinite == 1 and np.isnan(certain.finite_mean)
 
 
 def test_below_zero_is_exact_before_the_events_can_pile_up():
@@ -398,8 +419,9 @@ def test_below_zero_is_exact_before_the_events_can_pile_up():
         pmf @ np.arange(20),
         atol=1e-5,
     )
-    with pytest.raises(ValueError, match="every time after 5"):
-        model.mcf(5.5, method="exact")
+    with pytest.warns(UserWarning, match="infinite at 1 of the times"):
+        got = model.mcf([1.5, 5.5])
+    assert got[0] == pytest.approx(0.25, abs=1e-6) and got[1] == np.inf
 
 
 #: (the fitters are instances, which mypy reads as their classes)
@@ -529,11 +551,71 @@ def test_count_of_an_imperfect_repair_model(name):
             model.count(bad)
 
 
-def test_count_is_refused_where_a_system_may_run_away():
+def simulated_run_away(alpha, beta, q, t, units, seed):
+    """The number of failures by ``t`` of ``units`` new units under Kijima II
+    with Weibull lifetimes, ``inf`` for those that run away: from the gap's
+    closed form, in the logarithm of its share of the age."""
+    rng = np.random.default_rng(seed)
+    age, now = np.zeros(units), np.zeros(units)
+    count = np.zeros(units)
+    for _ in range(400):
+        spent = rng.exponential(size=units)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            more = np.log1p(spent * (alpha / age) ** beta) / beta
+            gap = np.where(
+                age > 0, age * np.expm1(more), alpha * spent ** (1 / beta)
+            )
+        now += gap
+        inside = now <= t
+        if not inside.any():
+            return count
+        count += inside
+        age = np.minimum(q * (age + gap), 1e100)
+    # (by now a unit still inside is so old that it takes no more time)
+    return np.where(now <= t, np.inf, count)
+
+
+@pytest.mark.parametrize(
+    "beta, q, t", [(1.8, 1.3, 20.0), (3.0, 1.2, 14.0), (1.3, 1.5, 20.0)]
+)
+def test_count_where_a_system_may_run_away(beta, q, t):
     # Its expected count is infinite, but any number of events has a chance
-    model = _GRP.from_params([10.0, 3.0], 1.2, "ii")
-    with pytest.raises(ValueError, match="^count is not .*run away.*_data"):
-        model.count(5.0)
+    model = _GRP.from_params([10.0, beta], q, "ii")
+    count = model.count(t)
+    units = 200_000
+    drawn = simulated_run_away(10.0, beta, q, t, units, 1)
+    k = np.arange(30)
+    share = np.array([np.mean(drawn <= j) for j in k])
+    cdf = count.cdf(k)
+    error = np.sqrt(np.maximum(cdf * (1 - cdf), 1e-5) / units)
+    assert np.all(np.abs(share - cdf) <= 4 * error + 1e-4)
+    away = np.isinf(drawn).mean()
+    error = np.sqrt(max(away * (1 - away), 1e-5) / units)
+    assert abs(count.infinite - away) <= 4 * error + 1e-4
+    finite = drawn[np.isfinite(drawn)]
+    assert count.finite_mean == pytest.approx(
+        finite.mean(), abs=4 * finite.std() / np.sqrt(finite.size) + 1e-3
+    )
+    assert count.mean == np.inf
+
+
+def test_a_bounded_lifetime_that_repairs_can_run_through():
+    # The first failure past 20 / 1.3 leaves the age past the longest life:
+    # P(none) and P(one, and time run out before the next) by hand
+    q, end, t = 1.3, 20.0, 16.0
+    model = _GRP.from_params([0.0, end], q, "ii", dist=sp.Uniform)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        count = model.count([t, end])
+        none, one = count.pmf([0, 1])[0]
+    first = np.linspace(0.0, end / q, 200_001)
+    left = np.clip((end - q * first - (t - first)), 0.0, None)
+    alive = left / np.maximum(end - q * first, 1e-300)
+    assert none == pytest.approx(1 - t / end, abs=1e-6)
+    assert one == pytest.approx(
+        np.trapezoid(alive * (first <= t), first) / end, abs=5e-4
+    )
+    assert np.all(count.infinite == [count.infinite[0], 1.0])
 
 
 def test_count_agrees_with_the_simulation_under_imperfect_repair():
@@ -583,16 +665,12 @@ def test_infinite_count_test_is_for_g1():
 
 def test_repairs_that_age_a_system_without_end():
     model = GeneralizedRenewal.from_params([10.0, 3.0], 1.2, "ii")
-    for method in ("exact", "corrected"):
-        with pytest.raises(ValueError, match="infinite.*multiplies"):
-            model.mcf(5.0, method=method)
-    # as for G1 with q < 0, the default is the simulation there was
-    found = []
-    for options in ({}, {"method": "simulation"}):
-        np.random.seed(1)
-        with pytest.warns(UserWarning, match="near-zero|max_events"):
-            found.append(model.mcf(20.0, **options))
-    assert np.array_equal(*found, equal_nan=True)
+    with pytest.warns(UserWarning, match="infinite.*multiplies.*probability"):
+        assert model.mcf(5.0) == np.inf
+    with pytest.raises(ValueError, match="time after 0.*multiplies.*count"):
+        model.mcf(5.0, method="corrected")
+    with pytest.warns(UserWarning, match="near-zero|max_events"):
+        model.mcf(20.0, items=200, random_state=1)
     # Kijima I, whose age is at most q times the time, does not run away
     kijima_i = GeneralizedRenewal.from_params([10.0, 3.0], 1.2)
     assert np.isfinite(kijima_i.mcf(30.0, method="exact"))
@@ -601,8 +679,38 @@ def test_repairs_that_age_a_system_without_end():
 def test_a_longest_lifetime_used_up():
     model = GeneralizedRenewal.from_params([0.0, 10.0], 0.5, dist=sp.Uniform)
     assert np.isfinite(model.mcf(19.0, method="exact"))
+    with pytest.warns(UserWarning, match="longest possible.*probability 1"):
+        got = model.mcf([5.0, 20.0, 30.0])
+    assert np.isfinite(got[0]) and np.all(got[1:] == np.inf)
     with pytest.raises(ValueError, match="from 20, .*longest possible"):
-        model.mcf([5.0, 20.0], method="exact")
+        model.mcf([5.0, 20.0], method="corrected")
+
+
+def test_a_plot_draws_the_finite_counts():
+    import matplotlib.pyplot as plt
+
+    model = GeneralizedOneRenewal.fit([2.0, 7.0, 11.0, 14.0, 16.0, 17.5])
+    assert model.q < 0
+    fig, ax = plt.subplots()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.plot(ax=ax)
+    x, curve = ax.get_lines()[-1].get_data()
+    plt.close(fig)
+    x = np.linspace(0.0, x[-1], 9)[1:]
+    assert np.all(np.isfinite(curve)) and np.all(np.diff(curve) > -1e-6)
+    by = model.count(x).finite_mean
+    assert np.allclose(model._finite_curve(np.r_[0.0, x])[1:], by, atol=2e-3)
+    assert curve[-1] == pytest.approx(by[-1], abs=2e-3)
+    # and the same where units run away under Kijima II, and after they all
+    # have, nothing
+    model = _GRP.from_params([10.0, 1.8], 1.3, "ii")
+    x = np.linspace(0.0, 20.0, 5)
+    by = model.count(20.0).finite_mean
+    assert model._finite_curve(x)[4] == pytest.approx(by, abs=5e-3)
+    model = _GRP.from_params([0.0, 10.0], 0.5, dist=sp.Uniform)
+    curve = model._finite_curve(np.linspace(0.0, 25.0, 26))
+    assert np.isfinite(curve[19]) and np.all(np.isnan(curve[20:]))
 
 
 def test_a_discrete_lifetime_simulates():

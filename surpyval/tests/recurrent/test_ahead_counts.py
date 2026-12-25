@@ -17,6 +17,7 @@ from surpyval.recurrent.renewal import _ahead_counts
 from surpyval.recurrent.renewal._ahead_counts import (
     chances_ahead,
     expected_ahead,
+    is_infinite,
     refusal,
 )
 from surpyval.recurrent.renewal._repair_counts import NotResolved
@@ -85,16 +86,6 @@ def test_a_unit_that_has_not_failed_has_what_is_left_of_the_mcf(name):
     np.testing.assert_allclose(
         early + (1.0 - first) * still[0, 0], model.mcf(14.0), rtol=1e-4
     )
-
-
-def test_what_is_left_to_simulation():
-    assert refusal(ARA.from_params([10.0, 2.0], 0.4, m=2)) == ""
-    assert "infinite" in refusal(
-        GeneralizedOneRenewal.from_params([10.0, 2.0], -0.1)
-    )
-    bounded = GeneralizedRenewal.from_params([0.0, 10.0], 0.5, dist=sp.Uniform)
-    assert "infinite" in refusal(bounded)
-    assert refusal(GeneralizedRenewal.from_params([10.0, 2.0], 0.4)) == ""
 
 
 # -- the chance of each number ----------------------------------------------
@@ -201,9 +192,9 @@ def test_a_forecast_does_not_depend_on_the_seed():
 
 
 def test_a_forecast_left_to_simulation_says_so():
-    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    model = GeneralizedOneRenewal.from_params([0.2], 0.1, dist=sp.Geometric)
     result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
-    assert result.expected_simulated
+    assert result.expected_simulated and np.isfinite(result.expected[0])
     assert "(10000 simulated futures per unit)" in repr(result)
 
 
@@ -239,3 +230,183 @@ def test_chances_that_do_not_settle_are_simulated(monkeypatch):
     with pytest.warns(UserWarning, match="variance and the intervals did not"):
         result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
     assert result.simulations == 10_000 and not result.expected_simulated
+
+
+# -- infinitely many failures ----------------------------------------------
+
+
+def test_what_is_calculated():
+    assert refusal(ARA.from_params([10.0, 2.0], 0.4, m=2)) == ""
+    assert refusal(GeneralizedRenewal.from_params([10.0, 2.0], 0.4)) == ""
+    assert refusal(GeneralizedOneRenewal.from_params([10.0, 2.0], -0.1)) == ""
+    assert "discrete" in refusal(
+        GeneralizedOneRenewal.from_params([0.2], 0.1, dist=sp.Geometric)
+    )
+
+
+def test_where_the_expected_number_is_infinite():
+    span = np.array([[0.0, 1.0, 6.0, 30.0]])
+
+    def found(model, **state):
+        states = model.states(**state)
+        ahead = expected_ahead(model, states, span)
+        assert np.array_equal(
+            np.isinf(ahead), is_infinite(model, states, span)
+        )
+        return np.isinf(ahead)[0].tolist()
+
+    G1 = GeneralizedOneRenewal.from_params
+    past = {"failures": [[3.0, 8.0]], "now": [9.0]}
+    at_once, never = [False, True, True, True], [False] * 4
+    assert found(G1([10.0, 2.0], -0.1), age=[5.0]) == at_once
+    assert found(G1([10.0, 2.0], 0.1), age=[5.0]) == never
+    # Gaps of at least 1, 0.8, 0.64, ... pile up after 5 at the earliest. A
+    # unit 0.1 into its second has 0.7 of it left, and 3.2 after that
+    lives = G1([1.0, 3.0], -0.2, dist=sp.Uniform)
+    assert found(lives, age=[0.0]) == [False, False, True, True]
+    two = {"failures": [[1.5]], "now": [1.6]}
+    assert found(lives, **two) == [False, False, True, True]
+    assert is_infinite(lives, lives.states(**two), np.array([[3.8, 4.0]]))[
+        0
+    ].tolist() == [False, True]
+    kijima = GeneralizedRenewal.from_params
+    assert found(kijima([10.0, 2.0], 1.1, "ii"), **past) == at_once
+    assert found(kijima([10.0, 0.9], 1.1, "ii"), **past) == never
+    assert found(kijima([10.0, 2.0], 1.1), **past) == never
+    # Kijima I with q = 1/2 reaches the longest life, 10, by 20
+    bounded = kijima([0.0, 10.0], 0.5, dist=sp.Uniform)
+    assert found(bounded, **past) == [False, False, False, True]
+
+
+def drawn_ahead(gap, restart, units, ends, draws, seed):
+    """The failures of all the ``units`` together (each a state) in each of
+    ``draws`` futures by each of the ``ends``, ``inf`` where one has run
+    away: ``gap(state, rng)`` draws the next gaps, and ``restart(state,
+    gap)`` is the state after the repair."""
+    rng = np.random.default_rng(seed)
+    total = np.zeros((draws, len(ends)))
+    for unit in units:
+        state = np.tile(np.asarray(unit, dtype=float), (draws, 1))
+        now = np.zeros(draws)
+        for _ in range(500):
+            wait = gap(state, rng)
+            now += wait
+            by = now[:, None] <= ends
+            if not by.any():
+                break
+            total += by
+            state = restart(state, wait)
+        total[now[:, None] <= ends] = np.inf
+    return total
+
+
+def weibull_after(age, beta, rng):
+    """The time to the failure of a unit of ``age`` with a Weibull(10,
+    ``beta``) life, however old it is."""
+    spent = rng.exponential(size=age.shape)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        more = np.log1p(spent * (10.0 / age) ** beta) / beta
+        return np.where(
+            age > 0, age * np.expm1(more), 10.0 * spent ** (1 / beta)
+        )
+
+
+@pytest.mark.parametrize("name", ["G1", "Kijima II"])
+def test_a_forecast_where_failures_can_pile_up(name):
+    ends, draws = np.array([4.0, 9.0, 14.0]), 100_000
+    if name == "G1":
+        # A state is the time since the last failure and the gap's stretch
+        model = GeneralizedOneRenewal.from_params([10.0, 1.5], -0.25)
+        failures, now = [[3.0, 8.0], [6.0]], [9.0, 7.0]
+        units = [(1.0, 0.75**2), (1.0, 0.75)]
+
+        def gap(state, rng):
+            since, stretch = state.T
+            return stretch * weibull_after(since / stretch, 1.5, rng)
+
+        def restart(state, wait):
+            return np.column_stack([0.0 * wait, 0.75 * state[:, 1]])
+
+    else:
+        model = GeneralizedRenewal.from_params([10.0, 1.8], 1.3, "ii")
+        failures, now, ends = [[3.0, 8.0]], [9.0], ends[1:]
+        # (the age now)
+        units = [(1.3 * (1.3 * 3.0 + 5.0) + 1.0,)]
+
+        def gap(state, rng):
+            return weibull_after(state[:, 0], 1.8, rng)
+
+        def restart(state, wait):
+            return np.minimum(1.3 * (state + wait[:, None]), 1e100)
+
+    states = model.states(failures=failures, now=now)
+    total = drawn_ahead(gap, restart, units, ends, draws, 1)
+    with np.errstate(invalid="ignore"):
+        period = np.diff(total, axis=1, prepend=0.0)
+    period[np.isinf(total)] = np.inf
+    totals, periods = chances_ahead(
+        model, states, np.tile(ends, (len(units), 1))
+    )
+    k = np.arange(25)
+    for units_chances, counts in ((totals, total), (periods, period)):
+        for j in range(len(ends)):
+            both = np.ones(1)
+            for chances in units_chances:
+                both = np.convolve(both, chances[j])
+            cdf = np.cumsum(np.r_[both, np.zeros(25)])[:25]
+            share = (counts[:, j][:, None] <= k).mean(axis=0)
+            error = np.sqrt(np.maximum(cdf * (1 - cdf), 1e-5) / draws)
+            assert np.all(np.abs(share - cdf) <= 4 * error + 3e-4)
+            away, seen = 1.0 - both.sum(), np.isinf(counts[:, j]).mean()
+            error = np.sqrt(max(away * (1 - away), 1e-5) / draws)
+            assert abs(away - seen) <= 4 * error + 3e-4
+
+
+def test_the_forecast_says_that_it_is_infinite():
+    model = GeneralizedOneRenewal.from_params([10.0, 2.0], -0.2)
+    with pytest.warns(UserWarning, match="is infinite: q = -0.2") as caught:
+        result = sp.forecast(model, age=[0.0, 5.0], horizon=[10.0, 30.0])
+    assert result.simulations is None and not result.expected_simulated
+    for name in ("expected", "variance", "period_expected"):
+        assert np.all(getattr(result, name) == np.inf)
+    assert np.all(np.isinf(result.unit_expected))
+    # (an end of the interval is infinite where that has the chance for it)
+    assert 0 < result.infinite[0] < 0.025 < result.infinite[1]
+    assert np.isfinite(result.upper[0]) and result.upper[1] == np.inf
+    assert np.all(np.isfinite(result.lower))
+    said = str(caught[0].message)
+    assert f"probability {result.infinite[1]:.3g}" in said
+    assert f"{result.finite_expected[1]:.4g} are expected" in said
+    assert "P(infinitely many)" in repr(result)
+    # Two new units: the chances of one, twice
+    one = model.count(30.0)
+    pair = {"age": [0.0, 0.0], "horizon": 30.0}
+    with pytest.warns(UserWarning, match="infinite"):
+        result = sp.forecast(model, **pair)
+    assert result.infinite[0] == pytest.approx(
+        1 - (1 - one.infinite) ** 2, abs=1e-5
+    )
+    assert result.finite_expected[0] == pytest.approx(
+        2 * one.finite_mean, abs=1e-3
+    )
+    # A limit reached first leaves nothing to come
+    with pytest.warns(UserWarning, match="infinite"):
+        result = sp.forecast(model, age=[0.0], horizon=[5.0, 9.0], limit=5.0)
+    assert result.infinite[0] == result.infinite[1]
+    assert result.period_upper[1] == 0
+    usual = GeneralizedOneRenewal.from_params([10.0, 2.0], 0.2)
+    result = sp.forecast(usual, age=[0.0], horizon=30.0)
+    assert np.all(result.infinite == 0) and "infinitely" not in repr(result)
+    assert np.array_equal(result.finite_expected, result.expected)
+
+
+def test_a_forecast_past_a_bounded_lifetime():
+    # Kijima I with q = 1/2 is sure to reach the longest life, 10, by 20
+    model = GeneralizedRenewal.from_params([0.0, 10.0], 0.5, dist=sp.Uniform)
+    with pytest.warns(UserWarning, match="longest possible.*probability 1"):
+        result = sp.forecast(model, age=[4.0], horizon=[8.0, 17.0])
+    assert np.isfinite(result.expected[0]) and result.infinite[0] == 0
+    assert result.finite_expected[0] == result.expected[0]
+    for name in ("expected", "lower", "upper", "period_lower"):
+        assert getattr(result, name)[1] == np.inf
+    assert result.infinite[1] == 1 and np.isnan(result.finite_expected[1])
