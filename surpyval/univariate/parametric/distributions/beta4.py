@@ -271,19 +271,23 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         brought back as well: a search stopped with ``b`` as far as double
         precision allows (``_lr_rounding``), at 0.795 for the 95% upper
         bound on a survival of 0.801."""
-        alpha, beta, a, b = (float(v) for v in params)
-        width, total = b - a, alpha + beta
-        mean = a + width * alpha / total
-        variance = width**2 * alpha * beta / (total**2 * (total + 1.0))
+        # (in ratios, and by roots: far out a shape's square is no double)
+        alpha, beta, a, b = np.asarray(params, dtype=float)
         members: list[tuple[float, ...]] = []
-        for off in (10.0, 100.0, 3000.0):
-            far = off * variance**0.5
-            for low, high in ((mean - far, b), (a, mean + far)):
-                below, above = mean - low, high - mean
-                size = below * above / variance - 1.0
-                if np.isfinite(size) and size > 0:
-                    at = below / (below + above)
-                    members.append((at * size, (1.0 - at) * size, low, high))
+        with np.errstate(all="ignore"):
+            width, total = b - a, alpha + beta
+            below, above = alpha / total, beta / total
+            mean = a + width * below
+            spread = width * below**0.5 * above**0.5 / (total + 1.0) ** 0.5
+            for off in (10.0, 100.0, 3000.0):
+                far = off * spread
+                for low, high in ((mean - far, b), (a, mean + far)):
+                    under, over = mean - low, high - mean
+                    size = (under / spread) * (over / spread) - 1.0
+                    at = under / (under + over)
+                    member = (at * size, (1.0 - at) * size, low, high)
+                    if np.all(np.isfinite(member)) and min(member[:2]) > 0:
+                        members.append(tuple(float(v) for v in member))
         return members
 
     def _lr_can_be_short(self, fixed: Any) -> str | None:

@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize
-from scipy.special import betaincc, betaincinv, betaln, expit, logit
+from scipy.special import betainc, betaincc, betaincinv, betaln, expit, logit
 from scipy.stats import chi2
 
 import surpyval as sp
@@ -41,8 +41,8 @@ def _neg_ll(alpha, beta, a, b, x, tr=np.inf):
     size, total = b - a, alpha + beta
     log_f = (alpha - 1) * np.log(x - a) + (beta - 1) * np.log(b - x)
     log_f = log_f - (total - 1) * np.log(size) - betaln(alpha, beta)
-    past = 0.0 if tr >= b else betaincc(alpha, beta, (tr - a) / size)
-    return -log_f.sum() + x.size * np.log1p(-past)
+    seen = 1.0 if tr >= b else betainc(alpha, beta, (tr - a) / size)
+    return -log_f.sum() + x.size * np.log(seen)
 
 
 def _least(f, start, size=0.1):
@@ -175,6 +175,37 @@ def test_a_ridge_that_rises_past_the_last_double():
     assert model._lr_searches()._lr_reached_ends(chi2.ppf(0.99, 1)) == []
 
 
+@pytest.mark.parametrize(
+    "seed, shapes, cut, n, t, low",
+    [
+        (4101, (2.5, 2.5), 0.75, 90, 0.35, 0.625236),
+        (4102, (2, 3), 0.6, 100, 0.3, 0.516032),
+    ],
+)
+def test_a_region_that_runs_off_with_the_support(seed, shapes, cut, n, t, low):
+    # The window cuts much away, and the data allow a support without end
+    # whose failures are nearly all past it. The search's shapes run off
+    # there, to where the square of one is no double: an OverflowError
+    x = np.random.default_rng(seed).beta(*shapes, 300)
+    x = x[x < cut][:n]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Beta4.fit(x, tr=cut)
+        found = np.ravel(model.cb([t], on="sf", method="lr"))
+    assert found == pytest.approx([low, 1.0], abs=2e-6)
+
+    # A member with b far off and a small shape there: 1.55 and 1.77 in
+    # deviance, for 3.84 allowed
+    def nll(v):
+        return _neg_ll(np.exp(v[0]), 2.0, x.min() - np.exp(v[1]), 1e6, x, cut)
+
+    least, at = _least(nll, np.log([model.alpha, x.min() - model.a]))
+    assert 2 * (least - model.neg_ll()) < CRIT - 2.0
+    start = x.min() - np.exp(at[1])
+    past = betaincc(np.exp(at[0]), 2.0, (t - start) / (1e6 - start))
+    assert past > 0.9999999
+
+
 def _moments(alpha, beta, a, b):
     total, size = alpha + beta, b - a
     variance = size**2 * alpha * beta / (total**2 * (total + 1))
@@ -197,6 +228,23 @@ def test_the_members_that_a_search_starts_from_as_well(params):
         assert len(moved) == 1
         off = abs(member[moved[0]] - mean) / variance**0.5
         assert min(abs(off / k - 1) for k in (10, 100, 3000)) < 1e-9
+
+
+@pytest.mark.parametrize(
+    "params, given",
+    [
+        ((2.0, 1e200, 0.0, 1e200), 6),
+        ((2.0, 3e307, 0.0, 1.7e308), 3),
+        ((1e308, 1e308, -1e308, 1e308), 0),
+        ((1.0, 2.0, -np.inf, 3.0), 0),
+    ],
+)
+def test_the_members_from_as_far_as_a_double_goes(params, given):
+    members = sp.Beta4._lr_far_members(params)
+    assert len(members) == given
+    for member in members:
+        assert np.all(np.isfinite(member))
+        assert min(member[:2]) > 0
 
 
 def test_a_search_goes_on_from_an_answer_where_a_double_ends(monkeypatch):
