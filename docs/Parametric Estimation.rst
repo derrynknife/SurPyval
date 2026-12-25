@@ -1406,6 +1406,9 @@ proof is as sharp for a billion units as for ten.
    * - ``FineGray``, with strata, late entry and weights, and
        ``CoxPH.fit_case_cohort`` with any of its methods
      - Any that they take
+   * - ``GhoshLin``, with the weights of the units that had the terminal
+       event held as estimated
+     - Any that it takes
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and

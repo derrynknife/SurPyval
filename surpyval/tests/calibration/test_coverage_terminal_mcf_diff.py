@@ -30,7 +30,13 @@ printed and not asserted; one over 7.5% in cells 9 to 14 is to be said in
 ``mcf_diff``'s docstring.
 
 The design, the seeds and the rule were written before the permutation test
-of two ``TerminalMCF`` was, and so before any run (25 December 2026).
+of two ``TerminalMCF`` was, and so before any run (25 December 2026). The
+first run (the same day, 7 minutes on four workers) passed. By weight and
+cell, the permutation test rejected 2.55% to 5.4% in cells 0 to 8 and 4.2%
+to 5.5% in cells 9 to 14; the t test 2.65% to 4.6% and 2.75% to 5.0%; the
+chi-squared test with 5, 10 and 20 units 10.85% to 12.85%, 7.15% to 8.05%
+and 5.05% to 6.0% in cells 0 to 8, and 11.45% to 14.45%, 8.25% to 9.45% and
+5.85% to 7.4% in cells 9 to 14.
 """
 
 import os

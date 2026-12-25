@@ -664,7 +664,7 @@ terminal event has ended included:
     harsh = JointFrailty.from_params(
         recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
     ).random(200, end=15.0, random_state=2)
-    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh), random_state=1)
     print(result)
 
 .. jupyter-execute::
@@ -681,9 +681,22 @@ groups' ``terminal_survival`` too. It also cannot see a difference in the
 rates that a difference in the terminal events hides in the mean. The
 weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
 units at risk over the chance of being without the terminal event, which is
-the number of units still followed whether or not it has happened to them;
-the variance adds each unit's influence through :math:`\hat S`, and there is
-no Poisson variance. For more than two groups, or groups and other
+the number of units still followed whether or not it has happened to them.
+
+The tests are the same ones, and there is no Poisson variance. The
+permutation test moves whole units between the groups, each with its
+events, its terminal event and its time under observation, and estimates
+each group's :math:`\hat S` and mean again every time. That treats the
+units as exchangeable between the groups where the hypothesis holds, so
+the terminal event and the follow-up as alike too: where the means are the
+same and those are not, the test is not exact. In simulations with 5 to 20
+units a group it held its level there too: a 5% test rejected 4.2% to 5.5%
+of the time with a terminal hazard eight times as high in one group, or
+one group watched for less time, and 2.6% to 5.4% with groups alike. The
+chi-squared test (``method="chi2"``) rejected 11% to 14% with 5 units a group
+(``surpyval/tests/calibration/test_coverage_terminal_mcf_diff.py``).
+
+For more than two groups, or groups and other
 covariates, use ``GhoshLin``.
 
 Trend tests before fitting
