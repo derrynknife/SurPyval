@@ -321,7 +321,8 @@ Estimation
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
     ``CoxPH``, its case-cohort fits and ``FineGray``, for
-    ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
+    ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
+    ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
     intensities, on the data listed under "Proof of the maximum" in
     :doc:`Parametric Estimation`. The most the fit can be short by is kept
     as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
