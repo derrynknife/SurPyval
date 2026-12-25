@@ -8,6 +8,7 @@ fit stops being exact or where a warning is given twice.
 """
 
 import warnings
+from typing import Any
 
 import numpy as np
 import pytest
@@ -18,6 +19,8 @@ from surpyval.univariate.regression import WeibullPH
 
 SCALES = [1e-150, 1e-100, 1e-50, 1e50, 1e100, 1e150]
 UNVERIFIED = "The maximum-likelihood search did not reach a verified maximum"
+# An order that is not whole: it works, though the types ask for an integer
+HALF: Any = 0.5
 
 
 def _data():
@@ -214,8 +217,8 @@ def test_2043_a_moment_or_entropy_at_extreme_parameters(ask, expected):
         (lambda: surpyval.Logistic.moment(6, 1.0, 2.0), 101936.59885780168),
         (lambda: surpyval.Gumbel.moment(5, 1.0, 2.0), -2247.1807714076322),
         (lambda: surpyval.GumbelLEV.moment(3, -3.0, 1.0), -23.773310507076801),
-        (lambda: surpyval.Weibull.moment(0.5, 3.0, 2.0), 1.5699351423663697),
-        (lambda: surpyval.Gamma.moment(0.5, 3.0, 2.0), 1.1749820037332817),
+        (lambda: surpyval.Weibull.moment(HALF, 3.0, 2.0), 1.5699351423663697),
+        (lambda: surpyval.Gamma.moment(HALF, 3.0, 2.0), 1.1749820037332817),
     ],
 )
 def test_2043_moments_at_ordinary_parameters(ask, expected):
