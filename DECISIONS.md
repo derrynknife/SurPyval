@@ -15,6 +15,30 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### A life that ages faster the longer since its last service (proposed; for the maintainer to confirm)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The model is `ServiceAgeing(dist)`, ready-made as `WeibullServiceAgeing`, `LogNormalServiceAgeing`, `LogLogisticServiceAgeing`, `GammaServiceAgeing` and `ExponentialServiceAgeing`: `fit(x, services, c, n, tl, rate=, fixed=)`, `fit_from_df`, `fit_timeline`, `fit_timeline_from_df`, `from_params`. The life at a planned interval is `at_interval(gap)`, at given ages `with_services([...])`; the point answers are `*_at_interval`, the interval's effect `interval_effect(a, than=b)`. | proposed | Named after `Equivalence(dist)` and its `at_usage` and `*_at_usage`. | done |
+| A service resets the rate of ageing, `r(0) = 1`, and not the age. The likelihood is exact: a failure contributes `f(v(t)) r(s(t))`, with `v` in closed form over the gaps. | proposed | The item's average rate in place of the rate at the failure is another model. Checked against a likelihood by numerical integration, and against `Weibull` and `WeibullAFT` where it reduces to them. | done |
+| Two rates: `exp(b s)`, the default, and `1 + (s / theta)^p`. `theta` is the time since a service at which the rate has doubled; `p` can be held (`fixed={"p": 1}` is a straight line). | proposed | The exponential has one parameter, can fall as well as rise, and its likelihood has a highest point in more data. `theta` is a time, which `k` of `1 + k s^p` is not. | done |
+| Data in which nobody was serviced before their end are refused, and nothing else for want of information. | proposed | There, any rate fits exactly as well with another life to match: proved. One shared schedule is not such a case; what it lacks is measured and said. | done |
+| `rate_share`: the share of the information on the rate that is left when the fitted hazard may be bent by any smooth curve in the effective age (a natural cubic spline in its log, 6 terms). Below 0.8 the fit warns, with the share, how often such fits found an effect that was not there (23% and 58% for two kinds of life, 400 samples each, where 5% is right), and what would tell. It stays on the model, in its printout and in `rate_lr_test()`. | proposed (the threshold is a judgement) | The assumed family is never quite right, and with one or two services in a life its error passes for an effect of servicing. In trials the share was under 0.6 with one or two services in a life on one schedule, 0.9 and over with many, and about 0.99 where the interval varied between items. | done |
+| `rate_score_test()`: does the time since a service matter, with no life assumed? Cox's score test with the time since a service as the covariate that changes with time. | proposed | It keeps its size where the family is wrong (4.3% at 5%, 1,000 samples of a life no Weibull fits). | done |
+| With `rate="power"` and `p` fitted, where the longest time since a service in the data is a failure's, the likelihood has no highest point: the usual peak is reported with `maximum` as `"local maximum"`, and data with no such peak are refused with `NoFiniteMaximumError`. `p` is searched from 0.05 to 10. The exponential rate is refused where every failure came at the longest gap. | proposed | Proved. The rule for a distribution with an offset, whose likelihood is unbounded in the same way. | done |
+| `maximum` is never `"verified"` for this model: `"not proven"` where nothing is known against the peak. | proposed | No proof of a single peak. With the exponential rate, and the power with `p` held, the search was compared with a separate one on about 360 small data sets, and agreed to 4e-6 in the log-likelihood. | done |
+| Bounds: Wald, likelihood ratio, bootstrap (percentile) and BCa on every parameter, function, quantile and effect; 1,000 resamples by default. The exact bound and the parametric bootstrap are refused by name, with `method="wald"` to use instead: no closed form is known, and simulated data would need each item's planned services after its end, which the data do not hold. Where the best rate is constant (the edge of `theta`), Wald and the bootstrap are refused and `method="lr"` answers. | proposed | Every bound type built or refused with what to use instead. | done |
+| For the ratio of the ages by which a share have failed at two intervals, the docs recommend `method="lr"`. | proposed | In the coverage study the 95% Wald interval of that ratio held the truth in 90.75% of 400 samples, the likelihood-ratio one in 94.25%. The rate falls at each service, so such an age moves at one speed up and another down. | done |
+| A prediction at an interval longer than every gap in the data warns. | proposed | The rate past the longest gap is the assumed shape alone. | done |
+| Not built: a bound on the mean life at one interval (`mean_cb` says so, and names `interval_effect_cb` and `quantile_cb_at_interval`), covariates and right truncation (no such arguments). | proposed | None was asked for. | open |
+
+### Covariates in the two-clock fits (proposed; for the maintainer to confirm)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Equivalence.fit(..., Z=)`, `fit_from_df(..., Z_cols=, formula=)`: a covariate speeds up both clocks alike, `x1 + k x2` being multiplied by `exp(b'Z)`. With `k` held it is `AFT(dist)`, and the fit is made that way. Every prediction and bound of such a fit takes `Z`, by keyword only. | proposed | The accelerated life the package has, so its signs and names. `k` keeps its meaning at every covariate. | done |
+| A column that repeats the others is dropped with the regressions' warning. Covariates that tell every rate of use apart are refused. | proposed | `k` is learned from units with the same covariates that use the clocks at different rates; with none, any `k` fits as well: proved. | done |
+
 ### `mcf_diff`'s tests with few items (25 Dec 2026)
 
 | Decision | By | Reason | Status |
