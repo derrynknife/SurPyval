@@ -393,6 +393,7 @@ def _pieces_steps(
         frm,
         to,
         k,
+        is_signed(cumhaz),
     )
     both = half[:m] @ half[m:]
     return np.split(both, np.cumsum([t.size - 1 for t in pieces])[:-1])
