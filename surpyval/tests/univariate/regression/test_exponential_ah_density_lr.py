@@ -221,7 +221,8 @@ def test_a_hazard_estimated_next_to_0_has_a_size():
     z = -(p[0] - p[1:] @ mid) / p[1]
     rows = [[z, 0.0], [z + 1e-9, 0.0]]
     at_0, next_to = (_silently(model.cb, X, [row], on="hf") for row in rows)
-    assert at_0[0] < -0.09 < 0.12 < at_0[1]
+    # (the region goes on below 0, which no hazard does)
+    assert at_0[0] == 0 and at_0[1] > 0.12
     np.testing.assert_allclose(next_to, at_0, rtol=1e-6)
 
 

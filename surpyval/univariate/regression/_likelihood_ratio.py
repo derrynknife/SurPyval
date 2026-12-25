@@ -415,6 +415,12 @@ class LikelihoodRegion(EstimateAtOneHalf):
         return out
 
 
+def _not_below_0(value: float) -> float:
+    """An end of a bound on a hazard or a density, which cannot be negative
+    (``nan`` stays ``nan``)."""
+    return float(np.maximum(value, 0.0))
+
+
 def _constant_hazard_density(
     x: float, h_hat: float, k: int, hazard_side: Callable[[int], _Side]
 ) -> _Side:
@@ -433,6 +439,8 @@ def _constant_hazard_density(
     def density(h: float) -> float:
         if x > 0 and h == np.inf:
             return 0.0
+        # (a hazard below 0 is no distribution's: the least is 0)
+        h = _not_below_0(h)
         return float(h * np.exp(-h * x))
 
     if k == 0:
@@ -703,9 +711,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         log of ``hf`` or ``df``. An additive hazards model's hazard and
         cumulative hazard can be negative (documented), so its bounds are
         searched on ``-Hf`` and on ``hf`` or ``df`` themselves, and a
-        bound on ``sf``, ``ff`` or ``Hf`` that reaches past the range of
-        a probability (parameters in the region with a negative ``Hf``
-        there) ends at it, as the Wald bound stays inside it. The bounds
+        bound that reaches past the range of its function (parameters in
+        the region with a negative hazard or ``Hf`` there, where they
+        make no distribution: the support is kept at the observations
+        only) ends at it, as the Wald bound stays inside it. The bounds
         are those of the region whatever the scale: it moves only where
         the searches step.
         """
@@ -732,7 +741,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return g if additive else float(np.log(g))
 
             if additive:
-                ends, value = (-_FLOAT_MAX, _FLOAT_MAX), lambda v: v
+                ends, value = (-_FLOAT_MAX, _FLOAT_MAX), _not_below_0
                 if on == "df" and self._free():
                     return self._density_rows(psi_of, x, rows, crit, want)
             else:
@@ -742,7 +751,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             region: LinearRegion, i: int, want: tuple[bool, bool]
         ) -> tuple:
             if not survival:
-                return region.hazard(rows[i], crit, want)
+                return tuple(map(value, region.hazard(rows[i], crit, want)))
             rising = on in ("ff", "Hf")
             low, high = region.hazard(
                 rows[i], crit, want if rising else want[::-1]
@@ -873,7 +882,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             )
 
         order = np.argsort(x, kind="stable")
-        return self._sides(len(x), order, side_of, lambda v: v, want)
+        return self._sides(len(x), order, side_of, _not_below_0, want)
 
     def _size_at_fit(self, psi: Callable[[npt.NDArray], float]) -> float:
         """The size of ``psi`` at the estimate, always a positive number:
@@ -1718,8 +1727,8 @@ def _survival_scale(
 
         value = {
             "sf": lambda v: np.exp(min(v, 0.0)),
-            "ff": lambda v: -np.expm1(min(v, 0.0)),
-            "Hf": lambda v: -min(v, 0.0),
+            "ff": lambda v: 0.0 - np.expm1(min(v, 0.0)),
+            "Hf": lambda v: 0.0 - min(v, 0.0),
         }[on]
     else:
 

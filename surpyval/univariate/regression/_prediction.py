@@ -2756,7 +2756,11 @@ class ConditionalBoundsMixin:
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
-                return self._window_H(xs, gs, rows_c, p)
+                H = self._window_H(xs, gs, rows_c, p)
+                # An additive refit's hazard can be negative at the row,
+                # where it is no distribution: as in every other bound, no
+                # more survive the window than enter it.
+                return np.maximum(H, 0.0) if additive else H
 
             out = function_bounds(
                 self, fits, value, on, alpha_ci, bound, method

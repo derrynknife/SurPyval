@@ -246,7 +246,10 @@ def test_every_kind_of_observation(held):
     crit = chi2.ppf(0.95, 1)
     want = _extremes(rows, x, c, a, best, crit, tl, n)
     got = _silent(model.cb, 1.0, z, on="hf")
-    np.testing.assert_allclose(got.ravel(), want, rtol=1e-5)
+    # (the row is not one of the data's: the region goes on below a hazard
+    # of 0 there, where the bound ends)
+    assert want[0] < 0
+    np.testing.assert_allclose(got.ravel(), [0, want[1]], rtol=1e-5)
     for j, name in enumerate(["failure_rate", "coef_0", "coef_1"]):
         want = _extremes(rows, x, c, np.eye(3)[j], best, crit, tl, n)
         got = _silent(model.param_cb, name)

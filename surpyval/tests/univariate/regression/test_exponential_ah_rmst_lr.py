@@ -39,8 +39,8 @@ def test_an_upper_bound_open_at_tau_is_tau():
     row = [0.0, -0.5]
     got = no_warnings(model.rmst_cb, 5.0, row, method="lr")
     hazard = model.cb(1.0, row, on="hf", method="lr")
-    # (the region holds a negative hazard at the row)
-    assert np.ravel(hazard)[0] < 0
+    # (the region holds a hazard of 0 at the row, and below)
+    assert np.ravel(hazard)[0] == 0
     np.testing.assert_array_equal(np.ravel(got)[1], 5.0)
     h = np.ravel(hazard)[1]
     np.testing.assert_allclose(
@@ -156,7 +156,7 @@ def test_a_hazard_of_0_in_the_region_is_seen():
     crit = chi2.ppf(0.95, 1)
     for row, low in (([0.0, -0.5], True), ([1.0, 1.0], False)):
         hazard = np.ravel(model.cb(1.0, row, on="hf", method="lr"))
-        assert (hazard[0] < 0) == low
+        assert (hazard[0] == 0) == low
         assert _reaches_0(search, np.array(row), crit) == low
 
 
