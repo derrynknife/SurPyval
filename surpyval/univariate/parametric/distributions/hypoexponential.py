@@ -163,12 +163,23 @@ def _series(x: npt.NDArray, rates: npt.NDArray) -> tuple:
 #: matrix has norm at most 1: the last is below 1 / 20!, 4e-19.
 _TAYLOR_TERMS = 20
 
+#: The most the logs of a scaled exponential's entries are let reach, short of
+#: that of the largest double, 709.8 (``_first_row``).
+_LOG_LARGEST = 700.0
+#: Where ``lambda_min * x`` is past this, what multiplies ``e^(-lambda_min x)``
+#: in ``R`` and ``f`` is no part of their logs in double precision, and their
+#: ratio, the hazard, is ``lambda_min``: ``_first_row`` goes no further.
+_FAR = 1e20
 
-def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
+
+def _first_row(
+    x: npt.NDArray, rates: npt.NDArray, absorbing: bool
+) -> tuple[npt.NDArray, npt.NDArray]:
     r"""
     The first row of a matrix exponential of the stages' generator at
     each (positive, finite) ``x``, the probabilities of the stage a unit
-    started in the first is in at ``x``.
+    started in the first is in at ``x``, and the log of what the row is
+    divided by (0 but far out with many stages; below).
 
     With ``absorbing`` it is :math:`e^{Qx}`, ``Q`` the generator with the
     absorbing state (failure) last, so the row's last entry is
@@ -187,8 +198,22 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     slower than the fastest has one next to 1, whose rounding error
     ``s`` squarings multiply by ``2^s``, about ``2 lambda_max x`` (#2160).
     So every entry keeps its relative precision, however far apart the rates.
+
+    Without ``absorbing`` an entry grows as ``x`` to the number of slow stages
+    it passes, and with enough of them, or far enough out, it passes the
+    largest double (#2269). Reaching a stage ``j`` from the one before
+    multiplies an entry by at most ``g_j = lambda_{j-1} min(x, 1 /
+    (lambda_j - lambda_min))``, so where the product of those above 1 could
+    pass it, the entries are taken over that product (with ``x / m`` for
+    ``x``: a power of ``x`` comes over its factorial). Dividing the entry
+    ``(i, j)`` by ``d_j / d_i`` changes the squaring in nothing, and ``B`` in
+    the rates above its diagonal only. The row returned is then over its
+    largest ``d_j``.
     """
     m = len(rates)
+    if not absorbing:
+        with np.errstate(over="ignore"):
+            x = np.minimum(x, _FAR / np.min(rates))
     size = m + 1 if absorbing else m
     r_max = float(np.max(rates))
     shift = r_max if absorbing else r_max - float(np.min(rates))
@@ -216,6 +241,19 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     steps = steps[order]
     h = np.ldexp(x[order], -steps)
     A = B * h[:, None, None]
+    log_over = np.zeros(x.shape + (size,))
+    if not absorbing and m > 1:
+        gaps = decay[1:]
+        with np.errstate(divide="ignore"):
+            log_wait = np.minimum(np.log(x[order])[:, None], -np.log(gaps))
+        growth = np.maximum(np.log(rates[:-1]) + log_wait, 0.0)
+        large = np.flatnonzero(np.sum(growth, axis=-1) > _LOG_LARGEST)
+        if len(large):
+            above = np.maximum(m / x[order][large, None], gaps)
+            A[large[:, None], index[:-1], index[1:]] = above * h[large, None]
+            log_over[large, 1:] = np.cumsum(
+                np.log(rates[:-1]) - np.log(above), axis=-1
+            )
     E = identity + A / _TAYLOR_TERMS
     for k in range(_TAYLOR_TERMS - 1, 0, -1):
         E = identity + (A @ E) / k
@@ -229,9 +267,12 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
         with np.errstate(over="ignore"):
             kept = np.exp(-decay * np.ldexp(h[:n], k)[:, None])
         E[:n, diagonal, diagonal] = kept
-    out = np.empty(x.shape + (size,))
-    out[order] = E[:, 0, :]
-    return out
+    log_scale = np.max(log_over, axis=-1)
+    row = np.empty(x.shape + (size,))
+    row[order] = E[:, 0, :] * np.exp(log_over - log_scale[:, None])
+    scale = np.empty(x.shape)
+    scale[order] = log_scale
+    return row, scale
 
 
 def _pieces(x: Numeric, rates: Any) -> dict[str, npt.NDArray]:
@@ -360,18 +401,20 @@ def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
     """The functions at ``x_d`` (away from the origin) from the matrix
     exponential (``_first_row``), for rates close together or equal."""
     r_min = float(np.min(r))
-    scaled = _first_row(x_d, r, absorbing=False)
-    with np.errstate(divide="ignore"):
-        log_sf = -r_min * x_d + np.log(np.sum(scaled, axis=-1))
-        # the last stage is left at its own rate
-        log_df = -r_min * x_d + np.log(r[-1] * scaled[:, -1])
+    scaled, log_scale = _first_row(x_d, r, absorbing=False)
+    running = np.sum(scaled, axis=-1)
+    # the last stage is left at its own rate
+    failing = r[-1] * scaled[:, -1]
+    with np.errstate(divide="ignore", over="ignore"):
+        log_sf = -r_min * x_d + (np.log(running) + log_scale)
+        log_df = -r_min * x_d + (np.log(failing) + log_scale)
     sf = np.exp(log_sf)
     low = sf > 0.5
     ff = -np.expm1(log_sf)
     if np.any(low):
         # F below 1/2 from the absorbing state's probability, which does
         # not cancel as 1 - R does
-        ff[low] = _first_row(x_d[low], r, absorbing=True)[:, -1]
+        ff[low] = _first_row(x_d[low], r, absorbing=True)[0][:, -1]
         log_sf[low] = np.log1p(-ff[low])
     with np.errstate(divide="ignore"):
         log_ff = np.where(low, np.log(ff), np.log1p(-np.minimum(sf, 0.5)))
@@ -382,7 +425,9 @@ def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
         "log_sf": log_sf,
         "log_df": log_df,
         "df": np.exp(log_df),
-        "hf": np.exp(log_df - log_sf),
+        # (not from the logs, whose difference has the rounding of
+        # lambda_min x: far out that is all of it)
+        "hf": failing / running,
     }
 
 
@@ -1341,7 +1386,7 @@ turnbull_estimator, hr, stages
         x = np.asarray(x, dtype=float)
         to_come = np.cumsum(1.0 / r[::-1])[::-1]
         with np.errstate(all="ignore"):
-            stage = _first_row(x, r, absorbing=False)
+            stage, _ = _first_row(x, r, absorbing=False)
             out = np.sum(stage * to_come, axis=-1) / np.sum(stage, axis=-1)
         # (so far out that the shared factor is past the largest double)
         far = ~np.isfinite(out)
@@ -1386,6 +1431,9 @@ turnbull_estimator, hr, stages
         np.float64(13.555555555555555)
         """
         return _moments(m, _validate_rates(rates))
+
+    def _var(self, *rates: Any) -> Any:
+        return np.sum(1.0 / _validate_rates(rates) ** 2)
 
     def entropy(self, *rates: Boxable) -> Boxable:
         r"""

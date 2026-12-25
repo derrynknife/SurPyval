@@ -41,5 +41,5 @@ def test_two_sided_windows_among_one_sided_ones(fitter, params):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         m = getattr(sp, fitter).fit(x, Z, tl=tl, tr=tr)
-    assert m.maximum == "verified"
+    assert m.maximum == "not proven"
     np.testing.assert_allclose(m.params, params, rtol=1e-6)

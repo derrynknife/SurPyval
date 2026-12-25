@@ -41,6 +41,7 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -268,11 +269,10 @@ class ParametricProblem(LikelihoodProblem):
     def lost(self, theta: npt.NDArray) -> float:
         """What rounding loses of the log-likelihood at ``theta``, as a
         share of the most the searches take (``full_neg_ll``); 0 for a
-        family that does not say (``_lr_rounding``), and on truncated
-        data."""
+        family that does not say (``_lr_rounding``)."""
         m = self.model
         rounding = getattr(m.dist, "_lr_rounding", None)
-        if rounding is None or self.truncated():
+        if rounding is None:
             return 0.0
         n = float(np.sum(np.abs(m.surv_data.n)))
         most = max(_LOST_TO_ROUNDING / n**0.5, 100.0 * rounding(m.params))
@@ -319,14 +319,9 @@ class ParametricProblem(LikelihoodProblem):
         outside them, as an offset's is the first failure. Without it the
         interval on a 4-parameter Beta's ``a`` ran past the smallest
         observation, to ``inf`` (#1872). An end estimated on the data (the
-        Uniform's) moves as itself, in the box of ``limits``, and so does
-        any on truncated data: in the other coordinate the search for a
-        band stopped short there (a 95% lower bound of 0.492 on the
-        survival of 120 left-truncated draws, for 0.470)."""
+        Uniform's) moves as itself, in the box of ``limits``."""
         m = self.model
         bounds = list(m.dist.bounds)
-        if self.truncated():
-            return bounds
         for i, limit in self.support_limits().items():
             if float(m.params[i]) not in limit:
                 bounds[i] = tuple(
@@ -348,8 +343,7 @@ class ParametricProblem(LikelihoodProblem):
         known to have failed (a failure, a left-censored time, the end of an
         interval), the upper end at least the largest that one is known to
         have reached (a failure, a right-censored time, the start of an
-        interval). On truncated data, the first and the last of all the
-        times."""
+        interval)."""
         m = self.model
         support = np.asarray(
             getattr(m.dist, "support", (0.0, 0.0)), dtype=float
@@ -359,9 +353,6 @@ class ParametricProblem(LikelihoodProblem):
         d = m.surv_data
         failed_by = np.concatenate([d.x_o, d.x_l, d.x_ir])
         reached = np.concatenate([d.x_o, d.x_r, d.x_il])
-        if self.truncated():
-            times = np.asarray(d.x, dtype=float)
-            failed_by = reached = times[np.isfinite(times)]
         i_lo, i_hi = m.dist.support_param_index
         limits = {}
         if np.isnan(support[0]):
@@ -549,8 +540,9 @@ class ParametricSearches(EstimateAtOneHalf):
         estimate and that observation. The deviance rises to it, and falls
         without limit past it. A region at a lower critical value ends
         before it; one at a higher goes on to the observation. Where the
-        profile still rises at the last double, that is the point. Kept for
-        the estimate."""
+        profile still rises at the last double, that is the point, and its
+        deviance the one it rises to (``_lr_through_one``). Kept for the
+        estimate."""
         kept = self.__dict__.setdefault("_lr_ridges_kept", {})
         key = (
             np.asarray(self.params, dtype=float).tobytes(),
@@ -656,7 +648,12 @@ class ParametricSearches(EstimateAtOneHalf):
             if f > walked[top][1]:
                 top = len(walked) - 1
         gap, f, u = walked[top]
-        if 0 < top < len(walked) - 1:
+        if walked[-1][0] == last and value(gap) == value(last):
+            # (the last steps can be one double)
+            th = theta.copy()
+            th[idx] = value(gap)
+            f = max(f, min(self._lr_through_one(idx, th, free, v) for v in u))
+        elif 0 < top < len(walked) - 1:
             found = minimize_scalar(
                 lambda g: -least(g, u)[0],
                 bounds=(walked[top + 1][0], walked[top - 1][0]),
@@ -667,6 +664,27 @@ class ParametricSearches(EstimateAtOneHalf):
                 gap, f = float(found.x), -float(found.fun)
         nearest = value(gap) if top else float(theta[idx])
         return nearest, 2.0 * (f - self._lr_reference_nll())
+
+    def _lr_through_one(
+        self, idx: int, theta: npt.NDArray, free: list[int], u: npt.NDArray
+    ) -> float:
+        """The least negative log-likelihood with the end ``idx`` as near its
+        observation as in ``theta`` and its shape 1, where the density there
+        is finite: the height of a ridge whose profile still rises at the
+        last double. The likelihood is without limit past that shape, and
+        the profile's falls to it as the distance does, but on 400 draws not
+        before the doubles end: 6.35 there, for a ridge of 7.24. ``-inf``
+        where the shape is at 1 already, or held."""
+        shape = 0 if idx == self.dist.support_param_index[0] else 1
+        if shape not in free:
+            return -np.inf
+        k = free.index(shape)
+        if not self._lr_coords()[0][shape].from_u(u[k]) > 1.0:
+            return -np.inf
+        theta = theta.copy()
+        theta[shape] = 1.0
+        rest = [j for j in free if j != shape]
+        return self._lr_least_near(theta, rest, np.delete(u, k), {})[0]
 
     def _lr_least_near(
         self,
@@ -865,10 +883,7 @@ class ParametricSearches(EstimateAtOneHalf):
         """The ends of the support at which the likelihood can be
         unbounded: free, with an observation for its extreme time (not a
         censored time or an interval's side, where the likelihood is
-        bounded), and a shape that is not held at 1 or more. None on
-        truncated data, whose searches are left as they are."""
-        if self._problem.truncated():
-            return []
+        bounded), and a shape that is not held at 1 or more."""
         held = self._user_fixed_idx()
         observed = self.surv_data.x_o
         i_lo, _ = self.dist.support_param_index
@@ -1497,7 +1512,7 @@ class LikelihoodRatioMixin:
             if found is None:
                 continue
             ends[k], within = found
-            if self.maximum == "verified":
+            if state_of_checks(self) in PASSED_CHECKS:
                 self._warn_apart(name, within, alpha_ci, bound)
         return ends
 
@@ -1555,7 +1570,7 @@ class LikelihoodRatioMixin:
         lives = np.asarray(data.x) != 0
         c = np.asarray(data.c)
         if (
-            self.maximum != "verified"
+            state_of_checks(self) not in PASSED_CHECKS
             or np.ndim(data.x) != 1
             or not np.isin(c, (0, 1)).all()
             or np.isfinite(np.asarray(data.t, dtype=float)).any()
@@ -1569,7 +1584,7 @@ class LikelihoodRatioMixin:
         except (ValueError, ArithmeticError):
             return None
         same = np.allclose(rest.params, self.params, rtol=1e-3)
-        return rest if rest.maximum == "verified" and same else None
+        return rest if rest.maximum in PASSED_CHECKS and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
@@ -1645,7 +1660,7 @@ class LikelihoodRatioMixin:
                     ends[i, k] = far
                 else:
                     apart.append((i, near, far))
-        if apart and self.maximum == "verified":
+        if apart and state_of_checks(self) in PASSED_CHECKS:
             self._warn_second_range(apart, what, alpha_ci, bound)
         return wider
 
@@ -1803,11 +1818,12 @@ class LikelihoodRatioMixin:
             says = getattr(self.dist, "_lr_ran_off", None)
             return how, None if says is None else says(self.params)
         fits_better = "a limit of the family fits better"
-        if self.maximum == "local maximum":
+        local = state_of_checks(self) == "local maximum"
+        if local:
             fits_better += " (see the fit's warning)"
         fits_better += ", and the "
         if self._lr_extended() is not None:
-            if self.maximum != "local maximum":
+            if not local:
                 return how, None
             return f"too wide, or {how}", (
                 f"{fits_better}bound is measured and searched from the fit"

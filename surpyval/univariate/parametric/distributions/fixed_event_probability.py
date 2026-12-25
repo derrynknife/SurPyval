@@ -23,6 +23,8 @@ and 0 where it is ``inf`` (never fails), so a sample from a fitted model
 refits.
 """
 
+from typing import Any
+
 import autograd.numpy as np
 
 from surpyval.univariate.parametric.discrete_fitter import (
@@ -280,6 +282,9 @@ class FixedEventProbability_(  # type: ignore[misc]
         0.5
         """
         return p
+
+    def _var(self, p: Any) -> Any:
+        return p * (1.0 - p)
 
     def mean(self, p: Boxable) -> Boxable:
         r"""

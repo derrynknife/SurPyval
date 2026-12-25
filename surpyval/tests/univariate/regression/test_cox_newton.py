@@ -911,12 +911,22 @@ def test_verified_in_the_covariates_units():
     def failed(fun, x0, **kwargs):
         return OptimizeResult(x=np.asarray(x0), success=False, message="")
 
+    def no_proof(jac, at, *args):
+        return *at, None
+
     with mock.patch.object(cox_ph, "newton_raphson", return_value=None):
         with mock.patch.object(cox_ph, "root", side_effect=failed):
-            with pytest.warns(UserWarning, match="did not reach a verified"):
-                stopped = CoxPH.fit(x, z[:, None], c=c)
+            with mock.patch.object(cox_ph, "prove_partial_maximum", no_proof):
+                with pytest.warns(UserWarning, match="did not reach a verif"):
+                    stopped = CoxPH.fit(x, z[:, None], c=c)
+            # The proof of the maximum takes the fit there first
+            taken = CoxPH.fit(x, z[:, None], c=c)
     assert stopped.beta[0] == 0.0
     assert stopped.maximum == "unverified"
+    assert taken.maximum == "verified"
+    # (to within 1e-6 in log-likelihood, 0.0014 standard errors)
+    se = float(model.standard_errors()[0])
+    assert abs(taken.beta[0] - model.beta[0]) < 0.0015 * se
 
 
 def _baseline_definition(x, Z, c, n, tl, beta, efron):

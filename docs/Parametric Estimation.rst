@@ -182,7 +182,7 @@ This is to say that the method of moments solution for the parameter of the expo
     assert np.isclose(surv.Exponential.fit(x, how='MOM').params[0],
                       1 / x.mean())
 
-This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
+This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
 
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
@@ -243,11 +243,17 @@ moments are still not matched, polishes the answer with Nelder-Mead. The
 scaling by :math:`\hat{s}` applies however many moments are matched -- with
 one free parameter the objective is the error in the mean in standard
 deviations -- so the mismatch, and the optimiser's stopping test with it, is
-the same whatever units the data are in. If the scaled mismatch above
-is still larger than :math:`10^{-2}` SurPyval warns that the parameters may be
-unreliable. A healthy fit lands far below that: at about :math:`10^{-12}` when
-the moment equations have an exact solution, or at about :math:`10^{-3}` when
-sampling noise means no parameter vector reproduces the sample moments exactly.
+the same whatever units the data are in. Where the moment equations have a
+solution the scaled mismatch above ends at about :math:`10^{-12}`. If it is
+still larger than :math:`10^{-6}` (a moment off by :math:`10^{-3}` standard
+deviations), SurPyval warns and names the moments that are off, with their
+values and the sample's: the parameters are then the closest found, and not a
+method of moments estimate. A family with two parameters nearly always reaches
+two moments. A third is another matter: a sample's skewness is noisy, and
+often no member of the family has it, above all with an offset, which must stay
+below the first failure. A LogLogistic's search starts from the shape that has
+the sample's coefficient of variation, as its variance exists only above a
+shape of 2.
 If the model's moments are not finite at all -- at the starting point, or
 anywhere the search goes -- the objective is undefined and SurPyval raises a
 ``ValueError`` rather than return a fit; pass an ``init`` at which the moments
@@ -467,6 +473,18 @@ outside that window, so a probability plot of such data runs from about 0 to
 about 1 inside the window and the fitted line ignores the truncation. The
 :doc:`Parametric SurPyval Modelling` notes show this and how MLE avoids it.
 
+How many points a line needs
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A line through one point can have any slope, so failures at a single time say
+nothing about the shape (or spread) of a two-parameter distribution. SurPyval
+refuses such a fit: a plot needs as many distinct failure times as there are
+parameters to find, counting an offset as one, since two points lie on a
+straight line whatever the offset. Points at a probability of 0 or 1 are not on
+the plot, so ``heuristic='Kaplan-Meier'``, which puts the last failure at 1,
+needs one failure time more. With too few, hold a parameter at a value you know
+and use maximum likelihood (``fixed={'beta': 2}``, say).
+
 Details of the regression
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -549,6 +567,37 @@ no likelihood-based measure of uncertainty, so an MSE fit has no confidence
 bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
 fails.
+
+On few points the sum of squares can have more than one valley: one distribution
+rises slowly through all of the points, and another steeply through a few of
+them. A search ends in the valley that it starts in, so SurPyval also looks at a
+grid of positions and spreads over the points, and at the distributions through
+each two of up to twelve of the points. It goes down from the sixteen best that
+differ, and searches again where one of them ends lower than the first search:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    model = surv.Gumbel.fit([3, 4, 5, 19], how="MSE")
+    print(model.params.round(3), round(float(model.res.fun), 4))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (model.params.round(3) == [4.853, 1.416]).all()
+
+The first search alone stops at a sum of 0.0729, with a location of 9.7. A
+``Uniform``, a ``Beta4`` and a custom distribution have the first search only.
+
+The sum of squares can be lowest in a limit that no member of the family
+reaches: a Weibull ever more concentrated at one age, say, on a few failures
+after a withdrawal, or a LogNormal whose offset falls without bound, which
+tends to a Normal. SurPyval works out those limits on the same points. A fit
+without an offset that is not below them is searched once more from the maximum
+likelihood fit, and where a fit ends no lower than its limits it warns "No best
+least-squares fit was found" and names the limit.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
@@ -882,7 +931,10 @@ worth knowing what they are, because they explain the warnings you may see.
    whose offset runs down towards :math:`-\infty` (its shape making up for
    it) is heading for its family's limit there -- a Normal for the
    LogNormal and the Gamma, the smallest extreme value distribution
-   (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic --
+   (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, and
+   for the GeneralizedGamma and the GeneralizedF the law of the log of a
+   GeneralizedGamma, on the times themselves (the log-gamma law, a Normal at
+   :math:`Q = 0`) --
    and the likelihood may approach the limit's only as
    :math:`1 / |\gamma|`, never flat on the way; there the limit fitting the
    data at least as well as the point reached takes the place of
@@ -904,7 +956,11 @@ worth knowing what they are, because they explain the warnings you may see.
    however flat the profile: the likelihood then has a maximum short of
    the limit, which an offset LogNormal 0.012 above the Normal had been
    denied. "Better" is beyond a relative tolerance of :math:`10^{-7}`,
-   since far out the likelihood is computed to rounding. If one is
+   since far out the likelihood is computed to rounding. On truncated data
+   the limit can have no maximum of its own to compare with. A LogLogistic
+   whose offset is more than ten ranges of the data below them is then
+   compared with what its limit, the Logistic, tends to in turn: inside the
+   windows, an exponential law. If one is
    running off, the search stops there, the fit warns "No finite maximum",
    naming it (and the limit, where the family knows it), and ``maximum`` is
    ``'no finite maximum'``; that ExpoWeibull now takes 6 s. A verified
@@ -922,15 +978,67 @@ worth knowing what they are, because they explain the warnings you may see.
    lives are uniform between 0 and :math:`t_r`.
 
    A search can also stop, verified, at a peak that is not the highest,
-   with a limit of the family above it. Two families are known to do so,
+   with a limit of the family above it. Three families are known to do so,
    and their fits are compared with that limit: an ExpoWeibull with the
    power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
-   (:doc:`univariate/expo_weibull`), and a GeneralizedF with an asymmetric
-   Laplace of the log time (:doc:`univariate/generalized_f`). Where the
-   limit is the more likely, the fit warns and names it, and the estimates
-   are those of the peak. The ExpoWeibull's warning is "A local maximum", and
-   ``maximum`` is ``'local maximum'``; the GeneralizedF, whose ``sigma`` and
-   ``P`` mean nothing there, warns "No finite maximum".
+   (:doc:`univariate/expo_weibull`), a GeneralizedGamma with the Pareto law
+   and the power law it tends to as :math:`Q` runs off
+   (:doc:`univariate/generalized_gamma`), a GeneralizedF with those and with
+   an asymmetric Laplace of the log time (:doc:`univariate/generalized_f`).
+   With an offset, a GeneralizedGamma and a GeneralizedF are compared with
+   the log-gamma law above, and with an exponential law of the times
+   themselves cut off at one end. Where the limit is the more likely, the fit
+   warns and names it, and the estimates are those of the peak. The warning is
+   "A local maximum", and ``maximum`` is ``'local maximum'``; only a
+   GeneralizedF below the asymmetric Laplace, whose ``sigma`` and ``P`` mean
+   nothing there, warns "No finite maximum".
+
+   A fit with an offset is compared in the same way with the law its family
+   tends to as the offset runs to minus infinity (the Gumbel for a Weibull,
+   the Normal for a LogNormal or a Gamma, the Logistic for a LogLogistic):
+   on lives past the start of a window it can stop at a lower peak beside
+   the first failure. It then warns of "A local maximum" too.
+
+   Truncated data are held to more. Inside its window a unit shows only a
+   part of a distribution, so members far from the data can all look alike
+   there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
+   GumbelLEV) or on its log (Weibull, LogNormal, LogLogistic), what they tend
+   to as the parameters run off is one of three laws: every failure at one
+   time; the failures inside each window equally likely all over it; or a
+   density inside the windows that falls or rises exponentially (a power of
+   the time, on the log). The best log-likelihood of the three on the data is
+   worked out, and the fit is compared with it. One that is no higher is not
+   the maximum: the search goes on from a member that is higher, where a look
+   for one finds it, and else the fit warns "No finite maximum". One that is
+   higher shows that there is a maximum, however level the likelihood looks,
+   so it is not called a runaway. The ``DiscreteWeibull``, and ``Discretize``
+   of the three on the log, are compared in the same way. The comparison
+   takes the likelihood from formulas that hold far out, where a difference
+   of two survival probabilities is rounding.
+
+   Windows can also leave a likelihood with two peaks, and a search ends on
+   one of them, which can be the lower. So after a search of truncated data
+   that ends on a peak, for the same families, SurPyval looks at some 200
+   other members, by the data and on the way to the best of the three laws.
+   Where one is more likely than the peak, the search goes on from there: a
+   LogNormal on seven units ended at a log-likelihood of -3.199, and now goes
+   on to -3.179. The look takes 1 to 3 ms up to 1,000 rows. It is not made
+   for a fit with an offset, ``zi``, ``lfp``, a fixed parameter or a known
+   hazard ratio. Nor is it a proof: what the fit gives is the highest peak
+   found, above every simpler law, not proven to be the highest.
+
+   An offset fit on lives entered late (``tl=``) can have two peaks too. A
+   life counts by its survival past its entry time :math:`t_l`, and that is
+   1 once the offset is beyond :math:`t_l`: the likelihood has a kink there,
+   and can have a peak on each side. So the likelihood is also read at
+   offsets on the other side of the entry times from the answer's, the other
+   parameters at their best for each, and where it is higher at a peak
+   there, the fit is searched again from it. (A search used to stop at
+   whichever peak it came to, "verified": the lower one for 9 of 528 random
+   fits, by up to 0.5 in deviance, and for 75 of 377 to evenly spaced lives
+   with a shape near 1.) This takes about half of the fit's time again. A
+   higher likelihood towards the family's limit, as the offset runs to
+   :math:`-\infty`, is no peak, and such a fit stays where it is.
 
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
@@ -988,19 +1096,133 @@ worth knowing what they are, because they explain the warnings you may see.
    the data's units. Offset fits are equivariant too: their start and their
    search (step 3) are in the data's units, and the offset itself is
    multiplied by :math:`k`.
-5. **Checks.** Before fitting, SurPyval refuses data that cannot pin the
-   parameters down: if there are fewer distinct non-right-censored values than
-   free parameters the likelihood has a flat (or unbounded) direction and no
-   unique answer exists. Fixing a parameter buys back a degree of freedom.
-   An MLE fit also refuses data that a single failure time explains
-   completely -- an exact value at 0.5 and a value known only to be below 1,
-   or the intervals :math:`(1, 3]` and :math:`(2, 4]` -- for the families
-   that can concentrate on one point (a location or scale with a free
-   shape, or any of them with an offset): a distribution ever more
-   concentrated there explains the data ever better, so the likelihood has
-   no maximum, and the fit used to return wherever the search stopped (a
-   Weibull :math:`\beta` of 396, a Normal :math:`\sigma` of
-   :math:`5 \times 10^{-324}`). After fitting, a non-finite parameter is never
+5. **Checks.** Before an MLE search, SurPyval refuses data whose likelihood
+   is proven to have no maximum, and says why. An MLE fit refuses data that
+   a single failure time explains completely -- an exact value at 0.5 and a
+   value known only to be below 1, or the intervals :math:`(1, 3]` and
+   :math:`(2, 4]` -- for the families that can concentrate on one point (a
+   location or scale with a free shape, or any of them with an offset): a
+   distribution ever more concentrated there explains the data ever better,
+   and the fit used to return wherever the search stopped (a Weibull
+   :math:`\beta` of 396, a Normal :math:`\sigma` of
+   :math:`5 \times 10^{-324}`).
+
+   For the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel,
+   GumbelLEV, Gamma, Beta, Gompertz and DiscreteWeibull (and a
+   ``Discretize`` of them), with no offset, limited failure population, zero
+   inflation, fixed parameter or truncation, two tests on the data decide:
+
+   - *One failure time.* Read each row as the range of failure times it
+     allows. If the latest start is not after the earliest end, one time
+     explains every row and there is no maximum. Intervals that only touch,
+     such as :math:`(1, 3]` and :math:`(3, 5]`, are refused too, and ages
+     that differ only by rounding count as the same: one part in
+     :math:`10^{12}`, or, for the Normal, Logistic, Gumbel and GumbelLEV,
+     only the last digits that a double holds. Those four are placed freely
+     along the ages, so how far the ages lie from 0 says nothing.
+   - *Left and right censored rows only.* The units found failed must have a
+     higher mean log age than those found working (the mean age itself for
+     the Normal, Logistic, Gumbel and GumbelLEV, and the mean of
+     :math:`\log(x / (1 - x))` for the Beta). Otherwise the likelihood keeps
+     rising as the distribution flattens towards the same chance of failure at
+     every age.
+
+   There is a maximum exactly when both tests pass. So one failure at 100 with
+   units still running at 40 and 150 has a best Weibull, and is fitted. The
+   Gompertz has no such test for left and right censored data. It has a
+   maximum where the share found failed at the youngest age is below the share
+   over all ages, and none where the share found failed up to an age is never
+   below it. In between, the fit runs, and reports "no finite maximum" unless
+   it is more likely than the best such flat law.
+
+   Some families turn into a simpler law as their parameters run off, and
+   have a maximum where the likelihood rises from that law. An MLE fit works
+   the slope out from the data, and a refusal names the law:
+
+   - The BirnbaumSaunders has two: half of the units never fail, or half fail
+     at once. It also needs the first test above.
+   - The InverseGaussian tends to an infinite mean where too many units
+     outlasted the failures. It needs the first test too.
+   - The NegativeBinomial tends to a Poisson of :math:`x - 1` (on complete
+     data, where the variance is not above the mean of :math:`x - 1`), and
+     the BetaGeometric to a Geometric. Both also tend to a law whose units
+     fail at 1 or never.
+   - The Exponential and Rayleigh need a failure, and a unit that lasted past
+     age 0. A Hypoexponential with two stages, on exact failures and running
+     units, needs one failure.
+   - Counts that are all 0 have no best Poisson, nor values that are all 1 a
+     best Geometric, but they are fitted, with a warning: the estimate stands
+     for a mean of 0 (a chance of 1), and the bound on its other side is
+     right (``param_cb('mu', method='exact')``).
+
+   Where the slope does not settle it, the fit runs and reports "no finite
+   maximum" unless it is more likely than the simpler law.
+
+   One option at a time, without truncation, changes what the data must show:
+
+   - With ``lfp=True``, for the first seven families, one failure time must
+     not explain every unit that failed: those still running may never fail.
+     With no exact failure the fit must instead beat the best law whose units
+     fail at one age or never, which can be the same chance of failure at
+     every age. If no law of any kind beats that one, the data are refused.
+     So are data seen at only one or two ages: a whole curve of parameters
+     fits them equally well, and there is no single best answer.
+   - With ``zi=True``, for the Weibull, LogNormal and LogLogistic with an
+     exact failure above 0, one failure time must not explain every row that
+     cannot be a zero (left censored rows, and intervals from 0, can).
+   - With ``offset=True`` an Exponential or a Rayleigh needs a unit that
+     lasted beyond the first failure, a Gompertz two distinct failure times,
+     and an InverseGaussian on complete data at least three failures for each
+     one at the first failure time.
+   - With the spread fixed (``beta`` or ``sigma``), one unit must have failed
+     and one lasted past some time. With the position fixed (``alpha`` or
+     ``mu``), the fixed value must not itself explain every row, and where
+     every row is left or right censored the chance of failure must rise
+     with age about it.
+
+   With truncation, an MLE fit of the first seven families above (Weibull to
+   GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads
+   the rows and their windows. There is a maximum where four things hold: some
+   unit without a left truncation is known to have been running at some time;
+   some unit without a right truncation is known to
+   have failed by some time; some unit is known to have been running at one
+   time and to have failed by another (an exact failure is), in a window that
+   is open on one side at least; and no single time explains every row. Three
+   failures at 1 and two units that entered at 1 and still run at 5 are
+   fitted, for instance, though they have one failure time between them:
+
+   .. jupyter-execute::
+
+       import surpyval as surv
+
+       model = surv.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])
+       print(model.params.round(3), model.maximum)
+
+   .. jupyter-execute::
+       :hide-code:
+       :hide-output:
+
+       assert model.maximum == 'verified'
+       assert (model.params.round(3) == [0.695, 1.362]).all()
+
+   Rows that prove that there is none are refused: one time explains them
+   all; their ranges only meet at one time; or no unit is known to have
+   failed between two times, so that a distribution spread ever wider
+   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
+   own right truncation can raise the likelihood without end.) Where the rows
+   prove neither, the fit runs, and is held to the laws of step 4. With a
+   limited failure population or zero inflation the count below is passed over
+   where the rows that neither can explain have the four properties: all but
+   the units still running without a right truncation, and all but the zeros
+   and the units found failed without a left one. A Gamma and a Beta are
+   fitted where the four hold, and a Gompertz where the last does and some
+   unit without a right truncation, running after its entry, is known to have
+   failed by a later time.
+
+   Every other fit (another family, two options at once, an option or truncated
+   data not named above, or MPS, MSE and MOM) needs at least as many distinct
+   non-right-censored values as free parameters. Fixing a parameter needs one
+   fewer. After fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the
@@ -1010,12 +1232,113 @@ worth knowing what they are, because they explain the warnings you may see.
    four-parameter Beta, whose likelihood is unbounded as a shape below 1
    meets an end point at the data's extreme. The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
-   and what it reached in ``model.maximum``: ``'verified'`` (or exact),
-   ``'local maximum'`` (the fit warned that a limit of the family fits
-   better), ``'unverified'`` (it warned that it is not verifiably a maximum)
+   and what it reached in ``model.maximum``: ``'verified'`` (proven, or
+   exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
+   no proof that no other parameter values fit better),
+   ``'local maximum'`` (the likelihood is higher elsewhere: the fit warned
+   that a limit of the family fits better, or, with an offset or a mixture,
+   the likelihood has no highest point), ``'unverified'`` (it warned that it
+   is not verifiably a maximum)
    or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
+6. **Proof.** For the common families the fit is then proven to be the
+   maximum, over every parameter value there is (`Proof of the maximum`_).
+   A fit that is more than :math:`10^{-6}` short of it in log-likelihood is
+   taken there by Newton's method first.
+
+Proof of the maximum
+^^^^^^^^^^^^^^^^^^^^
+
+A zero gradient and a log-likelihood that curves down say that a fit is at *a*
+peak, or on a stretch so flat that it passes for one. For many models more can
+be shown, because their log-likelihood is *concave* in the right coordinates.
+For a Weibull these are :math:`b = \beta` and :math:`a = -\beta \ln \alpha`: the
+standardised log life :math:`z = a + b \ln x` is linear in them, an exact
+failure adds :math:`\ln b + z - e^z` (and a constant), and every other row adds
+the log of the probability of a range, which is concave in its two ends taken
+together [Prekopa1973]_.
+
+A concave function lies below each of its tangent planes, everywhere, and that
+gives the proof:
+
+- **A ceiling.** Take the tangent planes at a few points close around the fit,
+  one more than there are parameters. Whichever way the parameters move, one
+  of the planes falls. So the lowest of them has a highest point, and no
+  parameter values have a higher log-likelihood than that.
+- **There is a maximum.** The log-likelihood can be as high as at the fit only
+  where every plane is: inside a small triangle around the fit (for two
+  parameters). Where all its corners are valid laws, with a scale above 0, the
+  triangle is a closed and bounded part of the parameter space, on which the
+  log-likelihood is continuous. So it has a highest point, and it is in there.
+  (On the edges of the parameter space a log-likelihood has to be closed as
+  well as concave: its value there is what it tends to. The triangle keeps
+  away from them.)
+- **There is only one.** The log-likelihood is strictly concave there, so no
+  search can have stopped at a lower peak.
+
+The most that the fit can be short by is ``model.maximum_gap``, at most
+:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within about
+:math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever the
+sample size. The planes are placed by their slopes alone, never by subtracting
+one log-likelihood from another, so the proof is as sharp for a billion units
+as for ten.
+
+.. jupyter-execute::
+
+    from surpyval import Weibull
+
+    model = Weibull.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
+    print(model.maximum, model.maximum_gap)
+
+.. list-table:: What is proven
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Fit, by maximum likelihood
+     - Data
+   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
+       BirnbaumSaunders, Poisson, Geometric, DiscreteWeibull
+     - Any censoring
+   * - Exponential, Rayleigh
+     - Any censoring and truncation
+   * - InverseGaussian
+     - Failures and right censored rows
+   * - Weibull, Gumbel, Gompertz
+     - Failures and right censored rows, with or without left truncation
+   * - Normal, LogNormal
+     - Failures, truncated on either side
+   * - Gamma, Beta
+     - Failures
+   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
+       ``GumbelPH``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``LogisticPO``
+     - Any censoring
+   * - ``CoxPH``, with any ties, strata, late entry and weights
+     - Any that it takes
+
+A fit with a parameter ``fixed`` is proven in the others, where the fixed value
+is a linear equation in the coordinates (always, for the seven families with
+which the table begins). An exact formula, such as the Normal's on complete
+data, is its own proof, and its ``maximum_gap`` is 0.
+
+For everything else the log-likelihood is not concave, or not known to be: with
+an offset, a limited share, zeros or a known hazard ratio, for mixtures and
+frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
+GeneralizedGamma and the GeneralizedF, for most other truncated data and for
+the other regressions. Some of these do have two peaks. There the fit is only
+checked where the search stopped: ``maximum`` is ``'not proven'``, and
+``maximum_gap`` is ``None``. That is no fault of the fit, and nothing else about
+the model changes with it: the same bounds and tests are offered, and
+``fit_best`` ranks it as it does a proven fit.
+
+On data that have no maximum [Silvapulle1986]_ there is no proof, and the fit is not
+``'verified'`` even where its gradient is as good as 0. Units found failed by 10
+and 30, and one still working at 20, are such data: the flatter the Weibull, the
+better it fits. Where every unit was looked at once, all at one age, a whole
+curve of laws shares the best value, so there is no *single* maximum, and no
+proof either.
 
 Offsets (threshold parameters)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1051,10 +1374,22 @@ shape and scale, so the likelihood is flat along a ridge, and for shapes that
 make the density infinite at the origin (a Weibull with :math:`\beta < 1`)
 the likelihood grows without bound as :math:`\gamma` approaches the smallest
 observation -- the MLE is then not even defined. This is where MPS, below,
-earns its place. For the same reason a fitted :math:`\gamma` carries no
-standard error: the regularity conditions behind the Wald approximation fail
-for a threshold, so SurPyval holds :math:`\gamma` at its estimate when it
-computes confidence bounds for the other parameters.
+earns its place.
+
+That is so on *any* data whose first failure has an exact age (and no unit was
+found failed by then), since the fit may choose such a shape: for the Weibull,
+Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma
+and GeneralizedF the likelihood with an offset has no highest point at all.
+What the fit reports is the peak away from that spike, where there is one. It
+is the usual estimate, but it is a *local* maximum, and ``model.maximum`` says
+so (``'local maximum'``). So does the printout. Nothing warns, and nothing is
+wrong with the data. (The offset of an Exponential, a Rayleigh or a Gompertz
+does no such thing.)
+
+A fitted :math:`\gamma` carries no standard error either: the regularity
+conditions behind the Wald approximation fail for a threshold, so SurPyval
+holds :math:`\gamma` at its estimate when it computes confidence bounds for the
+other parameters.
 
 Limited failure populations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1591,6 +1926,10 @@ Trading the density for spacings costs nothing asymptotically: under the usual r
 .. rubric:: References
 
 .. [Cheng1983mps] Cheng, R. C. H. and Amin, N. A. K. (1983). Estimating parameters in continuous univariate distributions with a shifted origin. *Journal of the Royal Statistical Society: Series B (Methodological)*, 45(3), 394-403.
+
+.. [Prekopa1973] Prekopa, A. (1973). On logarithmic concave measures and functions. *Acta Scientiarum Mathematicarum*, 34, 335-343.
+
+.. [Silvapulle1986] Silvapulle, M. J. and Burridge, J. (1986). Existence of maximum likelihood estimates in regression models for grouped and ungrouped data. *Journal of the Royal Statistical Society, Series B*, 48(1), 100-106.
 
 .. [Ranneby1984mps] Ranneby, B. (1984). The maximum spacing method. An estimation method related to the maximum likelihood method. *Scandinavian Journal of Statistics*, 11(2), 93-112.
 

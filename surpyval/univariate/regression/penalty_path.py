@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.warnings import ignoring_warnings
 
 if TYPE_CHECKING:
@@ -317,7 +318,9 @@ def _adaptive_weights(
         )
     if adaptive is True:
         initial = fit_penalised(*args, penalizer=0.0, **kwargs)
-        if getattr(initial, "maximum", "verified") != "verified" or not (
+        if getattr(
+            initial, "maximum", "verified"
+        ) not in PASSED_CHECKS or not (
             np.all(np.isfinite(initial._penalised_coefficients()[1]))
         ):
             raise ValueError(

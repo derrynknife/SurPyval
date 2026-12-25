@@ -28,6 +28,9 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
+from surpyval.univariate.parametric.fitters.no_ceiling import (
+    mixture_has_no_ceiling,
+)
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.linalg import (
@@ -38,8 +41,10 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
     warn_wald_undefined,
 )
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -78,6 +83,14 @@ if TYPE_CHECKING:
 # ``MixtureModel._component_log_likelihood``).
 LOG_FLOOR = -1e4
 
+
+#: The printout's line for a fit whose likelihood has no upper limit,
+#: whatever the data (``fitters.no_ceiling``).
+_NO_HIGHEST_POINT = (
+    "\nMaximum             : local. A mixture's likelihood has no highest"
+    "\n                      point. These are the sensible estimates, and"
+    "\n                      nothing is wrong with your data."
+)
 
 #: The values of ``MixtureModel.fit``'s ``em`` option.
 EM_METHODS = ("plain", "squarem")
@@ -281,11 +294,17 @@ class MixtureModel(
         self._neg_ll: Any = None
         #: What the fit reached, one of ``MAXIMUM_STATES``
         #: (``surpyval.utils.no_maximum``), as its warnings say:
-        #: ``"verified"`` (a zero gradient and a positive-definite Hessian),
+        #: ``"local maximum"`` (a zero gradient and a positive-definite
+        #: Hessian, but a component can shrink onto a failure whose time is
+        #: known, where the likelihood grows without end), ``"not proven"``
+        #: (the same, on data and of a family where none can),
         #: ``"unverified"`` or ``"no finite maximum"`` (a component collapsed
         #: onto a point mass); ``"unknown"`` before a fit, or for a model
         #: restored from a dict saved without it.
         self.maximum: str = "unknown"
+        #: Whether that is ``"local maximum"`` because the likelihood has no
+        #: upper limit, whatever the data (``fitters.no_ceiling``)
+        self._no_highest_point: bool = False
 
     # -- model comparison (#572) --------------------------------------------
 
@@ -365,6 +384,7 @@ class MixtureModel(
             "params": np.asarray(self.params, dtype=float).tolist(),
             "w": np.asarray(self.w, dtype=float).tolist(),
             **maximum_entry(self.maximum),
+            **({"no_highest_point": True} if self._no_highest_point else {}),
         }
         # What the information criteria need, as ``Parametric`` stores it
         if self._neg_ll is not None:
@@ -406,6 +426,7 @@ class MixtureModel(
         out.params = np.array(model_dict["params"], dtype=float)
         out.w = np.array(model_dict["w"], dtype=float)
         out.maximum = restored_maximum(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out._ic_n = cls._restored_ic_n(model_dict)
@@ -748,6 +769,7 @@ class MixtureModel(
                 f"\nDistribution        : {self.dist.name}"
                 f"\nSub-Distributions   : {self.m}"
                 f"\nFitted by           : {fitted_by}"
+                f"{_NO_HIGHEST_POINT if self._no_highest_point else ''}"
                 f"{self._data_repr()}"
                 f"\nWeights             : \n\t{weight_string}"
                 f"\nParameters          :\n{param_string}"
@@ -926,7 +948,8 @@ class MixtureModel(
         # observation is not lost to underflow in any one of them. In
         # autograd's functions, so the polish can differentiate it (#506).
         with np.errstate(all="ignore"):
-            ll = np.sum(self.data.n * ag_logsumexp(log_r, axis=0))
+            rows = ag_logsumexp(log_r, axis=0)
+            ll = np.sum(self.data.n * rows)
             if self._truncated:
                 # log sum_i w_i P_i(window), the mixture's probability of
                 # each row's window, by log-sum-exp as the rows are
@@ -936,8 +959,32 @@ class MixtureModel(
                         for i in range(self.m)
                     ]
                 )
-                ll = ll - np.sum(self.data.n * ag_logsumexp(log_win, axis=0))
+                windows = ag_logsumexp(log_win, axis=0)
+                lost = self._windows_lost(getval(rows), getval(windows))
+                if lost.any():
+                    rows = np.where(lost, LOG_FLOOR, rows - windows)
+                    return -np.sum(self.data.n * rows)
+                ll = ll - np.sum(self.data.n * windows)
         return -ll
+
+    @staticmethod
+    def _windows_lost(rows: npt.NDArray, windows: npt.NDArray) -> npt.NDArray:
+        """The rows that no component explains, by their log-likelihoods
+        ``rows``, in a window that the mixture gives next to no probability
+        either, by its logs ``windows``.
+
+        Such a row's is the floor, ``LOG_FLOOR``, and not its own, while its
+        window's goes on falling: the difference is no probability. A life
+        in an interval came out more likely than the window it lies in, and
+        the search ran after it: of 360 random truncated mixtures five came
+        back with a log-likelihood of 0 to 7e23 at parameters like 1e17, one
+        of them after eight minutes. The row counts as the floor alone.
+
+        Only from where a window is within a hundredth of the floor: short
+        of it the difference is still a penalty (100 or more a unit), which
+        no search takes for an answer."""
+        unexplained = rows <= LOG_FLOOR * (1.0 - 1e-9)
+        return unexplained & (windows < 0.99 * LOG_FLOOR)
 
     def _Q(self, params: Any) -> Any:
         """EM M-step objective: the (negative) expected complete-data
@@ -1552,6 +1599,9 @@ class MixtureModel(
         Distribution        : Weibull
         Sub-Distributions   : 2
         Fitted by           : EM
+        Maximum             : local. A mixture's likelihood has no highest
+                              point. These are the sensible estimates, and
+                              nothing is wrong with your data.
         Data                : 17 units: 17 events at 15 unique times
         Weights             :
                 0.6184891886499861,
@@ -1574,6 +1624,7 @@ class MixtureModel(
         self._em_method = em
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
+        self._no_highest_point = False
         for name in (
             "_aic",
             "_aic_c",
@@ -1608,13 +1659,20 @@ class MixtureModel(
                     self.__dict__.pop(name, None)
         # One warning: a component collapsed onto a point mass has no
         # finite maximum, which is also why its search was not verified.
+        # Nor is a fit verified where a component's parameter is not
+        # determined by the data, however level the likelihood is there.
         if self._warn_if_point_mass() or self._warn_if_lfp_limit():
             self.maximum = "no finite maximum"
-        elif unverified is not None:
+        elif (unverified := unverified or self._undetermined()) is not None:
             self.maximum = "unverified"
             warn_unverified("The mixture fit", unverified, "check the fit")
         else:
-            self.maximum = "verified"
+            self._no_highest_point = mixture_has_no_ceiling(
+                self.dist, data, self.m
+            )
+            self.maximum = (
+                "local maximum" if self._no_highest_point else reached(True)
+            )
         self._warn_if_unexplained_rows()
         return self
 
@@ -1862,6 +1920,60 @@ class MixtureModel(
                     if all(no_worse(i, moved, held) for moved in move):
                         return True
         return False
+
+    def _undetermined(self) -> str | None:
+        """Why the data do not determine a parameter of a component, naming
+        both, where the likelihood is level along it: it is within
+        ``PROVEN_WITHIN`` as high (1e-6 in log-likelihood) with the
+        parameter at a tenth and at a thousandth of its value, or at 10 and
+        1000 times it, all else as it is. ``None`` for an ordinary fit.
+
+        A component narrower than the inspections, with its failures in one
+        interval, is such a one: however narrow it is, that interval holds
+        them all. The likelihood is level to 1e-8 or better along its
+        scale, so the gradient is 0 and the curvature positive, but by
+        rounding, and a Gumbel component of scale 0.085 passed for a
+        maximum with 0.02 fitting the data as well (better, by 2e-10)."""
+        params_hat = np.array(self.params, dtype=float)
+        names = self.dist.parameter_names
+        with np.errstate(all="ignore"):
+            level = float(self.neg_ll_of(self.w, params_hat)) + PROVEN_WITHIN
+
+            def as_good(i: int, moved: dict[int, float]) -> bool:
+                params = params_hat.copy()
+                for j, by in moved.items():
+                    params[i, j] *= by
+                return bool(float(self.neg_ll_of(self.w, params)) <= level)
+
+            positive = [
+                j for j, b in enumerate(self.dist.bounds) if b == (0, None)
+            ]
+            # One at a time, and all of them together (a Gamma narrows
+            # about its mean with its shape and its rate)
+            moves = [[j] for j in positive]
+            moves += [positive] if len(positive) > 1 else []
+            for i in range(self.m):
+                for move in moves:
+                    for by in (0.1, 10.0):
+                        if not all(
+                            as_good(i, dict.fromkeys(move, by**power))
+                            for power in (1, 3)
+                        ):
+                            continue
+                        which = " and ".join(
+                            f"{names[j]} ({params_hat[i, j]:.4g})"
+                            for j in move
+                        )
+                        far = "smaller" if by < 1 else "larger"
+                        return (
+                            f"the data do not determine {which} of mixture "
+                            f"component {i} (weight {self.w[i]:.3g}): they "
+                            f"are fitted as well with it 1000 times {far}, "
+                            "so its value and its standard error mean "
+                            "nothing, as for a component narrower than the "
+                            "inspection interval that its failures fall in"
+                        )
+        return None
 
     def _long_moves(self, params_i: npt.NDArray) -> list:
         """The ways a component can run off, each as the parameters to

@@ -442,6 +442,10 @@ class UnivariateDataFrameMixin:
         =========================
         Distribution        : Weibull
         Fitted by           : MLE
+        Maximum             : local. With an offset the likelihood has no
+                              highest point. These are the sensible estimates,
+                              and nothing is wrong with your data. how="MPS"
+                              has a highest point, where the data allow it.
         Data                : 389 units: 389 events at 10 unique times
         Offset (gamma)      : 39.76557772434183
         Parameters          :

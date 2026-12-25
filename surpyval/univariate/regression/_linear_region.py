@@ -1,0 +1,1751 @@
+"""
+A look at a likelihood-ratio bound on a quantile, or on the baseline's shape,
+of a truncated proportional hazards, proportional odds or accelerated failure
+time regression, in coordinates in which its region is straight
+(``LinearRegion``, #2043).
+
+Where every life was seen in a window of its own, the region of such a model
+can run far out along a long, narrow and nearly level valley: a coefficient
+grows without limit, and the baseline with it, so that the units at one end
+of the covariates keep their hazard while the others tend to a power law. In
+the model's own parameters the valley bends, its digits are lost on the way
+(the last ones decide how far a search follows it), and a second one is not
+seen from the first.
+
+With a location-scale baseline the likelihood depends on the parameters only
+through a level for each row and a slope in (log) time. So here
+
+- the quantile itself is a coordinate: at a value of it the level at the
+  covariates asked for is known, and only the slope and the coefficients are
+  left to search (for the shape it is the slope that is held);
+- every probability is taken in logs, a window's from the difference of its
+  two levels, so no digits are lost however far out (as ``in_logs`` of
+  ``_second_peak.py`` takes it, one point at a time);
+- the likelihood is worked out at many points at once, so that at a value of
+  the quantile the least deviance is looked for from many starts: each of
+  several rows held at an ordinary level, for coefficients in every
+  direction and slopes of every size.
+
+The least deviance is followed out from the estimate, along every valley
+found, to where it crosses the critical value, or as far as doubles go.
+
+The hazard of a logistic or a normal baseline has another limit, as sigma goes
+to 0: one that starts at a threshold. Its valleys run along the first failure,
+which the threshold cannot pass, so they are followed in coordinates with the
+threshold in them (``_Threshold``). The likelihood can have no limit there: the
+first failure's own hazard grows without end as the threshold comes to it. An
+end is then not taken as seen, and a bound that the look went past says so
+(``End.seen``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from functools import partial
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import erfcx, log_ndtr, ndtri, ndtri_exp
+
+from surpyval.univariate._lr_outline import SHORT
+from surpyval.univariate.parametric.distributions.exponential import (
+    Exponential_,
+)
+from surpyval.univariate.parametric.distributions.gumbel import Gumbel_
+from surpyval.univariate.parametric.distributions.logistic import Logistic_
+from surpyval.univariate.parametric.distributions.loglogistic import (
+    LogLogistic_,
+)
+from surpyval.univariate.parametric.distributions.lognormal import LogNormal_
+from surpyval.univariate.parametric.distributions.normal import Normal_
+from surpyval.univariate.parametric.distributions.rayleigh import Rayleigh_
+from surpyval.univariate.parametric.distributions.weibull import Weibull_
+
+from ._closed_form_qf import _family
+from ._second_peak import in_logs
+from .kinds import (
+    ACCELERATED_FAILURE_TIME,
+    PROPORTIONAL_HAZARD,
+    PROPORTIONAL_ODDS,
+)
+
+Array = npt.NDArray[np.float64]
+
+_LOG_2PI = float(np.log(2.0 * np.pi))
+#: Beyond this ``exp`` is past the doubles
+_BIG = 700.0
+
+
+# ------------------------------------------------- the logs of probabilities
+
+
+def _log1mexp(d: Array) -> Array:
+    """``log(1 - e^-d)`` for ``d >= 0``, exact at either end."""
+    d = np.maximum(d, 0.0)
+    return np.where(
+        d > 0.7, np.log1p(-np.exp(-d)), np.log(-np.expm1(-np.minimum(d, 0.7)))
+    )
+
+
+def _exp(v: Array) -> Array:
+    return np.exp(np.minimum(v, _BIG))
+
+
+#: The least level of a hazard that is told from none
+_NO_HAZARD = -1e200
+
+
+def _sum(a: Array, d: Array, b: Array) -> Array:
+    """``a + d``, which is ``b``, where that is known better."""
+    return np.where(a < -1e6, b, a + d)
+
+
+class _Link:
+    """A standard law on the scale of the level ``L`` of a row at a time:
+    the logs of its density, its survival, its distribution function, and
+    its probability between two levels ``a`` and ``b = a + d``. Within
+    ``low`` and ``high`` they are known to 1e-6."""
+
+    low, high = -1e10, 1e10
+
+    @staticmethod
+    def density(L: Array) -> Array:
+        raise NotImplementedError
+
+    @staticmethod
+    def sf(L: Array) -> Array:
+        raise NotImplementedError
+
+    @staticmethod
+    def ff(L: Array) -> Array:
+        raise NotImplementedError
+
+    @staticmethod
+    def mass(a: Array, b: Array, d: Array) -> Array:
+        raise NotImplementedError
+
+
+class _LogHazard(_Link):
+    """``L = log H``: the smallest extreme value law. The density, the
+    survival and the mass are here given that the unit survived to the first
+    level: ``LinearLikelihood.neg_ll`` takes off the hazard up to there, less
+    that at the row's entry, where the two would lose their digits apart."""
+
+    high = 600.0
+
+    @staticmethod
+    def density(L: Array) -> Array:
+        return L
+
+    @staticmethod
+    def sf(L: Array) -> Array:
+        return np.zeros_like(L)
+
+    @staticmethod
+    def ff(L: Array) -> Array:
+        return np.where(L < -30.0, L, _log1mexp(_exp(L)))
+
+    @staticmethod
+    def mass(a: Array, b: Array, d: Array) -> Array:
+        more = _sum(a, d, b) + _log1mexp(d)  # log(H_b - H_a)
+        return np.where(more < -30.0, more, _log1mexp(_exp(more)))
+
+
+class _LogOdds(_Link):
+    """``L = log(F / S)``: the logistic law."""
+
+    @staticmethod
+    def density(L: Array) -> Array:
+        return -np.logaddexp(0.0, L) - np.logaddexp(0.0, -L)
+
+    @staticmethod
+    def sf(L: Array) -> Array:
+        return -np.logaddexp(0.0, L)
+
+    @staticmethod
+    def ff(L: Array) -> Array:
+        return -np.logaddexp(0.0, -L)
+
+    @staticmethod
+    def mass(a: Array, b: Array, d: Array) -> Array:
+        return _log1mexp(d) - np.logaddexp(0.0, a) - np.logaddexp(0.0, -b)
+
+
+class _Probit(_Link):
+    """``L`` the standard normal quantile of ``F``."""
+
+    low, high = -1e5, 1e5
+
+    @staticmethod
+    def density(L: Array) -> Array:
+        return -0.5 * L * L - 0.5 * _LOG_2PI
+
+    @staticmethod
+    def sf(L: Array) -> Array:
+        return log_ndtr(-L)
+
+    @staticmethod
+    def ff(L: Array) -> Array:
+        return log_ndtr(L)
+
+    @staticmethod
+    def mass(a: Array, b: Array, d: Array) -> Array:
+        # On the side where the window is nearer 0 from below
+        flip = a + b > 0
+        a, b = np.where(flip, -b, a), np.where(flip, -a, b)
+        below = b < 0
+        # log Phi(v) + v^2 / 2, for v < 0
+        bb, aa = np.where(below, b, -1.0), np.where(below, a, -1.0)
+        up, down = (np.log(0.5 * erfcx(-v / np.sqrt(2.0))) for v in (bb, aa))
+        apart = np.where(
+            below, -0.5 * d * (a + b) + up - down, log_ndtr(b) - log_ndtr(a)
+        )
+        top = np.where(below, up - 0.5 * bb * bb, log_ndtr(b))
+        # A narrow window: its middle's density
+        mid, h = 0.5 * (a + b), 0.5 * d
+        narrow = h * np.maximum(1.0, np.abs(mid)) < 1e-3
+        at_mid = (
+            -0.5 * mid * mid
+            - 0.5 * _LOG_2PI
+            + np.log(d)
+            + np.log1p(np.where(narrow, (mid * mid - 1.0) * h * h / 6.0, 0.0))
+        )
+        return np.where(narrow, at_mid, top + _log1mexp(apart))
+
+
+class _Scale:
+    """A baseline's standard law as a level: ``of`` the level at ``W = (s -
+    mu) / sigma``, ``slope`` the log of its slope there, and ``back``, the
+    ``W`` of a level."""
+
+    def __init__(
+        self,
+        of: Callable[[Array], Array],
+        slope: Callable[[Array], Array],
+        back: Callable[[Array], Array],
+    ) -> None:
+        self.of, self.slope, self.back = of, slope, back
+
+
+def _same(v: Array) -> Array:
+    return v
+
+
+def _nothing(v: Array) -> Array:
+    return np.zeros_like(v)
+
+
+_STRAIGHT = _Scale(_same, _nothing, _same)
+
+
+def _log_softplus(W: Array) -> Array:
+    """``log(log(1 + e^W))``."""
+    return np.where(W < -36.0, W, np.log(np.logaddexp(0.0, W)))
+
+
+def _log_expm1_exp(L: Array) -> Array:
+    """``log(e^(e^L) - 1)``."""
+    H = _exp(L)
+    return np.where(L < -36.0, L, H + _log1mexp(H))
+
+
+def _log_mills(W: Array) -> Array:
+    """The log of a standard normal's hazard rate, ``phi / Phi(-W)``."""
+    far = W > 30.0
+    out = np.where(far, W, 30.0)
+    out = np.log(out + 1.0 / out - 2.0 / out**3)
+    near = np.where(far, 0.0, W)
+    return np.where(far, out, _Probit.density(near) - log_ndtr(-near))
+
+
+def _probit_log_H(W: Array) -> Array:
+    return np.where(W < -8.3, log_ndtr(W), np.log(-log_ndtr(-W)))
+
+
+def _probit_slope(W: Array) -> Array:
+    """The log of the slope of ``_probit_log_H``."""
+    # (far down the hazard is the distribution function, and its slope on the
+    # log the hazard rate of the other tail)
+    far = W < -8.3
+    near = np.where(far, 0.0, W)
+    here = _log_mills(near) - _probit_log_H(near)
+    return np.where(far, _log_mills(np.where(far, -W, 0.0)), here)
+
+
+#: The level of each standard law on the log of the cumulative hazard, and
+#: on the log of the odds of failure, for the standard laws "sev" (smallest
+#: extreme value), "logistic" and "normal"
+_LOG_H = {
+    "sev": _STRAIGHT,
+    "logistic": _Scale(
+        _log_softplus,
+        lambda W: -np.logaddexp(0.0, -W) - _log_softplus(W),
+        _log_expm1_exp,
+    ),
+    "normal": _Scale(
+        _probit_log_H,
+        _probit_slope,
+        lambda L: np.where(
+            L < -1.0, ndtri_exp(_LogHazard.ff(L)), -ndtri_exp(-_exp(L))
+        ),
+    ),
+}
+_LOG_ODDS = {
+    "sev": _Scale(
+        _log_expm1_exp,
+        lambda W: np.where(W < -36.0, 0.0, W - _log1mexp(_exp(W))),
+        _log_softplus,
+    ),
+    "logistic": _STRAIGHT,
+    "normal": _Scale(
+        lambda W: log_ndtr(W) - log_ndtr(-W),
+        lambda W: _log_mills(np.abs(W)) - log_ndtr(np.abs(W)),
+        lambda L: np.where(
+            L < 0.0, ndtri_exp(_LogOdds.ff(L)), -ndtri_exp(_LogOdds.sf(L))
+        ),
+    ),
+}
+_LAWS: dict[str, type[_Link]] = {
+    "sev": _LogHazard,
+    "logistic": _LogOdds,
+    "normal": _Probit,
+}
+
+
+class _Baseline(NamedTuple):
+    """A location-scale baseline: its standard ``law``, whether time is
+    taken in logs, and ``(mu, 1 / sigma)`` of its parameters. ``shape``
+    is the parameter that gives sigma, or ``None`` where it is a constant:
+    1 / sigma to the power ``power``."""
+
+    law: str
+    logged: bool
+    of: Callable[..., tuple[float, float]]
+    shape: int | None
+    power: float = -1.0
+
+
+_BASELINES: dict[type, _Baseline] = {
+    Weibull_: _Baseline("sev", True, lambda a, b: (np.log(a), b), 1, 1.0),
+    Exponential_: _Baseline("sev", True, lambda r: (-np.log(r), 1.0), None),
+    Rayleigh_: _Baseline(
+        "sev",
+        True,
+        lambda s: (np.log(s) + 0.5 * np.log(2.0), 2.0),
+        None,
+    ),
+    Gumbel_: _Baseline("sev", False, lambda m, s: (m, 1.0 / s), 1),
+    LogLogistic_: _Baseline(
+        "logistic", True, lambda a, b: (np.log(a), b), 1, 1.0
+    ),
+    Logistic_: _Baseline("logistic", False, lambda m, s: (m, 1.0 / s), 1),
+    LogNormal_: _Baseline("normal", True, lambda m, s: (m, 1.0 / s), 1),
+    Normal_: _Baseline("normal", False, lambda m, s: (m, 1.0 / s), 1),
+}
+
+
+# ------------------------------------------------------------ the likelihood
+
+
+#: How far the model's log-likelihood at the estimate, whose windows can have
+#: lost digits, can be from the exact one
+_NEAR_ENOUGH = 1e-3
+
+
+class LinearLikelihood:
+    """The log-likelihood of the regression whose searches are ``search``,
+    at many points at once (``neg_ll``). ``LinearLikelihood.of`` gives
+    ``None`` for a model it is not of, and for a fit at a point where the
+    model's own likelihood has lost its digits."""
+
+    def __init__(self, search: Any, kind: str, base: _Baseline) -> None:
+        self.kind, self.base = kind, base
+        self.k = int(search.fitted.k_dist)
+        data = search.surv_data
+        self.link: type[_Link]
+        #: Whether the slope can grow without end: the hazard of a logistic
+        #: or a normal baseline tends to one that starts at a threshold and
+        #: is constant, or grows evenly, from there
+        self.steep = kind == PROPORTIONAL_HAZARD and base.law != "sev"
+        if kind == PROPORTIONAL_HAZARD:
+            self.link, self.scale = _LogHazard, _LOG_H[base.law]
+        elif kind == PROPORTIONAL_ODDS:
+            self.link, self.scale = _LogOdds, _LOG_ODDS[base.law]
+        else:
+            self.link, self.scale = _LAWS[base.law], _STRAIGHT
+        #: The power of 1 / slope that the levels go as along a tail in which
+        #: they still move with time as the slope falls to 0 (0 for a level
+        #: that is the slope times time): a normal's goes as the square of
+        #: the way in its own units, or is that where time is accelerated, and
+        #: the log of the odds of an extreme value law as its exponential
+        self.runs = 0.0
+        if base.law == "normal":
+            self.runs = 1.0 if self.link is _Probit else 2.0
+        elif kind == PROPORTIONAL_ODDS and base.law == "sev":
+            self.runs = 1.0
+        # (a positive coefficient of a proportional odds model makes life
+        # longer)
+        self.sign = -1.0 if kind == PROPORTIONAL_ODDS else 1.0
+        # Each term of the likelihood: its weight, where its row is at (one
+        # time, or two), its covariates, and the time its row was entered at
+        self.s: list[Array] = []
+        self.Z: list[Array] = []
+        self.n: list[Array] = []
+        self.what: list[str] = []
+        self.entry: list[Array] = []
+        s = self.time
+        entry = s(data.tl)
+        o, r, i = (entry[m] for m in (data.mask_o, data.mask_r, data.mask_i))
+        self._add("density", data.n_o, data.Z_o, o, s(data.x_o))
+        self._add("sf", data.n_r, data.Z_r, r, s(data.x_r))
+        never = np.full(np.size(data.x_l), -np.inf)
+        self._add("ff", data.n_l, data.Z_l, never, s(data.x_l))
+        self._windows(data.n_i, data.Z_i, i, s(data.x_il), s(data.x_ir))
+        if data.x_tl.size:
+            n_t = -np.asarray(data.n_t, dtype=float)
+            low, high = s(data.x_tl), s(data.x_tr)
+            self._windows(n_t, data.Z_t, low, low, high)
+        #: The time by which the first failure had happened
+        failed = zip(self.what, self.n, self.s)
+        self.first = min(
+            (np.min(t[-1]) for a, n, t in failed if a != "sf" and n[0] > 0),
+            default=np.inf,
+        )
+        #: The log of the Jacobian of the time the density is of
+        self.jacobian = 0.0
+        if base.logged and np.size(data.x_o):
+            self.jacobian = float(np.sum(data.n_o * s(data.x_o)))
+        self.size = int(sum(z.shape[0] for z in self.Z))
+
+    @classmethod
+    def of(cls, search: Any) -> LinearLikelihood | None:
+        fitter = search.fitted.model
+        kind = _family(fitter)
+        base = _BASELINES.get(type(getattr(fitter, "dist", None)))
+        if base is None or kind not in (
+            PROPORTIONAL_HAZARD,
+            PROPORTIONAL_ODDS,
+            ACCELERATED_FAILURE_TIME,
+        ):
+            return None
+        if kind == ACCELERATED_FAILURE_TIME and not base.logged:
+            # (its covariates multiply a time that is not in logs)
+            return None
+        out = cls(search, kind, base)
+        params = np.asarray(search.params, dtype=float)
+        with np.errstate(all="ignore"):
+            here = out.at_params(params)
+            exact = float(in_logs(fitter, search.surv_data, *params))
+            there = search._lr_raw_neg_ll(params)
+        # (only where it is the model's likelihood at the estimate, and that
+        # one has its digits there)
+        same = abs(here - exact) <= 1e-8 * max(1.0, abs(exact))
+        return out if same and abs(here - there) <= _NEAR_ENOUGH else None
+
+    def time(self, t: Any) -> Array:
+        t = np.asarray(t, dtype=float)
+        if not self.base.logged:
+            return t
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(t > 0, np.log(np.where(t > 0, t, 1.0)), -np.inf)
+
+    def level(self, p: float) -> float:
+        """The level at the quantile at ``p``, whatever the parameters."""
+        if self.link is _LogHazard:
+            return float(np.log(-np.log1p(-p)))
+        if self.link is _LogOdds:
+            return float(np.log(p / (1.0 - p)))
+        return float(ndtri(p))
+
+    def _add(self, what: str, n: Any, Z: Any, entry: Array, *s: Array) -> None:
+        n = np.asarray(n, dtype=float).reshape(-1)
+        if n.size:
+            self.what.append(what)
+            self.n.append(n)
+            self.Z.append(np.asarray(Z, dtype=float).reshape(n.size, -1))
+            self.entry.append(np.asarray(entry, dtype=float))
+            self.s.append(np.array(s))
+
+    def _windows(
+        self, n: Any, Z: Any, entry: Array, low: Array, high: Array
+    ) -> None:
+        """The probabilities between ``low`` and ``high``, of a window that
+        is open to one side as the ``sf`` or ``ff`` that it is."""
+        n, Z = np.asarray(n, dtype=float), np.asarray(Z, dtype=float)
+        if not n.size:
+            return
+        a, b = np.isfinite(low), np.isfinite(high)
+        both, left, right = a & b, a & ~b, ~a & b
+        self._add("mass", n[both], Z[both], entry[both], low[both], high[both])
+        self._add("sf", n[left], Z[left], entry[left], low[left])
+        self._add("ff", n[right], Z[right], entry[right], high[right])
+
+    # -- at many points ----------------------------------------------------
+    # (a level can pass the doubles on the way: it is then not known)
+    @np.errstate(all="ignore")
+    def neg_ll(
+        self, s0: Array, L0: Array, lam: Array, g: Array, z0: Array
+    ) -> Array:
+        """The negative log-likelihood at the points where the level at the
+        time ``s0`` and the covariates ``z0`` is ``L0``, ``1 / sigma`` is
+        ``e^lam`` and the levels move with the covariates by ``g``: arrays
+        of the points, ``g`` with a row for each. Infinite where it has
+        lost its digits (``_Link.low``)."""
+        inverse = np.exp(lam)[:, None]
+        # The baseline's own place there
+        W0 = self.scale.back(L0 - g @ z0)[:, None]
+        total = np.zeros(len(lam)) + self.jacobian
+        known = np.ones(len(lam), dtype=bool)
+        aft = self.kind == ACCELERATED_FAILURE_TIME
+        hazards = self.link is _LogHazard
+        terms = zip(self.what, self.n, self.Z, self.s, self.entry)
+        for what, n, Z, s, entry in terms:
+            entered = np.isfinite(entry)
+            if hazards:
+                # (the hazard at the entry, or before the row's own time
+                # where it was not entered)
+                s = np.vstack([np.where(entered, entry, s[0]), s])
+            moves = g @ Z.T
+            W = [W0 + (at - s0[:, None]) * inverse for at in s]
+            L = [w if aft else self.scale.of(w) for w in W]
+            if self.steep:
+                # (before the threshold there is next to no hazard, and its
+                # digits do not matter, but to a failure there)
+                if what != "sf":
+                    known &= np.all(L[-1] > _NO_HAZARD, axis=1)
+                L = [np.maximum(v, _NO_HAZARD) for v in L]
+            for v in L:
+                near = (v > -_Link.high) | self.steep
+                known &= np.all(near & (v < _Link.high), axis=1)
+            L = [v + moves for v in L]
+            for v in L:
+                inside = (v > self.link.low) | self.steep
+                known &= np.all(inside & (v < self.link.high), axis=1)
+
+            def apart(i: int, j: int) -> Array:
+                """How far apart the levels at two of the times are."""
+                # (two that are alike, for how far out they are: the
+                # baseline's own difference times the slope between them)
+                d = (s[j] - s[i]) * inverse
+                if self.scale is _STRAIGHT:
+                    return d
+                middle = 0.5 * (W[i] + W[j])
+                alike = d < 1e-4 * np.maximum(1.0, np.abs(middle))
+                by = d * np.exp(self.scale.slope(middle))
+                return np.where(alike, by, L[j] - L[i])
+
+            first = 0
+            if hazards:
+                first = 1
+                if what != "ff":
+                    d = apart(0, 1)
+                    since = _sum(L[0], d, L[1]) + _log1mexp(d)
+                    total = total + _exp(np.where(entered, since, L[1])) @ n
+            if what == "density":
+                term = self.link.density(L[first]) + lam[:, None]
+                if not aft:
+                    term = term + self.scale.slope(W[first])
+            elif what == "sf":
+                term = self.link.sf(L[first])
+            elif what == "ff":
+                term = self.link.ff(L[first])
+            else:
+                low, high = first, first + 1
+                term = self.link.mass(L[low], L[high], apart(low, high))
+            total = total - term @ n
+        return np.where(known & np.isfinite(total), total, np.inf)
+
+    @np.errstate(all="ignore")
+    def levels(
+        self,
+        point: tuple[Array, Array, Array, Array],
+        z0: Array,
+        times: Array,
+        rows: Array,
+    ) -> Array:
+        """The level of each of ``rows`` at its time of ``times``, at the
+        points ``(s0, L0, lam, g)`` of ``neg_ll``."""
+        s0, L0, lam, g = point
+        W = self.scale.back(L0 - g @ z0)[:, None]
+        W = W + np.exp(lam)[:, None] * (times - s0[:, None])
+        if self.kind != ACCELERATED_FAILURE_TIME:
+            W = self.scale.of(W)
+        return W + g @ rows.T
+
+    # -- and at a model's parameters ---------------------------------------
+    def split(self, theta: Array) -> tuple[float, float, Array]:
+        """``(mu, lam, g)`` of the parameters ``theta``."""
+        mu, inverse = self.base.of(*theta[: self.k])
+        g = self.sign * np.asarray(theta[self.k :], dtype=float)
+        if self.kind == ACCELERATED_FAILURE_TIME:
+            g = g * inverse
+        return float(mu), float(np.log(inverse)), g
+
+    def at_params(self, theta: Array) -> float:
+        mu, lam, g = self.split(theta)
+        # (the baseline's level at its own location)
+        L0 = float(self.scale.of(np.zeros(1))[0])
+        return float(
+            self.neg_ll(
+                np.array([mu]),
+                np.array([L0]),
+                np.array([lam]),
+                g[None, :],
+                np.zeros(g.size),
+            )[0]
+        )
+
+
+# ------------------------------------------------------- the least deviance
+
+#: The step of the differences, where the curvature is 1
+_H = 3e-3
+#: How many Newton steps a descent takes at most, from a start and from the
+#: last point of a valley
+_FROM_A_START = 60
+_FROM_A_VALLEY = 25
+
+
+#: The fall in deviance at which a descent is over
+_LEAST_FALL = 1e-8
+
+
+def _descend(
+    f: Callable[[Array], Array], x: Array, B: Array, most: int
+) -> tuple[Array, Array]:
+    """Each of the points ``x`` taken down to a least of ``f``, a function
+    of many points at once, by damped Newton steps with differences: the
+    points and the values. The steps' scales start as ``B`` (a matrix for
+    each, in whose units the curvature is about 1) and are brought up to
+    date on the way, so that a valley of any width and direction is
+    followed."""
+    x, B = np.array(x), np.array(B)
+    m, p = x.shape
+    eye = np.eye(p)
+    pairs = [(i, j) for i in range(p) for j in range(i)]
+    probes = [e * sign for e in eye for sign in (1.0, -1.0)]
+    probes += [s * (eye[i] + eye[j]) for i, j in pairs for s in (1.0, -1.0)]
+    Y = _H * np.array(probes)
+    fx = f(x)
+    damp = np.full(m, 1e-3)
+    live = np.isfinite(fx)
+    for _ in range(most):
+        at = np.flatnonzero(live)
+        if not at.size:
+            break
+        # the values about each point, and from them slopes and curvature
+        points = x[at][:, None, :] + np.einsum("ab,mcb->mac", Y, B[at])
+        v = f(points.reshape(-1, p))
+        v = v.reshape(at.size, len(Y)) - fx[at][:, None]
+        up, down = v[:, 0 : 2 * p : 2], v[:, 1 : 2 * p : 2]
+        g = (up - down) / (2.0 * _H)
+        C = np.zeros((at.size, p, p))
+        own = up + down
+        C[:, range(p), range(p)] = own / _H**2
+        for q, (i, j) in enumerate(pairs):
+            both = v[:, 2 * p + 2 * q] + v[:, 2 * p + 2 * q + 1]
+            C[:, i, j] = (both - own[:, i] - own[:, j]) / (2.0 * _H**2)
+            C[:, j, i] = C[:, i, j]
+        known = np.all(np.isfinite(C), axis=(1, 2)) & np.all(
+            np.isfinite(g), axis=1
+        )
+        # (at an edge of what is defined: shorter steps)
+        B[at[~known]] *= 0.1
+        damp[at[~known]] *= 10.0
+        live[at[~known]] = damp[at[~known]] < 1e8
+        at, g, C = at[known], g[known], C[known]
+        if not at.size:
+            continue
+        w, V = np.linalg.eigh(C)
+        g = np.einsum("mji,mj->mi", V, g)
+        axes = np.einsum("mij,mjk->mik", B[at], V)
+        done = np.zeros(at.size, dtype=bool)
+        fall = np.zeros(at.size)
+        for _ in range(10):
+            todo = np.flatnonzero(~done)
+            if not todo.size:
+                break
+            who = at[todo]
+            y = -g[todo] / (np.abs(w[todo]) + damp[who][:, None])
+            size = np.max(np.abs(y), axis=1, keepdims=True)
+            y = y * np.minimum(1.0, 30.0 / np.maximum(size, 1e-300))
+            new = x[who] + np.einsum("mij,mj->mi", axes[todo], y)
+            value = f(new)
+            good = value < fx[who]
+            got = who[good]
+            fall[todo[good]] = fx[got] - value[good]
+            x[got], fx[got] = new[good], value[good]
+            damp[got] = np.maximum(0.1 * damp[got], 1e-6)
+            done[todo[good]] = True
+            damp[who[~good]] *= 10.0
+        B[at] = axes / np.sqrt(np.clip(np.abs(w), 1e-2, 1e2))[:, None, :]
+        live[at[~done | (fall < _LEAST_FALL)]] = False
+        damp[at] = np.minimum(damp[at], 1e6)
+    return x, fx
+
+
+#: The slopes of the starts, as the log of 1 / sigma from the one at which
+#: the lives are one unit of the level wide, and from the estimate's; the
+#: levels a row is held at; and the sizes of the coefficients
+_SLOPES = np.concatenate([np.arange(-4.0, 3.1, 0.5), [-6.0, -9.0, -12.0]])
+_NEAR = np.array([-1.5, -0.75, 0.0, 0.75, 1.5])
+_FLATTER = np.array([-20.0, -40.0, -80.0, -160.0, -290.0])
+_LEVELS = np.array([-5.0, -2.0, -0.5, 1.0, 4.0])
+_SIZES = np.geomspace(0.1, 1e4, 24)
+_BOTH_WAYS = np.concatenate([-_SIZES[::-1], [0.0], _SIZES])
+_TABLE = np.geomspace(0.1, 1e4, 121)
+_TABLE = np.concatenate([-_TABLE[::-1], [0.0], _TABLE])
+#: How far the slope goes from there: up (or from the estimate's, if that is
+#: further), and down. (A normal's level grows as the slope falls, and its
+#: digits are lost sooner, but its tail is a power law to within the square of
+#: the slope. A hazard's is a power law whose rate can go to 0 with the slope,
+#: slowly: it is followed as far as the doubles allow.)
+_STEEP, _STEEPER, _FLAT = 7.0, 4.0, 11.0
+_FLAT_NORMAL, _FLAT_HAZARD = 6.0, 300.0
+#: How much further up it goes where it can grow without end
+#: (``LinearLikelihood.steep``), and the level, in the baseline's own units,
+#: from which on it counts as no further away
+_STEEP_HAZARD, _SLOW = 290.0, 1e4
+#: The logs of the ways from a threshold to the first failure: of the starts,
+#: and the last ones looked at either way, in widths of the data
+_WAYS = np.array([1.5, 0.0, -1.5, -3.0, -5.0, -8.0, -12.0, -18.0])
+_NEAREST, _FURTHEST = 28.0, 4.0
+#: The most points times rows at the starts of one look, and at once
+_MOST = 1_000_000
+_BLOCK = 20_000
+#: How many times as far from the estimate as at the last look from many
+#: starts the next is
+_AGAIN = 2.5
+#: How many of the starts are followed down, and valleys along
+#: (fewer of more than _ROWS / 8 rows, whose likelihood has fewer valleys
+#: near its highest)
+_STARTS = 8
+_ROWS = 4000
+_KEPT = 5
+#: How far below the critical value the least deviance can be at an end, as a
+#: share of it
+_JUMP = 1e-4
+#: How far above the critical value a valley is still followed
+_ABOVE = 12.0
+#: What is added to the deviance for coefficients that move the levels by as
+#: much as the way in time does, and as the square of that: 1e-8 at a
+#: thousand times
+_LEASH = 1e-14
+#: And for a slope near the least looked at, the square of how far it is past
+#: 1 from there, times this; none is this much below it
+_SOFT, _WALL = 1e-5, 2.0
+#: A number in the levels beyond which they have lost their digits
+_LOST = 1e10
+#: How many values of the function are looked at on a side
+_MOST_STEPS = 200
+#: How much lower than the valley followed another is that shows it to be too
+#: rough to follow, as a share of the critical value, and how many looks are
+#: taken on that side from there on
+_ROUGH, _ROUGH_LOOKS = 0.01, 8
+#: How far a value is followed: a log to where its exponential is no double,
+#: another so many widths of the data (at 1e8 a level can pass ``_LOST``)
+_LAST = 709.0
+_FAR = 1e6
+#: How often a look goes on from the lowest valley to those beside it, from how
+#: many starts, and how far from 0 a level is in one that runs far
+_TURNS, _BESIDE = 4, 4
+_RUN = 12.0
+#: How many faces of the hull of the covariates are looked along
+_FACES = 60
+#: The shares of the rows, in the order of a direction, that are held at a
+#: level
+_RANKS = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+
+class _Valley(NamedTuple):
+    """A least of the deviance at one value of the function: where, how much,
+    and in which of the coordinates that the value leaves
+    (``_Held.charts``)."""
+
+    x: Array
+    d: float
+    chart: int = 0
+
+
+class End(NamedTuple):
+    """An end of a bound: its value (infinite for none), whether the region
+    was ``seen`` to end there, or to have no end (else the value is the
+    furthest that was seen to be in it), and whether another piece of it is
+    known to lie ``beyond``."""
+
+    value: float
+    seen: bool
+    beyond: bool = False
+
+
+class LinearRegion:
+    """The likelihood-ratio region of the searches ``search``. ``quantile``
+    and ``slope`` give the values over it of a quantile, and of the
+    parameter that gives the baseline's sigma (``_Held``)."""
+
+    def __init__(
+        self, search: Any, likelihood: LinearLikelihood, held: list[int]
+    ) -> None:
+        self.f = likelihood
+        params = np.asarray(search.params, dtype=float)
+        self.nll_hat = likelihood.at_params(params)
+        self.mu, self.lam, self.g = likelihood.split(params)
+        k = likelihood.k
+        shape = likelihood.base.shape
+        #: Whether the slope moves, and each of the coefficients
+        self.sloped = shape is not None and shape not in held
+        self.free = np.array(
+            [j for j in range(self.g.size) if k + j not in held], dtype=int
+        )
+        self.beta = likelihood.sign * params[k:]
+        rows = np.concatenate(likelihood.Z)
+        times = np.concatenate([np.mean(s, axis=0) for s in likelihood.s])
+        ends = np.concatenate([s.ravel() for s in likelihood.s])
+        self.rows, first = np.unique(rows, axis=0, return_index=True)
+        self.times = times[first]
+        self.wide = float(max(np.ptp(ends), 1e-6 * np.max(np.abs(ends))))
+        self.middle = float(np.median(ends))
+        #: The greatest slope looked at
+        steep = _STEEP - float(np.log(self.wide))
+        self.steepest = max(steep, self.lam + _STEEPER)
+        #: And that of a hazard with a threshold (``_Threshold``)
+        self.sharpest = self.steepest
+        if likelihood.steep and np.isfinite(likelihood.first):
+            self.sharpest += _STEEP_HAZARD
+        self._directions: Array | None = None
+
+    @classmethod
+    def of(cls, search: Any) -> LinearRegion | None:
+        """The region of the searches ``search``, or ``None`` for a model
+        it is not of: another baseline or link, or a location held fixed."""
+        likelihood = LinearLikelihood.of(search)
+        if likelihood is None:
+            return None
+        held = sorted(search._user_fixed_idx())
+        shape = likelihood.base.shape
+        if any(j < likelihood.k and j != shape for j in held):
+            return None
+        if len(held) == len(search.params) - 1:
+            return None  # (nothing to search but the location)
+        return cls(search, likelihood, held)
+
+    def quantile(self, p: float, z0: Array, at: float) -> _Held:
+        """The quantile at ``p`` and the covariates ``z0``, as a value of
+        ``LinearLikelihood.time``; ``at`` at the estimate."""
+        return _Quantile(self, self.f.level(p), z0, at)
+
+    def slope(self) -> _Held | None:
+        """The log of 1 / sigma, or ``None`` where it does not move."""
+        return _Slope(self) if self.sloped else None
+
+    # -- the deviance --------------------------------------------------------
+    def coefficients(self, lam: Array, x: Array) -> Array:
+        """How the levels move with every covariate, from the ``x`` of
+        those that are free."""
+        fixed = np.broadcast_to(self.beta, (len(x), self.beta.size))
+        if self.f.kind == ACCELERATED_FAILURE_TIME:
+            fixed = fixed * np.exp(lam)[:, None]
+        g = np.array(fixed)
+        g[:, self.free] = x
+        return g
+
+    def deviance(
+        self,
+        s0: Array,
+        L0: Array,
+        lam: Array,
+        g: Array,
+        z0: Array,
+        steepest: float,
+    ) -> Array:
+        """The deviance at the points of ``LinearLikelihood.neg_ll``, with
+        next to nothing added for coefficients that move the levels by
+        thousands of times what the time does (``_LEASH``); infinite where
+        the levels have lost their digits, or the slope is far from any that
+        the data could show: ``steepest`` or more, or ``flattest``."""
+        far = np.abs(s0 - self.middle) + self.wide
+        flattest = self.flattest(far)
+        ok = (lam < steepest) & (lam > self.wall(far))
+        level = np.exp(np.minimum(lam, 50.0)) * far
+        apart = float(np.max(np.sum(np.abs(self.rows - z0), axis=1)))
+        moved = np.max(np.abs(g), axis=1, initial=0.0) * apart
+        if self.f.steep:
+            # (from the threshold on the level goes as the log of that)
+            level = np.minimum(level, _SLOW)
+        ok &= level + moved < _LOST
+        out = np.full(len(lam), np.inf)
+        known = np.flatnonzero(ok)
+        # (a block at a time, that stays in the processor's cache)
+        size = max(_BLOCK // self.f.size, 16)
+        for n in range(0, known.size, size):
+            i = known[n : n + size]
+            nll = self.f.neg_ll(s0[i], L0[i], lam[i], g[i], z0)
+            out[i] = 2.0 * (nll - self.nll_hat)
+        # (a valley that runs far is level along it, and its descents would
+        # drift out to where the way across it has lost its digits)
+        own = 1.0 + level
+        if self.f.runs:
+            own = own + np.exp(-self.f.runs * (lam + np.log(self.wide)))
+        # (and one whose slope runs to 0, or without end, is level along that)
+        under = np.maximum(flattest + 1.0 - lam, 0.0)
+        if self.f.steep:
+            under = under + np.maximum(lam + 1.0 + _WALL - self.sharpest, 0.0)
+        # (further out as that itself)
+        near = np.minimum(under, 1.0 + _WALL)
+        pull = near * (2.0 * under - near)
+        return out + _LEASH * (moved / own) ** 2 + _SOFT * pull
+
+    def wall(self, far: Array) -> Array:
+        """The slope below which nothing is looked at."""
+        out = self.flattest(far) - _WALL
+        if self.f.runs == 2.0:
+            # (one that does not move the level on the way to the data)
+            out = np.minimum(out, -np.log(far) - _FLAT)
+        return out
+
+    def flattest(self, far: Array) -> Array:
+        """The least slope that is of use, with the function held a way
+        ``far`` from the data."""
+        f, wide = self.f, float(np.log(self.wide))
+        if f.link is _Probit or f.runs == 2.0:
+            # (a level at v is the product of its distance and the slope,
+            # and goes with 1 / slope along the tail)
+            out = -0.5 * (np.log(far) + wide) - _FLAT_NORMAL
+        else:
+            flat = _FLAT_HAZARD if f.link is _LogHazard else _FLAT
+            out = -np.log(far) - flat
+        if f.runs and f.link is not _Probit:
+            # (the levels keep their digits)
+            out = np.maximum(out, -wide - np.log(0.1 * _LOST) / f.runs)
+        return out
+
+    def directions(self) -> Array:
+        """Directions of the coefficients that are free, to one side each:
+        evenly spread ones, and those square to the faces of the hull of the
+        rows' covariates, along which the coefficients run off with the rows
+        of a face held at their levels (a valley for each)."""
+        if self._directions is None:
+            n = self.free.size
+            rows = self.rows[:, self.free]
+            spread = np.std(rows, axis=0)
+            spread = np.where(spread > 0, spread, 1.0)
+            if n < 2:
+                units = np.ones((1, n))
+            else:
+                units = np.random.default_rng(0).normal(size=(24, n))
+                units = np.vstack([np.eye(n), units])
+                if n == 2:
+                    angle = np.pi * np.arange(12) / 12.0
+                    units = np.c_[np.cos(angle), np.sin(angle)]
+                units = np.vstack([units, _face_normals(rows / spread)])
+                units /= np.linalg.norm(units, axis=1, keepdims=True)
+            out = np.zeros((len(units), self.beta.size))
+            out[:, self.free] = units / spread
+            self._directions = out
+        return self._directions
+
+    def ranked(self, along: Array) -> npt.NDArray[np.intp]:
+        """Some of the rows: the first and last ones in the order of
+        ``along``, and a few between."""
+        order = np.argsort(along)
+        last = len(order) - 1
+        at = {int(round(share * last)) for share in _RANKS}
+        at |= {min(1, last), max(last - 1, 0)}
+        return order[sorted(at)]
+
+    def levels(self, lams: Array) -> list[Array]:
+        """The levels that a row is held at by the starts with the slopes
+        ``lams``: ordinary ones, and those that a law which tends to a
+        power law far out has where its slope falls to 0."""
+        out = [np.full(lams.shape, v) for v in _LEVELS]
+        flat = -lams - np.log(self.wide)
+        if self.f.link is _Probit:
+            size = np.exp(np.minimum(flat, 25.0))
+            out += [v * size for v in (-3.0, -1.0, -0.3, 0.3, 1.0, 3.0)]
+        elif self.f.link is _LogHazard:
+            out += [np.maximum(flat, 0.0) + v for v in (-2.0, 0.0, 2.0)]
+        return out
+
+    # -- the least of it, with a function held ------------------------------
+    def look(
+        self, held: _Held, v: float, known: Sequence[_Valley] = ()
+    ) -> list[_Valley]:
+        """The valleys with ``held`` at the value ``v``, the lowest first:
+        from many starts, and from the ``known`` ones."""
+        if len(held.charts) == 1:
+            return self._look(held, v, known)
+        found: list[_Valley] = []
+        for n, chart in enumerate(held.charts):
+            mine = [_Valley(a.x, a.d) for a in known if a.chart == n]
+            if n:
+                mine += chart.taken_over(v, [a for a in known if not a.chart])
+            for a in self._look(chart, v, mine):
+                found.append(_Valley(a.x, a.d, n))
+        return _apart(found)
+
+    def _look(
+        self, held: _Held, v: float, known: Sequence[_Valley]
+    ) -> list[_Valley]:
+        """``look`` in the coordinates of ``held``."""
+        x, number = held.starts(v)
+        most = max(_MOST // self.f.size, 200)
+        if len(x) > most:
+            some = np.random.default_rng(0).permutation(len(x))[:most]
+            x, number = x[some], number[some]
+        d = held.deviance(v, x)
+        order = np.argsort(d)
+        order = order[np.isfinite(d[order])]
+        # (the lowest of each direction, and then the others)
+        first = np.zeros(len(order), dtype=bool)
+        first[np.unique(number[order], return_index=True)[1]] = True
+        order = np.r_[order[first], order[~first][:1500]]
+        x = x[order]
+        # (each some way from those before it by its rows' levels)
+        levels = np.arcsinh(held.levels(v, x))
+        picked: list[int] = []
+        left = np.ones(len(x), dtype=bool)
+        most = min(max(_ROWS // self.f.size, 3), _STARTS)
+        while np.any(left) and len(picked) < most:
+            i = int(np.argmax(left))
+            picked.append(i)
+            left &= np.max(np.abs(levels - levels[i]), axis=1) > 0.7
+        found = list(known)
+        if picked:
+            x = x[picked]
+            got = _descend(held.at(v), x, held.scales(v, x), _FROM_A_START)
+            found += [_Valley(a, float(b)) for a, b in zip(*got)]
+        found = _apart(found)
+        for _ in range(_TURNS):
+            # (from the lowest to those beside it)
+            if not found:
+                break
+            x = held.beside(v, found[0].x)
+            d = held.deviance(v, x)
+            x = x[np.argsort(d)[:_BESIDE]]
+            got = _descend(held.at(v), x, held.scales(v, x), _FROM_A_VALLEY)
+            more = [_Valley(a, float(b)) for a, b in zip(*got)]
+            low, found = found[0].d, _apart([*found, *more])
+            if not found[0].d < low - 1e-4:
+                break
+        return found
+
+    def follow(self, held: _Held, v: float, x: Array) -> list[_Valley]:
+        """The valleys with ``held`` at the value ``v`` from the points
+        ``x``."""
+        x = held.within(v, x)
+        got = _descend(held.at(v), x, held.scales(v, x), _FROM_A_VALLEY)
+        return _apart([_Valley(a, float(b)) for a, b in zip(*got)])
+
+
+class _Held:
+    """A function of the parameters held at a value ``v``: the coordinates
+    ``x`` left, and where they are in ``LinearLikelihood.neg_ll``'s."""
+
+    #: Its value and coordinates at the estimate, the step a look along it
+    #: starts with, and the covariates the levels are taken from
+    hat: float
+    x_hat: Array
+    step: float
+    z0: Array
+
+    def __init__(self, region: LinearRegion, steepest: float) -> None:
+        self.region, self.steepest = region, steepest
+        #: These coordinates, and others that the valleys are looked for in
+        self.charts: list[_Held] = [self]
+
+    def place(self, v: float, x: Array) -> tuple[Array, Array, Array, Array]:
+        """``(s0, L0, lam, g)`` at the points ``x``."""
+        raise NotImplementedError
+
+    def starts(self, v: float) -> tuple[Array, npt.NDArray[np.intp]]:
+        """Points to look down from, and for each the direction of its
+        coefficients, as a number."""
+        raise NotImplementedError
+
+    def through(
+        self, v: float, lams: Array, way: Array, held: Any, sizes: Array
+    ) -> tuple[Array, Array]:
+        """Points with the slopes ``lams`` (or another first coordinate)
+        and coefficients in the direction ``way`` at which the rows ``held``
+        are at a level (``levels``), and how large the coefficients are;
+        those of ``sizes`` where that leaves them open."""
+        raise NotImplementedError
+
+    def beside(self, v: float, x: Array) -> Array:
+        """Points beside ``x`` to look down from, where its levels run far:
+        each such valley has one or a few rows at an ordinary level and the
+        others far to either side, so with the coefficients turned a little,
+        and with a row next to the one nearest 0 held in its place."""
+        r = self.region
+        level = self.levels(v, x[None, :])[0]
+        if not r.free.size or np.max(np.abs(level)) < _RUN:
+            return np.empty((0, len(x)))
+        g = self.place(v, x[None, :])[3]
+        firsts = self.beginnings(v, x)
+        size = float(np.linalg.norm(g[0]))
+        ways = [g[0] / size]
+        if r.free.size > 1:
+            turns = r.directions()[: 2 * r.free.size + 6]
+            turns = turns / np.linalg.norm(turns, axis=1, keepdims=True)
+            ways += [
+                ways[0] + by * turn
+                for by in (-0.3, -0.1, -0.03, 0.03, 0.1, 0.3)
+                for turn in turns
+            ]
+        near = int(np.argmin(np.abs(level)))
+        out = []
+        for way in ways:
+            order = np.argsort((r.rows - self.z0) @ way)
+            at = int(np.flatnonzero(order == near)[0])
+            held = order[max(at - 2, 0) : at + 3]
+            sizes = size * np.array([0.5, 1.0, 2.0])
+            out.append(self.through(v, firsts, way, held, sizes)[0])
+        return np.vstack(out)
+
+    def beginnings(self, v: float, x: Array) -> Array:
+        """The first arguments of ``through`` for points beside ``x``."""
+        return self.place(v, x[None, :])[2]
+
+    def taken_over(self, v: float, known: list[_Valley]) -> list[_Valley]:
+        """The valleys ``known`` in the first of the coordinates that are in
+        these too, in these."""
+        return []
+
+    def limit(self, way: float) -> tuple[float, bool]:
+        """The last value looked at on the side ``way``, and whether there
+        are others past it."""
+        raise NotImplementedError
+
+    def within(self, v: float, x: Array) -> Array:
+        """The points ``x`` with the slope inside the range looked at."""
+        return x
+
+    def deviance(self, v: float, x: Array) -> Array:
+        return self.region.deviance(*self.place(v, x), self.z0, self.steepest)
+
+    def at(self, v: float) -> Callable[[Array], Array]:
+        return partial(self.deviance, v)
+
+    def levels(self, v: float, x: Array) -> Array:
+        """The level of each row at its time."""
+        r = self.region
+        return r.f.levels(self.place(v, x), self.z0, r.times, r.rows)
+
+    def metric(
+        self, v: float, x: Array, still: float = 1.0
+    ) -> tuple[Array, Array, Array]:
+        """How the levels of the rows near 0 move with the coordinates at
+        the points ``x``: the roots of the rows' weights in it; its singular
+        vectors on their side; and the steps in the coordinates that move
+        them by 1 in all along each (a matrix for each point, as ``B`` of
+        ``_descend``). The slope's own move counts ``still`` times."""
+        m, p = x.shape
+        level = np.nan_to_num(self.levels(v, x), nan=1e9)
+        J = np.empty((*level.shape, p))
+        for j in range(p):
+            h = np.zeros(x.shape)
+            h[:, j] = 1e-5 * np.maximum(1.0, np.abs(x[:, j]))
+            rise = self.levels(v, x + h) - self.levels(v, x - h)
+            J[:, :, j] = np.nan_to_num(rise / (2.0 * h[:, j : j + 1]))
+        weight = np.exp(-0.5 * np.minimum(np.abs(level), 20.0))
+        # (and the slope itself by about 1 on the log)
+        own = np.broadcast_to(np.diag(still * self.own(p)), (m, p, p))
+        J = np.concatenate([J * weight[:, :, None], own], axis=1)
+        # (not by its square: far out one way is 1e6 times as steep)
+        size = np.sqrt(np.sum(J**2, axis=1)) + 1e-12
+        least = np.broadcast_to(1e-9 * np.eye(p), (m, p, p))
+        J = np.concatenate([J / size[:, None, :], least], axis=1)
+        U, S, V = np.linalg.svd(np.nan_to_num(J), full_matrices=False)
+        steps = np.swapaxes(V, 1, 2) / S[:, None, :] / size[:, :, None]
+        return weight, U[:, : level.shape[1]], steps
+
+    def scales(self, v: float, x: Array) -> Array:
+        """The scales that the steps from the points ``x`` start with:
+        those at which the levels of the rows near 0 move by about 1."""
+        return self.metric(v, x)[2]
+
+    def carried(
+        self, v: float, to: float, x: Array, still: float = 1.0
+    ) -> Array:
+        """The points ``x`` at the value ``v`` taken to the value ``to``:
+        the coordinates moved so that the rows near 0 keep their levels, as
+        those of a valley do (``still``: as in ``metric``)."""
+        weight, U, steps = self.metric(v, x, still)
+        off = np.nan_to_num(self.levels(to, x) - self.levels(v, x))
+        along = np.einsum("mij,mi->mj", U, off * weight)
+        return x - np.einsum("mij,mj->mi", steps, along)
+
+    def own(self, p: int) -> Array:
+        """How much each coordinate's own move counts beside the levels'."""
+        return np.zeros(p)
+
+    # -- the ends of its values over the region -----------------------------
+    def end(self, way: float, crit: float) -> End:
+        """The end on the side ``way`` of its values over the region at
+        ``crit``: where the least deviance crosses ``crit``, or infinite
+        where it is still below it at the last value (``limit``)."""
+        with np.errstate(all="ignore"):
+            hat = _Valley(self.x_hat, 0.0)
+            line = _Line(self, crit)
+            return line.out(self.hat, [hat], way, self.step, *self.limit(way))
+
+    def reaches(self, way: float, crit: float, end: End, found: float) -> End:
+        """``end``, or where another search came to a value ``found``
+        further out, the end of the region followed back from it: it is one
+        piece from the estimate to there, and goes on, or a piece of its own
+        ``beyond``. (A value outside the region says nothing.)"""
+        further = min(way * (found - end.value), 1e3)
+        if not further > SHORT * abs(end.value - self.hat):
+            return end
+        with np.errstate(all="ignore"):
+            line = _Line(self, crit)
+            if not np.isfinite(found):
+                found = self.limit(way)[0]
+            start = found - way * line.near(found - self.hat)
+            there = line.look(start, ())
+            if not _least(there) <= crit:
+                return end
+            # (just past the end the others saw every value rejected: this
+            # valley is another piece, unless they missed it there)
+            past = end.value + way * line.near(end.value - self.hat)
+            back = line.out(start, there, -way, 0.1 * further, past)
+            if not back.seen:
+                return End(end.value, False)
+            if np.isfinite(back.value):
+                return End(end.value, True, beyond=True)
+            step = 0.1 * abs(start - self.hat)
+            return line.out(start, there, way, step, *self.limit(way))
+
+
+class _Quantile(_Held):
+    """The time at which the level at the covariates ``z0`` is ``L0``: the
+    slope, where it moves, and the free coefficients are left."""
+
+    def __init__(
+        self, region: LinearRegion, L0: float, z0: Array, at: float
+    ) -> None:
+        super().__init__(region, region.steepest)
+        self.L0, self.z0, self.hat = L0, np.asarray(z0, dtype=float), at
+        self.step = 0.1 * min(region.wide, float(np.exp(-region.lam)))
+        own = [region.lam] if region.sloped else []
+        self.x_hat = np.array([*own, *region.g[region.free]])
+        if region.sloped and region.sharpest > region.steepest:
+            self.charts.append(_Threshold(self))
+
+    def limit(self, way: float) -> tuple[float, bool]:
+        # (where its exponential is no double, or, of a time that is not in
+        # logs, some way out)
+        if self.region.f.base.logged:
+            return _LAST * way, False
+        return self.hat + way * _FAR * self.region.wide, True
+
+    def within(self, v: float, x: Array) -> Array:
+        r = self.region
+        if not r.sloped:
+            return x
+        x, far = np.array(x), np.array(abs(v - r.middle) + r.wide)
+        x[:, 0] = np.clip(x[:, 0], r.wall(far) + _WALL, self.steepest - 0.5)
+        return x
+
+    def place(self, v: float, x: Array) -> tuple[Array, Array, Array, Array]:
+        r, m = self.region, len(x)
+        lam = x[:, 0] if r.sloped else np.full(m, r.lam)
+        g = r.coefficients(lam, x[:, int(r.sloped) :])
+        return np.full(m, v), np.full(m, self.L0), lam, g
+
+    def own(self, p: int) -> Array:
+        out = np.zeros(p)
+        if self.region.sloped:
+            out[0] = np.sqrt(len(self.region.rows))
+        return out
+
+    def starts(self, v: float) -> tuple[Array, npt.NDArray[np.intp]]:
+        """For each slope and direction of the coefficients, the size at
+        which one of several rows is at an ordinary level, or a range of
+        sizes."""
+        r = self.region
+        lams = np.array([r.lam])
+        if r.sloped:
+            lams = np.r_[_SLOPES - np.log(r.wide), r.lam + _NEAR]
+            if r.f.link is _LogHazard and not r.f.runs:
+                lams = np.r_[lams, _FLATTER - np.log(r.wide)]
+            # (and those at which the level moves by about 1 on the way
+            # from the data to a value far out)
+            away = abs(v - r.middle)
+            if away > 4.0 * r.wide:
+                lams = np.r_[lams, np.arange(-3.0, 3.1, 1.0) - np.log(away)]
+        out, number = [], []
+        for n, way in enumerate(r.directions()):
+            held = r.ranked((r.rows - self.z0) @ way)
+            x, size = self.through(v, lams, way, held, np.zeros(0))
+            out.append(x)
+            number.append(2 * n + (size > 0))
+        return np.vstack(out), np.concatenate(number)
+
+    def through(
+        self, v: float, lams: Array, way: Array, held: Any, sizes: Array
+    ) -> tuple[Array, Array]:
+        r = self.region
+        along = (r.rows - self.z0) @ way
+        held = held[np.abs(along[held]) > 1e-9 * np.max(np.abs(along))]
+        if r.f.scale is _STRAIGHT and held.size:
+            level = self.L0 + np.outer(np.exp(lams), r.times[held] - v)
+            found = [
+                (target[:, None] - level) / along[held]
+                for target in r.levels(lams)
+            ]
+            size = np.concatenate([q.ravel() for q in found])
+            lam = np.tile(np.repeat(lams, held.size), len(found))
+        else:
+            lam, size = self._solved(v, lams, way, held)
+            size = np.r_[size, np.tile(_BOTH_WAYS, lams.size)]
+            lam = np.r_[lam, np.repeat(lams, _BOTH_WAYS.size)]
+        g = size[:, None] * way[r.free]
+        return (np.c_[lam, g] if r.sloped else g), size
+
+    def _solved(
+        self, v: float, lams: Array, way: Array, held: Any
+    ) -> tuple[Array, Array]:
+        """The slopes and the sizes of the coefficients at which a row of
+        ``held`` is at a level, for a baseline whose own level is not
+        straight: from a table over the size, between its entries."""
+        r, back = self.region, self.region.f.scale.back
+        targets = _LEVELS
+        if r.f.link is _LogHazard:
+            targets = np.r_[targets, 7.0, 11.0]
+        with np.errstate(all="ignore"):
+            # The way in time, times the slope, from the function's value to
+            # a row at its level
+            there = back(
+                targets[:, None, None]
+                - (r.rows[held] @ way)[None, :, None] * _TABLE
+            )
+            table = there - back(self.L0 - (self.z0 @ way) * _TABLE)
+            asked = np.outer(r.times[held] - v, np.exp(lams))
+            off = table[:, :, None, :] - asked[None, :, :, None]
+            met = off[..., :-1] * off[..., 1:] < 0
+        *at, m, j = np.nonzero(met)
+        first, last = off[*at, m, j], off[*at, m, j + 1]
+        share = first / (first - last)
+        return lams[m], _TABLE[j] + share * (_TABLE[j + 1] - _TABLE[j])
+
+
+class _Slope(_Held):
+    """The log of 1 / sigma: the level at the middle of the data and the
+    free coefficients are left."""
+
+    def __init__(self, region: LinearRegion) -> None:
+        super().__init__(region, region.sharpest)
+        r = region
+        self.z0 = np.mean(r.rows, axis=0)
+        self.hat, self.step = r.lam, 0.1
+        # The level there at the estimate
+        W = (r.middle - r.mu) * np.exp(r.lam)
+        level = float(r.f.scale.of(np.array([W]))[0]) + float(r.g @ self.z0)
+        self.x_hat = np.array([level, *r.g[r.free]])
+        if r.sharpest > r.steepest:
+            self.charts.append(_Threshold(self))
+
+    def limit(self, way: float) -> tuple[float, bool]:
+        # (a slope that is 0, or without end, for these data)
+        r = self.region
+        if way > 0:
+            return r.sharpest - 1e-6, True
+        return float(r.flattest(np.array(r.wide))) + 1e-6, True
+
+    def place(self, v: float, x: Array) -> tuple[Array, Array, Array, Array]:
+        r, m = self.region, len(x)
+        lam = np.full(m, v)
+        g = r.coefficients(lam, x[:, 1:])
+        return np.full(m, r.middle), x[:, 0], lam, g
+
+    def starts(self, v: float) -> tuple[Array, npt.NDArray[np.intp]]:
+        """For each direction and size of the coefficients, the level at
+        which one of several rows is at an ordinary one."""
+        r = self.region
+        out, number = [], []
+        sizes = _BOTH_WAYS if r.free.size else np.zeros(1)
+        for n, way in enumerate(r.directions()):
+            held = r.ranked((r.rows - self.z0) @ way)
+            x, size = self.through(v, np.array([v]), way, held, sizes)
+            out.append(x)
+            number.append(2 * n + (size > 0))
+        return np.vstack(out), np.concatenate(number)
+
+    def through(
+        self, v: float, lams: Array, way: Array, held: Any, sizes: Array
+    ) -> tuple[Array, Array]:
+        r, scale = self.region, self.region.f.scale
+        targets = np.concatenate(r.levels(lams))[:, None, None]
+        # The baseline's own place of a row at its level, and so at the
+        # middle of the data
+        W = scale.back(targets - np.outer(sizes, r.rows[held] @ way))
+        W = W - np.exp(v) * (r.times[held] - r.middle)
+        start = scale.of(W) + (sizes * (self.z0 @ way))[:, None]
+        size = np.broadcast_to(sizes[:, None], start.shape).ravel()
+        return np.c_[start.ravel(), size[:, None] * way[r.free]], size
+
+
+class _Threshold(_Held):
+    """The function ``held`` in coordinates for a hazard that comes near to
+    starting at a threshold (``LinearLikelihood.steep``): the log of the way
+    from there to the first failure, and the free coefficients. The slope is
+    then that at which the function has its value."""
+
+    def __init__(self, held: _Held) -> None:
+        super().__init__(held.region, held.region.sharpest)
+        self.held, self.z0 = held, held.z0
+        r = held.region
+        self.hat, self.first = held.hat, r.f.first
+        #: The last ways looked at, and the power of the way from the
+        #: threshold that the hazard goes as
+        self.near = float(np.log(r.wide)) - _NEAREST
+        self.far = float(np.log(r.wide)) + _FURTHEST
+        self.power = 1.0 if r.f.base.law == "logistic" else 2.0
+
+    def place(self, v: float, x: Array) -> tuple[Array, Array, Array, Array]:
+        r, m, scale = self.region, len(x), self.region.f.scale
+        g = r.coefficients(np.zeros(m), x[:, 1:])
+        away = np.exp(x[:, 0])
+        if isinstance(self.held, _Quantile):
+            W0 = scale.back(self.held.L0 - g @ self.z0)
+            by = W0 / (v - self.first + away)
+            lam = np.log(np.where(by > 0, by, np.nan))
+        else:
+            lam = np.full(m, v)
+        # (from the first failure on, whose way from the threshold is known
+        # to all its digits)
+        level = scale.of(away * np.exp(lam)) + g @ self.z0
+        return np.full(m, self.first), level, lam, g
+
+    def deviance(self, v: float, x: Array) -> Array:
+        out, t = super().deviance(v, x), x[:, 0]
+        under = np.maximum(self.near + 1.0 - t, 0.0)
+        under = under + np.maximum(t - self.far + 1.0, 0.0)
+        return np.where(under < 1.0 + _WALL, out + _SOFT * under**2, np.inf)
+
+    def within(self, v: float, x: Array) -> Array:
+        x = np.array(x)
+        x[:, 0] = np.clip(x[:, 0], self.near, self.far)
+        return x
+
+    def own(self, p: int) -> Array:
+        out = np.zeros(p)
+        out[0] = 0.3 * np.sqrt(len(self.region.rows))
+        return out
+
+    def starts(self, v: float) -> tuple[Array, npt.NDArray[np.intp]]:
+        r = self.region
+        ways = _WAYS + float(np.log(r.wide))
+        out, number = [], []
+        for n, way in enumerate(r.directions()):
+            held = r.ranked((r.rows - self.z0) @ way)
+            x, size = self.through(v, ways, way, held, _BOTH_WAYS)
+            out.append(x)
+            number.append(2 * n + (size > 0))
+        return np.vstack(out), np.concatenate(number)
+
+    def through(
+        self, v: float, lams: Array, way: Array, held: Any, sizes: Array
+    ) -> tuple[Array, Array]:
+        r = self.region
+        start = self.first - np.exp(lams)[:, None]
+        after = r.times[held] - start
+        after = np.where(after > 0, after, np.nan)
+        if isinstance(self.held, _Quantile):
+            # (its level less that of the quantile's, far from the threshold)
+            level = self.held.L0 + self.power * np.log(after / (v - start))
+            along = (r.rows[held] - self.z0) @ way
+        else:
+            level = r.f.scale.of(after * np.exp(v))
+            along = r.rows[held] @ way
+        size = (_LEVELS[:, None, None] - level) / along
+        t = np.broadcast_to(lams[None, :, None], size.shape)
+        t, size = t.ravel(), size.ravel()
+        t = np.r_[t, np.repeat(lams, sizes.size)]
+        size = np.r_[size, np.tile(sizes, lams.size)]
+        some = np.isfinite(size)
+        t, size = t[some], size[some]
+        return np.c_[t, size[:, None] * way[r.free]], size
+
+    def beginnings(self, v: float, x: Array) -> Array:
+        return x[0] + np.array([-2.0, 0.0, 2.0])
+
+    def taken_over(self, v: float, known: list[_Valley]) -> list[_Valley]:
+        if not known:
+            return []
+        x = np.array([a.x for a in known])
+        s0, L0, lam, g = self.held.place(v, x)
+        W0 = self.region.f.scale.back(L0 - g @ self.z0)
+        with np.errstate(all="ignore"):
+            t = np.log(self.first - s0 + W0 * np.exp(-lam))
+        y = np.c_[t, g[:, self.region.free]][np.isfinite(t)]
+        if not len(y):
+            return []
+        d = self.deviance(v, y)
+        return [_Valley(a, float(b)) for a, b in zip(y, d) if np.isfinite(b)]
+
+
+def _face_normals(rows: Array) -> Array:
+    """The directions square to the faces of the hull of ``rows``, the
+    first ``_FACES`` of them; none where they span no volume, or with more
+    than three columns (the faces are then too many to work out)."""
+    if rows.shape[1] > 3:
+        return np.empty((0, rows.shape[1]))
+    from scipy.spatial import ConvexHull, QhullError
+
+    try:
+        faces = ConvexHull(rows).equations[:, :-1]
+    except (QhullError, ValueError):
+        return np.empty((0, rows.shape[1]))
+    # (to one side each, and once)
+    largest = np.argmax(np.abs(faces), axis=1)
+    faces = faces / faces[np.arange(len(faces)), largest][:, None]
+    return np.unique(np.round(faces, 12), axis=0)[:_FACES]
+
+
+def _apart(found: list[_Valley]) -> list[_Valley]:
+    """The lowest of the valleys ``found``, one of each deviance: a valley
+    that runs far is as low at any distance along it."""
+    out: list[_Valley] = []
+    for v in sorted(found, key=lambda v: v.d):
+        if not np.isfinite(v.d) or len(out) == _KEPT:
+            break
+        if not out or v.d - out[-1].d > 1e-6 * max(1.0, abs(v.d)):
+            out.append(v)
+    return out
+
+
+def _least(valleys: list[_Valley]) -> float:
+    return valleys[0].d if valleys else np.inf
+
+
+class _Line:
+    """The least deviance over the coordinates that ``held`` leaves, as a
+    function of its value."""
+
+    def __init__(self, held: _Held, crit: float) -> None:
+        self.held, self.crit = held, crit
+        #: How many looks were taken since a valley was seen to be too rough
+        #: to follow, that one included
+        self.rough = 0
+
+    @staticmethod
+    def near(apart: float) -> float:
+        """How far from an end is taken as at it: a share of its distance
+        ``apart`` from the estimate."""
+        return max(3e-5 * abs(apart), 1e-9)
+
+    def out(
+        self,
+        start: float,
+        valleys: list[_Valley],
+        way: float,
+        step: float,
+        limit: float,
+        goes_on: bool = False,
+    ) -> End:
+        """Where the least deviance first crosses the critical value on the
+        side ``way`` of ``start``, whose ``valleys`` are inside the region,
+        in steps that start with ``step``; infinite where it is still below
+        it at ``limit`` (with ``goes_on``, a value like any other, only
+        where it is also level enough to stay there)."""
+        track = _Track(self)
+        track.add(start, valleys)
+        least = 1e-6 * step
+        looked = 0.0
+        for _ in range(_MOST_STEPS):
+            if self.rough > _ROUGH_LOOKS:
+                break
+            before = track.least[-1]
+            new = track.at[-1] + way * step
+            if way * (new - limit) >= 0:
+                new = limit
+            valleys = track.ahead(new)
+            # (one with a threshold is easily lost on the way)
+            steep = self.held.region.f.steep
+            again = steep and (new == limit or _least(valleys) > self.crit)
+            if again or not valleys:
+                valleys = self.look(new, valleys)
+            low = _least(valleys)
+            # (no further at a time than the deviance is seen to change by
+            # little, so that a rise above the critical value is not missed)
+            change = abs(low - before)
+            if (
+                change > 0.3 * self.crit
+                and max(low, before) > -self.crit
+                and not self.crit < low < 2.0 * self.crit
+                and step > least
+            ):
+                # (it goes as the square of the step, near the estimate)
+                share = np.sqrt(0.2 * self.crit / change)
+                step *= min(max(float(share), 0.05), 0.4)
+                continue
+            far = abs(new - start)
+            if low <= self.crit and far > _AGAIN * looked:
+                valleys = self.look(new, valleys)
+                looked = far
+                low = _least(valleys)
+            if low <= self.crit and self._rises(track, new, low):
+                step *= 0.4
+                if step > least:
+                    continue
+            if low <= self.crit:
+                track.add(new, valleys)
+                if new == limit:
+                    return End(way * np.inf, not goes_on or track.stays())
+                level = abs(low - before) < 0.01 * self.crit
+                step *= 2.5 if level else 1.4
+                continue
+            if not np.isfinite(low):
+                break  # (the digits are lost there: nothing is seen)
+            stop = track.crossing(new, valleys)
+            at_stop = track.least[-1]
+            # (just past it, once more from many starts)
+            past = stop + way * self.near(stop - start)
+            valleys = self.look(past, track.ahead(past))
+            low = _least(valleys)
+            if low > self.crit:
+                # (a jump is of a valley that was lost there, with the least
+                # of the others above: the least deviance itself has none)
+                jumps = at_stop < (1.0 - _JUMP) * self.crit
+                seen = bool(np.isfinite(low)) and not jumps
+                rough = self.rough or self._without_a_least(stop, track)
+                return End(stop, seen and not rough)
+            track.add(past, valleys)
+            step = max(0.02 * abs(past - start), step)
+        return End(track.at[-1], False)
+
+    def _without_a_least(self, stop: float, track: _Track) -> bool:
+        """Whether the lowest valley at ``stop`` goes on falling to the last
+        way from a threshold to the first failure that is looked at: the
+        likelihood then has no limit there, and the end is of the looks."""
+        lowest = track.valleys[-1][0]
+        held = self.held.charts[lowest.chart]
+        if not isinstance(held, _Threshold):
+            return False
+        t = lowest.x[0]
+        back = lowest.x + np.eye(len(lowest.x))[0]
+        rise = held.deviance(stop, back[None, :])[0] - lowest.d
+        return bool(t < held.near + 1.0 and rise > _JUMP * self.crit)
+
+    def _rises(self, track: _Track, new: float, low: float) -> bool:
+        """Whether the least deviance rises between the last value and
+        ``new``, where it is ``low``, by enough to be above the critical
+        value there: looked at in the middle, where either is near it."""
+        high = max(low, track.least[-1])
+        if high < 0.5 * self.crit:
+            return False
+        high += 0.05 * self.crit
+        at = 0.5 * (track.at[-1] + new)
+        valleys = track.ahead(at) or self.look(at, ())
+        if _least(valleys) > high and self.held.region.f.steep:
+            # (the valley at ``new`` can be there as well)
+            valleys = self.look(at, valleys)
+        return _least(valleys) > high
+
+    def look(self, s: float, known: Sequence[_Valley]) -> list[_Valley]:
+        found = self.held.region.look(self.held, s, known)
+        # (with a threshold the likelihood may have no limit, and a valley is
+        # then never at its least: where a look finds one that is lower than
+        # the one followed, there can be others that are lower yet)
+        low, followed = (
+            min((a.d for a in valleys if a.chart), default=np.inf)
+            for valleys in (found, known)
+        )
+        lost = np.isfinite(followed) and low < followed - _ROUGH * self.crit
+        if self.rough or (lost and low < self.crit):
+            self.rough += 1
+        return found
+
+    def on(
+        self, a: float, valleys: list[_Valley], s: float, *more: Array
+    ) -> list[_Valley]:
+        """The ``valleys`` of the value ``a`` at the value ``s``: followed
+        down from where they are, from where the levels of the rows near 0
+        are kept, with the slope kept too or not, or from ``more``,
+        whichever is lowest for each."""
+        if not valleys:
+            return []
+        found: list[_Valley] = []
+        for n, held in enumerate(self.held.charts):
+            mine = [i for i, v in enumerate(valleys) if v.chart == n]
+            if not mine:
+                continue
+            x = np.array([valleys[i].x for i in mine])
+            others = [np.array([at[i] for i in mine]) for at in more]
+            tries = [x, held.carried(a, s, x), held.carried(a, s, x, 1e6)]
+            tries = [held.within(s, at) for at in [*tries, *others]]
+            d = np.array([held.deviance(s, at) for at in tries])
+            best = np.array(tries)[np.argmin(d, axis=0), range(len(x))]
+            went = held.region.follow(held, s, best)
+            found += [_Valley(v.x, v.d, n) for v in went]
+        return _apart(found)
+
+
+class _Track:
+    """The valleys of a ``_Line`` followed from one value to the next."""
+
+    def __init__(self, line: _Line) -> None:
+        self.line, self.crit = line, line.crit
+        self.at: list[float] = []
+        self.least: list[float] = []
+        self.valleys: list[list[_Valley]] = []
+
+    def add(self, s: float, valleys: list[_Valley]) -> None:
+        self.at.append(s)
+        self.least.append(_least(valleys))
+        self.valleys.append([v for v in valleys if v.d <= self.crit + _ABOVE])
+
+    def stays(self) -> bool:
+        """Whether the least deviance would stay below the critical value
+        if it went on to rise as much again as it has from half as far."""
+        far = np.abs(np.array(self.at) - self.at[0])
+        half = float(np.interp(0.5 * far[-1], far, self.least))
+        rise = 2.0 * (self.least[-1] - half)
+        return bool(rise < self.crit - self.least[-1])
+
+    def ahead(self, s: float) -> list[_Valley]:
+        """The valleys at ``s``, from those at the last value, and from
+        where the last two values put them."""
+        now, a = self.valleys[-1], self.at[-1]
+        if not now or len(self.at) == 1 or not self.valleys[-2]:
+            return self.line.on(a, now, s)
+        # (the same valley at the one before: the nearest)
+        x = np.array([v.x for v in now])
+        before = np.array([v.x for v in self.valleys[-2]])
+        apart = np.abs(before[None] - x[:, None]) / (1.0 + np.abs(x))[:, None]
+        others = np.not_equal.outer(
+            [v.chart for v in now], [v.chart for v in self.valleys[-2]]
+        )
+        far = np.max(apart, axis=2) + np.where(others, 1e9, 0.0)
+        same = before[np.argmin(far, axis=1)]
+        on = x + (x - same) * (s - a) / (a - self.at[-2])
+        return self.line.on(a, now, s, on)
+
+    def crossing(self, out: float, valleys: list[_Valley]) -> float:
+        """Where the least deviance crosses the critical value, between the
+        last value and ``out``, where it is above it: on the inside, to
+        within 1e-7 of its distance from the first."""
+        a, da = self.at[-1], self.least[-1]
+        b, db = out, _least(valleys)
+        root = np.sqrt(self.crit)
+        for n in range(60):
+            if abs(b - a) <= 1e-7 * abs(a - self.at[0]) + 1e-12:
+                break
+            if self.crit - da < 1e-9 * self.crit:
+                break
+            low, high = np.sqrt(max(da, 0.0)), np.sqrt(db)
+            share = (root - low) / (high - low) if np.isfinite(high) else 0.5
+            if n % 3 == 2:
+                share = 0.5
+            s = a + min(max(float(share), 0.02), 0.98) * (b - a)
+            found = _apart([*self.ahead(s), *self.line.on(b, valleys, s)])
+            d = _least(found)
+            if d <= self.crit:
+                a, da = s, d
+                self.add(s, found)
+            else:
+                b, db, valleys = s, d, found
+        return a

@@ -46,6 +46,7 @@ from surpyval.univariate.regression._fit_skeleton import newton_gain
 from surpyval.univariate.regression.accelerated_life.accelerated_life import (
     _LIFE_PARAM_MAP,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def test_life_param_map_names_a_real_parameter():
@@ -418,13 +419,21 @@ def _separated_stress_data():
 def test_555_separated_stresses_warn_no_finite_maximum_once(life_model):
     # The life-model parameters ran off (Power's n to 17, a to 3e-22)
     # silently, or with the unverified-maximum warning (InversePower).
-    # They now warn as the other regressions do, once, at the caller.
+    # Such data are refused before the search, and where the fit is wanted
+    # all the same it warns as the other regressions do, once, at the caller.
     x, stress, c = _separated_stress_data()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        warnings.filterwarnings("ignore", message=_BELOW_200_KELVIN)
+        with pytest.raises(NoFiniteMaximumError, match="life-model param"):
+            AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
+    assert not w
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         # ExponentialLifeModel on a stress that is not a temperature (#654)
         warnings.filterwarnings("ignore", message=_BELOW_200_KELVIN)
-        AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
+        with fit_anyway():
+            AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
     assert len(w) == 1, [str(a.message) for a in w]
     assert str(w[0].message).startswith(
         "No finite maximum: the likelihood keeps increasing as "
@@ -614,7 +623,8 @@ def test_746_the_fit_does_not_depend_on_the_row_order(seed):
     # as the PH, AFT and PO fits do (#728), so it is the same to the last
     # digit in any order. Before, on small random designs like these, the
     # answers moved with the order by up to 1e-7 where verified, and by 5%
-    # where a level with only censored rows ran off (seed 3).
+    # where a level with only censored rows ran off (seed 3, whose data are
+    # otherwise refused).
     rng = np.random.default_rng(seed)
     dist = (Weibull, LogNormal, Exponential)[seed % 3]
     life_model = (Power, ExponentialLifeModel)[seed // 3]
@@ -629,7 +639,7 @@ def test_746_the_fit_does_not_depend_on_the_row_order(seed):
     n = rng.integers(1, 4, 10)
     fits = []
     for order in (np.arange(10), rng.permutation(10)):
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True) as w, fit_anyway():
             warnings.simplefilter("always")
             model = AcceleratedLife(dist, life_model).fit(
                 x[order], Z=Z[order], c=c[order], n=n[order]
@@ -660,7 +670,7 @@ def test_760_the_fit_ends_at_its_maximum(seed):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = AcceleratedLife(dist, life_model).fit(x + 0.1, Z=Z, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     at = model.res.x
     derivatives = search_derivatives(model.fun, at)
     gain = newton_gain(at, derivatives, list(range(at.size)))
@@ -695,7 +705,7 @@ def test_fits_with_entries_at_zero_reach_one_maximum(seed):
     fitter = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
     plain = fitter.fit(x, s, c=c, tl=tl)
     unit = fitter.fit(x, s, c=c, tl=tl, w=np.ones(x.size))
-    assert plain.maximum == unit.maximum == "verified"
+    assert plain.maximum == unit.maximum == "not proven"
     np.testing.assert_allclose(unit.params, plain.params, rtol=1e-7)
     rows = np.repeat(np.arange(x.size), 2)
     repeated = fitter.fit(x[rows], s[rows], c=c[rows], tl=tl[rows])

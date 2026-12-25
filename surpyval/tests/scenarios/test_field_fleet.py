@@ -129,7 +129,7 @@ def test_life_from_the_date_table_is_the_mle():
         ),
         [np.log(model.params), [np.log(5.0), 0.0]],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(ref.fun, abs=1e-6)
     np.testing.assert_allclose(model.params, np.exp(ref.x), rtol=1e-4)
 
@@ -158,7 +158,7 @@ def _bearing_regression_data():
 def test_site_and_load_effects():
     x, c, Z, t = _bearing_regression_data()
     model = sp.WeibullAFT.fit(x=x, Z=Z, c=c, t=t)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # The coefficients accelerate time: life / exp(Z beta).
     site = model.param_cb("coef_0", alpha_ci=0.05)
     load = model.param_cb("coef_1", alpha_ci=0.05)
@@ -185,7 +185,7 @@ def test_regression_fit_from_df_takes_interval_columns():
         Z_cols=["coastal", "log_load"],
         tl_col="entry",
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(arrays.neg_ll(), abs=1e-8)
     np.testing.assert_allclose(model.params, arrays.params, rtol=1e-6)
     assert contains(

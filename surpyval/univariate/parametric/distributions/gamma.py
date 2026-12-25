@@ -8,7 +8,6 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
-from autograd.scipy.special import gamma as agamma
 from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
@@ -30,6 +29,7 @@ from surpyval.utils.saddle_point import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import on_support, positive_or_one, power_at_zero
 
 #: The standard-Gamma time past which (and past ``a + 2 sqrt(a) + 1``)
@@ -823,7 +823,23 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         >>> Gamma.moment(3, 3, 4)
         np.float64(0.9375)
         """
-        return agamma(m + alpha) / (beta**m * agamma(alpha))
+        if m == int(m):
+            # a rising factorial, a factor at a time: gamma(alpha) is
+            # infinite from alpha = 172
+            total: Any = onp.float64(1.0) + 0.0 * alpha
+            for j in range(int(m)):
+                total = total * ((alpha + j) / beta)
+            return total
+        return np.exp(agammaln(m + alpha) - agammaln(alpha) - m * np.log(beta))
+
+    def _mom(self, x: npt.NDArray) -> tuple[float, float]:
+        r"""The Gamma whose mean :math:`\alpha / \beta` and variance
+        :math:`\alpha / \beta^2` are the sample's."""
+        mean, var = x.mean(), x.var()
+        return mean**2 / var, mean / var
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return power_product(1.0, (alpha, 1), (beta, -2))
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

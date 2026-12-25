@@ -30,6 +30,11 @@ from surpyval.univariate.parametric.fitters import (
     minimize_with_gradient,
     preconditioned_bfgs,
 )
+from surpyval.univariate.parametric.fitters.concave import (
+    flat_of,
+    prove_in,
+    regression_coordinates,
+)
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     runaway_coefficients,
@@ -47,9 +52,13 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
     estimates_only_active,
     maximum_warnings_quiet,
+    reached,
     warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -67,6 +76,13 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
+from ._no_maximum import (
+    Answer,
+    baseline_start,
+    one_look_start,
+    refusal_wanted,
+    refuse_no_maximum,
+)
 from ._robust import note_source_rows
 from ._second_peak import higher_peak, in_logs, is_truncated
 from .kinds import (
@@ -533,14 +549,6 @@ _CENTER_HINT = (
     "Fit with center=True to report the baseline at the covariate means "
     "(model.center) instead, or move the covariates nearer 0."
 )
-#: The parametric refusal's hint where the search found no finite maximum
-#: (#634), with what ran off (:func:`_runaway_clause`).
-_NO_MAXIMUM_CENTER_HINT = (
-    "The data may have no finite maximum: the search found the likelihood "
-    "increasing as {}, which takes the baseline at Z = 0 out of range. Fit "
-    "with center=True to have the model at the covariate means, with a "
-    "warning saying so ('No finite maximum'), or {}."
-)
 
 
 def _runaway_clause(
@@ -549,7 +557,7 @@ def _runaway_clause(
     dist: str,
     at_means: "tuple[str, ...]" = (),
 ) -> "tuple[str, str]":
-    """``(what, advice)`` for :data:`_NO_MAXIMUM_CENTER_HINT`: the
+    """``(what, advice)`` for the refusal of :meth:`Centring.finish`: the
     coefficients (their numbers) and the baseline's parameters (their
     names, #714) the search found running off. Those of ``at_means``
     (parameters the move to Z = 0 shifts) are said to run on at the
@@ -770,6 +778,7 @@ class Centring:
         runaway: "list[int] | None" = None,
         baseline: "tuple[str, ...]" = (),
         names: "tuple[str, ...]" = (),
+        verified: bool = True,
     ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray | None]":
         """``(params, center, jacobian)`` of the fitted model.
 
@@ -784,8 +793,10 @@ class Centring:
         zero centre, and ``jacobian``, the derivative of the move, carries
         the covariance over. ``runaway`` names the coefficients the search
         found running off, and ``baseline`` the baseline's parameters,
-        where it found any: the refusal then says the data may have no
-        finite maximum (#634, #714), not to move the covariates.
+        where it found any: the refusal then says that there is no finite
+        maximum (:class:`NoFiniteMaximumError`; #634, #714), not to move
+        the covariates. ``verified`` says whether the search reached a
+        maximum at all: where it did not, the refusal says that first.
 
         The refusal names the baseline's parameters by ``names`` (the
         family's, in order). It quotes them where the fit ran, at the
@@ -843,26 +854,39 @@ class Centring:
         if reason:
             s = float(np.dot(params_c[k:], self.center))
             at_means = tuple(names[i] for i in self.moved if i < len(names))
-            raise ValueError(
+            where = (
                 "The baseline at Z = 0 cannot be represented for these "
                 "covariates. The fit runs at their means, {}, where the "
                 "linear predictor is beta'center = {:.4g} and the {} "
-                "baseline has {}; moved to Z = 0, {}. {}".format(
+                "baseline has {}; moved to Z = 0, {}.".format(
                     _plain(self.center),
                     s,
                     dist_name or "distribution",
                     _pairs(names, params_c[:k]),
                     reason,
-                    (
-                        _NO_MAXIMUM_CENTER_HINT.format(
-                            *_runaway_clause(
-                                runaway, baseline, dist_name, at_means
-                            )
-                        )
-                        if runaway or baseline
-                        else _CENTER_HINT
-                    ),
                 )
+            )
+            if not (runaway or baseline):
+                if verified:
+                    raise ValueError(f"{where} {_CENTER_HINT}")
+                raise ValueError(
+                    "The maximum-likelihood search did not reach a verified "
+                    "maximum, and the data may have none. Where it stopped "
+                    f"the fit cannot be reported: {where[0].lower()}"
+                    f"{where[1:]} Fit with center=True to see it at the "
+                    "covariate means, give a starting point with init=, or "
+                    "fit fewer covariates or another baseline."
+                )
+            # What the fit says where the point that its search stopped at
+            # can be moved there: how far it runs hangs on the processor
+            what, advice = _runaway_clause(
+                runaway, baseline, dist_name, at_means
+            )
+            raise NoFiniteMaximumError(
+                f"No finite maximum: the search found the likelihood "
+                f"increasing as {what}. {where} Fit with center=True to have "
+                "the model at the covariate means, with a warning saying so, "
+                f"or {advice}."
             )
         return params_0, np.zeros_like(self.center), J
 
@@ -1104,6 +1128,7 @@ def prepare_regression_fit(
         mean = covariate_center(Z_data, data.n)
         if np.any(mean):
             centring = Centring(mean, fitter.k_dist, _rate_shift, (0,))
+    raw = data
     if centring is not None:
         centring.raw = data
         data = centred_copy(data, centring.center)
@@ -1112,11 +1137,27 @@ def prepare_regression_fit(
         from surpyval.utils.no_maximum import quiet_maximum_warnings
         from surpyval.utils.weights import few_effective_said_later
 
+        if kind is not None and answer.looked_at_once:
+            names = sorted(pmap, key=pmap.__getitem__)
+            found = one_look_start(
+                kind,
+                canonical_name(fitter.dist) or "",
+                data,
+                np.asarray(data.Z, dtype=float),
+                [j for j, name in enumerate(names) if name not in fixed],
+            )
+            if found is not None:
+                return found
+
         # The regression warns of few effective units itself, once, and
         # says what its own search reached: the start's fit does not
         # (principle 22).
         with few_effective_said_later(), quiet_maximum_warnings():
-            ps = fitter.dist._fit_from_surpyval_data(data).params
+            if kind is None:
+                ps = fitter.dist._fit_from_surpyval_data(data).params
+            else:
+                free = not any(name in fixed for name in fitter.param_map)
+                ps = baseline_start(fitter.dist, data, refuse, free).params
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
@@ -1137,6 +1178,19 @@ def prepare_regression_fit(
         **{k: v + len(fitter.param_map) for k, v in pmap.items()},
     }
     check_fixed_and_init(fixed, init, param_map)
+    answer, refuse = Answer(), refusal_wanted()
+    if refuse:
+        answer = refuse_no_maximum(
+            fitter,
+            kind,
+            raw,
+            Z_data,
+            fixed,
+            pmap,
+            per_column,
+            covariate_center(Z_data, raw.n) if center else None,
+        )
+    data._answer = answer
 
     user_init = init is not None and len(np.atleast_1d(init)) > 0
     if not user_init:
@@ -1330,6 +1384,7 @@ def assemble_regression_model(
     raw_neg_ll: "Callable | None" = None,
     runaway: "list[int] | None" = None,
     baseline: "tuple[str, ...]" = (),
+    verified: bool = True,
 ) -> ParametricRegressionModel:
     """Common tail of every parametric-regression ``fit``.
 
@@ -1339,7 +1394,8 @@ def assemble_regression_model(
     against the likelihood of the data as given, ``raw_neg_ll(*params)``
     (by default ``fitter.neg_ll`` of ``centring.raw``); ``runaway`` and
     ``baseline``, the coefficients and the baseline's parameters the
-    search found running off, for its refusal.
+    search found running off, and ``verified``, whether it reached a
+    maximum, for its refusal.
     """
     require_finite_fit(float(res.fun) if neg_ll is None else neg_ll)
     fit_centring = None
@@ -1360,6 +1416,7 @@ def assemble_regression_model(
             runaway,
             baseline,
             tuple(getattr(fitter, "parameter_names", ())[: centring.k_dist]),
+            verified,
         )
         if J is not None:
             fit_centring = (params_c, centring.center, J)
@@ -1637,6 +1694,12 @@ class SearchVerdict(NamedTuple):
     #: The names of the baseline distribution's parameters with no finite
     #: maximum (#634).
     baseline: "tuple[str, ...]" = ()
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (:func:`prove_verdict`).
+    gap: "float | None" = None
+    #: Why an ``"unverified"`` answer is, where it is not the optimiser's
+    #: own report that says so.
+    reason: "str | None" = None
 
     @property
     def no_maximum(self) -> bool:
@@ -1935,8 +1998,80 @@ def judge_search(
         )
         if far is not None:
             return far
-    state = "verified" if verified else "unverified"
-    return SearchVerdict(res, state, derivatives, [])
+    return SearchVerdict(res, reached(verified), derivatives, [])
+
+
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails.
+_UNPROVEN = (
+    "for this model and these data a maximum can be proven where there is "
+    "one, and here it could not be"
+)
+
+
+def prove_verdict(
+    fun: Callable,
+    verdict: SearchVerdict,
+    fitter: Any,
+    kind: str,
+    data: SurpyvalData,
+    maps: "tuple[Callable, Callable]",
+    free: "list[int]",
+) -> SearchVerdict:
+    """``verdict``, with its answer proven to be the maximum of the
+    likelihood, over every parameter value there is, where the regression
+    of ``kind`` is one whose likelihood is concave on ``data``
+    (``parametric.fitters.concave``); as it is, for any other.
+
+    ``maps`` are the search's ``(transform, natural)``: from the
+    parameters to its scale, one by one, and from the search vector to all
+    the parameters; ``free`` the positions of those searched. An answer
+    more than 1e-6 short is taken there by Newton's method, whatever the
+    search said of it, and one without a proof is ``"unverified"`` where it
+    passed the checks. A bootstrap's refit that passes them is left at
+    that: only its estimates are used."""
+    if verdict.maximum in PASSED_CHECKS and estimates_only_active():
+        return verdict
+    transform, natural = maps
+    x = np.asarray(verdict.res.x, dtype=float)
+    if not np.all(np.isfinite(x)):
+        return verdict
+    with np.errstate(all="ignore"):
+        params = np.asarray(natural(x), dtype=float)
+    held = {i: params[i] for i in range(params.size) if i not in free}
+    known = regression_coordinates(
+        kind, fitter.dist, data, params.size - fitter.k_dist, held
+    )
+    if known is None or not free:
+        return verdict
+    covariance = None
+    if verdict.derivatives is not None:
+        with np.errstate(all="ignore"):
+            try:
+                J = np.atleast_2d(jacobian(natural)(x))
+                covariance = J @ np.linalg.inv(verdict.derivatives[0]) @ J.T
+            except np.linalg.LinAlgError:
+                pass
+    proven = prove_in(
+        lambda p: fitter.neg_ll(data, *p),
+        (known.to, known.back, known.positive),
+        flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
+        params,
+        covariance,
+    )
+    if proven is None or not proven[0].holds:
+        if verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        return verdict._replace(maximum="unverified", reason=_UNPROVEN)
+    proof, values = proven
+    res, derivatives = verdict.res, verdict.derivatives
+    if proof.moved:
+        with np.errstate(all="ignore"):
+            x = np.asarray(transform(values), dtype=float)[free]
+            res = copy.copy(res)
+            res.x, res.fun, res.success = x, float(fun(x)), True
+        derivatives = search_derivatives(fun, x)
+    return SearchVerdict(res, "verified", derivatives, [], (), proof.short_by)
 
 
 #: A verified answer with a baseline parameter of one bound further than
@@ -2063,7 +2198,7 @@ def _walk_baseline(
                 polished, derivatives = newton_finish(
                     fun, polished, derivatives, n_obs, held, floor, one_sided
                 )
-            return SearchVerdict(polished, "verified", derivatives, [])
+            return SearchVerdict(polished, reached(True), derivatives, [])
     return None
 
 
@@ -2109,7 +2244,9 @@ def _polish(
 #: rounding of the log-likelihood (:func:`newton_finish`, #746). (The
 #: searches stop an ordinary fit of 2000 rows 1e-8 nats short, of 20,000
 #: rows 1e-7: a Newton step more for each was 15-25% of the fit's time,
-#: for a change a thousandth of a standard error.)
+#: for a change a thousandth of a standard error.) Never more than
+#: ``PROVEN_WITHIN``, the 1e-6 that a proven fit is within: 1e-11 for each
+#: of 300,000 rows is three times that.
 FINE_GAIN = 1e-9
 FINE_GAIN_PER_OBS = 1e-11
 #: The most Newton steps :func:`newton_finish` takes.
@@ -2131,10 +2268,10 @@ def newton_finish(
     bound on the log scale of its distance from it, as ``newton_gain``
     measures the gain), until the gain left is within ``fine`` nats (by
     default ``FINE_GAIN``, or ``FINE_GAIN_PER_OBS`` for each of ``n_obs``
-    observations, if more) or the rounding of the log-likelihood (all
-    the way, with ``fine=0``); each step is kept only where it lowers
-    ``fun``, halved up to ten times, and the answer only where it is
-    still verified.
+    observations, if more, but at most ``PROVEN_WITHIN``) or the rounding
+    of the log-likelihood (all the way, with ``fine=0``); each step is
+    kept only where it lowers ``fun``, halved up to ten times, and the
+    answer only where it is still verified.
 
     A verified answer may be ``GAIN_TOL`` nats (1e-3) short of the
     maximum, which is far where the likelihood is very flat in one
@@ -2149,6 +2286,7 @@ def newton_finish(
     steps = 0
     eps = float(np.finfo(float).eps)
     tol = max(FINE_GAIN, FINE_GAIN_PER_OBS * n_obs) if fine is None else fine
+    tol = min(tol, PROVEN_WITHIN)
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
@@ -2184,6 +2322,35 @@ def newton_finish(
     return out, at
 
 
+def with_the_answer(
+    verdict: SearchVerdict, data: SurpyvalData, fitter: Any, fixed: dict
+) -> SearchVerdict:
+    """``verdict`` put right by what the check before the search proved of
+    the data (``data._answer``, an
+    :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
+    there is a maximum, a search that ran off is "unverified", not "no
+    finite maximum"; and where a law spread out for ever is level with its
+    neighbours, a fit no higher than it is not a maximum: the likelihood is
+    concave, so that law is its highest point, and none of the family is
+    it."""
+    answer = getattr(data, "_answer", None)
+    if answer is None:
+        return verdict
+    if answer.exists and verdict.no_maximum:
+        return verdict._replace(maximum="unverified", runaway=[], baseline=())
+    limit = answer.to_beat
+    if (
+        limit is None
+        or verdict.maximum not in PASSED_CHECKS
+        or verdict.res.fun < limit - 1e-9 * max(1.0, abs(limit))
+    ):
+        return verdict
+    return verdict._replace(
+        maximum="no finite maximum",
+        baseline=tuple(name for _, name in free_baseline(fitter, fixed)),
+    )
+
+
 def say_verdict(
     verdict: SearchVerdict,
     what: str = "The maximum-likelihood search",
@@ -2201,7 +2368,7 @@ def say_verdict(
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res
-        reason = None
+        reason = verdict.reason
         if getattr(res, "stopped_short", False) and not res.success:
             reason = "the optimiser reported: {}".format(
                 str(getattr(res, "message", "")).rstrip(".")
@@ -2604,7 +2771,8 @@ def _say_higher_peak(
     (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
     refits)."""
     if (
-        verdict.maximum != "verified"
+        verdict.maximum not in PASSED_CHECKS
+        or verdict.gap is not None
         or verdict.derivatives is None
         or maximum_warnings_quiet()
         or estimates_only_active()
@@ -2735,6 +2903,19 @@ def fit_log_linear(
             ),
             baseline=free_baseline(fitter, fixed),
         )
+        # What the check before the search knows of the data, then the
+        # proof, which can still take the answer to a maximum
+        verdict = with_the_answer(verdict, data, fitter, fixed)
+        if log_linear:
+            verdict = prove_verdict(
+                fun,
+                verdict,
+                fitter,
+                kind,
+                data,
+                (transform, lambda u: inv_trans(const(u))),
+                free_parameters(fitter, fixed, pmap),
+            )
         res = verdict.res
 
     params = inv_trans(const(res.x))
@@ -2752,6 +2933,7 @@ def fit_log_linear(
         centring=centring,
         runaway=verdict.runaway,
         baseline=verdict.baseline,
+        verified=verdict.maximum != "unverified",
     )
     # The baseline's run-offs as the model has it, at Z = 0 (#760)
     verdict = baseline_at_origin(
@@ -2775,6 +2957,7 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    model.maximum_gap = verdict.gap
     _say_higher_peak(
         model,
         fitter,

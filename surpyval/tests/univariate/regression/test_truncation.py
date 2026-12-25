@@ -388,7 +388,7 @@ def test_issue_2101_a_fit_below_a_higher_peak_says_so():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         higher = _two_peaks(init=[float(v) for v in init.split(",")])
-    assert higher.maximum == "verified"
+    assert higher.maximum == "not proven"
     assert np.isclose(model.neg_ll() - higher.neg_ll(), 1.6856, atol=1e-3)
 
 
@@ -398,7 +398,7 @@ def test_a_held_back_warning_costs_no_second_search(monkeypatch):
 
     monkeypatch.setattr(_fit_skeleton, "higher_peak", refuse)
     with quiet_maximum_warnings():
-        assert _two_peaks().maximum == "verified"
+        assert _two_peaks().maximum == "not proven"
 
 
 def test_data_without_truncation_are_not_searched_again(monkeypatch):
@@ -432,7 +432,7 @@ def test_a_window_lost_to_rounding_is_no_higher_peak():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = WeibullPH.fit(BOTH_X, Z, tl=5.0, tr=12.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     there = in_logs(model.model, model.data, 25.0475, 2.81153, 6.1997)
     assert np.isclose(there, 279.288310, rtol=1e-8)
 

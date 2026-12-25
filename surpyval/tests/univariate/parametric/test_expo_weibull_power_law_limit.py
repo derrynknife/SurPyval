@@ -248,7 +248,7 @@ def test_a_true_maximum_is_silent_and_verified(seed, size):
     x = sp.ExpoWeibull.random(size, 10, 2, 3, random_state=seed)
     model, caught = _fit(x)
     assert _best_limit_ll({"x": x}) < -model.neg_ll() - 0.1
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert caught == []
 
 
@@ -274,14 +274,14 @@ def test_the_limit_is_compared_under_the_fits_hazard_ratio(hr):
     )
     without = _best_limit_ll({"x": x})
     assert limit < -model.neg_ll() - 0.03 < without - 0.4
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum == "not proven" and caught == []
 
 
 def test_a_hazard_ratio_below_one_is_left_alone():
     # The limit's density is infinite at its end there, so its likelihood
     # has no bound on any complete data
     model, caught = _fit(KINDS["complete"]["x"], hr=0.5)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum == "not proven" and caught == []
 
 
 def test_bootstrap_refits_skip_the_comparison(monkeypatch):
@@ -296,7 +296,7 @@ def test_bootstrap_refits_skip_the_comparison(monkeypatch):
     monkeypatch.setattr(type(sp.ExpoWeibull), "_power_law_limit", counting)
     with estimates_only():
         refit = _quietly(X, c=C)
-    assert calls == [] and refit.maximum == "verified"
+    assert calls == [] and refit.maximum == "not proven"
     model = _quietly(X, c=C)
     assert calls == [1] and model.maximum == "local maximum"
     np.testing.assert_array_equal(refit.params, model.params)
@@ -321,7 +321,7 @@ def test_the_comparison_costs_a_few_evaluations(monkeypatch, censored, most):
     x = sp.Weibull.random(2000, 10, 1.5, random_state=3)
     end = 9.4 if censored else np.inf
     model, caught = _fit(np.minimum(x, end), c=(x > end).astype(int))
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum == "not proven" and caught == []
     assert 0 < len(calls) <= most
 
 
@@ -347,7 +347,7 @@ def test_nothing_that_a_verified_fit_allows_is_refused():
 def test_a_fit_with_a_parameter_held_is_left_alone():
     # The limit cannot follow it
     model, caught = _fit(X, c=C, fixed={"mu": 2.3})
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum == "not proven" and caught == []
 
 
 def test_fit_best_sets_it_aside():

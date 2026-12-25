@@ -12,7 +12,18 @@ from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric import Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
-from surpyval.recurrent.parametric.nhpp_fitter import nhpp_log_likelihood
+from surpyval.recurrent.parametric.nhpp_fitter import (
+    nhpp_log_likelihood,
+    start_from_baseline,
+)
+from surpyval.recurrent.regression._separation import (
+    Watched,
+    coefficient_names,
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
+    watched_of_rows,
+)
 from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
@@ -187,8 +198,7 @@ class ProportionalIntensityNHPP(
                     free = data.without("covariates")
                 except Exception:
                     free = covariates_dropped(data)
-                base = dist._fit_from_recurrent_data(free)
-            start = np.asarray(base.params, dtype=float)
+                start = start_from_baseline(free, dist)
         except Exception:
             return fallback
         if start.shape != fallback.shape or not np.all(np.isfinite(start)):
@@ -273,6 +283,7 @@ class ProportionalIntensityNHPP(
             bic_sample_size(data),
             lambda: self._baseline_start(data, dist),
             init,
+            watched_of(data),
         )
 
     def _maximise(
@@ -285,12 +296,15 @@ class ProportionalIntensityNHPP(
         n_obs: float,
         baseline_start: Callable,
         init: ArrayLike | None,
+        watched: Watched | None,
+        varying: bool = False,
     ) -> Any:
         """Maximise the likelihood ``build(*args)`` (a function of
         ``[*baseline parameters, *coefficients]``) of a fit to covariate
         rows ``Z`` holding ``n_obs`` events, from ``init`` or the baseline
         at ``baseline_start()`` with no effects, and finish the model
-        ``out``: the search of :meth:`fit` and of :meth:`fit_tvc`."""
+        ``out``: the search of :meth:`fit` and of :meth:`fit_tvc`. Data
+        with no maximum (``watched``) are refused first."""
         num_covariates = Z.shape[1]
         expected = len(dist.parameter_names) + num_covariates
 
@@ -322,6 +336,15 @@ class ProportionalIntensityNHPP(
         )
         free = np.ones(expected, dtype=bool)
         free[n_dist + aliased] = False
+        ran_off = refuse_or_flag(
+            no_maximum(
+                dist,
+                watched,
+                np.setdiff1d(np.arange(num_covariates), aliased),
+                coefficient_names(out, num_covariates),
+                varying,
+            )
+        )
 
         # Search on an unconstrained scale: a baseline parameter bounded
         # below (Duane's b, Crow-AMSAA's alpha and beta) is optimised as the
@@ -386,7 +409,9 @@ class ProportionalIntensityNHPP(
                 floor=floor,
             )
         out.maximum = "verified" if verified else "unverified"
-        if not verified:
+        if ran_off:
+            out.maximum = "no finite maximum"
+        elif not verified:
             warn_unverified("The proportional intensity fit")
         res.x = to_natural(res.x)
         out.res = res
@@ -770,5 +795,7 @@ class ProportionalIntensityNHPP(
             count_events(rows),
             baseline_start,
             init,
+            watched_of_rows(rows),
+            varying=True,
         )
         return mark_tvc(out, rows)

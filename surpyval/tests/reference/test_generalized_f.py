@@ -218,4 +218,4 @@ def test_an_interior_fit_is_not_flagged():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = GF.fit(x)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
