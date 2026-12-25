@@ -374,6 +374,25 @@ def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
     return None if np.all(units == 1.0) else units
 
 
+def _every_covariance(
+    pack: Packer,
+    theta: npt.NDArray,
+    unit: npt.NDArray,
+    cov_t: npt.NDArray | None,
+) -> npt.NDArray:
+    """The covariance of every parameter, a held one's 0, from that of the
+    search's values (each in its ``unit``) at ``theta``, the unconstrained
+    values; NaN where there is none."""
+    size = pack.from_search(theta).size
+    if cov_t is None:
+        return np.full((size, size), np.nan)
+    J = pack.jacobian(theta) * unit
+    idx = np.flatnonzero(pack.free)
+    cov = np.zeros((size, size))
+    cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
+    return cov
+
+
 def fit(
     models: list,
     neg_ll: Callable[[list], float],
@@ -528,23 +547,12 @@ def fit(
         maximum = "unverified"
         if warn and not on_edge:
             warn_not_definite(what)
-    if cov_t is not None:
-        # (back to the unconstrained scale from the search's units)
-        cov_t = unit[:, None] * cov_t * unit[None, :]
     theta = theta * unit
     values = pack.from_search(theta)
-    n_all = values.size
-    cov = np.zeros((n_all, n_all))
-    if cov_t is not None:
-        J = pack.jacobian(theta)
-        idx = np.flatnonzero(pack.free)
-        cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
-    else:
-        cov[:] = np.nan
     return JointFit(
         models=pack.rebuild(values),
         est=values,
-        cov=cov,
+        cov=_every_covariance(pack, theta, unit, cov_t),
         neg_ll=value,
         k=pack.k,
         maximum=maximum,
