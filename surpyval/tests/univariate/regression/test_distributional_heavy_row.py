@@ -77,6 +77,27 @@ def test_a_search_that_stopped_short_has_not_run_off(seed, heavy):
         assert found.fun > model.neg_ll() - 1e-6 * abs(model.neg_ll())
 
 
+# (the search stops 290,114 and 11,088 below the maximum: beside the first a
+# log-likelihood of 4 million leaves no digits for the last of the climb; the
+# second's profile rises for eight units and only then falls)
+@pytest.mark.parametrize(
+    "name, seed, log_times, least",
+    [("Weibull", [52, 3], True, 4_320_086), ("Logistic", [53, 77], 0, 60_578)],
+)
+def test_a_profile_that_falls_in_the_end(name, seed, log_times, least):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(5, 15))
+    Z = rng.normal(size=(n, 1)).round(2)
+    level, spread = (3, 0.5) if log_times else (20, 3)
+    x = (level + 2 * Z[:, 0] + rng.normal(size=n) * spread).round(3)
+    count = np.ones(n, dtype=int)
+    count[int(rng.integers(n))] = int(10 ** rng.uniform(0, 6))
+    x = np.exp(x) if log_times else x
+    model = _quiet(sp.Distributional(getattr(sp, name)), x, Z, n=count)
+    assert model.maximum == "not proven"
+    assert -model.neg_ll() > least
+
+
 @pytest.mark.parametrize("name", ["Gumbel", "Normal", "Logistic"])
 def test_none_is_said_only_where_there_is_none(name):
     said = 0

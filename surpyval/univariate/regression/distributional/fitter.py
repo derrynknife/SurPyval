@@ -2109,7 +2109,11 @@ def _refuse_or_tie(
 
 
 def _profile_walk(
-    fun: Any, x: npt.NDArray, e: npt.NDArray, size: npt.NDArray
+    fun: Any,
+    x: npt.NDArray,
+    e: npt.NDArray,
+    size: npt.NDArray,
+    steps: tuple[float, ...] = _STEPS,
 ) -> list[tuple[float, npt.NDArray]]:
     """The profile of ``fun`` along the direction ``e`` from ``x``: at each
     step, the minimum over the other directions (from the last step's
@@ -2124,7 +2128,7 @@ def _profile_walk(
     other = basis * size[:, None]
     y = np.zeros(other.shape[1])
     out: list[tuple[float, npt.NDArray]] = []
-    for s in _STEPS:
+    for s in steps:
         base = x + s * unit
 
         def g(v: Any, base: Any = base) -> Any:
@@ -2147,8 +2151,9 @@ def _profile_walk(
 _CLIMB = 200
 _ARRIVED = 1e-9
 #: The least fall of the log-likelihood one standard error from a maximum
-#: (0.5 where it is a parabola).
-_FALLS = 0.1
+#: (0.5 where it is a parabola, 0.05 beside a long flat side; towards a
+#: limit there is none).
+_FALLS = 0.01
 
 
 def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
@@ -2163,8 +2168,10 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
     climb goes on, by Newton's method in every parameter together, each
     direction of negative curvature turned round. It has arrived where nothing
     is left to gain and, one standard error from there either way along every
-    axis of the curvature, the log-likelihood has fallen: a likelihood that
-    rises towards a limit does not fall on that side."""
+    axis of the curvature, the log-likelihood has fallen, the other directions
+    at their best: a likelihood that rises towards a limit does not fall on
+    that side. (It does along the straight line, where the ridge to the limit
+    curves away from it: the standard error there is thousands of units.)"""
     if verdict.derivatives is None:
         return verdict
     x = np.asarray(verdict.res.x, dtype=float)
@@ -2191,6 +2198,9 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
                 share *= 0.5
                 there = float(fun(x + share * step))
             if not there < now:
+                # (nothing left that rounding does not hide)
+                if gain < _FALLS:
+                    break
                 return verdict
             x, now = x + share * step, there
             found = search_derivatives(fun, x)
@@ -2202,9 +2212,20 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
         if not bend[0] > 0:
             return verdict
         for k in range(x.size):
-            away = size * ways[:, k] / np.sqrt(bend[k])
-            if not min(fun(x + away), fun(x - away)) > now + _FALLS:
+            away, error = size * ways[:, k], 1.0 / float(np.sqrt(bend[k]))
+            if not min(fun(x + error * away), fun(x - error * away)) > (
+                now + _FALLS
+            ):
                 return verdict
+            # (in steps that double, from one unit or less, to stay with it)
+            halvings = range(max(1, int(np.ceil(np.log2(error)))), -1, -1)
+            steps = tuple(error * 0.5**h for h in halvings)
+            for sign in (1.0, -1.0):
+                walked = _profile_walk(fun, x, sign * away, size, steps)
+                if len(walked) < len(steps) or not (
+                    walked[-1][0] > now + _FALLS
+                ):
+                    return verdict
     res = copy.copy(verdict.res)
     res.x, res.fun, res.success = x, now, True
     return SearchVerdict(res, reached(True), derivatives, [])
@@ -2232,9 +2253,10 @@ def _joint_run_off(
     off. (At a maximum the profile falls away on both sides, however flat.)
 
     A profile that rises and falls again has gone over a higher peak than
-    the answer's. The search then goes on from there (``tries`` times at
-    most), and an answer known to be lower than another is ``"unverified"``
-    where that does not arrive."""
+    the answer's. So the search first goes on from the highest point seen
+    (``tries`` times at most), and what it arrives at is the answer. Where it
+    does not arrive and nothing runs off, an answer known to be lower than
+    another is ``"unverified"``."""
     if verdict.derivatives is None:
         return verdict
     H, _ = verdict.derivatives
@@ -2272,9 +2294,10 @@ def _joint_run_off(
                 kept.append(v)
             if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
                 running |= set(np.flatnonzero(share).tolist())
-    if not running:
-        if higher[1] is None:
+    if higher[1] is None:
+        if not running:
             return verdict
+    else:
         res = copy.copy(verdict.res)
         res.fun, res.x = higher
         there = _unless_climbed(
@@ -2284,9 +2307,12 @@ def _joint_run_off(
             ),
             floor,
         )
-        if there.maximum not in PASSED_CHECKS or not tries:
+        if there.maximum in PASSED_CHECKS and tries:
+            return _joint_run_off(
+                fun, there, floor, coefs, baseline, tries - 1
+            )
+        if there.maximum in PASSED_CHECKS or not running:
             return there
-        return _joint_run_off(fun, there, floor, coefs, baseline, tries - 1)
     numbers = [j for pos, j in coefs if pos in running]
     names = tuple(name for pos, name in baseline if pos in running)
     return SearchVerdict(
