@@ -12,8 +12,8 @@ Analysis`, and a worked example on :doc:`/Recurrent Event Regression
 Modelling with SurPyval`.
 
 A group of units without an event has no finite coefficient, and the fit
-refuses such data, naming the covariate. :doc:`mcf_diff <mcf_diff>` compares
-such groups.
+refuses such data, naming the covariate. ``TerminalMCF`` gives each group's
+own mean.
 
 The fitter
 ----------

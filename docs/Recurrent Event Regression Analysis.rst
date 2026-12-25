@@ -342,9 +342,10 @@ estimated jointly and a wrong baseline can bias the coefficients.
   too small, and the goodness-of-fit test and martingale residuals are the
   place to look for it.
 - **Scope.** Covariates are available for the HPP and NHPP intensity models,
-  and for the models with an unspecified baseline in the next section.
-  The imperfect-repair (renewal) models and gapped (multi-window)
-  observation of the parametric models do not take covariates.
+  for the models with an unspecified baseline in the next section, and for the
+  imperfect-repair models (:doc:`counting/renewal_regression`), whose
+  covariates must be fixed for each item. Gapped (multi-window) observation of
+  the parametric models does not take covariates.
 
 Without a baseline shape: four ways to treat a repeat event
 -----------------------------------------------------------
