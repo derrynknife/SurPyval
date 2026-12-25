@@ -30,6 +30,19 @@ The designs, seeds and rules were fixed before the first run (25 Dec 2026):
   the fitted model's default interval covers less than 95% less three
   standard errors, which is why there is a Bayesian fit; the others of its
   numbers are reported.
+
+Results of the full run (25 Dec 2026); every rule was met and no fit was
+refused. (A first run was stopped unread when a test found the posterior's
+points too uneven in the tails, half a percentage point at an interval's end;
+this is the run after that was put right, with the same seeds.)
+
+- calibration, the 50% and 90% coverage: ``a`` 0.497, 0.913; ``b`` 0.517,
+  0.890; ``sd_a`` 0.477, 0.907; ``sd_b`` 0.450, 0.897; ``corr_a_b`` 0.487,
+  0.863; ``sd_noise`` 0.500, 0.900.
+- prediction at 95%, 5 units: Bayesian 0.937; the fitted model's 0.775
+  (``"moments"``) and 0.763 (``"reml"``); a unit never read 0.988.
+- 20 units: Bayesian 0.953; the fitted model's 0.943 and 0.943; a unit never
+  read 0.948.
 """
 
 import warnings
