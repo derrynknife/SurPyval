@@ -40,10 +40,10 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
         # Families with no proof on these data
         (sp.Gamma, LIVES, CENSORED, {}),
         (sp.Beta, UNIT, CENSORED, {}),
-        (sp.GeneralizedGamma, LIVES, None, {}),
-        # ... with a third parameter, whatever the family
-        (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
-        (sp.LogNormal, np.r_[LIVES, 0, 0, 0], None, {"zi": True}),
+        (sp.GeneralizedGamma, LIVES, CENSORED, {}),
+        # ... with a limited share, or zeros, on data that have none
+        (sp.Weibull, LIVES, CENSORED, {"lfp": True, "tl": 0.5}),
+        (sp.Gompertz, LIVES, CENSORED, {"lfp": True}),
         # ... and with a window on data that have a proof without one
         (sp.Weibull, LIVES, None, {"tr": 40.0}),
         (sp.LogLogistic, LIVES, None, {"tl": 0.5}),
@@ -81,7 +81,10 @@ def test_a_regression_with_no_proof_is_not_proven(fit):
     [
         (sp.Weibull, LIVES, CENSORED, {}),
         (sp.Gamma, LIVES, None, {}),
+        (sp.GeneralizedGamma, LIVES, None, {}),
         (sp.Exponential, LIVES, CENSORED, {"tl": 0.5}),
+        (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
+        (sp.LogNormal, np.r_[LIVES, 0, 0, 0], None, {"zi": True}),
         # An exact formula is the maximum itself
         (sp.Normal, LIVES, None, {}),
     ],
@@ -118,13 +121,13 @@ def test_two_peaks_are_never_verified():
     assert lower_peak < min(beside)
 
 
-def test_two_peaks_with_a_share_of_zeros_are_never_verified():
+def test_two_peaks_with_a_share_of_zeros_and_the_higher_is_proven():
     # Failed at 4, by 1, after 0 and by 3: a peak with no zeros (shape
     # 0.8945) and a lower one with a third of them (shape 4.2986, a
     # log-likelihood 0.0771 lower)
     xl, xr = [4, -np.inf, 1e-9], [4, 1, 3]
     model, _ = _fit(sp.Weibull.fit, xl=xl, xr=xr, zi=True)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
     assert model.neg_ll() == pytest.approx(3.861984, abs=1e-5)
     assert model.f0 == 0
 

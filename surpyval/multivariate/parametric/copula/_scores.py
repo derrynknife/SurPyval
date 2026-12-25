@@ -852,6 +852,9 @@ def _log_normal_box(x0: Any, x1: Any, y0: Any, y1: Any, rho: float) -> Any:
     the first half as long as its own scale there."""
     x0, x1, y0, y1 = onp.broadcast_arrays(x0, x1, y0, y1)
     sigma = float(onp.sqrt(_one_minus_rho2(rho)))
+    if not sigma > 0:
+        # (rho rounds to 1 or -1: no copula of the family)
+        return onp.full(x0.shape, onp.nan)
     s, gap = _toward(rho), 1.0 - abs(rho)
 
     def bounds(x: Any) -> tuple:

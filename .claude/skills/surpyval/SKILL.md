@@ -149,10 +149,13 @@ MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
 
 **When the data cannot identify the model.** A univariate MLE refuses data
 whose likelihood has no finite maximum (e.g. every failure at one time) with a
-`ValueError`. Regression, frailty, Fine-Gray, copula, mixture and degradation
-fits instead warn "No finite maximum: ..." and return what they reached; treat
-the reported values as meaningless and follow the advice in the warning (the
-Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
+`ValueError`. So do the regressions, frailty, Cox-type and Fine-Gray fits where
+a covariate separates the events (a group in which nothing failed): the message
+names the covariate and what to do (`CoxPH.fit(..., firth=True)`,
+`penalizer=0.1`, `fit_bayes`). Copula, mixture and degradation fits, and any
+fit that cannot tell beforehand, instead warn "No finite maximum: ..." and
+return what they reached; treat the reported values as meaningless and follow
+the advice in the warning (the Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
 data; use `how="MPS"`, `"MPP"` or `"MSE"` for it.
 
 ### DataFrame entry

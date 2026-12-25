@@ -75,6 +75,11 @@ from surpyval.recurrent.joint_frailty import (
     _minimise,
     log_frailty_integral,
 )
+from surpyval.recurrent.regression._separation import (
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
+)
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
@@ -710,6 +715,15 @@ def fit_shared_frailty(
     kept = np.setdiff1d(np.arange(p), aliased)
     q = kept.size
     Zk = layout.Z[:, kept]
+    ran_off = q > 0 and refuse_or_flag(
+        no_maximum(
+            dist,
+            watched_of(data),
+            kept,
+            names or [f"coef_{j}" for j in range(p)],
+            frailty=True,
+        )
+    )
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
@@ -817,8 +831,8 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = reached(verified)
-    if not verified:
+    out.maximum = "no finite maximum" if ran_off else reached(verified)
+    if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
     out.data = data

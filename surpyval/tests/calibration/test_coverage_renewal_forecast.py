@@ -31,10 +31,18 @@ import numpy as np
 
 import surpyval
 from surpyval.recurrent import GeneralizedRenewal
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
     smoke_reps,
+)
+
+#: A forecast's range is a prediction interval of a count, not a bound of
+#: the registry
+COVERS = no_registered_bound(
+    "the prediction interval of a fleet's count of failures (forecast), "
+    "which is not a bound of the registry"
 )
 
 #: The code this study checks: a change to it re-runs the study in

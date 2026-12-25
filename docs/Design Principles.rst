@@ -161,7 +161,9 @@ Outputs
 9. **Valid and accurate values.** Survival stays in :math:`[0, 1]` and
    never increases; cumulative quantities never decrease. The documented
    exception is the parametric additive hazards models, whose survival can
-   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376); the Lin-Ying model
+   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376), and the multi-state
+   models with such a transition, whose probabilities can be below 0 or above
+   1 there: predictions at such times are ``nan``. The Lin-Ying model
    predicts with the running maximum of its estimate. The other is net
    survival (``RelativeSurvival``), a difference of hazards rather than a
    probability: it rises, and can exceed 1, where fewer units fail than
@@ -242,6 +244,11 @@ Estimation
     compares it with every direction there can be on small samples), and
     so do the accelerated life models whose log life (or life) is a sum of
     terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    those fitted to units seen through windows under a Weibull, Gumbel,
+    LogNormal or Normal law also where the law can spread out without end
+    and it is proven that no law of the family is better
+    (``univariate/regression/test_windowed_maximum.py``, against a direct
+    search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
     separate the units, by the same check. The growth and
@@ -280,8 +287,8 @@ Estimation
     reason. A fit accepts an optimiser's answer only when it is a
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
-    with no finite maximum is refused or warns so (#392), whatever the
-    model. And by
+    with no finite maximum is refused where that is proven from the data,
+    and otherwise warns so (#392), whatever the model. And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and
@@ -321,20 +328,30 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
-    ``CoxPH`` and for ``BinomialRegression`` and
-    ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in
-    :doc:`Parametric Estimation`. The most the fit can be short by is kept
-    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is ``"unverified"``
-    whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by
+    ``CoxPH``, its case-cohort fits and ``FineGray``, for
+    ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
+    ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
+    intensities, on the data listed under "Proof of the maximum" in
+    :doc:`Parametric Estimation`. A fit with zeros or a limited share has a
+    proof of its own there, though its log-likelihood is not concave
+    (``fitters/share_proof.py``), and one without it is ``"not proven"``.
+    The most the fit can be short by is kept as ``model.maximum_gap``
+    (``None`` where there is no proof, 0 for a formula's answer). Where the
+    log-likelihood is concave, a distribution, a life regression or a
+    ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
+    (the others are ``"not proven"``), and a fit with one is never ``"no
+    finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
-    coordinates), and for the regressions by
-    ``univariate/regression/test_proven_maximum_regression.py`` and
-    ``univariate/test_proven_glm.py``; and
+    coordinates), by ``univariate/parametric/test_share_proof.py`` for
+    zeros and a limited share (no independent search, and no random member,
+    above a ceiling), and for the regressions by
+    ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_weighted_partial_proofs.py`` and
+    ``univariate/test_proven_glm.py``, and for the intensities by
+    ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a
@@ -385,7 +402,10 @@ Uncertainty
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
-    the hypothesis tests, not every model.
+    the hypothesis tests, not every model. :doc:`Coverage Map` lists which
+    declared bounds have a study, and ``test_coverage_map.py`` fails for
+    one that has neither a study nor a place on the list of those that do
+    not (``surpyval/tests/calibration/coverage_exemptions.json``).
 
 18. **Intervals behave consistently.** Bounds contain the estimate and stay
     in the valid range; a one-sided bound is the matching end of the

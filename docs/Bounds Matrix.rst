@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``b623795b8bd3``, ``bce1560e9c8e``, ``c05c5db4751d``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``bce1560e9c8e``, ``c05c5db4751d``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -13,7 +13,7 @@ What this page does not cover
 
 How far to trust a bound offered here, what its warnings mean and how to check one are in :doc:`Trusting a Bound`.
 
-Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 2 of the cells listed below under that heading (2: a bootstrap that ran out of time when it was called again with more replicates). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 280 parameters in 22 cells (the one that ran out was timed alone in 22). The evidence marks (r, c) are recorded by hand, in the script's ``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in as references are added: a cell with none says that none is recorded, not that none exists.
+Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 2 of the cells listed below under that heading (2: a bootstrap that ran out of time when it was called again with more replicates). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 280 parameters in 22 cells (the one that ran out was timed alone in 22). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
 
 Legend
 ------
@@ -43,7 +43,7 @@ Legend
    * - r
      - (after a symbol) a reference is recorded: a test in the script's REFERENCE_TESTS compares it with an independent reference
    * - c
-     - (after a symbol) a coverage study is recorded: a calibration study declares it (COVERAGE_STUDIES, or the plain families' study's own declarations)
+     - (after a symbol) a coverage study is recorded: a calibration study declares it
    * - ·
      - not a kind this function takes
 
@@ -81,62 +81,62 @@ Cells, one per case, bound function and target, and kind:
      - 17
      - 112
      - 0
-     - 13
+     - 12
      - 7
      - 0
      - 0
      - 0
-     - 149
+     - 148
    * - offered (coverage study recorded)
-     - 359
-     - 224
+     - 481
+     - 246
      - 13
-     - 80
+     - 109
      - 27
-     - 0
+     - 91
      - 2
-     - 4
-     - 709
+     - 7
+     - 976
    * - offered (no reference recorded)
-     - 1255
-     - 1175
+     - 1113
+     - 1130
      - 18
-     - 1774
-     - 1528
-     - 145
+     - 1700
+     - 1506
+     - 54
      - 16
-     - 118
-     - 6029
+     - 115
+     - 5652
    * - offered (reference recorded)
-     - 25
+     - 23
      - 20
-     - 16
+     - 14
      - 9
      - 0
      - 0
      - 0
      - 0
-     - 70
+     - 66
    * - refused (by design)
-     - 114
+     - 113
      - 160
      - 133
      - 114
-     - 57
+     - 56
      - 0
      - 0
      - 70
-     - 648
+     - 646
    * - refused (not built)
      - 3
      - 60
-     - 1594
+     - 1573
      - 1554
      - 143
      - 0
      - 0
      - 0
-     - 3354
+     - 3333
    * - slow
      - 0
      - 22
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 55 (by case, function, kind and alternative, of 442 distinct alternatives checked); offered with no reference recorded: 790 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 26 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 278; not called: 1475 (case and method); for the maintainer's ruling: 6.
+Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 733 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 265; not called: 1458 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -196,7 +196,19 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+   * - EquivalenceModel
+     - cb_at_usage
+     - ●c
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullEquivalence
    * - EquivalenceModel
      - param_cb
      - ●
@@ -232,7 +244,19 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+   * - EquivalenceModel
+     - quantile_cb_at_usage
+     - ●c
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullEquivalence
    * - InstantlyOccurs
      - (no bound function)
      - ·
@@ -304,7 +328,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+6 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, Geometric, Gompertz (+5 more)
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●
@@ -355,6 +379,18 @@ Parametric univariate
      - Exponential[complete]
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Gamma, Normal
+   * - Parametric
+     - cb (sf, ff, Hf, hf, df)
      - ●
      - ∅
      - ◌
@@ -376,7 +412,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gumbel[complete], LogNormal[complete]
+     - Gumbel[complete]
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -403,28 +439,28 @@ Parametric univariate
      - LogNormal[MPP]
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◐c
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - LogNormal[complete]
+   * - Parametric
+     - cb (sf, ff, Hf, hf, df)
      - ●
      - ●
      - ◌
      - ·
-     - ●
+     - ●c
      - ◌
      - ●c
      - ·
      - ·
      - LogNormal[lfp]
-   * - Parametric
-     - cb (sf, ff, Hf, hf, df)
-     - ●c
-     - ●c
-     - ◌
-     - ·
-     - ●c
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Normal
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -772,7 +808,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BetaGeometric, BirnbaumSaunders, ExpoWeibull, Gamma (+10 more)
+     - Beta, BetaGeometric, BirnbaumSaunders, ExpoWeibull, Gompertz (+7 more)
    * - Parametric
      - mrl_cb
      - ●
@@ -833,6 +869,18 @@ Parametric univariate
      - ·
      - ·
      - Exponential[complete]
+   * - Parametric
+     - mrl_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Gamma, LogNormal, LogNormal[complete]
    * - Parametric
      - mrl_cb
      - ●
@@ -964,7 +1012,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, GeneralizedGamma (+6 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, GeneralizedGamma, Geometric (+5 more)
    * - Parametric
      - param_cb
      - ●
@@ -1027,8 +1075,20 @@ Parametric univariate
      - FixedEventProbability
    * - Parametric
      - param_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
      - ●
-     - ●
+     - ·
+     - ·
+     - Gamma
+   * - Parametric
+     - param_cb
+     - ●c
+     - ●c
      - ◌
      - ·
      - ⧗
@@ -1060,7 +1120,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gumbel[complete], LogNormal[complete]
+     - Gumbel[complete]
    * - Parametric
      - param_cb
      - ●c
@@ -1084,14 +1144,26 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - LogNormal[MPP], Weibull[MPP]
+     - LogNormal[MPP]
+   * - Parametric
+     - param_cb
+     - ●c
+     - ●c
+     - ●c
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - LogNormal[complete]
    * - Parametric
      - param_cb
      - ●
      - ●
      - ◌
      - ·
-     - ●
+     - ●c
      - ◌
      - ●c
      - ·
@@ -1121,6 +1193,18 @@ Parametric univariate
      - ·
      - ·
      - Uniform
+   * - Parametric
+     - param_cb
+     - ○
+     - ○
+     - ○
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Weibull[MPP]
    * - Parametric
      - param_cb
      - ●c
@@ -1216,7 +1300,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+5 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, Geometric, Gompertz (+4 more)
    * - Parametric
      - quantile_cb
      - ●
@@ -1267,6 +1351,18 @@ Parametric univariate
      - Exponential[complete]
    * - Parametric
      - quantile_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Gamma
+   * - Parametric
+     - quantile_cb
      - ●
      - ∅
      - ◌
@@ -1300,7 +1396,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gumbel[complete], LogNormal[complete]
+     - Gumbel[complete]
    * - Parametric
      - quantile_cb
      - ●c
@@ -1327,16 +1423,28 @@ Parametric univariate
      - LogNormal[MPP]
    * - Parametric
      - quantile_cb
+     - ●c
+     - ●c
+     - ●c
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - LogNormal[complete]
+   * - Parametric
+     - quantile_cb
      - ●
      - ●
      - ◌
      - ·
-     - ●
+     - ●c
      - ◌
      - ●c
      - ·
      - ·
-     - LogNormal[lfp]
+     - LogNormal[lfp], Weibull[lfp]
    * - Parametric
      - quantile_cb
      - ○
@@ -1373,18 +1481,6 @@ Parametric univariate
      - ·
      - ·
      - Weibull[complete]
-   * - Parametric
-     - quantile_cb
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●c
-     - ◌
-     - ●c
-     - ·
-     - ·
-     - Weibull[lfp]
    * - Parametric
      - quantile_cb
      - ●
@@ -1468,7 +1564,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, ExpoWeibull, Gompertz, Gumbel (+5 more)
+     - Beta, BirnbaumSaunders, ExpoWeibull, Gompertz, Gumbel (+4 more)
    * - Parametric
      - rmst_cb
      - ●
@@ -1520,15 +1616,15 @@ Parametric univariate
    * - Parametric
      - rmst_cb
      - ●r
-     - ●
+     - ●c
      - ◌
      - ·
-     - ●
+     - ●c
      - ◌
      - ●
      - ·
      - ·
-     - Gamma, LogLogistic, LogNormal
+     - Gamma, LogNormal
    * - Parametric
      - rmst_cb
      - ●
@@ -1553,6 +1649,30 @@ Parametric univariate
      - ·
      - ·
      - GeneralizedGamma
+   * - Parametric
+     - rmst_cb
+     - ●r
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - LogLogistic
+   * - Parametric
+     - rmst_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - LogNormal[complete]
    * - Parametric
      - rmst_cb
      - ●c
@@ -1855,7 +1975,27 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+20 more)
+   * - ParametricRegressionModel
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH, ExponentialPH, WeibullAH
+   * - ParametricRegressionModel
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - GammaAFT, GammaPH, LogNormalAFT, LogNormalPO, WeibullAL[InverseExponential] (+3 more)
    * - ParametricRegressionModel
      - cb (sf, ff, Hf, hf, df)
      - ●
@@ -1867,6 +2007,16 @@ Regression
      - ·
      - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - ParametricRegressionModel
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◌
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - WeibullAFT
+   * - ParametricRegressionModel
      - cs_cb
      - ●
      - ●
@@ -1875,7 +2025,17 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+20 more)
+   * - ParametricRegressionModel
+     - cs_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH, ExponentialPH, GammaAFT, GammaPH, LogNormalAFT (+7 more)
    * - ParametricRegressionModel
      - cs_cb
      - ●
@@ -1895,7 +2055,17 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+30 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+18 more)
+   * - ParametricRegressionModel
+     - mean_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH, ExponentialPH, GammaAFT, GammaPH, LogNormalAFT (+7 more)
    * - ParametricRegressionModel
      - mean_cb
      - ●
@@ -1935,7 +2105,27 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+27 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+20 more)
+   * - ParametricRegressionModel
+     - param_cb
+     - ●c
+     - ●c
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH, WeibullAH
+   * - ParametricRegressionModel
+     - param_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialPH, GammaAFT, GammaPH, LogNormalAFT, LogNormalPO (+5 more)
    * - ParametricRegressionModel
      - param_cb
      - ●
@@ -1947,16 +2137,6 @@ Regression
      - ·
      - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - ParametricRegressionModel
-     - param_cb
-     - ●c
-     - ●
-     - ◌
-     - ●
-     - ◌
-     - ●
-     - ·
-     - LogNormalAFT, WeibullAFT, WeibullAH, WeibullPH, WeibullPO
-   * - ParametricRegressionModel
      - quantile_cb
      - ●
      - ●
@@ -1965,7 +2145,27 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+20 more)
+   * - ParametricRegressionModel
+     - quantile_cb
+     - ●c
+     - ●c
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH
+   * - ParametricRegressionModel
+     - quantile_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialPH, GammaAFT, GammaPH, LogNormalAFT, LogNormalPO (+6 more)
    * - ParametricRegressionModel
      - quantile_cb
      - ●
@@ -1995,10 +2195,20 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPO, GammaAFT, GammaPH (+31 more)
+     - ExponentialAFT, ExponentialPO, GammaPO, GumbelAFT, GumbelPH (+20 more)
    * - ParametricRegressionModel
      - rmst_cb
+     - ●c
      - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ExponentialAH, GammaAFT, GammaPH, LogNormalAFT, LogNormalPO (+6 more)
+   * - ParametricRegressionModel
+     - rmst_cb
+     - ●c
      - ●r
      - ◌
      - ●
@@ -2156,8 +2366,8 @@ Non-parametric
      - FlemingHarrington, NelsonAalen, Turnbull
    * - NonParametric
      - mean_cb
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●
      - ◌
@@ -2179,7 +2389,7 @@ Non-parametric
    * - NonParametric
      - median_cb
      - ●r
-     - ●
+     - ●c
      - ◌
      - ●
      - ◌
@@ -2212,7 +2422,7 @@ Non-parametric
    * - NonParametric
      - quantile_cb
      - ●r
-     - ●
+     - ●c
      - ◌
      - ●r
      - ◌
@@ -2244,8 +2454,8 @@ Non-parametric
      - FlemingHarrington, NelsonAalen, Turnbull
    * - NonParametric
      - rmst
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●r
      - ◌
@@ -2283,7 +2493,7 @@ Semi-parametric
      - Cases
    * - AalenAdditiveModel
      - cb (sf, ff, Hf)
-     - ●
+     - ●c
      - ⊘
      - ◌
      - ●
@@ -2323,7 +2533,7 @@ Semi-parametric
      - BuckleyJames
    * - CoxAalenModel
      - cb (sf, ff, Hf)
-     - ●
+     - ●c
      - ⊘
      - ◌
      - ●
@@ -2389,7 +2599,7 @@ Semi-parametric
      - ·
      - ·
      - ·
-     - ●
+     - ●c
      - CoxMixedEffects
    * - CoxNPMLEModel
      - cb (sf, ff, Hf)
@@ -2430,7 +2640,17 @@ Semi-parametric
      - ◌
      - ◌
      - ·
-     - CoxPH[interval], CoxPH[interval, causes]
+     - CoxPH[interval]
+   * - CoxNPMLEModel
+     - param_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ◌
+     - ·
+     - CoxPH[interval, causes]
    * - CoxNPMLEModel
      - param_cb
      - ·
@@ -2543,7 +2763,7 @@ Semi-parametric
      - CoxPH
    * - SemiParametricRegressionModel
      - cb (sf, ff, Hf)
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
@@ -2587,7 +2807,7 @@ Recurrent
      - CauseSpecificAndersenGill
    * - CauseSpecificMCF
      - mcf_cb
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
@@ -2748,15 +2968,6 @@ Recurrent
      - ○
      - JelinskiMoranda
    * - JelinskiMorandaModel
-     - next_failure_mean_cb
-     - ●
-     - ●
-     - ◌
-     - ⊘
-     - ●
-     - ○
-     - JelinskiMoranda
-   * - JelinskiMorandaModel
      - param_cb
      - ●
      - ●
@@ -2794,7 +3005,7 @@ Recurrent
      - JointFrailty
    * - JointFrailtyModel
      - mcf_cb
-     - ●
+     - ●c
      - ●
      - ◌
      - ●
@@ -2803,8 +3014,8 @@ Recurrent
      - JointFrailty
    * - JointFrailtyModel
      - param_cb
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●
      - ◌
@@ -2812,7 +3023,7 @@ Recurrent
      - JointFrailty
    * - JointFrailtyModel
      - sf_cb
-     - ●
+     - ●c
      - ●
      - ◌
      - ●
@@ -2972,87 +3183,6 @@ Recurrent
      - ●
      - ●
      - HPP
-   * - ParametricRecurrenceModel
-     - next_failure_mean_cb
-     - ●r
-     - ●c
-     - ◌
-     - ●
-     - ●
-     - ●
-     - CrowAMSAA
-   * - ParametricRecurrenceModel
-     - next_failure_mean_cb
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ●
-     - ●
-     - Duane, MusaOkumoto
-   * - ParametricRecurrenceModel
-     - next_failure_mean_cb
-     - ●
-     - ●
-     - ●r
-     - ●
-     - ●
-     - ●
-     - HPP
-   * - ParametricRecurrenceModel
-     - next_failure_mean_cb (undeclared)
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ●
-     - ●
-     - ChangePoint, EffortClock, GoelOkumoto, InflectionS, RayleighDefects (+1 more)
-   * - ParametricRecurrenceModel
-     - next_failure_mean_cb (undeclared)
-     - ∅
-     - ●
-     - ◌
-     - ●
-     - ●
-     - ●
-     - CoxLewis
-   * - ParametricRecurrenceModel
-     - next_failure_qf_cb
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ●
-     - ●
-     - CoxLewis, Duane, MusaOkumoto
-   * - ParametricRecurrenceModel
-     - next_failure_qf_cb
-     - ●r
-     - ●c
-     - ◌
-     - ●
-     - ●
-     - ●
-     - CrowAMSAA
-   * - ParametricRecurrenceModel
-     - next_failure_qf_cb
-     - ●
-     - ●
-     - ●r
-     - ●
-     - ●
-     - ●
-     - HPP
-   * - ParametricRecurrenceModel
-     - next_failure_qf_cb (undeclared)
-     - ●
-     - ●
-     - ◌
-     - ●
-     - ●
-     - ●
-     - ChangePoint, EffortClock, GoelOkumoto, InflectionS, RayleighDefects (+1 more)
    * - ParametricRecurrenceModel
      - next_failure_sf_cb
      - ●
@@ -3350,13 +3480,13 @@ Multistate / competing risks
      - CompetingRisks[Kaplan-Meier]
    * - CompetingRisks
      - cb (cif, sf, ff, Hf)
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
      - ◌
      - ◌
-     - CompetingRisks[Nelson-Aalen], CompetingRisks[tl]
+     - CompetingRisks[Nelson-Aalen]
    * - CompetingRisks
      - cb (cif, sf, ff)
      - ⊘
@@ -3367,14 +3497,14 @@ Multistate / competing risks
      - ◌
      - CompetingRisks[interval]
    * - CompetingRisks
-     - rmtl
-     - ●c
+     - cb (cif, sf, ff, Hf)
+     - ●
      - ○
      - ◌
      - ●
      - ◌
      - ◌
-     - CompetingRisks[Kaplan-Meier]
+     - CompetingRisks[tl]
    * - CompetingRisks
      - rmtl
      - ●
@@ -3383,7 +3513,16 @@ Multistate / competing risks
      - ●
      - ◌
      - ◌
-     - CompetingRisks[Nelson-Aalen], CompetingRisks[tl]
+     - CompetingRisks[Kaplan-Meier], CompetingRisks[tl]
+   * - CompetingRisks
+     - rmtl
+     - ●c
+     - ○
+     - ◌
+     - ●
+     - ◌
+     - ◌
+     - CompetingRisks[Nelson-Aalen]
    * - CompetingRisks
      - rmtl (undeclared)
      - ○
@@ -3413,7 +3552,7 @@ Multistate / competing risks
      - FineGray, FineGray[tl]
    * - FineGrayModel
      - cb (cif, sf)
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
@@ -3422,7 +3561,7 @@ Multistate / competing risks
      - FineGray[cluster], FineGray[strata]
    * - MultiState
      - cb (occupancy)
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
@@ -3431,7 +3570,7 @@ Multistate / competing risks
      - MultiState
    * - MultiStateProportionalHazards
      - cb (occupancy)
-     - ●
+     - ●c
      - ○
      - ◌
      - ●
@@ -3443,7 +3582,7 @@ Multistate / competing risks
      - ◌
      - ○
      - ◌
-     - ●
+     - ●c
      - ◌
      - ◌
      - MultiStateProportionalHazards[reset]
@@ -3549,7 +3688,7 @@ Multistate / competing risks
    * - ParametricCompetingRisks
      - cb (cif, sf, ff, Hf)
      - ●c
-     - ●
+     - ●c
      - ◌
      - ●
      - ◌
@@ -3997,12 +4136,22 @@ Degradation
      - ·
      - ·
      - ·
+     - ●c
+     - DegradationAnalysis[linear]
+   * - DegradationModel
+     - predict_rul
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
      - ●
-     - DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline]
+     - DegradationAnalysis[power], DegradationAnalysis[spline]
    * - DestructiveDegradationModel
      - cb (sf, ff, Hf)
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●
      - ◌
@@ -4011,8 +4160,8 @@ Degradation
      - DestructiveDegradation
    * - GammaProcessModel
      - cb (sf, ff, Hf)
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●
      - ◌
@@ -4021,7 +4170,7 @@ Degradation
      - GammaProcess
    * - GammaProcessModel
      - param_cb
-     - ●
+     - ●c
      - ●r
      - ◌
      - ●
@@ -4051,8 +4200,8 @@ Degradation
      - InducedFailureDistribution
    * - WienerProcessModel
      - cb (sf, ff, Hf)
-     - ●
-     - ●
+     - ●c
+     - ●c
      - ◌
      - ●
      - ◌
@@ -4061,7 +4210,7 @@ Degradation
      - WienerProcess
    * - WienerProcessModel
      - param_cb
-     - ●
+     - ●c
      - ●r
      - ◌
      - ●
@@ -4103,19 +4252,34 @@ Bayesian
      - CauseSpecificNHPP[bayes]
    * - BayesianCompetingRisks
      - cri
+     - ●c
+     - ·
+     - ParametricCompetingRisks[bayes]
+   * - BayesianCompetingRisks
+     - cri
      - ●
      - ·
-     - ParametricCompetingRisks[bayes], ParametricCompetingRisks[interval, bayes]
+     - ParametricCompetingRisks[interval, bayes]
+   * - BayesianCompetingRisks
+     - param_cri
+     - ●c
+     - ·
+     - ParametricCompetingRisks[bayes]
    * - BayesianCompetingRisks
      - param_cri
      - ●
      - ·
-     - ParametricCompetingRisks[bayes], ParametricCompetingRisks[interval, bayes]
+     - ParametricCompetingRisks[interval, bayes]
+   * - BayesianCompetingRisks
+     - quantile_cri
+     - ●c
+     - ·
+     - ParametricCompetingRisks[bayes]
    * - BayesianCompetingRisks
      - quantile_cri
      - ●
      - ·
-     - ParametricCompetingRisks[bayes], ParametricCompetingRisks[interval, bayes]
+     - ParametricCompetingRisks[interval, bayes]
    * - BayesianCompetingRisksRegression
      - cri
      - ●
@@ -4138,7 +4302,7 @@ Bayesian
      - CoxPH[bayes]
    * - BayesianCox
      - cri
-     - ●
+     - ●c
      - ·
      - CoxPH[bayes]
    * - BayesianCox
@@ -4153,7 +4317,7 @@ Bayesian
      - CoxPH[bayes]
    * - BayesianCox
      - param_cri
-     - ●
+     - ●c
      - ·
      - CoxPH[bayes]
    * - BayesianCox
@@ -4173,7 +4337,7 @@ Bayesian
      - WeibullFrailty[bayes]
    * - BayesianFrailty
      - cri
-     - ●
+     - ●c
      - ·
      - WeibullFrailty[bayes]
    * - BayesianFrailty
@@ -4188,7 +4352,7 @@ Bayesian
      - WeibullFrailty[bayes]
    * - BayesianFrailty
      - param_cri
-     - ●
+     - ●c
      - ·
      - WeibullFrailty[bayes]
    * - BayesianFrailty
@@ -4198,7 +4362,7 @@ Bayesian
      - WeibullFrailty[bayes]
    * - BayesianFrailty
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - WeibullFrailty[bayes]
    * - BayesianMixtureCure
@@ -4208,14 +4372,19 @@ Bayesian
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
      - cri
-     - ●
+     - ●c
      - ·
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
      - cure_cri (undeclared)
      - ●
      - ·
-     - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
+     - WeibullMixtureCure[bayes]
+   * - BayesianMixtureCure
+     - cure_cri (undeclared)
+     - ●c
+     - ·
+     - WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
      - function_cri (undeclared)
      - ●
@@ -4228,7 +4397,7 @@ Bayesian
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
      - param_cri
-     - ●
+     - ●c
      - ·
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
@@ -4238,7 +4407,7 @@ Bayesian
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMixtureCure
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes]
    * - BayesianMultiState
@@ -4278,7 +4447,7 @@ Bayesian
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
      - cri
-     - ●
+     - ●c
      - ·
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
@@ -4288,7 +4457,7 @@ Bayesian
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
      - mean_cri
-     - ●
+     - ●c
      - ·
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
@@ -4298,7 +4467,7 @@ Bayesian
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
      - param_cri
-     - ●
+     - ●c
      - ·
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
@@ -4308,7 +4477,7 @@ Bayesian
      - Exponential[bayes], Weibull[bayes]
    * - BayesianParametric
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - Exponential[bayes], Weibull[bayes]
    * - BayesianProportionalIntensity
@@ -4318,7 +4487,7 @@ Bayesian
      - ProportionalIntensityHPP[bayes]
    * - BayesianProportionalIntensity
      - cri
-     - ●
+     - ●c
      - ·
      - ProportionalIntensityHPP[bayes]
    * - BayesianProportionalIntensity
@@ -4338,7 +4507,7 @@ Bayesian
      - ProportionalIntensityHPP[bayes]
    * - BayesianProportionalIntensity
      - mtbf_cri
-     - ●
+     - ●c
      - ·
      - ProportionalIntensityHPP[bayes]
    * - BayesianProportionalIntensity
@@ -4348,7 +4517,7 @@ Bayesian
      - ProportionalIntensityHPP[bayes]
    * - BayesianProportionalIntensity
      - param_cri
-     - ●
+     - ●c
      - ·
      - ProportionalIntensityHPP[bayes]
    * - BayesianRecurrence
@@ -4358,7 +4527,7 @@ Bayesian
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRecurrence
      - cri
-     - ●
+     - ●c
      - ·
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRecurrence
@@ -4378,7 +4547,7 @@ Bayesian
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRecurrence
      - mtbf_cri
-     - ●
+     - ●c
      - ·
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRecurrence
@@ -4388,7 +4557,7 @@ Bayesian
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRecurrence
      - param_cri
-     - ●
+     - ●c
      - ·
      - CrowAMSAA[bayes], HPP[bayes]
    * - BayesianRegression
@@ -4398,7 +4567,7 @@ Bayesian
      - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
    * - BayesianRegression
      - cri
-     - ●
+     - ●c
      - ·
      - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
    * - BayesianRegression
@@ -4413,9 +4582,14 @@ Bayesian
      - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
    * - BayesianRegression
      - param_cri
+     - ●c
+     - ·
+     - ExponentialAH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
+   * - BayesianRegression
+     - param_cri
      - ●
      - ·
-     - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
+     - RoystonParmarPH[bayes]
    * - BayesianRegression
      - quantile_cb (undeclared)
      - ·
@@ -4423,9 +4597,14 @@ Bayesian
      - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
    * - BayesianRegression
      - quantile_cri
+     - ●c
+     - ·
+     - ExponentialAH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
+   * - BayesianRegression
+     - quantile_cri
      - ●
      - ·
-     - ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes], WeibullPO[bayes]
+     - RoystonParmarPH[bayes]
    * - BayesianRenewal
      - function_cri (undeclared)
      - ●
@@ -4443,7 +4622,7 @@ Bayesian
      - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
    * - BayesianRenewal
      - param_cri
-     - ●
+     - ●c
      - ·
      - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
    * - BayesianRoystonParmar
@@ -4453,7 +4632,7 @@ Bayesian
      - RoystonParmar[bayes]
    * - BayesianRoystonParmar
      - cri
-     - ●
+     - ●c
      - ·
      - RoystonParmar[bayes]
    * - BayesianRoystonParmar
@@ -4488,12 +4667,12 @@ Bayesian
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
      - cri
-     - ●
+     - ●c
      - ·
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
      - doa_cri (undeclared)
-     - ●
+     - ●c
      - ·
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
@@ -4508,7 +4687,7 @@ Bayesian
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
      - param_cri
-     - ●
+     - ●c
      - ·
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
@@ -4518,7 +4697,7 @@ Bayesian
      - WeibullZeroInflated[bayes]
    * - BayesianZeroInflated
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - WeibullZeroInflated[bayes]
 
@@ -4563,16 +4742,25 @@ Other
      - ●
      - ◌
      - ●
-     - WeibullJointAFT, WeibullJointPH, WeibullJointPH[cumulative], WeibullJointPH[lag]
+     - WeibullJointAFT, WeibullJointPH[cumulative]
    * - JointModel
      - param_cb
+     - ●c
+     - ⧗
+     - ◌
      - ●
+     - ◌
+     - ●
+     - WeibullJointPH, WeibullJointPH[lag]
+   * - JointModel
+     - param_cb
+     - ●c
      - ⧗
      - ◌
      - ●
      - ◌
      - ⧗
-     - WeibullJointPH[causes], WeibullJointPH[markers], WeibullJointPH[markers+causes], WeibullJointPH[slope], WeibullJointPH[value+slope]
+     - WeibullJointPH[causes], WeibullJointPH[markers+causes]
    * - JointModel
      - param_cb
      - ●
@@ -4587,10 +4775,28 @@ Other
      - ●
      - ⧗
      - ◌
+     - ●
+     - ◌
+     - ⧗
+     - WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[value+slope]
+   * - JointModel
+     - param_cb
+     - ●
      - ⧗
      - ◌
      - ⧗
-     - WeibullJointPH[spline], WeibullJointPH[weight]
+     - ◌
+     - ⧗
+     - WeibullJointPH[spline]
+   * - JointModel
+     - param_cb
+     - ●c
+     - ⧗
+     - ◌
+     - ⧗
+     - ◌
+     - ⧗
+     - WeibullJointPH[weight]
    * - RandomSurvivalForest
      - (no bound function)
      - ·
@@ -4672,7 +4878,7 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: ParametricPanelMultiState, ``method='parametric_bootstrap'`` on cb(on='occupancy'), length_of_stay_cb: simulate from the fit and refit. Refused (not built). Cases: ParametricPanelMultiState.
 - **medium**: ParametricPanelMultiStateRegression, ``method='parametric_bootstrap'`` on cb(on='occupancy'), length_of_stay_cb: simulate from the fit and refit. Refused (not built). Cases: ParametricPanelMultiStateRegression.
 - **medium**: Parametric, ``method='exact'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, mrl_cb, param_cb, quantile_cb, rmst_cb: a pivot exists: the negative-binomial tail (Clopper-Pearson's). Refused (not built). Cases: Geometric, Gumbel, LogNormal, Normal, Weibull.
-- **medium**: ParametricRecurrenceModel, ``method='exact'`` on cif_cb, expected_events_cb, next_failure_mean_cb, next_failure_qf_cb, next_failure_sf_cb, param_cb, time_to_intensity_cb, time_to_reliability_cb: a pivot exists: Crow's (1982) interval at the end of a test. Refused (not built). Cases: CrowAMSAA, HPP.
+- **medium**: ParametricRecurrenceModel, ``method='exact'`` on cif_cb, expected_events_cb, next_failure_sf_cb, param_cb, time_to_intensity_cb, time_to_reliability_cb: a pivot exists: Crow's (1982) interval at the end of a test. Refused (not built). Cases: CrowAMSAA, HPP.
 - **low**: CoxNPMLEModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='cif'): a profile over the baseline as well. Refused (by design: with left- or interval-censored rows that are not current-status data (case 2 or mixed censoring), or with truncation, no limit of the likelihood ratio at a poi; its chi-square limit is proved for the Kaplan-Meier estimate (one cause, no covariate, no truncation term: Thomas and Grunkemeier 1975), and no theorem for the ). Cases: CoxPH[interval], CoxPH[interval, causes], CoxPH[right-truncated].
 - **low**: FineGrayModel, ``method='lr'`` on cb(on='cif'), cb(on='sf'): a profile over the baseline as well. Refused (by design: its baseline is estimated without a likelihood to profile). Cases: FineGray, FineGray[cluster], FineGray[strata], FineGray[tl].
 - **low**: BivariateNonParametric, ``method='lr'`` on cb(on='sf'), cb(on='ff'): an empirical likelihood (Thomas-Grunkemeier). Refused (by design: a likelihood-ratio bound needs a likelihood, which a non-parametric joint survival does not have (a copula, surpyval.multivariate.Clayton and the others, has on). Cases: Dabrowska, Dabrowska[lin-ying], Dabrowska[prentice-cai].
@@ -4761,68 +4967,67 @@ A refusal names the argument (``method=``), says why the bound is not there and 
 Offered, with no reference recorded
 -----------------------------------
 
-An offered kind with no entry in ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES``: no test or study is recorded for it yet. The tables are filled in by hand as each reference is opened and confirmed, so this list is an upper bound on what lacks one. By model class, each function and kind with its number of cases.
+An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study declares: none is recorded for it yet. The table of references is filled in by hand as each is opened and confirmed, so this list is an upper bound on what lacks one. By model class, each function and kind with its number of cases.
 
-- AalenAdditiveModel: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1); cumulative_coefficients_cb ``bootstrap`` (1).
+- AalenAdditiveModel: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bootstrap`` (1); cumulative_coefficients_cb ``bootstrap`` (1).
 - BayesianCauseSpecific: cri ``credible`` (1); param_cri ``credible`` (1).
-- BayesianCompetingRisks: cri ``credible`` (2); param_cri ``credible`` (2); quantile_cri ``credible`` (2).
+- BayesianCompetingRisks: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCompetingRisksRegression: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianFrailty: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianMixtureCure: cri ``credible`` (2); cure_cri ``credible`` (2); function_cri ``credible`` (2); param_cri ``credible`` (2); quantile_cri ``credible`` (2).
+- BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianFrailty: function_cri ``credible`` (1).
+- BayesianMixtureCure: cure_cri ``credible`` (1); function_cri ``credible`` (2).
 - BayesianMultiState: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianMultiStateRegression: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
-- BayesianParametric: cri ``credible`` (2); mean_cri ``credible`` (2); param_cri ``credible`` (2); quantile_cri ``credible`` (2).
-- BayesianProportionalIntensity: cri ``credible`` (1); function_cri ``credible`` (1); mtbf_cri ``credible`` (1); param_cri ``credible`` (1).
-- BayesianRecurrence: cri ``credible`` (2); function_cri ``credible`` (2); mtbf_cri ``credible`` (2); param_cri ``credible`` (2).
-- BayesianRegression: cri ``credible`` (5); function_cri ``credible`` (5); param_cri ``credible`` (5); quantile_cri ``credible`` (5).
-- BayesianRenewal: function_cri ``credible`` (3); next_failure_cri ``credible`` (3); param_cri ``credible`` (3).
+- BayesianProportionalIntensity: function_cri ``credible`` (1).
+- BayesianRecurrence: function_cri ``credible`` (2).
+- BayesianRegression: cri ``credible`` (1); function_cri ``credible`` (5); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianRenewal: function_cri ``credible`` (3); next_failure_cri ``credible`` (3).
 - BayesianRoystonParmar: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianZeroInflated: cri ``credible`` (1); doa_cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianZeroInflated: function_cri ``credible`` (1).
 - BivariateNonParametric: cb(on='ff') ``bootstrap`` (3); cb(on='ff') ``wald`` (3); cb(on='sf') ``bootstrap`` (2); kendall_tau_cb ``bootstrap`` (3).
 - BuckleyJamesModel: param_cb ``bootstrap`` (1).
 - CauseSpecificAndersenGill: cif_cb ``bootstrap`` (1); total_cif_cb ``bootstrap`` (1).
-- CauseSpecificMCF: mcf_cb ``bootstrap`` (1); mcf_cb ``wald`` (1).
+- CauseSpecificMCF: mcf_cb ``bootstrap`` (1).
 - CauseSpecificNHPP: cif_cb ``bca`` (2); cif_cb ``bootstrap`` (2); cif_cb ``exact`` (1); cif_cb ``lr`` (2); cif_cb ``parametric_bootstrap`` (2); cif_cb ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``exact`` (2); iif_cb ``lr`` (2); iif_cb ``parametric_bootstrap`` (2); iif_cb ``wald`` (2); mtbf_cb ``bca`` (2); mtbf_cb ``bootstrap`` (2); mtbf_cb ``exact`` (2); mtbf_cb ``lr`` (2); mtbf_cb ``parametric_bootstrap`` (2); mtbf_cb ``wald`` (2); total_cif_cb ``bca`` (2); total_cif_cb ``bootstrap`` (2); total_cif_cb ``lr`` (2); total_cif_cb ``parametric_bootstrap`` (2); total_cif_cb ``wald`` (1); total_iif_cb ``bca`` (2); total_iif_cb ``bootstrap`` (2); total_iif_cb ``lr`` (2); total_iif_cb ``parametric_bootstrap`` (2); total_iif_cb ``wald`` (1); total_mtbf_cb ``bca`` (2); total_mtbf_cb ``bootstrap`` (2); total_mtbf_cb ``lr`` (2); total_mtbf_cb ``parametric_bootstrap`` (2); total_mtbf_cb ``wald`` (2).
 - CauseSpecificProportionalIntensity: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``parametric_bootstrap`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``parametric_bootstrap`` (1); iif_cb ``wald`` (1); mtbf_cb ``bca`` (1); mtbf_cb ``bootstrap`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); total_cif_cb ``bca`` (1); total_cif_cb ``bootstrap`` (1); total_cif_cb ``lr`` (1); total_cif_cb ``parametric_bootstrap`` (1); total_cif_cb ``wald`` (1); total_iif_cb ``bca`` (1); total_iif_cb ``bootstrap`` (1); total_iif_cb ``lr`` (1); total_iif_cb ``parametric_bootstrap`` (1); total_iif_cb ``wald`` (1); total_mtbf_cb ``bca`` (1); total_mtbf_cb ``bootstrap`` (1); total_mtbf_cb ``lr`` (1); total_mtbf_cb ``parametric_bootstrap`` (1); total_mtbf_cb ``wald`` (1).
-- CompetingRisks: cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (3); cb(on='cif') ``bootstrap`` (3); cb(on='cif') ``wald`` (2); cb(on='ff') ``bootstrap`` (4); cb(on='ff') ``wald`` (3); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (3); rmtl ``bootstrap`` (3); rmtl ``wald`` (2).
+- CompetingRisks: cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (3); cb(on='cif') ``bootstrap`` (3); cb(on='cif') ``wald`` (1); cb(on='ff') ``bootstrap`` (4); cb(on='ff') ``wald`` (3); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (1); rmtl ``bootstrap`` (3); rmtl ``wald`` (2).
 - CopulaModel: cb(on='ff') ``bca`` (13); cb(on='ff') ``bootstrap`` (13); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (11); cb(on='sf') ``bca`` (13); cb(on='sf') ``bootstrap`` (12); cb(on='sf') ``wald`` (2); kendall_tau_cb ``bca`` (10); kendall_tau_cb ``bootstrap`` (10); kendall_tau_cb ``lr`` (1); kendall_tau_cb ``wald`` (9); param_cb ``bca`` (14); param_cb ``bootstrap`` (13); param_cb ``wald`` (2); spearman_rho_cb ``bca`` (10); spearman_rho_cb ``bootstrap`` (10); spearman_rho_cb ``lr`` (1); spearman_rho_cb ``wald`` (9).
-- CoxAalenModel: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1); cumulative_coefficients_cb ``bootstrap`` (1); param_cb ``bootstrap`` (1).
+- CoxAalenModel: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bootstrap`` (1); cumulative_coefficients_cb ``bootstrap`` (1); param_cb ``bootstrap`` (1).
 - CoxFrailtyModel: param_cb ``bca`` (3); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (1).
-- CoxMixedEffectsModel: param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); variance_cb ``default`` (1).
-- CoxNPMLEModel: cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (3); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (1); param_cb ``bootstrap`` (2); param_cb ``lr`` (2); param_cb ``wald`` (2).
-- DegradationModel: cb(on='Hf') ``bca`` (3); cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (3); cb(on='ff') ``bca`` (3); cb(on='ff') ``bootstrap`` (3); cb(on='ff') ``wald`` (3); cb(on='sf') ``bca`` (3); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (2); induced_cb ``bca`` (1); induced_cb ``bootstrap`` (1); induced_cb ``lr`` (2); predict_rul ``default`` (3).
-- DestructiveDegradationModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
+- CoxMixedEffectsModel: param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
+- CoxNPMLEModel: cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (3); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (1); param_cb ``bootstrap`` (2); param_cb ``lr`` (2); param_cb ``wald`` (1).
+- DegradationModel: cb(on='Hf') ``bca`` (3); cb(on='Hf') ``bootstrap`` (3); cb(on='Hf') ``wald`` (3); cb(on='ff') ``bca`` (3); cb(on='ff') ``bootstrap`` (3); cb(on='ff') ``wald`` (3); cb(on='sf') ``bca`` (3); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (2); induced_cb ``bca`` (1); induced_cb ``bootstrap`` (1); induced_cb ``lr`` (2); predict_rul ``default`` (2).
+- DestructiveDegradationModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1).
 - DiscreteTimeRegressionModel: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='hf') ``bca`` (2); cb(on='hf') ``bootstrap`` (2); cb(on='hf') ``lr`` (2); cb(on='hf') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - DistributionalRegressionModel: cb(on='Hf') ``bca`` (23); cb(on='Hf') ``bootstrap`` (23); cb(on='Hf') ``lr`` (23); cb(on='Hf') ``wald`` (23); cb(on='df') ``bca`` (23); cb(on='df') ``bootstrap`` (23); cb(on='df') ``lr`` (23); cb(on='df') ``wald`` (23); cb(on='ff') ``bca`` (23); cb(on='ff') ``bootstrap`` (23); cb(on='ff') ``lr`` (23); cb(on='ff') ``wald`` (23); cb(on='hf') ``bca`` (23); cb(on='hf') ``bootstrap`` (23); cb(on='hf') ``lr`` (23); cb(on='hf') ``wald`` (23); cb(on='sf') ``bca`` (23); cb(on='sf') ``bootstrap`` (23); cb(on='sf') ``lr`` (23); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (23); cs_cb ``bootstrap`` (23); cs_cb ``lr`` (23); cs_cb ``wald`` (23); mean_cb ``bca`` (23); mean_cb ``bootstrap`` (23); mean_cb ``lr`` (23); mean_cb ``wald`` (23); param_cb ``bca`` (23); param_cb ``bootstrap`` (22); param_cb ``lr`` (22); param_cb ``wald`` (18); quantile_cb ``bca`` (23); quantile_cb ``bootstrap`` (23); quantile_cb ``lr`` (23); quantile_cb ``wald`` (23); rmst ``default`` (23); rmst_cb ``bca`` (23); rmst_cb ``bootstrap`` (23); rmst_cb ``lr`` (23); rmst_cb ``wald`` (23).
-- EquivalenceModel: cb(on='Hf') ``bca`` (5); cb(on='Hf') ``bootstrap`` (5); cb(on='Hf') ``lr`` (5); cb(on='Hf') ``wald`` (5); cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (5); cb(on='ff') ``lr`` (5); cb(on='ff') ``wald`` (5); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (5); cb(on='sf') ``lr`` (5); cb(on='sf') ``wald`` (5); cb_at_usage ``bca`` (5); cb_at_usage ``bootstrap`` (5); cb_at_usage ``lr`` (5); cb_at_usage ``wald`` (5); param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (4); param_cb ``wald`` (4); quantile_cb_at_usage ``bca`` (5); quantile_cb_at_usage ``bootstrap`` (5); quantile_cb_at_usage ``lr`` (5); quantile_cb_at_usage ``wald`` (5).
+- EquivalenceModel: cb(on='Hf') ``bca`` (5); cb(on='Hf') ``bootstrap`` (5); cb(on='Hf') ``lr`` (5); cb(on='Hf') ``wald`` (5); cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (5); cb(on='ff') ``lr`` (5); cb(on='ff') ``wald`` (5); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (5); cb(on='sf') ``lr`` (5); cb(on='sf') ``wald`` (5); cb_at_usage ``bca`` (5); cb_at_usage ``bootstrap`` (5); cb_at_usage ``lr`` (5); cb_at_usage ``wald`` (4); param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (4); param_cb ``wald`` (4); quantile_cb_at_usage ``bca`` (5); quantile_cb_at_usage ``bootstrap`` (5); quantile_cb_at_usage ``lr`` (5); quantile_cb_at_usage ``wald`` (4).
 - ExcessHazard: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
-- FineGrayModel: cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``wald`` (2); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (4).
+- FineGrayModel: cb(on='cif') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (4).
 - FrailtyModel: param_cb ``bca`` (7); param_cb ``bootstrap`` (7); param_cb ``lr`` (7); param_cb ``wald`` (5).
-- GammaProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``wald`` (1); predict_rul ``default`` (1).
+- GammaProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); predict_rul ``default`` (1).
 - IntervalCoxPHModel: cb(on='Hf') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bootstrap`` (1).
-- JelinskiMorandaModel: current_rate_cb ``lr`` (1); current_rate_cb ``parametric_bootstrap`` (1); current_rate_cb ``wald`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1); remaining_faults_cb ``lr`` (1); remaining_faults_cb ``parametric_bootstrap`` (1); remaining_faults_cb ``wald`` (1).
-- JointFrailtyModel: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mcf_cb ``bca`` (1); mcf_cb ``bootstrap`` (1); mcf_cb ``lr`` (1); mcf_cb ``wald`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); sf_cb ``bca`` (1); sf_cb ``bootstrap`` (1); sf_cb ``lr`` (1); sf_cb ``wald`` (1).
-- JointModel: cb(on='ff') ``bca`` (11); cb(on='ff') ``bootstrap`` (12); cb(on='ff') ``lr`` (12); cb(on='ff') ``wald`` (12); cb(on='sf') ``bca`` (11); cb(on='sf') ``bootstrap`` (12); cb(on='sf') ``lr`` (12); cb(on='sf') ``wald`` (12); param_cb ``bca`` (5); param_cb ``bootstrap`` (10); param_cb ``lr`` (1); param_cb ``wald`` (12).
+- JelinskiMorandaModel: current_rate_cb ``lr`` (1); current_rate_cb ``parametric_bootstrap`` (1); current_rate_cb ``wald`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1); remaining_faults_cb ``lr`` (1); remaining_faults_cb ``parametric_bootstrap`` (1); remaining_faults_cb ``wald`` (1).
+- JointFrailtyModel: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mcf_cb ``bca`` (1); mcf_cb ``bootstrap`` (1); mcf_cb ``lr`` (1); param_cb ``bootstrap`` (1); sf_cb ``bca`` (1); sf_cb ``bootstrap`` (1); sf_cb ``lr`` (1).
+- JointModel: cb(on='ff') ``bca`` (11); cb(on='ff') ``bootstrap`` (12); cb(on='ff') ``lr`` (12); cb(on='ff') ``wald`` (12); cb(on='sf') ``bca`` (11); cb(on='sf') ``bootstrap`` (12); cb(on='sf') ``lr`` (12); cb(on='sf') ``wald`` (12); param_cb ``bca`` (5); param_cb ``bootstrap`` (10); param_cb ``lr`` (1); param_cb ``wald`` (7).
 - LandmarkCox: beta_cb ``bootstrap`` (1); beta_cb ``wald`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1).
 - LittlewoodVerrallModel: param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1).
 - MixtureModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='df') ``bca`` (1); cb(on='df') ``bootstrap`` (1); cb(on='df') ``lr`` (1); cb(on='df') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='hf') ``bca`` (1); cb(on='hf') ``bootstrap`` (1); cb(on='hf') ``lr`` (1); cb(on='hf') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); quantile_cb ``bca`` (1); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
-- MultiState: cb(on='occupancy') ``bootstrap`` (1); cb(on='occupancy') ``wald`` (1).
-- MultiStateProportionalHazards: cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``wald`` (2).
-- NonParametric: band(on='Hf') ``bootstrap`` (3); band(on='Hf') ``hall-wellner`` (3); band(on='Hf') ``nair`` (3); band(on='ff') ``bootstrap`` (3); band(on='ff') ``hall-wellner`` (3); band(on='ff') ``nair`` (3); band(on='sf') ``bootstrap`` (2); band(on='sf') ``hall-wellner`` (2); band(on='sf') ``nair`` (2); cb(on='Hf') ``bootstrap`` (4); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (4); cb(on='ff') ``bootstrap`` (4); cb(on='ff') ``lr`` (3); cb(on='ff') ``wald`` (4); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (1); cs_cb ``bootstrap`` (4); cs_cb ``wald`` (3); mean_cb ``bootstrap`` (4); mean_cb ``lr`` (1); mean_cb ``wald`` (4); median_cb ``bootstrap`` (4); median_cb ``lr`` (3); median_cb ``wald`` (3); quantile_cb ``bootstrap`` (3); quantile_cb ``lr`` (3); quantile_cb ``wald`` (3); rmst ``bootstrap`` (3); rmst ``lr`` (1); rmst ``wald`` (4).
+- MultiState: cb(on='occupancy') ``bootstrap`` (1).
+- MultiStateProportionalHazards: cb(on='occupancy') ``bootstrap`` (2).
+- NonParametric: band(on='Hf') ``bootstrap`` (3); band(on='Hf') ``hall-wellner`` (3); band(on='Hf') ``nair`` (3); band(on='ff') ``bootstrap`` (3); band(on='ff') ``hall-wellner`` (3); band(on='ff') ``nair`` (3); band(on='sf') ``bootstrap`` (2); band(on='sf') ``hall-wellner`` (2); band(on='sf') ``nair`` (2); cb(on='Hf') ``bootstrap`` (4); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (4); cb(on='ff') ``bootstrap`` (4); cb(on='ff') ``lr`` (3); cb(on='ff') ``wald`` (4); cb(on='sf') ``bootstrap`` (3); cb(on='sf') ``wald`` (1); cs_cb ``bootstrap`` (4); cs_cb ``wald`` (3); mean_cb ``bootstrap`` (4); mean_cb ``wald`` (3); median_cb ``bootstrap`` (4); median_cb ``lr`` (2); median_cb ``wald`` (3); quantile_cb ``bootstrap`` (3); quantile_cb ``lr`` (2); quantile_cb ``wald`` (3); rmst ``bootstrap`` (3); rmst ``wald`` (3).
 - NonParametricCounting: mcf_cb ``bootstrap`` (1).
 - PanelCountRegression: mcf_cb ``bootstrap`` (1).
 - PanelMultiState: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (1).
 - PanelMultiStateRegression: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); param_cb ``bca`` (1); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (2); sojourn_cb ``wald`` (2).
-- Parametric: cb(on='Hf') ``bca`` (45); cb(on='Hf') ``bootstrap`` (40); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (21); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (19); cb(on='df') ``bca`` (43); cb(on='df') ``bootstrap`` (38); cb(on='df') ``lr`` (21); cb(on='df') ``wald`` (19); cb(on='ff') ``bca`` (45); cb(on='ff') ``bootstrap`` (40); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (21); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (19); cb(on='hf') ``bca`` (43); cb(on='hf') ``bootstrap`` (38); cb(on='hf') ``lr`` (21); cb(on='hf') ``wald`` (19); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (37); cb(on='sf') ``lr`` (19); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (47); cs_cb ``bootstrap`` (47); cs_cb ``lr`` (21); cs_cb ``wald`` (20); mean_cb ``bca`` (47); mean_cb ``bootstrap`` (47); mean_cb ``exact`` (1); mean_cb ``lr`` (21); mean_cb ``wald`` (19); mrl_cb ``bca`` (45); mrl_cb ``bootstrap`` (40); mrl_cb ``lr`` (33); mrl_cb ``wald`` (19); param_cb ``bca`` (44); param_cb ``bootstrap`` (39); param_cb ``jeffreys`` (1); param_cb ``lr`` (19); param_cb ``pivotal`` (2); param_cb ``wald`` (20); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (37); quantile_cb ``lr`` (21); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (19); rmst ``default`` (38); rmst_cb ``bca`` (39); rmst_cb ``bootstrap`` (34); rmst_cb ``lr`` (29); rmst_cb ``wald`` (18).
-- ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
+- Parametric: cb(on='Hf') ``bca`` (45); cb(on='Hf') ``bootstrap`` (37); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (21); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (19); cb(on='df') ``bca`` (43); cb(on='df') ``bootstrap`` (35); cb(on='df') ``lr`` (21); cb(on='df') ``wald`` (19); cb(on='ff') ``bca`` (45); cb(on='ff') ``bootstrap`` (37); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (21); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (19); cb(on='hf') ``bca`` (43); cb(on='hf') ``bootstrap`` (35); cb(on='hf') ``lr`` (21); cb(on='hf') ``wald`` (19); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (34); cb(on='sf') ``lr`` (19); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (47); cs_cb ``bootstrap`` (47); cs_cb ``lr`` (21); cs_cb ``wald`` (20); mean_cb ``bca`` (47); mean_cb ``bootstrap`` (47); mean_cb ``exact`` (1); mean_cb ``lr`` (21); mean_cb ``wald`` (19); mrl_cb ``bca`` (45); mrl_cb ``bootstrap`` (37); mrl_cb ``lr`` (30); mrl_cb ``wald`` (19); param_cb ``bca`` (44); param_cb ``bootstrap`` (36); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (34); quantile_cb ``lr`` (21); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (19); rmst ``default`` (38); rmst_cb ``bca`` (39); rmst_cb ``bootstrap`` (31); rmst_cb ``lr`` (26); rmst_cb ``wald`` (18).
+- ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
 - ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='cif') ``bca`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='cif') ``lr`` (1); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
 - ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (3); length_of_stay_cb ``wald`` (3).
 - ParametricMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (3); length_of_stay_cb ``bootstrap`` (3); length_of_stay_cb ``lr`` (2); length_of_stay_cb ``wald`` (3).
 - ParametricPanelMultiState: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
 - ParametricPanelMultiStateRegression: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``bootstrap`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``bootstrap`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
-- ParametricRecurrenceModel: cif_cb ``bca`` (11); cif_cb ``bootstrap`` (11); cif_cb ``exact`` (1); cif_cb ``lr`` (11); cif_cb ``parametric_bootstrap`` (11); cif_cb ``wald`` (7); expected_events_cb ``bca`` (11); expected_events_cb ``bootstrap`` (11); expected_events_cb ``lr`` (10); expected_events_cb ``parametric_bootstrap`` (11); expected_events_cb ``wald`` (11); iif_cb ``bca`` (11); iif_cb ``bootstrap`` (11); iif_cb ``exact`` (2); iif_cb ``lr`` (11); iif_cb ``parametric_bootstrap`` (11); iif_cb ``wald`` (7); mtbf_cb ``bca`` (11); mtbf_cb ``bootstrap`` (11); mtbf_cb ``exact`` (1); mtbf_cb ``lr`` (11); mtbf_cb ``parametric_bootstrap`` (11); mtbf_cb ``wald`` (11); next_failure_mean_cb ``bca`` (11); next_failure_mean_cb ``bootstrap`` (11); next_failure_mean_cb ``lr`` (10); next_failure_mean_cb ``parametric_bootstrap`` (11); next_failure_mean_cb ``wald`` (9); next_failure_qf_cb ``bca`` (11); next_failure_qf_cb ``bootstrap`` (11); next_failure_qf_cb ``lr`` (10); next_failure_qf_cb ``parametric_bootstrap`` (11); next_failure_qf_cb ``wald`` (10); next_failure_sf_cb ``bca`` (11); next_failure_sf_cb ``bootstrap`` (11); next_failure_sf_cb ``lr`` (10); next_failure_sf_cb ``parametric_bootstrap`` (11); next_failure_sf_cb ``wald`` (10); param_cb ``bca`` (11); param_cb ``bootstrap`` (10); param_cb ``lr`` (11); param_cb ``parametric_bootstrap`` (11); param_cb ``wald`` (6); release_time_cb ``bca`` (7); release_time_cb ``bootstrap`` (7); release_time_cb ``lr`` (7); release_time_cb ``parametric_bootstrap`` (7); release_time_cb ``wald`` (6); remaining_faults_cb ``bca`` (7); remaining_faults_cb ``bootstrap`` (7); remaining_faults_cb ``lr`` (7); remaining_faults_cb ``parametric_bootstrap`` (7); remaining_faults_cb ``wald`` (6); time_to_intensity_cb ``bca`` (10); time_to_intensity_cb ``bootstrap`` (10); time_to_intensity_cb ``lr`` (10); time_to_intensity_cb ``parametric_bootstrap`` (10); time_to_intensity_cb ``wald`` (9); time_to_reliability_cb ``bca`` (10); time_to_reliability_cb ``bootstrap`` (10); time_to_reliability_cb ``lr`` (10); time_to_reliability_cb ``parametric_bootstrap`` (10); time_to_reliability_cb ``wald`` (9).
-- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (37); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (37); cb(on='df') ``wald`` (42); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (37); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (37); cb(on='hf') ``wald`` (42); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (42); cb(on='sf') ``lr`` (37); cb(on='sf') ``wald`` (42); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (37); cs_cb ``wald`` (42); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (35); mean_cb ``wald`` (42); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (37); param_cb ``wald`` (37); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (37); quantile_cb ``wald`` (42); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (36); rmst_cb ``wald`` (42).
+- ParametricRecurrenceModel: cif_cb ``bca`` (11); cif_cb ``bootstrap`` (11); cif_cb ``exact`` (1); cif_cb ``lr`` (11); cif_cb ``parametric_bootstrap`` (11); cif_cb ``wald`` (7); expected_events_cb ``bca`` (11); expected_events_cb ``bootstrap`` (11); expected_events_cb ``lr`` (10); expected_events_cb ``parametric_bootstrap`` (11); expected_events_cb ``wald`` (11); iif_cb ``bca`` (11); iif_cb ``bootstrap`` (11); iif_cb ``exact`` (2); iif_cb ``lr`` (11); iif_cb ``parametric_bootstrap`` (11); iif_cb ``wald`` (7); mtbf_cb ``bca`` (11); mtbf_cb ``bootstrap`` (11); mtbf_cb ``exact`` (1); mtbf_cb ``lr`` (11); mtbf_cb ``parametric_bootstrap`` (11); mtbf_cb ``wald`` (11); next_failure_sf_cb ``bca`` (11); next_failure_sf_cb ``bootstrap`` (11); next_failure_sf_cb ``lr`` (10); next_failure_sf_cb ``parametric_bootstrap`` (11); next_failure_sf_cb ``wald`` (10); param_cb ``bca`` (11); param_cb ``bootstrap`` (10); param_cb ``lr`` (11); param_cb ``parametric_bootstrap`` (11); param_cb ``wald`` (6); release_time_cb ``bca`` (7); release_time_cb ``bootstrap`` (7); release_time_cb ``lr`` (7); release_time_cb ``parametric_bootstrap`` (7); release_time_cb ``wald`` (6); remaining_faults_cb ``bca`` (7); remaining_faults_cb ``bootstrap`` (7); remaining_faults_cb ``lr`` (7); remaining_faults_cb ``parametric_bootstrap`` (7); remaining_faults_cb ``wald`` (6); time_to_intensity_cb ``bca`` (10); time_to_intensity_cb ``bootstrap`` (10); time_to_intensity_cb ``lr`` (10); time_to_intensity_cb ``parametric_bootstrap`` (10); time_to_intensity_cb ``wald`` (9); time_to_reliability_cb ``bca`` (10); time_to_reliability_cb ``bootstrap`` (10); time_to_reliability_cb ``lr`` (10); time_to_reliability_cb ``parametric_bootstrap`` (10); time_to_reliability_cb ``wald`` (9).
+- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (37); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (36); cb(on='df') ``wald`` (30); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (37); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (36); cb(on='hf') ``wald`` (30); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (41); cb(on='sf') ``lr`` (34); cb(on='sf') ``wald`` (30); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (37); cs_cb ``wald`` (30); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (35); mean_cb ``wald`` (30); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (35); param_cb ``wald`` (30); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (36); quantile_cb ``wald`` (30); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (36); rmst_cb ``wald`` (30).
 - ProportionalIntensityModel: cif_cb ``bca`` (2); cif_cb ``bootstrap`` (2); cif_cb ``lr`` (1); cif_cb ``parametric_bootstrap`` (2); cif_cb ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``parametric_bootstrap`` (2); iif_cb ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (2); param_cb ``wald`` (2).
 - ProportionalOddsModel: param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
 - QuantileRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (2); param_cb ``bootstrap`` (2); quantile_cb ``bootstrap`` (2).
@@ -4831,9 +5036,9 @@ An offered kind with no entry in ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES``: no
 - RelativeSurvival: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1).
 - RenewalModel: param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (5); param_cb ``parametric_bootstrap`` (5); param_cb ``wald`` (5).
 - RoystonParmarModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
-- SemiParametricRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``wald`` (1).
+- SemiParametricRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bootstrap`` (2).
 - SharedFrailtyModel: cif_cb ``bca`` (6); cif_cb ``bootstrap`` (6); cif_cb ``lr`` (6); cif_cb ``wald`` (5); iif_cb ``bca`` (6); iif_cb ``bootstrap`` (6); iif_cb ``lr`` (6); iif_cb ``wald`` (6); mcf_cb ``bca`` (6); mcf_cb ``bootstrap`` (6); mcf_cb ``lr`` (6); mcf_cb ``wald`` (6); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (4).
-- WienerProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``wald`` (1); predict_rul ``default`` (1).
+- WienerProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); predict_rul ``default`` (1).
 
 Unexplained cells
 -----------------
@@ -4856,10 +5061,6 @@ A call whose every number is nan, with a warning that says why and names a bound
 
 - StudentTCopula: ``model.param_cb('nu', method='wald')`` (the cell: offered, for its other parts): RuntimeWarning: The Wald confidence bound on the parameter 'nu' is undefined: it ran off to its limit, where the t copula is the Gaussian copula and the likelihood no longer depends on it. nan is ...
 - StudentTCopula[D=3]: ``model.param_cb('nu', method='wald')`` (the cell: offered, for its other parts): RuntimeWarning: The Wald confidence bound on the parameter 'nu' is undefined: it ran off to its limit, where the t copula is the Gaussian copula and the likelihood no longer depends on it. nan is ...
-
-**ParametricRecurrenceModel.next_failure_mean_cb's docstring (where the mean is infinite at the estimate but finite elsewhere, the Wald bounds are nan: use method='lr')** (1)
-
-- CoxLewis: ``model.next_failure_mean_cb(method='wald')``: RuntimeWarning: The mean time to the next failure is infinite at the estimate for 3 of the 3 units, but finite at other parameters, so the delta method has no value to work from: their Wald bounds ...
 
 **docs/Multivariate Modelling with SurPyval.rst (a parameter on a bound of its space, an AMH theta of 1, has no Wald interval)** (3)
 
@@ -4991,7 +5192,6 @@ The first alternative a refusal names (another ``method=``, or another bound met
 - AMHCopula: spearman_rho_cb ``method='parametric_bootstrap'`` names ``method='wald'``
 - ARA: param_cb ``method='exact'`` names ``method='wald'``
 - ARI: param_cb ``method='exact'`` names ``method='wald'``
-- CoxLewis: next_failure_mean_cb ``method='exact'`` names ``method='wald'``
 - CoxPH[right-truncated]: param_cb ``method='exact'`` names ``method='wald'``
 - CoxPH[right-truncated]: param_cb ``method='bca'`` names ``method='wald'``
 - CoxPH[right-truncated]: param_cb ``method='parametric_bootstrap'`` names ``method='wald'``
@@ -5097,12 +5297,9 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - Binomial: ``rmst`` (refused 1)
 - Binomial: ``rmst_cb`` (refused 6)
 - BirnbaumSaunders: ``rmst`` (offered 1)
-- ChangePoint: ``next_failure_mean_cb`` (offered 5, refused 1)
-- ChangePoint: ``next_failure_qf_cb`` (offered 5, refused 1)
 - CompetingRisks[interval]: ``rmtl`` (refused 6)
 - ConformanceGompertz: ``rmst`` (offered 1)
 - CoxAalen: ``cumulative_coefficients_cb`` (not feasible 1, offered 2, refused 3)
-- CoxLewis: ``next_failure_mean_cb`` (offered 4, refused 1, undefined on this fit: documented 1)
 - CoxMixedEffects: ``variance_cb`` (offered 1)
 - CoxPH[bayes]: ``cb`` (refused 1)
 - CoxPH[bayes]: ``function_cri`` (offered 1)
@@ -5120,8 +5317,6 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - Discretize(Weibull): ``rmst`` (refused 1)
 - Discretize(Weibull): ``rmst_cb`` (refused 6)
 - Duane: ``remaining_faults_cb`` (refused 6)
-- EffortClock: ``next_failure_mean_cb`` (offered 5, refused 1)
-- EffortClock: ``next_failure_qf_cb`` (offered 5, refused 1)
 - ExactEventTime: ``cb`` (refused 6)
 - ExactEventTime: ``cs_cb`` (refused 6)
 - ExactEventTime: ``mean_cb`` (refused 6)
@@ -5182,8 +5377,6 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - GeneralizedRenewal[bayes]: ``param_cb`` (refused 1)
 - Geometric: ``rmst`` (refused 1)
 - Geometric: ``rmst_cb`` (refused 6)
-- GoelOkumoto: ``next_failure_mean_cb`` (offered 5, refused 1)
-- GoelOkumoto: ``next_failure_qf_cb`` (offered 5, refused 1)
 - Gompertz: ``rmst`` (offered 1)
 - Gumbel: ``rmst`` (offered 1)
 - GumbelAFT: ``rmst`` (offered 1)
@@ -5200,8 +5393,6 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - HPP[bayes]: ``mtbf_cb`` (refused 1)
 - HPP[bayes]: ``param_cb`` (refused 1)
 - Hypoexponential: ``rmst`` (offered 1)
-- InflectionS: ``next_failure_mean_cb`` (offered 5, refused 1)
-- InflectionS: ``next_failure_qf_cb`` (offered 5, refused 1)
 - InverseGaussian: ``rmst`` (offered 1)
 - LandmarkCox: ``beta_cb`` (offered 2, refused 4)
 - LogLogistic: ``rmst`` (offered 1)
@@ -5251,8 +5442,6 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - ProportionalIntensityHPP[bayes]: ``mtbf_cb`` (refused 1)
 - ProportionalIntensityHPP[bayes]: ``param_cb`` (refused 1)
 - Rayleigh: ``rmst`` (offered 1)
-- RayleighDefects: ``next_failure_mean_cb`` (offered 5, refused 1)
-- RayleighDefects: ``next_failure_qf_cb`` (offered 5, refused 1)
 - RoystonParmarPH: ``rmst`` (offered 1)
 - RoystonParmarPH[bayes]: ``cb`` (refused 1)
 - RoystonParmarPH[bayes]: ``function_cri`` (offered 1)
@@ -5339,8 +5528,6 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - Weibull[offset]: ``rmst`` (offered 1)
 - Weibull[xcnt]: ``rmst`` (offered 1)
 - Weibull[zi]: ``rmst`` (offered 1)
-- YamadaDelayedS: ``next_failure_mean_cb`` (offered 5, refused 1)
-- YamadaDelayedS: ``next_failure_qf_cb`` (offered 5, refused 1)
 
 Not called
 ----------
@@ -5363,10 +5550,8 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``get_plot_data`` (57 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+53 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
 - ``growth`` (3 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity): left out of the conformance sweep (NOT_SWEPT): a table of each cause's trend parameter (param_cb's interval), its test and the cause's iif_cb / mtbf_cb (swept) at one time; checked against them in recurrent/test_event_marks.py
 - ``hazard_ratios`` (1 cases: CoxPH[bayes]): left out of the conformance sweep (NOT_SWEPT): a Bayesian Cox fit's hazard ratios: exp of each coefficient's posterior median and of its param_cri (swept), checked against them in tests/bayes/test_cox_bayes.py
-- ``infinite_count_test`` (5 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its verdict rejects at, and of the parameter's interval printed beside it, which is param_cb's (swept)
 - ``life_parameter_covariance`` (3 cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline]): left out of the conformance sweep (NOT_SWEPT): a covariance, not an interval
 - ``likelihood_contour`` (52 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+48 more)): left out of the conformance sweep (NOT_SWEPT): a joint confidence region of two parameters, not an interval; checked against WeibullR's MLEcontour in parametric/test_likelihood_contour.py
-- ``next_failure`` (12 cases: ChangePoint, CoxLewis, CrowAMSAA, Duane (+8 more)): left out of the conformance sweep (NOT_SWEPT): the next failure's answers in one call, as plain data (a dictionary for each unit), whose bounds are those of next_failure_qf_cb, next_failure_mean_cb and next_failure_sf_cb (or Jelinski-Moranda's mtbf_cb), checked against them in recurrent/test_next_failure_bounds.py
 - ``parameter_cb`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): reading it raised AttributeError
 - ``plot`` (163 cases: ARA, ARI, AalenAdditive, AndersenGill (+159 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of a swept method
 - ``plot_life_stress`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of the life at each stress, mean_cb and quantile_cb's (swept)
@@ -5518,7 +5703,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - GammaProcessModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (GammaProcess)
 - IntervalCoxPHModel: 0 of 6 offered cells
   - IntervalCoxPHModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (IntervalCoxPH)
-- JelinskiMorandaModel: 0 of 15 offered cells
+- JelinskiMorandaModel: 0 of 12 offered cells
   - JelinskiMorandaModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JelinskiMoranda)
 - JointFrailtyModel: 0 of 19 offered cells
   - JointFrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JointFrailty)
@@ -5569,7 +5754,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - ParametricPanelMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiState)
 - ParametricPanelMultiStateRegression: 0 of 8 offered cells
   - ParametricPanelMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiStateRegression)
-- ParametricRecurrenceModel: 0 of 617 offered cells
+- ParametricRecurrenceModel: 0 of 506 offered cells
   - ParametricRecurrenceModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ChangePoint, CoxLewis, CrowAMSAA, Duane (+7 more))
 - ParametricRegressionModel: 479 of 1670 offered cells
   - coverage_check does not take cs_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (ExponentialAFT, ExponentialPH, GammaAFT, GammaPH (+11 more))

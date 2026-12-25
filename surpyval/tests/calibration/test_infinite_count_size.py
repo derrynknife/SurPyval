@@ -32,6 +32,7 @@ import numpy as np
 
 from surpyval.recurrent import GeneralizedOneRenewal
 from surpyval.recurrent.renewal.event_counts import gap_trend
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -45,6 +46,9 @@ MODULES = (
     "surpyval/recurrent/renewal/fit_mixin.py",
     "surpyval/recurrent/renewal/generalized_one_renewal.py",
 )
+
+#: What this study covers (``_covers.py``).
+COVERS = no_registered_bound("the size of a test")
 
 ORDER_REPS, LR_REPS = smoke_reps(2000), smoke_reps(400)
 LIVES = {

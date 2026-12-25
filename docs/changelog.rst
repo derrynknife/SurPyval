@@ -437,6 +437,14 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
@@ -625,6 +633,18 @@ v0.36 (unreleased)
   The slowest take about a quarter of the time; on an ordinary fit a bound takes up to
   three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
   (some 5 s a side) (#2043).
+- Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
+  are right where they could be short with no warning: on 100 random fits 28 of 800 ends
+  were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
+  up to twice as long, and on most of the slowest a fraction of the time. A bound on
+  ``hf`` or ``df`` can still be short, but says so far more often: 96 of 99 such calls had
+  a warning. It takes two to four times as long (#2043).
+- A proportional odds model's ``log_df`` and ``log_ff`` are right far out in the tails,
+  where they were ``-inf`` (a ``Normal`` baseline past 38 standard deviations). A few fits
+  whose location ran off had a likelihood up to 1.1 too high, and now say "no finite
+  maximum" (#2043).
+- A regression's ``init=`` with a log-likelihood below -1e10 is not used where the default
+  start is better, and a warning says so. The search could stop far below the maximum.
 - **A truncated mixture no longer returns an impossible likelihood (#2043).**
   Far from the data a life could count as more likely than the window it was
   seen in. About one fit in 70 of random truncated mixtures came back with a
@@ -760,6 +780,150 @@ v0.36 (unreleased)
   where the maximum is -12.9015. It now searches from the better one that the proof finds.
 - A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
   fits that give its starting points, which could stand beside a verified fit.
+- ``mcf_diff``: where the items of each group had all had the same number of events the
+  robust variance is 0, which was read as a p-value of 1 and an interval of no width. Both
+  are now NaN, with a warning; ``test_variance="poisson"`` still gives a test. It also
+  warns, with the counts, where a group has fewer than 10 items or no events, or its items
+  do not differ: the robust p-values and the interval are then too small.
+- ``mcf_cb`` of ``NonParametricCounting`` (and of ``CauseSpecificMCF``) is NaN, with a
+  warning, at a time by which every item had had the same number of events, as a single
+  item always has. It gave bounds of no width. The plots leave those bounds out.
+- Joint models: the survival past about a thousand times ``alpha``, where only items that
+  never fail still run, was up to 36% out and could rise with age. It now falls to
+  ``sf(inf)``, within 0.05% where checked with two varying parameters (with three it can
+  still be some percent out, and most often warns). ``hf``, ``cif`` and the bounds follow
+  it.
+- Joint models with more than five varying parameters: an age far past every life gave
+  numpy's error about a matrix. It is now 0, or a refusal that says what to do.
+- ``BinomialRegression`` and ``DiscreteTimeRegression`` with ``link="cloglog"`` or
+  ``"probit"``: where some rows have very many trials the search could stop far from the
+  maximum. With 100,000 failures in 100,000 and 0 in 3,000,000 at covariate 0, 0 in 3 at
+  1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
+  data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
+  and now fit. Fits that were at their maximum are unchanged.
+- **Likelihood-ratio bounds of a competing-risks regression with** ``ExponentialAH``
+  **causes, where nobody in a group failed of one of them.** ``cb(..., method="lr")`` on
+  the cumulative incidence stopped at or next to the estimate, after 20 to 60 seconds,
+  with at most a warning that it was not confirmed: an upper bound of 0.181 for 0.310, on
+  two groups of 15. Where the group is the one whose covariates are 0 it stopped in
+  "ValueError: with_params got parameters the model is not defined at". Where every cause
+  is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
+  for any covariates. Where one is mixed with another family, and in a multi-state model,
+  they are NaN, with a warning that says why and what to use.
+- **Weighted Cox, case-cohort and Fine-Gray fits with late entries of far larger risk.**
+  Where the units still to enter had hazards about 1e8 or more times those under
+  observation, ``CoxPH.fit(..., w=...)``, ``CoxPH.fit_case_cohort`` and
+  ``FineGray.fit(..., tl=...)`` summed the risk sets as a difference that was only
+  rounding. The fit stopped short of its maximum, by up to 4 in log-likelihood, or was
+  refused, and robust standard errors could be up to 87% off. Each risk set is now summed
+  on its own. Other fits agree with the old ones to 15 digits.
+- **A multi-state model with an additive hazards transition is fitted to moves
+  known only to lie between two times.** With intervals from 0 and a protective
+  covariate the fit gave back its starting values, with a log-likelihood of -1e300
+  and up to eight warnings. A hazard is now kept from below 0 where a unit was seen,
+  as in a single additive hazards model. Predictions where the model is not a
+  distribution are ``nan`` with one warning; they were refused.
+- The log-likelihood of a multi-state model with interval-censored moves could leave
+  out the units of a state whose moves were all timed, where one of its transitions
+  had not been verified on its own.
+- **Coverage studies of the default bounds.** The survival curves of the Cox, Aalen
+  and Cox-Aalen models, the Kaplan-Meier median, quantile and mean, competing-risks
+  survival, multi-state occupancy, mean cumulative functions, every default bound of
+  twelve parametric regressions, the degradation models, the additive hazards
+  likelihood-ratio bounds and the Bayesian fits' credible intervals of functions now
+  have a simulation study of their coverage. :doc:`Coverage` says where the Wald
+  bound on a density is too narrow (#1602).
+- **Repair models refuse data that show nothing of a repair.** ``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA`` and ``ARI`` refuse data in which no item was
+  watched after a failure (``NoFiniteMaximumError``). The repair parameter they
+  reported there was the one the search started from. ``fit_bayes`` still takes such
+  data.
+- ``frailty=`` on ``ProportionalIntensityNHPP``, and ``JointFrailty``, refuse data in
+  which a group of items has no event of a kind, as the fits without a frailty do. The
+  likelihood keeps rising as the group's coefficient runs off, and the fit reported a
+  coefficient such as -57. Where units entered late this is not proven of
+  ``JointFrailty``'s terminal part, and it warns.
+- **Cox-type fits refuse data proven to have no maximum**, as when nothing failed in
+  one group. They warned and returned a coefficient near its limit, such as -37. The
+  error names the covariate, which way its coefficient runs off and what to do instead
+  (merge the group, leave the covariate out, or ``firth=True``). This covers ``CoxPH``,
+  ``FineGray``, the competing-risks, frailty, mixed-effects, landmark, recurrent-event,
+  multi-state, case-cohort and nested case-control Cox fits, ``IntervalCoxPH``,
+  ``ProportionalOdds`` and ``PanelCountRegression``. Case-cohort fits, and penalised Cox
+  fits whose separating covariate had a ``penalizer`` of 0, called such a coefficient
+  ``"verified"``. Groups inspected only at different ages are refused as having no
+  single best fit. ``ProportionalOdds.fit`` no longer stops with an ``OverflowError``
+  when its search goes far out.
+- **Regressions on units that entered late or were seen through windows (``tl``,
+  ``tr``) tell more often whether the data have a best answer**, before they search.
+  Data proven to have none are refused with ``NoFiniteMaximumError``, which says why and
+  what to do: failures that came no later than under a constant rate, ranges that only
+  touch at one age, failures spread over the whole of their windows, or units found
+  failed that were all watched from the start while every one still running entered late.
+  This covers ``LogNormalAFT``, ``WeibullAFT``, ``WeibullPH`` and ``GumbelPH``, and the
+  accelerated life models under a Weibull, LogNormal, Normal or Gumbel law whose log life
+  (or life) is a sum of terms.
+- **A regression in which laws of different spreads fit equally well is refused** with
+  "No single best fit": all that is known of each group is the share that failed in one
+  stretch, or by one age. Give the shape or spread (``fixed=``), or look at units at more
+  than one age. This holds for the proportional hazards, accelerated failure time,
+  proportional odds, additive hazards, accelerated life, distributional and
+  Royston-Parmar regressions. Some of them said that the likelihood "keeps increasing" at
+  a value it had reached (``NormalAFT``, ``GammaPH``), and others returned one of the many
+  fits without a word (``LogNormalPH``, and ``WeibullPO`` with ``tl``).
+- **For copulas, a proof that the dependence found is the best for its margins.**
+  ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` at most 0.000001, where
+  no other value of the copula's parameter fits better with the fitted margins: for the
+  Clayton, Gumbel, Joe, Frank, AMH and Gaussian copulas of two series with ``how="IFM"``,
+  in most samples; for the Gaussian copula of more series, and for a vine whose later
+  trees are independence, where every row is observed in every series. Each margin has to
+  be proven as well. The Student-t copula, other vines and ``how="MLE"`` say
+  ``"not proven"``.
+- **A copula fit that stopped at the lower of two peaks moves to the higher one** where
+  the proof finds it. On 30 pairs of an AMH copula the fit stopped at the edge of the
+  range (log-likelihood 4.0435); it now finds 0.925 (4.0782).
+- **Copula fits refuse two kinds of data that have no best answer**: every row observed in
+  both series has exactly the same probability in each (Kaplan-Meier margins on series in
+  one order), with no other row against it; or no row is observed in both series and
+  every row is likeliest at perfect dependence. They gave a warning before.
+- **Growth and intensity models say when their fit is proven.** ``CrowAMSAA``, ``Duane``,
+  ``CoxLewis``, ``HPP`` and the proportional intensity models with one of them as baseline
+  are ``"verified"`` with a ``maximum_gap`` where the failures' ages are known (``HPP``
+  also on counts over intervals). Estimates are unchanged. A ``CoxLewis`` proportional
+  intensity no longer warns of an unverified maximum on a flat likelihood where it is one.
+- **Fits with zeros (``zi=True``) or a limited share (``lfp=True``) can be proven too**:
+  ``maximum`` is ``"verified"``, with its ``maximum_gap``. Which families and data: "Proof
+  of the maximum" in :doc:`Parametric Estimation`. Where such a likelihood has two peaks,
+  the proof can find the higher one, so some estimates move to a better fit. Most fits
+  with a limited share are faster, as a proven fit needs no other starts.
+- Data that leave such a fit without a maximum are refused for more families:
+  ``lfp=True`` with a Gamma, Beta or Gompertz (exact failures), an Exponential or a
+  Rayleigh; ``zi=True`` for every continuous family that is read without zeros; and both
+  options together. ``zi=True`` without an offset is refused where every unit but the
+  zeros entered late (``tl``): nothing then speaks against every unit failing at 0, and
+  the fit returned an ``f0`` next to 1. Give the share, ``fixed={'f0': ...}``, to fit the
+  rest and have its bounds. Some fits with a limited share on data that have hardly
+  levelled off no longer warn "No finite maximum" where there is one.
+- **Fine-Gray and case-cohort fits say when they are proven.** ``FineGray``, with strata,
+  weights and late entry, and ``CoxPH.fit_case_cohort`` with any of its methods are
+  ``"verified"`` with a ``maximum_gap``, by the proof of ``CoxPH``. Estimates are
+  unchanged. Penalised fits are ``"not proven"`` as before.
+- An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
+  maximum") where its own answer is fine, and a weighted fit with few effective units
+  gives that warning once, not twice.
+- ``concordance()`` of a regression fitted to ranges says how many rows are ranges and
+  what to score instead. It stopped with an error of numpy's, or said that the model does
+  not keep its data (``IntervalCoxPH``).
+- **Units that all entered at one age and were looked at once, at one later age,
+  are refused**: "has no single best answer", as without ``tl``. The fit warned
+  that a law ever more concentrated at that age does better, which it does not.
+  The same goes for one ``tr`` shared by all.
+- **Case-cohort fits no longer go wrong where two event times differ by a
+  rounding**, such as 0.3 and ``0.1 * 3``. ``CoxPH.fit_case_cohort`` with
+  ``method="prentice"`` (the default) or ``"barlow"`` then left cases from outside
+  the subcohort out of their own risk sets, and gave a wrong coefficient (1.17 for
+  1.13 in one sample of 160 units, and up to 0.8 standard errors out in small
+  ones). Other data give the same estimates as before.
 
 v0.35 (24 December 2026)
 ------------------------

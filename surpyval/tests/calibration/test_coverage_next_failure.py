@@ -44,6 +44,7 @@ from scipy.integrate import quad
 
 import surpyval
 from surpyval.recurrent import CrowAMSAA
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -58,6 +59,20 @@ MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/forecasting.py",
     "surpyval/recurrent/parametric/",
+)
+
+#: The bounds whose coverage the study checks (the forecast's ranges are
+#: prediction intervals of a count, not bounds of the registry)
+COVERS = tuple(
+    covers(
+        "test_next_failure_and_forecast_coverage",
+        "CrowAMSAA",
+        ("next_failure_qf_cb", "next_failure_mean_cb"),
+        method,
+        "the median time to the next failure, and the mean, of one system "
+        "at the end of its test",
+    )
+    for method in ("wald", "lr")
 )
 
 ALPHA, BETA, T_END, SYSTEMS = 20.0, 1.3, 100.0, 3

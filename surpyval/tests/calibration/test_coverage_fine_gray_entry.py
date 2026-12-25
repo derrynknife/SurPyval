@@ -35,6 +35,7 @@ import numpy as np
 from scipy.stats import norm
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -43,6 +44,21 @@ MODULES = (
     "surpyval/univariate/competing_risks/regression/",
     "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_fine_gray_entry_cif_wald_coverage",
+        "FineGray[tl]",
+        "cb:cif",
+        "wald",
+    ),
+    covers(
+        "test_fine_gray_entry_cif_bootstrap_coverage",
+        "FineGray[tl]",
+        "cb:cif",
+        "bootstrap",
+    ),
 )
 
 N = 200

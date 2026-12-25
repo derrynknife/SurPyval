@@ -3,10 +3,13 @@
 Some data leave a model's likelihood without a finite maximum: it keeps
 increasing as a parameter runs off to infinity or to the edge of its
 space, and the optimiser stops wherever it gives up. The fit then warns,
-with one message of one form, and still returns the model it reached, as
-``CoxPH`` does for a monotone partial likelihood. Each model detects the
+with one message of one form, and still returns the model it reached.
+Each model detects the
 condition in its own way (the criterion is documented where it is
 applied); this module only says so, once per fit, at the caller's line.
+Data *proven* to have none are refused (:class:`NoFiniteMaximumError`); the
+warning is for a fit that only finds the signs of it, or that is made all
+the same (:func:`fit_anyway`).
 
 A fit whose search stops at a point it cannot verify as a maximum (the
 optimiser gave up, or the gradient is not zero there) says so with
@@ -23,8 +26,10 @@ its own words.
 
 import contextlib
 import contextvars
+import math
 import warnings
 from collections.abc import Iterable, Iterator
+from typing import Any
 
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -547,11 +552,22 @@ class NoFiniteMaximumError(ValueError):
     no finite maximum
     """
 
+    #: Which coefficients of a Cox-type fit run off, and why
+    #: (``cox_separation.Runoff``); ``None`` for any other refusal.
+    runoff: Any = None
+
+
+#: Whether the fit under way is of one part of a model (:func:`refused_in`)
+_IN_A_PART: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_of_a_part", default=False
+)
+
 
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
     """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
-    maximum, in the refusal of that part's fit.
+    maximum, in the refusal of that part's fit, whose advice is then for the
+    model (:func:`late_entry_advice`).
 
     Examples
     --------
@@ -566,10 +582,29 @@ def refused_in(part: str) -> Iterator[None]:
     ...     print(error)
     In the fit of cause 'b': no unit failed
     """
+    token = _IN_A_PART.set(True)
     try:
         yield
     except NoFiniteMaximumError as error:
-        raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+        again = NoFiniteMaximumError(f"In the fit of {part}: {error}")
+        again.runoff = error.runoff
+        raise again from None
+    finally:
+        _IN_A_PART.reset(token)
+
+
+def late_entry_advice(watched: str, fix: str) -> str:
+    """What to do where units that all entered late leave no maximum:
+    ``watched`` from the start, ``fix`` a parameter, or fit another
+    distribution. Only the last in a part of a model (:func:`refused_in`): a
+    unit enters a second state late whatever is done, and a multi-state or
+    competing risks fit takes no fixed parameters."""
+    if _IN_A_PART.get():
+        return "Fit another distribution, such as an Exponential"
+    return (
+        f"Give units {watched}, {fix}, or fit another distribution, such as "
+        "an Exponential"
+    )
 
 
 def no_maximum_refusal(
@@ -625,14 +660,28 @@ def touching_refusal(
     )
 
 
-def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+def one_age_refusal(
+    name: str,
+    at: float,
+    share: float,
+    spread: str,
+    window: tuple[float, float] = (-math.inf, math.inf),
+) -> str:
     """The refusal of units all inspected at the one age ``at``, a
-    ``share`` of them found failed."""
+    ``share`` of them found failed, and all seen through the one truncation
+    ``window``."""
+    entered, last = window
+    seen = ""
+    if last < math.inf:
+        since = "by" if entered == -math.inf else f"between {entered:g} and"
+        seen = f", for a unit that fails {since} {last:g},"
+    elif entered > -math.inf:
+        seen = f", for a unit still running at {entered:g},"
     return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well",
+        f"{share:.3g} by {at:g}{seen} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
         # (the highest value is reached, by a whole curve of parameters)
@@ -640,17 +689,18 @@ def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
     )
 
 
-def few_ages_refusal(name: str, ages: int) -> str:
+def few_ages_refusal(name: str, ages: int, wanted: str = "a third") -> str:
     """The refusal of a limited failure population whose units were only
-    inspected, at one age or two."""
+    inspected, at one age or two; ``wanted`` is the further age to ask
+    for."""
     seen = "one age" if ages == 1 else "two ages"
     return no_maximum_refusal(
         name,
         f"the units were only seen at {seen}, with no exact failure time, "
         f"and with lfp=True a whole curve of parameters gives the same "
         f"chance of failure there",
-        "Provide exact failure times or observations at a third age, or fit "
-        "without `lfp=True`",
+        f"Provide exact failure times or observations at {wanted} age, or "
+        "fit without `lfp=True`",
         "has no single best answer",
     )
 
@@ -685,6 +735,20 @@ def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
         f"it keeps rising as the distribution tends to {law}, which no "
         f"{name} reaches" + (f" ({why})" if why else ""),
         advice,
+    )
+
+
+def zeros_alone_refusal(name: str) -> str:
+    """The refusal of a zero-inflated fit whose zeros are the only units
+    that were seen from the start."""
+    return no_maximum_refusal(
+        name,
+        "it keeps rising as f0, the share that fails at 0, tends to 1. Every "
+        "unit that did not fail at 0 entered late (tl), and is counted "
+        "given that it had passed 0 when it was first seen, so nothing in "
+        "the data speaks against a share of 1",
+        "Provide units seen from the start (without a tl) that did not fail "
+        "at 0, or give the share with `fixed={'f0': ...}`",
     )
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -57,6 +58,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
@@ -154,6 +156,21 @@ def _bootstrap_mcf_bounds(
     return np.asarray(
         percentile_interval(draws, alpha_ci, bound, nan_skip=True)
     )
+
+
+#: How the warning of bounds that are not known starts (``plot`` leaves
+#: them out without it).
+_FLAT = "The bounds of the MCF are nan"
+
+
+def without_spread(var: npt.NDArray, mcf: npt.NDArray) -> npt.NDArray:
+    """Where a robust variance is 0 though there have been events (an MCF,
+    or the higher of two, above 0): every item had the same number by then.
+    It is told from how the items differ, so 0 there says that they tell
+    nothing of it, and not that the MCF is known exactly. The least that
+    ``n`` items can differ by, one event in ``K`` each, gives ``1 / (n K)**2``
+    of the MCF squared; the rounding errors of the sum are under 1e-14."""
+    return (mcf > 0) & (var <= 1e-14 * mcf**2)
 
 
 def _variance(value: Any) -> Any:
@@ -513,7 +530,11 @@ class NonParametricCounting(
         -------
         ConfidenceBounds or numpy array
             The bound(s) at each ``x``: two-sided, ``[lower, upper]`` on
-            the last axis, labelled; one-sided, the bound itself.
+            the last axis, labelled; one-sided, the bound itself. NaN,
+            with a warning, at a time by which every item had had the same
+            number of events, more than none (as a single item always
+            has): the variance, told from how the items differ, is 0
+            there, and the MCF is not known exactly.
 
         Raises
         ------
@@ -558,15 +579,19 @@ class NonParametricCounting(
             n_boot = check_n_boot(n_boot)
             return self._within_support(
                 x,
-                lambda q: self._bootstrap_mcf_cb(
+                lambda q: self._known_bounds(
                     q,
-                    data,
-                    curve,
-                    bound,
+                    self._bootstrap_mcf_cb(
+                        q,
+                        data,
+                        curve,
+                        bound,
+                        interp,
+                        alpha_ci,
+                        n_boot,
+                        random_state,
+                    ),
                     interp,
-                    alpha_ci,
-                    n_boot,
-                    random_state,
                 ),
             )
         from surpyval.utils.removed_names import removed_value
@@ -580,10 +605,55 @@ class NonParametricCounting(
         )
         return self._within_support(
             x,
-            lambda q: self._mcf_cb(
-                q, bound, interp, alpha_ci, bound_type, dist
+            lambda q: self._known_bounds(
+                q,
+                self._mcf_cb(q, bound, interp, alpha_ci, bound_type, dist),
+                interp,
             ),
         )
+
+    def _drawn_bounds(self, alpha_ci: float) -> npt.NDArray | None:
+        """The bounds a plot draws, at each of the model's times: without
+        the warning where some are not known, and ``None`` where none is."""
+        if self.var is None:
+            return None
+        with ignoring_warnings(message=_FLAT):
+            cb = np.asarray(self.mcf_cb(self.x, alpha_ci=alpha_ci))
+        return None if np.isnan(cb).all() else cb
+
+    def _known_bounds(
+        self, x: npt.ArrayLike, out: npt.NDArray, interp: str
+    ) -> npt.NDArray:
+        """The bounds ``out`` at ``x``, NaN (with a warning) where the
+        items do not differ and so tell nothing of the MCF's variance."""
+        if self.var is None:
+            return out
+        flat = without_spread(np.asarray(self.var), self.mcf_hat).astype(float)
+        if not flat.any():
+            return out
+        q = np.atleast_1d(np.asarray(x, dtype=float))
+        if interp == "linear":
+            grid, flat = self._curve_from_origin(flat)
+            unknown = np.interp(q, grid, flat) > 0
+        else:
+            at = np.searchsorted(self.x, q, side="right") - 1
+            unknown = (at >= 0) & (flat[np.clip(at, 0, None)] > 0)
+        unknown &= ~np.isnan(self._mcf(q, interp))
+        if not unknown.any():
+            return out
+        out = np.array(out, dtype=float)
+        out[unknown] = np.nan
+        warnings.warn(
+            f"{_FLAT} at {int(unknown.sum())} of the "
+            f"{unknown.size} time(s): by then every item had had the same "
+            "number of events (as a single item always has), so the "
+            "variance, which is told from how the items differ, is 0, and "
+            "the MCF is not known exactly. Use more items, or, if the "
+            "events follow a Poisson process, fit one (HPP or CrowAMSAA) "
+            "and read its cif_cb.",
+            stacklevel=caller_stacklevel(),
+        )
+        return out
 
     def _bootstrap_mcf_cb(
         self,
@@ -652,6 +722,8 @@ class NonParametricCounting(
                 "This model carries no variance (a simulated MCF), so "
                 "confidence bounds are unavailable."
             )
+        # (rounding can leave a variance of 0 just below it)
+        se = np.sqrt(np.maximum(self.var, 0.0))
         if bound_type == "log":
             # Log-scale (exponential) bounds
             # Before the first event (possible for one cause of a
@@ -659,7 +731,7 @@ class NonParametricCounting(
             # 0, and so are the bounds -- not 0/0.
             positive = self.mcf_hat > 0
             ratio = np.divide(
-                np.sqrt(self.var),
+                se,
                 self.mcf_hat,
                 out=np.zeros_like(self.mcf_hat, dtype=float),
                 where=positive,
@@ -669,7 +741,7 @@ class NonParametricCounting(
             # Normal (Wald) bounds: estimate +- z * standard error. This
             # used to scale the standard error by the estimate again
             # (sqrt(var * mcf**2)), giving far too wide, negative bounds.
-            mcf_cb = self.mcf_hat + np.sqrt(self.var) * stat
+            mcf_cb = self.mcf_hat + se * stat
         # Let's not assume we can predict above the highest measurement
         # ... nor at a missing time (see ``_mcf``).
         invalid = (x > self.x.max()) | (x < self._origin()) | np.isnan(x)
@@ -723,7 +795,9 @@ class NonParametricCounting(
             ``1 - alpha_ci`` interval. Defaults to 0.05.
         plot_bounds : bool, optional
             Whether to draw the bounds (skipped if the model has no
-            variance). Defaults to :code:`True`.
+            variance, and at the times where :meth:`mcf_cb` has none
+            because every item had had the same number of events, so
+            always for a single item). Defaults to :code:`True`.
         ax : matplotlib Axes, optional
             The axes to draw on. Defaults to the current axes.
         start : float, optional
@@ -759,8 +833,8 @@ class NonParametricCounting(
             linewidth=plotting.LINE_WIDTH if themed else None,
         )
         if plot_bounds:
-            if self.var is not None:
-                cb = self.mcf_cb(self.x, bound="two-sided", alpha_ci=alpha_ci)
+            cb = self._drawn_bounds(alpha_ci)
+            if cb is not None:
                 if start is not None and start < self.x.min():
                     cb = np.vstack([[0.0, 0.0], cb])
                 label = f"{(1 - alpha_ci) * 100:g}% confidence bounds"

@@ -35,6 +35,7 @@ from surpyval.utils.warnings import caller_stacklevel
 
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from ._weighted_cox import WeightedCox, newton, robust_covariance
+from .cox_separation import LEAVE_OUT, refuse_if_separated, refused_as
 
 #: The case-cohort estimators, by their names here (R's ``cch`` names in
 #: the docstring of :func:`fit_case_cohort`).
@@ -183,13 +184,12 @@ class _Sample:
                 "members and the cases outside it): give the size of the "
                 "whole cohort."
             )
-        # Half the smallest gap between distinct event times (as cch):
-        # a case from outside the subcohort enters this long before its
-        # event, so that it is in its own risk set and no other.
-        times = np.unique(x[self.case])
-        self.delta = (
-            float(np.min(np.diff(times)) / 2) if times.size > 1 else 1.0
-        )
+        # Just before each unit's time: a case from outside the subcohort
+        # enters then, so that it is in its own risk set and no other. The
+        # next number below, and not (as cch) half the smallest gap
+        # between event times: that gap can be lost to rounding, as for
+        # 0.1 * 3 and 0.3, and the cases then left their own risk sets.
+        self.before = np.nextafter(x, -np.inf)
 
 
 def _refuse_degenerate(s: _Sample, method: str) -> None:
@@ -243,13 +243,13 @@ def _rows(sample: _Sample, kind: str) -> dict:
       (never a death), as cch's Self-Prentice; ``"borgan-i"`` the same
       with the subcohort member weighted ``N_s / n_s``.
     * ``"prentice"``: each unit once; a case outside the subcohort enters
-      ``delta`` before its event.
+      just before its event.
     * ``"lin-ying"``: each unit once, a non-case of the subcohort at risk
       ``(N - D) / (n - d)`` times over (``rho``), as cch's offset;
       ``"borgan-ii"`` the same by stratum, as a weight.
     * ``"barlow"``: a subcohort member at weight ``N / n`` until it fails
-      or leaves, and each case at weight 1 from ``delta`` before its
-      event (Therneau and Li 1999).
+      or leaves, and each case at weight 1 from just before its event
+      (Therneau and Li 1999).
     """
     s = sample
     unit = np.arange(s.x.shape[0])
@@ -272,7 +272,7 @@ def _rows(sample: _Sample, kind: str) -> dict:
             ),
         }
     if kind == "prentice":
-        tl = np.where(sub, s.tl, np.maximum(s.tl, s.x - s.delta))
+        tl = np.where(sub, s.tl, np.maximum(s.tl, s.before))
         ones = np.ones(unit.shape)
         return {
             "x": s.x,
@@ -305,9 +305,9 @@ def _rows(sample: _Sample, kind: str) -> dict:
         # a subcohort member N / n (per stratum for Borgan I's baseline)
         # until its event, a case 1 at its event.
         wt = (s.N / s.n_sub)[s.code]
-        stop = np.where(case, s.x - s.delta, s.x)
+        stop = np.where(case, s.before, s.x)
         keep = sub & (stop > s.tl)
-        enter = np.maximum(s.tl[case], s.x[case] - s.delta)
+        enter = np.maximum(s.tl[case], s.before[case])
         k = int(case.sum())
         return {
             "x": np.concatenate([stop[keep], s.x[case]]),
@@ -337,10 +337,45 @@ def _likelihood(rows: dict, mean: npt.NDArray, tie_method: str) -> WeightedCox:
     )
 
 
-def _solve(lik: WeightedCox, p: int, tol: float, what: str) -> tuple:
-    """``(beta, information, its inverse, converged)``."""
-    beta, converged, iters = newton(lik, p, tol)
-    _, _, info = lik.derivatives(beta)
+def _refuse_separated(rows: dict) -> None:
+    """Refuse ``rows`` whose estimating equation has no finite root, a
+    covariate separating the cases from the subcohort at risk. A case that
+    is in no risk set (``rho = 0``) is compared with those at risk at its
+    time alone, and the cases at a time with none of each other."""
+    outside = rows["rho"] == 0
+    refuse_if_separated(
+        (
+            rows["x"],
+            rows["Z"],
+            rows["c"],
+            rows["w"],
+            np.where(
+                outside,
+                np.maximum(rows["tl"], np.nextafter(rows["x"], -np.inf)),
+                rows["tl"],
+            ),
+            None,
+        ),
+        f"{LEAVE_OUT}.",
+        "kp" if outside.any() else "breslow",
+        what="the pseudo-likelihood",
+        event="every case",
+        among="the units it is compared with",
+    )
+
+
+def _solve(lik: WeightedCox, tol: float, what: str) -> tuple:
+    """``(beta, information, its inverse, converged, gap)``: ``gap`` the
+    most that the log-likelihood can be below its maximum, where that is
+    proven, and ``None`` where it is not
+    (:meth:`~surpyval.univariate.regression.proportional_hazards._weighted_cox.WeightedCox.prove`).
+    """  # noqa: E501
+    beta, converged, iters = newton(lik, lik.Z.shape[1], tol)
+    _, score, info = lik.derivatives(beta)
+    gap = None
+    if np.all(np.isfinite(beta)):
+        beta, _, info, gap = lik.prove(beta, score, info)
+        converged = bool(converged) or gap is not None
     if not converged or not np.all(np.isfinite(beta)):
         warn_unverified(
             what,
@@ -356,7 +391,7 @@ def _solve(lik: WeightedCox, p: int, tol: float, what: str) -> tuple:
             "is constant or a combination of the others in the sample. "
             "Drop it and fit again."
         ) from None
-    return beta, info, bread, bool(converged)
+    return beta, info, bread, bool(converged), gap
 
 
 def _phase_two_borgan(
@@ -426,8 +461,8 @@ def fit_case_cohort(
       it is from outside the subcohort,
       :math:`U(\beta) = \sum_{\text{cases}} (Z_i - \bar Z_{S \cup i})`,
       solved as a Cox fit in which a case from outside the subcohort
-      enters just before its event (half the smallest gap between event
-      times; ties by ``tie_method``). Its variance is Self-Prentice's
+      enters just before its event (after any earlier event time, however
+      close; ties by ``tie_method``). Its variance is Self-Prentice's
       below: the two have the same asymptotic variance (Self and
       Prentice 1988), and R's ``cch`` takes it, with its information and
       dfbetas, at the Self-Prentice estimate, as here.
@@ -553,13 +588,18 @@ def fit_case_cohort(
     )
     _refuse_degenerate(s, method)
     p = s.Z.shape[1]
+    if method == "prentice":
+        # (its variance is taken at Self-Prentice's estimate, which has to
+        # exist too)
+        _refuse_separated(_rows(s, "self-prentice"))
+    _refuse_separated(_rows(s, method))
     mean = s.Z.mean(axis=0)
     what = f"The case-cohort fit (method={method!r})"
 
     if method in ("self-prentice", "prentice"):
         sp_rows = _rows(s, "self-prentice")
         sp = _likelihood(sp_rows, mean, tie_method)
-        beta_sp, _, V, converged = _solve(sp, p, tol, what)
+        beta_sp, _, V, converged, gap = _solve(sp, tol, what)
         dfbeta = sp.score_residuals(beta_sp) @ V
         sub_rows = sp_rows["at_risk"]
         alpha = s.n_sub[0] / s.N[0]
@@ -569,11 +609,11 @@ def fit_case_cohort(
         beta = beta_sp
         if method == "prentice":
             p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
-            beta, _, _, converged = _solve(p_lik, p, tol, what)
+            beta, _, _, converged, gap = _solve(p_lik, tol, what)
     elif method == "lin-ying":
         rows = _rows(s, "lin-ying")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         dfbeta = lik.score_residuals(beta) @ V
         non_case = rows["at_risk"]
         D0 = dfbeta[non_case] - dfbeta[non_case].mean(axis=0)
@@ -587,14 +627,14 @@ def fit_case_cohort(
     elif method == "barlow":
         rows = _rows(s, "barlow")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         cov = robust_covariance(lik, beta, V, rows["unit"])
         naive = V
     else:  # the Borgan estimators
         kind = "self-prentice" if method == "borgan-i" else "lin-ying"
         rows = _rows(s, "borgan-i" if method == "borgan-i" else "borgan-ii")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         resid = lik.score_residuals(beta)
         if kind == "self-prentice":
             sampled = s.n_sub
@@ -640,7 +680,8 @@ def fit_case_cohort(
     from scipy.stats import norm
 
     model.p_values = 2 * norm.sf(np.abs(model.beta / se))
-    model.maximum = reached(converged)
+    model.maximum = reached(converged, proven=gap is not None)
+    model.maximum_gap = gap
     model.center = np.zeros(p)
     model._fit_center = mean
     model.x = times
@@ -964,14 +1005,23 @@ def fit_nested_case_control(
             "Drop those sets, or impute the values, before fitting."
         )
     rows = int(keep.sum())
-    model = fitter.fit(
-        np.ones(rows),
-        Z_arr[keep],
-        c=np.where(case[keep], 0, 1),
-        strata=code[keep],
-        tie_method=names[tie_method],
-        tol=tol,
+    ways = (
+        f"{LEAVE_OUT}; or keep it with Firth's fit of the matched sets, "
+        "CoxPH.fit(numpy.ones(len(case)), Z, c=1 - case, strata=sets, "
+        "firth=True), whose estimates are finite, with profile-likelihood "
+        "intervals and a likelihood-ratio test of each covariate (p_values)."
     )
+    with refused_as(
+        ways, event="every case", among="the units of its matched set"
+    ):
+        model = fitter.fit(
+            np.ones(rows),
+            Z_arr[keep],
+            c=np.where(case[keep], 0, 1),
+            strata=code[keep],
+            tie_method=names[tie_method],
+            tol=tol,
+        )
     out = NestedCaseControlModel("Cox", "Semi-Parametric")
     out.__dict__.update(model.__dict__)
     out.sets = n_sets - idle
