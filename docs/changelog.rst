@@ -77,6 +77,12 @@ v0.36 (unreleased)
 - ``count_terminated_simulation`` (and ``_data``) of an ARI model under which a
   system can stop failing for good is refused, and points to
   ``time_terminated_simulation``. It gave failures at a time of about 1e18.
+- ``ARI`` refuses a baseline on a clock (``EffortClock``, and ``ChangePoint`` of
+  any model but ``HPP``), to fit, to build with ``from_params`` or to load. Its
+  intensity can fall and then rise again, which ARI does not follow once the
+  repairs have brought the intensity to 0: simulated counts were wrong (1.34 for
+  1.38, or 1.00 in another unit of time), and so was ``next_failure_sf``, which
+  could be above 1. Use the model on time as the baseline.
 
 **Fixed.**
 

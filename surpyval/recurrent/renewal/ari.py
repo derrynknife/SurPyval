@@ -40,6 +40,7 @@ from surpyval.utils.recurrent_utils import (
     handle_xicn,
     measure_from_entry,
     reject_gapped_observation,
+    validate_ari_baseline,
     validate_intensity_model,
     validate_memory,
     validate_nhpp_data,
@@ -153,7 +154,8 @@ def ari_gaps(
 
     It is ``inf`` where no failure ever comes. Under a falling baseline the
     intensity ``lambda_0 - R`` reaches 0 and the unit fails no more (the
-    left side is then at its peak), so a draw whose energy is above that
+    left side is then at its peak; a baseline that could rise again is
+    refused by ``validate_ari_baseline``), so a draw whose energy is above that
     peak has no root; nor has one above what is left of a baseline with a
     finite total.
 
@@ -390,8 +392,10 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     maximal repair (``rho = 1``) and minimal repair (``rho = 0``). The
     baseline, ``baseline=``, is any of the recurrent intensity models
     (``CrowAMSAA``, ``Duane``, ``CoxLewis``); ``CrowAMSAA`` (power law) is
-    the default. It is named ``baseline`` rather than ``dist`` because it
-    is not a lifetime distribution, as ARA's and GeneralizedRenewal's
+    the default. One on a clock (``EffortClock``, ``ChangePoint``) is
+    refused, as its intensity can fall and rise again. It is named
+    ``baseline`` rather than ``dist`` because it is not a lifetime
+    distribution, as ARA's and GeneralizedRenewal's
     ``dist`` is (#507).
 
     There is no closed-form marginal intensity. The mean cumulative function
@@ -457,6 +461,8 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     ) -> RenewalModel:
         from surpyval.recurrent.renewal.renewal_model import RenewalModel
 
+        # (a saved model comes this way too)
+        validate_ari_baseline(baseline)
         model = baseline.from_params(np.asarray(baseline_params).tolist())
         out = RenewalModel(
             model,
@@ -658,6 +664,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             A fitted renewal model.
         """
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         validate_memory(m)
         validate_renewal_censoring(data.c, type(self).__name__)
         reject_gapped_observation(data, type(self).__name__)
@@ -809,6 +816,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         # Before the data: a lifetime distribution here (as ARA takes)
         # failed deep inside the fit (#495).
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         data = handle_xicn(x, i, c, n, tl=tl)
         return self._fit_from_recurrent_data(data, baseline, m, init=init)
 
@@ -931,6 +939,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         ['rho', 'alpha', 'b']
         """
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         validate_memory(m)
         validate_restoration(rho, "rho", (0, 1))
         return self._make_model(baseline, baseline_params, rho, m)

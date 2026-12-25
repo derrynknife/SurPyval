@@ -919,8 +919,9 @@ def reduced_exposure(
     ``reduction``, and 0 where that is negative.
 
     A falling baseline can drop below the reduction in force, after which
-    the system does not fail again: the integral stops growing there. (The
-    baselines of this package that fall do not rise again after it.)"""
+    the system does not fail again: the integral stops growing there. This
+    is right for a baseline that does not rise again after it has fallen;
+    one that can (on a clock) is refused by ``validate_ari_baseline``."""
     start, end, reduction = np.broadcast_arrays(start, end, reduction)
     stop = end
     below = np.flatnonzero(rate(end).ravel() < reduction.ravel())

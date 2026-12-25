@@ -367,3 +367,35 @@ def test_infeasible_user_init_is_reported():
             m=1,
             init=[0.9, 7.8, 0.74],
         )
+
+
+def test_ari_refuses_a_baseline_that_can_rise_again():
+    """On a clock an intensity can fall and rise again, waking a unit whose
+    intensity had reached 0. The expected count by 100 of the first model
+    is 1.380 (a simulation of max(lambda_0 - R, 0) on a fine grid); the
+    package's simulation gave 1.33, or 1.00 in another unit of time."""
+    from surpyval.recurrent import HPP, ChangePoint, EffortClock
+
+    change = ChangePoint(CrowAMSAA, tau=30.0)
+    effort = EffortClock(HPP, ([10.0, 20.0, 30.0], [5.0, 1.0, 5.0]))
+    x = np.array([3, 9, 20, 35, 56, 4, 11, 25, 44, 70])
+    i = np.repeat([1, 2], 5)
+    for baseline in (change, effort, ChangePoint(CrowAMSAA)):
+        with pytest.raises(ValueError, match="on a clock.*fall and then ris"):
+            ARI.fit(x, i, baseline=baseline)
+        with pytest.raises(ValueError, match="on a clock"):
+            ARI.from_params([5.0, 0.5, 3.0], 0.6, baseline=baseline)
+        with pytest.raises(ValueError, match="on a clock"):
+            ARI.fit_bayes(x, i, baseline=baseline)
+
+
+@pytest.mark.parametrize("ratio", [0.4, 3.0])
+def test_ari_takes_a_constant_rate_that_changes_once(ratio):
+    from surpyval.recurrent import HPP, ChangePoint
+
+    baseline = ChangePoint(HPP, tau=10.0)
+    model = ARI.from_params([0.5, ratio], 0.6, baseline=baseline)
+    x = np.array([5.0, 10.0, 20.0, 40.0])
+    calculated = model.mcf(x)
+    simulated = model.mcf(x, items=20_000, random_state=3)
+    np.testing.assert_allclose(simulated, calculated, rtol=0.03)
