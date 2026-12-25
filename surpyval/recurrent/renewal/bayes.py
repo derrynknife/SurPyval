@@ -1054,19 +1054,19 @@ class BayesianRenewal(BayesianResult):
         failures, now = self._units(age)
         state = self._state_rows(self.posterior.points, failures, now)
         x = np.asarray(x, dtype=float).reshape(-1)
-        return self._sf_given(state, now, x[None, None, :])
+        stops = self._stops(state, now)
+        return self._sf_given(state, now, x[None, None, :], stops)
 
     def _sf_given(
         self,
         state: npt.NDArray,
         now: npt.NDArray,
         x: npt.NDArray,
-        stops: npt.NDArray | None = None,
+        stops: npt.NDArray | None,
     ) -> npt.NDArray:
         """The survival function of each unit's next failure at ``x``
         ahead (broadcast against ``(P, U, m)``), from its state at every
-        posterior point. ``stops`` is :meth:`_stops` of them, where it is
-        known already."""
+        posterior point, and :meth:`_stops`."""
         life = self.target.life
         points = self.posterior.points
         cols = [c[:, :, None] for c in _columns(points[:, 1:])]
@@ -1074,8 +1074,7 @@ class BayesianRenewal(BayesianResult):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
                 reduction = state[:, :, None]
-                if stops is None:
-                    stops = self._stops(state, now)
+                assert stops is not None
                 ahead = np.minimum(x, stops[:, :, None] - t)
                 # (no reduction takes nothing off, even over all time)
                 taken = np.where(reduction > 0.0, reduction * ahead, 0.0)
