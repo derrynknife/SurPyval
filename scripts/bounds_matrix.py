@@ -251,6 +251,9 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         if spec.on:
             kw["on"] = fname
         kw = {**T._given(case, model, spec.method), **kw}
+        # (a copula regression's covariates are one set a series)
+        if "Z_dependence" in case.call_kwargs:
+            kw.setdefault("Z_dependence", case.call_kwargs["Z_dependence"])
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
@@ -1688,6 +1691,18 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
             r"it ran off to its limit",
         )
         for case in ("StudentTCopula", "StudentTCopula[D=3]")
+    },
+    # a free baseline at counts where no unit was at risk of a move
+    **{
+        ("DiscreteTimeMultiState[free]", fn, "lr"): (
+            "DiscreteTimeMultiState.cb's docstring (with a free baseline, a "
+            "probability that relies on a count on which no unit was at risk "
+            "of a move has no bound of any kind: nan, with a warning)",
+            r"\d+ of the \d+ predictions \(from count \d+\) give a chance of "
+            r"up to \S+ to a state on a count where no unit was at risk of "
+            r"leaving it",
+        )
+        for fn in ("cb", "length_of_stay_cb", "probability_of_reaching_cb")
     },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
