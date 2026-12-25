@@ -4,6 +4,8 @@ Working notes. Only a share `p` of the units can ever fail: `F(x) = p F0(x)`,
 `p` in `(0, 1]`; `p = 1` is the plain family, and a member. No windows here (late
 entry: section 7). With zeros as well, `zeros.md` section 4 leaves this problem.
 
+*Read by a second reader (sections 1 to 5, at fb555389, and the code at 7f1154d2): they hold, with the tie in section 2 put right since. Section 6 is not read.*
+
 ## 1. Setting
 
 `y` is the age or its log, `z = a + b y`, `b > 0`, and `z` has the distribution
@@ -71,9 +73,11 @@ there is a maximum: that row goes to minus infinity as `lam` goes to 0 or to
 infinity, and (2) does the rest. With units found failed by an age and running
 units only, the one finite way out is `lam` to infinity: the same chance `p` at
 every age, `B = V`, its binomial value. A member near it differs first at the
-youngest age, by `-p e^(-lam x1)`; so `L` rises from it exactly when the share found
-failed at the youngest age is below the share over all ages, and then there is a
-maximum. If the data are flat (`is_flat` in the package) no law of any kind is above `V`.
+youngest age, by `-p e^(-lam x1)`; so `L` rises from it if the share found
+failed at the youngest age is below the share over all ages, and then there is a maximum, and it falls if that share is above. *In a tie* it can still rise, by smaller
+terms: the next age whose share differs decides if it is below twice the youngest, else a term in `e^(-2 lam x1)` (the second reader's correction; they found 64 samples with a tie
+and a maximum). If the data are flat (`is_flat` in the package) no law of any kind is above `V`. The package takes "yes" from the first, "no" from the last, and else holds the fit
+to `V`. Such a maximum can be next to nothing: found failed 1 by 6 and 4 by 7, running 3 at 6, 2 at 7 and 7 at 8, it is 5e-9 above `V`, and the fit says "no finite maximum".
 
 **Gamma and Beta.** The density of `y` (the log of the age; `log(x/(1 - x))`) is log-concave, `exp(k z - e^z)` and the like, so
 the claim of `larger_families/README.md` section 1 is theirs too: where `C` stays above a level, some of the laws tend to a proper
@@ -364,4 +368,6 @@ and on such data it says next to nothing. A bound on `p` says so; the estimate d
 - *Gompertz, BirnbaumSaunders and the discrete families with `lfp`*; Gamma, Beta and InverseGaussian with `lfp` and rows other than exact and running, or with zeros and a row found failed by an age: a maximum may be known to exist, but no ceiling is.
 - *A share held at a value by the user.*
 - *More than about 3,000 different ages*, for the families without claim C: the triangles cost too much, and the package does not try.
+- *A warning that is wrong*: Gumbel, ages 2.87, 3.79, 3.74, 2.07, 2.78, 4.4, `c` = 0, 0, 1, 1, -1, 1, `n` = 2, 4, 2985, 80914, 3, 56: "no finite maximum", though claim A gives one. The search stops where Newton's
+  method has no start.
 - *How many peaks a Weibull with a share can have.* Not needed here.
