@@ -1580,6 +1580,11 @@ is described below.
   make it again. A slice of a ``SurpyvalData`` with any of these beside it is
   refused now: give the plain arrays instead (#2277).
 
+A ``CopulaRegression`` parameter's likelihood-ratio bounds with a Clayton,
+Gumbel, Frank, Joe or AMH family are about 4 times faster: the searches are
+given the likelihood's differences, taken together, in place of one likelihood
+at a time. The bounds differ from the earlier ones by about 1e-10.
+
 Most of the slowest likelihood-ratio bounds are faster: on the mean of a
 ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` or ``WeibullPO`` under 1 s
 where it took 10 to 25, of a ``RoystonParmarPH`` 4 s for 170, and on a
@@ -1588,10 +1593,6 @@ or a ``JointFrailty`` take a third to a fifth of the time, and those on a curve
 somewhat less than they did. These likelihood-ratio bounds are slower than in
 0.34, as they search further:
 
-- **A** ``CopulaRegression`` **parameter's bounds are about 4 times faster** with a
-  Clayton, Gumbel, Frank, Joe or AMH family: the searches are given the likelihood's
-  differences, taken together, in place of one likelihood at a time. The bounds differ from
-  the earlier ones by about 1e-10.
 - on truncated data, the first bound at a level: two to two and a half times as
   long on a distribution, and two to three times on a regression, up to eight
   on an ``Exponential`` baseline. That is still about a second, and mostly at
