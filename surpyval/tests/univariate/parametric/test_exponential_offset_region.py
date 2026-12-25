@@ -677,3 +677,104 @@ def test_zeros_that_do_not_part_from_the_lives_keep_the_searches():
     # Before 0, where the zeros are still to come, and at 0 for the density
     assert region.bounds("sf", -0.1, 1.92) is None
     assert region.bounds("df", 0.0, 1.92) is None
+
+
+# ---------------------------------------------------------------------------
+# With a limited share (lfp=True) and an end to every window: a unit is seen
+# because it failed in its window, and the share is in no part of the
+# likelihood. Next to it a quantile's bounds were nan (#2043).
+
+#: Failures late in their windows: the likelihood is highest at a rate of 0
+LATE_IN_WINDOWS = dict(x=[6.0, 7.1, 8.4, 9.2, 9.6], tr=[10.0] * 5)
+
+
+def _fit_with_a_share(x, tr, **ask):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.Exponential.fit(x, tr=tr, lfp=True, **ask)
+
+
+def _rates(x, tr, alpha_ci):
+    """The least and the greatest rate allowed, of the lives alone."""
+    x, tr = np.array(x), np.array(tr)
+
+    def nll(u):
+        r = np.exp(u)
+        return -(u - r * x - np.log(-np.expm1(-r * tr))).sum()
+
+    found = minimize_scalar(
+        nll, bounds=(-25, 5), method="bounded", options={"xatol": 1e-11}
+    )
+    least = min(found.fun, nll(-25)) + chi2.ppf(1 - alpha_ci, 1) / 2
+    low = 0.0
+    if nll(-25) > least:
+        low = np.exp(brentq(lambda u: nll(u) - least, -25, found.x))
+    return low, np.exp(brentq(lambda u: nll(u) - least, found.x, 6))
+
+
+@pytest.mark.parametrize(
+    "case, alpha_ci",
+    [
+        (LATE_IN_WINDOWS, 0.05),
+        (
+            dict(x=[0.8, 2.1, 3.3, 4.7, 6.2, 9.9], tr=[8, 9, 11, 9, 14, 12]),
+            0.2,
+        ),
+    ],
+)
+def test_a_share_that_the_likelihood_does_not_have(case, alpha_ci):
+    model = _fit_with_a_share(**case)
+    low, high = _rates(case["x"], case["tr"], alpha_ci)
+    ends = {
+        ("failure_rate", None): (low, high),
+        ("sf", 4.0): (np.exp(-4 * high), 1.0),
+        ("ff", 4.0): (0.0, 1 - np.exp(-4 * high)),
+        ("Hf", 4.0): (0.0, 4 * high),
+        ("hf", 4.0): (0.0, high),
+    }
+    # (0.6 is the share reported, where nothing says what it is)
+    assert model.lfp_p == pytest.approx(0.6)
+    for p in (0.1, 0.59, 0.5999, 0.6, 0.9):
+        ends["quantile", p] = -np.log1p(-p) / high, INF
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for (kind, at), right in ends.items():
+            found = _ask(model, kind, at, alpha_ci=alpha_ci)
+            assert found == pytest.approx(right, rel=1e-6, abs=1e-9), (
+                kind,
+                at,
+            )
+        share = model.param_cb("lfp_p", alpha_ci=alpha_ci, method="lr")
+    assert share.tolist() == [0.0, 1.0]
+
+
+def test_an_offset_beside_that_share():
+    # At a share of 1 it is the model without one
+    x, tr = np.array(WINDOW["x"]), np.array(WINDOW["tr"])
+    with_share = _fit_with_a_share(x, tr, tl=20.0, offset=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        alone = sp.Exponential.fit(x, tr=tr, tl=20.0, offset=True)
+    for kind, at, side in (("quantile", 0.5, 0), ("ff", 23.0, 1)):
+        found, whole = _ask(with_share, kind, at), _ask(alone, kind, at)
+        assert found[side] == pytest.approx(whole[side], rel=1e-6)
+    assert _ask(with_share, "quantile", 0.5)[1] == INF
+    assert _ask(with_share, "ff", 23.0)[0] == 0.0
+    assert _ask(with_share, "gamma", None) == pytest.approx(
+        _ask(alone, "gamma", None), rel=1e-6
+    )
+
+
+def test_a_share_that_the_likelihood_has_keeps_the_searches():
+    from surpyval.univariate.parametric.distributions import (
+        _exponential_region as own,
+    )
+
+    x, tr = LATE_IN_WINDOWS["x"], LATE_IN_WINDOWS["tr"]
+    others = (
+        _fit_with_a_share(x, [*tr[:-1], INF]),
+        _fit_with_a_share(x, tr, fixed={"lfp_p": 0.8}),
+        _fit_with_a_share(x, tr, hr=2.0),
+        _fit_with_a_share([*x, 0], [*tr, INF], zi=True),
+    )
+    assert [own.offset_region(model) for model in others] == [None] * 4

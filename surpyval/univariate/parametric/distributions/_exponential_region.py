@@ -29,7 +29,9 @@ next, and on the part below them all by its limit there.
 
 With zero inflation, and every window opening after 0 (or none), the
 likelihood is this one times that of the share at 0, and the extremes are
-over that share as well (``ZeroInflatedRegion``).
+over that share as well (``ZeroInflatedRegion``). A limited share, with an
+end to every window, is in no part of the likelihood, and any goes with the
+rates and offsets that the lives allow (``LimitedShareRegion``).
 """
 
 from __future__ import annotations
@@ -232,6 +234,8 @@ class OffsetRegion:
         #: of the rate where that is held; ``r`` is the units' own rate
         self.hr = 1.0
         self.held: float | None = None
+        #: The one offset there is, of a model with none to fit
+        self.only: npt.NDArray | None = None
         self._within: dict[float, Any] = {}
         self._peaks: dict[bytes, tuple[npt.NDArray, npt.NDArray]] = {}
 
@@ -363,6 +367,10 @@ class OffsetRegion:
         return self._within[drop]
 
     def _pieces(self, drop: float) -> tuple[list[npt.NDArray], float] | None:
+        if self.only is not None:
+            most = float(self.peak(self.only)[1][0])
+            self.best = most, float(self.only[0])
+            return [self.only], max(most, self.fitted) - drop
         g = self.offsets()
         height = self.peak(g)[1]
         # (each piece of the region has a peak: every one is looked for)
@@ -612,6 +620,48 @@ class ZeroInflatedRegion:
         return out
 
 
+class LimitedShareRegion:
+    """The region of a model of which a share ``p`` ever fails, where the
+    window of every unit has an end: each was seen because it failed in it,
+    ``p`` is in the likelihood and in the window's probability alike, and
+    any share above 0 is allowed at any level. With a share of 1 a function
+    is that of the ``lives`` (an ``OffsetRegion``); its other end is that of
+    a share next to 0, with no failure."""
+
+    #: The end of each function with no failure: its side, and the value
+    _NONE = {
+        "sf": (1, 1.0),
+        "ff": (0, 0.0),
+        "Hf": (0, 0.0),
+        "hf": (0, 0.0),
+        "df": (0, 0.0),
+        "qf": (1, np.inf),
+        "mean": (1, np.inf),
+        "mrl": (1, np.inf),
+    }
+
+    def __init__(self, lives: OffsetRegion) -> None:
+        self.lives = lives
+        self.within = lives.within
+
+    def bounds(
+        self, kind: str, at: Any, drop: float
+    ) -> tuple[float, float] | None:
+        """``bounds`` for this region."""
+        if kind == "lfp_p":
+            return 0.0, 1.0
+        found = bounds(self.lives, kind, at, drop)
+        if found is None or kind not in self._NONE or np.isnan(found).any():
+            return found
+        if kind == "qf" and float(at) == 0:
+            # (where the lives start, whatever share of them fails)
+            return found
+        side, value = self._NONE[kind]
+        ends = list(found)
+        ends[side] = value
+        return ends[0], ends[1]
+
+
 def _functions(
     kind: str, at: Any
 ) -> tuple[Callable, float | None, tuple[float, ...]] | None:
@@ -681,8 +731,12 @@ def _at_the_top(kind: str, time: float | None) -> tuple[float, ...]:
     return (ends[kind],)
 
 
+#: The region of the model's likelihood, one of the three.
+Region = OffsetRegion | ZeroInflatedRegion | LimitedShareRegion
+
+
 def bounds(
-    region: OffsetRegion | ZeroInflatedRegion,
+    region: Region,
     kind: str,
     at: Any,
     drop: float,
@@ -693,7 +747,7 @@ def bounds(
     ``drop`` below the greatest; ``None`` for a function not known here.
     Of ``sides``, -1 is the least and 1 the greatest: one that is not asked
     for is ``nan`` (of a region in one piece)."""
-    if isinstance(region, ZeroInflatedRegion):
+    if not isinstance(region, OffsetRegion):
         return region.bounds(kind, at, drop)
     if at is not None and np.isnan(float(at)):
         return np.nan, np.nan
@@ -780,9 +834,7 @@ def _range(
     return ends[0], ends[1]
 
 
-def warn_left_out(
-    region: OffsetRegion | ZeroInflatedRegion, model: Any, drop: float
-) -> None:
+def warn_left_out(region: Region, model: Any, drop: float) -> None:
     """Warn that the level leaves the fit itself out: it stopped short of
     the greatest likelihood, which the bounds are measured from
     (``OffsetRegion.within`` has found it), by more than ``drop``."""
@@ -790,9 +842,7 @@ def warn_left_out(
     if isinstance(region, ZeroInflatedRegion):
         share = region.share if region.held is None else region.held
         short += region.log_share(share)
-        lives = region.lives
-    else:
-        lives = region
+    lives = region if isinstance(region, OffsetRegion) else region.lives
     top, at = lives.best
     short += top
     if short <= drop:
@@ -809,13 +859,17 @@ def warn_left_out(
     )
 
 
-def offset_region(model: Any) -> OffsetRegion | ZeroInflatedRegion | None:
-    """The region of a fitted offset ``Exponential`` ``model``, kept;
+def offset_region(model: Any) -> Region | None:
+    """The region of a fitted ``Exponential`` ``model`` with an offset, kept;
     ``None`` for one it does not hold for: lives without truncation (whose
-    ends the searches find), a limited failure population, zero inflation
-    whose likelihood does not part (``_without_zeros``), a held offset, and
-    where the likelihood here is not the fit's."""
-    if not model.offset or model.lfp or model._is_fixed_param("gamma"):
+    ends the searches find), a limited share or zero inflation whose
+    likelihood does not part (``_without_zeros``), a held offset, and where
+    the likelihood here is not the fit's. And of one with a limited share
+    whose likelihood does not have it, with no offset too."""
+    limited = model.lfp and not model.zi and _share_is_free(model)
+    if not (model.offset or limited) or (model.lfp and not limited):
+        return None
+    if model.offset and model._is_fixed_param("gamma"):
         return None
     data = model.surv_data
     t = np.asarray(data.t, dtype=float)
@@ -829,6 +883,15 @@ def offset_region(model: Any) -> OffsetRegion | ZeroInflatedRegion | None:
         kept = (key, _region_of(model))
         held["_offset_region_kept"] = kept
     return kept[1]
+
+
+def _share_is_free(model: Any) -> bool:
+    """Whether the limited share of ``model`` is in no part of its
+    likelihood (``LimitedShareRegion``): the window of every unit has an end,
+    and the share is not held. A known hazard ratio does not leave it so."""
+    ends = np.asarray(model.surv_data.t, dtype=float)[:, 1]
+    held = model._is_fixed_param(model.lfp_name)
+    return bool(np.isfinite(ends).all()) and not held and model.hr == 1
 
 
 def _without_zeros(model: Any) -> tuple[Any, float, float] | None:
@@ -858,7 +921,7 @@ def _without_zeros(model: Any) -> tuple[Any, float, float] | None:
     return rest, float(n[zero].sum()), float(n[lives & whole].sum())
 
 
-def _region_of(model: Any) -> OffsetRegion | ZeroInflatedRegion | None:
+def _region_of(model: Any) -> Region | None:
     data, counts = model.surv_data, (0.0, 0.0)
     if model.zi:
         found = _without_zeros(model)
@@ -869,6 +932,8 @@ def _region_of(model: Any) -> OffsetRegion | ZeroInflatedRegion | None:
         region = OffsetRegion(data)
         if not np.isfinite(region.top):
             return None
+        if not model.offset:
+            region.only, region.flat = np.array([-region.top]), None
         region.hr = float(model.hr)
         rate = np.log(np.asarray(model.params[:1], dtype=float) * region.hr)
         if model._is_fixed_param("failure_rate"):
@@ -877,7 +942,9 @@ def _region_of(model: Any) -> OffsetRegion | ZeroInflatedRegion | None:
             np.array([float(model.gamma) - region.top]), rate
         )[0]
     region.fitted = float(here)
-    out: OffsetRegion | ZeroInflatedRegion = region
+    out: Region = region
+    if model.lfp:
+        out = LimitedShareRegion(region)
     if model.zi:
         out = ZeroInflatedRegion(region, *counts)
         with np.errstate(all="ignore"):
