@@ -350,7 +350,7 @@ def test_default_path_is_glmnets(l1_ratio):
     )
     ref = np.asarray(GLMNET_PATH[l1_ratio])
     got = path.coefficients
-    assert all(m.maximum == "verified" for m in path.models)
+    assert all(m.maximum == "not proven" for m in path.models)
     if l1_ratio == 0:
         # glmnet reports its first ridge fit as 0 (1e-37): its lambda_max
         # of a ridge path is a convention, and the ridge fit there is not

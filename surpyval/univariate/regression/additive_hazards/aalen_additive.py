@@ -84,6 +84,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -304,6 +305,7 @@ def _default_bandwidth(times: npt.NDArray) -> float:
     return max(1.06 * spread * max(times.size, 2) ** (-1 / 5), 1e-12)
 
 
+@names_its_missing_bounds
 class AalenAdditiveModel(
     DiagnoseMixin,
     ConditionalSurvivalMixin,

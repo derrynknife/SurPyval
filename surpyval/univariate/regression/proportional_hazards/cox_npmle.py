@@ -83,10 +83,7 @@ from surpyval.utils.covariates import (
     finite_covariate_mask,
 )
 from surpyval.utils.linalg import wald_bound_on_support
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -102,6 +99,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -531,7 +529,7 @@ def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
     """The model's ``maximum`` and, with ``warn``, one warning when it is
-    not ``"verified"`` (``IntervalCoxPH``'s rule: a coefficient whose
+    not ``"not proven"`` (``IntervalCoxPH``'s rule: a coefficient whose
     information has fallen below ``1e-4`` of its scale has run away)."""
     sol = fit.solution
     kept = fit.kept
@@ -559,7 +557,7 @@ def _check_maximum(
                 "check the covariates for extreme values, or rescale them",
             )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 def _names(causes: list, single: bool, cols: list) -> list:
@@ -861,6 +859,7 @@ def _restore_neg_ll(model: Any, model_dict: dict) -> None:
     model._neg_ll = float(model_dict["_neg_ll"])
 
 
+@names_its_missing_bounds
 class CoxNPMLEModel(
     InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
 ):

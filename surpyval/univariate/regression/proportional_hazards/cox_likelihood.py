@@ -28,6 +28,7 @@ import numpy as np
 import numpy.typing as npt
 from pandas import isna
 from scipy.optimize import OptimizeResult
+from scipy.sparse import csr_matrix
 
 from surpyval.univariate.parametric.fitters.runaway import LOG_MAX
 from surpyval.utils import is_missing_event
@@ -385,7 +386,8 @@ def _tree_cover(
     lo_n = np.asarray(lo, dtype=np.int64) + size
     hi_n = np.asarray(hi, dtype=np.int64) + size + 1
     which = np.arange(lo_n.size)
-    nodes, owners = [], []
+    # (no range at all is covered by no node)
+    nodes, owners = [lo_n[:0]], [which[:0]]
     while lo_n.size:
         left = (lo_n & 1) == 1
         nodes.append(lo_n[left])
@@ -399,6 +401,53 @@ def _tree_cover(
         keep = lo_n < hi_n
         lo_n, hi_n, which = lo_n[keep], hi_n[keep], which[keep]
     return np.concatenate(nodes), np.concatenate(owners)
+
+
+class WindowSums:
+    """Sums over windows of event times: each row is at risk at the times
+    ``first .. last - 1`` of ``m`` (none where ``last <= first``).
+
+    With late entries a risk set's sum is often taken as that of every row
+    that has not left, less that of the rows still to enter. Where those
+    have by far the larger risks, the difference is rounding: with risks
+    1e8 times larger the partial likelihood was maximised up to 4 short of
+    its maximum. Here every sum is one of additions only, through a segment
+    tree over the times (:func:`_tree_cover`), so that a sum of terms that
+    are not negative keeps all but the last of its digits. ``O(n log m)``."""
+
+    def __init__(self, first: npt.NDArray, last: npt.NDArray, m: int) -> None:
+        rows = np.flatnonzero(last > first)
+        size = _tree_size(m)
+        nodes, owners = _tree_cover(first[rows], last[rows] - 1, size)
+        self._shape = (int(m), int(np.size(first)))
+        # Rows to nodes, and nodes to times: a time sums the nodes above it
+        self._rows = csr_matrix(
+            (np.ones(nodes.size), (nodes, rows[owners])),
+            shape=(2 * size, self._shape[1]),
+        )
+        levels = size.bit_length()
+        above = np.arange(m)[:, None] + size >> np.arange(levels)[None, :]
+        self._times = csr_matrix(
+            (
+                np.ones(above.size),
+                (np.repeat(np.arange(m), levels), above.ravel()),
+            ),
+            shape=(self._shape[0], 2 * size),
+        )
+
+    def by_time(self, values: npt.NDArray) -> npt.NDArray:
+        """At each time the sum of the rows' ``values`` (one row each, any
+        shape after) over the rows at risk."""
+        flat = values.reshape(self._shape[1], -1)
+        out = self._times @ (self._rows @ flat)
+        return out.reshape((self._shape[0],) + values.shape[1:])
+
+    def by_row(self, values: npt.NDArray) -> npt.NDArray:
+        """For each row the sum of the times' ``values`` (one row each, any
+        shape after) over the times that it is at risk."""
+        flat = values.reshape(self._shape[0], -1)
+        out = self._rows.T @ (self._times.T @ flat)
+        return out.reshape((self._shape[1],) + values.shape[1:])
 
 
 def _grouped_logsumexp(

@@ -32,7 +32,7 @@ from surpyval.tests.recurrent.test_order_of_counts import (
     profile,
     rows_of,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
 GROWTH = [GoelOkumoto, MusaOkumoto, YamadaDelayedS, RayleighDefects]
@@ -103,7 +103,7 @@ def test_a_maximum_is_one_that_beats_the_limits(fitter):
                 assert not exists, systems
                 said[False] += 1
                 continue
-        assert (model.maximum == "verified") == exists, systems
+        assert (model.maximum in PASSED_CHECKS) == exists, systems
         said[exists] += 1
         if exists:
             n = np.array([n for *_, n in rows])
@@ -153,7 +153,7 @@ def test_the_limits_are_where_the_likelihood_goes():
 def test_inflection_s_looks_for_a_peak_before_it_refuses():
     # One event expected in each of the three, by an S about 5
     model = fit(InflectionS, ([(4, 6), [1]], [(0, 5, 10), [1, 1]]))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     at = np.ravel(model.cif([4.0, 5.0, 6.0, 10.0]))
     expected = [at[2] - at[0], at[1], at[3] - at[1]]
     assert expected == pytest.approx([1, 1, 1], rel=0.02)
@@ -188,7 +188,7 @@ def test_inflection_s_can_run_to_a_hyperbola():
     x = [0.75, 1, 1.5, 2.5, 3.25, 4, 5, 1.5, 3.5, 4.25, 4.75, 5]
     c = [0] * 6 + [1] + [0] * 4 + [1]
     model = InflectionS.fit(x, i=[0] * 7 + [1] * 5, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert -model.neg_ll() > 10 * np.log(10 / 10) - 10 + 0.13
 
 

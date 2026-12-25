@@ -74,6 +74,11 @@ from surpyval.recurrent.joint_frailty import (
     _minimise,
     log_frailty_integral,
 )
+from surpyval.recurrent.regression._separation import (
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
+)
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
@@ -97,6 +102,7 @@ from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -109,6 +115,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = [
     "SharedFrailtyModel",
@@ -707,6 +714,15 @@ def fit_shared_frailty(
     kept = np.setdiff1d(np.arange(p), aliased)
     q = kept.size
     Zk = layout.Z[:, kept]
+    ran_off = q > 0 and refuse_or_flag(
+        no_maximum(
+            dist,
+            watched_of(data),
+            kept,
+            names or [f"coef_{j}" for j in range(p)],
+            frailty=True,
+        )
+    )
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
@@ -814,8 +830,8 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = "verified" if verified else "unverified"
-    if not verified:
+    out.maximum = "no finite maximum" if ran_off else reached(verified)
+    if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
     out.data = data
@@ -844,6 +860,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.coeffs, dtype=float)
 
 
+@names_its_missing_bounds
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
@@ -887,7 +904,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     cluster_ids : list
         The clusters, in the order of :meth:`frailties`.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------

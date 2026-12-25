@@ -150,7 +150,7 @@ def test_a_lag_of_0_is_the_model_without_one():
 
 def test_recovers_a_fleet_simulated_with_a_lag():
     model = _fit(0.5)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.lag == 0.5
     truth = dict(
         a=3.0,
@@ -342,7 +342,7 @@ def test_a_path_of_ones_own_infinite_at_0_is_refused_at_the_fit():
         items.append(
             surpyval.ItemLifetime(
                 k,
-                **({"observed": 2.0} if k % 3 else {"right_censored": 2.0}),
+                **{"observed" if k % 3 else "right_censored": 2.0 + 0.1 * k},
                 markers=dict(zip(ages, y)),
             )
         )

@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
 from .release_time import ReleaseTimeMixin
@@ -83,6 +84,19 @@ def refuse_crow(where: str, method: Any) -> None:
         )
 
 
+#: What the printout says of a model whose likelihood has no highest point.
+_NO_HIGHEST_POINT = (
+    "\nMaximum             : local. With the time of the change unknown, the "
+    "likelihood"
+    "\n                      has no highest point here: it rises without "
+    "limit for a"
+    "\n                      burst just before a failure. These are the "
+    "usual"
+    "\n                      estimates, and nothing is wrong with your data."
+)
+
+
+@names_its_missing_bounds
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,
@@ -140,6 +154,13 @@ class ParametricRecurrenceModel(
     #: parameters, ``"unknown"`` for one restored from a dict saved
     #: without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven: 0 for a closed form. ``None`` where it is not.
+    maximum_gap: "float | None" = None
+    #: Whether the likelihood is known to have no highest point
+    #: (``no_maximum.state_of_checks``): some ``ChangePoint`` models with
+    #: ``tau`` estimated.
+    _no_highest_point: bool = False
 
     # -- serialisation -----------------------------------------------------
 
@@ -181,6 +202,12 @@ class ParametricRecurrenceModel(
             ),
         ),
         Maximum(),
+        Field(
+            "no_highest_point",
+            attr="_no_highest_point",
+            get=lambda model: model._no_highest_point or None,
+            optional=True,
+        ),
         # An intensity model on another clock (EffortClock, ChangePoint) is
         # not stateless: its model's name, and the effort or the time of the
         # change.
@@ -237,6 +264,7 @@ class ParametricRecurrenceModel(
             + _FITTED_BY.get(getattr(self, "how", "MLE"), "MLE")
             + "\nParameters          :\n"
             + param_string
+            + (_NO_HIGHEST_POINT if self._no_highest_point else "")
             + notes_text(self)
         )
 

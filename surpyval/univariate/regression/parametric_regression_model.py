@@ -17,6 +17,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
     maximum_entry,
@@ -171,10 +172,10 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "Gamma": (
         "its likelihood-ratio region can hold a second piece, at a large "
         "Gamma shape, which at high levels joins the estimate's, and the "
-        "search can stop short of it with no warning (99% upper bounds on "
-        "the cumulative hazard, the hazard and the density were found 11 "
-        "to 19% short of a point inside the region); it is a known gap, "
-        "refused until the search reaches the region's extreme"
+        "search can stop short of it with no warning (95% upper bounds on "
+        "the cumulative hazard and the density were found 23% and 15% short "
+        "of a point inside the region); it is a known gap, refused until "
+        "the search reaches the region's extreme"
     ),
     "LogNormal": _second_piece("a small sigma", "17%"),
     "BirnbaumSaunders": _second_piece("a small alpha", "17%"),
@@ -357,9 +358,10 @@ class ParametricRegressionModel(
     formula: str | None = None
     _model_spec: Any = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero gradient and
-    #: a positive-definite Hessian), ``"unverified"`` or ``"no finite
-    #: maximum"``, each as the fit's warnings say (principles 12 and 13);
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
+    #: ``"unverified"`` or ``"no finite maximum"``, the last two as the
+    #: fit's warnings say (principles 12 and 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
     #: last failure (``additive_hazards._ridge``), and for a fit to
@@ -456,14 +458,14 @@ class ParametricRegressionModel(
 
         Encodes just enough to rebuild the covariate link: for the fixed-form
         families the link name; for Accelerated Life the built-in life-model
-        name. Raises ``NotImplementedError`` for any link that cannot be
+        name. Raises a ``ValueError`` for any link that cannot be
         reconstructed from a name.
         """
         phi_param_map = self.reg_model.phi_param_map
         if not isinstance(phi_param_map, dict):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "This model's covariate coefficients are not a fixed name map "
-                "and cannot be serialised."
+                "and cannot be serialised. Keep the model with pickle."
             )
         reg_name = self.reg_model.name
         base: dict[str, Any] = {
@@ -489,10 +491,11 @@ class ParametricRegressionModel(
             )
 
             if reg_name not in LIFE_MODELS:
-                raise NotImplementedError(
+                raise NotAvailable(
                     "Serialisation of an Accelerated Life model requires a "
                     "built-in life model (one of {}); the {!r} life model "
-                    "cannot be rebuilt from a name.".format(
+                    "cannot be rebuilt from a name. Keep the model with "
+                    "pickle, or refit it with a built-in one.".format(
                         sorted(LIFE_MODELS), reg_name
                     )
                 )
@@ -505,18 +508,19 @@ class ParametricRegressionModel(
             return base
 
         if self.kind not in _SERIALISABLE_KINDS:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "Serialisation is implemented for the fixed-form regression "
                 "families (Accelerated Failure Time, Proportional Hazard, "
                 "Proportional Odds, Additive Hazard) and Accelerated Life; "
                 "the {!r} model's covariate link cannot be rebuilt from a "
-                "name.".format(self.kind)
+                "name. Keep the model with pickle.".format(self.kind)
             )
         if reg_name not in _SERIALISABLE_REG_NAMES:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "This {} model carries a non-standard covariate link ({!r}) "
                 "that cannot be serialised; only the built-in log-linear / "
-                "additive links round-trip.".format(self.kind, reg_name)
+                "additive links round-trip. Keep the model with "
+                "pickle.".format(self.kind, reg_name)
             )
         base["reg_model_name"] = reg_name
         return base
@@ -543,7 +547,7 @@ class ParametricRegressionModel(
         which are rebuilt from the distribution and life-model names. A model
         with a genuinely bespoke covariate link (e.g. a custom life model whose
         parameterisation is not a fixed name map) cannot be rebuilt from a name
-        and raises ``NotImplementedError``.
+        and raises a ``ValueError``.
 
         See Also
         --------
@@ -1465,10 +1469,12 @@ class ParametricRegressionModel(
             # Additive-hazards reg models have no multiplier: the
             # covariate effect enters as beta'Z added to the hazard, so
             # phi() is undefined rather than an AttributeError (#277).
-            raise NotImplementedError(
+            raise NotAvailable(
                 "phi() is not defined for additive-hazards models: the "
                 "covariate effect is additive (beta'Z on the hazard), "
-                "not a multiplier."
+                "not a multiplier. Read the coefficients, what each "
+                "covariate adds to the hazard, from summary(), or compare "
+                "hf(x, Z) at two rows of covariates."
             )
         # Relative to the centre for a baseline kept there (#463).
         return phi(self._centred(Z), *self._eval_params()[self.k_dist :])
@@ -2111,6 +2117,12 @@ class ParametricRegressionModel(
         built-in links; an accelerated life model is refused, since its
         life model has no "no effect" value in general.
 
+        For an additive hazards model the chi-squared distribution can be
+        the wrong one, and the p-value too small: where the fit is on the
+        boundary of its support, which it warns of, and more generally on a
+        baseline whose hazard starts from 0, such as a Weibull of shape 2 or
+        more (:doc:`/regression/parametric`).
+
         Returns
         -------
         dict
@@ -2613,8 +2625,9 @@ class ParametricRegressionModel(
                 random_state=random_state,
             )
             return x, Z_out + self.center
-        raise NotImplementedError(
-            f"random() is not implemented for {self.kind} models."
+        raise NotAvailable(
+            f"random() is not implemented for {self.kind} models. Draw "
+            "by inversion instead: qf(u, Z) at uniform random numbers u."
         )
 
     def _require_data(self, what: str) -> None:
@@ -2713,6 +2726,7 @@ class ParametricRegressionModel(
     _FIT_STATE = (
         "data",
         "res",
+        "maximum_gap",
         "fun",
         "_neg_ll",
         "_aic",

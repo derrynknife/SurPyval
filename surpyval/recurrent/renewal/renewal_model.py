@@ -43,6 +43,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The values of the restoration parameter at which each family is a
 #: perfect and a minimal repair process (#513): the Kijima ``q`` of the
@@ -1172,6 +1173,7 @@ class UnitStates:
         )
 
 
+@names_its_missing_bounds
 class RenewalModel(
     ParameterBoundsMixin,
     DiagnoseMixin,

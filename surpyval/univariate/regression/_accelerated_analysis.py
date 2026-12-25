@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.validation import check_alpha_ci, warn_past_tested
 
 #: Boltzmann's constant in electronvolts per kelvin: exactly
@@ -316,7 +317,7 @@ class AcceleratedLifeAnalysisMixin:
             }
 
         dist = self.distribution
-        with ignoring_warnings():
+        with ignoring_warnings(), fit_anyway():
             separate = [dist.fit(**rows(j)) for j in kept]
         ll_separate = -float(sum(m.neg_ll() for m in separate))
         shapes = [float(m.params[names.index(shape_name)]) for m in separate]

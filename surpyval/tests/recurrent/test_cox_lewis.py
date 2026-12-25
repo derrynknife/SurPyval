@@ -300,12 +300,12 @@ def test_cox_lewis_maximum_checked_in_the_units_of_beta():
         c += [0] * n + [1]
     x, i, c = np.array(x), np.array(i), np.array(c)
     model = no_warnings(CoxLewis.fit, x, i, c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     units = np.array([1.0, 1.0 / x.max()])
     slope = grad(model._neg_ll)(model.params) * units / model._n_obs
     assert np.all(np.abs(slope) < 1e-4)
     scaled = no_warnings(CoxLewis.fit, x / 1e5, i, c)
-    assert scaled.maximum == "verified"
+    assert scaled.maximum == "not proven"
     t = np.array([2e4, 6e4, 1e5])
     np.testing.assert_allclose(model.cif(t), scaled.cif(t / 1e5), rtol=1e-3)
 

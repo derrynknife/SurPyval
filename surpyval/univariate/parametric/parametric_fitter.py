@@ -14,7 +14,11 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.share_window import FEW_DIGITS, log_share_of_window
+from surpyval.utils.share_window import (
+    FEW_DIGITS,
+    log_alive,
+    log_share_of_window,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -246,6 +250,54 @@ def _support_guarded(
     # point inside the support itself (``_array_inputs``).
     guarded._inside = fn  # type: ignore[attr-defined]
     return guarded
+
+
+# What a distribution on counts has between two of them: ``df``, ``hf`` and
+# ``log_df`` are those of no failure, and the others hold (``None``) their
+# value at the count below.
+_BETWEEN_COUNTS: dict[str, float | None] = {
+    "sf": None,
+    "ff": None,
+    "Hf": None,
+    "log_sf": None,
+    "log_ff": None,
+    "df": 0.0,
+    "hf": 0.0,
+    "log_df": -np.inf,
+}
+
+
+def _held_between_counts(
+    fn: Callable[..., Any], between: float | None
+) -> Callable[..., Any]:
+    """Wrap the function of a distribution on counts so that between two
+    whole counts it is what it is there: nothing fails between them, so
+    ``sf(2.5)`` is ``sf(2)`` and ``df(2.5)`` is 0 (``between``; ``None``
+    for a function that holds its value at the count below).
+
+    The formulas are those of a whole count, and most run on smoothly
+    between two: a Geometric's ``sf(0.5)`` was 0.84 where every unit still
+    runs, and a continuous cause competing with it had 17% too few
+    failures. The count below is ``floor``'s, so ``2.9999999999999996`` is
+    2, and an age below 0 is below the first count. Whole counts take the
+    unwrapped path untouched."""
+
+    @functools.wraps(fn)
+    def held(self: ParametricFitter, x: Any, *params: Any) -> Any:
+        # (a floor has no derivative: nothing differentiates a count)
+        if isinstance(x, ArrayBox):
+            return fn(self, x, *params)
+        below = onp.floor(x)
+        whole = below == x
+        if onp.all(whole):
+            return fn(self, x, *params)
+        out = fn(self, below, *params)
+        if between is not None:
+            out = np.where(whole, out, between)
+        return out[()] if isinstance(out, np.ndarray) else out
+
+    held._held_between_counts = True  # type: ignore[attr-defined]
+    return held
 
 
 # Python's own numbers, as a query is given
@@ -696,6 +748,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     # validation and callers branch on the trait.
     discrete: bool = False
 
+    # Whether that mass is on the whole counts of a time, between which the
+    # functions hold steady (``_held_between_counts``).
+    _on_counts: bool = False
+
     #: The ``repr``: ``Weibull: parametric fitter`` (#614).
     fitter_kind = "parametric fitter"
 
@@ -742,8 +798,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         # Every continuous distribution's own sf, ff, df, hf, Hf and log
         # functions are guarded outside its support (see
-        # ``_support_guarded``). The discrete ones guard their integer
-        # supports themselves, as their docstrings describe.
+        # ``_support_guarded``). The discrete ones guard the ends of their
+        # integer supports themselves, as their docstrings describe, and
+        # hold steady between two counts (``_held_between_counts``).
         super().__init_subclass__(**kwargs)
         # Innermost, surpyval's own formulas run on plain numpy where
         # nothing is being differentiated (``_untraced_plain``).
@@ -759,6 +816,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn = cls.__dict__.get(name)
                 if callable(fn) and not getattr(fn, "_support_guarded", False):
                     setattr(cls, name, _support_guarded(fn, below, above))
+        elif cls._on_counts:
+            for name, between in _BETWEEN_COUNTS.items():
+                fn = cls.__dict__.get(name)
+                if callable(fn) and not getattr(
+                    fn, "_held_between_counts", False
+                ):
+                    setattr(cls, name, _held_between_counts(fn, between))
         # Then every distribution's functions take lists and NaNs (see
         # ``_array_inputs``), outermost, so the guard sees an array.
         for name in _QUERY_FUNCTIONS:
@@ -1153,12 +1217,23 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             # (the mass at 0 is still ahead of a unit seen before 0)
             F = self.ff(x, *dist_params)
             mass = np.where(early, 0.0, 1.0)
-            return np.sum(n * np.log1p(-(f0 * mass + (p - f0) * F)))
-        if p == 1:
+            dead = f0 * mass + (p - f0) * F
+            few = unboxed(1.0 - dead) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log1p(-dead))
+            alive = 1.0 - dead
+        elif p == 1:
             return np.sum(n * (np.log1p(-f0) + self.log_sf(x, *dist_params)))
         else:
-            F = self.ff(x, *dist_params)
-            return np.sum(n * np.log(1 - f0 - (p - f0) * F))
+            alive = 1 - f0 - (p - f0) * self.ff(x, *dist_params)
+            few = unboxed(alive) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log(alive))
+
+        def log_sf(at: Any) -> Any:
+            return self.log_sf(at, *dist_params)
+
+        return np.sum(n * log_alive(alive, few, log_sf, x, early, f0, p))
 
     @_check_x_not_empty
     def ll_left_censored(
@@ -1496,8 +1571,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         its hazard ratio: ``log(1 - f0 [mass] - (p - f0) F(y - gamma))``,
         with the zero-inflation mass ``f0`` counted where ``mass`` is
         true. From ``log_sf`` where ``p = 1``, precise in the upper
-        tail; a continuous distribution's time is held at its support's
-        lower edge, where ``R`` is 1."""
+        tail, and where so few are alive that 1 less that has lost its
+        digits (``log_alive``); a continuous distribution's time is held at
+        its support's lower edge, where ``R`` is 1."""
         gamma, f0, p = extra
         y = y - gamma
         if not self.discrete:
@@ -1512,7 +1588,19 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 np.log1p(-f0) + self.log_sf(y, *dist_params),
                 np.log1p(-(1 - f0) * self.ff(y, *dist_params)),
             )
-        return np.log1p(-(f0 * mass + (p - f0) * self.ff(y, *dist_params)))
+        dead = f0 * mass + (p - f0) * self.ff(y, *dist_params)
+        few = unboxed(1.0 - dead) < FEW_DIGITS
+        if not np.any(few):
+            return np.log1p(-dead)
+        return log_alive(
+            1.0 - dead,
+            few,
+            lambda at: self.log_sf(at, *dist_params),
+            y,
+            ~np.asarray(mass, dtype=bool),
+            f0,
+            p,
+        )
 
     def _log_windows_hr(
         self,

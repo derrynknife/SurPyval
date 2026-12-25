@@ -17,11 +17,27 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import ParametricCompetingRisks, Weibull, WeibullJointPH
+from surpyval import (
+    JointPH,
+    ParametricCompetingRisks,
+    SurpyvalData,
+    Weibull,
+    WeibullJointPH,
+)
+from surpyval.degradation import LinearPath, SplinePath
+from surpyval.tests._helpers import quietly
+from surpyval.tests.univariate.joint._fleet import simulate_causes
 from surpyval.tests.univariate.joint.test_joint_causes import (
     _model,
     _simpson,
     _with_params,
+)
+from surpyval.univariate.joint._likelihood import (
+    _path_params,
+    cause_thetas,
+    log_cause_fails_between,
+    log_each_cause_fails_between,
+    log_hazard,
 )
 
 #: An item read four times, still running at 400.
@@ -158,6 +174,117 @@ def test_it_agrees_with_a_brute_force_integral(model, moved):
         )
 
 
+def _level_cif(shapes, effects, u, x):
+    """The chances of failing by each of two modes of scale 1,000 from ``u``
+    by the ages ``x``, where the marker is level and only its level varies
+    (standard deviation 0.5): the trapezoid's in age, Gauss-Hermite's in the
+    level."""
+    z, w = np.polynomial.hermite_e.hermegauss(25)
+    s = np.linspace(u, max(x), 40001)[1:]
+    s, ds = np.concatenate([[u], s]), s[1] - s[0]
+    out, running = 0.0, 0.0
+    for z_i, w_i in zip(z, w / w.sum()):
+        rise = [np.exp(0.5 * effect * z_i) for effect in effects]
+        H = sum(r * (s / 1000.0) ** b for r, b in zip(rise, shapes))
+        with np.errstate(divide="ignore"):
+            each = np.stack(
+                [
+                    r * b / 1000.0 * (s / 1000.0) ** (b - 1) * np.exp(-H)
+                    for r, b in zip(rise, shapes)
+                ]
+            )
+        steps = (each[:, 1:] + each[:, :-1]) / 2 * ds
+        so_far = np.concatenate([np.zeros((2, 1)), np.cumsum(steps, 1)], 1)
+        out = out + w_i * np.stack([np.interp(x, s, f) for f in so_far])
+        running += w_i * np.exp(-H[0])
+    return out / running
+
+
+@pytest.mark.parametrize("shape", [1.5, 8.0, 20.0, 50.0, 150.0])
+@pytest.mark.parametrize("u, x", [(0.0, [900.0, 1500.0]), (500.0, [1200.0])])
+def test_the_split_between_the_modes_with_a_large_shape(model, shape, u, x):
+    # All the failures by such a mode come in a narrow peak, which the 15
+    # ages of a whole piece passed by: 0.14 for 0.33 at a shape of 50
+    values = dict.fromkeys(model.parameter_names, 0.0)
+    values.update({"a": model.marker_reference, "sd_a": 0.5, "sd_b": 1e-9})
+    values.update({"sd_noise": 0.3, "bearing: alpha": 1000.0})
+    values.update({"seal: alpha": 1000.0, "seal: beta": 1.5})
+    values.update({"bearing: beta": shape, "bearing: marker_effect": 0.8})
+    values["seal: marker_effect"] = 0.5
+    moved = model.with_params([values[n] for n in model.parameter_names])
+    prediction = moved.predict(given=u)
+    expected = _level_cif((shape, 1.5), (0.8, 0.5), u, x)
+    for mode, chances in zip(("bearing", "seal"), expected):
+        np.testing.assert_allclose(prediction.cif(x, mode), chances, atol=2e-6)
+
+
+def _dense_cif(model, x, step=0.05):
+    """A new item's chances of failing by each mode by the ages ``x``: the
+    trapezoid's over ages ``step`` apart of the model's own hazards along
+    its paths, and 9 Gauss-Hermite points a path parameter."""
+    theta, likelihood = model._theta(), model._likelihood_model()
+    z, w = np.polynomial.hermite_e.hermegauss(9)
+    z = np.stack(np.meshgrid(z, z), axis=-1).reshape(-1, 2)
+    w = np.outer(w, w).ravel() / w.sum() ** 2
+    item = model._item_arrays(np.ones(1), np.zeros((1, 0)), *np.zeros((2, 0)))
+    # (only the first two parameters are moved off their means)
+    L = np.asarray(theta["L"])
+    b = theta["mu"][list(model._layout.varying)] + z @ L[:, :2].T
+    paths = np.asarray(_path_params(theta, model._layout, item.Z, b[None]))
+    s = np.arange(round(max(x) / step) + 1) * step
+    s[0] = 1e-6 * step
+    h = np.exp(
+        [
+            log_hazard(
+                cause, likelihood.path, paths, item, s[None], likelihood.centre
+            )[0]
+            for cause in cause_thetas(theta, model._layout)
+        ]
+    )
+    every = h.sum(axis=0)
+    H = np.cumsum((every[:, 1:] + every[:, :-1]) / 2 * step, axis=1)
+    f = h * np.exp(-np.concatenate([np.zeros((len(w), 1)), H], axis=1))
+    G = np.cumsum((f[..., 1:] + f[..., :-1]) / 2 * step, axis=2)
+    last = np.round(np.asarray(x) / step).astype(int) - 1
+    return np.einsum("j,cjt->ct", w, G[:, :, last])
+
+
+@pytest.mark.parametrize(
+    "path, options",
+    [
+        (LinearPath, {"lag": 830.0}),
+        (
+            LinearPath,
+            {"link": "cumulative", "lag": 450.0, "weight": ("window", 400.0)},
+        ),
+        (SplinePath(knots=[830.0], boundary=(0.0, 1500.0)), {}),
+    ],
+    ids=["lag", "window", "knot"],
+)
+def test_a_kink_in_the_peak_of_a_mode(path, options):
+    # The hazard turns at 830 (850 for the window), among the failures of a
+    # mode of shape 50 and scale 900: the pieces about them are split there
+    data = SurpyvalData.from_items(simulate_causes(30, seed=3)[0])
+    fit = quietly(JointPH(Weibull, path, **options).fit, data)
+    values = dict.fromkeys(fit.parameter_names, 0.0)
+    values |= {name: 1e-9 for name in values if name.startswith("sd_")}
+    values |= {"sd_noise": 0.3, "bearing: alpha": 900.0, "seal: alpha": 1500.0}
+    values |= {"bearing: beta": 50.0, "seal: beta": 1.5}
+    if "level" in values:
+        values |= {"level": 4.0, "rate": 0.002, "s1": 0.004, "sd_level": 0.3}
+    else:
+        values |= {"a": 4.0, "b": 0.004, "sd_a": 0.3, "sd_b": 0.001}
+    per_day = 400.0 if "weight" in options else 1.0
+    effect = fit.parameter_names[-1].removeprefix("seal: ")
+    values |= {f"bearing: {effect}": 0.8 / per_day}
+    values |= {f"seal: {effect}": 0.5 / per_day}
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    x = [850.0, 1000.0]
+    prediction = model.predict()
+    got = [prediction.cif(x, mode) for mode in model.causes]
+    np.testing.assert_allclose(got, _dense_cif(model, x), atol=1e-5)
+
+
 def test_the_bounds_hold_the_estimate(model, pred):
     after = np.array([450.0, 600.0, 900.0, 1500.0])
     for mode in model.causes:
@@ -246,6 +373,49 @@ def test_refusals_say_what_to_use(pred):
         pred.cb(500.0, on="sf", mode="seal")
 
 
-def test_an_infinite_age_is_nan(pred):
-    assert np.isnan(pred.cif(np.inf, "seal"))
+def test_an_infinite_age_is_the_chance_of_ever_failing(model, pred):
+    # It was nan, for want of a survival at an infinite age: now that sf(inf)
+    # is the chance of never failing, the modes share the rest as they do at
+    # every other age (test_joint_infinity.py has the values).
+    ever = sum(pred.cif(np.inf, mode) for mode in model.causes)
+    np.testing.assert_allclose(ever + pred.sf(np.inf), 1.0, rtol=1e-12)
+    assert pred.cif(np.inf, "seal") >= pred.cif(1e3, "seal")
     assert np.isnan(pred.cif(np.nan, "seal"))
+
+
+def test_every_mode_at_once_is_each_on_its_own(model):
+    # The chance uses the first, the likelihood the second, on intervals
+    # with and without a width
+    kernel, theta = model._likelihood_model(), model._theta()
+    lo = np.array([0.0, 200.0, 300.0, 400.0])
+    hi = np.array([150.0, 380.0, 300.0, 9000.0])
+    none = np.zeros(0)
+    items = model._item_arrays(hi, np.zeros((1, 0)), none, none)
+    b = 0.1 * np.arange(8.0).reshape(1, 4, 2) * np.array([1.0, 0.002])
+    params = np.asarray(
+        _path_params(
+            theta, kernel.layout, items.Z, np.broadcast_to(b, (4, 4, 2))
+        )
+    )
+    thetas = cause_thetas(theta, kernel.layout)
+    at_once = log_each_cause_fails_between(
+        thetas, kernel.path, params, items, lo, hi, kernel.centre
+    )
+    assert at_once.shape == (2, 4, 4)
+    assert np.all(at_once[:, 2] == -np.inf)
+    wide = [0, 1, 3]
+    for k in range(2):
+        items.e = np.full(4, k)
+        alone = log_cause_fails_between(
+            thetas, kernel.path, params, items, lo, hi, kernel.centre
+        )
+        np.testing.assert_allclose(
+            at_once[k, wide], alone[wide], rtol=1e-13, atol=1e-13
+        )
+
+
+def test_ages_in_any_order_and_more_than_once(model, pred):
+    # (past the age by which the item has failed they are worked out once)
+    x = np.array([5e4, 600.0, 450.0, 3e4, 600.0, 1e5, 400.0])
+    alone = np.array([float(pred.cif(age, "seal")) for age in x])
+    np.testing.assert_allclose(pred.cif(x, "seal"), alone, rtol=1e-9)

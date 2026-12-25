@@ -788,6 +788,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
         validate_renewal_times(data, dist, type(self).__name__)
+        self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(data, dist, kijima=kijima)
         # result is (very!!) sensitive to the initial value of q

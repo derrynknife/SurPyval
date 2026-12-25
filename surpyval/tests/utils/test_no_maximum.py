@@ -26,6 +26,8 @@ from surpyval.univariate.regression.additive_hazards import (
     additive_hazards_fitter,
 )
 from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
     quiet_maximum_warnings,
     warn_unverified,
 )
@@ -168,3 +170,38 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
     assert len(found) == 1, [str(w.message) for w in caught]
     assert "loss of precision" in str(found[0].message)
     assert not hasattr(model, "_unverified_reason")
+
+
+def test_verified_without_its_proof_is_read_as_not_proven():
+    """SurPyval 0.35 wrote "verified" for every fit that passed the checks
+    at its answer. A file that says so and has no ``maximum_gap`` says no
+    more than that; with it, it is the proof."""
+    x = np.random.default_rng(20261225).weibull(2.0, 40) * 10
+    model = sp.Weibull.fit(x)
+    saved = model.to_dict()
+    assert saved["maximum"] == model.maximum == "verified"
+    assert sp.from_dict(saved).maximum == "verified"
+    assert sp.from_dict(saved).maximum_gap == model.maximum_gap
+    del saved["maximum_gap"]
+    old = sp.from_dict(saved)
+    assert (old.maximum, old.maximum_gap) == ("not proven", None)
+    np.testing.assert_array_equal(old.params, model.params)
+    # (saved again, it stays what was read)
+    again = sp.from_dict(old.to_dict())
+    assert (again.maximum, again.maximum_gap) == ("not proven", None)
+
+
+def test_a_model_in_parts_is_proven_where_every_part_is():
+    """The parts' log-likelihoods add up, and so do the most they can be
+    below their maxima."""
+    x = np.array([1, 2, 3, 4, 5, 6, 7, 8.0])
+    e = np.array(["a", "b"] * 4)
+    model = sp.ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
+    parts = [model.models[k] for k in ("a", "b")]
+    assert [m.maximum for m in parts] == ["verified", "verified"]
+    assert model.maximum == "verified"
+    assert model.maximum_gap == sum(m.maximum_gap for m in parts)
+    parts[0].maximum, parts[0].maximum_gap = "not proven", None
+    assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    assert combined_maximum(m.maximum for m in parts) == "not proven"
+    assert combined_gap(parts) is None and combined_gap([]) is None

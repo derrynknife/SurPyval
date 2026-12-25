@@ -32,6 +32,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -42,11 +43,18 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The variance estimators of the non-parametric model.
 _VARIANCES = ("greenwood", "aalen", "robust")
 
 
+@refuses_fit_bayes(
+    "MultiState",
+    STEP_FUNCTION,
+    "Use ParametricMultiState.fit_bayes.",
+)
+@names_its_missing_bounds
 class MultiState(SerialisableMixin):
     r"""
     Non-parametric multi-state model: the Aalen-Johansen estimate of the

@@ -23,6 +23,7 @@ its own words.
 
 import contextlib
 import contextvars
+import math
 import warnings
 from collections.abc import Iterable, Iterator
 
@@ -46,11 +47,12 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   be higher elsewhere: the sensible, interior estimate, but not the
 #:   highest point of the likelihood, which has none. It is unbounded for an
 #:   additive hazards model whose baseline can concentrate at the last
-#:   failure, for an offset that can close on the first failure, and for a
-#:   mixture with a component that can shrink onto one failure, which the
-#:   printout says; a limit of the family fits better than an ExpoWeibull
-#:   that has stopped below its power law, which the fit warns of
-#:   (:func:`warn_local_maximum`).
+#:   failure, for an offset that can close on the first failure, for a
+#:   mixture with a component that can shrink onto one failure, and for a
+#:   change of rate at an unknown time that can be a burst at one failure
+#:   (some ``ChangePoint`` models), which the printout says; a limit of the
+#:   family fits better than an ExpoWeibull that has stopped below its power
+#:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
 #:   checks, and the fit warned so (:func:`warn_unverified`).
 #: - ``"no finite maximum"``: the likelihood has none on these data, and
@@ -102,10 +104,10 @@ def state_of_checks(model: object) -> str:
     """The ``maximum`` of a fitted ``model``, for code that asks what it is
     worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
     whose likelihood has no upper limit whatever the data (an offset, a
-    mixture; ``model._no_highest_point``). Its answer is the usual
-    estimate, it passed every check, and it warned of nothing, so it is
-    used as any fit that did is. Any other ``"local maximum"`` is one that
-    a better fit is known beside, and stays.
+    mixture, some change points; ``model._no_highest_point``). Its answer
+    is the usual estimate, it passed every check, and it warned of nothing,
+    so it is used as any fit that did is. Any other ``"local maximum"`` is
+    one that a better fit is known beside, and stays.
 
     Examples
     --------
@@ -154,6 +156,33 @@ def combined_maximum(states: Iterable[str]) -> str:
         if state in found:
             return state
     return "not applicable"
+
+
+def combined_gap(parts: Iterable[object]) -> "float | None":
+    """The ``maximum_gap`` of a model fitted in parts, whose
+    log-likelihood is the sum of theirs: the sum of the parts' own, as it
+    can be below its maximum by no more; ``None`` unless every part with a
+    likelihood has one, as its :func:`combined_maximum` is then not
+    ``"verified"`` either.
+
+    Examples
+    --------
+    >>> from types import SimpleNamespace
+    >>> from surpyval.utils.no_maximum import combined_gap
+    >>> proven = SimpleNamespace(maximum="verified", maximum_gap=0.25)
+    >>> known = SimpleNamespace(maximum="not applicable")
+    >>> combined_gap([proven, proven, known])
+    0.5
+    >>> print(combined_gap([proven, SimpleNamespace(maximum="not proven")]))
+    None
+    """
+    gaps = [
+        getattr(part, "maximum_gap", None)
+        for part in parts
+        if getattr(part, "maximum", "unknown") != "not applicable"
+    ]
+    known = [float(gap) for gap in gaps if gap is not None]
+    return sum(known) if known and len(known) == len(gaps) else None
 
 
 def maximum_entry(maximum: str, gap: "float | None" = None) -> dict:
@@ -211,11 +240,17 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
     ``default`` for one written before it was stored; a value that is not
     one of :data:`MAXIMUM_STATES` is refused.
 
+    ``"verified"`` without the ``"maximum_gap"`` that proves it is read as
+    ``"not proven"``: SurPyval 0.35 and older wrote it for every fit that
+    passed the checks at its answer, which is all it says.
+
     Examples
     --------
     >>> from surpyval.utils.no_maximum import restored_maximum
     >>> restored_maximum({"maximum": "verified", "maximum_gap": 1e-8})
     'verified'
+    >>> restored_maximum({"maximum": "verified"})
+    'not proven'
     >>> restored_maximum({})
     'unknown'
     """
@@ -225,6 +260,8 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
             f"The dictionary's 'maximum' is {maximum!r}; it must be one of "
             f"{list(MAXIMUM_STATES)}."
         )
+    if maximum == "verified" and model_dict.get("maximum_gap") is None:
+        return reached(True)
     return maximum
 
 
@@ -512,10 +549,17 @@ class NoFiniteMaximumError(ValueError):
     """
 
 
+#: Whether the fit under way is of one part of a model (:func:`refused_in`)
+_IN_A_PART: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_of_a_part", default=False
+)
+
+
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
     """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
-    maximum, in the refusal of that part's fit.
+    maximum, in the refusal of that part's fit, whose advice is then for the
+    model (:func:`late_entry_advice`).
 
     Examples
     --------
@@ -530,10 +574,27 @@ def refused_in(part: str) -> Iterator[None]:
     ...     print(error)
     In the fit of cause 'b': no unit failed
     """
+    token = _IN_A_PART.set(True)
     try:
         yield
     except NoFiniteMaximumError as error:
         raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+    finally:
+        _IN_A_PART.reset(token)
+
+
+def late_entry_advice(watched: str, fix: str) -> str:
+    """What to do where units that all entered late leave no maximum:
+    ``watched`` from the start, ``fix`` a parameter, or fit another
+    distribution. Only the last in a part of a model (:func:`refused_in`): a
+    unit enters a second state late whatever is done, and a multi-state or
+    competing risks fit takes no fixed parameters."""
+    if _IN_A_PART.get():
+        return "Fit another distribution, such as an Exponential"
+    return (
+        f"Give units {watched}, {fix}, or fit another distribution, such as "
+        "an Exponential"
+    )
 
 
 def no_maximum_refusal(
@@ -589,14 +650,28 @@ def touching_refusal(
     )
 
 
-def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+def one_age_refusal(
+    name: str,
+    at: float,
+    share: float,
+    spread: str,
+    window: tuple[float, float] = (-math.inf, math.inf),
+) -> str:
     """The refusal of units all inspected at the one age ``at``, a
-    ``share`` of them found failed."""
+    ``share`` of them found failed, and all seen through the one truncation
+    ``window``."""
+    entered, last = window
+    seen = ""
+    if last < math.inf:
+        since = "by" if entered == -math.inf else f"between {entered:g} and"
+        seen = f", for a unit that fails {since} {last:g},"
+    elif entered > -math.inf:
+        seen = f", for a unit still running at {entered:g},"
     return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well",
+        f"{share:.3g} by {at:g}{seen} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
         # (the highest value is reached, by a whole curve of parameters)

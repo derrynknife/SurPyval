@@ -43,6 +43,7 @@ import warnings
 import numpy as np
 
 from surpyval import SurpyvalData, WeibullJointPH
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -57,6 +58,7 @@ from surpyval.tests.calibration.test_coverage_joint_causes import (
     truth,
 )
 from surpyval.tests.univariate.joint._fleet import CENTRE, simulate_causes
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -64,6 +66,16 @@ MODULES = (
     "surpyval/univariate/joint/",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_unknown_modes_recovery_and_coverage",
+        "WeibullJointPH[causes]",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's; some modes unknown",
+    ),
 )
 
 REPS = smoke_reps(200)
@@ -115,7 +127,7 @@ def test_joint_unknown_modes_recovery_and_coverage():
     )
     names = runs[0]["names"]
     label = "joint unknown modes"
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     if smoke_run():
         n = len(runs)
         check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
