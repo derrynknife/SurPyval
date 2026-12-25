@@ -8,6 +8,7 @@ the quantile held and the rest fitted from many starts, and by closed forms.
 """
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -70,6 +71,28 @@ def _drawn(seed):
         data["tr"] = np.where(data["c"] == 1, np.inf, data["tr"])
     z = Z[0] if r.uniform() < 0.6 else np.round(Z.mean(0), 3)
     return data, z, float(r.choice([0.1, 0.5]))
+
+
+def _many_covariates(seed):
+    """A random sample with three to five covariates and each life in a
+    window of its own, covariates and a time to ask at."""
+    r = np.random.default_rng(seed)
+    r.integers(20)
+    k, n = int(r.integers(3, 6)), int(r.integers(20, 61))
+    Z, b = np.round(r.normal(size=(n, k)), 3), r.normal(0, 0.35, k)
+    x = np.round(10 * r.weibull(1.8, n) * np.exp(-Z @ b) + 0.05, 4)
+    window = r.integers(3)
+    tl = np.round(x * r.uniform(0.3, 0.95, n), 3)
+    tr = np.round(x * r.uniform(1.03, 2.2, n), 3)
+    data = {"x": x, "Z": Z, "tl": tl, "tr": tr}
+    if window == 1:
+        data["c"] = (r.uniform(size=n) < 0.25).astype(int)
+        data["tr"] = np.where(data["c"] == 1, np.inf, tr)
+    elif window == 2:
+        data["tr"] = np.full(n, np.inf)
+    z = Z[int(r.integers(n))] if r.uniform() < 0.5 else np.round(Z.mean(0), 3)
+    t = np.quantile(x, r.choice([0.2, 0.5, 0.8])) * r.choice([1, 1, 2.5])
+    return data, z, float(np.round(t, 3))
 
 
 _LOGNORMAL = {
@@ -920,6 +943,37 @@ def test_a_plateau_does_not_crowd_out_an_ordinary_valley():
     with np.errstate(all="ignore"):
         found = region.look(held, held.hat - 2.4032, (), True)
     assert found[0].d == pytest.approx(2.08874, abs=1e-5)
+
+
+# With several covariates a valley is held by as many rows, and there are
+# dozens of them: the bounds stopped at 0.584946, 0.980113 and 0.430605, with
+# no warning. Within 1e-6 of the ends here the deviance is 1.6423740,
+# 1.6423736 (of 1.6423744) and 6.6348920 (of 6.6348966) in 400 digits.
+@pytest.mark.parametrize(
+    "fitter, i, on, alpha, bound, right",
+    [
+        (sp.LogisticPO, 8, "sf", 0.2, "two-sided", [0.268314, 0.990141]),
+        (sp.LogNormalPO, 33, "hf", 0.01, "two-sided", [0, 0.824276]),
+    ],
+)
+def test_a_valley_that_several_rows_hold(fitter, i, on, alpha, bound, right):
+    data, z, t = _many_covariates([2043, 86, i, 5])
+    found = _survival(fitter, data, z, t, alpha, bound, on)
+    assert np.ravel(found) == pytest.approx(right, rel=5e-6)
+
+
+def test_the_starts_are_not_all_on_one_plateau():
+    # (a deviance for each point: most of them on a plateau at 0)
+    d = np.r_[np.zeros(900), 5.0 + np.arange(100), np.inf, np.nan]
+    d = np.random.default_rng(1).permutation(d)
+    held = SimpleNamespace(deviance=lambda v, x: d[x.astype(int)[:, 0]].copy())
+    points = np.arange(len(d), dtype=float)[:, None]
+    some = d[LinearRegion._some(None, held, 0.0, points, 40).astype(int)[:, 0]]
+    assert len(some) == len(np.unique(some)) == 40
+    assert np.all(np.isfinite(some)) and np.sum(some == 0) == 1
+    assert np.max(some) > 80
+    every = LinearRegion._some(None, held, 0.0, points, 500)
+    assert len(every) == 101
 
 
 @pytest.mark.parametrize("deviance", [1e234, np.inf])
