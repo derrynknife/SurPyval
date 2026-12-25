@@ -10,15 +10,15 @@ Working notes. The first two families; the others are at the end.
 | `B`, without windows | the better of two power laws cut off at an age. Two numbers each; by hand on complete data (section 2) | the best of: those two, a law with two exponential tails on the log age, and **every GeneralizedGamma** (section 3) |
 | The data decide "yes" by themselves | in one case, from the signs of the rows (section 2). The rise can be too small to matter: 1e-301 in one sample | from the signs of the rows at each limit (section 3) |
 | The data decide "no" by themselves | complete data: always settled either way, by a ceiling over every parameter value (section 2) | open |
-| What is left of the search | one shape: for a fixed shape the rest is one concave problem | two shapes, the same |
+| What is left of the search | one shape: for a fixed shape the rest is one concave problem. Any censoring: a ceiling over the shape for `|Q| >= 0.01`, proven but slow near the peak (section 2b) | two shapes, the same |
 | With windows | the list of limits is written out (section 5), not tested yet. A failure at its own `tr` can leave `L` without an upper limit | the same |
 
 Two things for a user:
 
 - **A small sample has no best GeneralizedGamma.** On complete data none was
-  found with 4 failures or fewer. On Normal samples of the log age, 200 of
-  each size, a best answer exists in 0.5% with 5 failures, 26% with 8, 46%
-  with 10, 86% with 20, 97% with 30 and all with 50.
+  found with 4 failures or fewer. Shares by number of failures and the law
+  that drew them are in `refusals.md`: with 10 failures 26% to 41%, with 30
+  failures 80% to 97%.
 - **The GeneralizedF mostly has no best answer on 15 to 60 units** (92 of 107
   random samples). Often its likelihood climbs towards `P = 0`, which it never
   reaches: the best law is the GeneralizedGamma itself (66 of the 76 samples
@@ -176,6 +176,110 @@ milliseconds each. The arithmetic is in doubles, without a bound on rounding.
 
 `L` nears `B` from below at both ends on complete data (that's what `beta_T`
 shows), so `B` is always a local ceiling there, never a point to climb from.
+
+## 2b. Censored rows: two bounds on the best L at a shape
+
+Let `Lam(k)` be the highest `L` over location and scale at the shape `k`
+(`Q = 1/sqrt k`, the branch `Q > 0`; the other branch is the same for `-y`),
+`N` the number of units, and
+
+    h(k)  = k log k - k - log Gamma(k)
+    ht(k) = h(k) - log k = k log k - k - log Gamma(k + 1)
+
+**Claim.** Without windows, if test 1 passes and some row is exact or a finite
+interval, then for any rows and weights:
+
+- `Lam(k) - N h(k)` never rises with `k`, and
+- `Lam(k) - N ht(k)` never falls with `k`.
+
+Neither bound depends on the data.
+
+*Proof.* At a fixed `k`, `L` is concave in `(beta, c)` with `z = beta y - c`,
+and a highest point exists (section 1). `G = e^z` is Gamma(`k`). For a row
+write `E_i` for the mean given its range (for an exact row, the value itself).
+Using `g'(z) = (k - e^z) g(z)`:
+
+1. The slope in `c` is `-sum n_i E_i[k - e^z]`. At the highest point it is 0,
+   so `sum n_i E_i[e^z] = N k`.
+2. The slope in `beta`, times `beta`, is
+   `sum n_i (1 + E_i[z (k - e^z)])` plus `c` times the slope in `c`. (Integrate
+   `(z g)'` over the range. For an exact row it's `1 + (z + c)(k - e^z)` from
+   `log beta`.) So at the highest point
+   `sum n_i E_i[z e^z] - k sum n_i E_i[z] = N`.
+3. `Lam'(k)` is the slope of `L` in `k` at the highest point (Danskin; with
+   several highest points the one-sided slopes are the extremes over them, and
+   all of them obey 1 and 2): `sum n_i E_i[z] - N psi(k)`.
+4. *Upper:* `E_i[z] <= log E_i[e^z]` (Jensen), and by concavity of log with 1,
+   `sum n_i log E_i[e^z] <= N log k`. So `Lam'(k) <= N (log k - psi(k)) = N h'(k)`.
+5. *Lower:* `E_i[z e^z] >= m_i log m_i` with `m_i = E_i[e^z]` (Jensen, `t log t`
+   convex), and with 1, `sum n_i m_i log m_i >= N k log k`. By 2,
+   `k sum n_i E_i[z] >= N k log k - N`, so
+   `Lam'(k) >= N (log k - 1/k - psi(k)) = N ht'(k)`. ∎
+
+**What it gives.**
+
+- *A ceiling for a stretch of shapes from its two ends.* On `[k1, k2]`,
+  `Lam(k)` is at most the lower of `Lam(k1) + N (h(k) - h(k1))` and
+  `Lam(k2) + N (ht(k) - ht(k2))`. One rises and one falls, so the highest
+  value is where they cross.
+- *Everything below a shape at once.* `ht(k)` tends to 0 as `k` falls to 0 and
+  never rises, so for every `k <= k1`, `Lam(k) <= Lam(k1) - N ht(k1)`, about
+  `Lam(k1) + N k1 log(1/k1)`.
+- *How fast the profile nears its limit at `k = 0`.* `Lam(0+)` exists, and
+  `Lam(0+) <= Lam(k) + N |ht(k)|` for every `k`.
+- *Nothing near the Normal.* Near `k = infinity` (`Q = 0`) both bounds open
+  like `N log(1/|Q|)`. In `Q` they say `|dLam/dQ| <= N/|Q|`, but the true
+  slope is finite there: the skewness score.
+
+**`Lam` itself, as a bound** (`ceiling_inner.py`). At a fixed shape `L` is
+concave, so it lies below its tangent plane at any point. The highest value
+under the planes at the point found and three around it is a linear programme
+with three unknowns, solved by its dual's corners. It holds whatever the
+search did: a failed search only gives a bound far above the value. The
+search first failed at shapes below 1e-3. There `L` is linear to rounding over
+a wide stretch, and Newton's step was no guide. It now also tries steps along
+the slope, short to long, and starts at the cut-off law. The bound was within
+1e-9 of the value found at 99.4% of 34,560 shapes, and infinite (planes that
+don't enclose a peak) at 0.2%.
+
+**Checks.**
+
+- `shape_bounds.py`, with values found and bounds above: in 144 samples, both
+  branches, 120 shapes from 1e-3 to 1e5, no found value broke either bound.
+  An earlier run that used found values only showed "breaks" of up to 0.9.
+  They were the search stopping early: in 50 digits the values were right,
+  and the higher value at a neighbouring shape was real.
+- `shape_ceiling.py` cuts the shapes in `(0, K]` into cells until each is below
+  a target. On samples that have a best answer, with the target the best found
+  plus a tolerance:
+
+  | Tolerance | Shapes on the branch with the peak | Seconds a sample |
+  |---|---|---|
+  | 1e-2 | 700 to 5,000 | 5 to 24 |
+  | 1e-4 | 7,000 to 22,000 (one sample: not settled in 20,000) | 40 to 84 |
+
+  The branch without the peak took 65 to 1,200 shapes. The cost grows like
+  one over the square root of the tolerance, as first-order bounds must: a
+  cell next to the peak has to be narrower than the tolerance over `N`.
+
+**Open, in order of use.**
+
+1. *Near the Normal* (`|Q| < 0.01` here). At the highest point
+   `dLam/dQ = -(2N/Q^3) [(log q - psi(q)) + Q m]`, `q = 1/Q^2`, with `m` the
+   mean of `w = (y - mu)/sigma` over the units' conditional laws, mixed by
+   their weights. The two identities above, in `w`, say that this mixture's
+   cumulant function `K` has `K(Q) = 0` and `K'(Q) - K'(0) = Q`. From that,
+   `|dLam/dQ| <= N (|Q| + M3) / 6`, with `M3` the largest third cumulant of
+   the mixture tilted by `e^{tw}`, `t` between 0 and `Q`. So what's missing is
+   a bound on `M3` near the highest point. Each unit's conditional law is
+   log-concave, and its mean of `w (e^{Qw} - 1)/Q` is at most `N / n_i`, which
+   should be enough.
+2. *A bound on `Lam''`.* With it, the cells next to the peak could be wide, and
+   1e-6 would cost a few dozen shapes, not a hundred thousand.
+3. *"None" where `B` is the branch's own limit.* `Lam(k)` nears `B` from below
+   as `k` falls to 0, at a rate of order `k`, while the bound for small shapes
+   allows `N k log(1/k)`. So a refusal still needs the rate at `k = 0` made
+   exact: the signs of section 2 with constants.
 
 ## 3. GeneralizedF
 
@@ -352,10 +456,8 @@ rests on the search over two shapes.
 
 ## 7. Open
 
-- **A ceiling over the shapes with censored rows** (GeneralizedGamma). The
-  problem has one dimension, and each point of it is concave. What's missing is a
-  bound for a whole stretch of `k`. For exact rows `L` is also concave in `k` at a
-  fixed `(beta, c)`, which is a start.
+- **The ceiling over the shape near the Normal, and faster near the peak**
+  (GeneralizedGamma, section 2b).
 - **A ceiling over the two shapes** (GeneralizedF), complete data first.
 - **Windows:** the points at the end of section 5, then a test.
 - **How far above `B` is worth calling a best answer.**
@@ -385,6 +487,9 @@ of their own. The first has one: `L` is concave in `(u, v)`.
 - `decide.py`: `B` and the search over the shapes, for both families.
 - `complete.py`: the GeneralizedGamma on complete data, with a ceiling.
 - `rises.py`: the signs of sections 2 and 3.
+- `shape_bounds.py`, `ceiling_inner.py`, `shape_ceiling.py`, `check_ceiling.py`: section 2b.
+- `windows_by_slopes.md`: section 5 on one page. `refusals.md`: drafts for the fix
+  session, and how often a best answer exists.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
   in high precision.

@@ -172,7 +172,7 @@ def value(law, parts, beta, c, grad=False):
     return (L, g, H) if grad else L
 
 
-def best(law, rows, steps=60):
+def best(law, rows, steps=200, starts=()):
     """The highest L for each shape, and the (beta, c) that has it."""
     parts = split(rows)
     s, e, n = (np.asarray(v, float) for v in rows)
@@ -189,6 +189,10 @@ def best(law, rows, steps=60):
                 v = value(law, parts, b, cc)
                 up = v > L
                 L, beta, c = np.where(up, v, L), np.where(up, b, beta), np.where(up, cc, c)
+        for sb, sc_ in starts:  # starts of the caller's own, one a shape
+            v = value(law, parts, sb, sc_)
+            up = v > L
+            L, beta, c = np.where(up, v, L), np.where(up, sb, beta), np.where(up, sc_, c)
         for m in (hi + edge, lo - edge, hi + w, lo - w):
             v = value(law, parts, b, b * m)
             up = v > L
@@ -199,28 +203,54 @@ def best(law, rows, steps=60):
         sub = type(law)(*(a[on] for a in law.args))
         b0, c0 = beta[on], c[on]
         L0, g, H = value(sub, parts, b0, c0, True)
-        sc = np.sqrt(np.maximum(-np.stack([H[:, 0, 0], H[:, 1, 1]], 1), 1e-300))
-        A = -H / (sc[:, :, None] * sc[:, None, :])
-        A = np.where(np.isfinite(A), A, 0) + 1e-13 * np.eye(2)
-        det = np.maximum(A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1] ** 2, 1e-14)
-        q = np.where(np.isfinite(g / sc), g / sc, 0)
-        d = np.stack(
+        # Newton's step doesn't depend on the coordinates, but its rounding
+        # does: measure y from where the law's mass is, z = beta (y - y0) - c'
+        y0 = (c0 + sub.mean) / b0
+        J = np.zeros((len(on), 2, 2))
+        J[:, 0, 0], J[:, 1, 0], J[:, 1, 1] = 1.0, y0, 1.0
+        gt = np.einsum("nij,ni->nj", J, g)
+        Ht = np.einsum("nki,nkl,nlj->nij", J, H, J)
+        sc = np.sqrt(np.maximum(-np.stack([Ht[:, 0, 0], Ht[:, 1, 1]], 1), 1e-300))
+        A = -Ht / (sc[:, :, None] * sc[:, None, :])
+        A = np.where(np.isfinite(A), A, 0) + 1e-15 * np.eye(2)
+        det = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1] ** 2
+        bad = ~(det > 1e-15)  # not concave to rounding: a step uphill instead
+        det = np.where(bad, 1.0, det)
+        A = np.where(bad[:, None, None], np.eye(2), A)
+        q = np.where(np.isfinite(gt / sc), gt / sc, 0)
+        dt = np.stack(
             [A[:, 1, 1] * q[:, 0] - A[:, 0, 1] * q[:, 1],
              A[:, 0, 0] * q[:, 1] - A[:, 0, 1] * q[:, 0]], 1
         ) / det[:, None] / sc
-        gain = (g * d).sum(1)
-        t = np.minimum(1.0, 0.9 * b0 / np.maximum(-d[:, 0], 1e-300))
-        up = np.zeros(len(on), bool)
-        go = np.isfinite(gain) & (gain > 1e-10 * (1 + np.abs(L0)))
-        for _ in range(18):
-            if not (go & ~up).any():
-                break
-            b1, c1 = b0 + t * d[:, 0], c0 + t * d[:, 1]
-            ok = go & ~up & (value(sub, parts, b1, c1) >= L0 + 1e-4 * t * gain)
-            beta[on[ok]], c[on[ok]] = b1[ok], c1[ok]
-            up |= ok
-            t = np.where(up, t, t / 4)
-        on = on[up]  # the rest are at their peak, up to rounding
+        d = np.einsum("nij,nj->ni", J, dt)
+        # Where L is linear to rounding (a small shape, far from its
+        # cut-off), Newton's step is no guide: then also try steps along the
+        # slope, from tiny to far, and keep the best. L is concave, so the
+        # best of these is uphill whenever any step is.
+        dg = np.stack([gt[:, 0] * b0**2, gt[:, 1] * (1 + np.abs(c0)) ** 2], 1)
+        dg = np.einsum("nij,nj->ni", J, dg / np.maximum(np.abs(dg).max(1), 1e-300)[:, None])
+        dirs = [(d, 2.0 ** -np.arange(0, 12))] if True else []
+        dirs.append((dg, 2.0 ** np.arange(-30, 12)))
+        top = L0.copy()
+        nb, nc = b0.copy(), c0.copy()
+        for D, ts in dirs:
+            T = ts[None, :] * np.ones((len(on), 1))
+            cap = 0.9 * b0 / np.maximum(-D[:, 0], 1e-300)  # keep beta > 0
+            T = np.minimum(T, cap[:, None])
+            bb = (b0[:, None] + T * D[:, 0:1]).ravel()
+            cc = (c0[:, None] + T * D[:, 1:2]).ravel()
+            rep = type(law)(*(np.repeat(a_[on], T.shape[1]) for a_ in law.args))
+            v = value(rep, parts, bb, cc).reshape(T.shape)
+            v = np.where(np.isfinite(v), v, -np.inf)
+            j = np.argmax(v, 1)
+            vj = v[np.arange(len(on)), j]
+            up = vj > top
+            top = np.where(up, vj, top)
+            nb = np.where(up, bb.reshape(T.shape)[np.arange(len(on)), j], nb)
+            nc = np.where(up, cc.reshape(T.shape)[np.arange(len(on)), j], nc)
+        moved = top > L0 + 1e-13 * (1 + np.abs(L0))
+        beta[on], c[on] = nb, nc
+        on = on[moved]  # the rest are at their peak, up to rounding
         if not len(on):
             break
     return value(law, parts, beta, c), beta, c
