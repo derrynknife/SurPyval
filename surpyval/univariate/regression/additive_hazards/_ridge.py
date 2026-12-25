@@ -34,6 +34,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .._prediction import baseline_kind
+from ._window_ends import interval_ends
 
 _LOG2 = float(np.log(2.0))
 #: The hazard of a standard Normal at 0, in units of 1 / sigma
@@ -286,12 +287,15 @@ def _limit_rows(data: Any, x_star: float, H_star: float) -> _Rows | None:
     return rows if np.all(np.isfinite(rows.A)) else None
 
 
-def _signs(data: Any, x_star: float) -> tuple[npt.NDArray, npt.NDArray]:
+def _signs(
+    data: Any, x_star: float, start: float = 0.0
+) -> tuple[npt.NDArray, npt.NDArray]:
     """``(positive, signed)``: the covariate rows at which ``beta'Z`` must
     be positive in the limit (each failure, left-censored unit and interval
     or window that ends before ``x*``), and those at which it must not be
     negative (every other observed time up to ``x*``, the time's sign times
-    ``Z``: the cumulative hazard ``x beta'Z`` is not negative either)."""
+    ``Z``: the cumulative hazard ``x beta'Z`` is not negative either). The
+    baseline's support starts at ``start``."""
     positive, signed = [], []
 
     def ends(x: Any, Z: Any) -> None:
@@ -312,8 +316,8 @@ def _signs(data: Any, x_star: float) -> tuple[npt.NDArray, npt.NDArray]:
         observed(data.x_r, data.Z_r)
     if data.x_il.size:
         ends(data.x_ir, data.Z_i)
-        observed(data.x_il, data.Z_i)
-        observed(data.x_ir, data.Z_i)
+        for x, Z, seen in interval_ends(data, start):
+            observed(x, Z, hazard=seen)
     if data.x_tl.size:
         ends(data.x_tr, data.Z_t)
         observed(data.x_tl, data.Z_t, hazard=False)
@@ -508,7 +512,7 @@ def find_ridge(
         return None
     coef = np.array(params, dtype=float)[k:]
     free = [j for j in range(coef.size) if j + k not in held]
-    positive, signed = _signs(data, x_star)
+    positive, signed = _signs(data, x_star, float(dist.support[0]))
     start = _feasible(positive, signed, coef, free)
     if start is None:
         return None

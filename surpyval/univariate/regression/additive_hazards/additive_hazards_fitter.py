@@ -37,9 +37,11 @@ baseline that starts at 0 the hazard can be negative at first. The fit keeps
 every observed point inside the support -- :math:`H \\ge 0` at every time,
 interval bound and finite truncation time, and :math:`h \\ge 0` at the times
 and bounds -- since the likelihood would otherwise rise without limit by
-putting ``sf`` above 1 at the data (#828). A fit that ends against that limit
-(:math:`H = 0` at an observation: that unit's support starts there) is
-returned with a warning, its ``maximum`` ``"unverified"`` and its standard
+putting ``sf`` above 1 at the data (#828). A bound where the life's own window
+starts or ends, as the 0 of :math:`(0, x]`, is no observation of the life, and
+is held as a truncation time is (``_window_ends``). A fit that ends against
+that limit (:math:`H = 0` at an observation: that unit's support starts there)
+is returned with a warning, its ``maximum`` ``"unverified"`` and its standard
 errors approximate: the maximum is on the boundary, as a threshold's is at
 the smallest observation, and not a stationary point. The likelihood is climbed
 along the boundary to it (``_boundary``, #2190); where no maximum is found
@@ -111,6 +113,7 @@ from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
 from ._ridge import find_ridge
+from ._window_ends import interval_ends
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -209,10 +212,27 @@ class AdditiveHazardsFitter(
         dist_params = np.array(params[: self.k_dist])
         beta = params[self.k_dist :]
         bz = self._beta_Z(Z, beta)
-        at_inf = onp.isposinf(onp.asarray(getval(x), dtype=float))
-        if not onp.any(at_inf):
-            return self.Hf_dist(x, *dist_params) + x * bz
-        return self._Hf_at_inf(x, at_inf, bz, dist_params)
+        times = onp.asarray(getval(x), dtype=float)
+        at_inf = onp.isposinf(times)
+        if onp.any(at_inf):
+            return self._Hf_at_inf(x, at_inf, bz, dist_params)
+        # Nothing has happened by 0, whatever the parameters, on a baseline
+        # whose support starts there, but the second derivatives of its H_0
+        # can be nan at 0 (a Weibull's holds 0 ** (beta - 2)): a life
+        # written as from 0, with tl=0 or as (0, x], then had no exact
+        # derivatives, and its fit could end short on the boundary. (Not
+        # for a derivative in x, whose value there is the hazard's.)
+        at_0 = times == 0
+        if (
+            onp.any(at_0)
+            and self.dist.support[0] == 0
+            and getval(x) is x
+            and onp.all(self.Hf_dist(0.0, *getval(dist_params)) == 0)
+        ):
+            x_in = onp.where(at_0, 1.0, times)
+            H = self.Hf_dist(x_in, *dist_params) + x_in * bz
+            return np.where(at_0, 0.0, H)
+        return self.Hf_dist(x, *dist_params) + x * bz
 
     def _Hf_at_inf(
         self, x: Numeric, at_inf: Any, bz: Boxable, dist_params: Any
@@ -276,20 +296,19 @@ class AdditiveHazardsFitter(
             return value * np.nan
         return value
 
-    @staticmethod
-    def _observed_points(data: SurpyvalData) -> list[tuple]:
+    def _observed_points(self, data: SurpyvalData) -> list[tuple]:
         """The points of ``data`` that must be inside the support, as
         ``(x, Z, observed)``: the times and interval bounds (where the
         hazard must also be non-negative), and the finite truncation
         times (where only the cumulative hazard is checked: a window may
         open where the hazard of a protective row is still negative, as
-        at 0)."""
+        at 0), an interval's bound that is one of them included
+        (:mod:`._window_ends`)."""
         points = [
             (data.x_o, data.Z_o, True),
             (data.x_r, data.Z_r, True),
             (data.x_l, data.Z_l, True),
-            (data.x_il, data.Z_i, True),
-            (data.x_ir, data.Z_i, True),
+            *interval_ends(data, float(self.dist.support[0])),
         ]
         if data.x_tl.size:
             for bound in (data.x_tl, data.x_tr):
