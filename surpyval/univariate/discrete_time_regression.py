@@ -65,6 +65,7 @@ from surpyval.univariate.binomial_regression import (
     _pick,
     _profile,
     fit_glm,
+    fit_proven,
     fitted_state,
     link_pieces,
     score_and_information,
@@ -676,7 +677,10 @@ def _solve(
             "separating covariate out (surpyval.KaplanMeier fits the "
             "curve without covariates)."
         )
-    bs, _, converged = fit_glm(design.y, design.m, design.X, link)
+    if strict:
+        bs, converged = fit_proven(design.y, design.m, design.X, link)
+    else:
+        bs, _, converged = fit_glm(design.y, design.m, design.X, link)
     if strict and not converged:
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "

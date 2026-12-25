@@ -282,7 +282,16 @@ a coefficient of 0.05, on baselines whose own hazard is 0.13 to 0.23 at the
 median life, the interval held the truth in 94% of samples of 40 units and in
 95% of 200, on each of them. With 0.02, at shape 2, it held it in 92% and 94%.
 Most of the misses are of fits on the boundary of their support, so the bounds
-and the test warn there.
+and the test warn there. A multi-state model whose transitions are fitted
+together (moves known to lie between two times, right-truncated units, visits)
+cannot tell that one of them is on that boundary, and gives no such warning.
+
+A competing-risks or multi-state model takes its bounds from every cause or
+transition at once. With an ``ExponentialAH`` one on the boundary of its
+support, as where nobody in a group failed of that cause, they are found
+exactly if every cause of a competing-risks model is an ``ExponentialAH``, and
+are ``nan`` with a warning otherwise: the search cannot leave the boundary, and
+stopped at bounds that were far too narrow.
 
 At small sample sizes every bound method of an additive hazards model can
 fall short of its nominal level on some targets. In a study of 74

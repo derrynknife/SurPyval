@@ -23,6 +23,11 @@ that it runs for ever from there, ``exp(-(H(inf | b) - H(X | b)))``
     \mid T > X\big],
 
 which holds at any ``X``.
+
+The same serves a finite age far past ``X`` (:meth:`Forever.log_sf_hf`), with
+the hazard from ``X`` to it, integrated in log age, in place of the hazard for
+ever: from a thousand times ``alpha`` on, where nearly every item still
+running at ``X`` runs for ever.
 """
 
 from __future__ import annotations
@@ -64,6 +69,12 @@ SURE = 0.99
 #: chance is above that, it may be more than 0.1% out.
 ENOUGH = 0.95
 SEEN = 1e-12
+#: The multiple of ``alpha`` past the item's age from which a finite age is
+#: taken from an earlier one: up to there the ordinary rule is close. The
+#: survival steps there by the ordinary rule's error, up to 9e-7 of itself
+#: where the hazard follows the marker's value, and so may rise by as much;
+#: from there on it falls, to the chance of never failing.
+FROM = 1e3
 #: The points along a hazard so steep are this much closer together than an
 #: ordinary prediction's, which are up to 1% out here (1e-4 with these). For
 #: more than two varying parameters it is the rule across the slope that is
@@ -88,6 +99,11 @@ PIECE = 0.5
 _X, _W = np.polynomial.legendre.leggauss(8)
 #: The nodes times ages worked out at once, at most.
 PART = 50_000
+_WHY = (
+    "items like it differ so much in their hazard that many of those still "
+    "running at {:g} times alpha fail later. Take it as approximate, and "
+    "check the spread of the path's parameters and the marker's effect."
+)
 
 
 def log_outlives(
@@ -111,6 +127,30 @@ def log_outlives(
     return out
 
 
+def _log_rate(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    params: npt.NDArray,
+    t: npt.NDArray,
+    v: npt.NDArray,
+) -> npt.NDArray:
+    """The log of the hazard (AFT: of the rate of ageing) per unit of log
+    age, at the ages ``t exp(v)``: ``(N, K, A)``."""
+    s = t[:, None] * np.exp(v)
+    path, c = model.path, model.centre
+    total = np.full(params.shape[:2] + v.shape, -np.inf)
+    if model.layout.survival == "AFT":
+        from . import _aft
+
+        total = np.asarray(_aft._log_rate(theta, path, params, arrays, s, c))
+    else:
+        for th in cause_thetas(theta, model.layout):
+            log_h = log_hazard(th, path, params, arrays, s, c)
+            total = np.logaddexp(total, np.asarray(log_h))
+    return _filled(total + np.log(s)[:, None, :])
+
+
 def _outlives(
     theta: dict,
     model: Model,
@@ -119,30 +159,7 @@ def _outlives(
     t: npt.NDArray,
 ) -> npt.NDArray:
     aft = model.layout.survival == "AFT"
-    if aft:
-        from . import _aft
-
-        thetas = [theta]
-    else:
-        thetas = cause_thetas(theta, model.layout)
-
-    def log_rate(v: npt.NDArray, at: npt.NDArray, rows: Any) -> npt.NDArray:
-        """The log of the hazard (AFT: of the rate of ageing) per unit of
-        log age, ``v`` past the log of ``t``."""
-        s = t[rows, None] * np.exp(v)
-        items = arrays.take(rows)
-        path, c = model.path, model.centre
-        total = np.full(at.shape[:2] + v.shape, -np.inf)
-        for th in thetas:
-            if aft:
-                log_h = _aft._log_rate(th, path, at, items, s, c)
-            else:
-                log_h = log_hazard(th, path, at, items, s, c)
-            total = np.logaddexp(total, np.asarray(log_h))
-        return _filled(total + np.log(s)[:, None, :])
-
-    every = np.arange(len(t))
-    far = log_rate(FURTHER, params, every)
+    far = _log_rate(theta, model, arrays, params, t, FURTHER)
     # falling still at the last ages, or gone: the integral has a limit
     settles = (far[..., -1] < far[..., -2]) | np.isneginf(far[..., -1])
     # (AFT: the age still to be used up has no such cap)
@@ -151,17 +168,35 @@ def _outlives(
     slow = ~ends & (far.max(axis=-1) > NOTHING)
     for i in np.flatnonzero(slow.any(axis=1)):
         which = np.flatnonzero(slow[i])
+        one = np.array([i])
         for some in np.array_split(which, 1 + len(which) // 40):
-            left[i, some] = _still(log_rate, params[i : i + 1, some], int(i))
-    if not aft:
-        return -left
+            left[i, some] = _still(
+                theta, model, arrays.take(one), params[one][:, some], t[one]
+            )
+    return -_more(theta, model, arrays, params, t, left)
+
+
+def _more(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    params: npt.NDArray,
+    t: npt.NDArray,
+    left: npt.NDArray,
+) -> npt.NDArray:
+    """The cumulative hazard from ``t`` of paths with ``left`` still to
+    come: itself, or for AFT that of the baseline over so much more age."""
+    if model.layout.survival != "AFT":
+        return left
+    from . import _aft
+
     log_a = _aft.log_age(theta, model.path, params, arrays, t, model.centre)
     more = np.exp(
         _aft._log_H0_between(
             np.asarray(log_a), np.log(left), theta, np.ones(len(t), bool)
         )
     )
-    return -np.where(left > 0, more, 0.0)
+    return np.where(left > 0, more, 0.0)
 
 
 def _filled(log_rate: npt.NDArray) -> npt.NDArray:
@@ -176,19 +211,215 @@ def _filled(log_rate: npt.NDArray) -> npt.NDArray:
     return log_rate
 
 
-def _still(log_rate: Any, params: npt.NDArray, row: int) -> npt.NDArray:
-    """The integral over log age of the hazard of some paths of the item
-    ``row``, ``(1, K, P)``, from the late age on: piece by piece, and past
-    the last as the power of age it then follows."""
+def _still(
+    theta: dict,
+    model: Model,
+    item: JointArrays,
+    params: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """The integral over log age of the hazard of some paths of one item,
+    ``(1, K, P)``, from the late age ``t`` on: piece by piece, and past the
+    last as the power of age it then follows."""
     edges = np.arange(0.0, FURTHER[-1], PIECE)
     v = (edges[:, None] + PIECE * (_X + 1.0) / 2.0).ravel()
-    rows = np.array([row])
-    values = np.exp(log_rate(v, params, rows)[0])
+    values = np.exp(_log_rate(theta, model, item, params, t, v)[0])
     weight = np.tile(_W * PIECE / 2.0, len(edges))
-    last = log_rate(FURTHER[-2:], params, rows)[0]
+    last = _log_rate(theta, model, item, params, t, FURTHER[-2:])[0]
     slope = (last[:, 1] - last[:, 0]) / (FURTHER[-1] - FURTHER[-2])
     rest = np.where(np.isneginf(last[:, 1]), 0.0, -np.exp(last[:, 1]) / slope)
     return values @ weight + rest
+
+
+@dataclasses.dataclass
+class Running:
+    """The paths an item may still be running on at the age ``start``: the
+    points ``b`` ``(1, K, q)`` and the logs of their shares; the log of its
+    survival to ``start``; and that of the share that never fails."""
+
+    theta: dict
+    model: Model
+    item: JointArrays
+    start: float
+    b: npt.NDArray
+    log_p: npt.NDArray
+    log_sf: float
+    log_ever: float
+    #: What says that the integrals these were taken from may be out.
+    said: list[Callable[[], None]]
+
+    def log_sf_hf(self, x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The logs of the survival to the ages ``x``, finite and from
+        ``start`` on, and of the hazard there. A few ages at a time, each
+        lot from where the last left the paths."""
+        order = np.argsort(x)
+        v = np.log(np.asarray(x, dtype=float)[order] / self.start)
+        params = np.asarray(
+            _path_params(self.theta, self.model.layout, self.item.Z, self.b)
+        )
+        t = np.array([self.start])
+        ahead = np.append(FURTHER[FURTHER < v[-1]], v[-1])
+        out = np.empty((2, len(v)))
+        with np.errstate(all="ignore"):
+            slow = self._over_paths(
+                lambda some: _log_rate(
+                    self.theta, self.model, self.item, some, t, ahead
+                )[0].max(axis=-1)
+                > NOTHING,
+                params,
+                len(ahead),
+            )
+            left = np.zeros(len(self.log_p))
+            size = max(1, 10 * PART // len(self.log_p))
+            before = 0.0
+            for lo in range(0, len(v), size):
+                ends = v[lo : lo + size]
+                left, out[:, lo : lo + size] = self._to(
+                    ends, before, left, slow, params, t
+                )
+                before = ends[-1]
+        back = np.empty_like(out)
+        back[:, order] = out
+        return back[0], back[1]
+
+    def _over_paths(
+        self, f: Callable[[Any], Any], params: npt.NDArray, each: int
+    ) -> npt.NDArray:
+        """``f`` of some of the paths ``params`` at a time, ``each`` ages of
+        each, put together."""
+        size = max(1, PART // each)
+        return np.concatenate(
+            [
+                f(params[:, lo : lo + size])
+                for lo in range(0, params.shape[1], size)
+            ]
+        )
+
+    def _to(
+        self,
+        ends: npt.NDArray,
+        before: float,
+        left: npt.NDArray,
+        slow: npt.NDArray,
+        params: npt.NDArray,
+        t: npt.NDArray,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The hazard (AFT: the ageing) of each path from ``start`` to the
+        last of ``ends``, logs of age past ``start``, with ``left`` of it to
+        ``before``; and the logs of the survival and of the hazard at each."""
+        theta, model, item = self.theta, self.model, self.item
+        inside = np.arange(
+            np.floor(before / PIECE) + 1.0, np.ceil(ends[-1] / PIECE)
+        )
+        edges = np.unique(np.concatenate([[before], inside * PIECE, ends]))
+        width = np.diff(edges)
+        nodes = (edges[:-1, None] + width[:, None] * (_X + 1.0) / 2.0).ravel()
+        so_far = np.zeros((len(left), len(edges)))
+        if slow.any() and len(width):
+
+            def pieces(some: npt.NDArray) -> npt.NDArray:
+                rate = _log_rate(theta, model, item, some, t, nodes)[0]
+                each = np.exp(rate).reshape(some.shape[1], len(width), -1)
+                return each @ _W * width / 2.0
+
+            found = self._over_paths(pieces, params[:, slow], len(nodes))
+            so_far[slow, 1:] = np.cumsum(found, axis=1)
+        so_far = left[:, None] + so_far
+        at = so_far[:, np.searchsorted(edges, ends)]
+        rate = self._over_paths(
+            lambda some: _log_rate(theta, model, item, some, t, ends)[0],
+            params,
+            len(ends),
+        )
+        log_h = rate - ends - np.log(self.start)
+        H = at
+        if model.layout.survival == "AFT":
+            from . import _aft
+
+            H = np.stack(
+                [
+                    _more(theta, model, item, params, t, each[None])[0]
+                    for each in at.T
+                ],
+                axis=1,
+            )
+            used = _aft.log_age(
+                theta, model.path, params, item, t, model.centre
+            )
+            log_a = np.logaddexp(np.asarray(used)[0][:, None], np.log(at))
+            log_h = np.asarray(_aft._log_h0(log_a, theta)) + log_h
+        still = self.log_p[:, None] - H
+        log_ever = logsumexp(still, axis=0)
+        return so_far[:, -1], np.stack(
+            [
+                self.log_sf + log_ever,
+                logsumexp(still + log_h, axis=0) - log_ever,
+            ]
+        )
+
+
+@dataclasses.dataclass
+class Forever:
+    """An item running at ``age`` in the end: ``log_sf``, the log of the
+    chance that it never fails, ``-inf`` where it fails in the end;
+    ``late``, an age by which nearly every item that fails has; and the
+    paths it may be running on at the late age that is taken from (``None``
+    where it fails in the end). ``rough``: many of those still running then
+    fail later, and the chance may be more than 0.1% out. ``gone``: an age by
+    which its survival is below the least double (``inf`` where none is).
+    ``said``: what says that the integrals the chance was taken from may be
+    out."""
+
+    age: float
+    scale: float
+    late: float
+    log_sf: float
+    running: Running | None = None
+    rough: bool = False
+    gone: float = np.inf
+    said: list[Callable[[], None]] = dataclasses.field(default_factory=list)
+
+    def never(self) -> float:
+        """``log_sf``, saying so where it may be more than 0.1% out."""
+        if self.rough:
+            warnings.warn(
+                "The chance that this item never fails, "
+                f"{np.exp(self.log_sf):.3g}, may be more than 0.1% out: "
+                f"{_WHY.format(LATE[-1])}",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        if self.log_sf > np.log(SEEN):
+            for what in self.said:
+                what()
+        return self.log_sf
+
+    def covers(self, x: npt.NDArray) -> npt.NDArray:
+        """Which of the ages ``x`` are finite and taken from ``running``."""
+        x = np.asarray(x, dtype=float)
+        if self.running is None:
+            return np.zeros(x.shape, dtype=bool)
+        first = max(self.age + FROM * self.scale, self.running.start)
+        return np.isfinite(x) & (x > first)
+
+    def log_sf_hf(self, x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The logs of the survival and of the hazard at ages ``x`` it
+        :meth:`covers`, saying so where the survival may be more than 0.1%
+        out."""
+        running = self.running
+        assert running is not None
+        log_sf, log_hf = running.log_sf_hf(x)
+        if np.min(log_sf) < running.log_sf + np.log(ENOUGH):
+            warnings.warn(
+                "The survival of this item past the age "
+                f"{running.start:.4g} may be more than 0.1% out: "
+                f"{_WHY.format(LATE[-1])}",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        for what in running.said:
+            what()
+        return log_sf, log_hf
 
 
 def at_infinity(
@@ -197,54 +428,40 @@ def at_infinity(
     items: Callable[[npt.NDArray], JointArrays],
     age: float,
     scale: float,
-    warn: bool = True,
-) -> tuple[float, float]:
-    """``(late, log_sf)``: the log of the chance that the item still running
-    at ``age`` never fails, ``-inf`` where it fails in the end, and a late
-    age by which nearly every item that fails has: the one of :data:`LATE`
-    after that the chance is taken from (the last where it fails in the
-    end). ``items(times)``: the item's
-    arrays, a row for each of the ages ``times``. ``warn``: say so where the
-    chance may be more than 0.1% out."""
-    late, log_sf = age, -np.inf
+) -> Forever:
+    """The item still running at ``age`` in the end (:class:`Forever`): from
+    the first of the late ages :data:`LATE` past which hardly an item still
+    running fails, or the last; its ``late`` is the one after that.
+    ``items(times)``: the item's arrays, a row for each of the ages
+    ``times``."""
+    late, log_sf = age + LATE[-1] * scale, -np.inf
+    running, gone = None, np.inf
+    # (of the age it is taken from, not of each that is tried)
     said: list[Callable[[], None]] = []
     for multiple, after in zip(LATE, LATE[1:] + LATE[-1:]):
-        further = age + multiple * scale
         try:
-            saying: list[Callable[[], None]] = []
-            log_sf_late, log_ever = _from(
-                theta, model, items, np.array([age, further]), saying.append
+            further = _from(
+                theta, model, items, np.array([age, age + multiple * scale])
             )
         except np.linalg.LinAlgError:
             # (Laplace's approximation, with no peak to be taken at there)
-            log_sf_late, log_ever = -np.inf, -np.inf
-        if not log_sf_late > -GONE:
+            running = None
+            break
+        if not further.log_sf > -GONE:
             # below the least double, whatever is left of it: 0, or the
             # chance found from an earlier age
-            if not np.isfinite(log_sf):
-                late = age + LATE[-1] * scale
-            return late, log_sf
-        late, log_sf = age + after * scale, log_sf_late + log_ever
-        said = saying
-        if log_ever > np.log(SURE):
+            running, gone = None, further.start
             break
-    else:
-        if warn and log_ever < np.log(ENOUGH) and log_sf > np.log(SEEN):
-            warnings.warn(
-                "The chance that this item never fails, "
-                f"{np.exp(log_sf):.3g}, may be more than 0.1% out: items "
-                "like it differ so much in their hazard that many of those "
-                f"still running at {LATE[-1]:g} times alpha fail later. "
-                "Take it as approximate, and check the spread of the path's "
-                "parameters and the marker's effect.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-    # (of the age it is taken from, not of each that was tried)
-    if warn and log_sf > np.log(SEEN):
-        for what in said:
-            what()
-    return late, log_sf
+        running, said = further, further.said
+        log_sf = running.log_sf + running.log_ever
+        if np.isfinite(log_sf):
+            late = age + after * scale
+        if running.log_ever > np.log(SURE):
+            break
+    rough = running is not None and running.log_ever < np.log(ENOUGH)
+    if rough and not log_sf > np.log(SEEN):
+        running, rough = None, False
+    return Forever(age, scale, late, log_sf, running, rough, gone, said)
 
 
 def _from(
@@ -252,19 +469,18 @@ def _from(
     model: Model,
     items: Callable[[npt.NDArray], JointArrays],
     times: npt.NDArray,
-    say: Callable[[Callable[[], None]], None],
-) -> tuple[float, float]:
-    """The log of the survival from the first of the two ages ``times`` to
-    the second, and of the chance of never failing from there. ``say`` is
-    given what would say that they may be out."""
+) -> Running:
+    """The item running at the first of the two ages ``times`` as it may be
+    at the second."""
     many = items(times)
+    one = many.take(np.array([1]))
     zero = np.zeros(2)
     log_I = np.empty(2)
-    log_ever = -np.inf
+    said: list[Callable[[], None]] = []
     if model.layout.q <= 2:
         model = dataclasses.replace(model, closer=CLOSER)
     with np.errstate(all="ignore"):
-        model, parts = placed(theta, model, many, times, warn=say)
+        model, parts = placed(theta, model, many, times, warn=said.append)
         for rows, nodes in parts:
             here = nodes()
             some = many.take(rows)
@@ -272,7 +488,6 @@ def _from(
                 theta, model, some, here, times[rows], zero[rows], True
             )
             for k in np.flatnonzero(rows == 1):
-                one = many.take(np.array([1]))
                 if isinstance(here, tuple):
                     b, log_w = here[0][k : k + 1], here[1][k : k + 1]
                     log_p = log_integrand(
@@ -288,13 +503,12 @@ def _from(
                     points, w = sigma_points(here)
                     b, log_p = points[k : k + 1], np.log(w)
                 near = log_p > np.max(log_p) - DROP
-                ever = log_outlives(theta, model, one, b[:, near], times[1:])[
-                    0
-                ]
-                log_ever = float(
-                    logsumexp(log_p[near] + ever) - logsumexp(log_p[near])
-                )
-    return float(log_I[1] - log_I[0]), log_ever
+                b, log_p = b[:, near], log_p[near] - logsumexp(log_p[near])
+        ever = log_outlives(theta, model, one, b, times[1:])[0]
+        log_ever = float(logsumexp(log_p + ever)) if len(log_p) else -np.inf
+    log_sf = float(log_I[1] - log_I[0])
+    start = float(times[1])
+    return Running(theta, model, one, start, b, log_p, log_sf, log_ever, said)
 
 
 def failed_by(
