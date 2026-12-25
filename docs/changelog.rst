@@ -507,8 +507,8 @@ described below.
     no best life of their own.
   - Cure, zero-inflated and distributional regressions of units each looked at once, at
     few ages: a fit that reaches the shares that failed is found even where the search
-    runs off, and is kept where it has as many parameters as there are looks, and
-    refused with "No single best fit" where it has more. Such fits warned of a
+    runs off, and is ``"verified"`` where it has as many parameters as there are looks,
+    and refused with "No single best fit" where it has more. Such fits warned of a
     likelihood that keeps increasing. Regressions of groups looked at at several ages
     are refused so too, where they have parameters to spare.
   - **Accelerated life models, joint models, the excess hazard model and** ``fit_tvc``
