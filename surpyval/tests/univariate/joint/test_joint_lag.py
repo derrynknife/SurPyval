@@ -342,7 +342,7 @@ def test_a_path_of_ones_own_infinite_at_0_is_refused_at_the_fit():
         items.append(
             surpyval.ItemLifetime(
                 k,
-                **({"observed": 2.0} if k % 3 else {"right_censored": 2.0}),
+                **{"observed" if k % 3 else "right_censored": 2.0 + 0.1 * k},
                 markers=dict(zip(ages, y)),
             )
         )

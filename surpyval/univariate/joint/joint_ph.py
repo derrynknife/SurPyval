@@ -30,8 +30,14 @@ from surpyval.univariate.regression._no_maximum import (
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import PASSED_CHECKS, reached, warn_unverified
-from surpyval.utils.no_maximum_proof import rows_of
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    reached,
+    warn_unverified,
+)
+from surpyval.utils.no_maximum_proof import Model as Law
+from surpyval.utils.no_maximum_proof import prove, rows_of
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -2130,6 +2136,68 @@ def _refuse_no_maximum(
         )
 
 
+def _refuse_exact_ages(
+    arrays: JointArrays, Z: npt.NDArray, causes: list | None
+) -> None:
+    """Refuse items whose failure ages the hazard covariates ``Z`` and one
+    Weibull law reproduce exactly, no item still running past its own.
+
+    With no effect of the marker the joint likelihood is the readings' times
+    that of a Weibull regression of the lifetimes, which has no upper limit
+    then: it grows with ``beta``, every failure at its own age. So neither
+    has the joint one. (An item's chance of being in the data only divides
+    its likelihood by something below 1.) With ``causes``, whose laws have
+    nothing in common, one of them is enough: an item that failed by another
+    mode, or by one not known, is one still running to it."""
+    exact, between = arrays.d > 0, np.isfinite(arrays.U)
+    for k, cause in enumerate([None] if causes is None else causes):
+        own = np.ones(len(exact), bool) if causes is None else arrays.e == k
+        low = np.where(between & ~own, arrays.U, arrays.T)
+        high = np.where(exact & own, arrays.T, np.inf)
+        high = np.where(between & own, arrays.U, high)
+        rows = rows_of(low, high, Z, arrays.w, opens=arrays.L)
+        proof = prove(rows, Law(log_concave=not rows.windows))
+        if proof.why != "law" or not rows.exact.any():
+            continue
+        them = "the covariates and one" if Z.shape[1] else "one"
+        beta = "beta" if cause is None else f"the beta of {cause!r}"
+        raise NoFiniteMaximumError(
+            f"No finite maximum: {them} Weibull law reproduce"
+            f"{'' if Z.shape[1] else 's'} every failure age exactly, so the "
+            f"joint likelihood keeps increasing as {beta} grows without "
+            "bound, whatever the readings say. Give more failures at "
+            "different ages"
+            + (
+                ", or leave covariates out of the hazard "
+                "(hazard_covariates=[...])."
+                if Z.shape[1]
+                else "."
+            )
+        )
+
+
+def _refuse(
+    arrays: JointArrays,
+    Z: npt.NDArray,
+    layout: Layout,
+    names: list[str],
+    causes: list | None,
+    shared: Any,
+) -> None:
+    """Refuse items proven to leave the likelihood without a maximum
+    (:func:`_refuse_no_maximum`, :func:`_refuse_exact_ages`), the
+    covariates ``Z`` being ``names``; ``shared`` is what the failure modes
+    ``causes`` have in common."""
+    hazard = np.flatnonzero(layout.hazard)
+    # (one that the failure modes have in common is left where it is)
+    moving = [j for j in hazard if names[j] not in shared]
+    _refuse_no_maximum(
+        arrays, Z[:, moving], [names[j] for j in moving], causes
+    )
+    if not shared:
+        _refuse_exact_ages(arrays, Z[:, hazard], causes)
+
+
 def _refuse_shared_names(
     names: list, path_names: list[str], every: list[str]
 ) -> None:
@@ -2286,15 +2354,7 @@ def _fit(
         n_markers=len(markers) if several else 1,
     )
     if refusal_wanted():
-        # (one that the failure modes have in common is left where it is)
-        moving = [
-            j
-            for j in np.flatnonzero(layout.hazard)
-            if kept_names[j] not in shared
-        ]
-        _refuse_no_maximum(
-            arrays, Z[:, moving], [kept_names[j] for j in moving], cause_names
-        )
+        _refuse(arrays, Z, layout, kept_names, cause_names, shared)
     path: Any
     if several:
         path = MarkerPaths(
