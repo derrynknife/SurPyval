@@ -2866,8 +2866,8 @@ likelihood-ratio bounds).
 The other families quantify uncertainty their own way: Cox by ``param_cb``
 (Wald, the partial likelihood ratio, or a bootstrap) and the robust sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
 ``param_cb`` (a bootstrap); and the frailty model (below) through ``standard_errors()``
-and ``param_cb`` (Wald, or the profile-likelihood interval with
-``method='lr'``).
+and the bounds of the parametric regressions (``param_cb``, ``cb``,
+``quantile_cb``, ``cs_cb``).
 
 
 The life of one unit: ``at(Z)`` and ``with_params``
@@ -4688,6 +4688,25 @@ value you supply:
     plt.plot(t, model.sf(t, z, frailty=2.0), 'r:', label='frailty = 2')
     plt.legend(); plt.xlabel('Time'); plt.ylabel('S(t)')
     plt.show()
+
+The predictions have confidence bounds, which carry what is not known of the
+baseline, the coefficients and ``theta`` together: ``cb(x, Z)`` on the curves
+(``on='sf'`` by default), ``quantile_cb(p, Z)`` on the quantiles,
+``cs_cb(x, given, Z)`` on the survival beyond an age, and ``kendall_tau_cb()``
+on the dependence between two units of a group. Each is a Wald bound by
+default, and takes ``method='lr'``, ``'bootstrap'`` (whole groups resampled)
+and ``'bca'``. They are of the population, or of a unit whose ``frailty=`` you
+give. There is none for a group already seen: its frailty is itself predicted
+from a few units, and a bound that took it as known would be too narrow:
+
+.. jupyter-execute::
+
+    print('B10 life, a new group :', model.qf(0.1, z).round(2))
+    print('95% bounds            :', model.quantile_cb(0.1, z).round(2))
+    print('by likelihood ratio   :',
+          model.quantile_cb(0.1, z, method='lr').round(2))
+    print("Kendall's tau         :", round(model.kendall_tau, 3),
+          model.kendall_tau_cb().round(3))
 
 The coefficient is a *within-group* effect: inside any one group a unit of
 :math:`z` multiplies the hazard by :math:`e^{\beta}`. Across the population the

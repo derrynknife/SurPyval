@@ -669,7 +669,9 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            out.append(getattr(model, spec.method.removesuffix("_cb"))())
+            # (a frailty model's Kendall's tau is a value, not a call)
+            value = getattr(model, spec.method.removesuffix("_cb"))
+            out.append(value() if callable(value) else value)
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
         elif spec.method == "next_failure_sf_cb":
@@ -719,6 +721,9 @@ def value_range(case, spec, fname):
         lower, upper, _ = (COUNTING_RULES if counting else RULES)[fname]
     elif spec.method in ("kendall_tau_cb", "spearman_rho_cb"):
         lower, upper = -1.0, 1.0
+        if not callable(getattr(shared_fit(case), "kendall_tau", None)):
+            # (a shared frailty only ever makes a group's lives alike)
+            lower = 0.0
     elif spec.kind in ("rul", "summary"):
         lower, upper = 0.0, np.inf
     else:
@@ -3425,7 +3430,7 @@ def test_interval_closes_onto_the_estimate(case, spec):
         # the edge of a parameter's support has no Wald interval around
         # it (documented for a frailty's theta -> 0: [0, inf]).
         keep = np.isfinite(p) & (p >= lo - 1e-12) & (p <= hi + 1e-12)
-        if spec.kind == "param":
+        if spec.kind == "param" or spec.method == "kendall_tau_cb":
             keep &= (p - lo > 1e-8 * np.abs(p) + 1e-12) & (hi - p > 1e-8)
         rtol = max(spec.rtol, 1e-5)
         for k in (0, 1):

@@ -5975,6 +5975,50 @@ _COEFFICIENT_BOUNDS = (
         slow=True,
     ),
 )
+
+
+def _frailty_curve_bounds(case):
+    """A shared-frailty model's bounds on its curves, quantiles and
+    within-group dependence: the Wald ones, and the likelihood ratio at
+    one time, one quantile (the bootstraps in registry_bound_methods).
+    None for the proportional odds, which has none on its curves."""
+    if case.model_class.endswith("ProportionalOddsModel"):
+        return ()
+    lr = {"kwargs": {"method": "lr"}, "wald": False, "rtol": 1e-3}
+    windows = _window_query(case, case.Z[0])
+    middle = (float(np.median(case.x)),)
+    return (
+        Bound("cb", on=_ON_ALL),
+        Bound("quantile_cb", point="qf"),
+        Bound("cs_cb", kind="summary", query=windows),
+        Bound("kendall_tau_cb", kind="summary", query=((),)),
+        Bound(
+            "cb",
+            on=("sf", "hf"),
+            query=middle,
+            label="cb[lr]",
+            slow=True,
+            **lr,
+        ),
+        Bound(
+            "quantile_cb",
+            point="qf",
+            query=(0.1,),
+            label="quantile_cb[lr]",
+            slow=True,
+            **lr,
+        ),
+        Bound(
+            "cs_cb",
+            kind="summary",
+            query=windows[:1],
+            label="cs_cb[lr]",
+            slow=True,
+            **lr,
+        ),
+    )
+
+
 # A censored quantile regression's case bootstrap: the calls with the same
 # n_boot and seed share one set of refits. (Its quantile is nan above the
 # last level the refit reaches.)
@@ -7297,7 +7341,7 @@ def _bounds(case):
             ),
         )
     if cls in ("FrailtyModel", "ProportionalOddsModel"):
-        return _COEFFICIENT_BOUNDS
+        return _COEFFICIENT_BOUNDS + _frailty_curve_bounds(case)
     if cls in ("CoxFrailtyModel", "CoxMixedEffectsModel"):
         return _cox_frailty_bounds(cls)
     if cls == "BuckleyJamesModel":

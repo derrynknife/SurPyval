@@ -51,7 +51,11 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
     },
     "FrailtyModel": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("bca",),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "ProportionalOddsModel": {
         "param_cb": ("bca",),

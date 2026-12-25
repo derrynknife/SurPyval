@@ -327,7 +327,12 @@ MISSING: dict[str, dict[str, Entry]] = {
         "quantile_cb": _quantile("x, Z, s"),
         "mean_cb": (_NO_MEAN, "cb(x, Z, s) for the survival function"),
     },
-    "FrailtyModel": _SHARED_FRAILTY,
+    "FrailtyModel": {
+        "mean_cb": (
+            _not_built("a mean life"),
+            "quantile_cb(0.5, Z) for the median life",
+        ),
+    },
     "CoxFrailtyModel": _SHARED_FRAILTY,
     "CoxMixedEffectsModel": _frailty(
         "param_cb(name) for a coefficient and variance_cb() for the "

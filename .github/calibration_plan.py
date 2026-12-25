@@ -657,6 +657,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_relative_survival.py"),
             _c("test_metric_bias.py"),
+            _c("test_coverage_frailty_curves.py"),
         ),
     ),
     # 13 minutes.
