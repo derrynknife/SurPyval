@@ -10,7 +10,7 @@ Checked against:
 - the same in one dimension, where the prior on ``q`` stops at 0 and the
   posterior is piled against it;
 - the futures of one set of parameters after another
-  (``surpyval.forecasting._followed``), for those followed together;
+  (``surpyval.forecasting.followed_futures``), for those followed together;
 - the next failure's own probability, which needs no simulation.
 
 Simulation-based calibration is in
@@ -26,7 +26,7 @@ from scipy import stats
 from scipy.special import logsumexp
 
 import surpyval as sp
-from surpyval.forecasting import _followed
+from surpyval.forecasting import followed_futures
 from surpyval.recurrent import GeneralizedOneRenewal
 from surpyval.recurrent.renewal._posterior_counts import RescaledFutures
 
@@ -206,11 +206,11 @@ def test_the_expected_number_is_infinite_where_gaps_can_shrink(fitted):
 
 
 def _one_by_one(model, thetas, failures, now, spans, items, rng):
-    """``_followed`` at one set of parameters after another."""
+    """``followed_futures`` at one set of parameters after another."""
     totals = []
     for theta in thetas:
         at = model.target.with_params(theta)
-        found, *_ = _followed(
+        found, *_ = followed_futures(
             at,
             at._state_of(None, failures, now),
             np.broadcast_to(spans, (len(now), len(spans))),
@@ -232,7 +232,7 @@ def test_futures_followed_together_are_those_of_each_draw():
     items = 20_000
     rng = np.random.default_rng(11)
     apart = _one_by_one(model, thetas, failures, now, spans, items, rng)
-    together, _, averages, short = _followed(
+    together, _, averages, short = followed_futures(
         RescaledFutures(model.target, thetas, items),
         model.mle._state_of(None, failures, now),
         np.broadcast_to(spans, (3, 2)),
