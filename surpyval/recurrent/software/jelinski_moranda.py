@@ -806,6 +806,42 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         return self.mtbf()
 
+    def next_failure_mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`next_failure_mean`: :meth:`mtbf_cb`,
+        by the name the other models use (its arguments and methods). A
+        time is a life: the lower bound is the cautious one, and the upper
+        bound is ``inf`` where no fault left is inside the bounds.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_mean_cb(bound="lower").round(2)
+        np.float64(6.78)
+        """
+        # (mtbf_cb, called from here, leaves the warning to its caller,
+        # which refuses a wrong method or side first)
+        self._check_method(method, "next_failure_mean_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        return self.mtbf_cb(
+            alpha_ci,
+            bound,
+            method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+
     def next_failure_sf(self, x: ArrayLike) -> np.ndarray:
         """
         The chance that the software runs a further ``x`` without a

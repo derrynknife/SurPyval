@@ -6178,6 +6178,37 @@ _TIME_TO_TARGET = dict.fromkeys(
 _RELEASE_TIME = Bound(
     "release_time_cb", kind="summary", query=((5.0, 10.0, 180.0),)
 )
+# The time to a unit's next failure from the age 60: its median and its
+# mean, where the fixture's are finite (the mean is infinite for a
+# process with a finite number of failures over all time, and for the
+# Cox-Lewis fixture's falling intensity; the median is infinite where
+# fewer than log 2 failures are left). Their likelihood ratio is swept
+# on CrowAMSAA, an HPP's exact bounds on its own, and the kinds besides
+# are declared in registry_bound_methods.py.
+_NEXT_QF = Bound("next_failure_qf_cb", kind="summary", query=((0.5, 60.0),))
+_NEXT_MEAN = Bound("next_failure_mean_cb", kind="summary", query=((60.0,),))
+_NEXT_FAILURE = {
+    **dict.fromkeys(
+        ("HPP", "CrowAMSAA", "Duane", "MusaOkumoto"), (_NEXT_QF, _NEXT_MEAN)
+    ),
+    "CoxLewis": (_NEXT_QF,),
+}
+_NEXT_FAILURE_LR = tuple(
+    replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
+    for b, label in (
+        (_NEXT_QF, "next_failure_qf_cb[lr]"),
+        (_NEXT_MEAN, "next_failure_mean_cb[lr]"),
+    )
+)
+_NEXT_FAILURE_EXACT = tuple(
+    replace(
+        b,
+        kwargs={"method": "exact"},
+        wald=False,
+        label=f"{b.method}[exact]",
+    )
+    for b in (_NEXT_QF, _NEXT_MEAN)
+)
 _GROWTH_ANSWERS_LR = tuple(
     replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
     for b, label in (
@@ -6257,6 +6288,7 @@ _JELINSKI_MORANDA_BOUNDS = tuple(
         ("remaining_faults_cb", "summary"),
         ("current_rate_cb", "summary"),
         ("mtbf_cb", "summary"),
+        ("next_failure_mean_cb", "summary"),
     )
     for how in ("lr", "wald")
 )
@@ -7316,6 +7348,9 @@ def _bounds(case):
             *_TIME_TO_TARGET.get(case.name, ()),
             *((_RELEASE_TIME,) if case.name in _REMAINING_FAULTS else ()),
             *(_GROWTH_ANSWERS_LR if case.name == "GoelOkumoto" else ()),
+            *_NEXT_FAILURE.get(case.name, ()),
+            *(_NEXT_FAILURE_LR if case.name == "CrowAMSAA" else ()),
+            *(_NEXT_FAILURE_EXACT if case.name == "HPP" else ()),
         )
     if cls == "ProportionalIntensityModel":
         # The likelihood ratio swept on the NHPP baseline's (#1634); the

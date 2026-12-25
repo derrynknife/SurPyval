@@ -1,6 +1,7 @@
 """What a fitted Poisson process says of each unit's next failure beyond
-its chance (``next_failure_sf``): the mean time to it. Methods of every
-fitted Poisson process (``ParametricRecurrenceModel``), written here once.
+its chance (``next_failure_sf``): the mean time to it, the chance of none,
+and bounds on its quantiles and its mean. Methods of every fitted Poisson
+process (``ParametricRecurrenceModel``), written here once.
 
 The time to a unit's next failure from its age :math:`a` has the survival
 function :math:`S(x) = \\exp(-[\\Lambda(a + x) - \\Lambda(a)])` (each
@@ -14,6 +15,7 @@ one, and by quadrature for the others.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -21,6 +23,18 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.integrate import quad
 from scipy.special import exp1, gamma, gammaincc
+from scipy.stats import norm
+
+from surpyval.recurrent.inference import check_alpha_ci
+from surpyval.utils.linalg import bound_signs, delta_method_se
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_option,
+    warn_outside_unit_interval,
+    warn_past_tested,
+)
+from surpyval.utils.warnings import caller_stacklevel
 
 #: Below this the scaled upper incomplete gamma is worked out from
 #: scipy's regularised one (exact to its rounding there); at and above it
@@ -149,13 +163,55 @@ _CLOSED = {
 #: is below e^-45 (3e-20): the quadrature stops there.
 _FAR = 45.0
 
+#: The families whose expected number of failures over all time is
+#: finite at every parameter: the mean time to the next failure is
+#: infinite at every parameter, and so are its bounds.
+_FINITE_COUNT = frozenset(
+    {
+        "Goel-Okumoto",
+        "Yamada delayed S-shaped",
+        "Inflection S-shaped",
+        "Rayleigh defects",
+    }
+)
+
+#: Where a closed form's mean turns infinite: the parameter's position,
+#: and whether it is infinite at and above a value (Musa-Okumoto's
+#: theta of 1) or strictly below it (a Cox-Lewis slope below 0).
+_EDGE = {"Musa-Okumoto": (1, "above", 1.0), "Cox-Lewis": (1, "below", 0.0)}
+
+#: The side of the expected failures ahead whose bound is a time's bound
+_OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
+
+#: Steps of 4 in the search for the time at which a bound on the
+#: expected failures ahead reaches a level: 4^60 (1e36) times the
+#: estimate's own time either way
+_STEPS = 60
+
+#: Halvings of the bracket, on the log of the time: to below a double's
+#: rounding
+_HALVINGS = 64
+
 
 class NextFailureAnswersMixin:
     """The mean time to each unit's next failure, and its chance of none."""
 
     dist: Any
     params: np.ndarray
+    _mle: np.ndarray
     _ages: Callable
+    _next_gaps: Callable
+    covariance: Callable
+    _check_inference: Callable
+    _check_has_data: Callable
+    _bound_kind: Callable
+    _function_cb: Callable
+    _gained_cb: Callable
+    _param_cb_methods: Callable
+    _hpp_exact_cb: Callable
+    next_failure_sf: Callable
+    next_failure_sf_cb: Callable
+    next_failure_qf: Callable
 
     def next_failure_mean(self, age: ArrayLike | None = None) -> np.ndarray:
         """
@@ -302,3 +358,501 @@ class NextFailureAnswersMixin:
             epsrel=1e-11,
         )
         return float(value)
+
+    # -- bounds -------------------------------------------------------------
+
+    def _next_kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound ``name``, checked as ``mtbf_cb``
+        checks its own: ``"wald"``, ``"exact"`` for an HPP, the
+        likelihood ratio and the bootstraps."""
+        offered = self._param_cb_methods()
+        if canonical_bound_method(method, offered) != "exact":
+            # (so that the method a refusal names is one this model has)
+            self._check_inference()
+        return self._bound_kind(name, method, offered)
+
+    def _quantile_at(
+        self, start: np.ndarray, level: np.ndarray, params: np.ndarray
+    ) -> np.ndarray:
+        """The time ahead of ``start`` by which the failures expected
+        reach ``level`` (both flat, of one length) at the parameters
+        ``params``: :math:`\\Lambda^{-1}(\\Lambda(t) + h) - t`, ``inf``
+        where the failures still to come over all time are fewer."""
+        with np.errstate(all="ignore"):
+            base = np.asarray(self.dist.cif(start, *params), dtype=float)
+            total = float(self.dist.cif(np.inf, *params))
+            reached = np.asarray(
+                self.dist.inv_cif(base + level, *params), dtype=float
+            )
+        out = np.maximum(reached - start, 0.0)
+        return np.where(total - base <= level, np.inf, out)
+
+    def _left_band(
+        self, start: np.ndarray, tail: float, side: str
+    ) -> np.ndarray:
+        """The delta method's one-sided bound (at ``tail``) on the log of
+        the failures still to come after ``start`` over all time, as an
+        expected count: the limit far ahead of :meth:`_gained_cb`'s
+        bound on the failures expected in a stretch."""
+
+        def log_left(params: np.ndarray) -> np.ndarray:
+            with np.errstate(all="ignore"):
+                return np.log(
+                    float(self.dist.cif(np.inf, *params))
+                    - np.asarray(self.dist.cif(start, *params), dtype=float)
+                )
+
+        with np.errstate(all="ignore"):
+            centre = log_left(self._mle)
+            se = delta_method_se(log_left, self._mle, self.covariance(), True)
+            z = norm.ppf(1.0 - tail) * (1.0 if side == "upper" else -1.0)
+            return np.exp(centre + z * se)
+
+    def _scale_of(
+        self, start: np.ndarray, level: np.ndarray, params: np.ndarray
+    ) -> np.ndarray:
+        """A time of each unit's own size at ``params`` for a search: the
+        quantile asked for where it is finite, else the time by which
+        half of the failures still to come are expected, else 1."""
+        scale = self._quantile_at(start, level, params)
+        with np.errstate(all="ignore"):
+            base = np.asarray(self.dist.cif(start, *params), dtype=float)
+            total = float(self.dist.cif(np.inf, *params))
+            half = self._quantile_at(start, 0.5 * (total - base), params)
+        scale = np.where(np.isfinite(scale) & (scale > 0), scale, half)
+        return np.where(np.isfinite(scale) & (scale > 0), scale, 1.0)
+
+    def _wald_reach(
+        self,
+        start: np.ndarray,
+        level: np.ndarray,
+        tail: float,
+        side: str,
+    ) -> np.ndarray:
+        """The time ahead of ``start`` at which the delta method's bound
+        on the ``side`` (at ``tail``) of the failures expected ahead,
+        :meth:`_gained_cb`'s, reaches ``level``; ``inf`` where it never
+        does. Bracketed by steps of 4 from the estimate's own time, then
+        halved on the log of the time."""
+        out = np.full(start.size, np.inf)
+        with np.errstate(all="ignore"):
+            total = float(self.dist.cif(np.inf, *self._mle))
+        open_ = np.ones(start.size, dtype=bool)
+        if np.isfinite(total):
+            # far ahead the bound tends to that on the failures left
+            open_ = self._left_band(start, tail, side) > level
+        if not open_.any():
+            return out
+        begin, target = start[open_], level[open_]
+
+        def band(x: np.ndarray, at: np.ndarray) -> np.ndarray:
+            with np.errstate(all="ignore"):
+                return np.asarray(
+                    self._gained_cb(begin[at], x, tail, side), dtype=float
+                )
+
+        x = self._scale_of(begin, target, self._mle)
+        every = np.arange(begin.size)
+        above = band(x, every) >= target
+        lo, hi = x.copy(), x.copy()
+        # those at or above the level at x: step down until below it
+        at = every[above]
+        for _ in range(_STEPS):
+            if at.size == 0:
+                break
+            lo[at] = lo[at] / 4.0
+            still = band(lo[at], at) >= target[at]
+            hi[at[still]] = lo[at[still]]
+            at = at[still]
+        # those below it: step up until at or above it
+        at = every[~above]
+        for _ in range(_STEPS):
+            if at.size == 0:
+                break
+            hi[at] = 4.0 * hi[at]
+            short = band(hi[at], at) < target[at]
+            lo[at[short]] = hi[at[short]]
+            at = at[short]
+        found = np.ones(begin.size, dtype=bool)
+        found[at] = False
+        at = every[found]
+        for _ in range(_HALVINGS):
+            if at.size == 0:
+                break
+            mid = np.sqrt(lo[at] * hi[at])
+            up = band(mid, at) >= target[at]
+            hi[at[up]] = mid[up]
+            lo[at[~up]] = mid[~up]
+        result = np.full(begin.size, np.inf)
+        result[found] = np.sqrt(lo[found] * hi[found])
+        out[open_] = result
+        return out
+
+    def _qf_cb(
+        self,
+        start: np.ndarray,
+        level: np.ndarray,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """:meth:`next_failure_qf_cb` on the flat pairs of ``start`` and
+        ``level`` (the failures expected ahead, :math:`-\\log(1 - p)`,
+        each above 0 and finite)."""
+        if method == "exact":
+            return np.asarray(
+                self._hpp_exact_cb(
+                    lambda rate: level / rate,
+                    alpha_ci,
+                    bound,
+                    "next_failure_qf_cb",
+                    rising=False,
+                ),
+                dtype=float,
+            )
+        if method == "wald":
+            tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+            sides = ("lower", "upper") if bound == "two-sided" else (bound,)
+            found = [
+                self._wald_reach(start, level, tail, _OPPOSITE[side])
+                for side in sides
+            ]
+            return (
+                np.stack(found, axis=-1) if bound == "two-sided" else found[0]
+            )
+        at = np.arange(start.size, dtype=float)
+        if method == "lr":
+            return self._lr_of_time(
+                lambda k, params: self._quantile_at(
+                    start[k], level[k], params
+                ),
+                self._scale_of(start, level, self._mle),
+                at,
+                alpha_ci,
+                bound,
+            )
+
+        def quantile(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            k = np.asarray(k, dtype=int)
+            return self._quantile_at(start[k], level[k], params)
+
+        return np.asarray(
+            self._function_cb(
+                quantile, at, alpha_ci, bound, method, n_boot, random_state
+            ),
+            dtype=float,
+        )
+
+    def _lr_of_time(
+        self,
+        time: Callable,
+        scale: np.ndarray,
+        at: np.ndarray,
+        alpha_ci: float,
+        bound: str,
+    ) -> np.ndarray:
+        """The likelihood-ratio bound(s) on the positive ``time(k,
+        params)`` (``inf`` allowed) at each position ``k`` of ``at``: its
+        extremes over the region, searched on :math:`-s / time` (``s``
+        the position's ``scale``), which is finite where the time is
+        ``inf`` (there 0), so a region that holds parameters with an
+        infinite time gives an upper bound of ``inf``, and an infinite
+        time at the estimate still has a lower bound to find."""
+        from . import _bounds
+
+        def f(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            k = np.asarray(k, dtype=int)
+            with np.errstate(all="ignore"):
+                return np.exp(-scale[k] / time(k, params))
+
+        cb = np.asarray(
+            _bounds.lr_function_cb(self, f, at, alpha_ci, bound), dtype=float
+        )
+        k = np.asarray(at, dtype=int)
+        s = scale[k][:, None] if bound == "two-sided" else scale[k]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            # (exp(-s / time) of 1 is a time of inf)
+            return np.where(cb >= 1.0, np.inf, -s / np.log(cb))
+
+    def next_failure_qf_cb(
+        self,
+        p: ArrayLike,
+        age: ArrayLike | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_qf`, the time ahead of
+        each unit's age by which it has its next failure with probability
+        ``p``. A time is a life: its lower bound is the cautious one
+        (``bound="lower"``: the unit runs at least that long with
+        confidence ``1 - alpha_ci`` before its next failure, with
+        probability ``1 - p``).
+
+        A time is the quantile at the parameters where they give one. A
+        process with a finite number of failures over all time may leave
+        fewer to come than ``p`` needs (:meth:`next_failure_none` above
+        ``1 - p``): the time is then ``inf``, and parameters, or refits,
+        with such a time count as ``inf``; none is left out. So an upper
+        bound of ``inf`` says the data do not rule out that the unit
+        never reaches ``p``.
+
+        Parameters
+        ----------
+        p : array_like
+            Probabilities in [0, 1]; ``p = 0`` gives bounds of 0 and ``p
+            = 1`` of ``inf``; a value outside gives ``nan``, with a
+            warning.
+        age : array_like, optional
+            Each unit's time now. By default the fitted data's items, each
+            at the end of its observation.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            The side of the time.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``, and ``'exact'`` for an ``HPP``.
+            ``'wald'`` (the default): :meth:`next_failure_sf_cb`'s bounds
+            inverted. The time is that at which the failures expected
+            ahead, :math:`\\Lambda(t + x) - \\Lambda(t)`, reach
+            :math:`-\\log(1 - p)`; the lower bound is where the delta
+            method's upper bound on them (on their log) does, and the
+            upper bound where its lower bound does, ``inf`` where that
+            never does. So a lower bound on the time is where
+            :meth:`next_failure_sf_cb`'s lower bound is ``1 - p``.
+            ``'lr'``: the least and greatest time over the
+            likelihood-ratio region of the parameters (the time at which
+            :meth:`next_failure_sf_cb`'s likelihood-ratio bound is ``1 -
+            p``). ``'bootstrap'``, ``'bca'``, ``'parametric_bootstrap'``:
+            the intervals of the refits' own times. ``'exact'``: an
+            HPP's time is :math:`-\\log(1 - p) / \\lambda`, at the ends of
+            the rate's exact interval (``param_cb``).
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
+
+        Returns
+        -------
+        numpy.ndarray
+            The shape of :meth:`next_failure_qf`'s result, with a last
+            axis of ``[lower, upper]`` for two-sided bounds.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import GoelOkumoto
+        >>> weeks = np.arange(8.0)
+        >>> x = np.column_stack([weeks, weeks + 1])
+        >>> model = GoelOkumoto.fit(
+        ...     x, c=[2] * 8, n=[12, 9, 8, 5, 4, 4, 2, 1]
+        ... )
+        >>> model.next_failure_qf(0.5, age=[8.0]).round(3)
+        array([0.517])
+        >>> model.next_failure_qf_cb(0.5, age=[8.0]).round(3)
+        array([[0.212, 1.499]])
+
+        The lower bound is where :meth:`next_failure_sf_cb`'s lower bound
+        is 0.5:
+
+        >>> lower = model.next_failure_qf_cb(0.5, age=[8.0])[0, 0]
+        >>> model.next_failure_sf_cb(lower, age=[8.0]).round(6)[:, 0]
+        array([0.5])
+
+        A 90% chance is beyond reach at some parameters the data allow
+        (the faults left may be fewer than it needs):
+
+        >>> model.next_failure_qf_cb(0.9, age=[8.0]).round(3)
+        array([[0.732,   inf]])
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._next_kind("next_failure_qf_cb", method)
+        warn_past_tested(alpha_ci, method)
+        values = np.asarray(p, dtype=float)
+        outside = warn_outside_unit_interval(values, "next_failure_qf_cb")
+        flat = np.where(outside, np.nan, values).reshape(-1)
+        now = self._ages(age)
+        start = np.repeat(now, flat.size)
+        prob = np.tile(flat, now.size)
+        width: tuple[int, ...] = (2,) if bound == "two-sided" else ()
+        out = np.full((start.size,) + width, np.nan)
+        out[prob == 0] = 0.0
+        out[prob == 1] = np.inf
+        inside = (prob > 0) & (prob < 1)
+        if inside.any():
+            out[inside] = self._qf_cb(
+                start[inside],
+                -np.log1p(-prob[inside]),
+                alpha_ci,
+                bound,
+                method,
+                n_boot,
+                random_state,
+            )
+        out = out.reshape((now.size, flat.size) + width)
+        return out[:, 0] if values.ndim == 0 else out
+
+    def next_failure_mean_cb(
+        self,
+        age: ArrayLike | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_mean`, the mean time to
+        each unit's next failure. A time is a life: its lower bound is the
+        cautious one (``bound="lower"``).
+
+        Where the mean is infinite at some parameters (every parameter
+        of a process with a finite number of failures over all time; a
+        ``MusaOkumoto`` with :math:`\\theta \\ge 1`; a ``CoxLewis`` with a
+        slope below 0), those parameters, or refits, count with a mean of
+        ``inf``: the upper bound is ``inf`` where the region of the
+        parameters holds some.
+
+        Parameters
+        ----------
+        age : array_like, optional
+            Each unit's time now. By default the fitted data's items, each
+            at the end of its observation.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            The side of the mean.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``, and ``'exact'`` for an ``HPP``.
+            ``'wald'`` (the default): the delta method on the log of the
+            mean; its upper bound is ``inf`` where the Wald region (the
+            ellipsoid of the parameters within the normal quantile of the
+            estimate) reaches parameters with an infinite mean
+            (:math:`\\hat\\theta` plus its quantile's multiple of its
+            standard error at 1 or above for a ``MusaOkumoto``, a slope's
+            below 0 for a ``CoxLewis``). Where the mean is infinite at the
+            estimate, its upper bound is ``inf``, and so is its lower one
+            for a process with a finite number of failures at every
+            parameter; otherwise the delta method has no value to work
+            from, and the lower bound is ``nan``, with a warning: use
+            ``'lr'``. ``'lr'``: the least and greatest mean over the
+            likelihood-ratio region. The bootstraps: the intervals of the
+            refits' own means. ``'exact'``: an HPP's mean is :math:`1 /
+            \\lambda`, at the ends of the rate's exact interval
+            (``param_cb``).
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
+
+        Returns
+        -------
+        numpy.ndarray
+            One row per unit: ``[lower, upper]`` for two-sided bounds; a
+            one-sided bound has one value per unit.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import CrowAMSAA
+        >>> x = [40, 110, 210, 340, 500, 690, 920, 1180, 1480, 1800, 2000]
+        >>> c = [0] * 10 + [1]
+        >>> model = CrowAMSAA.fit(x, c=c)
+        >>> model.next_failure_mean().round(1)
+        array([314.3])
+        >>> model.next_failure_mean_cb(alpha_ci=0.1, bound="lower").round(1)
+        array([167.9])
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._next_kind("next_failure_mean_cb", method)
+        warn_past_tested(alpha_ci, method)
+        now = self._ages(age)
+        if method == "exact":
+            return np.asarray(
+                self._hpp_exact_cb(
+                    lambda rate: np.ones(now.size) / rate,
+                    alpha_ci,
+                    bound,
+                    "next_failure_mean_cb",
+                    rising=False,
+                ),
+                dtype=float,
+            )
+        if method == "wald":
+            return self._mean_wald(now, alpha_ci, bound)
+        at = np.arange(now.size, dtype=float)
+
+        def mean(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            return self._next_mean(now[np.asarray(k, dtype=int)], params)
+
+        if method == "lr":
+            centre = self._next_mean(now, self._mle)
+            scale = np.where(np.isfinite(centre), centre, 1.0)
+            if not np.isfinite(centre).all():
+                scale = np.where(
+                    np.isfinite(centre),
+                    centre,
+                    self._scale_of(now, np.ones(now.size), self._mle),
+                )
+            return self._lr_of_time(mean, scale, at, alpha_ci, bound)
+        return np.asarray(
+            self._function_cb(
+                mean, at, alpha_ci, bound, method, n_boot, random_state
+            ),
+            dtype=float,
+        )
+
+    def _mean_wald(
+        self, now: np.ndarray, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """:meth:`next_failure_mean_cb`'s delta-method bound(s)."""
+        alpha, signs = bound_signs(alpha_ci, bound)
+        z = norm.ppf(1.0 - alpha)
+        centre = self._next_mean(now, self._mle)
+        finite = np.isfinite(centre)
+        out = np.full((now.size, signs.size), np.inf)
+        if finite.any():
+
+            def log_mean(params: np.ndarray) -> np.ndarray:
+                with np.errstate(all="ignore"):
+                    return np.log(self._next_mean(now[finite], params))
+
+            with np.errstate(all="ignore"):
+                se = delta_method_se(
+                    log_mean, self._mle, self.covariance(), True
+                )
+                out[finite] = np.exp(
+                    np.log(centre[finite])[:, None] + signs * z * se[:, None]
+                )
+            edge = _EDGE.get(self.dist.name)
+            if edge is not None:
+                k, way, value = edge
+                with np.errstate(invalid="ignore"):
+                    step = z * float(np.sqrt(self.covariance()[k, k]))
+                far = (
+                    self._mle[k] + step >= value
+                    if way == "above"
+                    else self._mle[k] - step < value
+                )
+                if far:
+                    # the Wald region holds parameters with no mean
+                    out[np.ix_(finite, signs > 0)] = np.inf
+        base = getattr(self.dist, "base", self.dist).name
+        unsure = ~finite & (base not in _FINITE_COUNT)
+        if unsure.any():
+            out[np.ix_(unsure, signs < 0)] = np.nan
+            warnings.warn(
+                f"The mean time to the next failure is infinite at the "
+                f"estimate for {int(unsure.sum())} of the {now.size} "
+                f"units, but finite at other parameters, so the delta "
+                f"method has no value to work from: their lower bound is "
+                f"nan (the upper is inf). Use method='lr' for the least "
+                f"mean over the likelihood-ratio region.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return out if bound == "two-sided" else out[:, 0]

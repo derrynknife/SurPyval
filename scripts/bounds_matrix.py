@@ -1912,6 +1912,31 @@ for _fn in ("expected_events_cb", "next_failure_sf_cb"):
         _T + "recurrent/test_growth_answers.py::"
         "test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends",
     )
+# the time to the next failure: an HPP's at the ends of Garwood's
+# interval, and Crow-AMSAA's delta method written out (#1306)
+_NEXT = _T + "recurrent/test_next_failure_bounds.py::"
+for _fn in ("next_failure_qf_cb", "next_failure_mean_cb"):
+    _ref(
+        "HPP",
+        _fn,
+        None,
+        "exact",
+        _NEXT + "test_an_hpp_s_exact_bounds_are_garwood_s",
+    )
+_ref(
+    "CrowAMSAA",
+    "next_failure_qf_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_quantile_bounds_invert_the_delta_method",
+)
+_ref(
+    "CrowAMSAA",
+    "next_failure_mean_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_mean_bounds_are_the_delta_method_on_its_log",
+)
 # the degradation processes' profiles in closed form
 _ref(
     "WienerProcess",
