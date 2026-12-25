@@ -1045,7 +1045,7 @@ class NonParametricCounting(
         out.var_jackknife = _lawless_nadeau_var(
             data, out.x, out.r, out.d, jackknife=True
         )
-        out.n_items = _n_items(data)
+        out.n_items = count_items(data)
         return out
 
     def _point_estimate(self, data: EventHistoryData) -> NonParametricCounting:
@@ -1170,7 +1170,7 @@ def _observation_origin(data: EventHistoryData) -> float:
 _LN_BLOCKS = 64
 
 
-def _n_items(data: EventHistoryData) -> int:
+def count_items(data: EventHistoryData) -> int:
     """The items of ``data``, an item split into observation windows
     counted once (as the variance's clusters are)."""
     window_map = getattr(data, "window_map", None) or {}

@@ -1588,7 +1588,7 @@ class BayesianRenewal(BayesianResult):
         >>> several.mean.shape, several.unit_means.shape
         ((3,), (3, 2))
         """
-        from surpyval.forecasting import _followed, _warn_cut_short
+        from surpyval.forecasting import followed_futures, warn_cut_short
         from surpyval.utils.rng import as_generator
 
         periods = read_duration(duration)
@@ -1604,7 +1604,7 @@ class BayesianRenewal(BayesianResult):
         with ignoring_warnings(), np.errstate(all="ignore"):
             for d, theta in enumerate(thetas if each.size else ()):
                 model = self.target.with_params(theta)
-                found, _, means, cut = _followed(
+                found, _, means, cut = followed_futures(
                     model,
                     model._state_of(None, failures, now),
                     np.broadcast_to(each, (U, each.size)),
@@ -1622,7 +1622,7 @@ class BayesianRenewal(BayesianResult):
                     each,
                 )
                 per_unit[endless.T] = np.inf
-        _warn_cut_short(short)
+        warn_cut_short(short)
         n = draws * items
         if np.ndim(periods) == 0:
             return SimulatedCount(totals[0], per_unit[0] / n, periods)

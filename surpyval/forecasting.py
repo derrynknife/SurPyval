@@ -2736,12 +2736,12 @@ def _simulated_counts_with_fit(
             own = replace(own, intensity_ratio=drawn._ratios(Z, k))
         rows = slice(start[g], start[g + 1])
         with ignoring_warnings():
-            totals[rows], period[rows], _, cut = _followed(
+            totals[rows], period[rows], _, cut = followed_futures(
                 drawn, own, span, int(sizes[g]), rng
             )
         away += int(np.isposinf(totals[rows]).any())
         short |= cut
-    _warn_cut_short(short)
+    warn_cut_short(short)
     return totals, period, away
 
 
@@ -2752,18 +2752,18 @@ def _simulated_counts(
     items: int,
     random_state: Any,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
-    """The first three of :func:`_followed`, with a warning where futures
+    """The first three of :func:`followed_futures`, with a warning where futures
     were cut short."""
-    *found, short = _followed(
+    *found, short = followed_futures(
         model, states, span, items, as_generator(random_state)
     )
-    _warn_cut_short(short)
+    warn_cut_short(short)
     totals, period, averages = found
     return totals, period, averages
 
 
-def _warn_cut_short(short: npt.NDArray) -> None:
-    """The warnings for the last of :func:`_followed`."""
+def warn_cut_short(short: npt.NDArray) -> None:
+    """The warnings for the last of :func:`followed_futures`."""
     from surpyval.recurrent.simulation import (
         MAX_EVENTS_WARNING,
         STALLED_WARNING,
@@ -2776,7 +2776,7 @@ def _warn_cut_short(short: npt.NDArray) -> None:
             warnings.warn(text, stacklevel=caller_stacklevel())
 
 
-def _followed(
+def followed_futures(
     model: Any,
     states: Any,
     span: npt.NDArray,
