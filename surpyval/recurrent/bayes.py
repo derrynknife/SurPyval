@@ -35,6 +35,8 @@ from surpyval.bayes.engines.conjugate import ConjugateResult, prior_family
 from surpyval.bayes.regression import (
     _centring_map,
     _design_collinearity,
+    _holds_earlier_data,
+    _named_by,
     centring_reparam,
 )
 from surpyval.bayes.result import (
@@ -54,7 +56,10 @@ from surpyval.recurrent._counts import (
     period_means,
     read_periods,
 )
-from surpyval.serialisation import SerialisableMixin
+from surpyval.serialisation import SerialisableMixin, required_schema
+from surpyval.univariate.regression._fit_skeleton import (
+    BaselineAtOriginError,
+)
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import (
     RecurrentData,
@@ -63,7 +68,7 @@ from surpyval.utils.model_data import (
 )
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 _ON = ("cif", "iif", "mtbf")
@@ -1727,6 +1732,14 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     method : str
         ``"grid"`` (exact; up to three free parameters) or
         ``"laplace"`` (approximate, with its checks in ``diagnostics``).
+    center : numpy.ndarray or None
+        ``None``, except where the covariates are so far from 0 that the
+        baseline there has no number (past double precision, or too
+        spread out for the grid's accuracy): then the covariates' means,
+        at which the baseline is held. Every prediction is as it would
+        be; a baseline parameter such as ``lambda`` is nan in ``params``
+        and its interval refuses, and ``param_cri("lambda_at_means")`` is
+        the baseline's at those means.
 
     Examples
     --------
@@ -1755,6 +1768,114 @@ class BayesianProportionalIntensity(BayesianRecurrence):
 
     model_tag = "BayesianProportionalIntensity"
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        #: The covariates at which the baseline is held, where the one at
+        #: 0 has no number; else ``None``.
+        self.center: npt.NDArray | None = None
+        self._lost: list[str] = []
+        self._why_lost = "precision"
+
+    def _keep_at(
+        self, center: Any, names: list[str], why: str = "precision"
+    ) -> None:
+        """Hold the baseline at the covariates ``center``: the fit was made
+        to covariates less ``center``, and the parameters ``names`` are
+        not those at 0. They are kept in the posterior as
+        ``<name>_at_means``, and have no number under their own names
+        (``why``: ``"precision"``, past double precision at 0, or
+        ``"grid"``, too spread out at 0 for the grid's accuracy)."""
+        self.center = np.asarray(center, dtype=float)
+        self._lost = list(names)
+        self._why_lost = why
+        for own in (
+            self.posterior.parameter_names,
+            self.posterior.free_names,
+        ):
+            own[:] = [f"{n}_at_means" if n in names else n for n in own]
+        self.params = np.array(self.params, dtype=float)
+        for name in names:
+            self.params[self.target.names.index(name)] = np.nan
+        self.mle = self._from_center(self.target.mle)
+
+    @property
+    def parameter_names(self) -> list[str]:
+        """The names of ``params``: the posterior's, except that a
+        baseline parameter held at the covariates' means keeps its own
+        name here (``nan`` in ``params``), as the regressions'; the
+        posterior names it ``<name>_at_means``."""
+        if self.center is None:
+            return list(self.posterior.parameter_names)
+        return list(self.target.names)
+
+    def _from_center(self, model: Any) -> Any:
+        """A model of the covariates less :attr:`center`, as one of the
+        covariates themselves."""
+        if self.center is None:
+            return model
+        import copy
+
+        out = copy.copy(model)
+        out.center = self.center
+        return out
+
+    def _model_at(self, theta: npt.NDArray) -> Any:
+        return self._from_center(self.target.with_params(theta))
+
+    def at_params(self) -> Any:
+        """The family's ordinary model at the posterior medians (at the
+        covariates' means, where the baseline is held there)."""
+        if self.center is None:
+            return super().at_params()
+        return self._model_at(np.asarray(self.posterior.median(), float))
+
+    def _not_held(self, name: str) -> str | None:
+        if self.center is None or name not in self._lost:
+            return None
+        at = ", ".join(f"{v:.6g}" for v in np.atleast_1d(self.center))
+        cause = (
+            "which is past double precision"
+            if self._why_lost == "precision"
+            else "whose posterior is too spread out for the grid to "
+            "summarise to its accuracy"
+        )
+        return (
+            f"{name} is the baseline's at covariates of 0, {cause}, these "
+            "covariates being so far from 0, so it has no number to "
+            f"report. '{name}_at_means' is the baseline's at their means "
+            f"({at})."
+        )
+
+    def _as_prior(self, weight: Any, param: Any, widen: Any) -> Any:
+        wanted = [param] if isinstance(param, str) else param
+        if self._lost and (wanted is None or set(wanted) & set(self._lost)):
+            raise ValueError(
+                f"{self._not_held(self._lost[0])} A prior for another fit "
+                "would need it: name the other parameters with param=, or "
+                "centre the covariates of both fits at the same values."
+            )
+        return super()._as_prior(weight, param, widen)
+
+    def to_dict(self) -> dict:
+        out: dict = super().to_dict()
+        if self.center is not None:
+            out["center"] = self.center.tolist()
+            out["not_held"] = list(self._lost)
+            out["not_held_why"] = self._why_lost
+            out["schema"] = max(int(out["schema"]), required_schema(out))
+        return out
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> Any:
+        model = super().from_dict(model_dict)
+        if model_dict.get("center") is not None:
+            model._keep_at(
+                model_dict["center"],
+                model_dict["not_held"],
+                model_dict.get("not_held_why", "precision"),
+            )
+        return model
+
     def _scale(self, Z: Any) -> npt.NDArray:
         """``exp(Z beta)`` at every posterior point, for one covariate
         set; ``exp((Z - centre) beta)`` where the baseline is taken at the
@@ -1769,6 +1890,8 @@ class BayesianProportionalIntensity(BayesianRecurrence):
                 f"{', '.join(self.parameter_names[k:])}; got "
                 f"{np.shape(Z)}. Call once for each covariate set."
             )
+        if self.center is not None:
+            z = z - self.center
         centre = getattr(self.target, "centre", None)
         if centre is not None:
             z = z - centre
@@ -1958,15 +2081,83 @@ def fit_proportional_intensity(
             + " (the coefficient of a column that is constant or a "
             "combination of the others). Leave the column out."
         )
-    model: BayesianProportionalIntensity = fit_target(
-        ProportionalIntensityTarget(mle),
-        priors,
-        method=method,
-        importance=importance,
-        points=points,
-        result=BayesianProportionalIntensity,
+    target = ProportionalIntensityTarget(mle)
+    engines: dict[str, Any] = dict(
+        method=method, importance=importance, points=points
     )
-    _refuse_lost_baseline(model)
+    failed: ValueError
+    try:
+        model: BayesianProportionalIntensity = fit_target(
+            target, priors, result=BayesianProportionalIntensity, **engines
+        )
+        _refuse_lost_baseline(model)
+    except BaselineAtOriginError as error:
+        why, failed = "precision", error
+    except ValueError as error:
+        # (the grid's summaries of a baseline at covariates of 0 that
+        # spans hundreds of orders of magnitude cannot reach its accuracy,
+        # where those at the means can)
+        if target.centre is None or "reach its accuracy" not in str(error):
+            raise
+        why, failed = "grid", error
+    else:
+        return model
+    data = dict(x=x, i=i, c=c, n=n, t=t, tl=tl, tr=tr)
+    return _pi_at_the_means(
+        fitter, target, data, Z, fit_options, priors, engines, failed, why
+    )
+
+
+def _pi_at_the_means(
+    fitter: Any,
+    target: ProportionalIntensityTarget,
+    data: dict,
+    Z: Any,
+    fit_options: dict,
+    priors: Any,
+    engines: dict,
+    error: ValueError,
+    why: str,
+) -> BayesianProportionalIntensity:
+    """The fit with its baseline at the systems' covariate means, where the
+    one at covariates of 0 has no number (``why``: past double precision,
+    or too spread out for the grid's accuracy; a covariate near 1000): the
+    same posterior and the same predictions, less the numbers of the
+    baseline's parameters that move with the covariates' origin, as the
+    regressions' (:func:`surpyval.bayes.regression._at_the_means`). A
+    prior or a value given to one of those is about the baseline at 0, so
+    the fit is then refused as it was, with ``error``."""
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+
+    mapping = _pi_centring(target.baseline)
+    if mapping is None:
+        raise error
+    names = [target.names[j] for j in mapping[3]]
+    given = _named_by(priors) | {
+        str(k) for k in (fit_options.get("fixed") or {})
+    }
+    if given & set(names) or _holds_earlier_data(priors):
+        raise error
+    center = np.mean(target.Z_items, axis=0)
+    # (a DataFrame keeps its columns, which name the coefficients)
+    Zc = Z - center if hasattr(Z, "columns") else np.asarray(Z, float) - center
+    try:
+        with quiet_maximum_warnings(), np.errstate(all="ignore"):
+            kept = fitter.fit(data.pop("x"), Zc, **data, **fit_options)
+        model: BayesianProportionalIntensity = fit_target(
+            ProportionalIntensityTarget(kept),
+            priors,
+            result=BayesianProportionalIntensity,
+            **engines,
+        )
+        _refuse_lost_baseline(model)
+    except ValueError:
+        raise error from None
+    model._keep_at(center, names, why)
+    warnings.warn(
+        f"{model._not_held(names[0])} Every prediction is unchanged.",
+        stacklevel=caller_stacklevel(),
+    )
     return model
 
 
@@ -1974,9 +2165,11 @@ def _refuse_lost_baseline(model: Any) -> None:
     """Refuse a posterior whose baseline at covariates of 0 is past
     double precision at some of its points: a positive parameter
     rounded to 0 (or below the smallest full-precision double), or one
-    that is not finite. The engines found it at the covariates' means,
-    but the parameters are reported at 0, and the predictions made from
-    them would be wrong there."""
+    that is not finite, as ``_finite_draws`` refuses the engines' points
+    (:class:`BaselineAtOriginError`, on which the fit is held at the
+    covariates' means instead, :func:`_pi_at_the_means`). The engines
+    found it at the means, but the parameters are reported at 0, and the
+    predictions made from them would be wrong there."""
     k = model.target.k_base
     points = np.asarray(model.posterior.points, dtype=float)[:, :k]
     positive = [
@@ -1987,7 +2180,7 @@ def _refuse_lost_baseline(model: Any) -> None:
         bad |= np.any(points[:, positive] < np.finfo(float).tiny, axis=1)
     bad &= np.asarray(model.posterior.weights) > 0
     if bad.any():
-        raise ValueError(
+        raise BaselineAtOriginError(
             f"{int(bad.sum())} of the posterior's {len(points)} points have "
             "parameters too large or small for double precision on the "
             "scale they are reported on: the baseline is at covariates of "
