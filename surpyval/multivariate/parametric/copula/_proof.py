@@ -62,9 +62,16 @@ _BOXES = 196
 #: into how many, and the most values of ``L`` a side may cost.
 _CELLS, _SPLITS, _INTO, _VALUES = 16, 8, 5, 100
 
-#: The most rows a proof is made for, but for the Gaussian copula's, which
-#: is cheap: with more it would take longer than the fit.
-MOST_ROWS = 5000
+#: The work a proof may take, about that of the fit itself (margins
+#: included): so much for any data, and so much more a row. It is counted,
+#: not timed, so that the same data have the same label on every machine.
+#: The unit is a row's likelihood, once.
+_WORK, _WORK_A_ROW = 800_000, 90
+
+#: What one value of the log-likelihood takes beside its rows, what the
+#: curvature of one kind of rows takes beside its cells, and what each cell
+#: takes a row, or a box.
+_WORK_VALUE, _WORK_KIND, _WORK_CELL = 1_000, 20_000, 4
 
 _CELLS_OF: dict[str, type[Cells]] = {
     "Clayton": _curvature.ClaytonCells,
@@ -199,6 +206,23 @@ def _boxed(r: Rows) -> Rows:
     )
 
 
+class _Stopped(Exception):
+    """The ceiling could not be brought down to the fit's value, or not
+    within the work allowed."""
+
+
+class _Work:
+    """What is left of the work allowed on ``rows`` rows."""
+
+    def __init__(self, rows: int) -> None:
+        self.left = _WORK + _WORK_A_ROW * rows
+
+    def take(self, units: int) -> None:
+        self.left -= units
+        if self.left < 0:
+            raise _Stopped
+
+
 class Problem:
     """The log-likelihood of one family on given rows, as a function of one
     number ``t``: the parameter, but ``atanh(rho)`` for the Gaussian and
@@ -210,7 +234,9 @@ class Problem:
         dims: list,
         weights: Any,
         mirrored: bool = False,
+        work: _Work | None = None,
     ) -> None:
+        self.work = _Work(len(weights)) if work is None else work
         self.family = family
         self.weights = np.asarray(weights, dtype=float)
         # The margins' densities do not depend on the parameter
@@ -285,6 +311,7 @@ class Problem:
         """``L``, without the margins' densities, and the most that
         rounding can have changed it by."""
         self.calls += 1
+        self.work.take(_WORK_VALUE + self.weights.size)
         rows = self.family._rows_loglik([self.parameter(t)], self.dims)
         if not (np.min(rows, initial=0.0) > _FLOOR):
             # The package keeps a likelihood at ``_LOG_FLOOR`` or above: the
@@ -363,7 +390,9 @@ class Problem:
         lo, hi = edges[:-1, None], edges[1:, None]
         cells = family(lo, hi)
         total = np.zeros(lo.shape[0])
-        for r in self.rows if whole else self.boxes:
+        used = self.rows if whole else self.boxes
+        for r in used:
+            self.work.take(_WORK_KIND + _WORK_CELL * lo.size * r.n.size)
             if self.gaussian and r.kind == "density" and not r.wide:
                 continue
             p = self._points(r)
@@ -581,10 +610,6 @@ def _tends_to_a_chance(r: Rows, dense: bool) -> bool:
     return True
 
 
-class _Stopped(Exception):
-    """The ceiling could not be brought down to the fit's value."""
-
-
 class _Higher(Exception):
     """A point with a higher log-likelihood was found."""
 
@@ -741,8 +766,6 @@ def prove(
     base = getattr(family, "base", family)
     if not covers(base):
         return None
-    if base.name != "Gaussian" and len(weights) > MOST_ROWS:
-        return Proof(theta, None)
     mirrored = base.name == "Frank" and theta < 0
     problem = Problem(family, dims, weights, mirrored)
     if not problem.known or not np.isfinite(theta):
@@ -752,38 +775,48 @@ def prove(
     else:
         t = -float(theta) if mirrored else float(theta)
     other = (
-        Problem(family, dims, weights, not mirrored)
+        Problem(family, dims, weights, not mirrored, problem.work)
         if base.name == "Frank"
         else None
     )
-    with np.errstate(all="ignore"):
-        if not np.isfinite(problem.value(t)[0]):
-            # The search stopped where every likelihood is at its floor
-            starts = np.minimum(np.geomspace(0.1, 50.0, 12), problem.high)
-            starts = (
-                np.tanh(np.linspace(-3.0, 3.0, 13)) * 3.0
-                if problem.gaussian
-                else problem.low + starts
-            )
-            t = float(max(starts, key=lambda s: problem.value(float(s))[0]))
+    likelier = False
+    try:
+        with np.errstate(all="ignore"):
             if not np.isfinite(problem.value(t)[0]):
-                return Proof(theta, None, problem.calls)
-            t = _uphill(problem, t)
-    for _ in range(4):
-        try:
-            with np.errstate(all="ignore"):
-                t, short = _prove_at(problem, other, t, within)
-            return Proof(problem.parameter(t), short, problem.calls)
-        except _Higher as found:
-            t = found.at
-            if other is not None and t < 0:
-                # (the peak is on the other side of 0)
-                problem, other, t = other, problem, -t
-            with np.errstate(all="ignore"):
+                t = _uphill(problem, _start(problem))
+                likelier = True
+            for _ in range(4):
+                try:
+                    t, short = _prove_at(problem, other, t, within)
+                    return Proof(problem.parameter(t), short, problem.calls)
+                except _Higher as found:
+                    t = found.at
+                if other is not None and t < 0:
+                    # (the peak is on the other side of 0)
+                    problem, other, t = other, problem, -t
+                likelier = True
                 t = _uphill(problem, t)
-        except _Stopped:
-            break
-    return Proof(theta, None, problem.calls)
+    except _Stopped:
+        pass
+    # Not proven; but a likelier parameter than the one given is not thrown
+    # away
+    at = problem.parameter(t) if likelier else theta
+    return Proof(at, None, problem.calls)
+
+
+def _start(problem: Problem) -> float:
+    """The likeliest point of a coarse grid, for a search that stopped where
+    every likelihood is at its floor."""
+    if problem.gaussian:
+        grid = 3.0 * np.tanh(np.linspace(-3.0, 3.0, 13))
+    else:
+        grid = problem.low + np.geomspace(0.1, 50.0, 12)
+        grid = np.minimum(grid, problem.high)
+    values = [problem.value(float(s))[0] for s in grid]
+    best = int(np.argmax(values))
+    if not np.isfinite(values[best]):
+        raise _Stopped
+    return float(grid[best])
 
 
 def _uphill(problem: Problem, t: float) -> float:

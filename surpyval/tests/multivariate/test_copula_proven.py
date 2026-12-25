@@ -254,3 +254,13 @@ def test_a_likelihood_at_its_floor_proves_nothing():
     found = _proof.prove(family, dims, model.data.n, 9999.0)
     assert found.theta == pytest.approx(2.63, abs=0.05)
     assert found.short_by < PROVEN_WITHIN
+
+
+def test_a_proof_stops_at_the_work_allowed(monkeypatch):
+    """Counted, not timed: a proof given up leaves the search's answer."""
+    x, c = sample(Clayton, 2.0, 0, 60, True)
+    model = Clayton.fit(x, c=c, margins=[W, W])
+    monkeypatch.setattr(_proof, "_WORK", 60_000)
+    fewer = Clayton.fit(x, c=c, margins=[W, W])
+    assert (model.maximum, fewer.maximum) == ("verified", "not proven")
+    np.testing.assert_allclose(fewer.params, model.params, rtol=1e-3)

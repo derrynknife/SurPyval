@@ -940,8 +940,10 @@ class Copula:
             It is not a statement about margins and copula together,
             which ``how="MLE"`` can fit better. The copula stage is proven
             for the Clayton, Gumbel, Joe, Frank and AMH copulas, their
-            rotations and the Gaussian, for most data of up to 5,000 rows
-            (the Gaussian: any number).
+            rotations and the Gaussian, on most data. A proof that would
+            take more work than about that of the fit is given up, which
+            leaves some fits, mostly with thousands of censored rows,
+            ``"not proven"``.
             ``maximum`` is ``"not proven"`` when the search's answer only
             passes
             the package's check of a maximum (principle 13): the
@@ -1145,7 +1147,7 @@ class Copula:
             return theta, None
         dims = self._prepared(margin_models, data)
         found = _proof.prove(self, dims, data.n, float(theta[0]))
-        if found is None or found.short_by is None:
+        if found is None:
             return theta, None
         return onp.array([found.theta]), found.short_by
 
@@ -1166,13 +1168,14 @@ class Copula:
         limit = self.dependence_limits[1 if up else -1]
         if way.startswith("unbounded"):
             why = (
-                "in every row observed in both series the margins give the "
+                f"in the rows observed in both, the two series are in exactly "
+                f"{order}, and the margins give the "
                 + (
                     "two values the same probability"
                     if up
                     else "two values probabilities that add up to 1"
                 )
-                + ", as if one series were a function of the other, and the "
+                + " in each, so the "
                 f"likelihood grows without bound as {limit}"
             )
         else:
@@ -1186,8 +1189,9 @@ class Copula:
             no_maximum_refusal(
                 f"{self.name} copula",
                 why,
-                "Provide rows, observed in both series, that differ from "
-                "that, or model one series as a function of the other",
+                "Model one series as a function of the other if it is one; "
+                "otherwise provide rows, observed in both series, that are "
+                "not in that order",
             )
         )
 
