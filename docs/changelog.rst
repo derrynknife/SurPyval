@@ -1026,6 +1026,9 @@ v0.36 (unreleased)
   ``draws=`` sets of parameters drawn from the fit (1000 by default). With few failures
   these fall short: at 90%, with six failures, they held 79%. The docstring says so and
   names ``fit_bayes(...).count`` for that case.
+- **Log-logistic proportional odds and accelerated failure time fits with the shape held**
+  (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
+  shape lets fail. They gave a scale such as 1e-28, at times with no warning.
 
 v0.35 (24 December 2026)
 ------------------------
