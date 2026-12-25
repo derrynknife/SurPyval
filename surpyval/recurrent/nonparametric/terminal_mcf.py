@@ -45,6 +45,7 @@ from surpyval.utils.dataframe import (
     frame_column,
     require_frame,
 )
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_terminal_surpyval_data,
     notes_text,
@@ -58,6 +59,7 @@ from surpyval.utils.recurrent_utils import (
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import NO_LIKELIHOOD, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -320,6 +322,13 @@ def _warn_no_weight(h: _Histories, s: _Steps) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "TerminalMCF",
+    STEP_FUNCTION,
+    "Use JointFrailty, the parametric model of events and a terminal event, "
+    "with fit and its bounds.",
+)
+@names_its_missing_bounds
 class TerminalMCF(SerialisableMixin):
     """
     The non-parametric mean cumulative function (MCF) of recurrent events
@@ -693,6 +702,7 @@ class TerminalMCF(SerialisableMixin):
         -------
         matplotlib Axes
         """
+        check_alpha_ci(alpha_ci)
         return self._mcf_curve.plot(
             alpha_ci=alpha_ci, plot_bounds=plot_bounds, ax=ax, start=start
         )

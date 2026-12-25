@@ -104,7 +104,7 @@ def _risk(h: Histories) -> _Part:
     return _Part(sets.order, sets)
 
 
-def _start_stop(h: Histories, cols: npt.NDArray) -> tuple:
+def start_stop_rows(h: Histories, cols: npt.NDArray) -> tuple:
     """The histories as rows the exact test of a run-off reads
     (:func:`_compared`): one for each stretch up to an event, and one
     for the stretch after the last. A unit's events at one time are one
@@ -129,8 +129,8 @@ def _start_stop(h: Histories, cols: npt.NDArray) -> tuple:
 
 
 def _compared(h: Histories, cols: npt.NDArray) -> tuple:
-    """:func:`_start_stop` as ``_runoff_of_cause`` compares the rows."""
-    x, Z, event, dead, n, strata, entry = _start_stop(h, cols)
+    """:func:`start_stop_rows` as ``_runoff_of_cause`` compares the rows."""
+    x, Z, event, dead, n, strata, entry = start_stop_rows(h, cols)
     return subdistribution_rows(Z, x, event, dead, n, strata, entry)
 
 

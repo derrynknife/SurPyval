@@ -24,6 +24,7 @@ from surpyval.recurrent import AndersenGill, GhoshLin, TerminalMCF
 from surpyval.recurrent.regression import GhoshLinModel
 from surpyval.tests.recurrent import _ghosh_lin_sims as sims
 from surpyval.tests.recurrent.test_terminal_mcf import _histories
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _data(rng, units, p=2, **kw):
@@ -388,12 +389,15 @@ def test_outside_the_data():
     assert_allclose(model.mcf_cb(0, [0, 0]), [0, 0])
 
 
-def test_no_finite_estimate_warns():
+def test_no_finite_estimate_is_refused():
     # Every unit of the second group has no event.
     d = _data(np.random.default_rng(62), 40, p=1)
     keep = (d["Z"][:, 0] == 0) | (d["c"] == 1)
     d = {k: v[keep] for k, v in d.items()}
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="column.* 0 of Z.*lowest"):
+        GhoshLin.fit(**d)
+    # Fitted where that is asked for, as a bootstrap does
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = GhoshLin.fit(**d)
     assert model.maximum == "no finite maximum"
     assert np.isnan(model.standard_errors()).all()
@@ -413,14 +417,14 @@ def test_a_separation_by_time_is_seen():
         c=[0, 1, 0, 1, 0, 1, 1],
         terminal=dict.fromkeys([1, 2, 3, 4], 0),
     )
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="highest value"):
         GhoshLin.fit(**d)
     # With the first unit's end a terminal event it stays at risk, and
     # the second event is not of the largest z any more.
     d["terminal"] = {1: 1, 2: 0, 3: 0, 4: 0}
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert GhoshLin.fit(**d).maximum == "verified"
+        assert GhoshLin.fit(**d).maximum == "not proven"
 
 
 def test_refusals():

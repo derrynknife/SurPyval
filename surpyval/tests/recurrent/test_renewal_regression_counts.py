@@ -1,0 +1,215 @@
+"""The calculated ``mcf``, ``count`` and forecasts of the imperfect-repair
+models with covariates: against closed forms, and against histories drawn
+here from the models' definitions. Seeds, sizes and tolerances were set
+before the results were seen.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.stats import poisson
+
+import surpyval
+from surpyval import Exponential, LogNormal
+from surpyval.recurrent import (
+    HPP,
+    ProportionalIntensityARA,
+    ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
+    ProportionalIntensityRenewal,
+)
+from surpyval.recurrent.renewal._ahead_counts import expected_ahead
+
+KIJIMA = ProportionalIntensityRenewal
+ARA, ARI = ProportionalIntensityARA, ProportionalIntensityARI
+G1 = ProportionalIntensityG1Renewal
+BETA, ROW = [0.7, -0.3], [1.0, 0.5]
+RATIO = np.exp(0.7 - 0.15)
+TIMES = np.array([4.0, 10.0, 25.0])
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        KIJIMA.from_params([10.0, 1.8], BETA, 1.0),
+        KIJIMA.from_params([10.0, 1.8], BETA, 1.0, kijima="ii"),
+        ARA.from_params([10.0, 1.8], BETA, 0.0),
+        ARI.from_params([10.0, 1.8], BETA, 0.0),
+        ARI.from_params([10.0, 1.8], BETA, 0.0, m=np.inf),
+    ],
+    ids=["i", "ii", "ara", "ari", "ari_inf"],
+)
+def test_minimal_repair_is_a_poisson_process(model):
+    mean = RATIO * (TIMES / 10.0) ** 1.8
+    np.testing.assert_allclose(model.mcf(TIMES, ROW), mean, rtol=1e-6)
+    counts = model.count(10.0, ROW)
+    k = np.arange(6)
+    np.testing.assert_allclose(counts.pmf(k), poisson.pmf(k, mean[1]), 1e-5)
+    # ... and so are the failures ahead of units part-way through
+    units = model.states(
+        failures=[[3.0, 7.0], []], now=[8.0, 5.0], Z=[ROW, [0.0, 0.0]]
+    )
+    found = expected_ahead(model, units, np.array([[4.0, 9.0], [4.0, 9.0]]))
+    now, ahead = np.array([[8.0], [5.0]]), np.array([4.0, 9.0])
+    expected = ((now + ahead) / 10.0) ** 1.8 - (now / 10.0) ** 1.8
+    np.testing.assert_allclose(found, [[RATIO], [1.0]] * expected, rtol=1e-6)
+
+
+def test_an_exponential_life_is_a_poisson_process_whatever_the_repair():
+    for q in (0.0, 0.4):
+        model = KIJIMA.from_params([0.2], BETA, q, dist=Exponential)
+        np.testing.assert_allclose(
+            model.mcf(TIMES, ROW), RATIO * 0.2 * TIMES, rtol=1e-6
+        )
+    # ARI does reduce a constant rate: after each failure it is half
+    # ((1 - rho) of it), until then all of it
+    model = ARI.from_params([0.2], BETA, 0.5, baseline=HPP)
+    rate = RATIO * 0.2
+    first = -np.expm1(-rate * TIMES)
+    np.testing.assert_allclose(
+        model.mcf(TIMES, ROW),
+        first + 0.5 * (rate * TIMES - first),
+        rtol=1e-6,
+    )
+
+
+def drawn(model, ratio, start, until, size, rng):
+    """The numbers of failures by ``until`` of ``size`` units that go on
+    from ``start = (failures so far, now)``, one gap at a time from the
+    definition: a log-normal life's cumulative hazard at the virtual age,
+    inverted here by bisection."""
+    from scipy.stats import norm
+
+    mu, sigma = model.model.params
+    past, now = start
+
+    def grown(a, b):
+        with np.errstate(divide="ignore"):
+            log_a, log_b = np.log(a), np.log(b)
+        return norm.logsf((log_a - mu) / sigma) - norm.logsf(
+            (log_b - mu) / sigma
+        )
+
+    q, two = model.restoration, model.kijima_type == "ii"
+    age, last = 0.0, 0.0
+    for t in past:
+        age = q * (age + t - last) if two else q * t
+        last = t
+    age = np.full(size, age + now - last)
+    time = np.full(size, now)
+    count = np.zeros(size)
+    alive = np.arange(size)
+    while alive.size:
+        energy = rng.exponential(size=alive.size) / ratio
+        low, high = np.zeros(alive.size), np.full(alive.size, until + 1.0)
+        for _ in range(50):
+            mid = 0.5 * (low + high)
+            short = grown(age[alive], age[alive] + mid) < energy
+            low, high = np.where(short, mid, low), np.where(short, high, mid)
+        time[alive] += high
+        # (Kijima I: q times the unit's own age at the failure)
+        age[alive] = q * (age[alive] + high if two else time[alive])
+        inside = time[alive] <= until
+        count[alive[inside]] += 1
+        alive = alive[inside]
+    return count
+
+
+@pytest.mark.parametrize("kijima, seed", [("i", 41), ("ii", 42)])
+def test_counts_against_histories_drawn_here(kijima, seed):
+    rng = np.random.default_rng(seed)
+    model = KIJIMA.from_params(
+        [2.0, 0.6], BETA, 0.5, kijima=kijima, dist=LogNormal
+    )
+    size = 40_000
+    got = drawn(model, RATIO, ([], 0.0), 20.0, size, rng)
+    error = got.std() / np.sqrt(size)
+    assert abs(model.mcf(20.0, ROW) - got.mean()) < 4 * error
+    if kijima == "i":
+        share = np.mean(got == 3)
+        found = model.count(20.0, ROW).pmf(3)
+        assert abs(found - share) < 4 * np.sqrt(share * (1 - share) / size)
+    # A unit with two failures behind it
+    got = drawn(model, RATIO, ([4.0, 9.0], 11.0), 21.0, size, rng)
+    error = got.std() / np.sqrt(size)
+    unit = model.states(failures=[[4.0, 9.0]], now=[11.0], Z=[ROW])
+    found = expected_ahead(model, unit, np.array([[10.0]]))
+    assert abs(found[0, 0] - got.mean()) < 4 * error
+
+
+def test_the_ways_to_find_the_mcf():
+    model = KIJIMA.from_params([10.0, 2.0], BETA, 0.5)
+    exact = model.mcf(TIMES, ROW)
+    np.testing.assert_array_equal(model.mcf(TIMES, ROW, method="exact"), exact)
+    for method in ("simulation", "corrected"):
+        near = model.mcf(TIMES, ROW, items=4000, random_state=5, method=method)
+        np.testing.assert_allclose(near, exact, rtol=0.05)
+        assert np.any(near != exact)
+    with pytest.raises(ValueError, match="takes no items"):
+        model.mcf(TIMES, ROW, items=100, method="exact")
+    with pytest.raises(ValueError, match="not available"):
+        ARA.from_params([10.0, 2.0], BETA, 0.5, m=2).mcf(
+            TIMES, ROW, method="exact"
+        )
+    # A row for each time, a missing value among them
+    rows = np.array([ROW, [0.0, 0.0], [np.nan, 0.0]])
+    got = model.mcf(TIMES, rows)
+    assert got[0] == exact[0] and np.isnan(got[2])
+    np.testing.assert_allclose(got[1], model.mcf(TIMES, [0.0, 0.0])[1])
+
+
+def test_forecast_is_calculated_for_each_units_covariates():
+    rng = np.random.default_rng(3)
+    x, z, i, c = [], [], [], []
+    for k in range(20):
+        times = np.cumsum(9.0 * rng.weibull(1.6, 12) * np.exp(-0.3 * (k % 2)))
+        times = times[times < 40.0]
+        x += [*times, 40.0]
+        c += [0] * times.size + [1]
+        z += [float(k % 2)] * (times.size + 1)
+        i += [k] * (times.size + 1)
+    model = KIJIMA.fit(x, z, i, c)
+    ahead = surpyval.forecast(model, horizon=[5.0, 15.0], random_state=1)
+    assert not ahead.expected_simulated
+    again = surpyval.forecast(model, horizon=[5.0, 15.0], random_state=2)
+    np.testing.assert_array_equal(ahead.expected, again.expected)
+    drawn_futures = surpyval.forecast(
+        model, horizon=[5.0, 15.0], items=4000, random_state=3
+    )
+    error = np.sqrt(drawn_futures.variance / 4000)
+    middle = 0.5 * (drawn_futures.lower + drawn_futures.upper)
+    assert np.all(np.abs(middle - ahead.expected) < 1.5 + 5 * error)
+    # G1 deteriorating has an infinite count: the forecast is simulated
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        worse = G1.from_params([10.0, 2.0], [0.5], -0.2)
+        found = surpyval.forecast(
+            worse, age=[2.0], horizon=5.0, Z=[[1.0]], random_state=1
+        )
+    assert found.expected_simulated
+
+
+def test_the_infinite_count_test_is_for_one_item():
+    x = [12, 25, 41, 60, 18, 33, 47, 60]
+    x += [8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+    i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+    c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+    z = [0] * 8 + [1] * 14
+    model = G1.fit(x, z, i, c)
+    tests = [
+        model.infinite_count_test([v], horizon=60, random_state=1)
+        for v in (0, 1)
+    ]
+    assert tests[0].p_growing == tests[1].p_growing
+    # The likelihood-ratio test of q = 0, a regression of the gaps
+    perfect = model.repair_test().perfect
+    assert tests[0].p_growing == pytest.approx(perfect.p_value / 2)
+    with pytest.raises(ValueError, match="only available for"):
+        KIJIMA.fit(x, z, i, c).infinite_count_test([1])
+    # At q = -0.2 the gaps of an item with a hazard ratio r add up to
+    # r ** (-1 / shape) times those of the baseline item
+    worse = G1.from_params([10.0, 2.0], [0.5], -0.2)
+    assert worse.count(100.0, [1.0]).infinite == pytest.approx(
+        worse.count(100.0 * np.exp(0.25), [0.0]).infinite, rel=1e-4
+    )

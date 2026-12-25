@@ -35,7 +35,9 @@ from surpyval.recurrent import (
     ProportionalIntensityRenewal,
     RenewalRegressionModel,
 )
-from surpyval.recurrent.renewal.renewal_regression import separated_columns
+from surpyval.recurrent.renewal._no_maximum import run_off
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+from surpyval.utils.recurrent_utils import handle_xicn
 
 RENEWAL = [
     pytest.param(ProportionalIntensityRenewal, {"kijima": "i"}, id="i"),
@@ -278,7 +280,7 @@ def test_ara_memory_one_and_infinity_are_the_kijima_types(histories):
 def test_recovers_the_parameters_simulated_from(fitter, options, kijima, q):
     x, Z, i, c = simulate(q, [0.7, -0.3], 300, 2024, kijima=kijima)
     model = fitter.fit(x, Z, i, c, **options)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     restoration = 1 - q if fitter is ProportionalIntensityARA else q
     truth = np.array([restoration, 10.0, 2.0, 0.7, -0.3])
     z = (model.params - truth) / model.standard_errors()
@@ -447,14 +449,16 @@ def test_items_without_events_count_their_exposure(
 
 def test_a_group_without_events_has_no_finite_coefficient(histories):
     """The likelihood rises for ever as that group's intensity goes to 0:
-    said, as the proportional hazards regressions say it."""
+    refused, and fitted where asked to be, as a bootstrap asks."""
     x, Z, i, c = histories
     group = np.zeros(len(x))
     x = np.r_[x, 30.0, 30.0, 30.0]
     i = np.r_[i, 97, 98, 99]
     c = np.r_[c, 1, 1, 1]
     group = np.r_[group, 1.0, 1.0, 1.0]
-    with pytest.warns(UserWarning, match="coefficient.*coef_0.*without b"):
+    with pytest.raises(NoFiniteMaximumError, match="coef_0.*Merge the group"):
+        ProportionalIntensityRenewal.fit(x, group, i, c)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = ProportionalIntensityRenewal.fit(x, group, i, c)
     assert model.maximum == "no finite maximum"
     assert model.coeffs[0] < -5
@@ -466,14 +470,28 @@ def test_a_group_without_events_has_no_finite_coefficient(histories):
 def test_separation_is_found_in_any_direction_and_only_there():
     c = np.array([0, 0, 1, 1])
     Z = np.array([[0.0, 1.0], [1.0, 0.0], [1.0, 1.0], [0.5, 0.5]])
+
+    def moved(scaled):
+        data = handle_xicn([1, 2, 3, 4], [1, 2, 3, 4], c, Z=Z)
+        found = run_off(
+            data,
+            LogNormal,
+            np.arange(2),
+            ["a", "b"],
+            scaled,
+            "ARA",
+            "rho",
+        )
+        return None if found is None else found.moved
+
     # x + y is 1 at both failures, 2 and 1 at the others: its opposite
     # falls at row 2 alone
-    assert separated_columns(Z, c, True).tolist() == [0, 1]
+    assert moved(True) == ["a", "b"]
     # (from 0 itself, x + y is not 0 at the failures)
-    assert separated_columns(Z, c, False).size == 0
+    assert moved(False) is None
     # A row either side of the failures' line: neither sign works
     Z[3] = 0.0
-    assert separated_columns(Z, c, True).size == 0
+    assert moved(True) is None
 
 
 @pytest.mark.parametrize("fitter, options", BOTH)

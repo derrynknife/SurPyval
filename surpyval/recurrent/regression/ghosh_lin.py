@@ -31,6 +31,7 @@ import pandas as pd
 from scipy.stats import norm
 
 from surpyval.recurrent.nonparametric.terminal_mcf import read_histories
+from surpyval.recurrent.regression._cox_runoff import refusing_runoffs
 from surpyval.serialisation import (
     ARRAY,
     FLOAT,
@@ -48,6 +49,7 @@ from surpyval.univariate.competing_risks.regression.repeated_events import (
     RepeatedFit,
     fit_repeated,
     log_mean_influence,
+    start_stop_rows,
 )
 from surpyval.univariate.regression._aliasing import (
     aliased_bound,
@@ -91,6 +93,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: Why there is no likelihood-ratio bound.
 _NO_LIKELIHOOD = (
@@ -167,7 +170,18 @@ def _fit(h: Histories, center: bool, robust: bool = True) -> RepeatedFit:
             "The data have no recurrent events (no row has c = 0), so "
             "there is nothing to fit."
         )
-    return fit_repeated(h, center, robust)
+
+    def rows() -> tuple:
+        x, Z, event, dead, _, _, entry = start_stop_rows(
+            h, np.arange(h.Z.shape[1])
+        )
+        # A unit that had its terminal event stays at risk
+        after = float(np.max(x)) + 1.0
+        return entry, np.where(dead, after, x), np.where(event, 0, 1), Z
+
+    return refusing_runoffs(
+        "GhoshLin", lambda: fit_repeated(h, center, robust), rows
+    )
 
 
 class _Resampled:
@@ -180,6 +194,7 @@ class _Resampled:
         return self.beta
 
 
+@names_its_missing_bounds
 class GhoshLinModel(SerialisableMixin):
     """
     A fitted proportional means model with a terminal event: the result of

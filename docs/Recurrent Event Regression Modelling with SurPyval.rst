@@ -443,13 +443,31 @@ one (``q = 0.4``):
 
 ``exp`` of the coefficient is the ratio of the intensities of two items of
 the same virtual age. ``pumps.param_cb("coef_0", method="lr")`` gives its
-likelihood-ratio bounds, and the simulated ``mcf`` the expected failures of
-an item with given covariates:
+likelihood-ratio bounds. ``mcf`` is the expected number of failures of a new
+item with given covariates, and ``count`` the chance of each number of them:
 
 .. jupyter-execute::
 
     for z in (0, 1):
-        print(z, pumps.mcf([10, 20, 30], [z], random_state=1).round(2))
+        print(z, pumps.mcf([10, 20, 30], [z]).round(2),
+              "P(none in 5 months) =", pumps.count(5, [z]).pmf(0).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    for _z in (0, 1):
+        _sim = pumps.mcf([10, 20, 30], [_z], items=4000, random_state=1)
+        assert np.allclose(pumps.mcf([10, 20, 30], [_z]), _sim, rtol=0.05)
+        assert np.isclose(
+            pumps.count(5, [_z]).pmf(0),
+            pumps.next_failure_sf(5.0, states=pumps.states([0.0], Z=[_z]))[0],
+        )
+
+They are calculated, as for the models without covariates, for both Kijima
+types, for a memory of 1 or ``numpy.inf`` of the reduction models below, and
+for G1 with ``q`` of 0 or more. The others are simulated: ``items`` and
+``random_state`` then set the simulation.
 
 ``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
 arithmetic reduction of age.
@@ -478,6 +496,31 @@ under way, for two items with as many failures so far and as long since the
 last. It is not the ratio of their numbers of failures: with a Weibull
 baseline of shape ``k``, one more unit of the covariate multiplies every gap
 by ``exp(-coefficient / k)``.
+
+Data that cannot give an estimate are refused before the search, with the
+reason and what to do: a group of items with no failure (its coefficient
+would run off), no item watched after a failure (nothing shows what a repair
+does), or times between failures that the covariates explain to the last
+digit. A fit's ``maximum`` is ``"not proven"`` where it passed its checks: the
+search found no better point, and there is no proof that none exists. The G1
+process with a Weibull or Exponential life has one, and says
+``"verified"``: it is a proportional hazards regression of the times between
+failures, with the number of failures before each as one more covariate.
+
+.. jupyter-execute::
+
+    watched = dict(x=[4, 9, 12, 5, 12, 12, 12], i=[1, 1, 1, 2, 2, 3, 4],
+                   c=[0, 0, 1, 0, 1, 1, 1], Z=[1, 1, 1, 1, 1, 0, 0])
+    try:
+        ProportionalIntensityRenewal.fit(**watched)
+    except ValueError as err:
+        print(err)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert pumps.maximum == "not proven" and other.maximum == "verified"
 
 In all four models the covariates are fixed for each item, and the repair
 parameter is the same for every item. To see whether it differs between

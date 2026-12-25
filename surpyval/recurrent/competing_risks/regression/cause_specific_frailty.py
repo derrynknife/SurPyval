@@ -115,6 +115,7 @@ from surpyval.utils.warnings import (
     ignoring_warnings,
     warn_no_covariance,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ..parametric.cause_specific_nhpp import event_labels
 from ._cause_frailty_engine import (
@@ -244,6 +245,7 @@ class FrailtyEvents:
     "time",
     "Use CauseSpecificNHPP.fit_bayes, without the frailty.",
 )
+@names_its_missing_bounds
 class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
     """
     Recurrent events of several types on each item (failure modes of a
@@ -290,8 +292,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         Each item's number of events of any type, and the number expected
         of it at frailty 1.
     maximum : str
-        What the fit reached: ``"verified"``, ``"unverified"`` or ``"no
-        finite maximum"``.
+        What the fit reached: ``"not proven"`` where it passed its checks
+        (its likelihood is not known to have one peak alone),
+        ``"unverified"`` or ``"no finite maximum"``.
 
     Examples
     --------
@@ -409,7 +412,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
                     "'init' must be finite, and above 0 for the baselines' "
                     f"positive parameters and theta; got {start.tolist()}."
                 )
-        found_at = maximise(data, h, dists, kept, start)
+        found_at = maximise(
+            data, h, dists, kept, start, coefficient_names(p, names, [])
+        )
         out.params = found_at["params"]
         out.maximum = found_at["maximum"]
         if found_at["theta_zero"]:

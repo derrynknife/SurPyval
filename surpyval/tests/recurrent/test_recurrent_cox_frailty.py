@@ -32,6 +32,7 @@ from surpyval.recurrent.regression import RecurrentCoxFrailtyModel
 from surpyval.recurrent.regression._cox_frailty_engine import frailty_terms
 from surpyval.recurrent.shared_frailty import mixed_poisson_log_moment
 from surpyval.utils.linalg import scale_free_hessian
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 FAMILIES = ("gamma", "lognormal")
 
@@ -261,7 +262,7 @@ def test_the_fit_is_the_maximum_of_the_marginal_likelihood(family, cluster):
     model = RecurrentCoxFrailty.fit_tvc(
         **SMALL, family=family, tie_method="breslow", cluster=cluster
     )
-    assert model.maximum == "verified" and model.theta > 0
+    assert model.maximum == "not proven" and model.theta > 0
     np.testing.assert_allclose(np.log(model.h0), v[:-2], atol=2e-5)
     np.testing.assert_allclose(model.params, [v[-2], np.exp(v[-1])], atol=2e-5)
     np.testing.assert_allclose(model.covariance(), cov[-2:, -2:], rtol=2e-3)
@@ -363,7 +364,7 @@ def test_data_that_differ_too_little_give_theta_zero():
         model = RecurrentCoxFrailty.fit(x, i % 2, i=i, c=c)
     ag = AndersenGill.fit(x, i % 2, i=i, c=c)
     np.testing.assert_allclose(model.beta, ag.params, atol=1e-8)
-    assert model.theta == 0 and model.maximum == "verified"
+    assert model.theta == 0 and model.maximum == "not proven"
     test = model.frailty_test()
     assert test["statistic"].iloc[0] == 0 and test["p"].iloc[0] == 1
     assert np.isnan(model.param_cb("theta")).all()
@@ -635,13 +636,46 @@ def test_an_aliased_column(data):
 
 
 def test_clusters_that_differ_without_limit_are_said():
-    """One item has every event: theta runs off."""
+    """One item has every event, at each value of its covariate: theta runs
+    off, and the coefficient does not."""
     x = np.r_[np.arange(1.0, 21), 25, np.full(30, 25.0)]
     i = np.r_[np.zeros(21, int), np.arange(1, 31)]
     c = np.r_[np.zeros(20, int), 1, np.ones(30, int)]
-    with pytest.warns(UserWarning):
-        model = RecurrentCoxFrailty.fit(x, i % 2, i=i, c=c)
+    Z = np.r_[np.arange(21) % 3 == 0, i[21:] % 2 == 0].astype(float)
+    with pytest.warns(UserWarning, match="theta runs to the edge"):
+        model = RecurrentCoxFrailty.fit(x, Z, i=i, c=c)
     assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_a_group_without_events_is_refused(family):
+    """The marginal likelihood of the clusters' counts keeps rising as the
+    coefficient falls, for either frailty: that of the items without an
+    event rises, and nothing else moves."""
+    x = [2, 4, 9, 3, 9, 5, 7, 9, 9, 9]
+    i = [1, 1, 1, 2, 2, 3, 3, 3, 4, 5]
+    c = [0, 0, 1, 0, 1, 0, 0, 1, 1, 1]
+    Z = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+    with pytest.raises(NoFiniteMaximumError, match="column.* 0 of Z.*lowest"):
+        RecurrentCoxFrailty.fit(x, Z, i=i, c=c, family=family)
+    with pytest.raises(NoFiniteMaximumError):
+        RecurrentCoxFrailty.fit(x, Z, i=i, c=c, family=family, theta=0.5)
+    # Fitted where that is asked for, as a bootstrap does
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = RecurrentCoxFrailty.fit(x, Z, i=i, c=c, family=family)
+    assert model.maximum == "no finite maximum"
+    # Counts 2, 1, 2 over a cumulative baseline of 5 / 3 in both groups
+    values = [
+        sum(
+            float(np.sum(mixed_poisson_log_moment(D, A, 0.5, family)))
+            for D, A in (
+                (np.array([2.0, 1.0, 2.0]), np.full(3, 5 / 3)),
+                (np.zeros(2), np.full(2, np.exp(beta) * 5 / 3)),
+            )
+        )
+        for beta in (0.0, -2.0, -4.0, -8.0)
+    ]
+    assert np.all(np.diff(values) > 0)
 
 
 BAD = {

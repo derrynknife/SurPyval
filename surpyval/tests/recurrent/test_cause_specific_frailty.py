@@ -4,6 +4,7 @@ and one gamma frailty of the item on all of them."""
 import json
 import pickle
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,13 @@ from surpyval.recurrent import (
     Duane,
     ProportionalIntensityNHPP,
 )
+from surpyval.recurrent.competing_risks.regression import (
+    _cause_frailty_engine,
+)
+from surpyval.recurrent.regression import _separation
+from surpyval.recurrent.regression._separation import Watched
 from surpyval.tests.recurrent import _cause_frailty_sims as sims
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 X = [12, 31, 60, 22, 60, 60, 8, 15, 24, 39, 47, 55, 60]
 X += [5, 18, 26, 33, 41, 52, 58, 60, 28, 60]
@@ -215,7 +222,7 @@ def test_types_against_each_other_give_theta_0():
             **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
         )
     assert len(caught) == 1
-    assert model.theta == 0 and model.maximum == "verified"
+    assert model.theta == 0 and model.maximum == "not proven"
     apart = CauseSpecificProportionalIntensity.fit(
         **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
     )
@@ -250,7 +257,7 @@ def test_recovery():
     # errors of the truth (seed and size fixed beforehand).
     data = _simulated(items=1500, theta=0.6, seed=20261224)
     model = CauseSpecificFrailty.fit(**data, baseline=CrowAMSAA)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = np.r_[sims.TRUTH, 0.6]
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 4), z
@@ -260,10 +267,56 @@ def test_a_type_without_events_of_a_covariate_has_no_maximum():
     e = [None if k is None else "a" for k in MODE]
     e[3] = "b"  # one bearing failure, of pump 2
     Z = [float(k in (4, 5)) for k in PUMP]
-    with pytest.warns(UserWarning) as caught:
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' for 'b' runs"):
+        CauseSpecificFrailty.fit(X, Z, PUMP, C, e=e, baseline=HPP)
+    with fit_anyway(), pytest.warns(UserWarning) as caught:
         model = CauseSpecificFrailty.fit(X, Z, PUMP, C, e=e, baseline=HPP)
     assert any("finite maximum" in str(w.message) for w in caught)
     assert model.maximum == "no finite maximum"
+
+
+def test_a_type_at_the_end_of_the_watch_has_no_maximum():
+    # Every bearing failure is at the end of what any pump was watched to:
+    # a power law's shape runs off, whatever the frailty. A constant rate's
+    # fit is there.
+    e = [None if k is None else "a" for k in MODE]
+    x, i, c, e = [*X, 60, 60], [*PUMP, 7, 8], [*C, 0, 0], [*e, "b", "b"]
+    with pytest.raises(NoFiniteMaximumError, match="'b' runs off.*HPP"):
+        CauseSpecificFrailty.fit(x, i=i, c=c, e=e, baseline=CrowAMSAA)
+    model = CauseSpecificFrailty.fit(
+        x, i=i, c=c, e=e, baseline={"a": CrowAMSAA, "b": HPP}
+    )
+    assert model.maximum == "not proven"
+
+
+def test_the_run_offs_are_those_of_a_process_without_the_frailty():
+    """The directions along which one type's likelihood never falls are
+    those of the proportional intensity process of its events, whose test
+    (``test_covariates_no_maximum.py``) is against a direct search. The
+    items' windows and events here are random."""
+    rng = np.random.default_rng(17)
+    ran_off = set()
+    for _ in range(300):
+        n = rng.integers(2, 6)
+        end = rng.integers(2, 6, n).astype(float)
+        start = np.where(rng.random(n) < 0.3, 1.0, 0.0)
+        Z = rng.integers(0, 2, (n, 2)).astype(float)
+        of = rng.integers(0, n, rng.integers(1, 5))
+        times = rng.integers(start[of] + 1, end[of] + 1).astype(float)
+        history = SimpleNamespace(
+            start=start, end=end, Z=Z, times=[times], event_Z=[Z[of]]
+        )
+        kept = np.arange(rng.integers(1, 3))
+        watched = Watched(start, end, Z[:, kept], times, Z[of][:, kept])
+        for line in (None, "time", "log time"):
+            alone = _separation._running_off(watched, True, line)
+            found = _cause_frailty_engine._running_off(history, 0, line, kept)
+            assert (alone is None) == (found is None)
+            if alone is not None:
+                assert (alone[0] != "covariates") == found[0]
+                np.testing.assert_array_equal(alone[1], found[1])
+                ran_off.add((line, alone[0]))
+    assert {("log time", "end"), ("time", "shape")} <= ran_off
 
 
 def test_an_aliased_column():

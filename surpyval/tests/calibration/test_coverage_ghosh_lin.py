@@ -42,6 +42,7 @@ from surpyval.tests.recurrent import _ghosh_lin_sims as sims
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/recurrent/regression/_cox_runoff.py",
     "surpyval/recurrent/regression/ghosh_lin.py",
     "surpyval/recurrent/nonparametric/mcf_diff.py",
     "surpyval/recurrent/nonparametric/terminal_mcf.py",

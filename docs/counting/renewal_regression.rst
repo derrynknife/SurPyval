@@ -18,16 +18,23 @@ process (:doc:`NHPP Regression <nhpp_pi>`); ``repair_test()`` tests both.
 In ``ProportionalIntensityARI`` they multiply the whole reduced intensity.
 That is the same as multiplying the baseline intensity, because each
 reduction is a share of the item's own past intensities, which carry the same
-factor. ``rho = 0`` is a proportional-intensity Poisson process. In
+factor. ``rho = 0`` is a proportional-intensity Poisson process. Where a
+falling baseline leaves nothing for a repair to take off, the intensity is 0
+from there on, as in ``ARI``. In
 ``ProportionalIntensityG1Renewal`` they multiply the hazard of each time
 between failures; ``q = 0`` is the proportional hazards regression of those
 times.
 
 The repair parameter is the same for every item, and the covariates are
-fixed for each item: an item whose rows differ is
-refused by name. The fits return a ``RenewalRegressionModel``, a
-:doc:`Renewal Model <renewal_model>` whose simulation methods take one
-item's covariates.
+fixed for each item: an item whose rows differ is refused by name. The fits return a ``RenewalRegressionModel``, a
+:doc:`Renewal Model <renewal_model>` whose ``mcf``, ``count`` and simulation
+methods take one item's covariates. ``mcf`` and ``count`` are calculated
+where the plain model's are.
+
+Data proven to have no best estimate are refused with a
+``NoFiniteMaximumError`` (a ``ValueError``) that names the covariates and
+says what to do: a group of items without a failure, no item watched after a
+failure, or times between failures that the covariates explain exactly.
 
 .. autodata:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityRenewal
    :no-value:

@@ -9,6 +9,11 @@ baseline. The theory is on :doc:`/Recurrent Event Regression Analysis`, and
 a worked example on :doc:`/Recurrent Event Regression Modelling with
 SurPyval`.
 
+A covariate that separates the items with events from those without (a group
+in which nothing happened) has no finite coefficient, whatever the frailty.
+Such data are refused, naming the covariate; ``AndersenGill`` fits them with a
+warning.
+
 The fitter
 ----------
 

@@ -464,6 +464,24 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_recurrent("mcf_cb(x)"),
     },
     "PanelCountRegression": _recurrent("mcf_cb(x, Z)"),
+    "TerminalMCF": {
+        "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
+        **_recurrent("mcf_cb(x)"),
+    },
+    "GhoshLinModel": _recurrent("mcf_cb(x, Z)"),
+    "RecurrentCoxFrailtyModel": _recurrent("cif_cb(x, Z)"),
+    "CauseSpecificFrailty": _recurrent("cif_cb(x, Z, event)"),
+    "CauseSpecificPanelCountMCF": {
+        "param_cb": (_NO_PARAMETERS, "mcf_cb(x, event)"),
+        **_recurrent("mcf_cb(x, event)"),
+    },
+    "CauseSpecificPanelCountRegression": {
+        "param_cb": (
+            "its coefficients are those of each cause's regression",
+            f"{_BY_CAUSE}.param_cb(name)",
+        ),
+        **_recurrent("cif_cb(x, Z, event)"),
+    },
     "RecurrentCoxModel": {
         "param_cb": _COEFFICIENTS,
         **_recurrent("cif_cb(x, Z)"),
