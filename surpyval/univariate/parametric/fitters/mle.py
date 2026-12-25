@@ -1109,6 +1109,11 @@ def _at_corner(res: Any, judge: _Judge) -> bool:
     return bool(judge.space[4](res.x))
 
 
+#: How much more likely (in log-likelihood) than the first success another
+#: point is for it to be the answer of a ladder with no verified rung.
+_WORTH_LEAVING = 1e-3
+
+
 def _where_none_verified(
     model: "Parametric",
     fun: Callable[..., Any],
@@ -1122,7 +1127,11 @@ def _where_none_verified(
     """The answer of a ladder in which no rung was verified, its method, and
     whether it is verified after all: the ``best`` point found, as a search
     can stop at the top and not show it, and a later one report success
-    short of it.
+    short of it. The first success is kept where it is as likely to
+    ``_WORTH_LEAVING``. On the way to a limit of the family the best point is
+    the furthest out, for a gain of no account, and the likelihood is level
+    there: a GeneralizedF's at P = 1e-12, 5e-6 above one at 3e-5, from which
+    its likelihood-ratio searches ended short, at a deviance of 3.50 for 3.84.
 
     Not where an end of the support is a parameter, a Uniform's: its best
     value is on the data, where the derivatives that its Wald bounds are
@@ -1138,6 +1147,9 @@ def _where_none_verified(
     top = _verified_beside(fun, derivatives, result, args, floor, obj_scale)
     if top is not None:
         result = top
+    elif first_success is not None:
+        if first_success[0].fun <= result.fun + _WORTH_LEAVING:
+            return (*first_success, False)
     # (no worse than a point that a search called a success)
     result.success = bool(result.success or first_success is not None)
     return result, method, top is not None
