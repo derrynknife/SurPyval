@@ -52,8 +52,10 @@ _DECREMENT = 1e-20
 #: The parts of half a count a coefficient that the starts add to the rows.
 _SHARES = (1.0, 1e-2, 1e-4, 1e-6)
 #: How far along each axis, in standard errors, a higher maximum is looked
-#: for, and the most times that it is looked for from a new one.
-_AXIS_STEPS = (-3.0, 3.0)
+#: for (by a fit, and at each point of a profile, which starts from the last
+#: one's), and the most times that it is looked for from a new one.
+_AXIS_STEPS = (-3.0, 3.0, -6.0, 6.0, -12.0, 12.0)
+_PROFILE_STEPS = (-3.0, 3.0)
 _AXIS_ROUNDS = 5
 
 
@@ -228,10 +230,11 @@ class FirthTrials(NamedTuple):
         starts: "tuple[npt.NDArray, ...]",
         at: npt.NDArray | None = None,
         along: npt.NDArray | None = None,
+        steps: tuple[float, ...] = _AXIS_STEPS,
     ) -> tuple[npt.NDArray, float, bool]:
         """:meth:`maximise`, the highest of its answers from ``starts``, and
         from both ways along each principal axis of the information there,
-        :data:`_AXIS_STEPS` standard errors out; again from the new one
+        ``steps`` standard errors out; again from the new one
         where that is higher."""
         N = np.eye(self.X.shape[1]) if along is None else along
 
@@ -254,7 +257,7 @@ class FirthTrials(NamedTuple):
                 (
                     self.maximise(u + step * out[:, j], at, along)
                     for j in range(u.size)
-                    for step in _AXIS_STEPS
+                    for step in steps
                 ),
                 key=rank,
             )
@@ -286,7 +289,9 @@ class FirthTrials(NamedTuple):
     ) -> tuple[npt.NDArray, float]:
         """The highest value found over ``at + along @ u``, with its ``u``: a
         point of the profile."""
-        u, top, _ = self.highest((start, *self.evened(at, along)), at, along)
+        u, top, _ = self.highest(
+            (start, *self.evened(at, along)), at, along, _PROFILE_STEPS
+        )
         return u, top
 
 
