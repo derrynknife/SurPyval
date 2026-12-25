@@ -713,7 +713,10 @@ def _one_stretch(seen: Seen) -> bool:
     same for all of the group (or from the start to one age), and are known
     to have failed in it or to run on, with a law of its own for each group.
     Then only the chance of failing in the stretch counts, and laws of any
-    spread give each group the chance that fits it best."""
+    spread give each group the chance that fits it best. (A logistic law of
+    the spread ``1 / b`` has a hazard below ``b``, and so a chance below
+    :math:`1 - e^{-b w}` in a stretch of the length ``w`` after a late
+    entry: there it takes any spread below some number.)"""
     if np.any(seen.exact | (seen.failed & seen.lived)):
         return False
     rows, group = np.unique(seen.X, axis=0, return_inverse=True)
@@ -722,6 +725,13 @@ def _one_stretch(seen: Seen) -> bool:
     stretch = np.column_stack([seen.l, np.where(seen.failed, seen.e, seen.s)])
     every = np.column_stack([np.ravel(group), stretch])
     return len(np.unique(every, axis=0)) == len(rows)
+
+
+def _shared_out(seen: Seen) -> bool:
+    """Whether in each group some units failed and some did not."""
+    _, group = np.unique(seen.X, axis=0, return_inverse=True)
+    some = np.bincount(np.ravel(group), seen.failed)
+    return bool(np.all((some > 0) & (some < np.bincount(np.ravel(group)))))
 
 
 def _coin(seen: Seen, link: str) -> _Way | None:
@@ -798,6 +808,11 @@ def windowed_proof(model: Model, rows: Rows) -> Proof | None:
     ``None`` where :func:`~surpyval.utils.no_maximum_proof.prove` says as
     much or more, or where nothing here covers the data."""
     link = model.link
+    if rows.windows and model.concave and link == "logit":
+        # of these laws only what follows is told, with ``prove``
+        seen = _seen(model, rows)
+        level = _one_stretch(seen) and _shared_out(seen)
+        return Proof("level") if level else None
     if not (rows.windows and model.concave and link in ("cloglog", "probit")):
         return None
     assert link is not None

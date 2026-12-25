@@ -23,6 +23,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
@@ -445,6 +446,90 @@ def refuse_separated(
         _refuse(proof, names, "", rows, words)
 
 
+class Shares(NamedTuple):
+    """Data that say no more than which share of each group failed
+    (:func:`shares_alone`)."""
+
+    #: The negative log-likelihood of the shares seen, which no law is below.
+    neg_ll: float
+    #: How many groups there are.
+    groups: int
+    rows: Rows
+
+    def level_at(self, neg_ll: float, H: npt.NDArray | None) -> bool:
+        """Whether a fit with the value ``neg_ll`` and the Hessian ``H``
+        there has given each group its share, with parameters to spare: then
+        there is a whole curve of such fits. (With the full rank, one for
+        each group, the parameters that keep the shares are a smooth curve
+        or surface about the fit, by the implicit function theorem.)"""
+        if (
+            H is None
+            or H.shape[0] <= self.groups
+            or not np.all(np.isfinite(H))
+            or abs(neg_ll - self.neg_ll) > PROVEN_WITHIN
+        ):
+            return False
+        size = np.sqrt(np.abs(np.diag(H)))
+        size = np.where(size > 0, size, 1.0)
+        spread = np.linalg.svd(H / np.outer(size, size), compute_uv=False)
+        return int(np.sum(spread > 1e-8 * spread[0])) >= self.groups
+
+
+def shares_alone(data: Any, support: Any) -> Shares | None:
+    """What the likelihood of ``data`` comes to where the units of each group
+    (those with the same covariates) were all watched over one and the same
+    stretch, from the start or from a late entry, and all that is known is
+    which of them failed in it: a group's likelihood then goes by its chance
+    of failing there alone, and is highest at the share that did. ``None``
+    for any other data, and where all of a group failed or none did."""
+    if np.any(data.mask_o):
+        return None
+    rows = read_rows(data, np.asarray(data.Z, dtype=float), support)
+    failed = rows.has_high
+    if (
+        not failed.size
+        or np.any(rows.exact | (failed & rows.has_low))
+        or np.any(rows.closes < np.inf)
+    ):
+        return None
+    names, group = np.unique(rows.Z, axis=0, return_inverse=True)
+    group = np.ravel(group)
+    ends = np.where(failed, rows.high, rows.low)
+    seen = np.column_stack([group, rows.opens, ends])
+    if len(np.unique(seen, axis=0)) != len(names):
+        return None
+    every = np.bincount(group, rows.n)
+    some = np.bincount(group, rows.n * failed)
+    if np.any(some == 0) or np.any(some == every):
+        return None
+    share = some / every
+    value = some @ np.log(share) + (every - some) @ np.log1p(-share)
+    return Shares(-float(value), len(names), rows)
+
+
+def refuse_level(
+    data: Any,
+    dist: Any,
+    neg_ll: float,
+    H: npt.NDArray | None,
+    words: Words = COVARIATES,
+) -> bool:
+    """Refuse a fit that reaches the highest likelihood there is as others
+    do too (:meth:`Shares.level_at`), whatever its regression and baseline
+    ``dist``: the ``prove`` of the laws whose ``z`` is linear says so before
+    the search, and of the others the search has to have found one that
+    does. Where a refusal is not wanted, returns that it is so."""
+    shares = shares_alone(data, dist.support)
+    if shares is None or not shares.level_at(neg_ll, H):
+        return False
+    if refusal_wanted():
+        name = canonical_name(dist) or str(dist.name)
+        raise NoFiniteMaximumError(
+            _message([], name, shares.rows, "level", words)
+        )
+    return True
+
+
 def refuse_separated_share(
     more: npt.NDArray, Z: npt.NDArray, names: list[str]
 ) -> None:
@@ -606,8 +691,8 @@ def _message(
             )
             fewer = ""
         return (
-            f"No single best fit: {same}, so {name} laws of any spread fit "
-            "equally well. Look at units of a group at more than one age, "
+            f"No single best fit: {same}, so {name} laws of different spreads "
+            "fit equally well. Look at units of a group at more than one age, "
             f"{fewer}or fix the law's shape or scale (fixed={{...}})."
         )
     if np.any(rows.exact):
