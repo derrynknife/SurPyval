@@ -2635,6 +2635,14 @@ never lowers any unit's likelihood, and raises one. No fit can then be the best,
 because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
 kind of ``ValueError``.
 
+It also refuses what the baseline alone would be refused for in
+truncated data: a failure at the very end of its own window (``x``
+equal to its ``tr``), under a ``GeneralizedGamma``, ``GeneralizedF``,
+``ExpoWeibull`` or ``Uniform`` baseline, where the data prove that
+the likelihood has no upper limit. With every coefficient at 0 the
+regression is that baseline. Give such a failure as an interval that
+ends there.
+
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.

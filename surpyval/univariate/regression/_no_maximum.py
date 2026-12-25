@@ -19,6 +19,9 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    own_end_proves_none,
+)
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -190,6 +193,22 @@ def _model_of(
     )
 
 
+def _refuse_own_end(dist: Any, data: Any, fixed: dict) -> None:
+    """Refuse data in which a failure at the very end of its own window
+    proves that the likelihood of the baseline ``dist`` alone has no upper
+    limit (``own_end_proves_none``). With every coefficient at 0 each unit
+    has the baseline's own law, so the regression has those likelihoods too.
+    (Not so with a coefficient held at another value.)"""
+    if any(value != 0 for value in fixed.values()):
+        return
+    refusal = own_end_proves_none(dist, data)
+    if refusal is not None:
+        raise NoFiniteMaximumError(
+            refusal + " (No covariate changes that: with every coefficient "
+            "at 0, each unit has that law.)"
+        )
+
+
 def refuse_no_maximum(
     fitter: Any,
     kind: str | None,
@@ -222,6 +241,8 @@ def refuse_no_maximum(
         or getattr(fitter.dist, "discrete", False)
     ):
         return Answer()
+    if not any(key in fixed for key in fitter.param_map):
+        _refuse_own_end(fitter.dist, data, fixed)
     name = canonical_name(fitter.dist) or ""
     names = sorted(pmap, key=pmap.__getitem__)
     free = [j for j in range(Z.shape[1]) if names[j] not in fixed]
