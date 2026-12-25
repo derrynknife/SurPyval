@@ -3,6 +3,7 @@ the test of whether G1's expected count is infinite
 (``surpyval/recurrent/renewal/event_counts.py`` and ``_g1_counts.py``). The
 solvers of the other models are tested in ``test_repair_counts.py``."""
 
+import pickle
 import warnings
 from itertools import permutations
 from typing import Any
@@ -19,7 +20,7 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
 )
 from surpyval.recurrent.renewal import _g1_counts, _repair_counts
-from surpyval.recurrent.renewal.event_counts import gap_trend
+from surpyval.recurrent.renewal.event_counts import NewUnitCount, gap_trend
 
 X = np.array([1e-3, 0.5, 3.0, 10.0, 47.0, 200.0, 1500.0])
 DOC_X = np.array([1, 2, 3, 4, 4.5, 5, 5.5, 5.7, 6])
@@ -64,7 +65,7 @@ def test_gamma_renewal_count(shape):
 
 def test_exponential_renewal_counts_are_poisson():
     n = np.arange(12)
-    got = g1("Exponential", [0.1], 0.0).count_pmf(X[:-1], n)
+    got = g1("Exponential", [0.1], 0.0).count(X[:-1]).pmf(n)
     expected = poisson.pmf(n, 0.1 * X[:-1, None])
     assert np.allclose(got, expected, atol=1e-6)
 
@@ -74,11 +75,14 @@ def test_exponential_event_times_are_hypoexponential(q):
     # Event n's time is a sum of exponentials of rates rate / r^k
     life = _g1_counts.Lifetime(sp.Exponential.from_params([0.1]))
     x = X[1:-1]
-    got = _g1_counts.event_times(life, 1 + q, x, 6)
+    got = np.zeros((x.size, 7))
+    for row, t in zip(got, x):
+        table = _g1_counts.at_least(life, 1 + q, t, 6)
+        row[: table.size] = table[:7]
     for n in range(2, 7):
         rates = [0.1 / (1 + q) ** k for k in range(n)]
         expected = sp.Hypoexponential.from_params(rates).ff(x)
-        assert np.allclose(got[n - 1], expected, atol=2e-6), n
+        assert np.allclose(got[:, n], expected, atol=2e-6), n
 
 
 def test_geometric_renewal_count_is_exact():
@@ -169,7 +173,7 @@ def test_count_is_the_mean_of_its_probabilities(name, q):
     model = g1(name, LIVES[name], q)
     x = np.array([0.5, 3.0, 20.0])
     n = np.arange(60)
-    pmf = model.count_pmf(x, n)
+    pmf = model.count(x).pmf(n)
     assert np.all(pmf >= 0)
     assert np.allclose(pmf.sum(axis=1), 1.0, atol=1e-6)
     assert np.allclose(pmf @ n, model.mcf(x), rtol=5e-6, atol=5e-6)
@@ -199,7 +203,7 @@ def test_count_probabilities_below_zero_agree_with_the_simulation(q):
     rng = np.random.default_rng(77)
     gaps = rng.lognormal(2.0, 0.5, (items, 6)) * (1 + q) ** np.arange(6)
     counts = np.sum(np.cumsum(gaps, axis=1) <= 15.0, axis=1)
-    pmf = model.count_pmf(15.0, np.arange(6))
+    pmf = model.count(15.0).pmf(np.arange(6))
     for n, p in enumerate(pmf):
         error = np.sqrt(max(p * (1 - p), 1e-5) / items)
         assert abs(np.mean(counts == n) - p) < 4.5 * error, n
@@ -259,23 +263,81 @@ def test_query_shapes_order_and_missing():
     assert np.all(np.diff(fine) >= 0)
 
 
-def test_count_pmf_shapes():
+@pytest.mark.parametrize("q", [-0.2, 0.0, 0.3])
+@pytest.mark.parametrize("name", ["Weibull", "Uniform", "Geometric"])
+def test_an_array_of_durations_is_the_separate_calls(name, q):
+    model = g1(name, {**LIVES, "Geometric": [0.4]}[name], q)
+    lengths = np.array([9.0, 2.0, 4.5, 9.0])
+    k, p = np.arange(-1, 9), np.array([0.05, 0.5, 0.999999])
+    with warnings.catch_warnings():
+        # (a stretched Geometric stops just short of 1e-6, and says so)
+        warnings.filterwarnings("ignore", ".*did not settle")
+        several = model.count(lengths)
+        assert several.pmf(k).shape == (4, 10)
+        assert several.interval().shape == (4, 2)
+        for at, length in enumerate(lengths):
+            alone = model.count(length)
+            assert type(alone.mean) is float
+            assert type(alone.interval()) is tuple
+            assert several.mean[at] == alone.mean
+            assert several.infinite[at] == alone.infinite
+            assert np.array_equal(several.pmf(k)[at], alone.pmf(k))
+            assert np.array_equal(several.cdf(k)[at], alone.cdf(k))
+            assert np.array_equal(several.quantile(p)[at], alone.quantile(p))
+            if q >= 0:
+                assert alone.mean == model.mcf(length)
+
+
+def test_count_agrees_with_itself_and_shapes():
+    model = g1("Weibull", [10.0, 2.0], 0.3)
+    count = model.count([[5.0, 30.0]])
+    k = np.arange(40)
+    assert count.mean.shape == (1, 2)
+    assert count.pmf([[1, 2, 3]]).shape == (1, 2, 1, 3)
+    assert count.quantile(0.5).shape == count.pmf(0).shape == (1, 2)
+    assert np.allclose(np.cumsum(count.pmf(k), axis=-1), count.cdf(k))
+    assert np.allclose(count.pmf(k) @ k, count.mean, rtol=5e-6)
+    assert np.all(count.infinite == 0) and np.all(count.cdf(1000) == 1)
+    one = model.count(30.0)
+    assert one.pmf([-1, 1.5]).tolist() == [0.0, 0.0]
+    for p in (0.1, 0.5, 0.9):
+        at = one.quantile(p)
+        assert one.cdf(at) >= p > one.cdf(at - 1)
+    assert model.count([]).pmf(k).shape == (0, 40)
+
+
+def test_count_with_infinitely_many_events():
     model = g1("Weibull", [10.0, 2.0], -0.2)
-    assert model.count_pmf(5.0, 1).shape == ()
-    assert model.count_pmf(5.0, [0, 1, 2]).shape == (3,)
-    assert model.count_pmf([[5.0, 6.0]], [0, 1, 2]).shape == (1, 2, 3)
-    assert model.count_pmf([], [0, 1]).shape == (0, 2)
-    got = model.count_pmf([np.nan, -1.0, 0.0], [0, 1])
-    assert np.all(np.isnan(got[0]))
-    assert np.array_equal(got[1:], [[1.0, 0.0], [1.0, 0.0]])
-    # In any order, and each alone
-    assert np.array_equal(
-        model.count_pmf(9.0, [2, 0, 1]),
-        model.count_pmf(9.0, [0, 1, 2])[[2, 0, 1]],
+    count = model.count(45.0)
+    life = _g1_counts.Lifetime(model.model)
+    share = count.infinite
+    assert count.mean == np.inf
+    assert share == pytest.approx(
+        _g1_counts.PileUp(life, 0.8).ff(45.0), abs=2e-4
     )
-    for bad in (-1, 1.5, np.nan, "a"):
-        with pytest.raises(ValueError, match="n must be numbers of events"):
-            model.count_pmf(5.0, bad)
+    assert count.pmf(np.arange(300)).sum() == pytest.approx(1 - share)
+    assert count.cdf(300) == pytest.approx(1 - share)
+    assert count.cdf(np.inf) == 1.0
+    assert np.isfinite(count.quantile(1 - share - 1e-3))
+    assert count.quantile(1 - share + 1e-3) == np.inf
+    assert "P(infinitely many)" in repr(count)
+    # It cannot happen: gaps that may never end, or too early for it
+    never = g1("Gompertz", [-1.0, 0.2], -0.2).count(100.0)
+    assert never.infinite == 0.0 and never.mean < 1
+    early = g1("Uniform", [1.0, 3.0], -0.2).count([4.0, 9.0])
+    assert early.infinite[0] == 0.0 < early.infinite[1]
+    assert np.isfinite(early.mean[0]) and early.mean[1] == np.inf
+
+
+def test_count_refusals():
+    model = g1("Weibull", [10.0, 2.0], 0.2)
+    for bad in (0.0, -1.0, np.nan, np.inf):
+        with pytest.raises(ValueError, match="duration must be a positive"):
+            model.count(bad)
+        with pytest.raises(ValueError, match="1 of the 2 are not"):
+            model.count([5.0, bad])
+    with pytest.raises(ValueError, match="must be numbers"):
+        model.count("a")
 
 
 def test_change_of_time_unit():
@@ -311,7 +373,9 @@ def test_below_zero_simulates_by_default_and_refuses_exact():
     model = g1("Weibull", [5.0, 1.5], -0.3)
     with pytest.warns(UserWarning, match="possible asymptote"):
         model.mcf(100.0, random_state=1)
-    with pytest.raises(ValueError, match="infinite.*count_pmf.*infinite_co"):
+    with pytest.raises(
+        ValueError, match="infinite.*count.x..pmf.*infinite_co"
+    ):
         model.mcf([1.0, 2.0], method="exact")
     assert model.mcf([0.0, -1.0], method="exact").tolist() == [0.0, 0.0]
 
@@ -321,7 +385,7 @@ def test_below_zero_is_exact_before_the_events_can_pile_up():
     model = g1("Uniform", [1.0, 3.0], -0.2)
     got = model.mcf([1.5, 2.5], method="exact")
     assert got[0] == pytest.approx(0.25, abs=1e-6)
-    pmf = model.count_pmf([1.5, 4.5], np.arange(20))
+    pmf = model.count([1.5, 4.5]).pmf(np.arange(20))
     assert np.allclose(
         model.mcf([1.5, 4.5], method="exact"),
         pmf @ np.arange(20),
@@ -380,7 +444,7 @@ def test_a_finite_memory_simulates_and_refuses_exact(name):
     with pytest.raises(ValueError, match="memory of m = .*'corrected'"):
         model.mcf(x, method="exact")
     with pytest.raises(ValueError, match="time_terminated_simulation_data"):
-        model.count_pmf(x, 1)
+        model.count(x)
     # rho = 0 and rho = 1 leave the memory nothing to do
     fitter = ARA if name.startswith("ARA") else ARI
     for rho in (0.0, 1.0):
@@ -388,7 +452,7 @@ def test_a_finite_memory_simulates_and_refuses_exact(name):
             fitter.from_params([10.0, 2.0], rho, m=m) for m in (1, model.m)
         )
         assert np.array_equal(a.mcf(x), b.mcf(x, method="exact"))
-        assert np.array_equal(a.count_pmf(x, [0, 2]), b.count_pmf(x, [0, 2]))
+        assert np.array_equal(a.count(x).pmf([0, 2]), b.count(x).pmf([0, 2]))
 
 
 @pytest.mark.parametrize("name", [*REPAIRS, *FINITE_MEMORY])
@@ -438,32 +502,94 @@ def test_imperfect_repair_query_shapes(name, method):
         model.mcf([1.0, np.inf], **options)
 
 
-def test_imperfect_repair_count_probabilities():
-    x = np.array([5.0, np.nan, 20.0, 0.0, -1.0])
-    for name in ("Kijima I", "ARA 1", "ARI 1"):
+COUNTED = {
+    **{k: REPAIRS[k] for k in ("Kijima I", "ARA 1", "ARI 1")},
+    "perfect": _ARA.from_params([10.0, 2.0], 1.0, m=np.inf),
+    "minimal": _ARI.from_params([10.0, 2.0], 0.0, m=3),
+    "infinite hazard at 0": _GRP.from_params([10.0, 0.5], 0.3),
+    "ages": _GRP.from_params([10.0, 2.0], 1.5),
+}
+
+
+@pytest.mark.parametrize("name", COUNTED)
+def test_count_of_an_imperfect_repair_model(name):
+    model = COUNTED[name]
+    lengths = np.array([20.0, 5.0, 30.0])
+    k, p = np.arange(-1, 60), np.array([0.05, 0.5, 0.95])
+    several = model.count(lengths)
+    assert type(several) is NewUnitCount
+    assert several.pmf(k).shape == (3, 61)
+    assert several.interval().shape == (3, 2)
+    assert np.allclose(several.mean, model.mcf(lengths), rtol=2e-6, atol=2e-6)
+    assert np.allclose(several.pmf(k) @ k, several.mean, rtol=5e-6)
+    assert np.allclose(np.cumsum(several.pmf(k), axis=1), several.cdf(k))
+    assert np.all(several.infinite == 0) and np.all(several.cdf(9999) == 1)
+    assert np.all(several.pmf(9999) == 0)
+    for at, length in enumerate(lengths):
+        alone = model.count(length)
+        assert type(alone.mean) is float
+        assert alone.mean == several.mean[at] == model.mcf(length)
+        assert np.array_equal(alone.pmf(k), several.pmf(k)[at])
+        assert np.array_equal(alone.quantile(p), several.quantile(p)[at])
+    assert "first 20: mean" in repr(model.count(20.0))
+    assert "infinitely" not in repr(several)
+    again = pickle.loads(pickle.dumps(model.count(20.0)))
+    assert np.array_equal(again.pmf(k), several.pmf(k)[0])
+    for bad in (0.0, -1.0, np.nan, np.inf):
+        with pytest.raises(ValueError, match="duration must be a positive"):
+            model.count(bad)
+
+
+@pytest.mark.parametrize("name", ["Kijima II", "ARA inf", "ARI inf"])
+def test_count_is_refused_with_full_memory(name):
+    with pytest.raises(ValueError, match="^count is not .*simulation_data"):
+        REPAIRS[name].count(5.0)
+
+
+def test_count_is_refused_where_a_system_may_run_away():
+    # Its expected count is infinite, but any number of events has a chance
+    model = _GRP.from_params([10.0, 3.0], 1.2, "ii")
+    with pytest.raises(ValueError, match="^count is not"):
+        model.count(5.0)
+
+
+def test_count_agrees_with_the_simulation_under_imperfect_repair():
+    items = 20_000
+    for name in ("Kijima I", "ARI 1"):
         model = REPAIRS[name]
-        got = model.count_pmf(x, np.arange(40))
-        assert got.shape == (5, 40)
-        assert np.all(np.isnan(got[1]))
-        assert np.array_equal(got[3:, :2], [[1.0, 0.0], [1.0, 0.0]])
-        assert np.allclose(
-            got[[0, 2]] @ np.arange(40), model.mcf(x[[0, 2]]), atol=1e-5
+        data = model.time_terminated_simulation_data(
+            20.0, items=items, random_state=12
         )
-        assert model.count_pmf(5.0, 1) == pytest.approx(got[0, 1], abs=1e-6)
-        assert model.count_pmf(5.0, 3000) == 0.0
-    for name in ("Kijima II", "ARA inf", "ARI inf"):
-        with pytest.raises(ValueError, match="time_terminated_simulation_da"):
-            REPAIRS[name].count_pmf(5.0, 1)
+        units = data.i[data.c == 0].astype(int)
+        each = np.bincount(units, minlength=items + 1)
+        share = np.bincount(each[1:], minlength=12)[:12] / items
+        pmf = model.count(20.0).pmf(np.arange(12))
+        error = np.sqrt(pmf * (1 - pmf) / items)
+        assert np.all(np.abs(share - pmf) <= 4 * error)
 
 
-def test_count_probabilities_of_more_than_64_events():
+def test_count_of_more_than_64_events():
     # An exponential life ignores repair: Poisson, with means to 200
     model = GeneralizedRenewal.from_params([1.0, 1.0], 0.5)
     x = np.array([3.0, 100.0, 200.0])
-    for n in (np.arange(350), np.arange(60, 100)):
-        assert np.allclose(
-            model.count_pmf(x, n), poisson.pmf(n, x[:, None]), atol=1e-6
-        )
+    n = np.arange(350)
+    assert np.allclose(
+        model.count(x).pmf(n), poisson.pmf(n, x[:, None]), atol=1e-6
+    )
+
+
+def test_count_past_the_end_of_a_bounded_lifetime():
+    # Kijima I with q = 1/2 reaches the longest lifetime, 10, at 20; and
+    # minimal repair at 10
+    for q, end in ((0.5, 20.0), (1.0, 10.0)):
+        model = _GRP.from_params([0.0, 10.0], q, dist=sp.Uniform)
+        count = model.count([0.9 * end, end, 2 * end])
+        assert np.isfinite(count.mean[0]) and count.infinite[0] == 0
+        assert np.all(count.mean[1:] == np.inf)
+        assert np.all(count.infinite[1:] == 1)
+        assert np.all(count.pmf(np.arange(50))[1:] == 0)
+        assert np.all(count.quantile(0.5)[1:] == np.inf)
+        assert "P(infinitely many) 1" in repr(count)
 
 
 def test_infinite_count_test_is_for_g1():

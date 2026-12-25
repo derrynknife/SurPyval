@@ -484,7 +484,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
 
     The process has no closed-form intensity. The fitted model's ``mcf``
     calculates the expected number of events numerically, for any continuous
-    lifetime distribution, and for Kijima I ``count_pmf`` gives the
+    lifetime distribution, and for Kijima I ``count(duration)`` gives the
     probability of exactly ``n`` events by a time. The model can also
     simulate recurrence data, which is fitted to a ``NonParametricCounting``
     model.

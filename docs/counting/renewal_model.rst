@@ -10,7 +10,7 @@ parameter (``q`` or ``rho``), and provides the expected number of events
 (``mcf`` and ``plot``: these processes have no closed-form intensity, so it is
 calculated numerically, or simulated for ``ARA`` and ``ARI`` with a finite
 memory of 2 or more and where it is infinite), the probability of
-each number of events (``count_pmf``: ``GeneralizedOneRenewal``, Kijima I, and
+each number of events (``count``: ``GeneralizedOneRenewal``, Kijima I, and
 ``ARA`` and ``ARI`` with ``m = 1``), for a ``GeneralizedOneRenewal`` the test of
 whether the expected number is infinite (``infinite_count_test``), the
 simulations (``count_terminated_simulation``,
@@ -22,6 +22,10 @@ failures from its own history (``unit_states``, ``next_failure_sf``,
 the units over a horizon).
 
 .. autoclass:: surpyval.recurrent.renewal.renewal_model.RenewalModel
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.recurrent.renewal.event_counts.NewUnitCount
    :members:
    :inherited-members:
 

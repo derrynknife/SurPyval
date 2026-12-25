@@ -5,10 +5,13 @@ v0.36 (unreleased)
 
 **Added.**
 
-- **The probability of each number of events of a G1 renewal model**:
-  ``count_pmf(x, n)`` gives the probability of exactly ``n`` events of a new
-  unit by ``x``, calculated to about 1e-6, for any lifetime distribution and
-  any ``q``. It is finite where the expected count is not (``q < 0``).
+- **The distribution of the number of events of a G1 renewal model**:
+  ``count(duration)`` gives that of a new unit in its first ``duration``,
+  calculated to about 1e-6, for any lifetime distribution and any ``q``, with
+  the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
+  Bayesian fits' ``count`` has. With ``q < 0``, where the expected count is
+  infinite, the probabilities are still finite, and ``infinite`` is the
+  probability of infinitely many events.
 - **Whether a G1 renewal model's expected count is infinite**:
   ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
   infinitely many events fit in a finite time. It gives the one-sided
@@ -23,9 +26,18 @@ v0.36 (unreleased)
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
-- ``count_pmf(x, n)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
+- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
   ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair.
+  repair. The other memories refuse it.
+- **``count`` takes several periods at once** on every Bayesian recurrent-event
+  fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
+  ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
+  ``start`` and ``end`` where there are any, may be arrays. Each element is a
+  period of its own, not a running total. ``mean`` has the shape of the
+  periods, and the other members that shape first. A renewal fit reads every
+  period off the same simulated futures, so a shorter one is not, to the digit,
+  what it gives alone at the same seed. A call for one period gives exactly
+  what it did.
 
 **Changed.**
 
@@ -65,6 +77,14 @@ v0.36 (unreleased)
 - ``count_terminated_simulation`` (and ``_data``) of an ARI model under which a
   system can stop failing for good is refused, and points to
   ``time_terminated_simulation``. It gave failures at a time of about 1e18.
+
+**Fixed.**
+
+- ``BayesianCauseSpecific.count`` over every cause took ``systems=-1`` and gave
+  a negative number of events: it refuses now, as the other fits do.
+- A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
+  posterior point of next to no weight (1e-9 or less in all). Such points are
+  left out; a period whose expected number of events is infinite is refused.
 
 v0.35 (24 December 2026)
 ------------------------

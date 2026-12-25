@@ -35,7 +35,7 @@ cells is doubled until the values change by at most ``TOL``: those of ``M``
 at every node of the finer grid past the first quarter, so between the
 coarser one's nodes too (there ``M - F``, which is smoother than ``M``, is
 read by monotone cubic interpolation), and those of the ``F_n`` at the
-times asked for. As the
+time asked for. As the
 order is above 1, the error left is smaller than that change. If it does
 not settle within ``MAX_CELLS`` cells there is a warning with the last
 change.
@@ -74,6 +74,9 @@ MAX_CELLS = 2**16
 MAX_EVENTS = 20_000
 #: A probability below which further events are left out.
 _NEGLIGIBLE = 1e-13
+#: What the ``F_n`` may still have to fall, with ``r < 1``, when their limit
+#: is taken.
+_REST = 1e-7
 #: The ratio between the ends of successive grids.
 _RATIO = 4
 _GL_X, _GL_W = np.polynomial.legendre.leggauss(3)
@@ -441,8 +444,10 @@ def _times(life: Lifetime, r: float, h: float, n: int) -> Any:
     k = 1
     while True:
         yield F
-        w, end = life.weights(r**k, h, n)
-        new = irfft(rfft(w, size) * rfft(F, size), size)[: n + 1]
+        if k == 1 or r != 1:
+            w, end = life.weights(r**k, h, n)
+            w_hat = rfft(w, size)
+        new = irfft(w_hat * rfft(F, size), size)[: n + 1]
         # (the last weight of each sum is end's, not w's)
         new += (end - w) * F[0]
         # A CDF, and no more likely by any time than the event before
@@ -450,66 +455,81 @@ def _times(life: Lifetime, r: float, h: float, n: int) -> Any:
         k += 1
 
 
-def _times_read(
-    life: Lifetime, r: float, H: float, n: int, x: npt.NDArray
-) -> Any:
-    """``F_1, F_2, ...`` at the times ``x``, one at a time."""
-    if life.discrete:
-        for F in _times(life, r, H / n, n):
-            yield _read_step(H / n, F, x)
-        return
-    pairs = zip(_times(life, r, H / n, n), _times(life, r, 2 * H / n, n // 2))
-    yield life.cdf(x)
-    next(pairs)
-    for fine, coarse in pairs:
-        F = np.minimum(_combined(fine, coarse), 1.0)
-        yield _read(H, F, x)
-
-
-def event_times(
-    life: Lifetime, r: float, x: npt.NDArray, count: int
+def _table(
+    life: Lifetime, r: float, H: float, n: int, x: float, top: int | None
 ) -> npt.NDArray:
-    """``(count, len(x))``: ``F_1, ..., F_count`` at the positive finite
-    times ``x``."""
-    out = np.zeros((count, x.size))
-    for k, at in _by_level(x, life.scale).items():
-        H = life.scale * float(_RATIO) ** k
+    """``P(N(x) >= k)`` for ``k = 0, 1, 2, ...`` from grids of ``n`` and
+    ``n / 2`` cells ending at ``H``. It ends where the rest is negligible;
+    its last value is then the probability of infinitely many events, 0
+    unless they can pile up by ``x``. ``top`` ends it at that many events
+    instead.
+    """
+    at = np.array([x])
+    table = [1.0, float(life.cdf(at)[0])]
+    grids = [_times(life, r, H / n, n)]
+    if not life.discrete:
+        grids.append(_times(life, r, 2 * H / n, n // 2))
+    before, moved = [next(g) for g in grids], np.inf
+    piles_up = x > life.infinite_after(r)
+    while table[-1] >= _NEGLIGIBLE and top != len(table) - 1:
+        if len(table) > MAX_EVENTS:
+            raise ValueError(
+                f"More than {MAX_EVENTS} events are likely by {x:g}, too "
+                "many to follow one at a time. Ask for a shorter time, or "
+                "for the expected number alone, mcf(x)."
+            )
+        now = [next(g) for g in grids]
+        if life.discrete:
+            table.append(float(_read_step(H / n, now[0], at)[0]))
+        else:
+            F = np.minimum(_combined(now[0], now[1]), 1.0)
+            table.append(min(float(_read(H, F, at)[0]), table[-1]))
+        if r < 1:
+            # Every F_n falls to its limit by a constant factor an event,
+            # in the end: stop once what is left to fall is negligible,
+            # over the whole grid, and leave it out of the limit
+            fall = float(np.max(before[0] - now[0]))
+            if fall < _NEGLIGIBLE:
+                # (0 where they cannot pile up: a coarse grid's gaps, rounded
+                # down, may never add up to x)
+                table.append(table[-1] if piles_up else 0.0)
+                return np.array(table)
+            ratio = fall / moved if np.isfinite(moved) else 1.0
+            left = fall * ratio
+            if piles_up and ratio < 1 and left < _REST * (1 - ratio):
+                last = (table[-2] - table[-1]) * ratio / (1 - ratio)
+                table.append(max(table[-1] - last, 0.0))
+                return np.array(table)
+            moved = fall
+        before = now
+    if top is None:
+        table[-1] = 0.0
+    return np.array(table)
 
-        def solve(n: int) -> npt.NDArray:
-            found = np.zeros((count, at.size))
-            rows = _times_read(life, r, H, n, x[at])
-            for j, values in zip(range(count), rows):
-                found[j] = values
-                if values.max() < _NEGLIGIBLE:
-                    break
-            return found
 
-        out[:, at] = _settle(
-            solve, _apart, "probability of a number of events"
-        )
-    return out
+def at_least(
+    life: Lifetime, r: float, x: float, top: int | None = None
+) -> npt.NDArray:
+    """``P(N(x) >= k)`` for ``k = 0, 1, 2, ...`` at one positive, finite
+    time ``x`` (see :func:`_table`). Each time is settled by itself, so
+    its answer does not depend on the others asked for."""
+    H = life.scale * float(_RATIO) ** _level(x, life.scale)
 
+    def change(now: npt.NDArray, last: npt.NDArray) -> float:
+        size = max(now.size, last.size)
+        a, b = (np.pad(t, (0, size - t.size), "edge") for t in (now, last))
+        moved = _apart(a, b)
+        if top is None and a[-1] == b[-1] == 0:
+            # (and the expected number, their sum)
+            total = a[1:].sum(keepdims=True), b[1:].sum(keepdims=True)
+            moved = max(moved, _apart(*total))
+        return moved
 
-def _expected_sum(life: Lifetime, r: float, x: npt.NDArray) -> npt.NDArray:
-    """``M`` at the positive finite times ``x`` as the sum of ``F_n``,
-    where the sum is finite: a discrete lifetime, or ``r < 1`` before the
-    events can pile up or with gaps that may never end."""
-    out = np.zeros(x.size)
-    for k, at in _by_level(x, life.scale).items():
-        H = life.scale * float(_RATIO) ** k
-
-        def solve(n: int) -> npt.NDArray:
-            total = np.zeros(at.size)
-            rows = _times_read(life, r, H, n, x[at])
-            for j, values in zip(range(MAX_EVENTS), rows):
-                total += values
-                if values.max() < _NEGLIGIBLE:
-                    break
-            else:
-                _warn("expected count", float(values.max()) * (j + 1), n)
-            return total
-
-        out[at] = _settle(solve, _apart, "expected count")
+    out: npt.NDArray = _settle(
+        lambda n: _table(life, r, H, n, x, top),
+        change,
+        "distribution of the number of events",
+    )
     return out
 
 
@@ -525,38 +545,14 @@ def expected_count(life: Lifetime, r: float, x: npt.NDArray) -> npt.NDArray:
     out[np.isposinf(x)] = ever / (1.0 - ever) if ever < 1 else np.inf
     at = (x > 0) & np.isfinite(x)
     if np.any(at):
-        if life.discrete:
-            out[at] = (
-                _expected_whole(life, x[at])
-                if r == 1
-                else _expected_sum(life, r, x[at])
-            )
-        elif r >= 1:
+        if life.discrete and r == 1:
+            out[at] = _expected_whole(life, x[at])
+        elif r >= 1 and not life.discrete:
             out[at] = _expected_forward(life, r, x[at])
         else:
-            out[at] = _expected_sum(life, r, x[at])
+            # The sum of the F_n, where it is finite
+            out[at] = [at_least(life, r, float(v))[1:].sum() for v in x[at]]
     return out
-
-
-def count_probabilities(
-    life: Lifetime, r: float, x: npt.NDArray, n: npt.NDArray
-) -> npt.NDArray:
-    """``(len(x), len(n))``: the probability of exactly ``n[j]`` events by
-    ``x[i]`` (whole numbers ``n >= 0``; ``nan`` where ``x`` is)."""
-    top = int(n.max(initial=0)) + 1
-    # row k: the probability of at least k events by each time
-    at_least = np.zeros((top + 1, x.size))
-    at_least[0] = 1.0
-    F0 = float(life.cdf(np.zeros(1))[0])
-    powers = np.arange(1, top + 1)[:, None]
-    at_least[1:, x >= 0] = F0**powers
-    at_least[1:, np.isposinf(x)] = life.ever**powers
-    at = (x > 0) & np.isfinite(x)
-    if np.any(at):
-        at_least[1:, at] = event_times(life, r, x[at], top)
-    out = np.maximum(at_least[n] - at_least[n + 1], 0.0)
-    out[:, np.isnan(x)] = np.nan
-    return out.T
 
 
 # -- the time the events pile up at, r < 1 ----------------------------------

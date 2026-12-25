@@ -1635,19 +1635,19 @@ builds a model from known values for simulation; ``GeneralizedOneRenewal``,
 
 The expected number of events of the model has no closed form, but it can be
 calculated: ``model.mcf(t)`` gives it to about 1e-6, and ``model.plot()`` draws
-it. ``count_pmf`` gives the probability of each number of events (for Kijima I;
+it. ``count`` gives the probability of each number of events (for Kijima I;
 for Kijima II there is only the mean):
 
 .. jupyter-execute::
 
     print("expected events by 2, 4, 6:   ", model.mcf([2, 4, 6]).round(3))
-    print("P(7, 8, 9, 10 events by 6):", model.count_pmf(6, [7, 8, 9, 10]).round(3))
+    print("P(7, 8, 9, 10 events by 6):", model.count(6).pmf([7, 8, 9, 10]).round(3))
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert np.isclose(model.count_pmf(6, np.arange(60)) @ np.arange(60), model.mcf(6))
+    assert np.isclose(model.count(6).pmf(np.arange(60)) @ np.arange(60), model.mcf(6))
     _sim = model.mcf([2, 4, 6], items=20000, random_state=1)
     assert np.allclose(model.mcf([2, 4, 6]), _sim, rtol=0.02)
 
@@ -1870,16 +1870,21 @@ can the probability of each number of events:
 .. jupyter-execute::
 
     print("expected events by 50, 100, 227:", model.mcf([50, 100, 227]).round(3))
-    print("P(10, 11, 12, 13 events by 227) :", model.count_pmf(227, [10, 11, 12, 13]).round(3))
+    print("P(10, 11, 12, 13 events by 227) :", model.count(227).pmf([10, 11, 12, 13]).round(3))
+    model.count([50, 100, 227])
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
     assert np.allclose(model.mcf([50, 100, 227]), [5.307, 7.953, 11.552], atol=2e-3)
-    assert np.allclose(model.count_pmf(227, [11, 12]), [0.465, 0.483], atol=2e-3)
+    assert np.allclose(model.count(227).pmf([11, 12]), [0.465, 0.483], atol=2e-3)
 
-``model.mcf(x, items=..., random_state=...)`` (or ``method="simulation"``)
+``model.count`` is the distribution of the number of events of a *new* unit in
+its first ``duration``, at the fitted parameters; an array gives several
+periods, each its own from new. (The ``count`` of a Bayesian fit is over the
+*next* ``duration`` of the fitted units, from where each is now, with the
+uncertainty in the parameters.) ``model.mcf(x, items=..., random_state=...)`` (or ``method="simulation"``)
 estimates the first by simulation instead. We can also create a non-parametric
 model from a simulation. Let's do this and compare it to the data MCF.
 
@@ -1947,8 +1952,10 @@ units after the last failure, it is 88% certain to have had infinitely many.
 
 That is a statement about the fitted model carried forward: real data always
 has a finite number of events. Read a "shrinking" verdict as "this trend cannot
-go on", and do not predict near the pile-up time. ``count_pmf`` stays finite at
-any ``q`` and is the thing to use before it.
+go on", and do not predict near the pile-up time. The probabilities from
+``count`` stay finite at any ``q`` and are the thing to use before it; its
+``infinite`` is the probability of infinitely many events, and its ``mean`` is
+``inf``.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2142,7 +2149,7 @@ item. It is calculated for most of them (see `Arithmetic Reduction Models (ARA /
 ARI) with SurPyval`_); for a memory of two failures, as here, it is simulated
 (``items`` controls the number of simulated items, default 1000, and
 ``random_state`` makes it reproducible). A prediction interval for the count
-comes from ``count_pmf`` where the model has it, and otherwise from
+comes from ``count(duration).interval()`` where the model has it, and otherwise from
 simulation: simulate many new items and read off the spread of their counts.
 Using the ARA model fitted above:
 

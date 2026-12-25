@@ -43,6 +43,7 @@ from surpyval.bayes.target import (
     register_adapter,
     register_target,
 )
+from surpyval.recurrent._counts import CountDistribution, read_duration
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
@@ -654,16 +655,23 @@ register_adapter(_is_renewal_fit, RenewalTarget)
 # ---------------------------------------------------------------------------
 # Predictions
 # ---------------------------------------------------------------------------
-class SimulatedCount:
+class SimulatedCount(CountDistribution):
     """
     The posterior predictive distribution of the number of failures in a
     period, by simulation: parameters drawn from the posterior, and each
     unit's future simulated from its state now under each draw, so the
     uncertainty in the parameters is included.
 
+    For an array of durations, each is its own period from now, not a
+    running total, and all are read off the same simulated futures:
+    ``duration``, ``mean``, ``sd`` and ``mean_se`` have the shape of the
+    durations, ``unit_means``, ``pmf(k)``, ``cdf(k)`` and ``quantile(p)``
+    that shape followed by their own, and ``interval`` a last ``[lower,
+    upper]`` axis.
+
     Attributes
     ----------
-    duration : float
+    duration : float or numpy.ndarray
         The period's length, from now.
     units : int
         How many units the count is over.
@@ -685,66 +693,70 @@ class SimulatedCount:
     """
 
     def __init__(
-        self, totals: npt.NDArray, unit_means: npt.NDArray, duration: float
+        self, totals: npt.NDArray, unit_means: npt.NDArray, duration: Any
     ) -> None:
-        # (one row per posterior draw, one column per future under it)
-        by_draw = np.atleast_2d(np.asarray(totals, dtype=int))
-        self.draws = int(by_draw.shape[0])
+        self._periods = np.shape(duration)
+        one = self._periods == ()
+        # (for each period one row per posterior draw, one column per
+        # future under it)
+        by_period = np.asarray(totals, dtype=int)
+        if one:
+            by_period = np.atleast_2d(by_period)[None]
+        self.draws = int(by_period.shape[1])
+        self.replicates = int(by_period[0].size) if len(by_period) else 0
+        self.duration = float(duration) if one else np.array(duration)
+        self.unit_means = np.asarray(unit_means, dtype=float)
+        if not one:
+            self.unit_means = self.unit_means.reshape(
+                self._periods + self.unit_means.shape[1:]
+            )
+        self.units = int(self.unit_means.shape[-1])
+        found = [self._period(rows) for rows in by_period]
+        self.mean = self._shaped([f[0] for f in found])
+        self.sd = self._shaped([f[1] for f in found])
+        self.mean_se = self._shaped([f[2] for f in found])
+        self._tables = [f[3] for f in found]
+
+    @staticmethod
+    def _period(
+        by_draw: npt.NDArray,
+    ) -> tuple[float, float, float, tuple[npt.NDArray, npt.NDArray]]:
+        """One period's mean, standard deviation, Monte Carlo error and
+        table of probabilities."""
+        draws = len(by_draw)
         draw_means = by_draw.mean(axis=1)
-        self.mean_se = (
-            float(np.std(draw_means, ddof=1) / np.sqrt(self.draws))
-            if self.draws > 1
+        mean_se = (
+            float(np.std(draw_means, ddof=1) / np.sqrt(draws))
+            if draws > 1
             else float("nan")
         )
         totals = by_draw.reshape(-1)
-        self.duration = float(duration)
-        self.unit_means = np.asarray(unit_means, dtype=float)
-        self.units = int(self.unit_means.size)
-        self.replicates = int(totals.size)
-        self.mean = float(np.mean(totals))
-        self.sd = float(np.std(totals, ddof=1)) if totals.size > 1 else 0.0
+        sd = float(np.std(totals, ddof=1)) if totals.size > 1 else 0.0
         pmf = np.bincount(totals) / totals.size
-        self._pmf = pmf
-        self._cdf = np.minimum(np.cumsum(pmf), 1.0)
-
-    def pmf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of exactly ``k`` failures."""
-        k = np.asarray(k)
-        inside = (k >= 0) & (k < len(self._pmf)) & (k == np.floor(k))
-        idx = np.clip(k, 0, len(self._pmf) - 1).astype(int)
-        return np.asarray(np.where(inside, self._pmf[idx], 0.0), dtype=float)
-
-    def cdf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of ``k`` failures or fewer."""
-        at: npt.NDArray = np.floor(np.asarray(k, dtype=float))
-        idx = np.clip(at, 0, len(self._cdf) - 1).astype(int)
-        return np.where(
-            at < 0, 0.0, np.where(at >= len(self._cdf), 1.0, self._cdf[idx])
-        )
-
-    def quantile(self, p: npt.ArrayLike) -> npt.NDArray:
-        """The smallest count with at least probability ``p`` at or
-        below it."""
-        p = np.asarray(p, dtype=float)
-        return np.searchsorted(self._cdf, p - 1e-12, side="left").astype(float)
-
-    def interval(self, alpha_ci: float = 0.05) -> tuple[float, float]:
-        """A predictive interval for the count: its ``alpha_ci / 2`` and
-        ``1 - alpha_ci / 2`` points."""
-        check_alpha_ci(alpha_ci)
-        lo, hi = self.quantile(interval_levels(alpha_ci, "two-sided"))
-        return float(lo), float(hi)
+        table = pmf, np.minimum(np.cumsum(pmf), 1.0)
+        return float(np.mean(totals)), sd, mean_se, table
 
     def __repr__(self) -> str:
-        lo, hi = self.interval(0.1)
         over = f" over {self.units} units" if self.units != 1 else ""
-        return (
-            f"Predicted failures in the next {self.duration:g}{over}: mean "
-            f"{self.mean:.4g} (Monte Carlo error {self.mean_se:.2g}), 90% "
-            f"predictive interval {lo:g} to {hi:g}, P(none) "
-            f"{float(self.pmf(0)):.3g} ({self.replicates} simulated "
-            f"futures under {self.draws} posterior draws)"
+        made = (
+            f"({self.replicates} simulated futures under {self.draws} "
+            "posterior draws)"
         )
+        interval = np.asarray(self.interval(0.1))
+        none = self.pmf(0)
+
+        def line(at: tuple) -> str:
+            lo, hi = interval[at]
+            return (
+                f"next {np.asarray(self.duration)[at]:g}{over}: mean "
+                f"{np.asarray(self.mean)[at]:.4g} (Monte Carlo error "
+                f"{np.asarray(self.mean_se)[at]:.2g}), 90% predictive "
+                f"interval {lo:g} to {hi:g}, P(none) {float(none[at]):.3g}"
+            )
+
+        if self._periods == ():
+            return f"Predicted failures in the {line(())} {made}"
+        return self._lines("Predicted failures in", line) + f"\n{made}"
 
 
 class BayesianRenewal(BayesianResult):
@@ -1236,7 +1248,7 @@ class BayesianRenewal(BayesianResult):
     # -- failures in the next period --------------------
     def count(
         self,
-        duration: float,
+        duration: npt.ArrayLike,
         age: npt.ArrayLike | None = None,
         *,
         draws: int = 400,
@@ -1251,10 +1263,19 @@ class BayesianRenewal(BayesianResult):
         unit simulated under each, each failure repaired at once by the
         process's own rule.
 
+        (``count`` on a renewal model fitted by maximum likelihood is over
+        the first ``duration`` of one *new* unit, at the fitted
+        parameters: :meth:`RenewalModel.count`.)
+
         Parameters
         ----------
-        duration : float
-            The period's length, from each unit's time now.
+        duration : float or array like
+            The period's length, from each unit's time now. An array asks
+            for several periods at once, each from now and not a running
+            total. They are read off the same futures, simulated to the
+            longest, so a longer period never has fewer failures; and a
+            shorter one is not, to the digit, what it would be asked for
+            alone at the same seed (it is within ``mean_se``).
         age : array like, optional
             New units that have run this long without a failure, in
             place of the fitted items.
@@ -1282,14 +1303,16 @@ class BayesianRenewal(BayesianResult):
         >>> nxt = model.count(20.0, draws=50, items=10)
         >>> nxt.units, bool(nxt.mean > 0)
         (2, True)
+
+        The next 5, 10 and 20, each its own period:
+
+        >>> several = model.count([5.0, 10.0, 20.0], draws=50, items=10)
+        >>> several.mean.shape, several.unit_means.shape
+        ((3,), (3, 2))
         """
         from surpyval.utils.rng import as_generator
 
-        duration = float(duration)
-        if not (np.isfinite(duration) and duration > 0):
-            raise ValueError(
-                f"duration must be a positive, finite time; got {duration!r}."
-            )
+        periods = read_duration(duration)
         for label, v in (("draws", draws), ("items", items)):
             if int(v) != v or int(v) < 1:
                 raise ValueError(
@@ -1299,19 +1322,25 @@ class BayesianRenewal(BayesianResult):
         failures, now = self._units(age)
         U = len(failures)
         thetas = self.posterior.draws(int(draws), random_state=rng)
-        totals = np.zeros((int(draws), int(items)), dtype=int)
-        per_unit = np.zeros(U)
+        each = np.ravel(periods)
+        until = float(each.max(initial=0.0))
+        totals = np.zeros((each.size, int(draws), int(items)), dtype=int)
+        per_unit = np.zeros((each.size, U))
         with ignoring_warnings(), np.errstate(all="ignore"):
-            for d, theta in enumerate(thetas):
+            for d, theta in enumerate(thetas if each.size else ()):
                 model = self.target.with_params(theta)
                 states = model._state_of(None, failures, now)
-                unit, rep, _ = model._simulate_from_states(
-                    states, duration, int(items), rng
+                unit, rep, ahead = model._simulate_from_states(
+                    states, until, int(items), rng
                 )
-                totals[d] = np.bincount(rep, minlength=int(items))
-                per_unit += np.bincount(unit, minlength=U)
+                for p, length in enumerate(each):
+                    by = ahead <= length
+                    totals[p, d] = np.bincount(rep[by], minlength=int(items))
+                    per_unit[p] += np.bincount(unit[by], minlength=U)
         n = int(draws) * int(items)
-        return SimulatedCount(totals, per_unit / n, duration)
+        if np.ndim(periods) == 0:
+            return SimulatedCount(totals[0], per_unit[0] / n, periods)
+        return SimulatedCount(totals, per_unit / n, periods)
 
     # -- what it does not have --------------------
     def param_cb(self, *args: Any, **kwargs: Any) -> Any:

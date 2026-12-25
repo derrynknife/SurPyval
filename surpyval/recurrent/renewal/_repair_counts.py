@@ -1174,65 +1174,74 @@ def expected_count(
     return np.maximum.accumulate(np.maximum(value, 0.0))[back], change
 
 
-def count_probabilities(
-    model: Any, x: np.ndarray, most: int, tol: float = TOL
+def _is_minimal(model: Any) -> bool:
+    """Whether a repair leaves the system as it was (a Poisson process)."""
+    same = 1.0 if model._family() == "GeneralizedRenewal" else 0.0
+    return float(model.restoration) == same
+
+
+def count_refusal(model: Any) -> str:
+    """Why the probabilities of the model's number of events are not
+    calculated, or an empty string if they are."""
+    reason = refusal(model)
+    if reason:
+        return reason
+    if _is_minimal(model) or _last_failure_solver(model, 1.0) is not None:
+        return ""
+    return (
+        "the probabilities of each number of events are calculated where "
+        "the next gap depends on the time of the last failure alone: "
+        "Kijima I, a memory of m = 1, and perfect or minimal repair"
+    )
+
+
+def at_least(
+    model: Any, x: float, tol: float = TOL
 ) -> tuple[np.ndarray, float]:
     """
-    ``(len(x), most + 1)``: the chance of exactly ``0, ..., most`` events by
-    each time ``x`` (a 1-D array of positive, finite times), and the change
-    of the last refinement.
-
-    For the models whose state is the time of the last failure alone, and
-    for minimal repair, whose counts are Poisson; :class:`NoDirectCount`
-    for the others. From the time the count is infinite on
-    (:func:`infinite_from`) every number of events has the chance 0.
+    The chance of at least 0, 1, 2, ... events by ``x`` (positive and
+    finite), and the change of the last refinement, for a model that
+    :func:`count_refusal` does not refuse. The last entry is the chance of
+    infinitely many: 0, or 1 from the time the count is infinite on
+    (:func:`infinite_from`).
     """
-    x = np.asarray(x, dtype=float)
-    out = np.zeros((x.size, most + 1))
-    finite = x < infinite_from(model)
-    if not finite.any():
-        return out, 0.0
-    at = x[finite]
-    family = model._family()
-    minimal = 1.0 if family == "GeneralizedRenewal" else 0.0
-    if float(model.restoration) == minimal:
-        mean, change = expected_count(model, at)
-        out[finite] = poisson.pmf(np.arange(most + 1), mean[:, None])
-        return out, change
-    solver = _last_failure_solver(model, float(at.max()))
+    if x >= infinite_from(model):
+        return np.ones(2), 0.0
+    at = np.array([x])
+    if _is_minimal(model):
+        found, change = expected_count(model, at)
+        mean = float(found[0])
+        top = int(mean + 10.0 * np.sqrt(mean)) + 40
+        if top > 10_000_000:
+            raise NotResolved
+        return np.r_[poisson.sf(np.arange(-1, top), mean), 0.0], change
+    solver = _last_failure_solver(model, x)
     if solver is None:
-        raise NoDirectCount(
-            "the probabilities of each number of events are calculated "
-            "where the next gap depends on the time of the last failure "
-            "alone: Kijima I, a memory of m = 1, and perfect or minimal "
-            "repair"
-        )
-    mean = np.zeros(at.size)
+        raise NoDirectCount(count_refusal(model))
+    expected = np.zeros(1)
 
     def solve(level: int) -> np.ndarray:
         solver.solve(_PANEL_TOL[level], 1.0 / 2.0**level)
-        mean[:] = solver.count(at)
-        return solver.probabilities(at, top)
+        expected[:] = solver.count(at)
+        return solver.probabilities(at, top)[0]
 
-    # Only as many numbers of events as have any chance: a guess from the
-    # mean, and twice as many until those left out have none.
-    likely = float(np.max(solver.solve(_PANEL_TOL[0]).count(at)))
-    top = min(most, int(likely + 8.0 * np.sqrt(likely)) + 20)
+    # As many numbers of events as have any chance: a guess from the mean,
+    # and twice as many until those left out have none.
+    likely = float(solver.solve(_PANEL_TOL[0]).count(at)[0])
+    top = int(likely + 8.0 * np.sqrt(likely)) + 20
     while True:
-        found, change = settle(solve, len(_PANEL_TOL), tol)
-        rest = float(np.max(np.abs(1.0 - found.sum(axis=1))))
-        if rest < 1e-9 or top == most:
-            break
-        top = min(most, 2 * top)
         if top > 4096:
             raise NotResolved
-    if rest < 1e-9:
-        # Two refinements can agree and be wrong; the mean is a check.
-        change = max(change, _apart(found @ np.arange(top + 1), mean))
-    wide = np.zeros((at.size, most + 1))
-    wide[:, : top + 1] = found
-    out[finite] = wide
-    return out, change
+        exactly, change = settle(solve, len(_PANEL_TOL), tol)
+        if abs(1.0 - exactly.sum()) < 1e-9:
+            break
+        top *= 2
+    # Two refinements can agree and be wrong; the mean is a check.
+    mean_found = np.array([exactly @ np.arange(top + 1)])
+    change = max(change, _apart(mean_found, expected))
+    more = np.minimum(np.cumsum(exactly[::-1])[::-1], 1.0)
+    more[0] = 1.0
+    return np.r_[more, 0.0], change
 
 
 # -- less noise from the same simulation -------------------------------------

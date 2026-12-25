@@ -101,6 +101,7 @@ results, ``BayesianRecurrence``, ``BayesianProportionalIntensity`` and
 
 .. autoclass:: surpyval.recurrent.bayes.CountPrediction
    :members:
+   :inherited-members:
 
 Every NHPP intensity (``Duane``, ``CoxLewis``, the software reliability
 growth models) has the same ``fit_bayes``. With covariates, and by
@@ -134,6 +135,7 @@ the repair parameter (:func:`~surpyval.recurrent.renewal.bayes.sliced_grid`).
 
 .. autoclass:: surpyval.recurrent.renewal.bayes.SimulatedCount
    :members:
+   :inherited-members:
 
 .. autofunction:: surpyval.recurrent.renewal.bayes.sliced_grid
 
