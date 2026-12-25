@@ -50,7 +50,7 @@ from surpyval.univariate.regression import (
     _baseline_profile as baseline_profile,
 )
 from surpyval.univariate.regression import _fit_skeleton as skeleton
-from surpyval.utils.no_maximum import fit_anyway
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the likelihood keeps increasing"
@@ -837,8 +837,12 @@ def test_634_an_accelerated_life_run_off_with_c_to_0_is_found():
     # Draw 288: c ran down to 1e-294 (a log below 1, but its life computed
     # from c itself, which underflows), and the fit could only say
     # "unverified", 1.2 below the WeibullAFT's run-off. With the life one
-    # exponent of log c, the run-off is seen.
-    model, w = _power_exponential(288)
+    # exponent of log c, the run-off is seen. (Every failure is at the
+    # highest temperature: such data are refused before the search.)
+    with pytest.raises(NoFiniteMaximumError, match="'a' grows without"):
+        _power_exponential(288)
+    with fit_anyway():
+        model, w = _power_exponential(288)
     assert model.maximum == "no finite maximum"
     assert len(w) == 1 and str(w[0].message).startswith(NO_MAXIMUM)
     x, c, Z = _alt(288)
@@ -849,8 +853,10 @@ def test_634_an_accelerated_life_run_off_with_c_to_0_is_found():
 def test_634_an_accelerated_life_whose_arrhenius_factor_overflows():
     # Draw 54 (all failures in one cell): e^(a / U) overflowed though the
     # life was finite, and the fit said "unverified"; no raw numpy warning
-    # escapes either.
-    with warnings.catch_warnings():
+    # escapes either. (Such data are refused before the search.)
+    with pytest.raises(NoFiniteMaximumError, match="'a', 'n' grow without"):
+        _power_exponential(54)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("error", RuntimeWarning)
         model, w = _power_exponential(54)
     assert model.maximum == "no finite maximum"
