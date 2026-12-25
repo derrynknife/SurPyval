@@ -543,8 +543,16 @@ def test_other_options_are_not_read(dist, options):
 
 def test_truncated_rows_and_rows_with_no_failure_are_not_read():
     truncated = sp.SurpyvalData(x=[5, 9, 20], c=[0, 0, 1], tl=[1, 2, 3])
+    seen_late = sp.SurpyvalData(x=[5, 9, 20], c=[-1, -1, 1], tl=[1, 2, 3])
     inspected = sp.SurpyvalData(x=[5, 9, 20], c=[-1, 1, 1])
-    for options in (dict(lfp=True), dict(fixed={"beta": 2.0})):
-        assert read_data(sp.Weibull, truncated, **options) is None
+    for options in (
+        dict(lfp=True),
+        dict(zi=True),
+        dict(fixed={"beta": 2.0}),
+        dict(fixed={"alpha": 9.0}),
+    ):
+        for data in (truncated, seen_late):
+            assert read_data(sp.Weibull, data, **options) is None
+            assert limit_to_beat(sp.Weibull, data, **options) is None
     assert read_data(sp.Exponential, truncated, offset=True) is None
     assert read_data(sp.Exponential, inspected, offset=True) is None
