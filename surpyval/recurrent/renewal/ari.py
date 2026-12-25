@@ -857,11 +857,12 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             )
         try:
             with quiet_maximum_warnings(), np.errstate(all="ignore"):
-                rows = handle_xicn(
+                spread = handle_xicn(
                     even, item, np.asarray(data.c), as_recurrent_data=True
                 )
                 params = np.asarray(
-                    baseline._fit_from_recurrent_data(rows).params, dtype=float
+                    baseline._fit_from_recurrent_data(spread).params,
+                    dtype=float,
                 )
         except Exception:
             return None
