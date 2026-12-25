@@ -809,7 +809,8 @@ each carries the stretch of its gap). They give the probability of each number
 of failures of a unit by each horizon, and, started from the points that stand
 for it at the end of one period, in the next. The units are independent, so the
 fleet's count has the distribution of their sum, which gives its variance and
-its prediction limits.
+its prediction limits with the parameters taken as known (``uncertainty=None``;
+by default the limits carry the fit's uncertainty, read off simulated futures).
 
 The first three are refined until they change by no more than :math:`10^{-6}`
 (relative, above a count of 1), and the last until it changes by no more than
@@ -1049,16 +1050,22 @@ Two different questions are easily confused when forecasting:
    before :math:`t_1`, so a *prediction interval* for the count comes from
    the Poisson quantiles. This interval does not shrink to zero width, however
    much data you have. Plugging in the fitted :math:`\hat{\Lambda}` ignores
-   the parameter uncertainty, so with little data it is somewhat too narrow.
+   the parameter uncertainty, so with little data, or far ahead, it is too
+   narrow.
 
 :func:`surpyval.forecast` gives both for a fleet: each unit's expected count
-from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and the Poisson
-prediction interval of the fleet's count. For the renewal models the future
-count depends on the item's history, so there is no simple formula: each
-unit's state at the end of its history -- its virtual age now, or for ARI the
-intensity reduction in force -- gives the distribution of its next failure in
-closed form (``next_failure_sf``), and ``forecast`` calculates the expected
-counts and their interval from that state.
+from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and a prediction
+interval of the fleet's count that carries the parameter uncertainty too: the
+count is Poisson given its mean, and the mean's logarithm normal about its
+estimate, with its delta-method standard error (``uncertainty=None`` gives the
+plain Poisson interval). For the renewal models the future count depends on
+the item's history, so there is no simple formula: each unit's state at the
+end of its history -- its virtual age now, or for ARI the intensity reduction
+in force -- gives the distribution of its next failure in closed form
+(``next_failure_sf``). ``forecast`` calculates the expected counts from that
+state, and reads the interval off futures simulated from it at parameters
+drawn from the fit (with ``uncertainty=None`` it calculates the interval at
+the fitted parameters).
 
 Truncation and Delayed Entry
 ----------------------------

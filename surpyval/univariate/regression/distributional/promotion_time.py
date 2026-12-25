@@ -469,8 +469,23 @@ class PromotionTimeCureModel(CuredShareBounds, DistributionalRegressionModel):
     _cure_parameter = THETA
     _cure_words = "exp(-theta)"
 
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        return onp.exp(-value)
+
     def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
         return onp.exp(-_links.inverse(self.links[-1], eta))
+
+    def _wald_cure_problem(self) -> str | None:
+        """Why the Wald bound on the cured share means nothing, or None:
+        with no maximum, where the search stopped has no spread to read (60
+        units that all failed gave theta = 6e20 and the bound [0, 0])."""
+        if getattr(self, "maximum", None) != "no finite maximum":
+            return None
+        theta = float(self.params[list(self.parameter_names).index(THETA)])
+        return (
+            "the fit's likelihood has no finite maximum (as its fit warned; "
+            f"theta is {theta:.4g} where its search stopped)"
+        )
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return self.model._dist_params_at(Z, params)[-1]

@@ -292,6 +292,18 @@ def _frailty():
     )
 
 
+def _sampled_cox(name):
+    """The conformance suite's fit to a sampled cohort."""
+    from surpyval.tests.conformance.registry_fixtures import (
+        case_cohort_data,
+        nested_case_control_data,
+    )
+
+    if name == "case_cohort":
+        return CoxPH.fit_case_cohort(**case_cohort_data())
+    return CoxPH.fit_nested_case_control(**nested_case_control_data())
+
+
 def _cox_frailty():
     from surpyval import CoxFrailty
     from surpyval.datasets import load_kidney
@@ -499,6 +511,8 @@ def _build(name):
         "cox": lambda: CoxPH.fit(*_semipar_data(1)[:2]),
         "cox_delayed_entry": _cox_delayed_entry,
         "frailty": _frailty,
+        "case_cohort": lambda: _sampled_cox("case_cohort"),
+        "nested_case_control": lambda: _sampled_cox("nested_case_control"),
         "cox_frailty": _cox_frailty,
         "cox_mixed_effects": _cox_mixed_effects,
         "additive_hazards": lambda: AdditiveHazards.fit(*_semipar_data(2)[:2]),
@@ -883,6 +897,8 @@ CASES = [
     "cox",
     "cox_delayed_entry",
     "frailty",
+    "case_cohort",
+    "nested_case_control",
     "cox_frailty",
     "cox_mixed_effects",
     "additive_hazards",

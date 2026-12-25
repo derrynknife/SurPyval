@@ -253,6 +253,55 @@ def reg_data():
     return {"x": x, "Z": np.column_stack([z0, z1]), "c": c, "n": n}
 
 
+def case_cohort_data():
+    """A cohort of 60 units of ``reg_data``'s kind, 40 of them censored:
+    the subcohort, a third of it, and every case."""
+    N = 60
+    z0 = np.tile([0.0, 1.0], N // 2)
+    z1 = np.round(np.linspace(-1.0, 1.0, N), 3)
+    life = quantiles(N, 1.0, 2.0)[scramble(N)]
+    t = np.round(10.0 * np.exp(-0.5 * z0 + 0.3 * z1) * life, 3)
+    c = (np.arange(N) % 3 > 0).astype(int)
+    x = np.where(c == 1, np.round(0.8 * t, 3), t)
+    sub = np.arange(N) // 2 % 3 == 0
+    # One of the subcohort outlives every case: somebody stands for the
+    # cohort at the last death, so the curve has bounds to the end
+    x[np.flatnonzero(sub & (c == 1))[0]] = np.ceil(x.max()) + 1.0
+    keep = sub | (c == 0)
+    return {
+        "x": x[keep],
+        "Z": np.column_stack([z0, z1])[keep],
+        "c": c[keep],
+        "subcohort": sub[keep],
+        "cohort_size": N,
+    }
+
+
+def nested_case_control_data():
+    """Every case of the cohort of 30 of ``reg_data`` with two others at
+    risk (every one there is, late), and the risk sets' sizes."""
+    d = reg_data()
+    unit, case, sets, size = [], [], [], []
+    for s, i in enumerate(np.flatnonzero(d["c"] == 0)):
+        at = np.flatnonzero(d["x"] >= d["x"][i])
+        rest = at[at != i]
+        if not rest.size:
+            continue
+        drawn = rest[scramble(rest.size)[:2]]
+        unit += [i, *drawn]
+        case += [1] + [0] * drawn.size
+        sets += [s] * (1 + drawn.size)
+        size += [at.size] * (1 + drawn.size)
+    first = dict(zip(sets[::-1], unit[::-1]))
+    return {
+        "Z": d["Z"][unit],
+        "case": np.array(case),
+        "sets": np.array(sets),
+        "x": np.array([d["x"][first[s]] for s in sets]),
+        "at_risk": np.array(size),
+    }
+
+
 def discrete_reg_data():
     """``reg_data``'s lives counted in whole units, ``ceil(x / 2)``: counts
     1 to 9, no failure on count 5 and every unit at risk failing on count

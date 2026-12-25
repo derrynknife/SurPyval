@@ -450,7 +450,7 @@ def penalty_path(
     fit_penalised: Callable[..., Any],
     *args: Any,
     penalizers: npt.ArrayLike | None = None,
-    l1_ratio: float = 0.0,
+    l1_ratio: float | None = None,
     n_penalties: int = 20,
     min_ratio: float = 1e-3,
     penalty_factor: npt.ArrayLike | None = None,
@@ -490,6 +490,7 @@ def penalty_path(
         first.
     l1_ratio : float, optional
         The ``l1_ratio`` of every fit: 0 (ridge, the default) to 1 (lasso).
+        With ``penalty_groups`` the default is 1, the group lasso.
     n_penalties : int, optional
         The number of penalties of the default path. Default 20.
     min_ratio : float, optional
@@ -552,6 +553,8 @@ def penalty_path(
             "penalties as `penalizers` (or leave them to the default "
             "path)."
         )
+    if l1_ratio is None:
+        l1_ratio = 0.0 if kwargs.get("penalty_groups") is None else 1.0
     a = float(l1_ratio)
     factor = None if penalty_factor is None else np.asarray(penalty_factor)
     if factor is not None and (

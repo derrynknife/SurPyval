@@ -53,6 +53,13 @@ so the likelihood-ratio and Wald bounds can be computed; their level is
 asymptotic. For go/no-go data at stresses fixed in advance, fit the
 distribution to the censored thresholds directly for its bootstrap.)
 
+Redrawing each response at its recorded stress from the fit (a parametric
+bootstrap) is not offered, because it errs on the unsafe side: the fitted
+spread is too small in a small test, and the refits repeat that. In
+simulations of 28 to 100 units the stress at which 99.9% respond lay above
+its 95% upper bound in 8 to 14% of the tests, where 2.5% is meant. The
+likelihood-ratio interval held that stress 93.5 to 96% of the time.
+
 The fit needs a *zone of mixed results*: at least one response at a lower
 stress than some unit that did not respond. Without one, a normal
 distribution ever narrower between the highest no-go and the lowest go

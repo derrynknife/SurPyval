@@ -713,6 +713,9 @@ Harrell's C does; the price is that it is only as right as the proportional haza
 ``gonen_heller_concordance`` takes a fitted ``CoxPH`` model (or ``Z``, ``beta`` and ``cov``
 from any proportional hazards fit) and gives Gönen and Heller's asymptotic standard error,
 which includes the uncertainty of :math:`\hat\beta`, as R's ``CPE::phcpe(fit, CPE.SE = TRUE)``.
+A pair of equal scores counts one half. When the score has only a few levels most pairs are tied,
+and that pulls K towards one half however well the levels are separated; ``ties="exclude"`` leaves
+those pairs out (``out.ties = TRUE`` in ``CPE``), with a standard error of its own.
 
 **Royston and Sauerbrei's D** (2004) measures how far apart a score puts the subjects: it ranks
 them by the score, replaces the ranks with the expected order statistics of a standard normal,

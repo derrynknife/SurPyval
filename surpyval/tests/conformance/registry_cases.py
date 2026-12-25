@@ -5901,6 +5901,11 @@ NO_DF_PATH: dict[str, str] = {
     "NeverOccurs": "a fixed model, not fitted",
     "InstantlyOccurs": "a fixed model, not fitted",
     "InducedFailureDistribution": "derived from a fitted degradation model",
+    # (the subcohort, and the matched sets, are given as arrays)
+    "CoxPH[case-cohort]": "fit_case_cohort takes arrays (and Z a DataFrame)",
+    "CoxPH[nested case-control]": (
+        "fit_nested_case_control takes arrays (and Z a DataFrame)"
+    ),
 }
 
 
@@ -6952,6 +6957,37 @@ _TIME_TO_TARGET = dict.fromkeys(
 _RELEASE_TIME = Bound(
     "release_time_cb", kind="summary", query=((5.0, 10.0, 180.0),)
 )
+# The time to a unit's next failure from the age 60: its median and its
+# mean, where the fixture's are finite (the mean is infinite for a
+# process with a finite number of failures over all time, and for the
+# Cox-Lewis fixture's falling intensity; the median is infinite where
+# fewer than log 2 failures are left). Their likelihood ratio is swept
+# on CrowAMSAA, an HPP's exact bounds on its own, and the kinds besides
+# are declared in registry_bound_methods.py.
+_NEXT_QF = Bound("next_failure_qf_cb", kind="summary", query=((0.5, 60.0),))
+_NEXT_MEAN = Bound("next_failure_mean_cb", kind="summary", query=((60.0,),))
+_NEXT_FAILURE = {
+    **dict.fromkeys(
+        ("HPP", "CrowAMSAA", "Duane", "MusaOkumoto"), (_NEXT_QF, _NEXT_MEAN)
+    ),
+    "CoxLewis": (_NEXT_QF,),
+}
+_NEXT_FAILURE_LR = tuple(
+    replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
+    for b, label in (
+        (_NEXT_QF, "next_failure_qf_cb[lr]"),
+        (_NEXT_MEAN, "next_failure_mean_cb[lr]"),
+    )
+)
+_NEXT_FAILURE_EXACT = tuple(
+    replace(
+        b,
+        kwargs={"method": "exact"},
+        wald=False,
+        label=f"{b.method}[exact]",
+    )
+    for b in (_NEXT_QF, _NEXT_MEAN)
+)
 _GROWTH_ANSWERS_LR = tuple(
     replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
     for b, label in (
@@ -7031,6 +7067,7 @@ _JELINSKI_MORANDA_BOUNDS = tuple(
         ("remaining_faults_cb", "summary"),
         ("current_rate_cb", "summary"),
         ("mtbf_cb", "summary"),
+        ("next_failure_mean_cb", "summary"),
     )
     for how in ("lr", "wald")
 )
@@ -7219,6 +7256,14 @@ def _whole_line_ah_mean(case):
     )
 
 
+#: The Prentice-Cai and Lin-Ying estimates: the bootstrap (their default) and
+#: the Wald bound from their influence functions.
+_BIVARIATE_NP_WALD_BOOT = (
+    Bound("cb", on=("sf",), kwargs={"method": "wald"}),
+    Bound("cb", on=("ff",), kwargs={"method": "wald"}, label="cb[ff]"),
+) + _BIVARIATE_NP_BOOT
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -7272,21 +7317,8 @@ def _bounds(case):
         # The case bootstrap alone (no standard error, and no critical
         # value for a likelihood ratio)
         "BivariateTurnbullModel": _BIVARIATE_NP_BOOT[:2],
-        # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
-        # default) and the Wald bound from their influence functions
-        **{
-            name: (
-                Bound("cb", on=("sf",), kwargs={"method": "wald"}),
-                Bound(
-                    "cb",
-                    on=("ff",),
-                    kwargs={"method": "wald"},
-                    label="cb[ff]",
-                ),
-            )
-            + _BIVARIATE_NP_BOOT
-            for name in ("Dabrowska[prentice-cai]", "Dabrowska[lin-ying]")
-        },
+        "Dabrowska[prentice-cai]": _BIVARIATE_NP_WALD_BOOT,
+        "Dabrowska[lin-ying]": _BIVARIATE_NP_WALD_BOOT,
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
@@ -7748,14 +7780,21 @@ def _bounds(case):
         )
         + (Bound("param_cb", kind="coef"),),
         # The Cox model's predicted curves: R's survfit conf.types
-        "SemiParametricRegressionModel": tuple(
-            Bound(
-                "cb",
-                on=_ON_SURVIVAL,
-                kwargs={"bound_type": bound_type},
-                label=f"cb[{bound_type}]",
-            )
-            for bound_type in ("log", "log-log", "plain")
+        **dict.fromkeys(
+            (
+                "SemiParametricRegressionModel",
+                "CaseCohortModel",
+                "NestedCaseControlModel",
+            ),
+            tuple(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"bound_type": bound_type},
+                    label=f"cb[{bound_type}]",
+                )
+                for bound_type in ("log", "log-log", "plain")
+            ),
         ),
         # The delta method on the mean, and on the parameters with the
         # profile-likelihood interval
@@ -7947,8 +7986,13 @@ def _bounds(case):
                 for method in ("exact", "wald", "lr", "jeffreys")
             )
         return _parametric_bounds(case)
-    if cls == "NonParametric":
-        return _nonparametric_bounds(case)
+    of_class = {
+        "NonParametric": _nonparametric_bounds,
+        "CopulaModel": _copula_bounds,
+        "CopulaRegressionModel": _copula_regression_bounds,
+    }.get(cls)
+    if of_class is not None:
+        return of_class(case)
     if cls == "CompetingRisks":
         return _competing_risks_bounds()
     if cls in (
@@ -8199,6 +8243,9 @@ def _bounds(case):
             *_TIME_TO_TARGET.get(case.name, ()),
             *((_RELEASE_TIME,) if case.name in _REMAINING_FAULTS else ()),
             *(_GROWTH_ANSWERS_LR if case.name == "GoelOkumoto" else ()),
+            *_NEXT_FAILURE.get(case.name, ()),
+            *(_NEXT_FAILURE_LR if case.name == "CrowAMSAA" else ()),
+            *(_NEXT_FAILURE_EXACT if case.name == "HPP" else ()),
         )
     if cls == "ProportionalIntensityModel":
         # The likelihood ratio swept on the NHPP baseline's (#1634); the
@@ -8383,10 +8430,6 @@ def _bounds(case):
                 rtol=1e-6,
             ),
         )
-    if cls == "CopulaModel":
-        return _copula_bounds(case)
-    if cls == "CopulaRegressionModel":
-        return _copula_regression_bounds(case)
     return ()
 
 
@@ -8830,6 +8873,8 @@ def _no_event_level(d):
     Z = np.array(d["Z"], dtype=float)
     if "e" in d:
         Z[:, 0] = [e is None for e in d["e"]]
+    elif "case" in d:
+        Z[:, 0] = np.asarray(d["case"]) == 0
     else:
         Z[:, 0] = np.asarray(d["c"]) == 1
     out["Z"] = Z
@@ -8898,10 +8943,9 @@ def _starve(case):
         "ParametricRegressionModel",
         "DistributionalRegressionModel",
         "FrailtyModel",
-    ):
-        return lambda d: fit(_no_event_level(d))
-    if cls in (
         "SemiParametricRegressionModel",
+        "CaseCohortModel",
+        "NestedCaseControlModel",
         "FineGrayModel",
         "ProportionalOddsModel",
         "IntervalCoxPHModel",
@@ -8917,9 +8961,6 @@ def _starve(case):
         "MultiStateProportionalHazards",
         # (each transition's regression: a group with no events)
         "ParametricMultiStateRegression",
-    ):
-        return lambda d: fit(_no_event_level(d))
-    if cls in (
         "CompetingRisksProportionalHazards",
         "ParametricCompetingRisksRegression",
         "CompetingRisksFrailty",

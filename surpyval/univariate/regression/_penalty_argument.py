@@ -71,7 +71,9 @@ _GROUPS_DOC = """
             not depend on the reference level where the unpenalised one does
             not; with ``False`` it is that of
             the coefficients as they are. A group of one column is the
-            lasso. Needs ``penalizer`` and ``l1_ratio`` above 0.
+            lasso. Needs a ``penalizer``. Without an ``l1_ratio`` it is the
+            group lasso alone (``l1_ratio=1``); one between 0 and 1 adds a
+            ridge part.
 """
 
 _FIRTH_DOC = """
@@ -158,6 +160,9 @@ def penalty_argument(
         @functools.wraps(fit)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             owner = args[0] if bound_method else None
+            if kwargs.get("penalty_groups") is not None:
+                # (alone they ask for the group lasso; a ridge part is given)
+                kwargs.setdefault("l1_ratio", 1.0)
             penalty = {k: kwargs.pop(k, v) for k, v in _PENALTY.items()}
             use_firth = bool(kwargs.pop("firth", False)) if firth else False
             penalty_groups = kwargs.pop("penalty_groups", None)
@@ -267,8 +272,8 @@ def _check_groups_taken(where: str, taken: bool, penalised: bool) -> None:
     if not penalised:
         raise ValueError(
             f"{where}: penalty_groups sets the penalty, which needs a "
-            "penalizer: give penalizer=... (0.1, say) and l1_ratio=1, or "
-            "leave penalty_groups out."
+            "penalizer: give penalizer=... (0.1, say), or leave "
+            "penalty_groups out."
         )
 
 

@@ -12,6 +12,7 @@ the parameter's link scale, which keeps the share inside (0, 1).
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -23,9 +24,19 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     import pandas as pd
+
+#: The share of the failures in the last fifth of a study above which they were
+#: still arriving when it ended. Of 200 simulated studies each (200 units, a
+#: share of 0.3, promotion-time), those over it with 40, 60, 80 and 95% of F0
+#: seen: 100, 88, 24 and 0% with a Weibull shape of 2; 100, 100, 99 and 26%
+#: with 3.5; 20, 2, 0 and 0% with 1. So no warning is no assurance, least of
+#: all with a hazard that does not rise. (The share of F0 seen by the *fit*
+#: is no guide: the bounds that miss are of the fits that look complete.)
+_LATE = 0.15
 
 #: The side of the parameter that bounds the share from the side asked for.
 _OTHER_SIDE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -42,14 +53,72 @@ class CuredShareBounds:
 
     if TYPE_CHECKING:
         _parameter_at_rows_cb: Any
+        distribution: Any
+
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        """The cured share where the parameter is ``value``."""
+        raise NotImplementedError
 
     def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
         """The cured share where the parameter is ``eta`` on its link's
         scale."""
         raise NotImplementedError
 
+    def _wald_cure_problem(self) -> str | None:
+        """Why this fit has no Wald bound on the cured share, or None."""
+        return None
+
     def _check_cure_bound(self, method: str) -> None:
-        """Refuse a ``method`` that means nothing for this fit."""
+        """Refuse the Wald bound where it means nothing."""
+        from .._bootstrap import bound_method
+
+        if bound_method(self, "cure_probability_cb", method, True) != "wald":
+            return
+        restored = getattr(self, "_restored", False)
+        why = self._wald_cure_problem()
+        if why is not None:
+            raise ValueError(
+                f"No Wald bounds for this {self.distribution.name} fit: "
+                f"{why}, so its standard errors mean nothing. "
+                + (
+                    "Refit the model to its data for the likelihood-ratio "
+                    "(method='lr') or bootstrap bounds, which a model "
+                    "restored from a dict cannot compute."
+                    if restored
+                    else "Use method='lr' (the likelihood-ratio bounds, which "
+                    "follow the likelihood to the limit) or "
+                    "method='bootstrap'."
+                )
+            )
+        self._warn_failures_still_arriving()
+
+    def _warn_failures_still_arriving(self) -> None:
+        """Warn that a Wald bound on the share is too narrow where failures
+        were still arriving when the study ended: more than ``_LATE`` of them
+        in the last fifth of it."""
+        data = getattr(self, "data", None)
+        if data is None:
+            return
+        c = np.asarray(data.c)
+        if np.any((c != 0) & (c != 1)) or np.any(data.truncated_mask):
+            return
+        x, n = np.asarray(data.x, float), np.asarray(data.n, float)
+        end, failed = float(x.max()), c == 0
+        if not end > 0 or not failed.any():
+            return
+        late = float(n[failed & (x > 0.8 * end)].sum() / n[failed].sum())
+        if late <= _LATE:
+            return
+        warnings.warn(
+            f"Failures were still arriving when the study ended: {late:.0%} "
+            f"of them came in its last fifth (after {0.8 * end:.4g} of "
+            f"{end:.4g}). The share that never fails is then read from the "
+            "shape of the fitted distribution past the last unit seen, and a "
+            "Wald bound on it is too narrow. Use method='lr', which held its "
+            "level on such studies, or follow the units for longer.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def cure_probability_cb(
         self,
@@ -57,7 +126,7 @@ class CuredShareBounds:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -76,7 +145,14 @@ class CuredShareBounds:
         They say how well the data settle the share *in this model*. Where
         the follow-up is too short to show the survival levelling off, the
         share is read from the shape of the fitted distribution past the
-        last failure: see :meth:`follow_up`.
+        last failure (:meth:`follow_up`), and the Wald bound is too
+        narrow. On 300 units followed to the median of :math:`F_0`, nominal
+        95% Wald bounds held a share of 0.3 in 37% of mixture-cure fits (43%
+        had none) and 81% of promotion-time ones, against 97% and 96% for
+        ``method="lr"``; followed past every life, both kinds held it in 95%.
+        A Wald bound warns where failures were still arriving when the study
+        ended, but not every such study shows it: prefer ``method="lr"``
+        unless the units were followed well past the last failures.
 
         Parameters
         ----------

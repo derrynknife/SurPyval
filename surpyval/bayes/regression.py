@@ -2569,7 +2569,12 @@ class BayesianMixtureCure(BayesianRegression):
     def _cure_draws(self, Z: Any) -> npt.NDArray:
         """The cured fraction at ``Z`` (one row) at every posterior
         draw, ``(draws,)``."""
-        return _probability_draws(self, "cure_probability", Z)
+        mle = self.mle
+        with np.errstate(all="ignore"):
+            value = mle._parameter_at_draws(
+                mle._cure_parameter, self._draws(), Z
+            )
+            return np.asarray(mle._cured_from_value(value), dtype=float)
 
     def cure_probability(self, Z: Any) -> float:
         """The posterior mean of the cured fraction (the probability of
@@ -2583,19 +2588,6 @@ class BayesianMixtureCure(BayesianRegression):
         (one row): the posterior's quantiles of it."""
         check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
-
-
-def _probability_draws(model: Any, method: str, Z: Any) -> npt.NDArray:
-    """The maximum-likelihood model's ``method(Z)`` (a probability at
-    one covariate row) at every posterior draw of ``model``,
-    ``(draws,)``."""
-    points = model._draws()
-    with ignoring_warnings(), np.errstate(all="ignore"):
-        values = [
-            float(np.asarray(getattr(model.mle.with_params(p), method)(Z)))
-            for p in points
-        ]
-    return np.asarray(values, dtype=float)
 
 
 def _probability_cri(
@@ -2644,7 +2636,10 @@ class BayesianZeroInflated(BayesianRegression):
     def _doa_draws(self, Z: Any) -> npt.NDArray:
         """The probability of a failure at time 0 at ``Z`` (one row) at
         every posterior draw, ``(draws,)``."""
-        return _probability_draws(self, "doa_probability", Z)
+        with np.errstate(all="ignore"):
+            return np.asarray(
+                self.mle._parameter_at_draws("f0", self._draws(), Z)
+            )
 
     def doa_probability(self, Z: Any) -> float:
         """The posterior mean of the probability that a unit with

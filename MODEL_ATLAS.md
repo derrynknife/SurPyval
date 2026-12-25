@@ -461,12 +461,13 @@ order of how often it is asked for within each group; not a plan.
 **Semi-parametric, with covariates.**
 
 - Penalties beyond the lasso, ridge, elastic net, adaptive lasso and group
-  penalty (`penalty_groups=`, for `CoxPH` and the parametric PH, AFT, PO and
+  lasso (`penalty_groups=`, for `CoxPH` and the parametric PH, AFT, PO and
   Royston-Parmar families; not for the frailty, Fine-Gray, distributional,
-  additive hazards, semi-parametric PO or recurrent fits); the sparse group
-  lasso; iterated sure independence screening (screening, stability selection and the adaptive lasso are
-  built: `sure_screening`, `stability_selection`, `penalty_path(...,
-  adaptive=True)`).
+  additive hazards, semi-parametric PO or recurrent fits): non-convex ones
+  (SCAD, MCP), the sparse group lasso (screening, iterated too, stability
+  selection, the adaptive and the group lasso are built:
+  `sure_screening(..., iterate=True)`, `stability_selection`,
+  `penalty_path(..., adaptive=True)`, `penalty_groups=`).
 - Component-wise likelihood boosting of a Cox or AFT model (an estimator
   of the same linear predictor as a penalised fit, reached a covariate at
   a time). Boosting of trees is out of scope.

@@ -5674,7 +5674,8 @@ with :math:`p_g` the number of columns in the group and
 per column (``None`` for a column on its own), or a dict of each group's name
 to its columns, by position or, with a DataFrame, by name; the columns left
 out are on their own. A group of one column is penalised as without groups.
-It needs ``l1_ratio`` above 0: 1 is the group lasso.
+Without an ``l1_ratio`` it is the group lasso (``l1_ratio=1``, :math:`a` in the
+formula); one between 0 and 1 adds the ridge part.
 
 .. jupyter-execute::
 
@@ -5690,8 +5691,7 @@ It needs ``l1_ratio`` above 0: 1 is the group lasso.
         drop_first=True, dtype=float)
     groups = {'site': ['site_B', 'site_C', 'site_D'],
               'shift': ['shift_late', 'shift_night']}
-    grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, l1_ratio=1.0,
-                        penalty_groups=groups)
+    grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, penalty_groups=groups)
     pd.Series(grouped.params, index=Z_site.columns).round(4)
 
 .. jupyter-execute::
@@ -5723,7 +5723,7 @@ AFT and proportional odds families (Royston-Parmar's included): ``fit``,
 penalised models refuse it by name. ``penalty_path(CoxPH.fit, ...,
 penalty_groups=groups)`` follows the groups down the path (its table counts the
 ``nonzero_groups``), and with ``adaptive=True`` divides each group's penalty by
-the length of its unpenalised coefficients. With ``l1_ratio=1`` a group kept
+the length of its unpenalised coefficients. In a group lasso a group kept
 counts between 1 and :math:`p_g` effective degrees of freedom, because the
 penalty also shrinks it.
 As with any penalty there are no standard errors, and
@@ -5737,8 +5737,18 @@ strongest (Fan, Feng and Wu 2010), by default ``floor(n / (4 log n))`` as
 R's ``SIS``; a penalised fit then chooses among them. ``utility=
 "correlation"`` ranks by the absolute correlation of each covariate with
 the time, censored or not, which is what R ``SIS`` 1.5 does for a Cox
-model; the likelihood, the paper's choice, is the default. The iterated
-screening (ISIS) is not offered.
+model; the likelihood, the paper's choice, is the default.
+
+One pass misses a covariate that matters only together with another, such as
+two correlated ones with opposite effects. ``iterate=True`` (iterated
+screening, ISIS; Fan, Samworth and Wu 2009) alternates screening with a
+penalised fit: keep the strongest two thirds of ``d``, drop those a lasso
+sets to 0, then rank every other covariate by what it adds to the ones left,
+and so on until ``d`` are kept or the set repeats. The papers and R's ``SIS``
+use the SCAD penalty, which SurPyval does not have; it uses the lasso,
+elastic net or adaptive lasso (``adaptive=True``), chosen by BIC or AIC, so
+the kept set can differ from ``SIS``'s. Each round fits every covariate
+again. ``iterations`` shows what joined and left in each.
 
 .. jupyter-execute::
 
@@ -5764,8 +5774,11 @@ expected number of noise covariates in it is at most ``pfer``: give two of
 ``q``, ``cutoff`` and ``pfer`` and the third follows. The halves are drawn
 as complementary pairs, a half and the other half, with Shah and
 Samworth's (2013) bound under unimodality by default (50 pairs, as R's
-``stabs``); ``sampling="halves"`` and ``assumption="none"`` give
-Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
+``stabs``). ``assumption="r-concave"`` gives their bound under a stronger
+assumption on how a noise covariate's selection frequency is spread; it is
+often several times tighter, so more covariates per half (``q``) or a lower
+cutoff keep within the same ``pfer``. ``sampling="halves"`` and
+``assumption="none"`` give Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
 
 .. jupyter-execute::
 

@@ -1912,6 +1912,7 @@ SEARCHES: dict[str, Callable] = {
     "CoxFrailtyModel": _search_cox_frailty,
     "CoxMixedEffectsModel": _search_cox_mixed_effects,
     "SemiParametricRegressionModel": _search_cox,
+    "NestedCaseControlModel": _search_cox,
     "ProportionalOddsModel": _search_proportional_odds,
     "IntervalCoxPHModel": _search_interval_cox,
     "DiscreteTimeCompetingRisksModel": _search_discrete_time_causes,

@@ -576,7 +576,7 @@ OPTIONS = dict(c=C, penalizer=0.05, l1_ratio=1)
     "options, match",
     [
         (dict(penalizer=None, l1_ratio=0.0), "needs a penalizer"),
-        (dict(l1_ratio=0.0), "l1_ratio=1 for the group lasso"),
+        (dict(l1_ratio=0.0), "leave l1_ratio out for the group lasso"),
         (dict(penalty_groups=["a", "b"]), r"one label per .*\(8\); got 2"),
         (dict(penalty_groups="site"), "one label per covariate column"),
         (dict(penalty_groups=[0.5] * 8), "a string or a whole number"),

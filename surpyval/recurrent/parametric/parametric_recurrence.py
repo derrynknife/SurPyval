@@ -42,6 +42,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
+from .next_failure_answers import NextFailureAnswersMixin
 from .release_time import ReleaseTimeMixin
 
 # The bound on 1 / f that a bound on f gives.
@@ -103,6 +104,7 @@ _NO_HIGHEST_POINT = (
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,
+    NextFailureAnswersMixin,
     ParameterBoundsMixin,
     DiagnoseMixin,
     SerialisableMixin,

@@ -1435,10 +1435,15 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         sets: npt.ArrayLike,
         tie_method: str = "exact",
         tol: float = 1e-10,
+        x: npt.ArrayLike | None = None,
+        at_risk: npt.ArrayLike | None = None,
     ) -> Any:
         """Fits the Cox model to a nested case-control sample, each case
         with the controls drawn from its risk set (a matched set), by the
-        conditional logistic likelihood, as R's ``survival::clogit``. See
+        conditional logistic likelihood, as R's ``survival::clogit``.
+        Given each set's event time ``x`` and how many of the cohort were
+        ``at_risk`` then, also the baseline hazard, so the curves and
+        their bounds. See
         :func:`~surpyval.univariate.regression.proportional_hazards.case_cohort.fit_nested_case_control`.
 
         Examples
@@ -1451,10 +1456,23 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         >>> model = CoxPH.fit_nested_case_control(Z, case, sets)
         >>> model.params.round(3)
         array([2.146])
+
+        With 50, 41 and 30 of the cohort at risk at the three event times,
+        the survival curve of a unit at ``Z = 0``, and its bounds:
+
+        >>> model = CoxPH.fit_nested_case_control(
+        ...     Z, case, sets, x=2.0 * sets, at_risk=np.repeat([50, 41, 30], 3)
+        ... )
+        >>> model.sf([2, 4, 6], [0]).round(3)
+        array([0.996, 0.986, 0.965])
+        >>> model.cb(6, [0]).round(3)
+        array([0.746, 0.996])
         """
         from .case_cohort import fit_nested_case_control
 
-        return fit_nested_case_control(self, Z, case, sets, tie_method, tol)
+        return fit_nested_case_control(
+            self, Z, case, sets, tie_method, tol, x, at_risk
+        )
 
     @penalty_argument("_fit_penalised", firth="_fit_firth", groups=True)
     @dataframe_covariates

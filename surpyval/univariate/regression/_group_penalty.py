@@ -186,9 +186,9 @@ def check_grouped_penalty(
     if l1_ratio == 0.0 and np.any(pen > 0):
         raise ValueError(
             "`penalty_groups` has no effect with l1_ratio=0, a ridge "
-            "penalty, which sets no coefficient to 0: give l1_ratio=1 for "
-            "the group lasso (or a value between, for a ridge part beside "
-            "it), or leave `penalty_groups` out."
+            "penalty, which sets no coefficient to 0: leave l1_ratio out for "
+            "the group lasso (or give a value between 0 and 1, for a ridge "
+            "part beside it), or leave `penalty_groups` out."
         )
     for columns in group_columns(labels):
         if np.any(pen[columns] != pen[columns[0]]):

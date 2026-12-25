@@ -29,6 +29,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from surpyval import plotting
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent.inference import check_alpha_ci, require_data
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
@@ -1938,6 +1939,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
         event: Any = None,
+        *,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the events of units in service over a time ahead:
@@ -1975,6 +1978,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         event : hashable, optional
             The event type to forecast; one of ``event_types``. By default
             events of every type are counted.
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            intensities' uncertainty as well as the count's; ``None``:
+            the intensities are taken as known (see
+            :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -1993,16 +2001,20 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
         Notes
         -----
-        The interval is that of the count given the fitted intensities: it
-        does not carry the uncertainty of the fit, which
-        :meth:`total_cif_cb` and :meth:`cif_cb` show, so with little data
-        it is somewhat too narrow. The causes' expected counts add up to
-        the forecast of every type; their interval ends do not.
+        By default the interval carries the uncertainty of the fit (each
+        cause's, the causes being fitted apart), which
+        :meth:`total_cif_cb` and :meth:`cif_cb` show; with
+        ``uncertainty=None`` it is that of the count given the fitted
+        intensities, too narrow with little data. The causes' expected
+        counts add up to the forecast of every type; their interval ends
+        do not.
 
         Examples
         --------
         The next 20 time units of the two fitted systems, each from the
-        end of its observation at 60:
+        end of its observation at 60. Nine failures carry little
+        information, so the interval with the fit's uncertainty (the
+        default) is wider than that of the intensities taken as known:
 
         >>> from surpyval.recurrent import CauseSpecificNHPP
         >>> x = [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60]
@@ -2012,7 +2024,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model = CauseSpecificNHPP.fit(x, i=i, c=c, e=e)
         >>> every = model.forecast(horizon=20)
         >>> every.expected.round(3), every.lower, every.upper
-        (array([2.155]), array([0.]), array([5.]))
+        (array([2.155]), array([0.]), array([7.]))
+        >>> known = model.forecast(horizon=20, uncertainty=None)
+        >>> known.lower, known.upper
+        (array([0.]), array([5.]))
         >>> a = model.forecast(horizon=20, event="a")
         >>> b = model.forecast(horizon=20, event="b")
         >>> (a.expected + b.expected).round(3)
@@ -2028,7 +2043,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
         if event is None:
             return forecast(
-                self, age, horizon, n=n, limit=limit, alpha_ci=alpha_ci
+                self,
+                age,
+                horizon,
+                n=n,
+                limit=limit,
+                alpha_ci=alpha_ci,
+                uncertainty=uncertainty,
             )
         self._check_cause(event)
         return forecast(
@@ -2038,6 +2059,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             n=n,
             limit=limit,
             alpha_ci=alpha_ci,
+            uncertainty=uncertainty,
         )
 
     def plot(self, ax: Any = None) -> Any:
