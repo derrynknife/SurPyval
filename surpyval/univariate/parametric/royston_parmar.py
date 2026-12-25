@@ -316,8 +316,9 @@ def falls(
 
 
 class FallingCurveError(ValueError):
-    """A spline fit whose best coefficients are no survival distribution:
-    ``neg_ll`` is their negative log-likelihood."""
+    """A spline fit whose best coefficients are no survival distribution, or
+    of no cumulative intensity (``SplineNHPP``): ``neg_ll`` is their negative
+    log-likelihood, where it is known."""
 
     neg_ll: float = np.nan
 
