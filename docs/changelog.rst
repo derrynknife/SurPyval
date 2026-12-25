@@ -37,22 +37,12 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
-  refuse ``"exact"`` and simulate as before.
   ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
-- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair. The other memories refuse it.
-  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
-  perfect or minimal repair. Those with full memory refuse it.
-- ``count(duration)`` also answers for ``GeneralizedRenewal``, ``ARA`` and
-  ``ARI``. It refuses Kijima II with ``q > 1`` where the failures can run away
-  to infinitely many (a wear-out lifetime).
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -996,6 +986,18 @@ v0.36 (unreleased)
   quantile. At a ``P`` below about 1e-16 the functions are those of the generalised gamma;
   they were wrong or ``nan``. A fit with no finite maximum names the most likely limit.
   Fits with a finite maximum do not change.
+- **Shared frailty models refuse separated covariates with late entry too**, where
+  ``entry_selects="units"``: the likelihood keeps increasing as the coefficient grows, as
+  without late entry. With ``"groups"`` such data can have a best fit, so only units
+  watched from the start count there.
+- **A Normal or Gumbel frailty model could refuse data that have a best fit**: units still
+  running at an age below 0 were not counted.
+- ``concordance()`` **of a parametric frailty model** scores the rows it was fitted to. It
+  said that the model does not keep them.
+- **Competing-risks regressions fitted over every cause together**
+  (``ParametricCompetingRisksRegression`` with left- or interval-censored rows) refuse data
+  with no best fit because of one cause, and name the cause: a covariate that separates its
+  failures from all other units, or failures all at one age with no unit running on past it.
 - **A penalty of 0 on a covariate that separates the data is refused** (``penalizer=0``,
   or a 0 for one column), as the fit without a penalty is. The parametric regressions, the
   frailty models and ``ProportionalIntensityHPP`` gave a coefficient of some size, at
