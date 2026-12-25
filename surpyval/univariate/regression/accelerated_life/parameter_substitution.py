@@ -28,7 +28,12 @@ from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+    reached,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -53,6 +58,7 @@ from .._fit_skeleton import (
     finite_start,
     free_baseline,
     free_coefficients,
+    is_verified,
     judge_search,
     keep_information,
     make_objective,
@@ -76,6 +82,99 @@ from .._robust import note_source_rows
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from .lifemodel import LifeModel
+
+
+def _on_its_bounds(
+    fitter: Any,
+    data: Any,
+    verdict: Any,
+    search: tuple,
+    params: npt.NDArray,
+    bounds: Any,
+    fixed: dict,
+    phi_param_map: dict,
+) -> list[str]:
+    """The life model's parameters that a fit ended on a bound of
+    (``phi_bounds``), as ``["b >= 0"]``, where that is the best of the values
+    allowed: the likelihood is no lower on the bounds than at ``params``,
+    falls as each parameter comes off its own, and has a zero gradient and
+    curves down in all the others. Empty where it is not so, or for a fit
+    that ``verdict`` finds at a maximum inside them.
+
+    Searched as the log of its distance from the bound, such a parameter
+    runs off to minus infinity, which read as an estimate that is infinite.
+    ``search`` is the objective and the scales of the check
+    (``is_verified``)."""
+    if verdict.maximum in PASSED_CHECKS or verdict.baseline:
+        return []
+    fun, n_obs, floor, one_sided = search
+    k_dist = len(fitter.param_map)
+    names = sorted(phi_param_map, key=phi_param_map.__getitem__)
+    said, held, numbers = [], [], []
+    at = params.copy()
+    inside = []
+    for position, number in free_coefficients(fitter, fixed, phi_param_map):
+        i = k_dist + number
+        for side, bound, way in zip((">=", "<="), bounds[i], (1.0, -1.0)):
+            if bound is None or not np.isfinite(bound):
+                continue
+            size = max(1.0, abs(bound))
+            if abs(params[i] - bound) < 1e-6 * size:
+                said.append(f"{names[number]} {side} {bound:g}")
+                held.append(position)
+                numbers.append(number)
+                inside.append((i, way * 1e-4 * size))
+                at[i] = bound
+    if not said or not set(verdict.runaway) <= set(numbers):
+        return []
+
+    def neg_ll(p: npt.NDArray) -> float:
+        with np.errstate(all="ignore"), ignoring_warnings():
+            value = float(fitter.neg_ll(data, *p))
+        return value if np.isfinite(value) else np.inf
+
+    there = neg_ll(at)
+    if not there <= neg_ll(params) + 1e-9 * max(1.0, abs(there)):
+        return []
+    for i, step in inside:
+        off = at.copy()
+        off[i] += step
+        if neg_ll(off) <= there:
+            return []
+    x = verdict.res.x
+    derivatives = verdict.derivatives or search_derivatives(fun, x)
+    others = is_verified(x, derivatives, n_obs, tuple(held), floor, one_sided)
+    return said if others else []
+
+
+def _warn_on_its_bounds(said: list[str], life_model: Any) -> None:
+    """The warning of a fit that ended on bounds of its life model
+    (:func:`_on_its_bounds`), which is one of the user's own: the bounds of
+    the package's are where a life would be 0."""
+    if maximum_warnings_quiet():
+        return
+    names = " and ".join(each.split(" ")[0] for each in said)
+    one = len(said) == 1
+    warnings.warn(
+        "The accelerated life fit ends on {} you gave: {} (phi_bounds of the "
+        "{} life model). The likelihood is higher outside {}, so {} {} the "
+        "best of the values allowed and no estimate of {} own. The fit has "
+        "no standard errors or Wald bounds: use method='lr', which gives the "
+        "range that the data and the bound{} allow. Widen {} if a value "
+        "outside can make sense; if none can, these data go against what the "
+        "life model assumes.".format(
+            "a bound" if one else "bounds",
+            " and ".join(said),
+            life_model.name,
+            "it" if one else "them",
+            names,
+            "is" if one else "are",
+            "its" if one else "their",
+            "" if one else "s",
+            "it" if one else "them",
+        ),
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _search(
@@ -1090,6 +1189,22 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 baseline=free_baseline(self, fixed),
             )
             verdict = with_the_answer(verdict, data, self, fixed)
+            on_bounds = _on_its_bounds(
+                self,
+                data,
+                verdict,
+                (fun, n_obs, floor, one_sided),
+                np.asarray(model.params, dtype=float),
+                bounds,
+                fixed,
+                phi_param_map,
+            )
+            if on_bounds:
+                # The best of the values that the life model allows
+                verdict = verdict._replace(
+                    maximum=reached(True), runaway=[], gap=None
+                )
+                _warn_on_its_bounds(on_bounds, self.life_model)
             say_verdict(
                 verdict,
                 "The accelerated life fit",
@@ -1109,7 +1224,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # was a numerical Hessian.
             keep_information(
                 model,
-                verdict.no_maximum,
+                # (on a bound the information says nothing of a spread)
+                verdict.no_maximum or bool(on_bounds),
                 verdict.derivatives,
                 inv_trans,
                 const,
