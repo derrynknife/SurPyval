@@ -68,11 +68,14 @@ below 3e-6 relative for shapes up to 5 with the hazard changing by a
 factor of up to e^8 over ``(0, t]``. (For a shape below 1 the mass next to
 age 0, which the points miss, is known and added: :meth:`AgeRule.shift`.)
 For a larger shape or a steeper hazard the interval is split, as finely as
-it takes for the log-likelihood to be within 1e-6: that is seen to where the
-nodes are placed (:func:`settled_nodes`), at the rules' own differences. A
-search does not go where it takes more than the finest, or where the grid
-over the path parameters differs from a smaller one: the likelihood is not
-known there, and it was too high.
+it takes for these integrals to leave the log-likelihood within 1e-6: that is
+seen to where the nodes are placed (:func:`settled_nodes`), at the rules' own
+differences. It is split where what the hazard follows has a corner too, and
+every stretch between two of them as finely. A search does not go where it
+takes more than the finest, or where the grid over the path parameters
+differs from a smaller one by :data:`GRID_LOST`: the likelihood is not known
+there, and it was too high. (By less than that the grid can be off, and by
+more than 1e-6, in a fit that passes its checks.)
 
 That is the proportional hazards survival part. The accelerated one
 (``Layout.survival == "AFT"``: the marker speeds up the item's ageing)
@@ -589,13 +592,14 @@ class LaggedPath:
         return np.where(past[..., None], J, 0.0) if self.held_at_zero else J
 
 
-#: How finely the integral over age is split, by ``PathFunction.finer``: into
-#: ``2^m`` even pieces, and by halves on towards both ends down to ``2^-k`` of
-#: it, for each ``(k, m)``. A steep hazard has all of its mass next to an end,
-#: or, with a shape and an effect that are both large, in a narrow peak
-#: between them, so that each one also halves every piece of the one before:
-#: the change from one to the next is how far off it is. The last only checks
-#: the one before it.
+#: How finely the integral over age is split, by ``PathFunction.finer``, each
+#: stretch between two corners of what the hazard follows: into ``2^m`` even
+#: pieces, and by halves on towards both ends down to ``2^-k`` of it, for each
+#: ``(k, m)``, and besides into two of every piece of the one before
+#: (:func:`_edges`). A steep hazard has all of its mass next to an end, or,
+#: with a shape and an effect that are both large, in a narrow peak between
+#: them, and wherever that is the change from one to the next is how far off
+#: it is. The last only checks the one before it.
 SPLITS = ((0, 0), (1, 1), (3, 2), (6, 3), (10, 5), (14, 6))
 #: The ones a likelihood may take.
 FINER = range(len(SPLITS) - 1)
@@ -679,28 +683,34 @@ def age_rule(
 ) -> AgeRule:
     """The rule for ``int_lo^hi f(s) ds`` (``0 <= lo < hi``, finite), an
     ``f`` in the hazard along a path: the interval split at ``cuts`` (ages,
-    ascending: where the path has a kink, its slope a jump) and as finely as
-    ``finer`` says (:data:`SPLITS`), and each piece by 15-point
-    Gauss-Legendre in ``w``, ``s = a + (b - a) w^4``: the ages are close
-    together at the piece's start, where a hazard can be steep. The pieces
-    after the first of an interval split only by ``finer`` are in ``s``
-    itself."""
+    ascending: where the path has a kink, its slope a jump), each stretch
+    between two of them as finely as ``finer`` says (:data:`SPLITS`), and each
+    piece by 15-point Gauss-Legendre: a stretch's first in ``w``, ``s = a +
+    (b - a) w^4``, whose ages are close together at its start, where a hazard
+    can be steep, and the others in ``s`` itself.
+
+    A stretch and not the interval is what is split, so that every one is
+    split further by the next of :data:`SPLITS`. With shares of the interval
+    the one after a cut past its middle was the same 15 points in the first
+    two, which agreed however wrong they were."""
     lo = np.asarray(lo, dtype=float)
     hi = np.asarray(hi, dtype=float)
-    inner = [np.clip(c, lo, hi) for c in np.asarray(cuts, float).ravel()]
-    plain = finer > 0 and not inner
-    for share in _edges(finer):
-        inner.append(lo + (hi - lo) * share)
-    edges = np.stack([lo, *inner, hi], axis=1)
-    if finer and not plain:
-        edges = np.sort(edges, axis=1)
-    a, b = edges[:, :-1], edges[:, 1:]
+    ends = [np.clip(c, lo, hi) for c in np.asarray(cuts, float).ravel()]
+    ends = [lo, *ends, hi]
+    shares = (0.0, *_edges(finer))
+    edges = [
+        start + (end - start) * share
+        for start, end in zip(ends, ends[1:])
+        for share in shares
+    ]
+    whole = np.stack([*edges, hi], axis=1)
+    a, b = whole[:, :-1], whole[:, 1:]
     n, pieces = a.shape
     nodes = np.tile(GL_U, (pieces, 1))
     logw = np.tile(GL_LOGW + 3 * np.log(GL_NODES), (pieces, 1))
-    if plain:
-        nodes[1:] = GL_NODES
-        logw[1:] = GL_LOGW - np.log(4.0)
+    later = np.arange(pieces) % len(shares) > 0
+    nodes[later] = GL_NODES
+    logw[later] = GL_LOGW - np.log(4.0)
     width = b - a
     with np.errstate(divide="ignore"):
         logw = np.log(width)[:, :, None] + logw[None]
@@ -711,12 +721,17 @@ def age_rule(
 
 @functools.cache
 def _edges(finer: int) -> tuple:
-    """The inner edges of an interval split as finely as ``finer`` says
+    """The inner edges of a stretch split as finely as ``finer`` says
     (:data:`SPLITS`), as shares of it, ascending."""
     k, m = SPLITS[finer]
     halves = 0.5 ** np.arange(1, k + 1)
     even = np.arange(1, 2**m) / 2**m
-    return tuple(sorted({*halves, *(1.0 - halves), *even}))
+    before: tuple = ()
+    if finer:
+        ends = (0.0, *_edges(finer - 1), 1.0)
+        middles = [0.5 * (a + b) for a, b in zip(ends, ends[1:])]
+        before = (*ends[1:-1], *middles)
+    return tuple(sorted({*halves, *(1.0 - halves), *even, *before}))
 
 
 def closer_splits(finer: int) -> range:
@@ -729,7 +744,7 @@ def closer_splits(finer: int) -> range:
 def age_pieces(path: Any) -> int:
     """How many pieces :func:`age_rule` splits an interval into for
     ``path``."""
-    return len(path.cuts) + len(_edges(path.finer)) + 1
+    return (len(path.cuts) + 1) * (len(_edges(path.finer)) + 1)
 
 
 #: The rule over ``(0, 1)``, for its :meth:`AgeRule.shift`.
@@ -856,29 +871,42 @@ def _differentiable(path_model: Any) -> tuple:
     def jac(params: Any, x: Any) -> Any:
         return path_jacobian(path_model, x, params)
 
-    def jac_vjp(ans: Any, params: Any, x: Any) -> Any:
-        p = params.shape[-1]
-        h = 1e-5 * np.maximum(np.abs(params), 1.0)
-        second = []
-        for j in range(p):
+    def by_parameter(of: Any, params: Any, step: float) -> Any:
+        """The central differences of ``of(params)``, of ``step`` of each
+        parameter (of 1, for one below it), on a last axis."""
+        out = []
+        for j in range(params.shape[-1]):
+            h = step * np.maximum(np.abs(params[..., j]), 1.0)
             up, down = params.copy(), params.copy()
-            up[..., j] += h[..., j]
-            down[..., j] -= h[..., j]
-            second.append(
-                (
-                    path_jacobian(path_model, x, up)
-                    - path_jacobian(path_model, x, down)
-                )
-                / (2 * h[..., j : j + 1])
-            )
-        S = np.stack(second, axis=-1)  # (..., p, p)
-        return lambda g: np.einsum("...k,...kj->...j", g, S)
+            up[..., j] += h
+            down[..., j] -= h
+            change = of(up) - of(down)
+            size = h.reshape(h.shape + (1,) * (change.ndim - h.ndim))
+            out.append(change / (2 * size))
+        return np.stack(out, axis=-1)
+
+    @primitive
+    def bend(params: Any, x: Any) -> Any:
+        """The path's second derivatives, ``(..., p, p)``."""
+        return by_parameter(
+            lambda at: path_jacobian(path_model, x, at), params, 1e-5
+        )
+
+    def jac_vjp(ans: Any, params: Any, x: Any) -> Any:
+        S = bend(params, x)
+        return lambda g: anp.sum(g[..., :, None] * S, axis=-2)
+
+    def bend_vjp(ans: Any, params: Any, x: Any) -> Any:
+        # (the third, for the line that a coefficient runs off along)
+        T = by_parameter(lambda at: bend(at, x), params, 1e-3)
+        return lambda g: np.einsum("...kj,...kjl->...l", g, T)
 
     defvjp(
         values,
         lambda ans, params, x: lambda g: g[..., None] * jac(params, x),
     )
     defvjp(jac, jac_vjp)
+    defvjp(bend, bend_vjp)
     # forward mode, which a prediction's confidence bound takes through
     # the path parameters common to all items (their means)
     defjvp(

@@ -103,8 +103,10 @@ from .joint_model import (
     structure_words,
 )
 
-#: How far off the log-likelihood of a verified fit may be by its integrals
-#: over age.
+#: How far off the log-likelihood of a fit that passes its checks may be by
+#: its integrals over age. By the grid over the path parameters it may be
+#: further off (:data:`~._likelihood.GRID_LOST`): of 321 such fits of a dozen
+#: items 14 were, by more than this, and by 0.02 at most.
 _AGE_KNOWN = 1e-6
 #: The most rounds of placing the nodes and searching from them.
 _ROUNDS = 10
