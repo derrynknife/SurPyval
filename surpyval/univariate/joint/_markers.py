@@ -324,7 +324,11 @@ _LARGEST_LOG = 300.0
 
 
 def survival_start(
-    model: Model, arrays: JointArrays, theta: dict, plain: bool = False
+    model: Model,
+    arrays: JointArrays,
+    theta: dict,
+    plain: bool = False,
+    covariates: bool = True,
 ) -> dict:
     """``theta`` (the marker part filled in) with the survival part --
     the Weibull ``alpha`` and ``beta``, ``gamma`` and the marker's effect
@@ -335,12 +339,13 @@ def survival_start(
     censored (an item found failed by another cause as still running
     when last seen working), and a parameter the causes share at its
     mean over them. ``plain``: the lifetimes' own Weibull regression
-    instead, with no effect of the marker (:func:`_lifetimes_alone`)."""
+    instead, with no effect of the marker (:func:`_lifetimes_alone`), nor,
+    without ``covariates``, of those."""
     layout = model.layout
 
     def fitted(model: Model, arrays: JointArrays) -> dict:
         if plain:
-            return _lifetimes_alone(model.layout, arrays, theta)
+            return _lifetimes_alone(model.layout, arrays, theta, covariates)
         return _plug_in_fit(model, arrays, theta)[0]
 
     if layout.n_causes == 1:
@@ -436,10 +441,13 @@ _ALONE_STEPS = 200
 _ALONE_TOL = 1e-10
 
 
-def _lifetimes_alone(layout: Layout, arrays: JointArrays, theta: dict) -> dict:
+def _lifetimes_alone(
+    layout: Layout, arrays: JointArrays, theta: dict, covariates: bool = True
+) -> dict:
     """``theta`` with the survival part of the Weibull regression of the
-    lifetimes on the hazard's covariates, with no effect of the marker: the
-    joint likelihood with ``zeta`` at 0 has its maximum there.
+    lifetimes on the hazard's covariates (on none, without ``covariates``),
+    with no effect of the marker: the joint likelihood with ``zeta`` at 0 has
+    its maximum there.
 
     ``log H(t) = k (log t - m) + a + g z`` is linear in ``k``, ``a`` and
     ``g``, and the log-likelihood of exact, censored and interval-censored
@@ -447,7 +455,8 @@ def _lifetimes_alone(layout: Layout, arrays: JointArrays, theta: dict) -> dict:
     anywhere, however large the shape ``k``: they double it at most. (In
     ``log alpha`` and ``log beta`` a search stalls on the way to a shape of
     1,000.)"""
-    X = arrays.Z[:, layout.hazard]
+    used = np.asarray(layout.hazard, dtype=bool) & covariates
+    X = arrays.Z[:, used]
     interval, late = np.isfinite(arrays.U), np.isfinite(arrays.Rt)
     entered = arrays.L > 0
     last = np.where(interval, arrays.U, arrays.T)
@@ -532,7 +541,7 @@ def _lifetimes_alone(layout: Layout, arrays: JointArrays, theta: dict) -> dict:
     beta = float(v[0])
     gamma = np.zeros(layout.p)
     # (an accelerated model's covariates act on the age)
-    gamma[layout.hazard] = v[2:] / (beta if layout.survival == "AFT" else 1.0)
+    gamma[used] = v[2:] / (beta if layout.survival == "AFT" else 1.0)
     return dict(
         theta,
         log_alpha=middle - float(v[1]) / beta,

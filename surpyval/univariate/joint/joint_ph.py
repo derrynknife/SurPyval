@@ -3441,19 +3441,20 @@ def _from_the_lifetimes(
     """:func:`_maximise`'s answer from the marker part ``theta`` and the
     lifetimes given each item's likely path (:func:`survival_start`); or from
     their own Weibull regression, with no effect of the marker, where they are
-    nearly on one law, or the likelihood is not known at the first. (On a few
-    items whose marker nearly tells their failures apart that one runs off, to
-    a shape of 1e10, and the search stayed there, at a log-likelihood of
-    -11,000.)"""
-    alone = survival_start(model, arrays, theta, plain=True)
-    nearly = _nearly_one_law(alone)
-    for by_itself in (nearly, not nearly):
-        start = alone if by_itself else survival_start(model, arrays, theta)
-        try:
-            return _maximise(model, arrays, start)
-        except _NoStart as none:
-            reason = none
-    raise reason
+    nearly on one law; or, where the likelihood is not known there, from their
+    own Weibull with no effect of anything. (On a few items whose marker
+    nearly tells their failures apart the first runs off, to a shape of 1e10,
+    and the search stayed there, at a log-likelihood of -11,000.)"""
+    start = survival_start(model, arrays, theta, plain=True)
+    if not _nearly_one_law(start):
+        start = survival_start(model, arrays, theta)
+    try:
+        return _maximise(model, arrays, start)
+    except _NoStart:
+        start = survival_start(
+            model, arrays, theta, plain=True, covariates=False
+        )
+        return _maximise(model, arrays, start)
 
 
 def _followed_up(
@@ -3466,33 +3467,59 @@ def _followed_up(
 ) -> tuple:
     """The first search's ``answer`` with its warnings ``kept``, followed up
     as :func:`_on_an_edge` does and gives it; and, where it still has not
-    passed the checks, once more from the lifetimes' own Weibull regression
-    with the path parameters found (which is a joint model too, with no effect
-    of the marker, so a fit is no lower), and towards the ends of the
-    parameters (:func:`_towards_an_end`).
+    passed the checks, from the lifetimes' own Weibull regression
+    (:func:`_from_the_lifetimes_alone`) and, where that does not pass either,
+    from the first answer towards the ends of the parameters
+    (:func:`_towards_an_end`): the highest that they find.
 
     Where the lifetimes are nearly on one law it is left as it is: it is from
     that regression already. The ends took up to minutes a fit, for 0.4 more
     in the log-likelihood at most, and no other label."""
     # a spread at 0, or a correlation at +-1, held on its edge
-    fit_model, answer, kept, path_u = _on_an_edge(model, arrays, answer, kept)
-    if answer[3] not in PASSED_CHECKS:
-        theta = _theta_of(fit_model.layout, answer[0])
-        alone = survival_start(fit_model, arrays, theta, plain=True)
+    found = _on_an_edge(model, arrays, answer, kept)
+    if found[1][3] not in PASSED_CHECKS:
+        theta = _theta_of(found[0].layout, found[1][0])
+        alone = survival_start(found[0], arrays, theta, plain=True)
         if _nearly_one_law(alone):
-            return fit_model, answer, kept, path_u
-        start, before = fit_model.layout.pack(alone), answer
-        answer, kept = _better(fit_model, arrays, start, answer, kept)
-        if (
-            answer is not before
-            and fit_model is model
-            and answer[3] not in PASSED_CHECKS
-        ):
-            fit_model, answer, kept, path_u = _on_an_edge(
-                model, arrays, answer, kept
-            )
-    answer, kept = _towards_an_end(fit_model, arrays, answer, kept, steep_end)
+            return found
+        other = _from_the_lifetimes_alone(model, arrays, found, alone)
+        if other[1][3] in PASSED_CHECKS:
+            found = other
+        else:
+            # (from where the first search ended: from ``other`` the way to
+            # an end is another, and one sample missed its maximum on it)
+            found = _to_an_end(arrays, found, steep_end)
+            if other[1][1] < found[1][1]:
+                if found[1][3] == "no finite maximum":
+                    # (is the limit above this too?)
+                    other = _to_an_end(arrays, other, steep_end)
+                found = other
+    fit_model, answer, kept, path_u = found
     answer, kept = _with_an_alpha(fit_model, arrays, refs, answer, kept)
+    return fit_model, answer, kept, path_u
+
+
+def _from_the_lifetimes_alone(
+    model: Model, arrays: JointArrays, found: tuple, alone: dict
+) -> tuple:
+    """``found``, the fit of :func:`_followed_up` so far ``(fit_model, answer,
+    warnings, path_u)``, or the one from the lifetimes' own regression
+    ``alone`` where that is higher. (It is a joint model too, with no effect of
+    the marker, so a fit is no lower.)"""
+    fit_model, answer, kept, path_u = found
+    start = fit_model.layout.pack(alone)
+    higher, said = _better(fit_model, arrays, start, answer, kept)
+    if higher is answer:
+        return found
+    if fit_model is model and higher[3] not in PASSED_CHECKS:
+        return _on_an_edge(model, arrays, higher, said)
+    return fit_model, higher, said, path_u
+
+
+def _to_an_end(arrays: JointArrays, found: tuple, steep_end: bool) -> tuple:
+    """:func:`_towards_an_end` of a fit as :func:`_followed_up` has it."""
+    fit_model, answer, kept, path_u = found
+    answer, kept = _towards_an_end(fit_model, arrays, answer, kept, steep_end)
     return fit_model, answer, kept, path_u
 
 
