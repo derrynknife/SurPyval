@@ -82,15 +82,12 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
 )
 from surpyval.univariate.trials_maximum import (
-    Outcomes,
+    binomial_shortfall,
     exact_columns,
     is_proven,
     run_off,
-    separation,
-    shortfall,
+    separated_columns,
     state,
-    trial_curvature,
-    trial_sharpness,
     turned,
     warn_state,
 )
@@ -269,17 +266,9 @@ class _Design:
         (:func:`~surpyval.univariate.trials_maximum.shortfall`). A count
         that is not estimated is at its limit already, and adds nothing."""
         y, m, X = self.y, self.m, self.X
-        eta = X @ bs
         with np.errstate(all="ignore"):
-            score, _ = score_and_information(y, m, X, link, eta)
-            W = trial_curvature(y, m, link, eta)
-        return shortfall(
-            score,
-            X.T @ (W[:, None] * X),
-            lambda S: np.linalg.norm(X @ S, axis=1),
-            lambda by: trial_sharpness(y, link, eta, by),
-            m,
-        )
+            score, _ = score_and_information(y, m, X, link, X @ bs)
+        return binomial_shortfall(y, m, X, link, bs, score)
 
     def run_off(self) -> "npt.NDArray | None":
         """The columns of ``Z`` whose coefficients run to infinity, by proof
@@ -290,17 +279,14 @@ class _Design:
         if not survived.any():
             # (one hazard for every count, and no survival: it is 1)
             return np.zeros(0, dtype=int)
-        found = separation(
-            Outcomes(
-                self.k if self.baseline == "free" else 0.0 * self.k,
-                self.Zr,
-                np.ones((self.k.size, 2), dtype=bool),
-                np.column_stack([survived, failed]),
-                [np.arange(self.kept.size)],
-            )
+        found = separated_columns(
+            self.y,
+            self.m,
+            self.Zr,
+            self.k if self.baseline == "free" else 0.0 * self.k,
         )
         if found is not None:
-            return self.kept[found[0]]
+            return self.kept[found]
         if self.baseline != "log":
             return None
         # With a log baseline its slope may run off too

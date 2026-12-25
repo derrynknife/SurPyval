@@ -282,6 +282,30 @@ def shortfall(
     return _CURVATURE * top
 
 
+def binomial_shortfall(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    b: npt.NDArray,
+    score: npt.NDArray,
+) -> "float | None":
+    """:func:`shortfall` of a binomial regression of ``y`` failures in
+    ``m`` trials on the columns ``X``, at the coefficients ``b`` with the
+    gradient ``score``."""
+    eta = X @ b
+    with np.errstate(all="ignore"):
+        W = trial_curvature(y, m, link, eta)
+        information = X.T @ (W[:, None] * X)
+    return shortfall(
+        score,
+        information,
+        lambda S: np.linalg.norm(X @ S, axis=1),
+        lambda by: trial_sharpness(y, link, eta, by),
+        m,
+    )
+
+
 def state(
     gap: "float | None",
     score: npt.NDArray,
@@ -430,6 +454,24 @@ def separating_line(
     g = np.array([float(v) for v in found])
     height = Z @ g
     return 0.5 * float(-height[up].min() - height[down].max()), g
+
+
+def separated_columns(
+    y: npt.NDArray, m: npt.NDArray, Z: npt.NDArray, group: npt.NDArray
+) -> "npt.NDArray | None":
+    """The columns of ``Z`` whose coefficients run off (:func:`separation`)
+    in a binomial regression of ``y`` failures in ``m`` trials with an
+    intercept for each ``group``."""
+    found = separation(
+        Outcomes(
+            group,
+            Z,
+            np.ones((y.size, 2), dtype=bool),
+            np.column_stack([y < m, y > 0]),
+            [np.arange(Z.shape[1])],
+        )
+    )
+    return None if found is None else found[0]
 
 
 class _Separation:

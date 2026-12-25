@@ -63,6 +63,7 @@ from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1179,8 +1180,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             ):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
-        # (no proof is written for a model with misclassified states)
-        maximum = "verified" if hidden is None else "not proven"
+        maximum = reached(True)
         names = data.tm.transition_names()
         to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]

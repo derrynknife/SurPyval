@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
+import surpyval
 import surpyval as sp
 from surpyval import BinomialRegression
 
@@ -445,3 +446,24 @@ def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
         for b in ("lower", "upper")
     ]
     assert_allclose(got, expected, rtol=1e-9)
+
+
+@pytest.mark.parametrize("link", ["logit", "probit", "cloglog"])
+def test_the_maximum_is_proven_and_what_separates_is_named(link):
+    """The fit is proven to be the maximum. Of three covariates the one
+    whose rows without it had no failures is named, in a refusal of its own
+    kind."""
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(12, 3)).round(2)
+    Z[:, 1] = np.arange(12) % 2
+    m = np.full(12, 40)
+    y = rng.binomial(m, 0.2) + 1
+    model = surpyval.BinomialRegression.fit(y, m, Z, link=link)
+    assert model.maximum == "verified" and 0 <= model.maximum_gap < 1e-12
+    back = surpyval.from_dict(model.to_dict())
+    assert back.maximum == "verified"
+    y[Z[:, 1] == 1] = 0
+    with pytest.raises(NoFiniteMaximumError, match="covariate.s. 'coef_1' "):
+        surpyval.BinomialRegression.fit(y, m, Z, link=link)

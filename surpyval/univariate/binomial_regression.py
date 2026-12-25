@@ -47,7 +47,15 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
+from surpyval.univariate.trials_maximum import (
+    binomial_shortfall,
+    is_proven,
+    separated_columns,
+    state,
+    warn_state,
+)
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -388,8 +396,12 @@ class BinomialRegressionModel(SerialisableMixin):
     df_residual : int
         The rows less the estimated parameters.
     maximum : str
-        ``"verified"``: the fit's score is zero to its tolerance (a fit
-        with no finite maximum is refused).
+        ``"verified"``: proven to be the maximum. (The likelihood is
+        concave, and data on which it has no finite maximum are refused.)
+        ``"not proven"`` where the rounding is too coarse for the proof.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, at most
+        0.000001; ``None`` where there is no proof.
 
     Examples
     --------
@@ -461,13 +473,18 @@ class BinomialRegressionModel(SerialisableMixin):
         _, null_ll, _ = fit_glm(y, m, self._X[:, :1], link)
         self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
         self.df_residual = int(y.size - p)
-        self.maximum = "verified"
-        _, info = score_and_information(y, m, self._X, link, eta)
+        score, info = score_and_information(y, m, self._X, link, eta)
         try:
             cov_s = np.linalg.inv(info)
         except np.linalg.LinAlgError:
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
+        self.maximum_gap = binomial_shortfall(
+            y, m, self._X, link, self._bs, score
+        )
+        self.maximum = state(
+            self.maximum_gap, score, cov_s, lambda: _separated(y, m, self._X)
+        )
 
     # -- the parameters ---------------------------------------------------
 
@@ -1179,11 +1196,12 @@ class BinomialRegression_:
 
         Raises
         ------
-        ValueError
-            When the likelihood has no finite maximum: no row has a
-            failure (or every demand failed), or the covariates separate
-            the rows without failures from the rest, so some probability
-            runs to 0 or 1. The message says what to use instead.
+        NoFiniteMaximumError
+            (A ``ValueError``.) When it is proven that the likelihood has no
+            finite maximum: no row has a failure (or every demand failed),
+            or the covariates separate the rows without failures from the
+            rest, so some probability runs to 0 or 1. The message names the
+            covariates and says what to use instead.
 
         Notes
         -----
@@ -1302,10 +1320,21 @@ def _fit(
     sd = Zk.std(axis=0)
     sd = np.where(sd > 0, sd, 1.0)
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
-    if _separated(y, m, X):
-        raise ValueError(_no_maximum_message(y, m))
+    if not y.any() or np.all(y == m):
+        raise NoFiniteMaximumError(_no_maximum_message(y, m, []))
     bs, _, converged = fit_glm(y, m, X, link)
-    if not converged:
+    score, _ = score_and_information(y, m, X, link, X @ bs)
+    proven = is_proven(binomial_shortfall(y, m, X, link, bs, score))
+    if not proven:
+        moved = separated_columns(y, m, Zk, np.zeros(y.size))
+        if moved is not None:
+            ran = kept[moved].tolist()
+            raise NoFiniteMaximumError(
+                _no_maximum_message(
+                    y, m, [names[j] if names else f"coef_{j}" for j in ran]
+                )
+            )
+    if not (converged or proven or _separated(y, m, X)):
         raise ValueError(
             "The binomial regression did not converge in "
             f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
@@ -1314,10 +1343,13 @@ def _fit(
     params = np.full(k + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))
     params[kept + 1] = bs[1:] / sd
-    return BinomialRegressionModel(link, params, y, m, Z, names)
+    model = BinomialRegressionModel(link, params, y, m, Z, names)
+    warn_state(model.maximum, "The binomial regression")
+    return model
 
 
-def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
+def _no_maximum_message(y: npt.NDArray, m: npt.NDArray, ran: list[str]) -> str:
+    """The refusal of data whose covariates ``ran`` separate the rows."""
     total = f"{y.sum():g} failures in {m.sum():g} demands"
     if not y.any():
         return (
@@ -1336,7 +1368,8 @@ def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
             ".param_cb('p', bound='lower')."
         )
     return (
-        "The binomial regression has no finite maximum: the covariates "
+        "The binomial regression has no finite maximum: the covariate(s) "
+        f"{', '.join(repr(name) for name in ran)} "
         "separate the rows with no failures (or with every demand failed) "
         f"from the rest ({total}), so some probabilities run to 0 or 1 and "
         "their coefficients to infinity. Merge the covariate levels that "
