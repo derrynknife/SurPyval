@@ -1,5 +1,5 @@
-"""Coverage of ``GhoshLin``'s bounds, and the size of ``mcf_diff``'s test
-of two mean functions with a terminal event.
+"""Coverage of ``GhoshLin``'s bounds, and the size of ``mcf_diff``'s
+chi-squared test of two mean functions with a terminal event.
 
 The truth is ``tests/recurrent/_ghosh_lin_sims.py``: a gamma frailty
 (variance 0.5) acts on the recurrent events and on the terminal event, the
@@ -18,14 +18,19 @@ observation ending at a uniform time on (1, 6).
 * ``test_size_of_the_comparison_of_two_means``: two groups of 100 units
   with the same mean, ``0.5 t``, but terminal events at a hazard of 0.05 in
   one and 0.4 in the other, so that the rates of events while units live
-  differ. ``mcf_diff`` rejects at the 5% level; its difference's 95% band
-  at t = 1, 3, 5 covers 0. 1000 replicates.
+  differ. ``mcf_diff(method="chi2")`` rejects at the 5% level; its
+  difference's 95% band at t = 1, 3, 5 covers 0. 1000 replicates. (The
+  method was the default, and is named since the permutation test is.)
 
-  With few units the test is not at its level, and ``mcf_diff``'s docstring
-  says by how much. Those numbers are not checked here. They are from 2000
-  data sets of 3, 5, 10, 20 and 30 units a group, drawn as above from
+  With few units that test is not at its level, and ``mcf_diff``'s
+  docstring says by how much; the permutation test, the default, has a
+  study of its own (``test_coverage_terminal_mcf_diff.py``). The numbers
+  with 3 units are not checked here. They are from 2000 data sets of 3, 5,
+  10, 20 and 30 units a group, drawn as above from
   ``default_rng([20261225, design, n, replicate])``, with the terminal
-  hazards 0.05 and 0.4 (design 0) and 0.2 in both groups (design 1).
+  hazards 0.05 and 0.4 (design 0) and 0.2 in both groups (design 1): 18%
+  to 23% rejected with 3, 12% to 16% with 5, 7% to 11% with 10, 6.5% to 8%
+  with 20 and 6% to 7% with 30.
 
 The sizes, replicates and seeds were fixed before any run.
 """
@@ -137,7 +142,7 @@ def test_size_of_the_comparison_of_two_means():
             )
             del d["Z"]
             groups.append(TerminalMCF.fit(**d))
-        result = mcf_diff(*groups)
+        result = mcf_diff(*groups, method="chi2")
         rejected += result.p_value < 0.05
         bands.append(result.diff_cb(TIMES))
     bands = np.array(bands)

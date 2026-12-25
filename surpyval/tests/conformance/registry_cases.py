@@ -3880,9 +3880,7 @@ FAST_EQUIVALENCE = ("WeibullEquivalence",)
 
 def _equivalence_fit(fitter):
     def fit(d):
-        return fitter.fit(
-            d["x"], d["x2"], c=d.get("c"), n=d.get("n"), init=d.get("init")
-        )
+        return fitter.fit(**d)
 
     return fit
 
@@ -3917,14 +3915,7 @@ def _equivalence_covariates():
     fitter = sp.WeibullEquivalence
 
     def fit(d):
-        return fitter.fit(
-            d["x"],
-            d["x2"],
-            c=d.get("c"),
-            n=d.get("n"),
-            init=d.get("init"),
-            Z=d["Z"],
-        )
+        return fitter.fit(**d)
 
     def fit_df(d):
         Z = np.asarray(d["Z"], dtype=float)
@@ -4019,14 +4010,7 @@ FAST_SERVICE = ("WeibullServiceAgeing",)
 
 def _service_fit(fitter, **shape):
     def fit(d):
-        return fitter.fit(
-            d["x"],
-            list(d["services"]),
-            c=d.get("c"),
-            n=d.get("n"),
-            init=d.get("init"),
-            **shape,
-        )
+        return fitter.fit(**d, **shape)
 
     return fit
 
@@ -4129,15 +4113,18 @@ def _service_ageing():
 # ---------------------------------------------------------------------------
 # Bayesian fits (surpyval.bayes)
 # ---------------------------------------------------------------------------
+def _data_only(d):
+    """The fixture without what is not data: a prior's time, which is
+    rescaled with it."""
+    return {k: v for k, v in d.items() if k != "prior_time"}
+
+
 def _bayes_weibull(d):
     """The grid engine: a prior on the shape (unitless) and none (flat on
     the log scale) on the scale, so a change of time unit leaves it as it
     is."""
     return sp.Weibull.fit_bayes(
-        d["x"],
-        d.get("c"),
-        d.get("n"),
-        priors={"beta": sp.prior.around(2, between=(1.2, 4))},
+        **d, priors={"beta": sp.prior.around(2, between=(1.2, 4))}
     )
 
 
@@ -4145,9 +4132,7 @@ def _bayes_exponential(d):
     """The closed form: a Gamma prior on the rate whose second parameter
     is a time (``prior_time``, rescaled with the data)."""
     return sp.Exponential.fit_bayes(
-        d["x"],
-        d.get("c"),
-        d.get("n"),
+        **_data_only(d),
         priors={
             "failure_rate": sp.Gamma.from_params(
                 [2.0, float(np.asarray(d["prior_time"]))]
@@ -4259,11 +4244,7 @@ def _bayes_hpp_priors(d):
 def _bayes_recurrence_fit(fitter, priors=None):
     def run(d):
         return fitter.fit_bayes(
-            d["x"],
-            d.get("i"),
-            d.get("c"),
-            d.get("n"),
-            priors=None if priors is None else priors(d),
+            **_data_only(d), priors=None if priors is None else priors(d)
         )
 
     return run
@@ -4369,9 +4350,7 @@ def _bayes_recurrent():
             model_class="surpyval.recurrent.BayesianProportionalIntensity",
             interface=COUNTING_REGRESSION,
             data=functools.partial(recurrent_data, True),
-            fit=lambda d: rc.ProportionalIntensityHPP.fit_bayes(
-                d["x"], d["Z"], d["i"], d["c"], d["n"]
-            ),
+            fit=lambda d: rc.ProportionalIntensityHPP.fit_bayes(**d),
             functions=("cif", "iif", "mtbf"),
             x=X_REC,
             Z=Z_REC,
@@ -4403,9 +4382,7 @@ def _bayes_recurrent():
             model_class="surpyval.recurrent.BayesianCauseSpecific",
             interface=COUNTING_CAUSES,
             data=functools.partial(recurrent_data, False, True),
-            fit=lambda d: rc.CauseSpecificNHPP.fit_bayes(
-                d["x"], d["i"], d["c"], d["n"], e=d["e"]
-            ),
+            fit=lambda d: rc.CauseSpecificNHPP.fit_bayes(**d),
             # The total MTBF over the causes is a median of 4,000 joint
             # draws (fixed seeds, one a cause in order): a Monte Carlo
             # number, not a function the change of unit or of labels
@@ -4471,7 +4448,7 @@ def _bayes_renewals():
 
 
 def _bayes_renewal_fit(fitter, kw, d):
-    return fitter.fit_bayes(d["x"], d.get("i"), d.get("c"), d.get("n"), **kw)
+    return fitter.fit_bayes(**d, **kw)
 
 
 def _bayes_renewal_data_path(fitter, kw, d):
@@ -4562,9 +4539,7 @@ _BAYES_COMPOSITION_EXCLUDE = {
 
 
 def _pcr_bayes(d, **kw):
-    return cr.ParametricCompetingRisks.fit_bayes(
-        d["x"], d["e"], c=d.get("c"), n=d.get("n"), **kw
-    )
+    return cr.ParametricCompetingRisks.fit_bayes(**d, **kw)
 
 
 def _bayes_competing_risks():
@@ -4624,9 +4599,7 @@ def _bayes_competing_risks():
             ),
             interface=CAUSES_REGRESSION,
             data=functools.partial(cr_data, True),
-            fit=lambda d: cr.ParametricCompetingRisksRegression.fit_bayes(
-                d["x"], d["Z"], d["e"], n=d.get("n")
-            ),
+            fit=lambda d: cr.ParametricCompetingRisksRegression.fit_bayes(**d),
             functions=("sf", "ff"),
             event_functions=("cif",),
             events=("a", "b"),
@@ -4674,13 +4647,7 @@ def _bayes_multistate():
             interface=STATES,
             data=ms_data,
             fit=lambda d: ms.ParametricMultiState.fit_bayes(
-                d["x"],
-                d["e"],
-                d["state"],
-                tl=d["tl"],
-                n=d.get("n"),
-                transitions=d["transitions"],
-                dist=sp.Exponential,
+                **d, dist=sp.Exponential
             ),
             x=X_MS,
             rows=("x", "e", "state", "tl", "n"),
@@ -4697,14 +4664,7 @@ def _bayes_multistate():
             interface=STATES_REGRESSION,
             data=functools.partial(ms_data, True),
             fit=lambda d: ms.ParametricMultiStateRegression.fit_bayes(
-                d["x"],
-                d["Z"],
-                d["e"],
-                d["state"],
-                tl=d["tl"],
-                n=d.get("n"),
-                transitions=d["transitions"],
-                model=sp.ExponentialPH,
+                **d, model=sp.ExponentialPH
             ),
             x=X_MSR,
             Z=Z_MS,
@@ -4745,9 +4705,7 @@ def _bayes_regression_fit(d, fitter=None):
         if fitter is sp.ExponentialAH
         else {"beta": sp.prior.around(2, between=(1.2, 4))}
     )
-    return fitter.fit_bayes(
-        d["x"], d["Z"], d.get("c"), d.get("n"), priors=priors
-    )
+    return fitter.fit_bayes(**d, priors=priors)
 
 
 def _bayes_regression_df(d, fitter=None):
@@ -4783,9 +4741,7 @@ _BAYES_REGRESSION_BOUNDS = (
 def _bayes_cure_fit(d):
     """A Bayesian Weibull mixture-cure regression (the Laplace engine):
     the default priors on the coefficients."""
-    return sp.WeibullMixtureCure.fit_bayes(
-        d["x"], d["Z"], d.get("c"), d.get("n")
-    )
+    return sp.WeibullMixtureCure.fit_bayes(**d)
 
 
 def _bayes_cure_df(d):
@@ -4810,7 +4766,7 @@ _BAYES_COX_BOUNDS = (
 def _bayes_cox_fit(d):
     """A Bayesian Cox fit with its defaults (two coefficients: the grid
     engine)."""
-    return sp.CoxPH.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+    return sp.CoxPH.fit_bayes(**d)
 
 
 def _bayes_cox_df(d):
@@ -4825,7 +4781,7 @@ def _bayes_cox_df(d):
 def _bayes_distributional_fit(d, fitter):
     """A Bayesian fit of a regression with covariates on every parameter
     (the Laplace engine), with the default priors."""
-    return fitter.fit_bayes(d["x"], d["Z"], d.get("c"), d.get("n"))
+    return fitter.fit_bayes(**d)
 
 
 def _bayes_distributional_df(d, fitter):
@@ -4914,7 +4870,7 @@ _BAYES_SPLINE = sp.RoystonParmarRegression(df=2)
 def _bayes_spline_fit(d):
     """A Bayesian Royston-Parmar fit without covariates (the Laplace
     engine, its draws reweighted): two degrees of freedom."""
-    return sp.RoystonParmar.fit_bayes(d["x"], d.get("c"), d.get("n"), df=2)
+    return sp.RoystonParmar.fit_bayes(**d, df=2)
 
 
 def _bayes_spline_df(d):
@@ -5237,9 +5193,7 @@ def _bayes_software():
 def _bayes_frailty_fit(d):
     """A Bayesian Weibull shared-frailty regression (the Laplace engine,
     its draws reweighted), with the default priors."""
-    return sp.WeibullFrailty.fit_bayes(
-        d["x"], d["Z"], d.get("c"), d.get("n"), groups=d["groups"]
-    )
+    return sp.WeibullFrailty.fit_bayes(**d)
 
 
 def _bayes_frailty_df(d):
@@ -5449,8 +5403,11 @@ def _landmark_data():
 
 
 def _landmark_fit(d):
-    life = sp.SurpyvalData(x=d["x"], c=d["c"], n=d.get("n"), Z=d["Z"])
-    return sp.LandmarkCox.fit(life, at=d["at"], horizon=d["horizon"], degree=1)
+    landmarks = {k: d[k] for k in ("at", "horizon")}
+    life = sp.SurpyvalData(
+        **{k: v for k, v in d.items() if k not in landmarks}
+    )
+    return sp.LandmarkCox.fit(life, **landmarks, degree=1)
 
 
 def _landmark():

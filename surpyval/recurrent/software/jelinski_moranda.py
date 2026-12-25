@@ -63,7 +63,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -213,12 +213,22 @@ def _from_data(
             + ", which it has no place for. To fit without them, use "
             + "data.without("
             + ", ".join(repr(name) for _, name in held)
-            + ")."
+            + "). "
+            + " ".join(
+                who_takes(letter, "recurrent")
+                for letter, has in (
+                    ("Z", data.Z is not None),
+                    ("e", data.e is not None),
+                    ("tl", bool(np.isfinite(data.tl).any())),
+                    ("tr", bool(np.isfinite(data.tr).any())),
+                )
+                if has
+            )
         )
     x = np.asarray(data.x, dtype=float)
     if x.ndim != 1 or np.any(np.asarray(data.n) != 1):
         raise ValueError(
-            "The Jelinski-Moranda model takes each failure's time: the "
+            f"The {model} model takes each failure's time: the "
             "SurpyvalData has interval rows or counts above 1. For "
             "failures counted in periods fit GoelOkumoto."
         )
@@ -228,6 +238,13 @@ def _from_data(
 def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
     values = numeric_array(x, "x")
+    if values.ndim == 2 and values.shape[1] == 2:
+        raise ValueError(
+            "x holds pairs [left, right], failures counted in periods "
+            "(c = 2), and this model takes each failure's own time. Fit "
+            "GoelOkumoto to them, or another intensity model such as "
+            "CrowAMSAA."
+        )
     if values.ndim != 1 or values.size == 0:
         raise ValueError(
             "x must be one campaign's failure times (or, with gaps=True, "

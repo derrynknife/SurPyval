@@ -275,3 +275,34 @@ def test_a_bent_splines_mean_from_an_age_just_above_0():
     assert model.next_failure_mean(age=[age])[0] == pytest.approx(
         expected, rel=1e-9
     )
+
+
+def test_a_splines_upper_lr_bound_reaches_a_point_of_its_region():
+    # One system, 8 rows. The region holds slopes past the last knot near
+    # 0.021, where the mean is 1e24 times the estimate: the upper bound was
+    # nan (the search failed from every start). ``inside`` is a point of the
+    # region, found by a search of its own, so the bound is no less than the
+    # mean there
+    x = [3.6392, 8.7233, 16.726, 20.6446, 23.9666, 27.0804, 46.7278, 51.3371]
+    model = SplineNHPP(knots=2).fit(x=x, i=[0] * 8, c=[0] * 7 + [1])
+    inside = [-2.4994413, 1.2401015, -1.666411, 2.3977301]
+    deviance = 2.0 * (
+        model._neg_ll(np.array(inside)) - model._neg_ll(model._mle)
+    )
+    assert deviance < 3.8414
+    there = model.dist.from_params(inside).next_failure_mean(age=[x[-1]])[0]
+    assert there > 1e25
+    lower, upper = model.next_failure_mean_cb(age=[x[-1]], method="lr")[0]
+    assert there <= upper < 10.0 * there
+    assert lower == pytest.approx(3.93156, rel=1e-4)
+
+
+def test_a_splines_lr_bound_past_every_double_is_inf():
+    # The region holds splines that flatten so far past the last knot that
+    # the mean is beyond the largest double; and its lower end is a time, not
+    # the 0 that a search on exp(-estimate / mean) underflows to
+    x = [0.38, 0.85, 2.02, 116.56]
+    model = SplineNHPP(knots=1).fit(x=x, i=[0] * 4, c=[0] * 3 + [1])
+    lower, upper = model.next_failure_mean_cb(age=[x[-1]], method="lr")[0]
+    assert upper == np.inf
+    assert lower == pytest.approx(136.22, rel=1e-3)
