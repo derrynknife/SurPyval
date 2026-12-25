@@ -1299,8 +1299,8 @@ def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
 
 
 def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
-    # (a LogNormal's: with late entry a Weibull's is proven, and no look is
-    # needed)
+    # (a LogLogistic's: with late entry a Weibull's and a LogNormal's are
+    # proven, and no look is needed)
     rng = np.random.default_rng(20261225)
     lives = 100 * rng.weibull(2, 90)
     entry = rng.uniform(0, 80, 90)
@@ -1314,14 +1314,14 @@ def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
         return asked[-1][-1]
 
     monkeypatch.setattr(mle, "member_above", look)
-    model, said = fitted("LogNormal", **data)
+    model, said = fitted("LogLogistic", **data)
     assert model.maximum == "not proven" and not said
     # Asked once, with the fit's own log-likelihood, and without the climb
     (_, _, value, _), options, found = asked[0]
     assert len(asked) == 1 and found is None and options == {"climb": False}
     assert value == pytest.approx(-model.neg_ll(), rel=1e-12)
     monkeypatch.setattr(mle, "member_above", lambda *args, **options: None)
-    before, _ = fitted("LogNormal", **data)
+    before, _ = fitted("LogLogistic", **data)
     assert model.params.tolist() == before.params.tolist()
     assert model.neg_ll() == before.neg_ll()
     assert model.covariance().tolist() == before.covariance().tolist()
