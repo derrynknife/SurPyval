@@ -382,6 +382,18 @@ class ProportionalIntensityHPP(
         (``diagnostics``; a poor one warns, and ``importance=True``
         corrects it where the check allows). There is no sampler.
 
+        A covariate far from 0 (about 3 or more of its spreads over the
+        systems) ties the baseline at covariates of 0 to its
+        coefficient; the engines then work, and the likelihood and the
+        predictions are computed, with the baseline at the covariates'
+        means, the same posterior (the parameters are still reported at
+        covariates of 0). Where that baseline is past double precision
+        (a covariate about 1000 of its spreads from 0), the fit refuses
+        and says to centre the covariates. The Musa-Okumoto baseline has
+        no form at the means: the Laplace approximation refuses such a
+        covariate, and the grid says where it does not reach its
+        accuracy.
+
         Parameters
         ----------
         x, Z, i, c, n, t, tl, tr
