@@ -2713,6 +2713,7 @@ class ParametricRegressionModel(
     _FIT_STATE = (
         "data",
         "res",
+        "maximum_gap",
         "fun",
         "_neg_ll",
         "_aic",

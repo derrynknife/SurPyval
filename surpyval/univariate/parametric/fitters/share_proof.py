@@ -32,8 +32,9 @@ fit's log-likelihood, inside a polygon. It is cut into triangles. On each,
 values at the corners, and ``h`` falls and is below its tangent: a plane is
 left, whose highest corner is a ceiling for every ``a``, ``b`` and ``p``. A
 triangle whose ceiling is no higher than the fit (but for 2.5e-7) is done,
-and any other is halved. Next to the fit (:func:`_around`) the log-likelihood is concave in
-all three, which bounds on its second derivative show, and planes finish it.
+and any other is halved. Next to the fit (:func:`_around`) the
+log-likelihood is concave in all three, which bounds on its second
+derivative show, and planes finish it.
 
 Zeros next to units found failed by some age are the mirror image: ``1 -
 f0`` stands for ``p``, and the survival function for ``F``.
