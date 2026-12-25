@@ -13,9 +13,6 @@ the data do not refuse.
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
-from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -25,6 +22,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
+    fitted_anyway,
     maximum_warnings_quiet,
 )
 from surpyval.utils.no_maximum_proof import (
@@ -90,33 +88,15 @@ _LOG_CONCAVE = (
 )
 
 
-_FIT_ANYWAY: contextvars.ContextVar[bool] = contextvars.ContextVar(
-    "surpyval_fit_data_with_no_maximum", default=False
-)
-
-
-@contextlib.contextmanager
-def fit_anyway() -> Iterator[None]:
-    """Fit data proven to have no maximum all the same inside the block,
-    with the search's own warning, instead of refusing them: for a caller
-    that counts such fits (``coverage_check``)."""
-    token = _FIT_ANYWAY.set(True)
-    try:
-        yield
-    finally:
-        _FIT_ANYWAY.reset(token)
-
-
 def refusal_wanted() -> bool:
     """Whether data with no maximum are to be refused: not inside
-    :func:`fit_anyway`, nor where the caller reads what a fit reached from
-    its model (:func:`~surpyval.utils.no_maximum.quiet_maximum_warnings`,
+    :func:`~surpyval.utils.no_maximum.fit_anyway`, nor where the caller
+    reads what a fit reached from its model
+    (:func:`~surpyval.utils.no_maximum.quiet_maximum_warnings`,
     :func:`~surpyval.utils.no_maximum.estimates_only`), as a bootstrap does,
     which counts such a resample and keeps it at its limit."""
     return not (
-        _FIT_ANYWAY.get()
-        or maximum_warnings_quiet()
-        or estimates_only_active()
+        fitted_anyway() or maximum_warnings_quiet() or estimates_only_active()
     )
 
 
@@ -408,7 +388,7 @@ def one_look_start(
     of ``Z`` is the same likelihood in other terms. ``None`` where it does
     not come out. (The regression's own search starts there, and judges
     it.)"""
-    from surpyval.univariate.binomial_regression import _fit_glm
+    from surpyval.univariate.binomial_regression import fit_glm
 
     link = _LINEAR[kind, name]
     failed = np.asarray(data.mask_l, dtype=bool)
@@ -424,7 +404,7 @@ def one_look_start(
         return None
     X = np.column_stack([np.ones(len(A)), (A - middle) / spread])
     hits = np.where(failed, n, 0.0)[keep]
-    b, _, converged = _fit_glm(hits, n[keep], X, link)
+    b, _, converged = fit_glm(hits, n[keep], X, link)
     slopes = b[1:] / spread
     if not converged or not slopes[0] > 0:
         return None

@@ -50,7 +50,7 @@ from surpyval.univariate.regression import (
     _baseline_profile as baseline_profile,
 )
 from surpyval.univariate.regression import _fit_skeleton as skeleton
-from surpyval.univariate.regression._no_maximum import fit_anyway
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the likelihood keeps increasing"

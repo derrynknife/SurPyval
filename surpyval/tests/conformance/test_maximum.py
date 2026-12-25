@@ -77,12 +77,12 @@ from surpyval.univariate.parametric.fitters import (
     numerical_derivatives,
     search_floor,
 )
-from surpyval.univariate.regression._no_maximum import fit_anyway
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     MAXIMUM_STATES,
     NoFiniteMaximumError,
+    fit_anyway,
 )
 
 UNVERIFIED = "did not reach a verified maximum"

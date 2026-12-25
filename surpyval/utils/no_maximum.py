@@ -322,6 +322,41 @@ def estimates_only_active() -> bool:
     return _ESTIMATES_ONLY.get()
 
 
+#: Whether a regression fits data proven to have no maximum all the same.
+_FIT_ANYWAY: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_data_with_no_maximum", default=False
+)
+
+
+@contextlib.contextmanager
+def fit_anyway() -> Iterator[None]:
+    """Fit data proven to have no maximum all the same inside the block,
+    with the search's own warning, instead of refusing them: for a caller
+    that makes many fits of which some have none, and keeps those at their
+    limit or counts them (a bootstrap, ``coverage_check``, the groups of a
+    cross-validation).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import fit_anyway, fitted_anyway
+    >>> with fit_anyway():
+    ...     fitted_anyway()
+    True
+    >>> fitted_anyway()
+    False
+    """
+    token = _FIT_ANYWAY.set(True)
+    try:
+        yield
+    finally:
+        _FIT_ANYWAY.reset(token)
+
+
+def fitted_anyway() -> bool:
+    """Whether the caller is inside :func:`fit_anyway`."""
+    return _FIT_ANYWAY.get()
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 

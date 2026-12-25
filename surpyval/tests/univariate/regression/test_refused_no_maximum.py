@@ -22,6 +22,7 @@ from surpyval.univariate.regression import _no_maximum, kinds
 from surpyval.utils import no_maximum_proof
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -641,7 +642,7 @@ def test_a_caller_that_reads_maximum_is_given_the_model():
     with quiet_maximum_warnings():
         model = sp.WeibullPH.fit(x, Z, c=c)
     assert model.maximum == "no finite maximum"
-    with _no_maximum.fit_anyway(), pytest.warns(UserWarning, match="No fin"):
+    with fit_anyway(), pytest.warns(UserWarning, match="No fin"):
         model = sp.WeibullPH.fit(x, Z, c=c)
     assert model.maximum == "no finite maximum"
 
