@@ -192,7 +192,7 @@ def test_one_side_is_that_of_the_interval_at_twice_the_level():
     np.testing.assert_allclose(half, model.cif(t, rows, 1), rtol=1e-9)
 
 
-def test_what_it_says_and_where_it_is_not_used():
+def test_what_it_says():
     x, Z, e = _two_groups()
     model = quietly(fit, x, Z, e, model=sp.ExponentialAH)
     with warnings.catch_warnings(record=True) as said:
@@ -204,7 +204,71 @@ def test_what_it_says_and_where_it_is_not_used():
     with pytest.warns(RuntimeWarning, match="outside the model's") as said:
         assert np.all(np.isnan(model.cb(6.0, [[3.0]], 1, method="lr")))
     assert len(said) == 1
-    # Another family's hazard is not constant and linear
-    assert constant_hazards(model) is not None
-    other = quietly(fit, x, Z, e, model={1: sp.WeibullPH, 2: sp.ExponentialAH})
-    assert constant_hazards(other) is None
+
+
+# ---------------------------------------------------------------------------
+# Where the search over every parameter is all there is
+# ---------------------------------------------------------------------------
+def _mixed(e, flip=False):
+    x, Z, _ = _two_groups()
+    Z = 1.0 - Z if flip else Z
+    fitters = {1: sp.ExponentialPH, 2: sp.ExponentialAH}
+    model = quietly(fit, x, Z, e, model=fitters)
+    assert constant_hazards(model) is None
+    return model
+
+
+def test_a_mixed_model_off_the_boundary_in_closed_form():
+    # Each cause has a hazard of its own in each group, whichever way they are
+    # written: with a failure of each cause in each group the search is right
+    x, _, e = _two_groups()
+    e[[18, 24]] = 2
+    got = quietly(_mixed(e).cb, 6.0, [[1.0]], 2, method="lr")
+    T = float(np.sum(x[15:]))
+    want = [_closed([2, 13], T, 6.0, upper) for upper in (False, True)]
+    np.testing.assert_allclose(got, want, rtol=1e-4)
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+def test_a_mixed_model_on_the_boundary_has_no_bound(bound):
+    # (the search stopped at the estimate, 0.181, for an upper bound of 0.310)
+    _, _, e = _two_groups()
+    model = _mixed(e)
+    ask = {"event": 1, "bound": bound, "method": "lr"}
+    with pytest.warns(RuntimeWarning, match="cannot leave it") as said:
+        got = model.cb([2.0, 6.0], [[0.0], [1.0]], **ask)
+    assert got.shape == ((2, 2) if bound == "two-sided" else (2,))
+    assert np.all(np.isnan(got)) and len(said) == 1
+    text = str(said[0].message)
+    assert "of cause 2 at x = 8.9" in text and "with ExponentialAH" in text
+    # (nobody in the second group failed of cause 2: no Wald bound either)
+    assert "method='bootstrap'." in text and "wald" not in text
+
+
+def test_a_mixed_model_with_a_baseline_at_0_has_no_bound():
+    # The groups the other way round: the hazard of cause 2 is 0 where the
+    # covariate is, and the search stopped in an error
+    _, _, e = _two_groups()
+    model = _mixed(e, flip=True)
+    with pytest.warns(RuntimeWarning, match="cannot leave it") as said:
+        got = model.cb(6.0, [[1.0]], 1, method="lr")
+    assert np.all(np.isnan(got)) and len(said) == 1
+    assert "the baseline hazard of cause 2 is estimated at 0" in str(
+        said[0].message
+    )
+
+
+def test_a_multi_state_model_on_the_boundary_has_no_bound():
+    x, Z, e = _two_groups()
+    model = quietly(
+        sp.ParametricMultiStateRegression.fit,
+        x,
+        Z,
+        e,
+        np.zeros(30, dtype=int),
+        model=sp.ExponentialAH,
+    )
+    with pytest.warns(RuntimeWarning, match="cannot leave it") as said:
+        got = model.cb([2.0, 6.0], [0.0], 1, method="lr")
+    assert got.shape == (2, 2) and np.all(np.isnan(got)) and len(said) == 1
+    assert "every transition" in str(said[0].message)
