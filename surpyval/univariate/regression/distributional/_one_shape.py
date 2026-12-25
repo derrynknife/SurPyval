@@ -42,8 +42,9 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from . import _links
 from ._concave import groups_of, layout_of
 
-#: The most ranges of shapes looked at, in all, before giving up.
-_MOST = 3000
+#: The most ranges of shapes looked at, in all, before giving up. (A proof
+#: that succeeds takes 50 to 200, as a rule.)
+_MOST = 1000
 #: A range is not halved below this share of its shape.
 _NARROW = 1e-7
 #: A number this near the end of its range is taken there: beside it a step
@@ -391,8 +392,10 @@ class Problem:
         # Each failure alone: log(theta f) - theta F <= log b - 1 - y
         low = math.exp((target - self.constant) / self.R + 1.0)
         found = [self._far_sets(target)]
+        # (all units as one set need one life: a life that ended early has a
+        # rate of its own, that nothing at another's last age holds down)
         ages = np.unique(self.y[self.failed])
-        for q in (1.0, 0.95, 0.9, 0.75, 0.5):
+        for q in (1.0, 0.95, 0.9, 0.75, 0.5) if self.lives == 1 else ():
             found.append(
                 self._far_from(target, ages[int(q * (ages.size - 1))])
             )
@@ -628,7 +631,11 @@ def _off_the_edges(problem: Problem, ranges: npt.NDArray, ll: float) -> bool:
         return True
     for edge in range(problem.edges):
         low, high = ranges.T
+        looked = 0
         for _ in range(12):
+            looked += low.size
+            if looked > _MOST:
+                return False
             left = problem.ceilings(low, high, held=edge) >= ll
             if not left.any():
                 break

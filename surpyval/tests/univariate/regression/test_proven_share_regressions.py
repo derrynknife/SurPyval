@@ -460,3 +460,21 @@ def test_a_plateau_far_past_the_lives_is_proven():
     m = sp.WeibullMixtureCure.fit(x, Z, c=c)
     assert m.maximum == "verified"
     assert m.params[2] == pytest.approx(14 / 40, abs=1e-6)
+
+
+def test_the_far_shapes_of_two_lives():
+    """Units pooled over lives that end at different ages gave a shape above
+    which nothing was said to be as likely, 33.1, with 4.02 at 33.2 against
+    1.25 asked."""
+    y = [0.2201, -0.3039, 0.117, 0.2863, -0.1376, 0.2214, 0.1537, 0.1921]
+    y = np.array([*y, 0.0811])
+    n = np.array([0.7, 0.48, 2.14, 2.79, 2.44, 0.36, 0.41, 1.68, 1.85])
+    failed = np.array([0, 1, 1, 1, 1, 0, 1, 1, 1]) > 0
+    life = np.array([1, 0, 1, 1, 0, 0, 1, 1, 1])
+    problem = _one_shape.Problem(y, n, failed, np.eye(2)[life], life, False)
+    target = float(problem.at_shapes([4.1595]).value[0])
+    below, above = problem.far(target)
+    far = np.r_[
+        below / np.geomspace(1, 50, 9), above * np.geomspace(1, 20, 40)
+    ]
+    assert np.all(problem.at_shapes(far).value < target)
