@@ -529,6 +529,18 @@ v0.36 (unreleased)
   The slowest take about a quarter of the time; on an ordinary fit a bound takes up to
   three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
   (some 5 s a side) (#2043).
+- Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
+  are right where they could be short with no warning: on 100 random fits 28 of 800 ends
+  were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
+  up to twice as long, and on most of the slowest a fraction of the time. A bound on
+  ``hf`` or ``df`` can still be short, but says so far more often: 87 of 89 such calls had
+  a warning, where 36 had. It takes two to four times as long (#2043).
+- A proportional odds model's ``log_df`` and ``log_ff`` are right far out in the tails,
+  where they were ``-inf`` (a ``Normal`` baseline past 38 standard deviations). A few fits
+  whose location ran off had a likelihood up to 1.1 too high, and now say "no finite
+  maximum" (#2043).
+- A regression's ``init=`` with a log-likelihood below -1e10 is not used where the default
+  start is better, and a warning says so. The search could stop far below the maximum.
 - **A truncated mixture no longer returns an impossible likelihood (#2043).**
   Far from the data a life could count as more likely than the window it was
   seen in. About one fit in 70 of random truncated mixtures came back with a
@@ -674,6 +686,14 @@ v0.36 (unreleased)
   where the maximum is -12.9015. It now searches from the better one that the proof finds.
 - A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
   fits that give its starting points, which could stand beside a verified fit.
+- ``mcf_diff``: where the items of each group had all had the same number of events the
+  robust variance is 0, which was read as a p-value of 1 and an interval of no width. Both
+  are now NaN, with a warning; ``test_variance="poisson"`` still gives a test. It also
+  warns, with the counts, where a group has fewer than 10 items or no events, or its items
+  do not differ: the robust p-values and the interval are then too small.
+- ``mcf_cb`` of ``NonParametricCounting`` (and of ``CauseSpecificMCF``) is NaN, with a
+  warning, at a time by which every item had had the same number of events, as a single
+  item always has. It gave bounds of no width. The plots leave those bounds out.
 
 v0.35 (24 December 2026)
 ------------------------
