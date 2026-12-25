@@ -66,6 +66,7 @@ import pytest
 from scipy.stats import kstwobign
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
@@ -91,6 +92,66 @@ MODULES = (
     "surpyval/univariate/nonparametric/nonparametric_fitter.py",
     "surpyval/univariate/nonparametric/turnbull.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(f"test_pointwise_coverage[{name}]", name, "cb:sf", "wald")
+        for name in ("KaplanMeier", "NelsonAalen", "FlemingHarrington")
+    ),
+    *(
+        covers(
+            f"test_pointwise_coverage_empirical_likelihood[{name}]",
+            name,
+            "cb:sf",
+            "lr",
+        )
+        for name in ("KaplanMeier", "NelsonAalen", "FlemingHarrington")
+    ),
+    covers(
+        "test_current_status_coverage_empirical_likelihood",
+        "Turnbull",
+        "cb:sf",
+        "lr",
+    ),
+    covers(
+        "test_pointwise_coverage_by_type",
+        "KaplanMeier",
+        "cb:sf",
+        "wald",
+        "every other bound_type",
+    ),
+    covers(
+        "test_band_coverage[hall-wellner]",
+        "KaplanMeier",
+        "band:sf",
+        "hall-wellner",
+    ),
+    covers("test_band_coverage[nair]", "KaplanMeier", "band:sf", "nair"),
+    covers(
+        "test_bootstrap_band_coverage[100]",
+        "KaplanMeier",
+        "band:sf",
+        "bootstrap",
+    ),
+    covers(
+        "test_competing_risks_cif_coverage",
+        "CompetingRisks[Nelson-Aalen]",
+        "cb:cif",
+        "wald",
+    ),
+    covers(
+        "test_competing_risks_rmtl_coverage",
+        "CompetingRisks[Nelson-Aalen]",
+        "rmtl",
+        "wald",
+    ),
+    covers(
+        "test_parametric_competing_risks_rmtl_coverage",
+        "ParametricCompetingRisks",
+        "rmtl",
+        "wald",
+    ),
 )
 
 TRUE = sp.Weibull.from_params([10.0, 1.5])

@@ -841,8 +841,8 @@ class _BayesianCampaign(BayesianResult):
     def _levels(
         self, values: npt.NDArray, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        """The credible interval of each column of ``values``."""
-        check_alpha_ci(alpha_ci)
+        """The credible interval of each column of ``values`` (the method
+        called has checked ``alpha_ci``)."""
         check_option("bound", bound, BOUNDS)
         levels = interval_levels(alpha_ci, bound)
         out = np.array(
@@ -938,6 +938,7 @@ class _BayesianCampaign(BayesianResult):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         if on not in self._on:
             raise ValueError(
                 f"on must be one of {', '.join(self._on)}; got {on!r}. "
@@ -957,6 +958,7 @@ class _BayesianCampaign(BayesianResult):
     ) -> npt.NDArray:
         """A credible interval for the time by which the next failure
         comes with probability ``p``."""
+        check_alpha_ci(alpha_ci)
         flat = np.asarray(p, dtype=float).ravel()
         if np.any((flat < 0) | (flat > 1)):
             raise ValueError(
@@ -982,6 +984,7 @@ class _BayesianCampaign(BayesianResult):
         self, alpha_ci: float = 0.05, bound: str = "two-sided"
     ) -> npt.NDArray:
         """A credible interval for the failure rate now."""
+        check_alpha_ci(alpha_ci)
         out: npt.NDArray = self._levels(
             self._rate()[:, None], alpha_ci, bound
         )[0]
@@ -1071,6 +1074,7 @@ class BayesianJelinskiMoranda(_BayesianCampaign):
     ) -> npt.NDArray:
         """A credible interval for the faults left: whole numbers, which
         hold at least ``1 - alpha_ci`` of the posterior."""
+        check_alpha_ci(alpha_ci)
         return self.param_cri("N", alpha_ci=alpha_ci, bound=bound) - self.n
 
     @keeps_query_shape

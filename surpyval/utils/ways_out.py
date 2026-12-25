@@ -643,6 +643,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         param_cb="param_cri(name)",
         remaining_faults_cb="remaining_faults_cri()",
         current_rate_cb="current_rate_cri()",
+        next_failure_sf_cb="cri(x)",
+        cif_cb="cri(x, on='cif')",
+        iif_cb="cri(x, on='iif')",
         mtbf_cb="1 / current_rate_cri()",
         quantile_cb="quantile_cri(p) for the time to the next failure",
         mean_cb="1 / current_rate_cri()",
@@ -650,6 +653,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "BayesianLittlewoodVerrall": _credible(
         cb="cri(x) for the time to the next failure",
         param_cb="param_cri(name)",
+        next_failure_sf_cb="cri(x)",
         current_rate_cb="current_rate_cri()",
         quantile_cb="quantile_cri(p) for the time to the next failure",
         mean_cb="quantile_cri(0.5), of the median time to the next failure "

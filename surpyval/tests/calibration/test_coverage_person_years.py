@@ -30,6 +30,7 @@ least 0.95, as an exact interval's should be).
 import numpy as np
 
 from surpyval import person_years
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_rate,
@@ -41,6 +42,11 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/nonparametric/person_years.py",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the Garwood bounds of a rate per person-year, a function of the data "
+    "and not of a model"
+)
 
 SEED = 20261113
 REPS = smoke_reps(2000)

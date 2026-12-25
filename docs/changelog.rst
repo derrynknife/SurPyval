@@ -341,6 +341,14 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
@@ -533,8 +541,8 @@ v0.36 (unreleased)
   are right where they could be short with no warning: on 100 random fits 28 of 800 ends
   were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
   up to twice as long, and on most of the slowest a fraction of the time. A bound on
-  ``hf`` or ``df`` can still be short, but says so far more often: 87 of 89 such calls had
-  a warning, where 36 had. It takes two to four times as long (#2043).
+  ``hf`` or ``df`` can still be short, but says so far more often: 96 of 99 such calls had
+  a warning. It takes two to four times as long (#2043).
 - A proportional odds model's ``log_df`` and ``log_ff`` are right far out in the tails,
   where they were ``-inf`` (a ``Normal`` baseline past 38 standard deviations). A few fits
   whose location ran off had a likelihood up to 1.1 too high, and now say "no finite
@@ -707,6 +715,48 @@ v0.36 (unreleased)
   1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
   data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
   and now fit. Fits that were at their maximum are unchanged.
+- **Likelihood-ratio bounds of a competing-risks regression with** ``ExponentialAH``
+  **causes, where nobody in a group failed of one of them.** ``cb(..., method="lr")`` on
+  the cumulative incidence stopped at or next to the estimate, after 20 to 60 seconds,
+  with at most a warning that it was not confirmed: an upper bound of 0.181 for 0.310, on
+  two groups of 15. Where the group is the one whose covariates are 0 it stopped in
+  "ValueError: with_params got parameters the model is not defined at". Where every cause
+  is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
+  for any covariates. Where one is mixed with another family, and in a multi-state model,
+  they are NaN, with a warning that says why and what to use.
+- **Weighted Cox, case-cohort and Fine-Gray fits with late entries of far larger risk.**
+  Where the units still to enter had hazards about 1e8 or more times those under
+  observation, ``CoxPH.fit(..., w=...)``, ``CoxPH.fit_case_cohort`` and
+  ``FineGray.fit(..., tl=...)`` summed the risk sets as a difference that was only
+  rounding. The fit stopped short of its maximum, by up to 4 in log-likelihood, or was
+  refused, and robust standard errors could be up to 87% off. Each risk set is now summed
+  on its own. Other fits agree with the old ones to 15 digits.
+- **A multi-state model with an additive hazards transition is fitted to moves
+  known only to lie between two times.** With intervals from 0 and a protective
+  covariate the fit gave back its starting values, with a log-likelihood of -1e300
+  and up to eight warnings. A hazard is now kept from below 0 where a unit was seen,
+  as in a single additive hazards model. Predictions where the model is not a
+  distribution are ``nan`` with one warning; they were refused.
+- The log-likelihood of a multi-state model with interval-censored moves could leave
+  out the units of a state whose moves were all timed, where one of its transitions
+  had not been verified on its own.
+- **Coverage studies of the default bounds.** The survival curves of the Cox, Aalen
+  and Cox-Aalen models, the Kaplan-Meier median, quantile and mean, competing-risks
+  survival, multi-state occupancy, mean cumulative functions, every default bound of
+  twelve parametric regressions, the degradation models, the additive hazards
+  likelihood-ratio bounds and the Bayesian fits' credible intervals of functions now
+  have a simulation study of their coverage. :doc:`Coverage` says where the Wald
+  bound on a density is too narrow (#1602).
+- **Repair models refuse data that show nothing of a repair.** ``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA`` and ``ARI`` refuse data in which no item was
+  watched after a failure (``NoFiniteMaximumError``). The repair parameter they
+  reported there was the one the search started from. ``fit_bayes`` still takes such
+  data.
+- ``frailty=`` on ``ProportionalIntensityNHPP``, and ``JointFrailty``, refuse data in
+  which a group of items has no event of a kind, as the fits without a frailty do. The
+  likelihood keeps rising as the group's coefficient runs off, and the fit reported a
+  coefficient such as -57. Where units entered late this is not proven of
+  ``JointFrailty``'s terminal part, and it warns.
 
 v0.35 (24 December 2026)
 ------------------------

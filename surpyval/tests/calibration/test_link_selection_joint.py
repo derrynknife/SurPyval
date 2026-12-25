@@ -37,6 +37,7 @@ import pytest
 from scipy.stats import chi2
 
 from surpyval import WeibullJointPH
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -53,6 +54,8 @@ MODULES = (
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("how often a comparison picks the true link")
 
 UNITS = 300
 REPS = smoke_reps(200)

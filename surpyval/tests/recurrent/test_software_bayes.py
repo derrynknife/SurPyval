@@ -378,3 +378,26 @@ def test_a_poor_approximation_has_no_interval():
     assert "No credible interval can be trusted" in message
     assert "Pareto k" in message or "two sets of draws" in message
     assert "method='grid' (the default)" in message
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m, a: m.cri(20.0, alpha_ci=a),
+        lambda m, a: m.quantile_cri(0.5, alpha_ci=a),
+        lambda m, a: m.current_rate_cri(alpha_ci=a),
+        lambda m, a: m.remaining_faults_cri(alpha_ci=a),
+    ],
+    ids=["cri", "quantile_cri", "current_rate_cri", "remaining_faults_cri"],
+)
+def test_a_level_above_one_half_warns_once(ask):
+    # 0.95 for a 95% interval gives a 5% one
+    model = JelinskiMoranda.fit_bayes(
+        [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99],
+        priors={"N": sp.prior.between(12, 40)},
+    )
+    with pytest.warns(UserWarning, match="significance level") as caught:
+        ask(model, 0.95)
+    assert len(caught) == 1
+    with pytest.raises(ValueError, match="alpha_ci"):
+        ask(model, 1.5)

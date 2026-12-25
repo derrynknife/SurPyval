@@ -52,6 +52,8 @@ The data are simulated from the processes' definitions, not with the
 package's simulators.
 """
 
+import functools
+
 import numpy as np
 import pytest
 from scipy import stats
@@ -59,6 +61,13 @@ from scipy import stats
 import surpyval as sp
 from surpyval.recurrent import HPP, CrowAMSAA
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    ALPHA,
+    Beside,
+    check_functions,
+    curve,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -73,6 +82,28 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/gamma.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/normal.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_sbc",
+        ("CrowAMSAA[bayes]", "HPP[bayes]", "ProportionalIntensityHPP[bayes]"),
+        "param_cri",
+        "credible",
+    ),
+    *(
+        covers(
+            f"test_credible_intervals_of_functions[{name}]",
+            f"{model}[bayes]",
+            ("cri:cif", "cri:iif", "cri:mtbf", "mtbf_cri"),
+            "credible",
+        )
+        for name, model in (
+            ("crow-amsaa", "CrowAMSAA"),
+            ("hpp", "HPP"),
+            ("pi-hpp", "ProportionalIntensityHPP"),
+        )
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -268,6 +299,52 @@ SCENARIOS = {
 }
 
 
+def _crow(p, t):
+    events = (t / p["alpha"]) ** p["beta"]
+    return events, p["beta"] / t * events
+
+
+def _constant(p, t):
+    rate = p["lambda"] * np.exp(p.get("coef_0", 0.0))
+    return rate * t, rate
+
+
+#: The scenarios whose intervals of functions are checked: the model, half
+#: the time watched, the covariates asked about, and the true expected
+#: events and intensity.
+WITH_FUNCTIONS = {
+    "crow-amsaa": ("CrowAMSAA", 500.0, (), _crow),
+    "hpp": ("HPP", 250.0, (), _constant),
+    "pi-hpp": ("ProportionalIntensityHPP", 150.0, ([1.0],), _constant),
+}
+
+
+def _function_answers(name, true):
+    _, t, z, curves = WITH_FUNCTIONS[name]
+    events, rate = curves(true, t)
+    return {
+        "cif": (events, curve("cif", t, *z)),
+        "iif": (rate, curve("iif", t, *z)),
+        "mtbf": (1 / rate, curve("mtbf", t, *z)),
+        "mtbf_cri": (1 / rate, lambda m: m.mtbf_cri(*z, x=t, alpha_ci=ALPHA)),
+    }
+
+
+@functools.cache
+def _run(name):
+    """A scenario's run, and the credible intervals of functions kept from
+    its fits (_credible.py)."""
+    truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
+    rules = dict(rules)
+    reps = rules.pop("reps", REPS)
+    rows = []
+    if name in WITH_FUNCTIONS:
+        beside = Beside(truth, fit, functools.partial(_function_answers, name))
+        truth, fit, rows = beside.truth, beside.fit, beside.rows
+    result = kit.sbc(truth, simulate, fit, names, reps, seed)
+    return result, rules, reps, rows
+
+
 #: Scenarios that miss their rule as fixed (see the module's
 #: description): reported, not re-seeded.
 MISSES = {
@@ -291,10 +368,7 @@ MISSES = {
     ],
 )
 def test_sbc(name):
-    truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
-    rules = dict(rules)
-    reps = rules.pop("reps", REPS)
-    result = kit.sbc(truth, simulate, fit, names, reps, seed)
+    result, rules, reps, _ = _run(name)
     print(name, kit.describe_sbc(result))
     if smoke_run():
         # the intervals' coverage by the smoke rule; the PIT's uniformity
@@ -308,3 +382,10 @@ def test_sbc(name):
                 check_rate(hits, len(u), level, f"{name} {k} {level:.0%}", 0.0)
         return
     kit.check_sbc(result, **rules)
+
+
+@pytest.mark.parametrize("name", list(WITH_FUNCTIONS))
+def test_credible_intervals_of_functions(name):
+    """``cri`` and ``mtbf_cri`` of the same fits, at half the time watched
+    (_credible.py)."""
+    check_functions(WITH_FUNCTIONS[name][0], _run(name)[-1])
