@@ -83,17 +83,33 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rise from the Poisson on complete data (Aragon, Eberly and Eberly
   1992). Otherwise the fit runs, and has to beat both laws: there can be
   a maximum without a rise.
+- GeneralizedGamma, failures at known ages only
+  (``_generalized_gamma_maximum``, with the proof): it tends to a power law
+  cut off at the last failure, or a Pareto law from the first, and to
+  nothing else that isn't a member. There
+  is a maximum exactly when a member is above the better of the two, which a
+  ceiling over every parameter value settles, but near a tie. Data on which
+  it proves that there is none are refused, and the refusal names the best
+  of the Weibull, LogNormal and Gamma to fit in its place. With censored
+  rows, or where it can't tell, the fit is made as before.
 - Hypoexponential with two stages, exact failures and running units: one
   failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
   from infinity.
 
-**One option at a time** changes what the rows ask of the law, with the
-rest of the argument as above:
+**One option at a time** (or a limited share with zeros) changes what the
+rows ask of the law, with the rest of the argument as above:
 
 - A limited failure population (``lfp``), with an exact failure: test 1 on
   the units that failed. Those still running may never fail, and keep a
-  probability of at least ``1 - p`` whatever the law does.
+  probability of at least ``1 - p`` whatever the law does. Where the test
+  passes there is a maximum: the likelihood is at most that of the units
+  that failed, which falls to 0 on every other way out. So for the first
+  seven families, the Gamma, the Beta and the Gompertz.
+- An Exponential or a Rayleigh with a limited share: some unit must have
+  failed, and not every row allow a failure at 0. An exact failure or an
+  interval then settles it. On left and right censored rows the one way out
+  is the same chance at every age, as for the Gompertz without a share.
 - A limited failure population with none: every law that the family runs to
   has its failures at one age (``_edge_laws.one_step``, with the proof). A
   member above the best of them proves a maximum, and there surely is one
@@ -103,6 +119,10 @@ rest of the argument as above:
 - Zero inflation (``zi``), with an exact failure above 0: test 1 without
   the rows whose range reaches down to 0 (the zeros, left censored rows
   and intervals from 0), which keep a probability of at least ``f0``.
+  Where no row but the zeros can be one, they split off the likelihood
+  (``fitters.share_proof.split_zeros``), and the others are read as without
+  them, for every family above that is not discrete, and with a limited
+  share too.
 - An offset, on exact failures and running units. For the Exponential and
   the Rayleigh, test 1: some unit must have lasted beyond the first
   failure. For the Gompertz, two distinct failure times: with its hazard
@@ -145,12 +165,14 @@ from surpyval.utils.no_maximum import (
     edge_law_refusal,
     few_ages_refusal,
     flat_law_refusal,
+    maximum_warnings_quiet,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
 )
 
 from . import _edge_laws
+from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -684,6 +706,8 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
     return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
 
 
+_Reader = Callable[[Any, Ranges], Answer]
+
 # -- one option ---------------------------------------------------------------
 
 
@@ -765,6 +789,49 @@ def _limited_share_inspected(
         "`lfp=True`",
     )
     return Answer(refusal=why, limit=limit)
+
+
+def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
+    """The Exponential and the Rayleigh with a limited share."""
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None:
+        return beyond
+    if not rows.one_sided or fewest_first(rows):
+        return Answer()
+    if not is_flat(rows):
+        return Answer(limit=flat_law(rows))
+    ages = np.where(np.isneginf(rows.start), rows.end, rows.start)
+    if np.ptp(ages) <= ROUNDING * np.max(np.abs(ages)):
+        # Every rate that is high enough, with a share of its own
+        return Answer(refusal=few_ages_refusal(dist.name, 1, "a second"))
+    limit = flat_law(rows)
+    why = edge_law_refusal(
+        dist.name,
+        limit.what,
+        _FLAT,
+        "Provide exact failure times or intervals, or fit without "
+        "`lfp=True`",
+    )
+    return Answer(refusal=why, limit=limit)
+
+
+def _with_zeros(
+    split: Split, reader: _Reader, dist: Any, rows: Ranges
+) -> Answer:
+    """What ``reader`` says of the rows that are not zeros, where the zeros
+    split off the likelihood (``fitters.share_proof.split_zeros``): their
+    share is theirs of the units seen from the start."""
+    answer = reader(dist, rows)
+    if answer.limit is None:
+        return answer
+    share = zero_share(split, 0.0)[0]
+    added = split.others * float(np.log1p(-share))
+    if split.zeros:
+        added += split.zeros * float(np.log(share))
+    limit = answer.limit
+    return answer._replace(
+        limit=limit._replace(log_likelihood=limit.log_likelihood + added)
+    )
 
 
 def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
@@ -924,8 +991,6 @@ def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
     return Answer(limit=max(limits, key=lambda limit: limit.log_likelihood))
 
 
-_Reader = Callable[[Any, Ranges], Answer]
-
 _GAMMA = _Family("log", "alpha")
 _BETA = _Family("logit", "alpha")
 
@@ -946,13 +1011,18 @@ _POSITION_SPREAD = {
     "GumbelLEV_": _Family("age", "sigma", "mu", 1.0 - _SEV),
 }
 
+#: Three more that can only gather at one time, or flatten
+_GATHER_OR_FLATTEN = {
+    "Gamma_": _GAMMA,
+    "Beta_": _BETA,
+    "Gompertz_": _Family(None, "shape"),
+}
+
 #: The families that can gather at one time or flatten
 _FAMILIES = {
     **_POSITION_SPREAD,
     "DiscreteWeibull_": _Family("log", "beta"),
-    "Gamma_": _GAMMA,
-    "Beta_": _BETA,
-    "Gompertz_": _Family(None, "shape"),
+    **_GATHER_OR_FLATTEN,
 }
 
 
@@ -960,6 +1030,29 @@ def spread_parameter(family: str) -> str:
     """The parameter that sets the spread of ``family`` (its fitter's class,
     by name), which a refusal says to fix."""
     return _FAMILIES[family].spread
+
+
+#: For the families of two parameters that can put any share of the failures
+#: before an age, by class: the one that a refusal says to fix
+#: (:func:`_one_time`, :func:`_dispersed_counts`)
+_ANY_SHARE = {
+    **{name: family.spread for name, family in _FAMILIES.items()},
+    "BirnbaumSaunders_": "alpha",
+    "InverseGaussian_": "lam",
+    "NegativeBinomial_": "r",
+    "BetaGeometric_": "a",
+}
+
+
+def spread_of_any_share(dist: Any) -> str:
+    """The parameter that a refusal of units all looked at once, at one age,
+    says to fix for ``dist``; ``""`` for a family that such data settle, or
+    that is not known here."""
+    base = getattr(dist, "dist", dist)
+    if base is not dist and not np.isposinf(base.support[1]):
+        # (a Discretize of a Beta has the one value 1)
+        return ""
+    return _ANY_SHARE.get(type(base).__name__, "")
 
 
 _READERS: dict[str, _Reader] = {
@@ -990,11 +1083,132 @@ _OFFSET_READERS: dict[str, _Reader] = {
 #: hazard ratio on it. (The others' answers hold for any known ratio.)
 _NO_HAZARD_RATIO = {
     "BirnbaumSaunders_",
+    "GeneralizedGamma_",
     "InverseGaussian_",
     "Hypoexponential_",
     "NegativeBinomial_",
     "BetaGeometric_",
 }
+
+
+def _share_reader(name: str, exact: bool) -> _Reader | None:
+    """How a fit with a limited share is read, by whether some failure is
+    exact."""
+    if name in ("Exponential_", "Rayleigh_"):
+        return _limited_share_of_one_parameter
+    family = _POSITION_SPREAD.get(name)
+    if exact:
+        family = family or _GATHER_OR_FLATTEN.get(name)
+        return partial(_limited_share, family) if family else None
+    return partial(_limited_share_inspected, family) if family else None
+
+
+def _split_reader(
+    reader: _Reader | None, dist: Any, surv_data: SurpyvalData
+) -> _Reader | None:
+    """``reader`` for the rows that are not zeros, where they split off,
+    and some of them says something of the ages above 0."""
+    split = split_zeros(surv_data)
+    if reader is None or split is None:
+        return None
+    if not failure_ranges(dist, surv_data, True).start.size:
+        return None
+    return partial(_with_zeros, split, reader)
+
+
+_GENERALIZED_GAMMA = _Family("log", "sigma")
+
+
+def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a GeneralizedGamma's data are read: failures at known ages only,
+    and only where the proof (``_generalized_gamma_maximum``) settles it."""
+    from ._generalized_gamma_maximum import decide
+
+    rows = failure_ranges(dist, surv_data)
+    if not len(rows.start) or not np.all(rows.start == rows.end):
+        return None
+    gathers = _one_time(dist, rows, _GENERALIZED_GAMMA)
+    if gathers is not None:
+        return lambda dist, rows: gathers
+    exists = decide(rows.start, rows.weight).exists
+    if exists is None:
+        return None
+    if exists:
+        return lambda dist, rows: Answer()
+    from .distributions._cut_off_laws import best_cut_off_law
+
+    law = best_cut_off_law(surv_data, logs=True)
+    if law is None:  # (not for failures at two ages or more)
+        return None
+    # (the refusal fits three families to name the best: only when read)
+    units = float(rows.weight.sum())
+    return lambda dist, rows: _generalized_gamma_refusal(
+        dist, surv_data, units, law
+    )
+
+
+def _generalized_gamma_refusal(
+    dist: Any, surv_data: SurpyvalData, units: float, law: Any
+) -> Answer:
+    """Why a GeneralizedGamma has no maximum on these failures, and the law
+    it runs to (a ``CutOffLaw``)."""
+    cut, rate = float(np.exp(law.cut)), float(law.rate)
+    if law.side > 0:
+        what = (
+            f"a Pareto law that starts at the first failure, 1 - F(x) = "
+            f"({cut:.6g} / x)**{rate:.4g} from x = {cut:.6g} (Q falling "
+            "without bound, sigma * Q held)"
+        )
+    else:
+        what = (
+            f"a power law that stops at the last failure, F(x) = "
+            f"(x / {cut:.6g})**{rate:.4g} up to x = {cut:.6g} (Q growing "
+            "without bound, sigma * Q held)"
+        )
+    why = (
+        f"with {units:g} failures three parameters are often more than the "
+        "ages can fix; nothing is wrong with the data"
+    )
+    advice = (
+        "Fit a family with one shape fewer, which the GeneralizedGamma holds "
+        "(the Weibull, LogNormal or Gamma), or fix Q with `fixed={'Q': ...}`"
+    )
+    if not maximum_warnings_quiet():
+        best = _best_simpler_family(surv_data)
+        if best is not None:
+            advice = (
+                "Fit a family with one shape fewer, which the "
+                "GeneralizedGamma holds: of the Weibull, LogNormal and Gamma "
+                f"the {best[0]} fits these data best (log-likelihood "
+                f"{best[1]:.7g}). Or fix Q with `fixed={{'Q': ...}}`"
+            )
+    return Answer(
+        refusal=edge_law_refusal(dist.name, what, why, advice),
+        limit=LimitLaw(float(law.log_likelihood), what, advice),
+    )
+
+
+def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
+    """The best of the Weibull, LogNormal and Gamma by log-likelihood, with
+    it; ``None`` where none of them can be fitted."""
+    from surpyval.univariate.parametric import Gamma, LogNormal, Weibull
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    found = []
+    for family in (Weibull, LogNormal, Gamma):
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                model = family._fit_from_surpyval_data(surv_data, how="MLE")
+            ll = -float(model.neg_ll())
+        except Exception:  # (a refusal or failure of its own: not named)
+            continue
+        if np.isfinite(ll):
+            found.append((ll, family.name))
+    if not found:
+        return None
+    ll, name = max(found)
+    return name, ll
 
 
 def _option_reader(
@@ -1009,22 +1223,26 @@ def _option_reader(
     name = type(dist).__name__
     c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
     exact = c == 0
+    first = x if x.ndim == 1 else x[:, 0]
+    if zi and (dist.discrete or not np.any(~exact | (first > 0))):
+        return None
+    if lfp and zi:
+        reader = _share_reader(name, bool(np.any(exact & (first > 0))))
+        return _split_reader(reader, dist, surv_data)
     if offset:
         kinds = (0,) if name == "InverseGaussian_" else (0, 1)
         if not np.any(exact) or not np.all(np.isin(c, kinds)):
             return None
         return _OFFSET_READERS.get(name)
+    if lfp:
+        return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
+    if zi:
+        if family is None or not np.any(first[exact] > 0):
+            return _split_reader(_READERS.get(name), dist, surv_data)
+        return partial(_zero_inflated, family)
     if family is None:
         return None
-    if lfp:
-        reader = _limited_share if np.any(exact) else _limited_share_inspected
-        return partial(reader, family)
-    if zi:
-        failures = x[exact] if x.ndim == 1 else x[exact, 0]
-        if family.scale != "log" or not np.any(failures > 0):
-            return None
-        return partial(_zero_inflated, family)
     held, value = next(iter((fixed or {}).items()))
     if held == family.spread:
         return partial(_spread_fixed, family)
@@ -1055,13 +1273,14 @@ def covered(
     """How ``dist``'s data are read, or ``None`` for a fit they do not
     cover: another family, one with truncated rows, with two options at
     once (an offset, a limited failure population, zero inflation, a fixed
-    parameter), or with one that no rule is proven for."""
+    parameter; but a limited share with zeros is where the zeros split off),
+    or with one that no rule is proven for."""
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
     low, high = base.support
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
-    options = int(offset) + int(lfp) + int(zi) + len(fixed or {})
+    options = int(offset) + int(lfp or zi) + len(fixed or {})
     if options > 1 or np.any(tr < high):
         return None
     if np.any(tl > (-np.inf if offset else low)):
@@ -1082,6 +1301,8 @@ def covered(
     if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
         return None
+    if name == "GeneralizedGamma_":
+        return _generalized_gamma(dist, surv_data)
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio

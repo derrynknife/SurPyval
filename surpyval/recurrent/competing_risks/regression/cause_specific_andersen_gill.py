@@ -76,7 +76,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    refused_in,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -96,6 +100,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificAndersenGill"
 
@@ -168,6 +173,7 @@ def _bounds(
     "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
     "cause's events for its covariates' effects.",
 )
+@names_its_missing_bounds
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and
@@ -299,9 +305,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
                     raise ValueError(
                         f"Event type {cause!r} has no events left to fit."
                     )
-                models[cause] = fit_layout(
-                    ANDERSEN_GILL, rows, None, tie_method, tol, center, names
-                )
+                with refused_in(f"event type {cause!r}"):
+                    models[cause] = fit_layout(
+                        ANDERSEN_GILL,
+                        rows,
+                        None,
+                        tie_method,
+                        tol,
+                        center,
+                        names,
+                    )
                 items[cause] = pd.factorize(rows["i"], sort=False)[1]
         warn_collected(aliased, "in the fit of each event type")
         out = cls()
@@ -682,6 +695,13 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         return combined_maximum(
             self.models[k].maximum for k in self.event_types
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every type's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.event_types)
 
     @property
     def aliased(self) -> npt.NDArray:

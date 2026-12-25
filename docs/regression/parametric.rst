@@ -128,7 +128,10 @@ Logistic), so such data, negative times and all, are fitted from there; and
 it is after 0 for a protective row on a baseline whose hazard starts at 0. The
 fit keeps every observed point inside the support; a fit that ends against
 that limit (:math:`H = 0` at an observation) warns, as one held at a
-threshold would, and its standard errors are approximate. Predictions outside
+threshold would, and its standard errors are approximate. ``model.held_at`` is
+the time of the observation that holds it there (``None`` for a fit inside its
+support), and the printout says so; a competing-risks or multi-state model has
+them by cause or transition. Predictions outside
 the support are ``nan``, with a warning.
 
 A life is observed at its failure, at its last sighting and at an inspection.
@@ -148,9 +151,8 @@ Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
-``"local maximum"``. (A fit on the boundary of its support is at no peak, and
-stays ``"unverified"``; where its likelihood has no highest point either, the
-warning of the fit says so.)
+``"local maximum"``. (A fit held on the boundary of its support can print the
+line too: it is then the highest point near it that the data allow.)
 
 With few units (30 or fewer, say), look at the baseline all the same. Now and
 then the peak itself puts almost all of the baseline's failures at the last
@@ -224,12 +226,74 @@ others' are refused. So are those of a competing-risks or multi-state model
 with a cause or transition on one of the other three. On every other baseline,
 one of your own included, they are a known gap: the search can stop short of
 the region's extreme with no warning. A 95% bound was found 21% short on
-``NormalAH``, 7.3% on ``LogisticAH`` and 16 to 20% on ``LogNormalAH`` and
-``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic; a 99%
-bound 11 to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+``NormalAH``, 7.3% on ``LogisticAH``, 23% on ``GammaAH`` and 16 to 20% on
+``LogNormalAH`` and ``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or
+LogLogistic; a 99% bound 4.5% off on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.
+
+**An effect near 0 on a baseline whose hazard starts from 0.** Likelihood-ratio
+bounds and the p-value of ``likelihood_ratio_test()`` are read against a
+chi-squared distribution. On a Weibull baseline of shape 2 or more, or a
+Rayleigh, that is the wrong one for an effect close to 0: a protective effect
+is stopped at the edge of the support by the earliest failures, whose own
+hazard is close to 0, and more units help little. The bounds are then too
+narrow and the p-value too small. With no difference between two groups, a 95%
+interval for the coefficient held 0 in this share of simulated samples:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Baseline
+     - 40 units
+     - 200 units
+     - 1000 units
+   * - Weibull, shape 1.5
+     - 92%
+     - 94%
+     - 95%
+   * - Weibull, shape 2
+     - 90%
+     - 92%
+     - 93%
+   * - Weibull, shape 3
+     - 88%
+     - 89%
+     - 89%
+   * - Rayleigh
+     - 90%
+     - 91%
+     - 92%
+   * - Gompertz (its hazard starts above 0)
+     - 94%
+     - 95%
+     - 95%
+
+So ``likelihood_ratio_test()`` finds an effect that is not there in 8 to 12% of
+samples of 40 units on the first four, and not in 5%. The bound on the
+survival of the group with the coefficient is as short (89 to 92% at 40 units);
+the bounds of the group without it are not (93 to 94%). The bootstrap is no way
+out: at 40 units the interval for the coefficient held 0 in 89% of samples at
+shape 2 and in 77% at shape 3 (``method='bca'``: 89% and 83%). Wald bounds are
+long enough, and too wide: they held 0 in 96 to 100% of samples, and so have
+little power to find a small effect.
+
+Where the effect clearly adds hazard the chi-squared distribution serves. With
+a coefficient of 0.05, on baselines whose own hazard is 0.13 to 0.23 at the
+median life, the interval held the truth in 94% of samples of 40 units and in
+95% of 200, on each of them. With 0.02, at shape 2, it held it in 92% and 94%.
+Most of the misses are of fits on the boundary of their support, so the bounds
+and the test warn there. A multi-state model whose transitions are fitted
+together (moves known to lie between two times, right-truncated units, visits)
+cannot tell that one of them is on that boundary, and gives no such warning.
+
+A competing-risks or multi-state model takes its bounds from every cause or
+transition at once. With an ``ExponentialAH`` one on the boundary of its
+support, as where nobody in a group failed of that cause, they are found
+exactly if every cause of a competing-risks model is an ``ExponentialAH``, and
+are ``nan`` with a warning otherwise: the search cannot leave the boundary, and
+stopped at bounds that were far too narrow.
 
 At small sample sizes every bound method of an additive hazards model can
 fall short of its nominal level on some targets. In a study of 74

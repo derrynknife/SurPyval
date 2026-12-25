@@ -29,6 +29,7 @@ from surpyval.recurrent.regression.recurrent_cox import (
     _layout,
     rows_from_event_times,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 # -- a closed form ----------------------------------------------------------
 
@@ -517,10 +518,12 @@ def test_prediction_refusals():
     # (cif_cb gives robust bounds: test_recurrent_cox_robust.py)
 
 
-def test_no_finite_maximum_is_said_and_has_no_errors():
+def test_no_finite_maximum_is_refused_and_has_no_errors_if_fitted():
     # The covariate is 1 exactly where there are no events.
     x, Z, i, c = _four_items((2, 1, 0, 0))
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="every event has the"):
+        AndersenGill.fit(x, Z, i=i, c=c)
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = AndersenGill.fit(x, Z, i=i, c=c)
     assert model.maximum == "no finite maximum"
     assert np.isnan(model.standard_errors()).all()

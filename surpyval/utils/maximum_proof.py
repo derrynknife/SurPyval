@@ -43,6 +43,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import reached
+
 #: A fit is proven to be the maximum where the log-likelihood is shown to
 #: be nowhere more than this above the fit's. Each estimate is then within
 #: 0.0014 standard errors of the maximum's, whatever the sample size (a
@@ -83,6 +85,27 @@ class Proof(NamedTuple):
         """Whether the point is proven to be the maximum, to within
         :data:`PROVEN_WITHIN`."""
         return self.short_by is not None and self.short_by <= PROVEN_WITHIN
+
+
+def not_below_rounding(gap: float, size: float) -> float:
+    """``gap``, or what rounding hides in the log-likelihood if that is
+    more: the last place of its ``size``, its value or the number of its
+    terms, whichever is known and the larger.
+
+    The ceiling is worked out from the slopes, and comes out as small as
+    1e-25. The log-likelihood is computed to about 1e-16 of its size, so
+    that no one could see such a difference, and the slopes' own rounding,
+    of which a proof takes no account, can cost more. It is never raised
+    above :data:`PROVEN_WITHIN`: the proof stands whatever the size.
+
+    Examples
+    --------
+    >>> from surpyval.utils.maximum_proof import not_below_rounding
+    >>> not_below_rounding(1e-25, -1024.0), not_below_rounding(1e-9, 3.0)
+    (2.2737367544323206e-13, 1e-09)
+    """
+    least = float(np.finfo(float).eps) * max(1.0, abs(size))
+    return max(gap, min(least, PROVEN_WITHIN))
 
 
 def _corners(d: int) -> npt.NDArray:
@@ -279,7 +302,7 @@ def prove(
         if S is not None:
             best = ceiling(slope, at, S, inside, g)
             if best is not None and best <= PROVEN_WITHIN:
-                return Proof(at, best, False)
+                return Proof(at, not_below_rounding(best, value), False)
         for step in range(NEWTON_STEPS + 1):
             S = inverse_root(information(at))
             if S is None:
@@ -296,7 +319,44 @@ def prove(
                 break
             at, value, g = moved
             best = None
+        if best is not None:
+            best = not_below_rounding(best, value)
     return Proof(at, best, at is not start)
+
+
+def concave_state(
+    slope: Callable[[npt.NDArray], npt.NDArray],
+    at: npt.ArrayLike,
+    information: npt.ArrayLike,
+) -> "tuple[str, float | None]":
+    """What a fit that passed its checks reached (its ``maximum``) and its
+    ``maximum_gap``, where its log-likelihood is concave in all its
+    parameters, at any value of them: ``"verified"`` where ``at`` is proven
+    to be the maximum, to within :data:`PROVEN_WITHIN`, and otherwise
+    ``"not proven"`` and ``None``. The fit is left where it is.
+
+    ``slope`` is the gradient and ``information`` minus the second
+    derivative at ``at``, near enough: it only places the points.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.maximum_proof import concave_state
+    >>> state, gap = concave_state(lambda t: 1.0 - t, [1.0], [[1.0]])
+    >>> state, gap < 1e-6
+    ('verified', True)
+    >>> concave_state(lambda t: 1.0 - t, [1.1], [[1.0]])
+    ('not proven', None)
+    """
+    at = np.atleast_1d(np.asarray(at, dtype=float))
+    if not at.size:
+        return reached(True, proven=True), 0.0
+    S = inverse_root(information) if np.all(np.isfinite(at)) else None
+    with np.errstate(all="ignore"):
+        gap = None if S is None else ceiling(slope, at, S, lambda t: True)
+    if gap is None or gap > PROVEN_WITHIN:
+        return reached(True), None
+    return reached(True, proven=True), not_below_rounding(gap, 1.0)
 
 
 def _newton_step(
@@ -426,5 +486,7 @@ def log_sum_exp_shortfall(
     if y < 1e-3:
         # The closed form loses its digits: its series, 1 + y/3 + y^2/6 +
         # y^3/10 + ..., with 1/5 for the 1/6 to cover the terms left out
-        return 0.5 * length**2 * (1.0 + y / 3.0 + y**2 / 5.0)
-    return (y + (1.0 - y) * float(np.log1p(-y))) / R**2
+        gap = 0.5 * length**2 * (1.0 + y / 3.0 + y**2 / 5.0)
+    else:
+        gap = (y + (1.0 - y) * float(np.log1p(-y))) / R**2
+    return not_below_rounding(gap, terms)

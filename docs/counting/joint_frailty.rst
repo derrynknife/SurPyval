@@ -12,6 +12,13 @@ the last event. The theory is on :doc:`/Recurrent Event Regression
 Analysis`, with worked examples on :doc:`/Recurrent Event Regression
 Modelling with SurPyval`.
 
+Data in which a group of units has no recurrent event, or no terminal one,
+have no best fit: the likelihood keeps rising as that part's coefficient falls.
+They are refused (``NoFiniteMaximumError``), naming the part and the covariate;
+merge the group with another, or leave the covariate out. Where a group without
+a terminal event entered late (``tl``) this is not proven, and the fit warns
+instead.
+
 The fitter
 ----------
 

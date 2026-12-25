@@ -84,6 +84,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_columns,
@@ -263,6 +264,7 @@ class _Process:
         return np.where(missing, np.nan, out)
 
 
+@names_its_missing_bounds
 class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     r"""
     A fitted censored quantile regression: the coefficient process

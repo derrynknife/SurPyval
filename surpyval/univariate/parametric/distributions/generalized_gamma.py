@@ -423,6 +423,11 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             )
         return super()._runaway_advice(runaway, values, offset)
 
+    #: Along a line on which Q runs off with sigma Q held the likelihood can
+    #: be nearly level: a fit is taken all the way to its top
+    #: (``fitters.mle._to_the_top``).
+    _can_be_level = True
+
     #: How many times its own size (or 1) the standard error of Q is before
     #: a fit says that the data do not determine the parameters.
     _MOST_OF_Q = 10.0
@@ -441,14 +446,20 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
 
         Data close to a power law put it there, most of all in intervals:
         Q can grow without end, with sigma Q held, and the likelihood
-        changes by less than 1e-5. The curvature along that line is then
-        the rounding of the other two's, whose derivatives are differences
-        of the incomplete gamma function. Of 53 verified fits to random
-        intervals of power laws the 40 whose standard error was below 10
-        times Q had it right to 0.13%, and from 60 times it was up to 43%
-        off. More digits would not help: there is no scale to give."""
+        changes by less than 1e-5. The standard errors are right there, as
+        the fit is taken all the way to the top (``_can_be_level``): on 48
+        such samples within 0.3% of those at the maximum found with 50
+        digits, where they were 0.1 to 244 times Q. They are of an estimate
+        that the data hardly choose."""
         if warn_if_below_a_limit(self, surv_data, results):
             return True
+        self._warn_if_nearly_level(results)
+        return False
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn where the standard error of Q is more than ``_MOST_OF_Q``
+        times Q (``_warn_if_below_a_limit``): of any maximum, a proven one
+        too."""
         cov = results.get("_covariance")
         if (
             estimates_only_active()
@@ -456,12 +467,12 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             or cov is None
             or not onp.all(onp.isfinite(results["params"]))
         ):
-            return False
+            return
         Q = float(results["params"][2])
         variance = float(onp.asarray(cov, dtype=float)[2, 2])
         most = self._MOST_OF_Q * max(1.0, abs(Q))
         if 0 < variance <= most * most:
-            return False
+            return
         size = (
             f"has a standard error of {onp.sqrt(variance):.2g}"
             if variance > 0
@@ -471,15 +482,14 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             "The data do not determine the parameters of this "
             f"GeneralizedGamma: Q = {Q:.4g} {size}, and the likelihood is "
             "nearly level along a line on which mu, sigma and Q change "
-            "together. Their standard errors and Wald bounds mean little, "
-            "and can be wrong by a factor of two; use the bounds on a "
-            "function inside the range of the data (cb, quantile_cb), which "
-            "hardly depend on where on that line the fit is, or compare a "
-            "family with fewer parameters (surpyval.fit_best).",
+            "together. Their estimates and Wald bounds mean little; use the "
+            "bounds on a function inside the range of the data (cb, "
+            "quantile_cb), which hardly depend on where on that line the fit "
+            "is, or compare a family with fewer parameters "
+            "(surpyval.fit_best).",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-        return False
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -490,7 +500,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         # its maximum is closed form or a fast search.
         from surpyval.univariate.parametric import LogNormal
 
-        with onp.errstate(all="ignore"):
+        with onp.errstate(all="ignore"), ignoring_warnings():
             ln = LogNormal._fit_from_surpyval_data(data, how="MLE")
         mu, sigma = (float(v) for v in ln.params)
         if not (onp.isfinite(mu) and onp.isfinite(sigma) and sigma > 0):
@@ -513,7 +523,8 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import Weibull
 
         try:
-            with onp.errstate(all="ignore"):
+            # (its own warnings say nothing of the GeneralizedGamma's answer)
+            with onp.errstate(all="ignore"), ignoring_warnings():
                 wb = Weibull._fit_from_surpyval_data(data, how="MLE")
             alpha, beta = (float(v) for v in wb.params)
         except Exception:
@@ -521,6 +532,82 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         if not (alpha > 0 and beta > 0 and onp.isfinite(alpha * beta)):
             return []
         return [onp.array([onp.log(alpha), 1.0 / beta, 1.0])]
+
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """On failures at known ages, the member that the proof of whether
+        there is a maximum found (``_generalized_gamma_maximum``), where it
+        is more likely than the fit. On ages close together for their size
+        the searches from the LogNormal and the Weibull can stop below it:
+        seven failures near 1.7e9 ended at -13.1236, against -12.9015 at
+        the member (the second reading)."""
+        offset, zi, lfp, fixed = options
+        rows = None if offset or zi or lfp or fixed else self._ages(surv_data)
+        if rows is None:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            decide,
+        )
+
+        found = decide(rows.start, rows.weight)
+        if found.exists is False or found.member is None:
+            return None
+        member = onp.array(found.member, dtype=float)
+        with onp.errstate(all="ignore"):
+            value = float(
+                onp.sum(rows.weight * self.log_df(rows.start, *member))
+            )
+        fit = -float(results.get("_neg_ll", onp.inf))
+        if not (value > fit + 1e-9 * max(1.0, abs(value))):
+            return None
+        return member
+
+    def _ages(self, surv_data: SurpyvalData) -> Any:
+        """The rows as ``Ranges`` where they are failures at known ages (at
+        two ages or more), unweighted and without windows; else ``None``:
+        what ``_generalized_gamma_maximum`` reads."""
+        from surpyval.univariate.parametric._maximum_exists import (
+            failure_ranges,
+        )
+
+        if (
+            surv_data.weighted
+            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
+        ):
+            return None
+        rows = failure_ranges(self, surv_data)
+        if (
+            not len(rows.start)
+            or not onp.all(rows.start == rows.end)
+            or len(rows.start) != len(surv_data.x)
+            or onp.ptp(rows.start) == 0
+        ):
+            return None
+        return rows
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """On failures at known ages, how far below the maximum the fit
+        ``params`` is at most, where it is shown to be within
+        ``PROVEN_WITHIN`` of it: the ceiling of the proof of whether there
+        is one (``_generalized_gamma_maximum.gap``)."""
+        rows = self._ages(surv_data)
+        if rows is None:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            gap,
+        )
+        from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+        mu, sigma, Q = (float(v) for v in params)
+        return gap(
+            rows.start, rows.weight, (mu, sigma, Q), PROVEN_WITHIN, memo=memo
+        )
 
     @staticmethod
     def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
@@ -992,6 +1079,19 @@ class _LogGamma_(GeneralizedGamma_):
         self.support = (-np.inf, np.inf)
 
     def _offset_limit_family(self) -> Any:
+        return None
+
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
         return None
 
     def _warn_if_below_a_limit(

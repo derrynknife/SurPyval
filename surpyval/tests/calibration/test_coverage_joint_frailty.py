@@ -39,6 +39,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import JointFrailty
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -52,6 +53,22 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/recurrent/joint_frailty.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_recovery_and_coverage",
+        "JointFrailty",
+        ("param_cb", "sf_cb:sf", "mcf_cb:mcf"),
+        "wald",
+    ),
+    covers(
+        "test_recovery_and_coverage",
+        "JointFrailty",
+        "param_cb",
+        "lr",
+        "theta and alpha",
+    ),
 )
 
 N = 200

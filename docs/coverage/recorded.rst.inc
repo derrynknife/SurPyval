@@ -1434,3 +1434,73 @@
      - 0.870
      - 2026-12-10
      - ``surpyval/tests/calibration/test_coverage_fine_gray_cif_strata_cluster.py:137``
+   * - WeibullMixtureCure
+     - Wald
+     - cure_probability_cb (share 0.3)
+     - 300
+     - right, followed to the median of F0
+     - 250
+     - 0.95
+     - 0.372
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - WeibullMixtureCure
+     - Wald
+     - cure_probability_cb (share 0.5)
+     - 300
+     - right, followed to the median of F0
+     - 250
+     - 0.95
+     - 0.412
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - WeibullPromotionTimeCure
+     - Wald
+     - cure_probability_cb (share 0.3)
+     - 300
+     - right, followed to the median of F0
+     - 250
+     - 0.95
+     - 0.808
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - WeibullPromotionTimeCure
+     - Wald
+     - cure_probability_cb (share 0.5)
+     - 300
+     - right, followed to the median of F0
+     - 250
+     - 0.95
+     - 0.808
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - PromotionTime(Weibull)
+     - Wald
+     - param_cb(alpha)
+     - 300
+     - right, followed to the median of F0
+     - 200
+     - 0.95
+     - 0.78
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - PromotionTime(Weibull)
+     - Wald
+     - param_cb(beta)
+     - 300
+     - right, followed to the median of F0
+     - 200
+     - 0.95
+     - 0.895
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``
+   * - PromotionTime(Weibull)
+     - Wald
+     - param_cb(theta)
+     - 300
+     - right, followed to the median of F0
+     - 200
+     - 0.95
+     - 0.785
+     - 25 Dec 2026 (first full run)
+     - ``test_coverage_cured_share.py``

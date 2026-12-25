@@ -181,15 +181,17 @@ through each property that applies to it:
   ``coefficients``);
 - that a fit which maximises a likelihood says what it reached
   (``test_maximum.py``): its model's ``maximum`` is ``"verified"`` (only
-  with a proof), ``"not proven"`` (its answer passes the checks),
+  with a proof, its ``maximum_gap``), ``"not proven"`` (its answer passes the checks),
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
   higher elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
   gives the warning of one of the last two exactly when it is that one, and
   one of the first three has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
-  parameters. **A new likelihood fitter must set** ``maximum``
-  (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
-  answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
+  parameters, or, for an additive hazards fit held on the boundary of its
+  support (it warns so, and its model's ``held_at`` is not ``None``),
+  nothing higher along that boundary. **A new likelihood fitter must
+  set** ``maximum`` (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a
+  check of its answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
   whose answer may need polishing -- with ``warn_unverified`` or
   ``warn_no_maximum`` where it does not pass, and
   ``surpyval.utils.no_maximum.reached`` for the word (``"not proven"``
@@ -490,9 +492,42 @@ of it, its commit and its date as they are (without ``--into`` every case that
 is not in the cache is dropped):
 ``surpyval/tests/test_bounds_matrix.py`` fails, naming these commands, when a
 case is missing from the JSON or the page is not the JSON's rendering. A
-reference or coverage study is credited only when it is recorded in the
-script's ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES`` (the same test checks each
-recorded test exists): add the entry with the test that adds the reference.
+reference is credited only when it is recorded in the script's
+``REFERENCE_TESTS`` (the same test checks each recorded test exists): add the
+entry with the test that adds the reference. A coverage study says itself what
+it covers (below); ``studies`` marks its cells in the committed JSON and
+renders.
+
+The coverage map
+----------------
+
+:doc:`Coverage Map` says which bounds the registry declares have a calibration
+study, and :file:`surpyval/tests/test_coverage_map.py` keeps it true: it fails
+when a declared bound has neither a study nor a listed exemption. The pieces:
+
+- **Each study declares what it covers**, in ``COVERS`` beside its ``MODULES``
+  (``surpyval/tests/calibration/_covers.py`` says what a declaration claims),
+  or, with ``no_registered_bound``, why it covers none.
+- **The exemptions** are ``surpyval/tests/calibration/coverage_exemptions.json``,
+  one line a case and bound. ``no study yet`` is a gap, written down. ``same
+  bound`` is a bound that is a studied one transformed, end for end, and names
+  it: ``ff`` and ``Hf`` from ``sf``, only where the conformance suite checks
+  that they are (``test_ff_and_Hf_bounds_are_the_sf_bounds_transformed``).
+  There is no third reason: another model, another option or another kind of
+  bound is another study.
+- **The page** is written by ``python scripts/coverage_map.py``, from the
+  registry, the declarations and the exemptions; nothing is fitted.
+
+After a study is added or changed, or the registry declares a new bound:
+
+.. code-block:: bash
+
+    python scripts/coverage_map.py exempt   # the list again; prints what is new
+    python scripts/coverage_map.py          # the page
+    python scripts/bounds_matrix.py studies # the (c) marks of the bounds matrix
+
+Read what ``exempt`` prints as new: each is a bound users are offered whose
+coverage nobody has measured. Say so in the pull request, or write the study.
 
 Mutation testing
 ----------------
@@ -840,7 +875,7 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``main``
+25 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
 ``.github/calibration_plan.py`` (``studies``: ``all`` but the

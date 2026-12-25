@@ -93,7 +93,7 @@ def test_right_truncated_two_states_is_the_univariate_fit():
         tl=np.where(tl > 0, tl, -np.inf), i=np.arange(x.size),
         transitions=TWO, tr=tau,
     )  # fmt: skip
-    assert ms.maximum == "verified"
+    assert ms.maximum == "not proven"
     assert_allclose(ms.log_likelihood, -uni.neg_ll(), rtol=0, atol=1e-8)
     assert_allclose(ms.params, uni.params, rtol=1e-5)
     back = sp.from_dict(ms.to_dict())
@@ -164,7 +164,7 @@ def test_truncation_is_recovered_and_ignoring_it_is_biased():
     truth = np.concatenate([PARS[p] for p in PARS])
     z = (fit.params - truth) / fit.standard_errors()
     z_naive = (naive.params - truth) / naive.standard_errors()
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert np.all(np.abs(z) < 3), z
     assert np.max(np.abs(z_naive)) > 3, z_naive
 
@@ -325,6 +325,6 @@ def test_lognormal_all_truncated_fixture_is_an_interior_maximum():
         model = ParametricMultiState.fit(
             **d, i=np.array(i), tr=np.array(tr), dist=sp.LogNormal
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     mus = model.params.reshape(4, 2)[[1, 3], 0]
     assert np.all((mus > 6.0) & (mus < 7.5)), mus

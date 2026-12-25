@@ -50,6 +50,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -66,6 +67,37 @@ MODULES = (
     "surpyval/univariate/nonparametric/nonparametric_fitter.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_nonparametric_coverage",
+        ("KaplanMeier", "NelsonAalen", "FlemingHarrington"),
+        "cb:sf",
+        "wald",
+        "with sampling weights",
+    ),
+    covers(
+        "test_weibull_coverage",
+        "Weibull",
+        ("param_cb", "cb:sf"),
+        "wald",
+        "with sampling weights",
+    ),
+    covers(
+        "test_weibull_median_coverage",
+        "Weibull",
+        "quantile_cb:qf",
+        "wald",
+        "with sampling weights",
+    ),
+    covers(
+        "test_case_bootstrap_coverage",
+        "Weibull",
+        ("param_cb", "cb:sf"),
+        "bootstrap",
+        "with sampling weights",
+    ),
 )
 
 TRUE = sp.Weibull.from_params([10.0, 1.5])

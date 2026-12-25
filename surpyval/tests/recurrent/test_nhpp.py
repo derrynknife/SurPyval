@@ -117,7 +117,7 @@ def test_665_crow_amsaa_closed_form_mle():
     # P(N(0, 100] >= 1), maximised away from the time-terminated answer.
     via_tr = CrowAMSAA.fit(t, tr=100.0)
     assert via_tr.res.message != "closed-form maximum-likelihood estimate"
-    assert via_tr.maximum == "verified"
+    assert via_tr.maximum == "not proven"
     alpha, b = via_tr.params
     selection_ll = (
         np.sum(np.log(b) - b * np.log(alpha) + (b - 1) * np.log(t))

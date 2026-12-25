@@ -70,7 +70,17 @@ Inputs
    not have is Python's own ``TypeError`` naming it, which the check
    accepts: what it fails is a fit that swallows the keyword.
    ``properties/test_validation.py`` generates invalid data for the
-   univariate, Cox, competing-risks and recurrent fitters. Not checked:
+   univariate, Cox, competing-risks and recurrent fitters.
+
+   A question a model has no answer to is refused the same way.
+   ``conformance/test_missing_bounds.py`` asks every registered model for
+   the bounds it lacks (``cb``, ``param_cb``, ``quantile_cb``,
+   ``mean_cb``, and any that another model has of a quantity this one has
+   too): each is named, with the reason and what to use, and what it says
+   to use has to be there (the list is ``surpyval/utils/ways_out.py``).
+   ``conformance/test_missing_fit_bayes.py`` does it for the ``fit_bayes``
+   of every public fitter, and ``test_not_available.py`` finds a refusal
+   that is a ``NotImplementedError`` alone. Not checked:
    the alternate ways of fitting (``fit_from_df``, a formula,
    ``fit_tvc``), whose own tests refuse their inputs; that a message
    says how to fix the input (it is read in review); and ``method=`` on
@@ -151,7 +161,9 @@ Outputs
 9. **Valid and accurate values.** Survival stays in :math:`[0, 1]` and
    never increases; cumulative quantities never decrease. The documented
    exception is the parametric additive hazards models, whose survival can
-   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376); the Lin-Ying model
+   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376), and the multi-state
+   models with such a transition, whose probabilities can be below 0 or above
+   1 there: predictions at such times are ``nan``. The Lin-Ying model
    predicts with the running maximum of its estimate. The other is net
    survival (``RelativeSurvival``), a difference of hazards rather than a
    probability: it rises, and can exceed 1, where fewer units fail than
@@ -199,7 +211,8 @@ Estimation
     If the estimator has no optimum on the data, the fit refuses or warns;
     it never returns a silent degenerate answer. Where the data do not
     determine a coefficient -- a covariate column that is constant where
-    the model has an intercept, or a combination of the others -- the fit
+    the model has an intercept or is one of the covariates about their means
+    (``center=True``), or a combination of the others -- the fit
     says so: the coefficient is ``nan`` and listed in ``aliased``, with
     one warning naming the column, rather than an arbitrary value.
 
@@ -231,9 +244,19 @@ Estimation
     compares it with every direction there can be on small samples), and
     so do the accelerated life models whose log life (or life) is a sum of
     terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    those fitted to units seen through windows under a Weibull, Gumbel,
+    LogNormal or Normal law also where the law can spread out without end
+    and it is proven that no law of the family is better
+    (``univariate/regression/test_windowed_maximum.py``, against a direct
+    search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
-    separate the units, by the same check. The growth and
+    separate the units, by the same check. The cure and zero-inflated ones
+    also refuse a latency that the covariates let tighten around every
+    failure age, a cure model of units that all failed, and, where it can be
+    proven, a follow-up too short to show units that never fail (that one
+    after the search, whose answer the proof starts from;
+    ``univariate/regression/test_proven_share_regressions.py``). The growth and
     repairable-system models refuse data on which the fitting method asked
     for is proven to have no best fit, before the search, each method by a
     test of its own (``recurrent/test_no_best_fit.py``: every small event
@@ -248,7 +271,8 @@ Estimation
     that has coefficients with a repeated covariate column, and with a
     constant one where it has an intercept, and requires the aliasing and
     otherwise the fit without the column; the time-varying fits are
-    checked in ``univariate/regression/test_aliasing.py``. The
+    checked in ``univariate/regression/test_aliasing.py``, and those with
+    ``center=True`` in ``test_centred_aliasing.py`` beside it. The
     derivatives a fit takes -- the gradient and Hessian with which it
     searches, verifies its maximum and computes its covariance -- agree
     with finite differences at the fit, for every registered model that
@@ -268,8 +292,8 @@ Estimation
     reason. A fit accepts an optimiser's answer only when it is a
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
-    with no finite maximum is refused or warns so (#392), whatever the
-    model. And by
+    with no finite maximum is refused where that is proven from the data,
+    and otherwise warns so (#392), whatever the model. And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and
@@ -277,17 +301,23 @@ Estimation
     records what it reached as its model's ``maximum``
     (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
     maximum"``, or
-    ``"local maximum"`` for an additive hazards fit, an offset fit or a
-    mixture on a likelihood with no highest point and for an
-    ``ExpoWeibull`` that a limit of its family fits better than), warns
+    ``"local maximum"`` for an additive hazards fit, an offset fit, a
+    mixture or a change point at an estimated time on a likelihood with no
+    highest point and for an ``ExpoWeibull`` that a limit of its family
+    fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that
     says it is at a maximum passes an independent check at the reported parameters (the
     gradient of the model's own likelihood ~0 and its Hessian positive
     definite, a parameter on a boundary of its space held out where the
     likelihood does not rise off it, and a refit from off it finding
-    nothing higher, #579). "Zero gradient" has one tolerance everywhere,
-    ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
+    nothing higher, #579). A fit whose maximum is on the boundary of its
+    model's support, where no gradient is zero, records the observation
+    that holds it there as ``model.held_at`` and warns; ``maximum`` says
+    what is known of it all the same, a constrained search there finds
+    nothing higher, and code that needs a stationary point asks
+    ``no_maximum.ordinary_maximum``. "Zero gradient" has one tolerance
+    everywhere, ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
     component of the gradient of the negative log-likelihood in the
     scale the check works in (the search's, for a univariate fit; for
     a likelihood not written for autograd, ``verified_maximum``'s: the
@@ -307,19 +337,36 @@ Estimation
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
-    the two-parameter families, for seven parametric regressions and for
-    ``CoxPH``, on the data listed under "Proof of the maximum" in
-    :doc:`Parametric Estimation`. The most the fit can be short by is kept
-    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is ``"unverified"``
-    whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by
+    the two-parameter families, for nine parametric regressions, for most
+    cure and zero-inflated regressions, for ``Distributional`` with covariates
+    on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
+    ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
+    ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
+    intensities, on the data listed under "Proof of the maximum" in
+    :doc:`Parametric Estimation`. A fit with zeros or a limited share has a
+    proof of its own there, though its log-likelihood is not concave
+    (``fitters/share_proof.py``), and one without it is ``"not proven"``.
+    The most the fit can be short by is kept as ``model.maximum_gap``
+    (``None`` where there is no proof, 0 for a formula's answer). Where the
+    log-likelihood is concave, a distribution, a life regression or a
+    ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
+    (the others, an additive hazards fit among them, are ``"not proven"``),
+    and a fit with one is never ``"no finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
-    coordinates), and for the regressions by
-    ``univariate/regression/test_proven_maximum_regression.py``. Every
+    coordinates), by ``univariate/parametric/test_share_proof.py`` for
+    zeros and a limited share (no independent search, and no random member,
+    above a ceiling), and for the regressions by
+    ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_weighted_partial_proofs.py``,
+    ``univariate/regression/test_additive_edge_record.py`` (additive
+    hazards, on the boundary of the support too) and
+    ``univariate/test_proven_glm.py``, and for the intensities by
+    ``utils/test_intensity_proof.py``; and
+    ``conformance/test_maximum.py`` checks of every registered model that
+    it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a
     higher peak elsewhere, or a likelihood that has none, can pass them.
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
@@ -368,7 +415,10 @@ Uncertainty
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
-    the hypothesis tests, not every model.
+    the hypothesis tests, not every model. :doc:`Coverage Map` lists which
+    declared bounds have a study, and ``test_coverage_map.py`` fails for
+    one that has neither a study nor a place on the list of those that do
+    not (``surpyval/tests/calibration/coverage_exemptions.json``).
 
 18. **Intervals behave consistently.** Bounds contain the estimate and stay
     in the valid range; a one-sided bound is the matching end of the

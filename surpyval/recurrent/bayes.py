@@ -57,6 +57,7 @@ from surpyval.utils.model_data import (
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _ON = ("cif", "iif", "mtbf")
 #: The largest count a predictive distribution is tabulated to, past its
@@ -769,6 +770,7 @@ class CountPrediction(CountDistribution):
         return self._lines("Predicted events in", line)
 
 
+@names_its_missing_bounds
 class BayesianRecurrence(BayesianResult):
     """
     A Bayesian fit of a recurrent-event process (``CrowAMSAA.fit_bayes``,
@@ -1419,6 +1421,7 @@ def _is_pi_fit(model: Any) -> bool:
 register_adapter(_is_pi_fit, lambda model: ProportionalIntensityTarget(model))
 
 
+@names_its_missing_bounds
 class BayesianProportionalIntensity(BayesianRecurrence):
     """
     A Bayesian fit of a proportional intensity model
@@ -1667,6 +1670,7 @@ TOTAL_DRAWS = 4000
 TOTAL_SEED = 20261125
 
 
+@names_its_missing_bounds
 class BayesianCauseSpecific(SerialisableMixin):
     """
     A Bayesian fit of cause-specific intensities

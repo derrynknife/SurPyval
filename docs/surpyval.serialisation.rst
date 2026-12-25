@@ -88,7 +88,7 @@ Some details differ between families:
   a formula is saved with its levels and fitted transform statistics
   (``C(...)``, ``scale()``, ``poly()``, splines); a formula whose state
   cannot be stored as JSON raises at ``to_dict`` instead.
-- A model of a ``Discretize(...)`` distribution is read back like any
+- A model of a ``Discretize(...)`` or ``PromotionTime(...)`` distribution is read back like any
   other. A model of a ``CustomDistribution`` stores the distribution's
   name only (its cumulative hazard is a Python function):
   ``from_dict`` reads it back in a session that has constructed the same
@@ -273,11 +273,19 @@ Keys any model writes when they apply
    * - ``maximum_gap``
      - A fit proven to be the maximum of its likelihood: the most its
        log-likelihood can be below the highest there is, at most 0.000001
-       (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
+       (0 for an exact formula). Without it, a ``maximum`` of
+       ``"verified"`` is read as ``"not proven"``: SurPyval 0.35 and
+       earlier wrote ``"verified"`` for every fit that passed the checks
+       made at it. They ignore the key.
+   * - ``held_at``
+     - An additive hazards fit on the boundary of its support, where its
+       hazard is 0: the time of the observation that holds it there. Its
+       standard errors are approximate. SurPyval 0.35 and earlier ignore
+       it.
    * - ``no_highest_point``
-     - A fit with an offset, or a mixture, whose ``maximum`` is
-       ``"local maximum"`` because its likelihood has no highest point:
-       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+     - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
+       estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
+       its likelihood has no highest point: ``true``. Without it a ``"local maximum"`` is read as a fit that a
        simpler model fits better than, and its likelihood-ratio bounds warn
        so. SurPyval 0.35 ignores the key and reads every such file that way;
        the estimates and bounds are the same.
@@ -310,9 +318,10 @@ it:
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
        (proven), ``"not proven"`` (it passed the checks made at the fit),
-       ``"local maximum"`` (an additive hazards fit, a fit with an offset or
-       a mixture whose likelihood has no highest point, or an
-       ``ExpoWeibull`` that a limit of its family fits better than),
+       ``"local maximum"`` (an additive hazards fit, a fit with an offset,
+       a mixture or a change point at an estimated time whose likelihood has
+       no highest point, or an ``ExpoWeibull`` that a limit of its family
+       fits better than),
        ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
@@ -380,6 +389,14 @@ with its own ``schema``.
      - ``"model": "SemiParametricRegressionModel"``
      - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``, ``data_summary``
      - ``tl``, ``strata``, ``firth``
+   * - ``CaseCohortModel``
+     - ``"model": "CaseCohortModel"``
+     - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``maximum``, ``data_summary``, ``design``, ``curve_variance``
+     - ``tl``
+   * - ``NestedCaseControlModel``
+     - ``"model": "NestedCaseControlModel"``
+     - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``, ``data_summary``, ``design``
+     - ``curve_variance`` (with ``x=`` and ``at_risk=``)
    * - ``FrailtyModel``
      - ``"model": "FrailtyModel"``
      - ``kind``, ``family``, ``distribution``, ``dist_params``, ``beta``, ``theta``, ``k_dist``, ``param_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``n_events_weighted``, ``n_obs_weighted``, ``_neg_ll``, ``maximum``, ``covariance``

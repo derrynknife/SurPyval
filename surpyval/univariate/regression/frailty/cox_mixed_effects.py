@@ -50,12 +50,15 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_formats import xcnt_handler
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -78,6 +81,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -92,6 +96,7 @@ from ..proportional_hazards.cox_likelihood import (
     strata_labels,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     FrameDesign,
     check_covariate_width,
@@ -863,10 +868,21 @@ def _fit(
     p_all = Zfull.shape[1]
     tl_cox = tl if data.truncated else None
     strata_arg = None if data.strata is None else data.strata
-    maximum = "verified"
+    # (a proof of the Cox fit's maximum is none of this model's)
+    maximum = reached(True)
     cox = None
     if p_all:
-        with collecting_warnings() as caught:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+            "CoxPH.fit(..., penalizer=0.1), which have no random effects."
+        )
+        with (
+            collecting_warnings() as caught,
+            refused_as(
+                ways,
+                what="the partial likelihood, whatever the random effects,",
+            ),
+        ):
             cox = CoxPH.fit(
                 x,
                 Zfull,
@@ -877,7 +893,7 @@ def _fit(
                 strata=strata_arg,
                 center=True,
             )
-        maximum = cox.maximum
+        maximum = combined_maximum([cox.maximum, maximum])
         for caught_warning in caught:
             warnings.warn(
                 str(caught_warning.message),
@@ -1063,6 +1079,7 @@ def _term_record(
 # -- the model ------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class CoxMixedEffectsModel(
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
@@ -1893,7 +1910,7 @@ class CoxMixedEffectsModel(
 
     def random(self, *args: Any, **kwargs: Any) -> Any:
         """Refused: see the message."""
-        raise NotImplementedError(_NO_RANDOM)
+        raise NotAvailable(_NO_RANDOM)
 
     # -- printout and serialisation ------------------------------------------
 

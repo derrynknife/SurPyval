@@ -56,6 +56,7 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -75,6 +76,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"
@@ -419,6 +421,7 @@ def _cox_from_dict(model_dict: dict) -> Any:
     return spr.SemiParametricRegressionModel.from_dict(model_dict)
 
 
+@names_its_missing_bounds
 class RecurrentCoxModel(SerialisableMixin):
     """
     A fitted semi-parametric regression for repeated events: the result
@@ -510,9 +513,17 @@ class RecurrentCoxModel(SerialisableMixin):
 
     @property
     def maximum(self) -> str:
-        """What the fit reached (``"verified"``, ``"unverified"`` or
-        ``"no finite maximum"``), as its warnings say."""
+        """What the fit reached (``"verified"``, ``"not proven"``,
+        ``"unverified"`` or ``"no finite maximum"``), as its warnings
+        say."""
         return self.cox.maximum
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the partial log-likelihood can be below its maximum,
+        where that is proven (:attr:`maximum` ``"verified"``); otherwise
+        ``None``."""
+        return self.cox.maximum_gap
 
     @property
     def tie_method(self) -> str:
@@ -989,7 +1000,7 @@ class RecurrentCoxModel(SerialisableMixin):
         from surpyval.utils.rng import as_generator
 
         if self.kind == WLW:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "The Wei-Lin-Weissfeld model cannot simulate an item's "
                 "history: it gives the time from the start to each event "
                 "number its own marginal model and says nothing of how "
@@ -1436,6 +1447,10 @@ def fit_layout(
     from surpyval.univariate.regression.proportional_hazards.cox_ph import (
         strata_set_internally,
     )
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refused_as,
+    )
 
     layout = _layout(kind, rows, _check_max_events(max_events))
     if not (layout["c"] == 0).any():
@@ -1446,7 +1461,23 @@ def fit_layout(
     # (the strata are event numbers: the last ones often hold only the
     # censored tail after the last event, which is not the user's to fix
     # with strata=None)
-    with strata_set_internally():
+    ways = f"{LEAVE_OUT}."
+    if kind == ANDERSEN_GILL:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(stop, Z, c=c, tl=start, "
+            "firth=True), Firth's fit to the items' (start, stop] rows, "
+            "whose estimates are finite."
+        )
+    with (
+        strata_set_internally(),
+        refused_as(
+            ways,
+            None if names is None else [str(name) for name in names],
+            event="every event",
+            among="the items at risk"
+            + (" of the same event number" if kind != ANDERSEN_GILL else ""),
+        ),
+    ):
         cox = CoxPH.fit(
             layout["x"],
             layout["Z"],

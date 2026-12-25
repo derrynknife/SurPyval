@@ -47,12 +47,14 @@ from surpyval.univariate.regression.regression_data import (
     serialise_covariate_meta,
 )
 from surpyval.utils.dataframe import RegressionDataFrameMixin
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import flatten_query
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _warn_zero_probability(
@@ -124,6 +126,12 @@ def _check_n_jobs(n_jobs: Any) -> None:
         )
 
 
+@refuses_fit_bayes(
+    "RandomSurvivalForest",
+    "its trees are grown by splitting, not by maximising a likelihood",
+    "Use CoxPH.fit_bayes or WeibullPH.fit_bayes.",
+)
+@names_its_missing_bounds
 class RandomSurvivalForest(
     PartialDependenceMixin, RegressionDataFrameMixin, SerialisableMixin
 ):

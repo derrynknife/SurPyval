@@ -37,6 +37,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._concordance import ConcordanceMixin
 from ._fit_skeleton import draws_by_row
@@ -87,6 +88,7 @@ def hazard_steps(
     )
 
 
+@names_its_missing_bounds
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
     PenalisedModelMixin,
@@ -176,10 +178,11 @@ class SemiParametricRegressionModel(
     #: keep (#1745); the default for a model saved before it was kept.
     _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
-    #: positive-definite information), ``"unverified"`` or ``"no finite
-    #: maximum"`` (a monotone partial likelihood), each as the fit's
-    #: warnings say; ``"unknown"`` for a model restored from a dict saved
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero score and a positive-definite
+    #: information), ``"unverified"`` or ``"no finite maximum"`` (a
+    #: monotone partial likelihood), the last two as the fit's warnings
+    #: say; ``"unknown"`` for a model restored from a dict saved
     #: without it.
     maximum: str = "unknown"
     #: The most the log-likelihood can be below its maximum, over every
@@ -1474,6 +1477,7 @@ class SemiParametricRegressionModel(
             cumulative_hazard_se,
             survival_bounds,
         )
+        from .proportional_hazards._sampled_curves import warn_where_no_bounds
 
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1512,6 +1516,7 @@ class SemiParametricRegressionModel(
         )
         if missing:
             se = onp.full(se.shape, onp.nan)
+        warn_where_no_bounds(parts, t)
 
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)

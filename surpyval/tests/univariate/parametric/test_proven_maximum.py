@@ -470,7 +470,7 @@ def test_a_formula_and_a_fit_with_nothing_to_estimate_are_exact():
     "fit",
     [
         lambda x, c: surv.Gamma.fit(x, c=c),
-        lambda x, c: surv.Weibull.fit(x, c=c, lfp=True),
+        lambda x, c: surv.Weibull.fit(x, c=c, lfp=True, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, offset=True),
         lambda x, c: surv.Weibull.fit(x, c=c, tr=99.0),
         lambda x, c: surv.Weibull.fit(x, c=c, hr=2.0),
@@ -514,7 +514,7 @@ def test_the_gap_is_saved_and_an_older_file_still_loads():
     del d["maximum_gap"]
     older = surv.from_dict(d)
     assert older.maximum_gap is None
-    assert older.maximum == m.maximum
+    assert older.maximum == "not proven"
 
 
 def test_a_start_far_off_ends_at_the_proven_maximum():

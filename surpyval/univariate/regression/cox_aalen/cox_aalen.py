@@ -161,6 +161,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -692,6 +693,7 @@ def _warn_runoff(
     )
 
 
+@names_its_missing_bounds
 class CoxAalenModel(
     DiagnoseMixin,
     ConditionalSurvivalMixin,
