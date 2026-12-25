@@ -1,7 +1,7 @@
 """Regressions on units seen through windows (``tl``, ``tr``): whether the
 data have a maximum, told before the search.
 
-The answers of ``regression/_windowed_maximum.py`` are compared with a direct
+The answers of ``utils/windowed_maximum_proof.py`` are compared with a direct
 search of a likelihood written out here: over the spread of the law, and at
 each spread over the place of the law in each group. Seeds and counts were
 fixed before the first run.
@@ -15,14 +15,14 @@ from scipy.special import erfcx, log_ndtr
 
 import surpyval as sp
 from surpyval import AcceleratedLife, life_models
-from surpyval.univariate.regression import _windowed_maximum
-from surpyval.univariate.regression._windowed_maximum import windowed_proof
+from surpyval.univariate.regression import _no_maximum
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
+from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 INF = np.inf
 LINKS = ["cloglog", "probit"]
@@ -512,7 +512,7 @@ def test_not_asked_where_a_refusal_is_not_wanted(monkeypatch):
     def asked(*args):
         raise AssertionError("asked")
 
-    monkeypatch.setattr(_windowed_maximum, "windowed_proof", asked)
+    monkeypatch.setattr(_no_maximum, "windowed_proof", asked)
     data = dict(x=[15, 16, 12, 17, 19, 14], tl=[4, 4, 5, 5, 4, 6], Z=Z)
     with pytest.raises(AssertionError, match="asked"):
         sp.LogNormalAFT.fit(**data)
@@ -528,5 +528,5 @@ def test_not_asked_without_a_window(monkeypatch):
     def asked(*args):
         raise AssertionError("asked")
 
-    monkeypatch.setattr(_windowed_maximum, "windowed_proof", asked)
+    monkeypatch.setattr(_no_maximum, "windowed_proof", asked)
     sp.LogNormalAFT.fit(x=[15, 16, 12, 17, 19, 14], Z=Z)

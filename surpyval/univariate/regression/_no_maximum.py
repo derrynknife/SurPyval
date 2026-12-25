@@ -34,6 +34,7 @@ from surpyval.utils.no_maximum_proof import (
     prove,
     rows_of,
 )
+from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -144,14 +145,10 @@ def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
 
 def truncated_answer(rows: Rows, model: Model) -> Proof | None:
     """What the tests made for units seen through windows prove of the data
-    (:func:`~surpyval.univariate.regression._windowed_maximum.windowed_proof`)
-    or ``None`` where they say no more than
+    (:func:`~surpyval.utils.windowed_maximum_proof.windowed_proof`), or
+    ``None`` where they say no more than
     :func:`~surpyval.utils.no_maximum_proof.prove`."""
-    if not rows.windows:
-        return None
-    from ._windowed_maximum import windowed_proof
-
-    return windowed_proof(model, rows)
+    return windowed_proof(model, rows) if rows.windows else None
 
 
 def _model_of(

@@ -51,7 +51,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import erfcx
 
-from surpyval.utils.no_maximum_proof import (
+from .no_maximum_proof import (
     Model,
     Proof,
     Rows,
