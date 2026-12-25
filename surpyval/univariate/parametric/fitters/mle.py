@@ -244,6 +244,10 @@ _LIMIT_RTOL = 1e-7
 _PROFILE_POINTS = 8
 _PROFILE_RATIO = 4.0
 
+#: How far out it is read beyond the point that the search reached: this
+#: many times the range of the data below them.
+_PROFILE_FAR = 1000.0
+
 
 def _profile_offsets(high: float, start: float, reached: float) -> list:
     """The offsets ``_Judge.interior_beats_limit`` reads the profile at:
@@ -554,8 +558,8 @@ class _Judge(NamedTuple):
 
     def runs_to_limit(self, x: npt.NDArray) -> bool:
         """Whether the search reaching ``x`` runs off towards the family's
-        limit: ``toward_limit``, and no offset on its way there, between
-        its start and ``x``, fits the data better than the limit
+        limit: ``toward_limit``, and no offset on its way there, before
+        ``x`` or beyond it, fits the data better than the limit
         (``interior_beats_limit``). The likelihood can have a very flat
         maximum just below the limit's, past which the search ran (a
         LogNormal's 0.003 better than the Normal's, #627); this is the
@@ -585,19 +589,21 @@ class _Judge(NamedTuple):
         return here - limit, _LIMIT_RTOL * max(abs(limit), 1.0)
 
     def interior_beats_limit(self, x: npt.NDArray) -> bool:
-        """Whether an offset between the search's start and ``x``'s fits
-        the data better than the family's limit (beyond ``toward_limit``'s
+        """Whether an offset below the search's start fits the data
+        better than the family's limit (beyond ``toward_limit``'s
         tolerance), its other parameters at their best for it: a profile
         of the likelihood over the offset, at points spaced geometrically
         in their distance below the data (``_profile_offsets``). Where
         one does, the likelihood has a maximum on the way, short of the
-        limit, and the search ran past it.
+        limit, and the search ran past it, or stopped before it: an offset
+        LogNormal at -19 had "no finite maximum", with one at -222.
 
         The search ran its offset down from the start, so a maximum it
-        passed is between the two; the profile is not read nearer the
-        data than the start, where the likelihood rises towards the
-        first failure without bound for a density infinite at its origin
-        (``corner``), a different end of the search."""
+        passed is between the two, and one it has not reached beyond
+        ``x``. The profile is not read nearer the data than the start,
+        where the likelihood rises towards the first failure without bound
+        for a density infinite at its origin (``corner``), a different end
+        of the search."""
         limit = self.limit()
         if limit is None:
             return False
@@ -609,11 +615,11 @@ class _Judge(NamedTuple):
 
     def _offset_profile(self, x: npt.NDArray) -> Any:
         """The profile negative log-likelihood at the offsets
-        ``_profile_offsets`` gives between the start and ``x``, one at a
-        time: at each, the distribution's own parameters searched with
-        the offset held, from the distribution's start for the data
-        shifted by it (``_offset_seed``). A point whose search fails is
-        skipped."""
+        ``_profile_offsets`` gives between the start and ``x``, and from
+        ``x`` on out to ``_PROFILE_FAR``, one at a time: at each, the
+        distribution's own parameters searched with the offset held, from
+        the distribution's start for the data shifted by it
+        (``_offset_seed``). A point whose search fails is skipped."""
         natural, _, free = self.space[:3]
         model = self.model
         if model is None or not free or free[0] != 0:
@@ -629,7 +635,14 @@ class _Judge(NamedTuple):
             return
         transform = model.fitting_info["transform"]
         k = len(model.dist.parameter_names)
-        for gamma in _profile_offsets(float(high), start, float(values[0])):
+        reached = float(values[0])
+        offsets = _profile_offsets(float(high), start, reached)
+        below = float(high) - reached
+        far = _PROFILE_FAR * float(np.ptp(np.asarray(seed_data.x)))
+        while 0 < below <= far:
+            offsets.append(float(high) - below)
+            below *= _PROFILE_RATIO
+        for gamma in offsets:
             point = values.copy()
             try:
                 with np.errstate(all="ignore"):

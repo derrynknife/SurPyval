@@ -435,10 +435,12 @@ def test_level_with_a_law_spread_out_for_ever_is_not_verified():
 
 @pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT"])
 def test_a_search_that_ran_off_says_so_wherever_it_stops(name):
-    # Every unit entered late, and the likelihood rises towards a power law.
-    # How far the search gets hangs on the processor: from some points the
-    # baseline cannot be moved to Z = 0, and the fit ended in an error about
-    # that, which said to move the covariates
+    # Every unit entered late, and the search runs off towards a power law.
+    # How far it gets hangs on the processor: from some points the baseline
+    # cannot be moved to Z = 0, and the fit ended in an error about that,
+    # which said to move the covariates. There is a LogNormalAFT that is more
+    # likely than the power law, by 0.0033, with a sigma of 4.2265 (its
+    # profile over sigma rises to it from both sides): the fit may find it
     x = [85, 9, 60, 97, 74, 113, 74, 45, 100]
     c = [1, 0, 1, 0, 1, 0, 1, 0, 1]
     tl = [54, 7, 34, 43, 49, 57, 40, 38, 48]
@@ -451,8 +453,21 @@ def test_a_search_that_ran_off_says_so_wherever_it_stops(name):
             said = [str(error)]
             assert "move the covariates" not in said[0]
         else:
-            assert model.maximum in ("no finite maximum", "unverified")
             said = [str(w.message) for w in caught]
+            if model.maximum == "not proven":
+                # (the hazard rate / t of each group: its failures over its
+                # sum of log(x / tl))
+                x, c, tl, late = np.array(x), np.array(c), np.array(tl), Z == 1
+                power_law = np.sum(np.log(x[c == 0]))
+                for group in (late.ravel(), ~late.ravel()):
+                    d = np.sum(c[group] == 0)
+                    logs = np.sum(np.log(x[group] / tl[group]))
+                    power_law += d - d * np.log(d / logs)
+                assert power_law == pytest.approx(19.81667782)
+                assert name == "LogNormalAFT" and not said
+                assert model.neg_ll() == pytest.approx(19.81338536)
+                return
+            assert model.maximum in ("no finite maximum", "unverified")
     assert any(
         text.startswith(("No finite maximum: ", "The maximum-likelihood"))
         for text in said
