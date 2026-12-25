@@ -279,16 +279,16 @@ class Touch:
     def z(o,k,s,a): d=o.dist(k[1]); return a*d-s if k[0]=="L" else a*d+s
     def under(o,a,s1,s2):
         """under_, with the ends of both sides, or without those of one on which the windows agree: L <= B + the other side's gains, less losses."""
-        if o.under_(a,s1,s2,{k:[(n,i,False) for n,i in v] for k,v in o.terms.items()},o.pairs,one,True): return True
+        if o.under_(a,s1,s2,{k:[(n,i,False) for n,i in v] for k,v in o.terms.items()},o.pairs,one,None): return True
         for side,terms,square,i in o.sides:
             y=zero if not 0<=i<o.s.M else top(*[o.e((side,i),s,a) for s in(s1,s2)])
-            if y<half and o.under_(a,s1,s2,terms,square,1/(1-y),False): return True
+            if y<half and o.under_(a,s1,s2,terms,square,1/(1-y),side): return True
         return False
-    def under_(o,a,s1,s2,terms,square,more,both):
+    def under_(o,a,s1,s2,terms,square,more,side):
         """L < B for every a' >= a and s in [s1, s2]? Losses against gains, each a product of terms, compared at a where their ratio is at most its
-        value at a for every a' >= a (refs)."""
-        F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); lacks=[sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f),zero) for f,n in o.open]; lacks=top(*lacks) if lacks else zero
-        lacks=lacks*more                                                                          # (what a touching window lacks of 1, or of the part the windows agree on: less for a larger a)
+        value at a for every a' >= a (refs). side: where the windows agree, or None."""
+        both=side is None; F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); lacks=[sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f if k[0]!=side),zero) for f,n in o.open]; lacks=top(*lacks) if lacks else zero
+        lacks=lacks*more                                                                          # (what a touching window lacks of 1, or at its other end of the part the windows agree on: less for a larger a)
         if not o.enough(a,m) or not lacks<=half: return False
         at=o.most(s1,s2) if both else o.B; box=around(s1,s2); w={"1":one,"G":1/F.G(box),"S":1/F.S(box)}; N={}
         w={k:(low(v),top(v)) for k,v in w.items()}

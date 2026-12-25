@@ -301,6 +301,19 @@ class Touch(base.Touch):
                     if total(v,D.rows)>t.B: return float(a),float(b),k
                     s=(s+total(v,D.rows,2)/c).mid()
         finally: ctx.prec=PREC
+    def climb(o,a0):
+        """The best member near a0, b by Newton steps at each a. It proves nothing (above's member can be far below the best one)."""
+        s,F=o.s,o.F; q0=float(F.quant(o.u,o.v)); c=float(o.u*F.gG(arb(q0))+o.v*F.gS(arb(q0)))
+        def at(x):
+            a=arb(float(a0*np.exp(x))); q=q0
+            for _ in range(5): q+=float(total(s.at(a,arb(q)-a*s.t[o.c]),s.rows,2))/c
+            b=(arb(q)-a*s.t[o.c]).mid(); v=total(s.at(a,b),s.rows)-o.B; return (float(v) if v.is_finite() else -INF),float(a),float(b)
+        x,h=0.,.1
+        while h>1e-4:
+            y=max((at(x+k*h)[0],x+k*h) for k in range(-6,7))[1]
+            if y==x: h/=5
+            x=y if abs(y)<4 else x; h=h if abs(y)<4 else h/5
+        return at(x)[1:]
 # ---- a flat law with no slope ----------------------------------------------------------------------------------------------------
 def exactly(s,k):
     """The sum of k[i] times the age i on the scale of t: 0 exactly, or a ball. (The k add up to 0.)"""
@@ -458,6 +471,9 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=200_000,at=None):
         if at is None: at=start(P)[1]
         reached=touch.above() if touch and law=="one age" else None
         best=low(s.L(*(arb(v) for v in at))) if at else None
+        if reached:
+            x=touch.climb(reached[0]); y=low(s.L(*(arb(z) for z in x)))
+            if y.is_finite() and (best is None or not best>y): at,best=x,y
         if law in rates and (best is None or not best>B+1e-6):
             v,x=from_law(s,law,rates[law]); y=low(s.L(*(arb(z) for z in x)))
             if best is None or y>best: at,best=x,y
@@ -468,7 +484,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=200_000,at=None):
         else: raise Open("nothing to start from")
         ZU=F.ZU if F.sym or not any(w[2]<0 for w in s.rows) else 3.25; ZL=F.ZL; near=[]
         if touch and strict and law=="one age":
-            for k in(2,3,4,5,6,8,10,13,17,22,30):
+            for k in(.5,.7,1,1.4,2,3,4,5,6,8,10,13,17,22,30):
                 a=arb(float(k/float(touch.d))); r=touch.reach(a)
                 if r: near.append((a,r))
         def ends(A):
