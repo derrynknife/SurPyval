@@ -43,6 +43,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import reached
+
 #: A fit is proven to be the maximum where the log-likelihood is shown to
 #: be nowhere more than this above the fit's. Each estimate is then within
 #: 0.0014 standard errors of the maximum's, whatever the sample size (a
@@ -297,6 +299,41 @@ def prove(
             at, value, g = moved
             best = None
     return Proof(at, best, at is not start)
+
+
+def concave_state(
+    slope: Callable[[npt.NDArray], npt.NDArray],
+    at: npt.ArrayLike,
+    information: npt.ArrayLike,
+) -> "tuple[str, float | None]":
+    """What a fit that passed its checks reached (its ``maximum``) and its
+    ``maximum_gap``, where its log-likelihood is concave in all its
+    parameters, at any value of them: ``"verified"`` where ``at`` is proven
+    to be the maximum, to within :data:`PROVEN_WITHIN`, and otherwise
+    ``"not proven"`` and ``None``. The fit is left where it is.
+
+    ``slope`` is the gradient and ``information`` minus the second
+    derivative at ``at``, near enough: it only places the points.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.maximum_proof import concave_state
+    >>> state, gap = concave_state(lambda t: 1.0 - t, [1.0], [[1.0]])
+    >>> state, gap < 1e-6
+    ('verified', True)
+    >>> concave_state(lambda t: 1.0 - t, [1.1], [[1.0]])
+    ('not proven', None)
+    """
+    at = np.atleast_1d(np.asarray(at, dtype=float))
+    if not at.size:
+        return reached(True, proven=True), 0.0
+    S = inverse_root(information) if np.all(np.isfinite(at)) else None
+    with np.errstate(all="ignore"):
+        gap = None if S is None else ceiling(slope, at, S, lambda t: True)
+    if gap is None or gap > PROVEN_WITHIN:
+        return reached(True), None
+    return reached(True, proven=True), gap
 
 
 def _newton_step(

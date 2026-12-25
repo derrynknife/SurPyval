@@ -188,7 +188,7 @@ def test_natural_knots_are_placed_from_the_readings_and_recorded(
     path = placed.path_model
     assert path.boundary == (float(ages.min()), float(ages.max()))
     assert path.knots == (float(np.quantile(ages, 0.5)),)
-    assert placed.maximum == "verified"
+    assert placed.maximum == "not proven"
     assert placed.parameter_names[:6] == [
         "level",
         "level_coef_0",
@@ -240,7 +240,7 @@ def test_the_other_links_fit_on_a_spline(straight, link):
             link=link,
         ).fit(**straight)
         line = JointPH(Weibull, LinearPath, link=link).fit(**straight)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.isfinite(model.standard_errors()))
     # one more mean and one more covariate shift than the line, on data
     # that are straight lines: the likelihood rises, by little
@@ -515,7 +515,7 @@ def test_a_bend_spread_at_zero_is_held_on_its_lower_bound(
     warning, and the bend's sd has no standard error."""
     model, caught = bend_varying
     assert model.spreads_at_zero == ["s1"]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert not [w for w in caught if "verified maximum" in w], caught
     names = list(model.parameter_names)
     assert model.params[names.index("sd_s1")] == 0.0
@@ -609,7 +609,7 @@ def test_a_larger_model_is_never_worse_than_the_nested_one_with_modes():
         ).fit(**data)
     assert bend.neg_ll() <= common.neg_ll() + 1e-6 * abs(common.neg_ll())
     assert bend.spreads_at_zero == ["s1"]
-    assert bend.maximum == "verified"
+    assert bend.maximum == "not proven"
     assert not [w for w in caught if "verified maximum" in str(w.message)]
 
 

@@ -27,7 +27,7 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -385,7 +385,7 @@ class ProportionalIntensityNHPP(
                 numerical=True,
                 floor=floor,
             )
-        out.maximum = "verified" if verified else "unverified"
+        out.maximum = reached(verified)
         if not verified:
             warn_unverified("The proportional intensity fit")
         res.x = to_natural(res.x)

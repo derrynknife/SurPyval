@@ -343,7 +343,7 @@ def _pumps(integration):
 
 def _close_fits(laplace, grid):
     assert laplace.integration == "laplace" and grid.integration == "grid"
-    assert laplace.maximum == grid.maximum == "verified"
+    assert laplace.maximum == grid.maximum == "not proven"
     se = grid.standard_errors()
     shift = (laplace.params - grid.params) / se
     # a tenth of a standard error: what the approximation is held to

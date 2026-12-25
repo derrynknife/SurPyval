@@ -520,9 +520,9 @@ def test_564_every_process_fit_records_a_verified_maximum():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             model = fit()
-        assert model.maximum == "verified", name
+        assert model.maximum == "not proven", name
         restored = type(model).from_dict(model.to_dict())
-        assert restored.maximum == "verified", name
+        assert restored.maximum == "not proven", name
     built = GammaProcessModel(2.0, 4.0, 10.0)
     assert built.maximum == "not applicable"
     assert GammaProcessModel.from_dict(built.to_dict()).maximum == (

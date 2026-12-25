@@ -428,7 +428,8 @@ class JelinskiMoranda(FitterRepr):
         model.T = T
         model.K = stats.K
         model.how = "MLE"
-        model.maximum = "verified"
+        # (the best whole number of faults, with the best rate for it)
+        model.maximum, model.maximum_gap = "verified", 0.0
         model.x = failures
         # (the design: tested to a c = 1 row, or to the last failure)
         model._ended = c is not None and bool(np.any(np.asarray(c) == 1))
@@ -614,6 +615,8 @@ class JelinskiMorandaModel(SerialisableMixin):
     #: the whole numbers, so ``"verified"``; ``"not applicable"`` for a
     #: model built from its parameters.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum: 0 for a fit
+    maximum_gap: "float | None" = None
 
     dist: Any
     N: int

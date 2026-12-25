@@ -52,7 +52,11 @@ from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
-from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_unverified
+from surpyval.utils.no_maximum import (
+    quiet_maximum_warnings,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 # Gauss-Legendre nodes and weights on (0, 1).
@@ -600,7 +604,7 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
         params=[np.asarray(p, dtype=float) for p in split(theta, data.sizes)],
         covariance=cov,
         neg_ll=value,
-        maximum="verified" if verified else "unverified",
+        maximum=reached(verified),
         k=int(theta.size),
         n_ic=data.n_ic,
     )

@@ -101,6 +101,7 @@ from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1665,7 +1666,7 @@ class ProportionalOdds_(FitterRepr):
                 gamma, u, der, S, converged, n_iter = _profile_fit(
                     lik, u, gamma, tol, _OUTER_MAX_ITER
                 )
-        maximum = "verified"
+        maximum = reached(True)
         if kept.size:
             maximum = _check_maximum(S, scale[kept], kept, converged, n_iter)
 
@@ -1876,7 +1877,7 @@ class ProportionalOdds_(FitterRepr):
         model.G0 = np.cumsum(g0)
         model.center = model_center
         model.log_likelihood = float(der["value"])
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         model.penalty = fit.penalty
         model._fit_data = {
             "x": x,
@@ -2003,7 +2004,7 @@ def _check_maximum(
     finite maximum"``, ``"unverified"`` or, for an iteration that converged
     -- a Newton step from a positive-definite profile information ``S``
     shorter than ``tol`` standard errors (:func:`_profile_fit`) --
-    ``"verified"``.
+    ``"not proven"``.
 
     The criterion is Cox's (``_warn_if_monotone``): where a covariate
     separates the events from the survivors, the likelihood keeps
@@ -2038,7 +2039,7 @@ def _check_maximum(
             "check the covariates for extreme values, or rescale them",
         )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 ProportionalOdds = ProportionalOdds_()

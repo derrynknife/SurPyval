@@ -87,7 +87,7 @@ from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_gap, combined_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -2037,6 +2037,13 @@ class ParametricCompetingRisks(
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.causes)
 
     def neg_ll(self) -> float:
         """Total negative log-likelihood: the sum over the per-cause fits,

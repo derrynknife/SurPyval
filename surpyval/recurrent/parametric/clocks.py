@@ -40,6 +40,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
+from surpyval.utils.no_maximum import PASSED_CHECKS, reached
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -850,7 +851,7 @@ class ChangePoint(_ClockFitter):
                         continue
                 # (one that the check cannot tell for a maximum, so far out,
                 # is no better to have)
-                if other.maximum == "verified" and (
+                if other.maximum in PASSED_CHECKS and (
                     _log_likelihood(other) > _log_likelihood(model) + _NEARER
                 ):
                     model, said = other, again
@@ -1102,6 +1103,11 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
             chosen, data, "MLE", params
         ),
     )
+    if model.maximum == "verified":
+        # (proven at the chosen time alone, and another may be better: a
+        # constant rate's likelihood is highest at an end of a stretch
+        # between failures, and at the later one it is not attained)
+        model.maximum, model.maximum_gap = reached(True), None
     model.change_point = {
         "tau": tau,
         "candidates": taus,

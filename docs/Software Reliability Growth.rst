@@ -94,7 +94,7 @@ production phase of one module's development [JM1972]_ (as tabulated in
     assert days[-1] == 250 and len(days) == 26
     assert round(model.params[0], 2) == 33.99, model.params
     assert round(model.params[1], 5) == 0.00579, model.params
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 The fit says that about 34 faults were there to be found, each found at a
 rate of 0.0058 a day. The last failure was on day 250, and with no other
@@ -179,7 +179,7 @@ better; a difference under 2 is no real preference):
     assert _aic["Yamada delayed S-shaped"] == 165.84, _aic
     assert min(_aic, key=_aic.get) == "Yamada delayed S-shaped"
     assert max(_aic, key=_aic.get) == "Crow-AMSAA"
-    assert all(f.maximum == "verified" for f in fits.values())
+    assert all(f.maximum == "not proven" for f in fits.values())
 
 The delayed S-shaped curve fits these failures best: they were slow to
 start (2 in the first 25 days, 7 in the fourth). The constant rate
@@ -598,7 +598,7 @@ next failure that allows for not knowing the rate:
     :hide-code:
     :hide-output:
 
-    assert lv.maximum == "verified"
+    assert lv.maximum == "not proven"
     _lv_sf = float(lv.next_failure_sf(30.0))
     assert 0 < _lv_sf < 1
 

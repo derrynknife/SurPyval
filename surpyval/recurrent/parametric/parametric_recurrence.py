@@ -140,6 +140,9 @@ class ParametricRecurrenceModel(
     #: parameters, ``"unknown"`` for one restored from a dict saved
     #: without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (0 for a closed form); otherwise ``None``.
+    maximum_gap: "float | None" = None
 
     # -- serialisation -----------------------------------------------------
 

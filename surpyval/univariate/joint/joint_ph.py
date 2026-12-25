@@ -25,7 +25,7 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import PASSED_CHECKS, warn_unverified
+from surpyval.utils.no_maximum import PASSED_CHECKS, reached, warn_unverified
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -714,7 +714,7 @@ class JointPHFitter(FitterRepr):
         ...     )
         >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
         >>> model.maximum
-        'verified'
+        'not proven'
         >>> model.integration
         'grid'
         >>> quick = WeibullJointPH.fit(
@@ -2845,7 +2845,7 @@ def _unexplained_spreads(
 def _certified_off_the_edges(
     model: Model, arrays: JointArrays, u: Any, path_names: list
 ) -> str:
-    """``"verified"`` for a verified search's answer ``u`` of ``model``
+    """``"not proven"`` for a verified search's answer ``u`` of ``model``
     (after its edges are handled, :func:`_on_an_edge`) unless the items'
     spread there is in effect on an edge of the valid spreads that the
     fit has no way to hold: a varying parameter whose spread, given all
@@ -2862,13 +2862,13 @@ def _certified_off_the_edges(
     platform's rounding and is not a certificate."""
     layout = model.layout
     if layout.q < 3:
-        return "verified"
+        return reached(True)
     theta = _theta_of(layout, u)
     try:
         moved = _unexplained_spreads(model, arrays, theta)
         reach = np.asarray(_spread_reach(model, arrays, theta), dtype=float)
     except (ValueError, FloatingPointError, np.linalg.LinAlgError):
-        return "verified"
+        return reached(True)
     L = np.asarray(theta["L"], dtype=float)
     D = L @ L.T
     sd = np.sqrt(np.diag(D))
@@ -2887,7 +2887,7 @@ def _certified_off_the_edges(
         if min(given_one, default=0.0) >= _NO_SPREAD:
             on_it.append(k)
     if not on_it:
-        return "verified"
+        return reached(True)
     names = ", ".join(repr(path_names[layout.varying[k]]) for k in on_it)
     warn_unverified(
         "The joint fit",
@@ -3231,7 +3231,7 @@ def _maximise(
     """The joint likelihood's maximum from the start ``theta``:
     ``(u, value, cov_u, maximum)``, the internal parameters, the negative
     log-likelihood there, their covariance (``None`` where the Hessian is
-    not positive definite) and what the search reached (``"verified"`` or
+    not positive definite) and what the search reached (``"not proven"`` or
     ``"unverified"``, with a warning). ``on_an_edge``: a search made in
     handling an edge of the spread (:func:`_maximised`), whose rounds may
     take the fallback step (:func:`_descend`)."""
@@ -3357,7 +3357,7 @@ def _maximise(
                 "settle, so its part of the likelihood may be off"
             )
         warn_unverified("The joint fit", reason)
-    return u, value, cov_u, "verified" if verified else "unverified"
+    return u, value, cov_u, reached(bool(verified))
 
 
 def _two_stage(model: Model, arrays: JointArrays, theta: dict) -> tuple:

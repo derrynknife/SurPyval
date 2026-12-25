@@ -25,7 +25,7 @@ from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
 from surpyval.utils.covariates import coefficient_names
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._aliasing import fit_columns
@@ -181,7 +181,7 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = "verified" if verified else "unverified"
+    model.maximum = reached(verified)
     model.penalty = penalty
     model._fit_data = {"x": x, "c": c, "w": w, "Z": Zm, "inv": inv}
     return model

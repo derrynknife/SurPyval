@@ -23,7 +23,7 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -321,7 +321,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 res, verified = verify_or_polish(
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
-            maximum = "verified" if verified else "unverified"
+            maximum = reached(verified)
             if not verified:
                 warn_unverified(what)
         elif not (res.success and res.fun < 1e300):
@@ -405,7 +405,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         model.data = data
         model.dist = self
         model.how = "MLE"
-        model.maximum = "verified"
+        model.maximum, model.maximum_gap = "verified", 0.0
         model._neg_ll = Rebuilt(self.create_negll_func, (data,), built=ll_func)
         model._mle = params
         model._n_obs = bic_sample_size(data)

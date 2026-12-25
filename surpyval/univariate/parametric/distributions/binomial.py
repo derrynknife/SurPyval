@@ -617,8 +617,9 @@ class Binomial_(DiscreteParametricFitter):
         n = np.atleast_1d(np.asarray(n))
 
         model = Parametric(self, "MLE", None, False, False, False)
-        # The proportion is the exact maximum
-        model.maximum = "verified"
+        # The proportion is the maximum: the log-likelihood is concave in
+        # it, and highest there over 0 to 1, the ends included
+        model.maximum, model.maximum_gap = "verified", 0.0
         events = float((x_arr * n).sum())
         total = float((trials * n).sum())
         common = trials.min() == trials.max()

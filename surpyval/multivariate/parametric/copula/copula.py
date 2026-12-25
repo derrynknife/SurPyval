@@ -49,6 +49,7 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -926,7 +927,7 @@ class Copula:
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
             ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
-            ``maximum`` is ``"verified"`` when the search's answer passes
+            ``maximum`` is ``"not proven"`` when the search's answer passes
             the package's check of a maximum (principle 13): the
             gradient of the negative log-likelihood in the check's scale
             (each parameter as the log of its distance from a one-sided
@@ -950,7 +951,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "verified", as for a univariate fit on a bound),
+            (``maximum`` is "not proven", as for any answer that passes),
             with no standard error or Wald bound.
 
         Examples
@@ -1054,7 +1055,7 @@ class Copula:
             maximum = "no finite maximum"
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
-            maximum = "verified"
+            maximum = reached(True)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif self._warn_if_unverified_dependence(data, theta):

@@ -1098,19 +1098,32 @@ as for ten.
      - Any censoring; or failures and right censored rows with left truncation
    * - ``LogNormalAFT``, ``LogisticPO``
      - Any censoring
-   * - ``CoxPH``, with any ties, strata, late entry and weights
-     - Any that it takes
+   * - ``CoxPH``, with any ties, strata, late entry and weights, and the
+       models that are Cox fits underneath (``AndersenGill``,
+       ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
+       ``MultiStateProportionalHazards``)
+     - Any that they take
+   * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
+     - Any that they take
+   * - ``HPP``, a constant rate of recurrent events
+     - Any but right truncated
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
 which the table begins). An exact formula, such as the Normal's on complete
-data, is its own proof, and its ``maximum_gap`` is 0.
+data, is its own proof, and its ``maximum_gap`` is 0. So are, among the other
+models, a ``CrowAMSAA`` fit to exact failures seen from age 0, a constant rate
+that changes at a given time, ``JelinskiMoranda``'s best whole number of faults,
+and a ``WienerProcess`` without stresses. A model fitted a cause (or a
+transition) at a time is proven where each of those fits is, and its
+``maximum_gap`` is the sum of theirs.
 
 For everything else the log-likelihood is not concave, or not known to be: with
 an offset, a limited share, zeros or a known hazard ratio, for mixtures and
 frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
-GeneralizedGamma and the GeneralizedF, for most other truncated data and for
-the other regressions. Some of these do have two peaks. There the fit is only
+GeneralizedGamma and the GeneralizedF, for most other truncated data, for
+the other regressions, and for the recurrent event, degradation, joint and
+copula models whose fit is a search. Some of these do have two peaks. There the fit is only
 checked where the search stopped: ``maximum`` is ``'not proven'``, and
 ``maximum_gap`` is ``None``. That is no fault of the fit, and nothing else about
 the model changes with it: the same bounds and tests are offered, and

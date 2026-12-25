@@ -101,7 +101,11 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum, estimates_only
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    estimates_only,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1446,6 +1450,13 @@ class ParametricCompetingRisksRegression(
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self._parts())
 
     def _parts(self) -> list:
         return [self.models[k] for k in self.causes]

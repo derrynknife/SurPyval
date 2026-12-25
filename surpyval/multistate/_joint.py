@@ -20,6 +20,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import reached, restored_maximum
+
 # A negative log-likelihood the optimiser is given where the model is not
 # defined (a parameter overflowed on its way back from the search scale).
 _BAD = 1e300
@@ -153,7 +155,7 @@ class JointFit:
             cov=np.array(d["cov"], dtype=float),
             neg_ll=float(d["neg_ll"]),
             k=int(d["k"]),
-            maximum=str(d["maximum"]),
+            maximum=restored_maximum(d),
             run_off=tuple(int(h) for h in d.get("run_off", ())),
         )
 
@@ -276,7 +278,7 @@ def fit(
     # the likelihood)
     step = np.finfo(float).eps ** 0.25 * np.maximum(np.abs(theta), 1.0)
     H = numerical_hessian(f, theta, step)
-    maximum = "verified"
+    maximum = reached(True)
     cov_t = None
     try:
         eig = np.linalg.eigvalsh(0.5 * (H + H.T))

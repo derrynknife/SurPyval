@@ -514,7 +514,7 @@ def test_the_gap_is_saved_and_an_older_file_still_loads():
     del d["maximum_gap"]
     older = surv.from_dict(d)
     assert older.maximum_gap is None
-    assert older.maximum == m.maximum
+    assert older.maximum == "not proven"
 
 
 def test_a_start_far_off_ends_at_the_proven_maximum():

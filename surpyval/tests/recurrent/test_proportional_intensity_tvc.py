@@ -201,7 +201,7 @@ def test_hpp_binary_covariate_matches_the_closed_form():
     assert rate_0 == Fraction(1, 8) and rate_1 == Fraction(1, 6)
 
     model = _fit(ProportionalIntensityHPP, HAND)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.is_tvc and model.n_items == 3
     np.testing.assert_allclose(model.params, [float(rate_0)], rtol=1e-6)
     np.testing.assert_allclose(
@@ -292,7 +292,7 @@ def test_the_fit_maximises_an_independent_likelihood(name):
     fitter, kwargs = BASELINES[name]
     d = _mixed_rows()
     model = _fit(fitter, d, **kwargs)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     oracle = _oracle(d, name)
     fitted = np.r_[model.params, model.coeffs]
     # The same likelihood value, constants included ...
@@ -397,7 +397,7 @@ def test_recovers_a_trend_and_a_switching_covariate():
     rng = np.random.default_rng(20261111)
     d = _simulate_switching(rng, 60, truth["alpha"], truth["beta"], 0.7)
     model = _fit(ProportionalIntensityNHPP, d, baseline=CrowAMSAA)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == ["alpha", "beta", "coef_0"]
     for name, value in truth.items():
         lower, upper = model.param_cb(name)
@@ -425,7 +425,7 @@ def test_constant_covariates_are_the_fixed_covariate_fit(name, tl):
         FIXED["x"], FIXED["Z"], i=FIXED["i"], c=FIXED["c"], tl=tl, **kwargs
     )
     model = _fit(fitter, _fixed_as_rows(tl=tl, **FIXED), **kwargs)
-    assert model.maximum == fixed.maximum == "verified"
+    assert model.maximum == fixed.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(fixed.neg_ll(), abs=1e-7)
     np.testing.assert_allclose(model.params, fixed.params, rtol=2e-4)
     np.testing.assert_allclose(model.coeffs, fixed.coeffs, rtol=2e-4)
@@ -529,7 +529,7 @@ def test_a_change_of_time_unit_rescales_time_only(name, bounds):
     d = _mixed_rows()
     ref = _fit(fitter, d, **kwargs)
     model = _fit(fitter, {**d, "xl": d["xl"] * k, "xr": d["xr"] * k}, **kwargs)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(model.coeffs, ref.coeffs, rtol=1e-4, atol=1e-6)
     # Each exactly timed failure's density is per unit of time.
     exact = int((d["c"] == 0).sum())
@@ -978,7 +978,7 @@ def test_a_round_trip_keeps_every_prediction(name):
         np.testing.assert_array_equal(got, want)
     assert restored.feature_names == ["load", "dust"]
     assert restored.parameter_names == model.parameter_names
-    assert restored.maximum == "verified"
+    assert restored.maximum == "not proven"
     np.testing.assert_array_equal(restored.params, model.params)
     assert surpyval.from_json(model.to_json()).to_dict() == model.to_dict()
     # A restored model keeps the covariance, so the Wald bounds, but no

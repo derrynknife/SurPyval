@@ -55,7 +55,9 @@ from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -863,7 +865,8 @@ def _fit(
     p_all = Zfull.shape[1]
     tl_cox = tl if data.truncated else None
     strata_arg = None if data.strata is None else data.strata
-    maximum = "verified"
+    # (a proof of the Cox fit's maximum is none of this model's)
+    maximum = reached(True)
     cox = None
     if p_all:
         with collecting_warnings() as caught:
@@ -877,7 +880,7 @@ def _fit(
                 strata=strata_arg,
                 center=True,
             )
-        maximum = cox.maximum
+        maximum = combined_maximum([cox.maximum, maximum])
         for caught_warning in caught:
             warnings.warn(
                 str(caught_warning.message),

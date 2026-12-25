@@ -227,7 +227,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"verified"``, ``"unverified"``
+    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
     or ``"no finite maximum"``; ``"not applicable"`` for a model built
     from its parameters).
 
@@ -951,7 +951,7 @@ class DestructiveDegradation_(FitterRepr):
             checked as a maximum (a zero gradient and a positive-definite
             Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
             one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"verified"``
+            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
             when it is).
 
         Examples

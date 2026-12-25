@@ -591,6 +591,12 @@ class MultiStateProportionalHazards(SerialisableMixin):
         """What the fit of the Cox model reached (as ``CoxPH``'s)."""
         return self.cox.maximum
 
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the partial log-likelihood can be below its maximum,
+        where that is proven (as ``CoxPH``'s)."""
+        return self.cox.maximum_gap
+
     def neg_ll(self) -> float:
         """The negative of the maximised partial log-likelihood: the sum
         of the transitions' (the stratified model's)."""

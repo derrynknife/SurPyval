@@ -339,9 +339,10 @@ class ParametricRegressionModel(
     formula: str | None = None
     _model_spec: Any = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero gradient and
-    #: a positive-definite Hessian), ``"unverified"`` or ``"no finite
-    #: maximum"``, each as the fit's warnings say (principles 12 and 13);
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
+    #: ``"unverified"`` or ``"no finite maximum"``, the last two as the
+    #: fit's warnings say (principles 12 and 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
     #: last failure (``additive_hazards._ridge``), and for a fit to

@@ -156,6 +156,33 @@ def combined_maximum(states: Iterable[str]) -> str:
     return "not applicable"
 
 
+def combined_gap(parts: Iterable[object]) -> "float | None":
+    """The ``maximum_gap`` of a model fitted in parts, whose
+    log-likelihood is the sum of theirs: the sum of the parts' own, as it
+    can be below its maximum by no more; ``None`` unless every part with a
+    likelihood has one, as its :func:`combined_maximum` is then not
+    ``"verified"`` either.
+
+    Examples
+    --------
+    >>> from types import SimpleNamespace
+    >>> from surpyval.utils.no_maximum import combined_gap
+    >>> proven = SimpleNamespace(maximum="verified", maximum_gap=0.25)
+    >>> known = SimpleNamespace(maximum="not applicable")
+    >>> combined_gap([proven, proven, known])
+    0.5
+    >>> print(combined_gap([proven, SimpleNamespace(maximum="not proven")]))
+    None
+    """
+    gaps = [
+        getattr(part, "maximum_gap", None)
+        for part in parts
+        if getattr(part, "maximum", "unknown") != "not applicable"
+    ]
+    known = [float(gap) for gap in gaps if gap is not None]
+    return sum(known) if known and len(known) == len(gaps) else None
+
+
 def maximum_entry(maximum: str, gap: "float | None" = None) -> dict:
     """``{"maximum": maximum}``, the entry a model's ``to_dict`` writes;
     nothing for ``"unknown"``, so that a model restored from a dictionary
@@ -211,11 +238,17 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
     ``default`` for one written before it was stored; a value that is not
     one of :data:`MAXIMUM_STATES` is refused.
 
+    ``"verified"`` without the ``"maximum_gap"`` that proves it is read as
+    ``"not proven"``: SurPyval 0.35 and older wrote it for every fit that
+    passed the checks at its answer, which is all it says.
+
     Examples
     --------
     >>> from surpyval.utils.no_maximum import restored_maximum
     >>> restored_maximum({"maximum": "verified", "maximum_gap": 1e-8})
     'verified'
+    >>> restored_maximum({"maximum": "verified"})
+    'not proven'
     >>> restored_maximum({})
     'unknown'
     """
@@ -225,6 +258,8 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
             f"The dictionary's 'maximum' is {maximum!r}; it must be one of "
             f"{list(MAXIMUM_STATES)}."
         )
+    if maximum == "verified" and model_dict.get("maximum_gap") is None:
+        return reached(True)
     return maximum
 
 

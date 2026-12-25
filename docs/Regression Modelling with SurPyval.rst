@@ -5196,7 +5196,7 @@ has the coefficients but cannot choose the penalty by them.
                                    c=rossi['censored'], w=10 * w,
                                    penalizer=0.05, l1_ratio=0.5)
     assert np.allclose(rescaled.params, weighted.params, atol=1e-10)
-    assert weighted.weighted and weighted.maximum == 'verified'
+    assert weighted.weighted and weighted.maximum == 'not proven'
 
 **More models.** The same objective, standardisation and refusals apply to
 
@@ -5285,7 +5285,7 @@ has the coefficients but cannot choose the penalty by them.
     :hide-code:
     :hide-output:
 
-    assert shape_too.maximum == 'verified', shape_too.maximum
+    assert shape_too.maximum == 'not proven', shape_too.maximum
     assert np.all(shape_too.params[5:] == 0), shape_too.params
 
 **Choosing the penalty: the path and AIC or BIC.** ``penalty_path`` fits
@@ -5353,7 +5353,7 @@ labels, not the path).
     :hide-output:
 
     assert np.all(adaptive.coefficients[0] == 0)
-    assert adaptive.best('bic').maximum == 'verified'
+    assert adaptive.best('bic').maximum == 'not proven'
 
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised
@@ -5441,7 +5441,7 @@ weighted, and they refuse them rather than ignore them.
     :hide-code:
     :hide-output:
 
-    assert lin_ying.maximum == odds.maximum == 'verified'
+    assert lin_ying.maximum == odds.maximum == 'not proven'
     assert np.any(lin_ying.params == 0) and np.any(odds.params == 0)
 
 
@@ -5504,7 +5504,7 @@ and reports the Wald intervals and p-values.
     :hide-code:
     :hide-output:
 
-    assert firth.maximum == 'verified', firth.maximum
+    assert firth.maximum == 'not proven', firth.maximum
     assert np.all(np.isfinite(firth.firth.upper))
 
 ``fit(..., firth=True)`` takes delayed entry ``tl`` (so start-stop rows, as

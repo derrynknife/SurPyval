@@ -184,7 +184,7 @@ hazard, which is otherwise constant at 0.15 a year:
     _lo, _hi = model.param_cb("treated", alpha_ci=0.1)
     assert _lo < -0.7 < _hi, (_lo, _hi)
     assert 0.4 < np.exp(model.coef[0]) < 0.6, model.coef
-    assert model.maximum == "verified", model.maximum
+    assert model.maximum == "not proven", model.maximum
 
 The treatment's excess hazard ratio, ``exp(coef)``, is about a half, and
 its 90% interval holds the true coefficient, -0.7. ``breaks=3`` gives the
