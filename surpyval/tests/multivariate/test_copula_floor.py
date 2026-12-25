@@ -463,3 +463,22 @@ def test_a_window_whose_mass_is_not_known_is_said_not_to_be():
         known = np.ones(1, dtype=bool)
         StudentT._trunc_logmass(params, window, other, known)
         assert bool(known[0]) is sure
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_gaussian_box_at_a_correlation_that_rounds_to_one():
+    from surpyval.multivariate.parametric.copula._scores import _log_normal_box
+
+    ends = [np.array([v]) for v in (-0.3, 0.1, 0.2, 0.7)]
+    for rho in (-1.0, 1.0):
+        assert np.isnan(_log_normal_box(*ends, rho)).all()
+    # Exact pairs on a line and intervals on it too
+    u = np.linspace(0.1, 0.9, 10)
+    x = np.column_stack([np.r_[u, 0.3, 0.6], np.r_[1 - u, 0.65, 0.35]])
+    hi = x.copy()
+    hi[10:] += 0.1
+    c = np.zeros((12, 2), dtype=int)
+    c[10:] = 2
+    margins = [Uniform(), Uniform()]
+    model = Gaussian.fit(x, c=c, xl=x, xr=hi, margins=margins)
+    assert -1 < model.params[0] < -0.99
