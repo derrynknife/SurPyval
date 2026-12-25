@@ -550,6 +550,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_semimarkov.py"),
             _c("test_coverage_multistate_cox.py"),
+            _c("test_coverage_multistate_discrete.py"),
             _c("test_coverage_landmark.py"),
         ),
         workers="0",
