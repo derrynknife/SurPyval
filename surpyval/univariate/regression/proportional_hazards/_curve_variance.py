@@ -128,6 +128,10 @@ def cumulative_hazard_se(
     # (R's survfit takes coef as 0 and its variance as 0).
     cov = np.where(np.isnan(covariance), 0.0, covariance)
     quad = np.einsum("ij,jk,ik->i", q, cov, q)
+    if "C" in parts:
+        # The covariance of the baseline with the coefficients, 0 but
+        # where a sample of the cohort was drawn (``_sampled_curves``)
+        quad = quad + 2.0 * np.sum(q * parts["C"][at], axis=1)
     with np.errstate(over="ignore", invalid="ignore"):
         var = np.exp(2.0 * log_risk) * (V + quad)
         se = np.sqrt(np.maximum(var, 0.0))

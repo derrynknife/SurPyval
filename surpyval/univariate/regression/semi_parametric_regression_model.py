@@ -1477,6 +1477,7 @@ class SemiParametricRegressionModel(
             cumulative_hazard_se,
             survival_bounds,
         )
+        from .proportional_hazards._sampled_curves import warn_where_no_bounds
 
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1515,6 +1516,7 @@ class SemiParametricRegressionModel(
         )
         if missing:
             se = onp.full(se.shape, onp.nan)
+        warn_where_no_bounds(parts, t)
 
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)

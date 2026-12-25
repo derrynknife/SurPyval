@@ -30,10 +30,19 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ._sampled_curves import (
+    case_cohort_parts,
+    nested_case_control_parts,
+    parts_from_dict,
+    parts_to_dict,
+)
 from ._weighted_cox import WeightedCox, newton, robust_covariance
 from .cox_separation import LEAVE_OUT, refuse_if_separated, refused_as
 
@@ -408,6 +417,24 @@ def _phase_two_borgan(
     return delta
 
 
+def _sampling(s: _Sample, method: str) -> list[tuple[npt.NDArray, float]]:
+    """For each sampling stratum, the units who stand for others (the
+    subcohort, or its non-cases) and the factor of their squares about the
+    mean in the sampling variance, ``1 - m / M``, with Borgan's ``m / (m -
+    1)``, as in the coefficients' covariance."""
+    non_cases = method in ("lin-ying", "borgan-ii")
+    stands = s.sub & ~s.case if non_cases else s.sub
+    out = []
+    for j in range(s.levels.size):
+        units = np.flatnonzero(stands & (s.code == j))
+        size = s.N[j] - s.n_cases[j] if non_cases else s.N[j]
+        factor = 1 - units.size / size
+        if method in _STRATIFIED:
+            factor *= units.size / (units.size - 1)
+        out.append((units, float(factor)))
+    return out
+
+
 def fit_case_cohort(
     x: Any,
     Z: Any,
@@ -547,9 +574,9 @@ def fit_case_cohort(
         the cohort (a subcohort member :math:`1 / \alpha`, within its
         stratum for Borgan I, a case 1 at its own event; for Lin-Ying and
         Borgan II their own weights), so ``sf``, ``Hf`` and the other
-        curves are offered; their pointwise bounds (``cb``), the
-        likelihood-based quantities, residuals and diagnostics refuse,
-        saying why.
+        curves are offered, with their pointwise Wald bounds ``cb`` (see
+        :class:`CaseCohortModel` for their variance). The likelihood-based
+        quantities, residuals and diagnostics refuse, saying why.
     """
     if method not in CASE_COHORT_METHODS:
         raise ValueError(
@@ -586,6 +613,11 @@ def fit_case_cohort(
     _refuse_separated(_rows(s, method), s.delta)
     mean = s.Z.mean(axis=0)
     what = f"The case-cohort fit (method={method!r})"
+    # For the curves' variance: each unit's weighted dfbeta as one who
+    # stands for others, and, for a robust variance, its whole one with
+    # what its square is divided by
+    standing = np.zeros_like(s.Z)
+    whole = None
 
     if method in ("self-prentice", "prentice"):
         sp_rows = _rows(s, "self-prentice")
@@ -593,6 +625,7 @@ def fit_case_cohort(
         beta_sp, _, V, converged = _solve(sp, p, tol, what)
         dfbeta = sp.score_residuals(beta_sp) @ V
         sub_rows = sp_rows["at_risk"]
+        standing[sp_rows["unit"][sub_rows]] = dfbeta[sub_rows]
         alpha = s.n_sub[0] / s.N[0]
         phase2 = (1 - alpha) * dfbeta[sub_rows].T @ dfbeta[sub_rows]
         cov = V + phase2
@@ -611,7 +644,9 @@ def fit_case_cohort(
         fraction = (s.n_sub[0] - s.n_sub_cases[0]) / (s.N[0] - s.n_cases[0])
         phase2 = (1 - fraction) * D0.T @ D0
         naive = V
+        standing[non_case] = dfbeta[non_case]
         if robust:
+            whole = (dfbeta, rows["rho"])
             cov = (dfbeta / rows["rho"][:, None]).T @ dfbeta + phase2
         else:
             cov = V + phase2
@@ -621,6 +656,12 @@ def fit_case_cohort(
         beta, _, V, converged = _solve(lik, p, tol, what)
         cov = robust_covariance(lik, beta, V, rows["unit"])
         naive = V
+        dfbeta = lik.omega[:, None] * (lik.score_residuals(beta) @ V)
+        member = rows["at_risk"]
+        standing[rows["unit"][member]] = dfbeta[member]
+        total = np.zeros_like(standing)
+        np.add.at(total, rows["unit"], dfbeta)
+        whole = (total, np.ones(s.x.shape[0]))
     else:  # the Borgan estimators
         kind = "self-prentice" if method == "borgan-i" else "lin-ying"
         rows = _rows(s, "borgan-i" if method == "borgan-i" else "borgan-ii")
@@ -637,6 +678,10 @@ def fit_case_cohort(
         delta = _phase_two_borgan(s, rows, resid, weight, size, sampled)
         cov = V + V @ delta @ V
         naive = V
+        member = rows["at_risk"]
+        standing[rows["unit"][member]] = (
+            rows["w"][member, None] * resid[member] @ V
+        )
 
     # The baseline: Breslow's, on risk sets weighted to stand for the
     # cohort (see Returns).
@@ -651,6 +696,15 @@ def fit_case_cohort(
     times, r, d, h0 = base.baseline(beta)
     shift = float(np.exp(-beta @ mean))
     model = CaseCohortModel("Cox", "Semi-Parametric")
+    model._sampled_parts = case_cohort_parts(
+        base_rows,
+        np.asarray(beta, dtype=float),
+        mean,
+        _sampling(s, method),
+        standing,
+        whole,
+        mean_only=method == "barlow",
+    )
     model.design = "case-cohort"
     model.method = method
     model.cohort_size = (
@@ -698,6 +752,30 @@ class _DesignRefusals:
 
     design: str = ""
     method: str = ""
+    #: The running sums of the variance of the predicted cumulative
+    #: hazard (``_sampled_curves``), which ``cb`` reads and ``to_dict``
+    #: stores; ``None`` for a fit with no baseline.
+    _sampled_parts: Any = None
+
+    def _curve_parts(self, stratum: Any) -> dict:
+        self._baseline_arrays(stratum)  # type: ignore[attr-defined]
+        return self._sampled_parts
+
+    def _check_cb_method(self, method: Any) -> str:
+        return check_bound_method(
+            self,
+            "cb",
+            method,
+            ("wald",),
+            lr="the baseline has no likelihood of its own to profile (the "
+            "partial likelihood does not hold it)",
+            bootstrap=(
+                "a resample of the cohort needs the units that were not "
+                "sampled, which the data do not hold",
+                "method='wald' (the default), which has the variance due "
+                "to the sampling",
+            ),
+        )
 
     def _design_refusal(self, what: str, why: str, instead: str) -> None:
         raise ValueError(
@@ -747,26 +825,93 @@ class _DesignRefusals:
             "such as the subcohort.",
         )
 
+    def _extra(self) -> dict[str, Any]:
+        """The design's own fields of ``to_dict``."""
+        raise NotImplementedError
+
+    def _restore_extra(self, stored: dict) -> None:
+        raise NotImplementedError
+
     def to_dict(self) -> dict:
-        self._design_refusal(
-            "to_dict",
-            "the saved form of a Cox model has no field for the design "
-            "and its variance",
-            "Pickle the model, or save params and covariance().",
+        """This model as a plain, JSON-serialisable dict: a Cox model's
+        coefficients, covariance and baseline, the design, and the running
+        sums that ``cb`` needs, so the restored model gives the same
+        curves and bounds. The data are not stored."""
+        out = super().to_dict()  # type: ignore[misc]
+        out["model"] = type(self).__name__
+        out["design"] = self._extra()
+        if self._sampled_parts is not None:
+            out["curve_variance"] = parts_to_dict(self._sampled_parts)
+        return stamp_schema(out)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> Any:
+        """Rebuild a model from its :meth:`to_dict` dictionary."""
+        require_model_tag(model_dict, cls.__name__, "a Cox model")
+        out = super().from_dict(  # type: ignore[misc]
+            {**model_dict, "model": "SemiParametricRegressionModel"}
         )
-        return {}  # pragma: no cover
+        if model_dict.get("curve_variance") is not None:
+            out._sampled_parts = parts_from_dict(
+                model_dict["curve_variance"], out.beta.shape[0]
+            )
+        out._restore_extra(model_dict["design"])
+        return out
 
 
 class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
-    """A Cox model fitted to a case-cohort sample by
+    r"""A Cox model fitted to a case-cohort sample by
     ``CoxPH.fit_case_cohort``: a
     :class:`~surpyval.univariate.regression.semi_parametric_regression_model.SemiParametricRegressionModel`
     whose covariance is the design-based one of its ``method``
     (``naive_covariance`` the inverse information alone), whose baseline
     is Breslow's on risk sets weighted to stand for the cohort, and which
     refuses what a pseudo-likelihood cannot give: the information
-    criteria, the likelihood-ratio test, the residuals and diagnostics,
-    and the pointwise bounds of the curves."""
+    criteria, the likelihood-ratio test, the residuals and diagnostics.
+
+    **The bounds of the curves** (``cb``, Wald, on ``sf``, ``ff`` and
+    ``Hf``) allow for the sampling of the subcohort. The cumulative hazard
+    :math:`\hat H(t \mid z) = e^{\hat\beta' z} \hat\Lambda(t)` has the
+    variance :math:`e^{2 \hat\beta' z}` times
+
+    .. math::
+        \sum_{s \le t} \frac{d(s)}{S_0(s)^2} + q' V q +
+        \sum_{\text{strata}} \Big(1 - \frac{m}{M}\Big)
+        \sum_{i} (v_i - \bar v)^2 ,
+        \qquad v_i = q' D_i - w_i e^{\hat\beta' Z_i}
+        \sum_{s \le t,\ i \text{ at risk at } s} \frac{d(s)}{S_0(s)^2},
+
+    :math:`q = z \hat\Lambda(t) - \int_0^t \bar Z\, d\hat\Lambda`. The
+    first two terms are those of a fit to the whole cohort (``V`` the
+    inverse information, :math:`d` the deaths at a time, :math:`S_0` the
+    weighted risk sum). The last is the variance from sampling :math:`m` of
+    the :math:`M` units that the sampled ones stand for, the subcohort or
+    (Lin-Ying, Borgan II) its non-cases: :math:`v_i` is what unit
+    :math:`i` moves the estimate by, through the coefficients (:math:`D_i`
+    its weighted dfbeta, as in ``covariance()``) and through the baseline
+    (:math:`w_i` its weight). One stratum but for Borgan's methods, whose
+    terms have the factor :math:`m / (m - 1)` of their covariance.
+    Barlow's is the sum over the units of their whole influence squared,
+    as its robust covariance, less the part of the mean :math:`\bar v` of
+    the baseline's influences; Lin-Ying's with ``robust=True`` has such a
+    sum in place of the first two terms. With delayed entry a unit counts
+    in its own risk sets only. The baseline is Breslow's whatever
+    ``tie_method``, so with the whole cohort sampled the bounds are
+    ``CoxPH.fit``'s with ``tie_method="breslow"`` (or without ties).
+
+    From the first death on at which nobody who stands for others is at
+    risk (Barlow, Lin-Ying: only cases are left), the variance cannot be
+    estimated: the bounds are ``nan`` there, with a warning that says from
+    when. ``method="bootstrap"`` is refused, as it needs the units of the
+    cohort that were not sampled.
+
+    In simulations (a cohort of 800, a 15% subcohort, about 145 cases,
+    400 samples; with and without delayed entry and heavy ties) 95%
+    intervals held the mean of the estimates 93 to 97% of the time. The
+    exception is Borgan I at a covariate row far from the mean (1.5
+    standard deviations, in the smaller stratum), 92.2 to 94.2%: its
+    bounds are somewhat narrow there.
+    """
 
     design = "case-cohort"
     #: The estimator, one of ``CASE_COHORT_METHODS``.
@@ -796,13 +941,31 @@ class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
         self.neg_ll()
         return {}  # pragma: no cover
 
-    def cb(self, *args: Any, **kwargs: Any) -> Any:
-        self._design_refusal(
-            "cb (pointwise bounds on the curves)",
-            "the variance of the weighted baseline under the sampling of "
-            "the subcohort is not built",
-            "Give the coefficients' bounds from summary(); for bounds on "
-            "a curve, fit the full cohort where it can be had.",
+    def _ic_sample_size_or_none(self) -> None:
+        return None  # it has no information criteria
+
+    def _extra(self) -> dict[str, Any]:
+        size = self.cohort_size
+        if isinstance(size, dict):
+            size = [[label(k), float(v)] for k, v in size.items()]
+        return {
+            "method": self.method,
+            "cohort_size": size,
+            "subcohort_size": self.subcohort_size,
+            "cases": self.cases,
+            "naive_covariance": np.asarray(self.naive_covariance).tolist(),
+        }
+
+    def _restore_extra(self, stored: dict) -> None:
+        size = stored["cohort_size"]
+        if isinstance(size, list):
+            size = {label_back(k): float(v) for k, v in size}
+        self.cohort_size = size
+        self.method = stored["method"]
+        self.subcohort_size = int(stored["subcohort_size"])
+        self.cases = int(stored["cases"])
+        self.naive_covariance = np.array(
+            stored["naive_covariance"], dtype=float
         )
 
     def __repr__(self) -> str:
@@ -823,60 +986,88 @@ class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
 
 
 class NestedCaseControlModel(_DesignRefusals, SemiParametricRegressionModel):
-    """A Cox model fitted to a nested case-control sample by
+    r"""A Cox model fitted to a nested case-control sample by
     ``CoxPH.fit_nested_case_control``: the conditional logistic fit,
     a Cox model stratified by matched set at one time. It gives the
-    hazard ratios with their model-based covariance (R's ``clogit``),
+    hazard ratios with their model-based covariance (R's ``clogit``) and
     the log-likelihood (a true conditional likelihood, so the
     likelihood-ratio test and information criteria compare such fits to
-    the same sets), and refuses every curve: the sample does not record
-    how many were at risk at each event time, which a baseline hazard
-    needs."""
+    the same sets).
+
+    A set says who was sampled, not how many were at risk, so a baseline
+    hazard needs the cohort's risk-set sizes. Fitted with ``x`` (each
+    set's event time) and ``at_risk`` (how many of the cohort were at risk
+    then) it has one, and ``sf``, ``Hf`` and the other curves, with their
+    Wald bounds ``cb``; fitted without them it refuses every curve.
+
+    The baseline is Borgan, Goldstein and Langholz's (1995): a set of
+    :math:`m` with one case, from :math:`n` at risk, adds :math:`1 / S_0`,
+    :math:`S_0 = \frac{n}{m} \sum_{\text{set}} e^{\hat\beta' Z}`. The
+    variance of :math:`\hat H(t \mid z)` is :math:`e^{2 \hat\beta' z}
+    (\sum 1 / S_0^2 + q' \Sigma q)`, :math:`q = z \hat\Lambda(t) - \int
+    \bar Z\, d\hat\Lambda` (Langholz and Borgan 1997), with nothing more
+    for the sampling, whose controls are drawn afresh at each time.
+
+    **Several cases in one set** (tied event times) are not in those
+    papers, and :math:`n / m` there makes the hazard too low (the curve by
+    11 to 13% in simulations with heavy ties, two controls a case), as
+    the set holds more cases than its share. SurPyval's own extension is
+    used instead: in a set with :math:`d` cases each case :math:`i` adds
+    :math:`1 / S_{0i}`,
+
+    .. math::
+        S_{0i} = \sum_{\text{other cases } j} e^{\hat\beta' Z_j} +
+        \frac{n - d + 1}{m - d + 1} \Big( e^{\hat\beta' Z_i} +
+        \sum_{\text{controls}} e^{\hat\beta' Z} \Big),
+
+    the other cases standing for themselves. It is the published estimator
+    for one case a set, and Breslow's where the set is everyone at risk;
+    in the same simulations it was within 1.5% of the whole cohort's
+    curve, and 95% intervals held it 93 to 95% of the time.
+    """
 
     design = "nested case-control"
     #: The number of matched sets fitted.
     sets: int = 0
 
-    def _no_baseline(self, what: str) -> Any:
-        self._design_refusal(
-            what,
-            "a nested case-control sample does not record how many units "
-            "were at risk at each event time, so there is no baseline "
-            "hazard",
-            "Use the hazard ratios exp(params) and summary(); absolute "
-            "risks need the cohort's risk-set sizes at the event times, "
-            "or a case-cohort design (CoxPH.fit_case_cohort).",
-        )
+    def _need_baseline(self, what: str) -> None:
+        if self._sampled_parts is None:
+            self._design_refusal(
+                what,
+                "it was fitted without the number of units at risk at each "
+                "event time, so there is no baseline hazard",
+                "Fit it with x (each set's event time) and at_risk (how "
+                "many of the cohort were at risk then); the hazard ratios "
+                "exp(params) and summary() need neither.",
+            )
 
-    def hf(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("hf")
+    def _baseline_arrays(self, stratum: Any) -> Any:
+        self._need_baseline("A curve (sf, ff, Hf, hf, df, qf, random, cb)")
+        return super()._baseline_arrays(stratum)
 
-    def Hf(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("Hf")
+    def at(self, Z: Any, stratum: Any = None) -> Any:
+        """The life of a unit with the covariates ``Z``, as a plain life
+        model (see
+        :meth:`~surpyval.univariate.regression.semi_parametric_regression_model.SemiParametricRegressionModel.at`).
+        """  # noqa: E501
+        self._need_baseline("at")
+        return super().at(Z, stratum)
 
-    def sf(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("sf")
+    def _partial_effects_refusal(self) -> str | None:
+        try:
+            self._need_baseline("plot_partial_effects")
+        except ValueError as error:
+            return str(error)
+        return super()._partial_effects_refusal()
 
-    def ff(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("ff")
+    def _partial_effects_times(self) -> npt.NDArray:
+        return np.asarray(self.x, dtype=float)
 
-    def df(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("df")
+    def _extra(self) -> dict[str, Any]:
+        return {"sets": self.sets}
 
-    def qf(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("qf")
-
-    def random(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("random")
-
-    def cb(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("cb")
-
-    def at(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("at")
-
-    def plot_partial_effects(self, *args: Any, **kwargs: Any) -> Any:
-        return self._no_baseline("plot_partial_effects")
+    def _restore_extra(self, stored: dict) -> None:
+        self.sets = int(stored["sets"])
 
     def __repr__(self) -> str:
         text = super().__repr__()
@@ -884,8 +1075,84 @@ class NestedCaseControlModel(_DesignRefusals, SemiParametricRegressionModel):
             f"\nDesign              : nested case-control, {self.sets} "
             "matched sets; conditional logistic likelihood"
         )
+        line += (
+            "; no baseline (no at_risk)"
+            if self._sampled_parts is None
+            else "; baseline from the cohort's risk-set sizes"
+        )
         head, sep, tail = text.partition("\nCoefficients")
         return head + line + sep + tail
+
+
+def _set_values(
+    values: Any, name: str, code: npt.NDArray, sets: int
+) -> npt.NDArray:
+    """``values`` (one per row, the same within each set) as one per set."""
+    arr = np.asarray(values, dtype=float)
+    if arr.shape != code.shape:
+        raise ValueError(
+            f"{name} has shape {arr.shape} for {code.shape[0]} rows: give "
+            "one value per row, the same in every row of a set."
+        )
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(
+            f"{name} has missing or infinite values: give every row its "
+            "set's value."
+        )
+    low, high = np.full(sets, np.inf), np.full(sets, -np.inf)
+    np.minimum.at(low, code, arr)
+    np.maximum.at(high, code, arr)
+    mixed = int(np.sum(low != high))
+    if mixed:
+        raise ValueError(
+            f"{name} differs within {mixed} matched set(s): it is the "
+            "set's own value (the case's event time, and the number of the "
+            "cohort at risk then), the same in every row of the set, its "
+            "controls included."
+        )
+    return low
+
+
+def _check_risk_sets(
+    x: Any, at_risk: Any, code: npt.NDArray, size: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """Each set's event time and risk-set size, checked; ``None`` where
+    neither was given."""
+    if x is None and at_risk is None:
+        return None
+    if x is None or at_risk is None:
+        given, missing = ("x", "at_risk")[:: 1 if at_risk is None else -1]
+        raise ValueError(
+            f"{given} was given without {missing}: the baseline hazard needs "
+            "both, each set's event time (x) and how many of the cohort "
+            "were at risk then (at_risk). Give both, or neither for the "
+            "hazard ratios alone."
+        )
+    times = _set_values(x, "x", code, size.size)
+    n = _set_values(at_risk, "at_risk", code, size.size)
+    small = int(np.sum(n < size))
+    if small:
+        raise ValueError(
+            f"at_risk is smaller than the set itself in {small} matched "
+            "set(s): it is the number of units of the whole cohort at risk "
+            "at the set's event time, the case and its controls included."
+        )
+    distinct, at = np.unique(times, return_inverse=True)
+    low = np.full(distinct.size, np.inf)
+    high = np.zeros(distinct.size)
+    np.minimum.at(low, at, n)
+    np.maximum.at(high, at, n)
+    mixed = np.flatnonzero(low != high)
+    if mixed.size:
+        raise ValueError(
+            f"at_risk differs between sets at the same time, at {mixed.size} "
+            f"time(s) (the first x = {distinct[mixed[0]]:g}): it is the whole "
+            "cohort's risk set, one number at a time. Where the controls "
+            "were matched on something else as well (sex, a centre), a "
+            "baseline would be needed for each group, which is not built: "
+            "leave x and at_risk out for the hazard ratios alone."
+        )
+    return times, n
 
 
 def fit_nested_case_control(
@@ -895,6 +1162,8 @@ def fit_nested_case_control(
     sets: Any,
     tie_method: str = "exact",
     tol: float = 1e-10,
+    x: Any = None,
+    at_risk: Any = None,
 ) -> NestedCaseControlModel:
     r"""
     A Cox model fitted to a nested case-control sample.
@@ -935,14 +1204,29 @@ def fit_nested_case_control(
         ``"exact"`` (default), ``"efron"`` or ``"breslow"``.
     tol : float, optional
         The convergence tolerance.
+    x : array-like, optional
+        With ``at_risk``, for the baseline hazard and the curves: the
+        event time of each row's set (the same in every row of the set,
+        its controls included).
+    at_risk : array-like, optional
+        How many units of the whole cohort were at risk at the set's
+        event time (entered before it, and neither failed nor censored
+        before it), the case included, one value per row, as ``x``. With
+        delayed entry it counts only those who had entered; nothing else
+        changes. Every case of the cohort must be in the sample, and the
+        controls must have been drawn at random from everyone at risk
+        (not matched on anything but time): neither can be seen in the
+        data, and the baseline is wrong without it.
 
     Returns
     -------
     NestedCaseControlModel
         ``params`` the log hazard ratios, ``covariance()`` the inverse
         information, ``summary()``, ``log_likelihood`` and
-        ``likelihood_ratio_test()``. The curves refuse: the design gives
-        no baseline hazard.
+        ``likelihood_ratio_test()``; with ``x`` and ``at_risk`` also the
+        curves and their Wald bounds ``cb`` (see
+        :class:`NestedCaseControlModel` for the estimator), which refuse
+        without them.
     """
     names = {"exact": "kalbfleisch-prentice", "efron": "efron"}
     names["breslow"] = "breslow"
@@ -965,12 +1249,20 @@ def fit_nested_case_control(
     n_sets = int(code.max()) + 1
     cases_in = np.bincount(code, weights=case, minlength=n_sets)
     size = np.bincount(code, minlength=n_sets)
+    risk_sets = _check_risk_sets(x, at_risk, code, size)
     idle = int(np.sum((cases_in == 0) | (cases_in == size)))
     if idle:
         warnings.warn(
             f"{idle} of {n_sets} matched sets have no case or no control, "
             "so they say nothing about the hazard ratios and are left "
-            "out. Check case and sets if that is unexpected.",
+            "out"
+            + (
+                ""
+                if risk_sets is None
+                else " of their fit (a case with no control still counts in "
+                "the baseline)"
+            )
+            + ". Check case and sets if that is unexpected.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -1016,4 +1308,26 @@ def fit_nested_case_control(
     out.__dict__.update(model.__dict__)
     out.sets = n_sets - idle
     out.tie_method = tie_method
+    # (the sets are strata of the fit, not of the curves)
+    out.is_stratified = False
+    out.strata_labels = out.strata_baselines = None
+    out.x = out.r = out.d = out.h0 = out.H0 = np.zeros(0)
+    if risk_sets is not None:
+        # Every set with a case, one with no control included
+        rows_used = (cases_in > 0)[code]
+        used, inverse = np.unique(code[rows_used], return_inverse=True)
+        beta = np.asarray(out._coef(), dtype=float)
+        parts, deaths, risk = nested_case_control_parts(
+            risk_sets[0][used],
+            risk_sets[1][used],
+            case[rows_used],
+            inverse,
+            Z_arr[rows_used],
+            beta,
+            Z_arr[rows_used].mean(axis=0),
+        )
+        out._sampled_parts = parts
+        out.x, out.d, out.r = parts["times"], deaths, risk
+        out.H0 = parts["A"]
+        out.h0 = deaths / risk
     return out
