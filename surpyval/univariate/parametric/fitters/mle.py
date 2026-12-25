@@ -25,6 +25,9 @@ from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
 )
+from surpyval.univariate.parametric.fitters._share_law import (
+    power_law_with_share,
+)
 from surpyval.univariate.parametric.fitters._truncated_limits import (
     another_peak,
     higher,
@@ -1772,12 +1775,26 @@ def _beside_a_limit(
     if _is_plain(model, any_hr=True):
         return _held_to_a_law(model, search, params, neg_ll, provable)
     alone = not (model.offset or model.zi or model.fitting_info["fixed_idx"])
-    if not (alone and model.lfp and p == 1.0):
+    if not (alone and model.lfp):
         return search
-    held = _held_to_a_law(model, search, params, neg_ll, False)
-    if held.off_bound is None or held.off_bound is search.off_bound:
-        return held
-    return held._replace(off_bound=np.append(held.off_bound, 1.0 - _OFF_ONE))
+    if p == 1.0:
+        held = _held_to_a_law(model, search, params, neg_ll, False)
+        start = held.off_bound
+        if start is not None and start is not search.off_bound:
+            start = np.append(start, 1.0 - _OFF_ONE)
+        search = held._replace(off_bound=start)
+    if search.runaway or model.hr != 1 or not np.isfinite(neg_ll):
+        return search
+    # Units that all entered late have a law with a share, too
+    law = power_law_with_share(model.dist, model.surv_data)
+    if law is None or law.beaten_by(-neg_ll):
+        return search
+    return search._replace(
+        verified=False,
+        runaway=runs_off(model.dist, law),
+        falling=(),
+        by_limit=True,
+    )
 
 
 def _held_to_a_law(
