@@ -10,6 +10,7 @@ import pytest
 
 import surpyval as surv
 from surpyval.univariate.parametric.fitters import mle as mle_module
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 
 def test_an_offset_exponential_starts_at_the_first_failure():
@@ -145,7 +146,7 @@ def test_zeros_that_explain_all_but_one_failure_have_no_maximum():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         m = surv.Weibull.fit(data, zi=True)
-    assert m.maximum != "verified"
+    assert m.maximum not in PASSED_CHECKS
 
 
 @pytest.mark.parametrize("option", ["lfp", "zi"])
@@ -167,7 +168,7 @@ def test_a_share_never_fits_worse_than_none(option):
                 m = dist.fit(x, c=c, **{option: True})
             except ValueError:
                 continue
-        if plain.maximum != "verified":
+        if plain.maximum not in PASSED_CHECKS:
             continue
         assert m.neg_ll() <= plain.neg_ll() + 1e-6
         at_the_end += m.lfp_p == 1.0 if option == "lfp" else m.f0 == 0.0
