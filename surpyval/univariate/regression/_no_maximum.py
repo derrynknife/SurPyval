@@ -762,12 +762,31 @@ def one_look_start(
     return out if np.all(np.isfinite(out)) and out[0] != 0 else None
 
 
+def _in_their_windows(rows: Rows) -> Rows:
+    """``rows`` with each unit's window as an end of its range, for a model
+    in which some units never fail. A unit found failed that entered at an
+    age did not fail before it, and one still running whose window closes
+    failed before that. (Where every unit fails in the end the first says
+    nothing: of a law that is nearly over at the entry, whoever is left
+    fails at once.)"""
+    late = rows.has_high & ~rows.has_low & (rows.opens > rows.start)
+    ends = rows.has_low & ~rows.has_high & np.isfinite(rows.closes)
+    return rows._replace(
+        low=np.where(late, rows.opens, rows.low),
+        has_low=rows.has_low | late,
+        high=np.where(ends, rows.closes, rows.high),
+        has_high=rows.has_high | ends,
+    )
+
+
 def _refuse_one_age(
     dist: Any, data: Any, words: Words, failures: str, cured: bool
 ) -> bool:
     """Refuse data that one age explains (:func:`_at_one_age`), if the
     baseline ``dist`` is one known to gather there; and whether one does."""
     rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
+    if cured:
+        rows = _in_their_windows(rows)
     found = one_age(rows)
     if cured and rows.has_high.any():
         # A unit that ran on past the failures' age may be one that never
