@@ -877,6 +877,22 @@ def test_a_bootstrap_counts_the_resamples_it_happens_in():
     assert fits.no_maximum == fits.values.sum()
 
 
+@pytest.mark.parametrize("fitter", [CoxPH, LandmarkCox])
+def test_a_fold_without_a_groups_only_failure_is_scored(fitter):
+    """One unit on the drug failed: the fit without its fold has none, and
+    is scored at its limit, as before."""
+    from surpyval.metrics import dynamic_auc
+
+    c = C.copy()
+    c[np.flatnonzero(Z_DRUG["drug"] == 1)[0]] = 0
+    data = SurpyvalData(X, c=c, Z=Z_DRUG)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        score = dynamic_auc(
+            fitter, data, at=[0.5], horizon=5, cross_validate=5, random_state=1
+        )
+    assert np.all(np.isfinite(score.scores["estimate"]))
+
+
 def test_screening_ranks_a_covariate_that_separates():
     with pytest.warns(UserWarning, match="1 of 2 marginal fits warned"):
         kept = surpyval.sure_screening(CoxPH.fit, X, Z_DRUG, d=1, c=C)
