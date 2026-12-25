@@ -193,7 +193,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
-    "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    "RenewalModel": {
+        method: ("bootstrap", "bca", "parametric_bootstrap")
+        for method in (
+            "param_cb",
+            "next_failure_sf_cb",
+            "next_failure_qf_cb",
+        )
+    },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).

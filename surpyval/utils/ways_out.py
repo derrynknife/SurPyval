@@ -433,26 +433,25 @@ MISSING: dict[str, dict[str, Entry]] = {
     "_PanelMultiStateBase": _states("sojourn_cb(state)"),
     "PanelMultiStateRegression": _states("sojourn_cb(state, Z)"),
     # -- recurrent events -------------------------------------------------
-    "ParametricRecurrenceModel": _recurrent(
-        "cif_cb(x)", "mtbf_cb(x)", "mcf_cb"
-    ),
+    "ParametricRecurrenceModel": {
+        **_recurrent("cif_cb(x)", "mtbf_cb(x)", "mcf_cb"),
+        "next_failure_qf_cb": (
+            _not_built("a quantile of the time to the next failure"),
+            "next_failure_sf_cb(x) for the chance to run a time x",
+        ),
+    },
     "ProportionalIntensityModel": _recurrent(
         "cif_cb(x, Z)", "1 / iif_cb(x, Z)", "mcf_cb"
     ),
     "SharedFrailtyModel": _recurrent("mcf_cb(x)"),
     "RenewalModel": {
-        **{
-            name: (
-                "a renewal process has many events for each item, and no "
-                "bound on their expected number is built",
-                "param_cb(name) for its parameters",
-            )
-            for name in ("cb", "quantile_cb", "mean_cb", "mcf_cb")
-        },
-        "next_failure_sf_cb": (
-            _not_built("the next failure"),
+        name: (
+            "a renewal process has many events for each item, and no "
+            "bound on their expected number is built",
+            "next_failure_qf_cb(p) for the time to the next failure, or "
             "param_cb(name) for its parameters",
-        ),
+        )
+        for name in ("cb", "quantile_cb", "mean_cb", "mcf_cb")
     },
     "NonParametricCounting": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
@@ -636,6 +635,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         quantile_cb="next_failure_cri(x)",
         mean_cb="next_failure_cri(x)",
         next_failure_sf_cb="next_failure_cri(x)",
+        next_failure_qf_cb="next_failure_cri(x)",
     ),
     "BayesianCauseSpecific": _credible(
         cb="cri(x, event)",

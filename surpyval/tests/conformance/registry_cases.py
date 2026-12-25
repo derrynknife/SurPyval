@@ -6308,6 +6308,8 @@ _HPP_EXACT = (
 # the delta method (#1634); one campaign refuses the bootstrap with the
 # reason (D2).
 _LR_ONLY: dict[str, Any] = {"kwargs": {"method": "lr"}, "wald": False}
+# A renewal process's next failure: the chance to run 5, and the median.
+_RENEWAL_NEXT = (("next_failure_sf_cb", 5.0), ("next_failure_qf_cb", 0.5))
 _JM_WALD: dict[str, Any] = {"kwargs": {"method": "wald"}}
 # Littlewood-Verrall: the delta method and the likelihood ratio for each
 # parameter (#1634).
@@ -7431,6 +7433,25 @@ def _bounds(case):
         return (
             replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
+            *(
+                Bound(
+                    method,
+                    kind="summary",
+                    query=((point,),),
+                    nan_ok=case.name != "GeneralizedOneRenewal",
+                )
+                for method, point in _RENEWAL_NEXT
+            ),
+            *(
+                Bound(
+                    method,
+                    kind="summary",
+                    query=((point,),),
+                    label=f"{method}[lr]",
+                    **_LR_ONLY,
+                )
+                for method, point in _RENEWAL_NEXT
+            ),
         )
     if cls == "NonParametricCounting":
         return _mcf_bounds()
