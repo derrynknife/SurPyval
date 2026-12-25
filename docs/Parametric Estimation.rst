@@ -1213,7 +1213,7 @@ worth knowing what they are, because they explain the warnings you may see.
        :hide-code:
        :hide-output:
 
-       assert model.maximum == 'not proven'
+       assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
    Rows that prove that there is none are refused: one time explains them all;
@@ -1331,7 +1331,9 @@ as for ten.
    * - Weibull, Gumbel, Gompertz
      - Failures and right censored rows, with or without left truncation
    * - Normal, LogNormal
-     - Failures, truncated on either side
+     - Failures, truncated on either side; or failures and right censored
+       rows, with left truncation (by the one peak, below, and not with
+       zeros)
    * - Gamma, Beta
      - Failures
    * - With zeros (``zi=True``): any of the above
@@ -1396,14 +1398,25 @@ and one number that takes in the share: a unit still running then adds the log
 of one less an integral of an exponential, which is concave. A Weibull has them
 at each shape, and the shapes are covered by ceilings over ranges of them.
 
+A Normal or LogNormal fitted to failures and running units, of which some were
+first watched at a late age, has a log-likelihood that is not known to be
+concave. But it has *one peak* at most: for each :math:`\sigma` there is one best
+:math:`\mu`, and along these the log-likelihood can only turn from rising to
+falling, once. So a point where the slope is zero is the maximum, and the proof
+is that there is one beside the fit. On a small circle around it (in standard
+errors) the slope points inwards all round, by more than all rounding, which it
+cannot do without being zero somewhere inside. Where the ages span less than a
+thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
+
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
-which the table begins; never, for the regressions with a share or a
-``Distributional``, nor for the rate of a ``GammaAFT``). An exact formula, such as the Normal's on complete
-data, is its own proof, and its ``maximum_gap`` is 0. So are, among the other
-models, a ``CrowAMSAA`` fit to exact failures seen from age 0, a constant rate
-that changes at a given time, ``JelinskiMoranda``'s best whole number of faults,
-and a ``WienerProcess`` without stresses. A model fitted a cause (or a
+which the table begins; never, by the one peak, for the regressions with a
+share or a ``Distributional``, nor for the rate of a ``GammaAFT``). An exact
+formula, such as the Normal's on complete data, is its own proof, and its
+``maximum_gap`` is 0. So are, among the other models, a ``CrowAMSAA`` fit to
+exact failures seen from age 0, a constant rate that changes at a given time,
+``JelinskiMoranda``'s best whole number of faults, and a ``WienerProcess``
+without stresses. A model fitted a cause (or a
 transition) at a time is proven where each of those fits is, and its
 ``maximum_gap`` is the sum of theirs.
 

@@ -1090,6 +1090,11 @@ v0.36 (unreleased)
   time.
 - A joint fit whose failures lie all but on one Weibull law no longer ends in an
   ``AttributeError``.
+- **LogNormal and Normal fits with late entry and running units are proven.** Fitted to
+  failures and right censored units of which some were first watched late (``tl``), they are
+  ``"verified"`` with a ``maximum_gap``. Before they were ``"not proven"``. Their
+  log-likelihood is not known to be concave, but it has one peak at most, and the fit is
+  shown to be at it.
 
 v0.35 (24 December 2026)
 ------------------------

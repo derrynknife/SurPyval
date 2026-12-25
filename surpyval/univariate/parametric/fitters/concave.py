@@ -3,7 +3,9 @@ coordinates, for the proof that a fit is the maximum
 (:mod:`surpyval.utils.maximum_proof`).
 
 A model that is not listed here is not known to be concave, and is not
-proven: a fit of it is only checked where it stopped.
+proven: a fit of it is only checked where it stopped. (Normal and LogNormal
+fits to failures and running units with late starts are proven another way,
+by :mod:`~surpyval.univariate.parametric.fitters.one_peak`.)
 
 Why each is concave
 -------------------
