@@ -1003,6 +1003,19 @@ worth knowing what they are, because they explain the warnings you may see.
    hazard ratio. Nor is it a proof: what the fit gives is the highest peak
    found, above every simpler law, not proven to be the highest.
 
+   An offset fit on lives entered late (``tl=``) can have two peaks too. A
+   life counts by its survival past its entry time :math:`t_l`, and that is
+   1 once the offset is beyond :math:`t_l`: the likelihood has a kink there,
+   and can have a peak on each side. So the likelihood is also read at
+   offsets on the other side of the entry times from the answer's, the other
+   parameters at their best for each, and where it is higher at a peak
+   there, the fit is searched again from it. (A search used to stop at
+   whichever peak it came to, "verified": the lower one for 9 of 528 random
+   fits, by up to 0.5 in deviance, and for 75 of 377 to evenly spaced lives
+   with a shape near 1.) This takes about half of the fit's time again. A
+   higher likelihood towards the family's limit, as the offset runs to
+   :math:`-\infty`, is no peak, and such a fit stays where it is.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
