@@ -165,7 +165,19 @@ part of the proof.
 
 ### 4c. Next to the peak (`_around`)
 
-Near the fit (5) can't pass. There `L` is shown to be concave in `(t, phi)` on a
+Near the fit (5) can't pass. Two ways past it.
+
+**Where the best share is 1.** `dL/dphi = r - sum n_j o(phi + log G_j(t))` falls with `phi`, so `p = 1` is best at
+`t` exactly when
+
+    sum n_j G_j(t)/S_j(t) <= r.                                                        (6)
+
+`G/S = 1/S - 1`, and `1/S` is convex (`log S` is concave), so (6) is a convex set of `t`: a triangle with its
+corners in it lies in it. There `L`, at its best `phi`, is `L(t, 0)`: the plain log-likelihood, which is concave in `t`
+*everywhere*. So if the fit has `phi^ = 0`, planes at the fit (in two numbers) bound `L(t, 0)` for all `t` at once, and
+every triangle inside (6) passes. This does it unless the slope `dL/dphi` at the fit is next to 0.
+
+**A box** (`_box`). Where the best share is below 1, or next to it, `L` is shown to be concave in `(t, phi)` on a
 box, and planes finish it.
 
 Let `kappa = max(0, dL/dphi)` at the fit where `phi^ = 0`, else 0, and
@@ -211,7 +223,7 @@ A triangle whose corners are all in `N` is in `N`, and passes.
 ### 4d. What follows
 
 When no triangle is left, every `(t, phi)` with `phi <= 0`, `b > 0` is in one of: `C < L0`; a
-triangle with (5) at most `L0`; `N`. So the highest log-likelihood is in `N`, at most the
+triangle with (5) at most `L0`; the set (6), where that is used; `N`. So the highest log-likelihood is at most the
 planes' bound above the fit. If on the way a member above `L0` turns up, the fit was
 at a lower peak, and the search goes on from that member.
 
@@ -223,6 +235,15 @@ As in the package's other proofs: exact up to the rounding of the terms. A
 triangle has to pass by 1e-12 of the size of the terms' sum (which also covers a `k` in 4b that
 rounding leaves below 0: `phi` is at least `(L0 - max C)/r`, so that costs `|k|/r` of `max C - L0`), and the smallest
 eigenvalue in 4c, with the diagonal scaled to 1, has to be above 1e-6.
+
+## 5b. Checks (they can show an error, and prove nothing)
+
+- `check_ceilings.py`: seeds 1000 to 1999, all four laws, shares and zeros, ties and counts. 29,826 random points in random
+  triangles, from 1e-3 to 5 wide, in 60 digits: none above its ceiling. 4,302 points in the boxes of 717 fits: none above the
+  bound. (Run before the way by (6) was added; seeds 1000 to 1199 and 1500 to 1699 again after it, the same.)
+- `check_verdicts.py`: seeds 5000 to 5399, 400 fits of all seven families with a share, zeros, or both, against a separate search in
+  ordinary precision, whatever it found within 1e-7 of the fit or above being worked out again in 60 digits. No member above a verified fit.
+- The refusals: the package's tests run every small sample of one or two rows on three ages against a separate search.
 
 ## 6. The case users meet: failures that have not levelled off
 
