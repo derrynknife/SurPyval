@@ -216,6 +216,61 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     return (0, 1) if (upper if side > 0 else lower) else (0,)
 
 
+#: How many ranges of the times below them an offset has to be to have run
+#: off: a maximum of its own is found nearer (``offset_past_logistic``).
+_FAR_OFFSET = 10.0
+
+
+def offset_past_logistic(
+    dist: Any, data: Any, gamma: float, neg_ll: float
+) -> bool:
+    r"""Whether an offset LogLogistic (``dist``) fitted to truncated
+    ``data``, with its offset at ``gamma`` and ``neg_ll``, is on its way to
+    the exponential law past its own limit.
+
+    As its offset runs to minus infinity a LogLogistic tends to a Logistic,
+    whose own fit has no maximum where its location runs off too: inside the
+    windows it then tends to an exponential law (``exponential_limit``).
+    There is no Logistic to compare the fit with, and the derivatives so far
+    out are rounding, so whether the search saw a maximum there depended on
+    the processor.
+
+    The offset has run off where it is far below the times and the law is as
+    likely as the fit, and the law is the supremum there where neither way
+    back to the family from it raises the likelihood: an offset nearer the
+    times, by a thousandth of what would bring it to them, or a Logistic
+    whose location is nearer them, by a thousandth of what would bring it
+    past them."""
+    times = np.concatenate([np.ravel(data.x), np.ravel(data.t)])
+    times = times[np.isfinite(times)]
+    low, high = float(np.min(times)), float(np.max(times))
+    wide = high - low
+    if not wide > 0 or not low - gamma > _FAR_OFFSET * wide:
+        return False
+    limit, side, rate = _exponential_law(data, False)
+    if not limit <= neg_ll + 1e-7 * max(1.0, abs(limit)):
+        return False
+    # The end of the windows that the law is the greatest at
+    end = low if side > 0 else high
+
+    def member(ranges: float, log_odds: float) -> float:
+        gap = ranges * wide
+        beta = abs(rate) * gap
+        alpha = gap * np.exp(side * log_odds / beta)
+        with np.errstate(all="ignore"):
+            return float(
+                dist._neg_ll_func(
+                    data, alpha, beta, end - gap, 0.0, 1.0, hr=1.0
+                )
+            )
+
+    small = float(np.log(1e-3))
+    return not (
+        higher(member(1e3, 10.0 * small), limit)
+        or higher(member(1e7, small), limit)
+    )
+
+
 def _log_normal_window(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
     """``log(Phi(high) - Phi(low))``, from the tail the window is in."""
     flip = low + high < 0

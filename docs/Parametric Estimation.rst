@@ -907,7 +907,11 @@ worth knowing what they are, because they explain the warnings you may see.
    however flat the profile: the likelihood then has a maximum short of
    the limit, which an offset LogNormal 0.012 above the Normal had been
    denied. "Better" is beyond a relative tolerance of :math:`10^{-7}`,
-   since far out the likelihood is computed to rounding. If one is
+   since far out the likelihood is computed to rounding. On truncated data
+   the limit can have no maximum of its own to compare with. A LogLogistic
+   whose offset is more than ten ranges of the data below them is then
+   compared with what its limit, the Logistic, tends to in turn: inside the
+   windows, an exponential law. If one is
    running off, the search stops there, the fit warns "No finite maximum",
    naming it (and the limit, where the family knows it), and ``maximum`` is
    ``'no finite maximum'``; that ExpoWeibull now takes 6 s. A verified
