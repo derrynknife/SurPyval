@@ -36,11 +36,17 @@ import numpy as np
 import pytest
 
 from surpyval.recurrent import HPP, ChangePoint, change_point_cb
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "change_point_cb, a function of its own: the time of change is no "
+    "parameter that the registry's bound methods take"
+)
 
 SEED = 20261226
 #: The two rates, and the time watched.
