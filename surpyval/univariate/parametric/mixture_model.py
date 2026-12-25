@@ -41,6 +41,7 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
     warn_wald_undefined,
 )
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     maximum_entry,
     reached,
@@ -1633,9 +1634,11 @@ class MixtureModel(
                     self.__dict__.pop(name, None)
         # One warning: a component collapsed onto a point mass has no
         # finite maximum, which is also why its search was not verified.
+        # Nor is a fit verified where a component's parameter is not
+        # determined by the data, however level the likelihood is there.
         if self._warn_if_point_mass() or self._warn_if_lfp_limit():
             self.maximum = "no finite maximum"
-        elif unverified is not None:
+        elif (unverified := unverified or self._undetermined()) is not None:
             self.maximum = "unverified"
             warn_unverified("The mixture fit", unverified, "check the fit")
         else:
@@ -1892,6 +1895,60 @@ class MixtureModel(
                     if all(no_worse(i, moved, held) for moved in move):
                         return True
         return False
+
+    def _undetermined(self) -> str | None:
+        """Why the data do not determine a parameter of a component, naming
+        both, where the likelihood is level along it: it is within
+        ``PROVEN_WITHIN`` as high (1e-6 in log-likelihood) with the
+        parameter at a tenth and at a thousandth of its value, or at 10 and
+        1000 times it, all else as it is. ``None`` for an ordinary fit.
+
+        A component narrower than the inspections, with its failures in one
+        interval, is such a one: however narrow it is, that interval holds
+        them all. The likelihood is level to 1e-8 or better along its
+        scale, so the gradient is 0 and the curvature positive, but by
+        rounding, and a Gumbel component of scale 0.085 passed for a
+        maximum with 0.02 fitting the data as well (better, by 2e-10)."""
+        params_hat = np.array(self.params, dtype=float)
+        names = self.dist.parameter_names
+        with np.errstate(all="ignore"):
+            level = float(self.neg_ll_of(self.w, params_hat)) + PROVEN_WITHIN
+
+            def as_good(i: int, moved: dict[int, float]) -> bool:
+                params = params_hat.copy()
+                for j, by in moved.items():
+                    params[i, j] *= by
+                return bool(float(self.neg_ll_of(self.w, params)) <= level)
+
+            positive = [
+                j for j, b in enumerate(self.dist.bounds) if b == (0, None)
+            ]
+            # One at a time, and all of them together (a Gamma narrows
+            # about its mean with its shape and its rate)
+            moves = [[j] for j in positive]
+            moves += [positive] if len(positive) > 1 else []
+            for i in range(self.m):
+                for move in moves:
+                    for by in (0.1, 10.0):
+                        if not all(
+                            as_good(i, dict.fromkeys(move, by**power))
+                            for power in (1, 3)
+                        ):
+                            continue
+                        which = " and ".join(
+                            f"{names[j]} ({params_hat[i, j]:.4g})"
+                            for j in move
+                        )
+                        far = "smaller" if by < 1 else "larger"
+                        return (
+                            f"the data do not determine {which} of mixture "
+                            f"component {i} (weight {self.w[i]:.3g}): they "
+                            f"are fitted as well with it 1000 times {far}, "
+                            "so its value and its standard error mean "
+                            "nothing, as for a component narrower than the "
+                            "inspection interval that its failures fall in"
+                        )
+        return None
 
     def _long_moves(self, params_i: npt.NDArray) -> list:
         """The ways a component can run off, each as the parameters to

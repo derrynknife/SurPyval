@@ -1661,6 +1661,8 @@ This makes SurPyval a truly powerful package for your survival analysis. Two cau
 
 With any failure recorded at an exact age, a mixture's likelihood has no highest point: one component can shrink onto a single failure, where its density grows without end. The fit is the peak away from those spikes, which is the usual estimate, and ``model.maximum`` is ``'local maximum'``. The printout says so, nothing warns, and nothing is wrong with your data. (A mixture of Exponentials or Rayleighs cannot do this, and on grouped or inspection data no mixture can: those say ``'not proven'``.)
 
+On inspection data a component can be narrower than the gaps between inspections. However narrow it is, the same interval then holds all its failures, so the data cannot say what its spread is. SurPyval warns, naming the component and the parameter, and ``model.maximum`` is ``'unverified'``. The share of units in it, and where it lies to within that interval, can still be read; its spread, and its standard error, cannot. More frequent inspections there, or fewer components, would settle it.
+
 
 Limited Failure Population
 --------------------------
