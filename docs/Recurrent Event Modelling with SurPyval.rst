@@ -568,7 +568,9 @@ whether the same systems changed at an intervention.)
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). ``result.plot()`` draws the difference with its interval and a
+and neither test finds a clear difference (p-values 0.22 and 0.19). The
+warnings say that three items are too few for either answer: the interval is
+too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
 line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
@@ -597,9 +599,21 @@ same. The robust variance of :math:`U` (the default) sums the square of
 each item's weighted deviations from its group's steps, so it allows for
 items differing in their rates; ``test_variance="poisson"`` assumes every
 item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``. With
-few items per group (about 20) the robust tests reject a true null a
-little more often than the nominal level.
+numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+
+The robust variance is told from how the items of a group differ, so it
+takes a number of them. In simulations of groups that are the same, a 5%
+test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
+with 10 and 7% with 20. Below 10 items in either group a warning says so.
+It also says so where the items of a group do not differ at all, as in a
+group without events: that group's share of the variance is then 0. Where
+the items of neither group differ (three machines with three failures each,
+against three with none) the whole variance is 0, which does not mean that
+the difference is known exactly: the bounds and the p-value are NaN, and
+``test_variance="poisson"`` still gives a test if every item of a group has
+events at the same rate. The bounds of one group's own MCF, ``mcf_cb``, are
+NaN for the same reason at a time by which every item had had the same
+number of events, as they are for a single item.
 
 Where a terminal event ends some histories, pass two ``TerminalMCF`` fits.
 The null hypothesis is then that units of the two groups have the same mean

@@ -631,7 +631,9 @@ class TerminalMCF(SerialisableMixin):
         ConfidenceBounds or numpy array
             Two-sided, ``[lower, upper]`` on the last axis, labelled;
             one-sided, the bound itself. 0 before the first event and NaN
-            where :meth:`mcf` is.
+            where :meth:`mcf` is; NaN too, with a warning, where every
+            unit had had the same number of events and so the variance,
+            told from how the units differ, is 0.
 
         Examples
         --------

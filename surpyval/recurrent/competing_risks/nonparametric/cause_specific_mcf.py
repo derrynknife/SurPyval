@@ -367,15 +367,15 @@ class CauseSpecificMCF(SerialisableMixin):
 
         With ``plot_bounds`` each cause's pointwise two-sided
         ``1 - alpha_ci`` bounds are drawn as dashed steps in the colour of
-        its MCF. The arguments are keyword only.
+        its MCF, where they are known (see
+        :meth:`NonParametricCounting.mcf_cb`). The arguments are keyword
+        only.
         """
         check_alpha_ci(alpha_ci)
         ax = plotting_axes(ax)
         for cause in self.event_types:
             model = self.models[cause]
-            cb = None
-            if plot_bounds and model.var is not None:
-                cb = model.mcf_cb(model.x, alpha_ci=alpha_ci)
+            cb = model._drawn_bounds(alpha_ci) if plot_bounds else None
             plot_cause(ax, model.x, model.mcf_hat, cb, cause)
         return finish_cause_plot(ax, self)
 
