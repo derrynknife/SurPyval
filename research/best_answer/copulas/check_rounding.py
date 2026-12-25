@@ -61,7 +61,12 @@ def main(name, seed, count, intervals=False):
         )
         off = abs(float(exact(name, *c, u, v, float(t)) - got))
         at = np.arctanh(t) if name == "Gaussian" else t
-        allowed = P.strain(at) * P.rounding[0] * (1 + abs(got))
+        with np.errstate(all="ignore"):
+            allowed = P.value(at)[1]
+            if name == "Frank" and t < 0:
+                allowed = _proof.Problem(F, dims, np.ones(1), True).value(-t)[
+                    1
+                ]
         share = off / float(allowed)
         if share > worst.get(c, (0,))[0]:
             worst[c] = (share, u, v, float(t), off)
