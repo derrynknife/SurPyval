@@ -1481,7 +1481,8 @@ with truths piled against perfect repair for Kijima I and ARA, 0.875 for
 Kijima II and 0.95 for ARI, every parameter inside the rule; the full
 study, 300 a scenario, runs with the calibration studies). G1 is checked
 against a brute-force integration of its own, and by the same calibration:
-@@SBC@@
+in the full study its 90% intervals held the truth in 0.90 (``q``), 0.91
+(``alpha``) and 0.91 (``beta``) of 300 repetitions.
 
 Degradation processes: Wiener and gamma
 ---------------------------------------
