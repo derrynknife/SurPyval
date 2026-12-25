@@ -1132,21 +1132,13 @@ class ParametricCompetingRisksRegression(
             method = self._bound_method("cb", method)
         stuck = False
         if method == "lr":
-            from surpyval.univariate.regression.additive_hazards import (
-                _boundary,
+            from ._constant_hazards import (
+                constant_hazards,
+                stuck_on_the_boundary,
             )
-
-            from ._constant_hazards import constant_hazards
 
             constant = constant_hazards(self)
-            stuck = constant is None and (
-                _boundary.warn_no_search_from_the_boundary(
-                    ((f"of cause {k!r}", self.models[k]) for k in self.causes),
-                    "cause",
-                    "Fit every cause with ExponentialAH, for which they are "
-                    "found exactly",
-                )
-            )
+            stuck = constant is None and stuck_on_the_boundary(self)
             # (a model without its likelihood refuses before any time)
             region = None if constant or stuck else self._lr_region()
         elif method in ("bootstrap", "bca"):

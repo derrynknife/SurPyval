@@ -36,6 +36,7 @@ from scipy.optimize import brentq
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate.regression._likelihood_ratio import lr_search
 from surpyval.univariate.regression.additive_hazards._boundary import (
+    warn_no_search_from_the_boundary,
     warn_ratio_on_the_boundary,
 )
 from surpyval.univariate.regression.additive_hazards._linear_region import (
@@ -332,3 +333,15 @@ def constant_hazards(model: Any) -> ConstantHazards | None:
         center = 0.0 if search.center is None else np.asarray(search.center)
         parts.append((region, center))
     return ConstantHazards(model, parts)
+
+
+def stuck_on_the_boundary(model: Any) -> bool:
+    """Whether a cause of a competing-risks regression that has no
+    :class:`ConstantHazards` is an additive hazards fit on the boundary of
+    its support, from which the search over every cause's parameters does not
+    get away, with a warning (``warn_no_search_from_the_boundary``)."""
+    return warn_no_search_from_the_boundary(
+        ((f"of cause {k!r}", model.models[k]) for k in model.causes),
+        "cause",
+        "Fit every cause with ExponentialAH, for which they are found exactly",
+    )
