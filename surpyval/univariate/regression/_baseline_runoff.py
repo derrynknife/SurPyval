@@ -70,7 +70,9 @@ The comparison is made at each atom. Of one cause's curve and coefficients
 alone, the other causes held, it proves as much of the model. Again the
 likelihood never falls, and is only known to rise where the curve does: some
 unit's whole interval has to be of atoms at which a unit cannot be held
-level, for the curve rises in it somewhere.
+level, for the curve rises in it somewhere. From the first atom on that no
+unit is known to have run through, the curve is best infinite, and nothing
+there proves a rise.
 
 **Late entry under proportional odds** is another matter: a unit's chance
 is that of its age given that it had entered, ``(1 + m(tl)) / (1 + m(x))``,
@@ -163,6 +165,7 @@ def atom_rows(
     allowed: npt.NDArray,
     sure: npt.NDArray | None = None,
     rivals: Range | None = None,
+    reach: npt.NDArray | None = None,
 ) -> tuple[tuple, Rises] | None:
     """The rows of the comparison at each atom, for units that failed of the
     cause in hand somewhere in the atoms ``first..last`` (``fails``, ``(unit,
@@ -177,7 +180,12 @@ def atom_rows(
     The likelihood rises where, at an atom at which the curve does, a failure
     lies above every unit it is compared with, or a unit that ran through it
     lies below every failure. A rival below them does not tell: its cause may
-    have no chance from there on."""
+    have no chance from there on. Nor does anything from the first atom on
+    that no unit is known to have run through, where the curve is best
+    infinite; nor a failure whose interval holds that atom (``reach`` is the
+    last atom of each, its ``last`` by default), whose chance is then that of
+    surviving to its start, whatever the hazard before, unless another cause
+    strikes in between, which nothing assures."""
     m = allowed.size
     unit, first, last = fails
     sure = np.ones(unit.size, dtype=bool) if sure is None else sure
@@ -209,9 +217,12 @@ def atom_rows(
         None,
     )
 
+    end = min(1 + int(ran[2].max(initial=-1)), m - 1)
+    gains = ((last if reach is None else reach) < end)[where]
+
     def rises(v: npt.NDArray) -> bool:
         most, least = np.full(m, -np.inf), np.full(m, np.inf)
-        np.maximum.at(most, atom, v[:k])
+        np.maximum.at(most, atom[gains], v[:k][gains])
         np.minimum.at(least, atom, v[:k])
         highest, lowest = np.full(m, -np.inf), np.full(m, np.inf)
         for i, (value, a, b) in enumerate(zip(v[k:], r_first, r_last)):
@@ -220,8 +231,8 @@ def atom_rows(
             if i < certain:
                 lowest[at] = np.minimum(lowest[at], value)
         apart = (highest > -np.inf) & (most > highest) | (lowest < least)
-        # (the last atom's rise is infinite, or the causes' shares of it)
-        apart[m - 1] = False
+        # (the rise there is infinite, or the causes' shares of it)
+        apart[end:] = False
         every = np.ones(unit.size, dtype=bool)
         np.logical_and.at(every, where, apart[atom])
         some = np.bincount(where, minlength=unit.size) > 0

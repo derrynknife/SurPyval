@@ -468,6 +468,69 @@ def test_groups_seen_at_different_ages_have_no_single_best_fit(model):
             PanelCountRegression.fit(n=[1, 2, 0, 0], **both)
 
 
+@pytest.mark.parametrize(
+    "x, tl, z, e, best",
+    [
+        (
+            [(0, 1), (0, 5), (3, 4), (3, INF), (0, 1), (0, 6)],
+            [0, 0, 1, 0, 0, 0],
+            [-1, 0, -1, -1, -1, -1],
+            None,
+            -1.9095425,
+        ),
+        (
+            [(0, 5), (2, 5), (2, INF), (2, INF), (0, 6), (0, 4)],
+            None,
+            [0, 1, 1, 1, 1, 1],
+            [None, "B", None, None, "B", "A"],
+            -1.9095425,
+        ),
+        (
+            [(2, INF), (0, 5), (0, 2), (3, 6), (0, 3)],
+            None,
+            [1, 0, 0, 1, 1],
+            [None, "A", "B", "A", "A"],
+            -3.8883065,
+        ),
+    ],
+    ids=["late entry", "a cause unknown", "every cause known"],
+)
+def test_a_failure_past_every_running_unit_proves_no_rise(x, tl, z, e, best):
+    """The curve is best infinite where no unit is known to have run through,
+    so a failure that may lie there gains nothing by its covariate: the
+    likelihood is level (the value of it is from another program)."""
+    x, z = np.array(x, dtype=float), np.array(z, dtype=float)[:, None]
+    c = np.where(np.isinf(x[:, 1]), 1, 2)
+    kw = {} if e is None else {"e": np.array(e, object), "masked": "include"}
+    with pytest.raises(NoFiniteMaximumError) as caught:
+        CoxPH.fit(x, z, c=c, tl=tl, **kw)
+    said = str(caught.value)
+    assert said.startswith("No single best fit"), said
+    assert "keeps increasing" not in said
+    rows, causes, _ = cox_npmle.parse(
+        x, z, c, None, tl, None, kw.get("e"), "include"
+    )
+    K = len(causes)
+    lik = cox_npmle._Fit(rows, K, np.arange(1), 1e-10).lik
+    way = float(caught.value.runoff.direction[0])
+    for far in (1.0, 3.0):
+        b = np.zeros((K, 1))
+        b[0] = far * way
+        value = cox_npmle.engine.profile(lik, b, lik.start(b), tol=1e-10).value
+        assert value == pytest.approx(best, abs=1e-5)
+
+
+def test_a_unit_with_no_event_counts_at_its_last_inspection():
+    """For the likelihood of the counts between inspections it is level; the
+    pseudo-likelihood has a term for each inspection, and rises."""
+    i, x = [0, 0, 1, 2], [2.0, 3.0, 3.0, 1.0]
+    z, n = [[1.0], [1.0], [1.0], [2.0]], [0, 0, 2, 1]
+    with pytest.raises(NoFiniteMaximumError, match="No single best fit"):
+        PanelCountRegression.fit(x, z, n, i=i, how="MLE")
+    with pytest.raises(NoFiniteMaximumError, match="keeps increasing"):
+        PanelCountRegression.fit(x, z, n, i=i, how="pseudo")
+
+
 def _rises_or_level(failed_by, running_at, v):
     """Whether some curve that keeps every unit from falling lets one rise:
     the lowest and the highest curves allowed are tried."""

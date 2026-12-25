@@ -639,6 +639,7 @@ def _refuse_runoff(
                 # (one whose interval holds the last atom may lie in that)
                 (cause[at] == k) & (stop[at] == b[at]) & (b[at] < last),
                 (other, a[other], until),
+                b[at],
             )
             if found is None:
                 continue

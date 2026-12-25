@@ -680,7 +680,7 @@ def runoff_message(
         )
         return (
             f"No single best fit: whatever fits best, moving {runs}, never "
-            "fits worse, so the data cannot tell such values apart "
+            "fits worse, so the data may not tell such values apart "
             f"({runoff.event} has {has} among {runoff.among}). {ways}"
         )
     return (

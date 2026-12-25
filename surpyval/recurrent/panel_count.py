@@ -780,16 +780,22 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     return aliased
 
 
-def _compared(panel: _Panel, Z: npt.NDArray) -> tuple:
+def _compared(panel: _Panel, Z: npt.NDArray, how: str = "pseudo") -> tuple:
     """The inspections as ``univariate.regression._baseline_runoff``
     compares them, with the covariates ``Z`` of each: a unit with a count
     above 0 by an inspection is held at its mean there, one with none may
     only fall below it, and is compared from the first inspection that found
-    an event."""
+    an event. A unit that never counted one enters the likelihood of the
+    counts between inspections (``how="MLE"``) by its mean at its last
+    inspection alone, whose condition implies those of the others."""
     from surpyval.univariate.regression._baseline_runoff import curve_rows
 
     at = panel.hi + 1
-    return curve_rows(np.where(panel.N > 0, at, 0), at, Z)
+    ran = at
+    if how == "MLE":
+        last = np.r_[panel.unit[1:] != panel.unit[:-1], True]
+        ran = np.where((panel.total[panel.unit] > 0) | last, at, 0)
+    return curve_rows(np.where(panel.N > 0, at, 0), ran, Z)
 
 
 def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
@@ -814,7 +820,8 @@ def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
 
     assert panel.Z is not None
     rows, _ = _compared(panel, panel.Z[panel.unit])
-    found = proven_runoff(*rows, tie_method="kp")
+    x, compared, c, n, tl, strata = rows
+    found = proven_runoff(x, compared, c, n, tl, strata, "kp")
     return None if found is None else found[0]
 
 
@@ -830,7 +837,7 @@ def _refuse_runoff(panel: _Panel, kept: npt.NDArray, p: int, how: str) -> None:
     assert panel.Z is not None
     Z = np.zeros((panel.unit.size, p))
     Z[:, kept] = panel.Z[panel.unit]
-    rows, rises = _compared(panel, Z)
+    rows, rises = _compared(panel, Z, how)
     refuse_if_separated(
         rows,
         f"{LEAVE_OUT}. PanelCountMCF gives the mean count of each group "
