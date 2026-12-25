@@ -1797,3 +1797,35 @@ def test_2043_an_unconfirmed_bound_names_the_bootstrap(monkeypatch):
         assert len(rec) == 1
         said = str(rec[0].message)
         assert said.endswith("Check it with method='bootstrap'.")
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize("alpha", [-0.5, 0.0, 1.0])
+def test_every_unit_has_the_terminal_event_in_the_end(family, alpha):
+    # (nan at an infinite age, taken for a missing one)
+    model = JointFrailty.from_params(
+        (10.0, 1.2), (20.0, 1.5), 0.5, alpha, family=family
+    )
+    ages = [5.0, np.inf, np.nan]
+    for frailty in (None, 0.7):
+        sf = model.sf([5.0, np.inf], frailty=frailty)
+        assert sf[0] == model.sf([5.0], frailty=frailty)[0] and sf[1] == 0
+        np.testing.assert_array_equal(
+            model.sf(ages, frailty=frailty)[1:], [0.0, np.nan]
+        )
+        np.testing.assert_array_equal(
+            model.ff(ages, frailty=frailty)[1:], [1.0, np.nan]
+        )
+        np.testing.assert_array_equal(
+            model.Hf(ages, frailty=frailty)[1:], [np.inf, np.nan]
+        )
+
+
+def test_bounds_on_the_terminal_event_at_an_infinite_age():
+    truth = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+    model = JointFrailty.fit(**truth.random(60, end=15.0, random_state=3))
+    bounds = model.sf_cb([10.0, np.inf])
+    np.testing.assert_array_equal(bounds[:1], model.sf_cb([10.0]))
+    np.testing.assert_array_equal(bounds[1], [0.0, 0.0])
+    for bound in ("lower", "upper"):
+        assert model.sf_cb([10.0, np.inf], bound=bound)[1] == 0.0

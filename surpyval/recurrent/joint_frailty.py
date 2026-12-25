@@ -2539,6 +2539,11 @@ class JointFrailtyModel(
             else:
                 H = et * (xs / ts) ** tk
                 h0 = et * tk / ts * (xs / ts) ** (tk - 1.0)
+                # an infinite age: no unit is without the terminal event
+                # (left out of the integral, as a missing one is, so that
+                # the others are worked out as they are without it)
+                endless = np.isposinf(H)
+                H = np.where(endless, np.nan, H)
                 if u is None:
                     zero = np.zeros_like(H)
                     if theta <= 0:
@@ -2564,6 +2569,7 @@ class JointFrailtyModel(
                     ua = u**alpha
                     log_s = -ua * H
                     hf = ua * h0
+                log_s = np.where(endless, -np.inf, log_s)
                 if name == "sf":
                     out = np.exp(log_s)
                 elif name == "ff":
@@ -3161,12 +3167,14 @@ class JointFrailtyModel(
                 if name == "sf":
                     sign = -sign
                 out = np.exp(log_value + sign * q * se)
-            # where the function is 0 (age 0) it is known exactly
-            zero = value == 0
-            if bound == "two-sided":
-                out[zero] = 0.0
-            else:
-                out = np.where(zero, 0.0, out)
+            # where the function is 0 (age 0) or infinite (an infinite
+            # age) it is known exactly
+            for known in (0.0, np.inf):
+                exact = value == known
+                if bound == "two-sided":
+                    out[exact] = known
+                else:
+                    out = np.where(exact, known, out)
             if name == "sf":
                 out = np.exp(-out)
                 if bound == "two-sided":
