@@ -106,6 +106,31 @@ def test_no_wald_bound_is_named_where_there_is_none(fitter):
     assert "There is no Wald test" in said and "p_values" not in said
 
 
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullAH, sp.ExponentialAH, RayleighAH]
+)
+def test_a_baseline_estimated_at_0_is_on_the_boundary(fitter):
+    # Nobody in the first group failed: the same data, the groups the other
+    # way round. No observation holds the fit, whose baseline is at 0
+    x, Z = _groups(True)
+    c = Z[:, 0].astype(int)
+    model = quietly(fitter.fit, x, 1.0 - Z, c=c)
+    assert held_point(model) is None
+    (said,) = _said(lambda: model.param_cb("coef_0", method="lr"))
+    assert "support (the baseline hazard is estimated at 0)" in said
+    (said,) = _said(model.likelihood_ratio_test)
+    assert "support (the baseline hazard is estimated at 0)" in said
+    if fitter is sp.ExponentialAH:
+        # One model whichever group is called 0, and one answer
+        other = quietly(fitter.fit, x, Z, c=c)
+        for group in (0.0, 1.0):
+            np.testing.assert_allclose(
+                quietly(model.cb, 6.0, [[1.0 - group]], method="lr"),
+                quietly(other.cb, 6.0, [[group]], method="lr"),
+                atol=1e-5,
+            )
+
+
 def test_what_is_not_affected_says_nothing():
     model = _fit()
     # (outside the support there is no bound to be too narrow)
