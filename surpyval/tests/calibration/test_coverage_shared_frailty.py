@@ -23,7 +23,11 @@ which carries each unit's history but not the parameters' uncertainty,
 is printed beside that of the Poisson interval of the plain fit, not
 asserted (in the one run: 90.0%, against the Poisson interval's 82.3%;
 the shortfall from 95% is the parameters' uncertainty, which neither
-interval carries).
+interval carries). The same fleet's interval with the parameters'
+uncertainty (``forecast(..., uncertainty="fit")``, #1093) is asserted:
+at least 95%, one sided as the count is discrete (added with that
+method, at the same seeds; the rule was fixed before its first run,
+which gave 0.953).
 
 Over 200 replicates of the log-normal study: the bias and the Wald
 coverage of every parameter.
@@ -112,6 +116,7 @@ def _one(r):
         cif = model.cif_cb(T_QUERY)
         se = model.standard_errors()
         fleet = model.forecast(AHEAD)
+        with_fit = model.forecast(AHEAD, uncertainty="fit")
         unit = model.forecast(T_NEW, age=[0.0])
         plain = surpyval.forecast(CrowAMSAA.fit(x, i, c), horizon=AHEAD)
     return (
@@ -123,6 +128,7 @@ def _one(r):
         (fleet.lower[0], fleet.upper[0], future),
         (unit.lower[0], unit.upper[0], new),
         (plain.lower[0], plain.upper[0]),
+        (with_fit.lower[0], with_fit.upper[0]),
     )
 
 
@@ -155,6 +161,7 @@ def test_gamma_recovery_and_coverage():
     fleet = np.array([o[5] for o in out], dtype=float)
     unit = np.array([o[6] for o in out], dtype=float)
     plain = np.array([o[7] for o in out], dtype=float)
+    with_fit = np.array([o[8] for o in out], dtype=float)
     truth = np.array([ALPHA, BETA, THETA])
     check_bias(params, truth, "frailty NHPP (gamma)", standard_errors=se)
     check_coverage(
@@ -180,6 +187,15 @@ def test_gamma_recovery_and_coverage():
     )
     inside = (fleet[:, 0] <= fleet[:, 2]) & (fleet[:, 2] <= fleet[:, 1])
     poisson = (plain[:, 0] <= fleet[:, 2]) & (fleet[:, 2] <= plain[:, 1])
+    carried = (with_fit[:, 0] <= fleet[:, 2]) & (fleet[:, 2] <= with_fit[:, 1])
+    check_rate(
+        int(np.sum(carried)),
+        REPS,
+        0.95,
+        "frailty NHPP (gamma) forecast interval of the fitted fleet over "
+        "30 ahead, with the parameters' uncertainty",
+        side="lower",
+    )
     print(
         "frailty NHPP (gamma) forecast interval of the fitted fleet over "
         "30 ahead (parameters taken as known): {:.4f}; the plain fit's "
