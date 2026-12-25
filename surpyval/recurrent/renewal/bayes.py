@@ -1544,7 +1544,8 @@ class BayesianRenewal(BayesianResult):
             neither is given there are 10,000 futures, each under a draw of
             its own: for so many futures that is the least Monte Carlo
             error, as those under one draw share its parameters. It takes
-            some 5 to 20 seconds. Where one is given, the other makes up
+            some 5 to 20 seconds, and minutes where hundreds of failures
+            are to come. Where one is given, the other makes up
             10,000 futures in all (``draws=400`` is quicker).
         random_state : int or numpy.random.Generator, optional
             The seed (0 by default, so the answer is the same on every

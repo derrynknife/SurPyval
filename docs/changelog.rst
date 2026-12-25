@@ -441,9 +441,9 @@ v0.36 (unreleased)
 
   ``count`` is still simulated, but by default from 10,000 posterior draws with
   a future under each, not 400 with 25. For the same number of futures the error
-  of its mean is about a third of what it was. It takes 5 to 20 seconds, or
-  longer where failures are many; ``draws=400, items=25`` gives the numbers of
-  v0.35.
+  of its mean is about a third of what it was. It takes 5 to 20 seconds, and
+  minutes where hundreds of failures are to come; ``draws=400, items=25`` gives
+  the numbers of v0.35.
 
   Where the posterior allows failures that run away to infinitely many (Kijima II
   with ``q > 1`` and a hazard that keeps rising, which the default prior does),
