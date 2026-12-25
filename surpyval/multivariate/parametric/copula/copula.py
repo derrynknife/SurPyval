@@ -29,6 +29,7 @@ import functools
 import itertools
 import warnings
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -49,7 +50,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
     combined_maximum,
+    fitted_anyway,
+    no_maximum_refusal,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -1082,7 +1087,20 @@ class Copula:
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
             ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
-            ``maximum`` is ``"not proven"`` when the search's answer passes
+            ``maximum`` is ``"verified"`` where each stage of
+            ``how="IFM"`` is proven to be at its own maximum: each margin
+            fitted here, and the copula's parameter *with those margins*,
+            which no other value beats by more than 1e-6 in the
+            log-likelihood (``maximum_gap`` adds up the stages' own).
+            It is not a statement about margins and copula together,
+            which ``how="MLE"`` can fit better. The copula stage is proven
+            for the Clayton, Gumbel, Joe, Frank and AMH copulas, their
+            rotations and the Gaussian, on most data. A proof that would
+            take more work than about that of the fit is given up, which
+            leaves some fits, mostly with thousands of censored rows,
+            ``"not proven"``.
+            ``maximum`` is ``"not proven"`` when the search's answer only
+            passes
             the package's check of a maximum (principle 13): the
             gradient of the negative log-likelihood in the check's scale
             (each parameter as the log of its distance from a one-sided
@@ -1093,6 +1111,16 @@ class Copula:
             1e-8 / (2h)`` of the maximum, ``h`` the curvature per row in
             those scaled units, not every digit of the parameters on it
             (#1702).
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            With ``how="IFM"``, where the likelihood is proven to have no
+            maximum with these margins: every row observed in both series
+            has exactly the same probability in each (or, for negative
+            dependence, probabilities that add up to 1), or no row is
+            observed in both and each is likeliest under perfect
+            dependence.
 
         Warns
         -----
@@ -1106,7 +1134,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "not proven", as for any answer that passes),
+            (``maximum`` is "verified" where that is proven),
             with no standard error or Wald bound.
 
         Examples
@@ -1177,8 +1205,18 @@ class Copula:
             init = self._check_init(init)
 
         margin_models = self._fit_margins(margins, data)
+        gap: float | None = None
         if how == "IFM":
+            self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
+            searched = theta
+            theta, gap = self._proven(margin_models, data, theta)
+            if gap is not None:
+                verified = True
+            elif not onp.array_equal(searched, theta):
+                # A likelier answer than the search's, not proven: it has to
+                # pass the checks itself
+                verified = self._passes_checks(margin_models, data, theta)
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the
@@ -1222,7 +1260,7 @@ class Copula:
             maximum = "no finite maximum"
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
-            maximum = reached(True)
+            maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         else:
@@ -1234,18 +1272,25 @@ class Copula:
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
-            maximum = combined_maximum(
-                [maximum]
-                + [
-                    getattr(m, "maximum", "not applicable")
-                    for m, given in zip(margin_models, margins)
-                    if hasattr(given, "fit")
-                ]
-            )
+            # With no parameter of its own the copula has no stage.
+            stages = [
+                SimpleNamespace(
+                    maximum=getattr(m, "maximum", "not applicable"),
+                    maximum_gap=getattr(m, "maximum_gap", None),
+                )
+                for m, given in zip(margin_models, margins)
+                if hasattr(given, "fit")
+            ]
+            if self.parameter_names:
+                stages.append(
+                    SimpleNamespace(maximum=maximum, maximum_gap=gap)
+                )
+            maximum = combined_maximum(m.maximum for m in stages)
+            gap = combined_gap(stages) if maximum == "verified" else None
         model = self._model_cls()(
             self, theta, margin_models, data=data, how=how, k=k
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The margins this fit estimated (#540): under IFM a margin passed
         # already fitted is known, with no variance.
         model._margins_estimated = tuple(
@@ -1254,6 +1299,88 @@ class Copula:
         # The margins as given, which a bootstrap refits with.
         model._margin_specs = tuple(margins)
         return model
+
+    def _prepared(self, margin_models: list, data: Any) -> list:
+        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        return [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """``(theta, gap)``: the copula's parameters and, where it is proven
+        that with these margins none are likelier by more than 1e-6, the
+        most that any can be; otherwise ``None`` (``_proof.prove``). The
+        parameters can move a little, to the top of their peak, or to a
+        higher peak than the one the search found."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if not _proof.covers(self) or theta.size != 1:
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        found = _proof.prove(self, dims, data.n, float(theta[0]))
+        if found is None:
+            return theta, None
+        return onp.array([found.theta]), found.short_by
+
+    def _passes_checks(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether ``theta`` is a verified maximum for these margins, by the
+        check of every fit (``verified_maximum``)."""
+        dims = self._prepared(margin_models, data)
+
+        def natural(params: npt.NDArray) -> float:
+            return float(self.neg_ll(params, dims, data.n))
+
+        n_obs = float(onp.sum(data.n))
+        return bool(verified_maximum(natural, theta, self.bounds, n_obs))
+
+    def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
+        """Refuse data on which, with these margins, the likelihood is
+        proven to have no maximum (``_proof.runs_off``)."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+            return
+        way = _proof.runs_off(
+            self, self._prepared(margin_models, data), data.n
+        )
+        if way is None:
+            return
+        up = way.endswith("+")
+        order = "the same order" if up else "opposite orders"
+        limit = self.dependence_limits[1 if up else -1]
+        if way.startswith("unbounded"):
+            why = (
+                f"in the rows observed in both, the two series are in exactly "
+                f"{order}, and the margins give the "
+                + (
+                    "two values the same probability"
+                    if up
+                    else "two values probabilities that add up to 1"
+                )
+                + " in each, so the "
+                f"likelihood grows without bound as {limit}"
+            )
+        else:
+            why = (
+                "no row is observed in both series, and every row is "
+                f"likeliest where the two are in exactly {order}, which no "
+                f"{self.name} copula has: the likelihood keeps rising as "
+                f"{limit}"
+            )
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                f"{self.name} copula",
+                why,
+                "Model one series as a function of the other if it is one; "
+                "otherwise provide rows, observed in both series, that are "
+                "not in that order",
+            )
+        )
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray

@@ -399,6 +399,18 @@ def _univariate():
             slow=REFIT_PROPERTIES,
         )
     )
+    out.append(
+        continuous(
+            "PromotionTime(Weibull)",
+            fitter=sp.PromotionTime(sp.Weibull),
+            data=lfp_data,
+            fitters=(
+                "surpyval.PromotionTime",
+                "surpyval.univariate.parametric.PromotionTimeFitter",
+            ),
+            slow=REFIT_PROPERTIES,
+        )
+    )
     # discrete
     out.append(discrete("Poisson"))
     for name in ("Geometric", "NegativeBinomial", "DiscreteWeibull"):
@@ -5149,6 +5161,11 @@ NO_DF_PATH: dict[str, str] = {
     "NeverOccurs": "a fixed model, not fitted",
     "InstantlyOccurs": "a fixed model, not fitted",
     "InducedFailureDistribution": "derived from a fitted degradation model",
+    # (the subcohort, and the matched sets, are given as arrays)
+    "CoxPH[case-cohort]": "fit_case_cohort takes arrays (and Z a DataFrame)",
+    "CoxPH[nested case-control]": (
+        "fit_nested_case_control takes arrays (and Z a DataFrame)"
+    ),
 }
 
 
@@ -5189,6 +5206,7 @@ _LR_X = {
     # take seconds each, and three times tripled a 17-minute sweep. The
     # tail (13) is where its bands were hardest (the hf nesting in #421).
     "ExpoWeibull": np.array([13.0]),
+    "PromotionTime(Weibull)": np.array([4.0, 8.0, 13.0]),
 }
 # The offset, limited-failure and zero-inflated fits' searches run over
 # their extra parameters too: the Weibull's in every full run, the other
@@ -6178,6 +6196,37 @@ _TIME_TO_TARGET = dict.fromkeys(
 _RELEASE_TIME = Bound(
     "release_time_cb", kind="summary", query=((5.0, 10.0, 180.0),)
 )
+# The time to a unit's next failure from the age 60: its median and its
+# mean, where the fixture's are finite (the mean is infinite for a
+# process with a finite number of failures over all time, and for the
+# Cox-Lewis fixture's falling intensity; the median is infinite where
+# fewer than log 2 failures are left). Their likelihood ratio is swept
+# on CrowAMSAA, an HPP's exact bounds on its own, and the kinds besides
+# are declared in registry_bound_methods.py.
+_NEXT_QF = Bound("next_failure_qf_cb", kind="summary", query=((0.5, 60.0),))
+_NEXT_MEAN = Bound("next_failure_mean_cb", kind="summary", query=((60.0,),))
+_NEXT_FAILURE = {
+    **dict.fromkeys(
+        ("HPP", "CrowAMSAA", "Duane", "MusaOkumoto"), (_NEXT_QF, _NEXT_MEAN)
+    ),
+    "CoxLewis": (_NEXT_QF,),
+}
+_NEXT_FAILURE_LR = tuple(
+    replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
+    for b, label in (
+        (_NEXT_QF, "next_failure_qf_cb[lr]"),
+        (_NEXT_MEAN, "next_failure_mean_cb[lr]"),
+    )
+)
+_NEXT_FAILURE_EXACT = tuple(
+    replace(
+        b,
+        kwargs={"method": "exact"},
+        wald=False,
+        label=f"{b.method}[exact]",
+    )
+    for b in (_NEXT_QF, _NEXT_MEAN)
+)
 _GROWTH_ANSWERS_LR = tuple(
     replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
     for b, label in (
@@ -6257,6 +6306,7 @@ _JELINSKI_MORANDA_BOUNDS = tuple(
         ("remaining_faults_cb", "summary"),
         ("current_rate_cb", "summary"),
         ("mtbf_cb", "summary"),
+        ("next_failure_mean_cb", "summary"),
     )
     for how in ("lr", "wald")
 )
@@ -6944,14 +6994,21 @@ def _bounds(case):
         )
         + (Bound("param_cb", kind="coef"),),
         # The Cox model's predicted curves: R's survfit conf.types
-        "SemiParametricRegressionModel": tuple(
-            Bound(
-                "cb",
-                on=_ON_SURVIVAL,
-                kwargs={"bound_type": bound_type},
-                label=f"cb[{bound_type}]",
-            )
-            for bound_type in ("log", "log-log", "plain")
+        **dict.fromkeys(
+            (
+                "SemiParametricRegressionModel",
+                "CaseCohortModel",
+                "NestedCaseControlModel",
+            ),
+            tuple(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"bound_type": bound_type},
+                    label=f"cb[{bound_type}]",
+                )
+                for bound_type in ("log", "log-log", "plain")
+            ),
         ),
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
@@ -7316,6 +7373,9 @@ def _bounds(case):
             *_TIME_TO_TARGET.get(case.name, ()),
             *((_RELEASE_TIME,) if case.name in _REMAINING_FAULTS else ()),
             *(_GROWTH_ANSWERS_LR if case.name == "GoelOkumoto" else ()),
+            *_NEXT_FAILURE.get(case.name, ()),
+            *(_NEXT_FAILURE_LR if case.name == "CrowAMSAA" else ()),
+            *(_NEXT_FAILURE_EXACT if case.name == "HPP" else ()),
         )
     if cls == "ProportionalIntensityModel":
         # The likelihood ratio swept on the NHPP baseline's (#1634); the
@@ -7839,6 +7899,8 @@ def _no_event_level(d):
     Z = np.array(d["Z"], dtype=float)
     if "e" in d:
         Z[:, 0] = [e is None for e in d["e"]]
+    elif "case" in d:
+        Z[:, 0] = np.asarray(d["case"]) == 0
     else:
         Z[:, 0] = np.asarray(d["c"]) == 1
     out["Z"] = Z
@@ -7895,6 +7957,8 @@ def _starve(case):
         return lambda d: fit(_no_event_level(d))
     if cls in (
         "SemiParametricRegressionModel",
+        "CaseCohortModel",
+        "NestedCaseControlModel",
         "FineGrayModel",
         "ProportionalOddsModel",
         "IntervalCoxPHModel",

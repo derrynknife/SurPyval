@@ -125,7 +125,7 @@ def test_a_group_with_a_covariate_of_its_own_leaves_a_ridge():
     assert find_ridge(model.model, model.data, model.params, set())
     # The fit is on the boundary of the support, which the group is held
     # at, so it is no stationary point, and its one warning says all of it
-    assert model.maximum == "unverified"
+    assert model.maximum == "local maximum" and model.held_at is not None
     (only,) = [str(w.message) for w in said]
     assert "ended on the boundary of the model's support" in only
     assert "the likelihood of this data has no highest point" in only

@@ -128,7 +128,10 @@ Logistic), so such data, negative times and all, are fitted from there; and
 it is after 0 for a protective row on a baseline whose hazard starts at 0. The
 fit keeps every observed point inside the support; a fit that ends against
 that limit (:math:`H = 0` at an observation) warns, as one held at a
-threshold would, and its standard errors are approximate. Predictions outside
+threshold would, and its standard errors are approximate. ``model.held_at`` is
+the time of the observation that holds it there (``None`` for a fit inside its
+support), and the printout says so; a competing-risks or multi-state model has
+them by cause or transition. Predictions outside
 the support are ``nan``, with a warning.
 
 A life is observed at its failure, at its last sighting and at an inspection.
@@ -148,9 +151,8 @@ Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
-``"local maximum"``. (A fit on the boundary of its support is at no peak, and
-stays ``"unverified"``; where its likelihood has no highest point either, the
-warning of the fit says so.)
+``"local maximum"``. (A fit held on the boundary of its support can print the
+line too: it is then the highest point near it that the data allow.)
 
 With few units (30 or fewer, say), look at the baseline all the same. Now and
 then the peak itself puts almost all of the baseline's failures at the last

@@ -54,6 +54,10 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    LEAVE_OUT,
+    refused_as,
+)
 from surpyval.univariate.regression.regression_data import (
     LinearPredictorMixin,
     check_covariate_width,
@@ -109,6 +113,21 @@ from .fine_gray import (
 
 if TYPE_CHECKING:
     import pandas as pd
+
+
+#: The ways out of data on which a covariate separates the failures from one
+#: cause, of a fit without weights and of one with them.
+CAUSE_WAYS = (
+    f"{LEAVE_OUT}; or keep it with CompetingRisksProportionalHazards.fit("
+    "..., penalizer=0.1), or fit that cause alone with CoxPH.fit(..., "
+    "firth=True), the other causes as right censored (c=1), whose estimates "
+    "are finite, with profile-likelihood intervals and a likelihood-ratio "
+    "test of each covariate (p_values)."
+)
+CAUSE_WAYS_WEIGHTED = (
+    f"{LEAVE_OUT}; or fit that cause alone with CoxPH.fit(..., w=w, "
+    "penalizer=0.1), the other causes as right censored (c=1)."
+)
 
 
 def _entry_or_none(tl: Any) -> Any:
@@ -1384,7 +1403,14 @@ class CompetingRisksProportionalHazards(
             cox_models = {}
             for i, event in enumerate(causes):
                 c_e = np.where(label_mask(e, event), 0, 1)
-                with collect_aliased() as aliased, few_effective_said_later():
+                with (
+                    collect_aliased() as aliased,
+                    few_effective_said_later(),
+                    refused_as(
+                        CAUSE_WAYS if w_kept is None else CAUSE_WAYS_WEIGHTED,
+                        event=f"every failure from cause {to_native(event)!r}",
+                    ),
+                ):
                     cox_model = CoxPH.fit(
                         x,
                         Z,

@@ -865,8 +865,8 @@ every kind of censoring and truncation, compare them with the model by
 ``aic()``, and test whether the covariates have any effect with
 ``likelihood_ratio_test()``. The functional form, influence and outliers are not checked for
 these models yet. A parametric additive hazards fit often ends on the
-boundary of its support (as its fit warns); a refit that does not reach a
-verified maximum is noted, and its test is then approximate. The tests
+boundary of its support (as its fit warns); a refit that ends there, or does
+not reach a maximum, is noted, and its test is then approximate. The tests
 refit the model once per covariate and once for the ``GLOBAL`` row, which
 for a parametric additive hazards model can take some seconds.
 

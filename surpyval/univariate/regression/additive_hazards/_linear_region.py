@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -97,15 +98,45 @@ def linear_region(search: Any) -> LinearRegion | None:
     time), or no point is known to be inside its support."""
     if not search.fitted._is_additive():
         return None
-    baseline = BASELINES.get(baseline_kind(search.dist))
-    if baseline is None or not concave(search.surv_data):
-        return None
-    params = np.array(search.params, dtype=float)
-    params[0] = baseline.weight(params[0])
-    region = LinearRegion(
-        search, baseline, params, np.asarray(search._free(), dtype=int)
+    return region_of_fit(
+        search.fitted.model, search.surv_data, search.params, search._free()
     )
+
+
+def region_of_fit(
+    fitter: Any,
+    data: Any,
+    params: npt.ArrayLike,
+    free: npt.ArrayLike,
+    about: npt.NDArray | None = None,
+) -> LinearRegion | None:
+    """:func:`linear_region` of an additive hazards ``fitter``'s fit to
+    ``data``: its ``params``, of which those at ``free`` are not held. With
+    ``about``, for a baseline whose hazard is constant, the same with the
+    covariates measured from that point and ``w`` the hazard there."""
+    baseline = BASELINES.get(baseline_kind(fitter.dist))
+    if baseline is None or not concave(data):
+        return None
+    params = np.array(params, dtype=float)
+    params[0] = baseline.weight(params[0])
+    free = np.asarray(free, dtype=int)
+    origin = None
+    if about is not None:
+        from .._fit_skeleton import centred_copy
+
+        data, origin = centred_copy(data, about), -about
+        params[0] = _plus(params[0], params[1:], about)
+    region = LinearRegion(fitter, data, baseline, params, free, origin)
     return region if region.usable else None
+
+
+def _plus(w: float, coef: npt.NDArray, z: npt.NDArray) -> float:
+    """``w + coef'z``, to the last digit: it can be the small difference of
+    two that are not."""
+    total = Fraction(float(w))
+    for b, value in zip(coef, z):
+        total += Fraction(float(b)) * Fraction(float(value))
+    return float(total)
 
 
 def concave(data: Any) -> bool:
@@ -116,10 +147,10 @@ def concave(data: Any) -> bool:
 
 
 class LinearRegion:
-    """The likelihood region of ``search`` over the baseline's ``w`` and the
-    coefficients, ``estimate`` at the fit, of which those at ``free`` are not
-    held: where the log-likelihood is within half the critical value of
-    ``top``, that of the fit."""
+    """The likelihood region of ``fitter``'s fit to ``data`` over the
+    baseline's ``w`` and the coefficients, ``estimate`` at the fit, of which
+    those at ``free`` are not held: where the log-likelihood is within half
+    the critical value of ``top``, that of the fit."""
 
     #: The place and the value of a shape held here among the model's own
     #: parameters (``_shape_region``)
@@ -127,12 +158,16 @@ class LinearRegion:
 
     def __init__(
         self,
-        search: Any,
+        fitter: Any,
+        data: Any,
         baseline: Baseline,
         estimate: npt.NDArray,
         free: npt.NDArray,
+        origin: npt.NDArray | None = None,
     ) -> None:
-        data = search.surv_data
+        #: Where the covariates of ``data`` are those at which ``w`` is not
+        #: to be below 0, the baseline's own point (0 where not given)
+        self.origin = origin
         self.baseline = baseline
         self.estimate = np.array(estimate, dtype=float)
         self.free = free
@@ -152,6 +187,10 @@ class LinearRegion:
         over = H(data.x_ir, data.Z_i) - before
         self.ended = split(np.vstack([H(data.x_l, data.Z_l), over]))
         self.n_ended = np.concatenate([data.n_l, data.n_i])
+        #: The size of the terms of each row of ``ended``
+        self.ended_through = np.vstack(
+            [np.abs(H(data.x_l, data.Z_l)), np.abs(over) + 2 * np.abs(before)]
+        )[:, self.free]
         entry = np.asarray(data.x_tl, dtype=float)
         entry = np.where(np.isfinite(entry), entry, 0.0)
         total = (
@@ -161,19 +200,34 @@ class LinearRegion:
             - data.n_t @ H(entry, data.Z_t)
         )
         self.lived, self.n_lived = total[self.free], float(total @ held)
+        #: The size of the terms of ``lived``
+        self.lived_through = (
+            data.n_o @ np.abs(H(data.x_o, data.Z_o))
+            + data.n_r @ np.abs(H(data.x_r, data.Z_r))
+            + data.n_i @ np.abs(before)
+            + data.n_t @ np.abs(H(entry, data.Z_t))
+        )[self.free]
         limits = [np.eye(1, held.size)]
-        for x, Z, observed in search.fitted.model._observed_points(data):
-            limits.append(H(x, Z))
-            if observed:
-                limits.append(h(x, Z))
+        about = np.zeros(held.size - 1) if origin is None else -origin
+        limits[0][0, 1:] = -about
+        alone = [np.array([True])]
+        for x, Z, observed in fitter._observed_points(data):
+            for reads in (H, h)[: 1 + observed]:
+                limits.append(reads(x, Z))
+                alone.append(np.all(np.asarray(Z) + about == 0, axis=1))
         every = np.vstack(limits)
         # (a baseline hazard that is infinite at 0 is no limit there)
-        rows, offsets = split(every[np.all(np.isfinite(every), axis=1)])
+        finite = np.all(np.isfinite(every), axis=1)
+        rows, offsets = split(every[finite])
         length = np.linalg.norm(rows, axis=1)
         some = length > 0
         rows = np.column_stack([rows, offsets])[some] / length[some, None]
-        rows = np.unique(rows, axis=0)
+        rows, which = np.unique(rows, axis=0, return_inverse=True)
         self.limits = rows[:, :-1], rows[:, -1]
+        #: Which of them say no more than that the baseline is not below 0
+        self.of_baseline = np.zeros(len(rows), dtype=bool)
+        at = np.concatenate(alone)[finite][some]
+        self.of_baseline[np.ravel(which)[at]] = True
         self.start = self._inside_support() if self.free.size else None
         self.usable = self.start is not None
         self.top = self.log_likelihood(self.estimate[self.free])[0]
@@ -182,7 +236,10 @@ class LinearRegion:
 
     def own(self, theta: npt.NDArray) -> npt.NDArray:
         """The model's own parameters."""
-        own = np.r_[self.baseline.parameter(float(theta[0])), theta[1:]]
+        w = float(theta[0])
+        if self.origin is not None:
+            w = _plus(w, theta[1:], self.origin)
+        own = np.r_[self.baseline.parameter(w), theta[1:]]
         return own if self.shape is None else np.insert(own, *self.shape)
 
     @property

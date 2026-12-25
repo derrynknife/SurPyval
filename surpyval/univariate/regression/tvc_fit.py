@@ -204,7 +204,7 @@ class TVCFitMixin:
     ``fit(x, Z, c, n, t, ...)`` method that accepts truncation ``t`` as a
     ``[tl, tr]`` matrix."""
 
-    @penalty_argument("_fit_tvc_penalised")
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -508,7 +508,7 @@ class TVCFitMixin:
             w=w,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,

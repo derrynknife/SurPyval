@@ -122,7 +122,7 @@ import numpy as np
 from scipy.stats import norm
 
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, fit_anyway
 from surpyval.utils.removed_names import removed_arguments
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -503,7 +503,8 @@ def calibration_curve(
         knots = weighted_quantile(cll, n, [0.5])
     B = cll[:, None] if linear else rcs_basis(cll, knots)
     entry = {"tl": tl} if np.isfinite(tl).any() else {}
-    with ignoring_warnings():
+    # (a calibration model with no maximum is refused below, in its terms)
+    with ignoring_warnings(), fit_anyway():
         cal = CoxPH.fit(x, B, c=c, n=n, center=True, **entry)
         if not linear and np.isnan(np.asarray(cal.beta, float)).any():
             # the spline's term is aliased with the predictions'

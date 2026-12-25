@@ -240,7 +240,10 @@ def test_a_mixed_model_on_the_boundary_has_no_bound(bound):
     assert got.shape == ((2, 2) if bound == "two-sided" else (2,))
     assert np.all(np.isnan(got)) and len(said) == 1
     text = str(said[0].message)
-    assert "of cause 2 at x = 8.9" in text and "with ExponentialAH" in text
+    at = model.models[2].held_at
+    assert at in _two_groups()[0][15:]
+    assert f"of cause 2 at x = {at:.4g}" in text
+    assert "with ExponentialAH" in text
     # (nobody in the second group failed of cause 2: no Wald bound either)
     assert "method='bootstrap'." in text and "wald" not in text
 

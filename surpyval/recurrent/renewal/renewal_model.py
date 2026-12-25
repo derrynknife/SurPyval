@@ -2414,10 +2414,16 @@ class RenewalModel(
         random_state: Any,
         tol: "float | None" = None,
         max_events: int = 10_000,
-    ) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+        ends: bool = False,
+    ) -> "tuple[np.ndarray, ...]":
         """Simulate ``items`` futures of every unit from its state, over
         ``(now, now + until]``. Returns, for each simulated failure, its
-        unit, its replicate and its time ahead of now."""
+        unit, its replicate and its time ahead of now. With ``ends``, also
+        each future's stop (one per unit and replicate, unit by unit):
+        ``inf`` where it ran to ``until``, else the time ahead at which
+        its events piled up or reached ``max_events``, past which its
+        count is unbounded; the warnings of those are then the caller's
+        to give."""
         from surpyval.recurrent.simulation import (
             MAX_EVENTS_WARNING,
             STALLED_WARNING,
@@ -2437,6 +2443,15 @@ class RenewalModel(
         )
         from surpyval.utils.warnings import caller_stacklevel
 
+        failed = run.c == 0
+        sequence = run.i[failed]
+        if ends:
+            closed = np.zeros(rows.size, dtype=bool)
+            closed[run.i[run.c == 1]] = True
+            last = np.zeros(rows.size)
+            np.maximum.at(last, run.i, run.x)
+            stop = np.where(closed, np.inf, last)
+            return rows[sequence], sequence % items, run.x[failed], stop
         if run.stalled:
             warnings.warn(STALLED_WARNING, stacklevel=caller_stacklevel())
         if run.hit_max_events:
@@ -2444,8 +2459,6 @@ class RenewalModel(
                 MAX_EVENTS_WARNING.format(max_events),
                 stacklevel=caller_stacklevel(),
             )
-        failed = run.c == 0
-        sequence = run.i[failed]
         return rows[sequence], sequence % items, run.x[failed]
 
     def __repr__(self) -> str:

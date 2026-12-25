@@ -205,7 +205,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
       package's exports, and only there, so an untrusted dictionary cannot
       resolve arbitrary attributes.
     - ``"Discretize(<name>)"`` is rebuilt as ``Discretize`` of the
-      distribution ``<name>`` resolves to.
+      distribution ``<name>`` resolves to, and ``"PromotionTime(<name>)"``
+      likewise.
     - A ``CustomDistribution`` holds user functions, which a dictionary
       cannot carry. Constructing one registers it under its name, so a
       model of it is read back in any session that has constructed the
@@ -215,10 +216,13 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
     """
     from .distributions.custom_distribution import registered_custom
     from .distributions.discretize import Discretize
+    from .distributions.promotion_time import PromotionTime
     from .parametric_fitter import ParametricFitter
 
     if name.startswith("Discretize(") and name.endswith(")"):
         return Discretize(resolve_distribution(name[11:-1], custom))
+    if name.startswith("PromotionTime(") and name.endswith(")"):
+        return PromotionTime(resolve_distribution(name[14:-1], custom))
     if custom:
         dist = registered_custom(name)
         if dist is not None:
@@ -881,11 +885,14 @@ class Parametric(
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
         each estimate within 0.0014 standard errors of the best one, and 0
-        for an exact answer. ``None`` where there is no proof: for a family
-        or data whose log-likelihood is not known to be concave, for data
-        with no maximum, and for a fit by another method. "Proof of the
-        maximum" in the user guide's chapter on parametric estimation says
-        which fits are proven, and how.
+        for an exact answer. For a fit with weights it is of the
+        log-likelihood with them scaled to add up to the number of units,
+        so that it does not depend on their scale (``log_likelihood`` has
+        them as given). ``None`` where there is no proof: for a family or
+        data whose log-likelihood is not known to be concave or to have one
+        peak at most, for data with no maximum, and for a fit by another
+        method. "Proof of the maximum" in the user guide's chapter on
+        parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature

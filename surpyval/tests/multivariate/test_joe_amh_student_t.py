@@ -29,6 +29,7 @@ from surpyval.multivariate import (
     StudentT,
 )
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
+from surpyval.utils.no_maximum import fit_anyway
 
 MARGINS = [Weibull.from_params([10.0, 2.0]), LogNormal.from_params([2.5, 0.5])]
 FAMILIES = [(Joe, [2.86]), (AMH, [-0.7]), (AMH, [1.0]), (StudentT, [0.6, 3.5])]
@@ -560,7 +561,9 @@ def test_t_on_t_data_is_silent():
 def test_perfectly_dependent_data_warn_once(family):
     x1 = 10.0 * (-np.log1p(-(np.arange(1, 21) - 0.3) / 20.4)) ** 0.5
     X = np.column_stack([x1, x1 / 2])
-    model, caught = _caught(family.fit, X, margins=[Weibull, Weibull])
+    # (where rounding leaves the two margins exactly equal, the fit refuses)
+    with fit_anyway():
+        model, caught = _caught(family.fit, X, margins=[Weibull, Weibull])
     assert len(caught) == 1
     assert "perfectly concordant" in str(caught[0].message)
     assert np.isfinite(model.params).all()

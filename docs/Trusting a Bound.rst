@@ -86,7 +86,8 @@ the method defines. How often such a range holds the truth is another matter,
 the method's coverage. All of this is said of a fit that reached its maximum
 (``model.maximum`` is ``"verified"`` or ``"not proven"``, or, for an offset, a
 mixture or a change point at an estimated time, ``"local maximum"``, whose
-printout says why). Where the fit itself
+printout says why), and that is not held on the boundary of its support
+(``model.held_at``, for an additive hazards model). Where the fit itself
 warned, take that as a warning about its bounds too.
 
 *Is it the maximum?* For the common models that is proven, not only checked,
@@ -209,6 +210,8 @@ likelihood-ratio bound is the end of it.
        ``method="lr"`` where the model offers it.
    * - *No finite maximum* (when the model was fitted)
      - The fit ran off without settling: the data do not determine this model.
+       (Data proven to do so are refused with an error that begins the same
+       way, and there is no model.)
        ``model.maximum`` says so. Some of its bounds are refused.
      - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
