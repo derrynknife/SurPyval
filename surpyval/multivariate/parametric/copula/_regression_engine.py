@@ -190,9 +190,10 @@ class SeriesAt:
                 name, x, self.params, None if Z is None else Z[at[some]]
             )
 
-        ends = [onp.asarray(e, dtype=float)[rows] for e in (low, high)]
+        low = onp.asarray(low, dtype=float)[rows]
+        high = onp.asarray(high, dtype=float)[rows]
         with onp.errstate(all="ignore"):
-            out = log_window(*ends, named, self.series.lower)
+            out = log_window(low, high, named, self.series.lower)
         return onp.asarray(out, dtype=float)
 
 
@@ -272,13 +273,15 @@ class Dependence:
         with onp.errstate(all="ignore"):
             if self.W is None:
                 return onp.asarray(
-                    self.family._pair_loglik(theta, *dims, known)
+                    self.family._pair_loglik(theta, dims[0], dims[1], known)
                 )
             out = onp.empty(theta.size)
             for rows, value in self._parts(theta, dims):
-                own = [_rows_of(d, rows) for d in dims]
+                first, second = (_rows_of(d, rows) for d in dims)
                 seen = None if known is None else known[rows]
-                out[rows] = self.family._pair_loglik([value], *own, seen)
+                out[rows] = self.family._pair_loglik(
+                    [value], first, second, seen
+                )
                 if known is not None:
                     known[rows] = seen
         return out

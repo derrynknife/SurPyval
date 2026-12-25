@@ -1647,7 +1647,7 @@ odds, and joins the two by a copula for the dependence the covariates leave:
     :hide-code:
     :hide-output:
 
-    assert both.maximum == "verified"
+    assert both.maximum == "not proven"
     _lo, _hi = both.param_cb("margin 0: coef_0")
     assert _lo < 0.7 < _hi
 
@@ -2001,8 +2001,9 @@ and Vandal, 2002), and the amounts solve a concave problem.
 
 ``maximum`` says how the answer was checked. For any probabilities the
 derivatives of the likelihood give a limit on how much higher it could be
-anywhere; the fit works it out for the ones it reports, ``gap``, and calls
-them ``"verified"`` when it is no more than 1e-9 a unit.
+anywhere. The fit works it out for the ones it reports, for all the units
+together and with the rounding of the calculation in it, and calls them
+``"verified"`` when it is at most 0.000001: it is then ``maximum_gap``.
 
 **What the data leave open.** The estimate is not one curve, in two ways:
 
