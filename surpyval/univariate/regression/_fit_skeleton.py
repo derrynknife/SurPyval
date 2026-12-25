@@ -82,10 +82,13 @@ from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._likelihood import tail_is_known
 from ._no_maximum import (
+    COVARIATES,
+    LIFE,
     Answer,
     baseline_start,
     one_look_start,
     refusal_wanted,
+    refuse_level,
     refuse_no_maximum,
 )
 from ._robust import note_source_rows
@@ -1454,6 +1457,13 @@ def assemble_regression_model(
         if J is not None:
             fit_centring = (params_c, centring.center, J)
         data = raw
+    check_fitted = getattr(fitter.dist, "check_fitted", None)
+    if check_fitted is not None:
+        # (a spline baseline can fit best where it is no distribution)
+        check_fitted(
+            np.asarray(params, dtype=float)[: fitter.k_dist],
+            float(res.fun) if neg_ll is None else neg_ll,
+        )
     model = ParametricRegressionModel()
     model.center = center
     model._fit_centring = fit_centring
@@ -2380,19 +2390,50 @@ def newton_finish(
     return out, at
 
 
+#: Why a fit that others equal is not the maximum, where it is not refused.
+_LEVEL = "laws of different spreads fit the data equally well"
+
+
+def unless_level(
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    dist: Any,
+    words: Any,
+) -> SearchVerdict:
+    """``verdict``, of a fit that is not one of many with the highest
+    likelihood there is (``_no_maximum.refuse_level``). Along the curve of
+    those the profiles have no curvature, as those of a parameter that has
+    run far off have none, and :func:`judge_search` took it for that: "the
+    likelihood keeps increasing" was said of a value that it had reached.
+    Such a fit is refused, or, where a refusal is not wanted, "unverified":
+    its parameters are one choice of many."""
+    if not refuse_level(data, dist, fun, verdict.res.x, words):
+        return verdict
+    return verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), reason=_LEVEL
+    )
+
+
 def with_the_answer(
-    verdict: SearchVerdict, data: SurpyvalData, fitter: Any, fixed: dict
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
 ) -> SearchVerdict:
     """``verdict`` put right by what the check before the search proved of
     the data (``data._answer``, an
     :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
     there is a maximum, a search that ran off is "unverified", not "no
-    finite maximum"; and where a law spread out for ever is level with its
-    neighbours, a fit no higher than it is not a maximum: the likelihood is
-    concave, so that law is its highest point, and none of the family is
-    it."""
+    finite maximum"; and where the laws can run to one that none of the
+    family is, and the data do not settle whether one of the family is
+    better (``answer.to_beat``), a fit no higher than that limit is not a
+    maximum."""
+    words = LIFE if hasattr(fitter, "life_model") else COVARIATES
+    verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
-    if answer is None:
+    if answer is None or verdict.reason == _LEVEL:
         return verdict
     if answer.exists and verdict.no_maximum:
         return verdict._replace(maximum="unverified", runaway=[], baseline=())
@@ -2963,7 +3004,7 @@ def fit_log_linear(
         )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
-        verdict = with_the_answer(verdict, data, fitter, fixed)
+        verdict = with_the_answer(fun, verdict, data, fitter, fixed)
         if log_linear:
             verdict = prove_verdict(
                 fun,

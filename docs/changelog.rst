@@ -20,13 +20,16 @@ v0.36 (unreleased)
   models and data, and says how it works. A fit that is further away than that is
   taken the rest of the way first. The proof adds about a third to the time of a fit
   on small data (some 5 to 10 ms), and 3 to 40% at a million rows.
-- **The distribution of the number of events of a G1 renewal model**:
-  ``count(duration)`` gives that of a new unit in its first ``duration``,
-  calculated to about 1e-6, for any lifetime distribution and any ``q``, with
+- **The distribution of a repair model's number of failures**:
+  ``count(duration)`` of ``GeneralizedOneRenewal``, ``GeneralizedRenewal``,
+  ``ARA`` and ``ARI`` gives that of a new unit in its first ``duration``, with
   the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
-  Bayesian fits' ``count`` has. With ``q < 0``, where the expected count is
-  infinite, the probabilities are still finite, and ``infinite`` is the
-  probability of infinitely many events.
+  Bayesian fits' ``count`` has. It is calculated, to about 1e-6, or 2e-5 for
+  Kijima II and a memory ``m`` of 2 or more. For a ``GeneralizedOneRenewal``
+  with ``q < 0``, whose expected count is infinite, the probabilities are still
+  finite, and ``infinite`` is the probability of infinitely many failures.
+  Kijima II with ``q > 1`` is refused where its failures can run away to
+  infinitely many (a wear-out lifetime).
 - **Whether a G1 renewal model's expected count is infinite**:
   ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
   infinitely many events fit in a finite time. It gives the one-sided
@@ -34,16 +37,12 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
-  refuse ``"exact"`` and simulate as before.
+  ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
-- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair. The other memories refuse it.
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -76,8 +75,17 @@ v0.36 (unreleased)
   the likelihood crosses the level rather than the nearest failure, so its intervals are
   wider. For ``HPP`` the estimate is now exact. The other models say ``"not proven"``;
   ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` say ``"local maximum"``, as their
-  likelihood has no highest point when the time is unknown. A fit with ``tau`` given does
-  not change.
+  likelihood has no highest point when the time is unknown, and so does an
+  ``InflectionS`` with a burst of failures at one time. A fit with ``tau`` given does
+  not change. The fit is the same in any unit of time: a ``Duane`` with a change could
+  end far from the best, and a ``CoxLewis`` warn or stop at no change, with times in
+  hours.
+- **``change_point_cb`` uses the cut-off for a likelihood that jumps.** Its interval held
+  the true time in 84% of simulated histories at 95%, because the chi-squared cut-off is
+  for a likelihood that is smooth in the parameter, and this one jumps at each failure.
+  The right one, 7.35 at 95% in place of 3.84, holds it in 96% to 98%. **The intervals
+  get wider, by about 70%.** With few failures it is still short, by how much is in its
+  docstring.
 - **Regressions with interval-censored rows, or truncated on both sides, read
   those rows accurately far out.** The likelihood took such a row as a
   difference of two values of ``ff``. For a unit far past the others that
@@ -349,6 +357,59 @@ v0.36 (unreleased)
   raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
   multi-state model with such a cause or transition is refused too. Bootstrap refits
   still go on, and are counted as refits with no maximum.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
+- **A repair model's expected count is calculated, not simulated**: ``mcf(x)``
+  and ``plot()`` of ``GeneralizedOneRenewal`` with ``q >= 0``,
+  ``GeneralizedRenewal`` (both Kijima types), ``ARA`` and ``ARI``. They averaged
+  1000 simulated histories, about 2% out on a count near 1 and different on
+  every call. They are now right to about 1e-6 (relative, above 1), or 2e-5 for
+  ``ARA`` and ``ARI`` with a finite memory of 2 or more, with a warning if that
+  is not reached. Such a memory takes from a tenth of a second to a few seconds
+  a call, and up to a few minutes where it is long, the repairs weak and the
+  failures many (``m=10``, ``rho=0.1``, 50 failures).
+
+  Giving ``items``, ``random_state`` or ``method="simulation"`` still simulates.
+  Code that relied on ``np.random.seed`` alone needs ``method="simulation"``.
+  The default is still the simulation where the expected count is infinite, and
+  ``method="exact"`` then refuses and says why: a ``GeneralizedOneRenewal`` with
+  ``q < 0``, Kijima II with ``q > 1`` and a hazard that keeps rising, and a
+  lifetime with a longest value that the repairs let the age reach.
+- **A repair model's forecast is calculated, not simulated**: the expected
+  numbers, the variance and the prediction limits of ``forecast`` for the same
+  four models came from 1000 simulated futures of each unit, different on every
+  call (the expected numbers 0.5% to 1.5% out). They now come from the
+  probability of each number of failures of each unit, from its current state,
+  and ``simulations`` is ``None``. It takes longer: about 0.1 to 2 seconds a
+  unit in the models tried.
+
+  ``items=`` simulates the variance and the limits, which is quicker for a large
+  fleet; the expected numbers stay calculated. ``random_state=`` alone does not
+  ask for the simulation, as it does for ``mcf``, and changes nothing where the
+  forecast is calculated. The variance and the limits are also simulated where a
+  unit is expected to have more than 50 failures. Where the expected count can
+  be infinite (as above), or a ``GeneralizedOneRenewal`` has a discrete
+  lifetime, the expected numbers are simulated too, and the result's new
+  ``expected_simulated`` is ``True``.
+- **Where a repair model is still simulated, it is from 10,000 histories by
+  default**, not 1,000, so the error is about a third of what it was. A
+  ``forecast`` of more than 500,000 simulated futures in all is simulated a
+  group of units at a time, which bounds the memory it takes. ``mcf`` and
+  ``count`` of a Bayesian fit (``fit_bayes``) are simulated as before, at their
+  own sizes.
+
+  ``items=1000`` with the same ``random_state`` gives the simulated numbers of
+  v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
+  itself changes them: an ``ARI`` model with a falling baseline, and sequences
+  with gaps below 1e-8 (both under **Fixed**).
 
 **Fixed.**
 
@@ -571,11 +632,11 @@ v0.36 (unreleased)
   data between 1e8 and 1e8 + 1 had its ends about 2 out on either side.
 - **Simulating an ARI model with a falling baseline missed failures**, by a
   number that depended on the unit of time (6.3 failures for one process, or
-  1.0 in another unit). **Seeded results of such models change**: ``mcf``,
-  ``time_terminated_simulation`` and its ``_data`` version, ``forecast``,
-  ``next_failure_qf``, ``next_failure_random``, and the counts and ``mcf`` of
-  ``ARI.fit_bayes``. Those of a rising or constant baseline, and of every other
-  model, do not.
+  1.0 in another unit). **Seeded results of such models change**: ``mcf`` and
+  ``forecast`` (both where they simulate), ``time_terminated_simulation`` and
+  its ``_data`` version, ``next_failure_qf``, ``next_failure_random``, and the
+  counts and ``mcf`` of ``ARI.fit_bayes``. Those of a rising or constant
+  baseline, and of every other model, do not.
 - For the same models ``next_failure_sf`` could be above 1 and
   ``next_failure_hf`` below 0. The intensity now stops at 0, after which the
   unit fails no more: ``next_failure_sf`` levels off, and a failure that never
@@ -599,17 +660,6 @@ v0.36 (unreleased)
   ``Z``. It was the average of 1000 simulated histories, about 1.5% out and
   different on every call. ``items=``, ``random_state=`` or
   ``method="simulation"`` still asks for the simulation.
-- **The expected numbers of a repair model's forecast are calculated**:
-  ``forecast`` of a ``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` or
-  ``ARI`` model gave averages over 1000 simulated futures of each unit, 0.5% to
-  1.5% out and different on every call. ``expected``, ``period_expected`` and
-  ``per_unit`` are now calculated from each unit's current state. The variance
-  and the intervals still come from ``items`` simulated futures. Where the
-  expected number is not calculated (``ARA`` and ``ARI`` with a finite memory of
-  2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a discrete lifetime, and
-  a lifetime with a longest value) it is simulated as before, and the result's
-  new ``expected_simulated`` is ``True``. A large fleet takes longer: up to about
-  0.15 seconds a unit.
 - **A degradation model's remaining life and induced life are exact** for the
   ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:
   ``predict_rul``'s medians, intervals and probabilities, and ``induced_life``'s
@@ -638,12 +688,13 @@ v0.36 (unreleased)
   now starts from smaller repair efficiencies too.
 - **A simulation no longer depends on the unit of time.**
   ``time_terminated_simulation`` (and ``_data``), and all that simulates with
-  them (``mcf``, ``forecast``, the bootstraps and goodness-of-fit tests of these
-  models), ended a sequence at the first gap below 1e-8, in whatever unit. Where
-  short gaps are common (a shape below 1) that ended systems early, 12% of them
-  in one case with the times in millions. A sequence is now ended only where its
-  events pile up, so that 50 in a row do not move the time at all in double
-  precision. **Seeded results change** where a sequence had a gap below 1e-8.
+  them (``mcf`` and ``forecast`` where they simulate, the bootstraps and
+  goodness-of-fit tests of these models), ended a sequence at the first gap
+  below 1e-8, in whatever unit. Where short gaps are common (a shape below 1)
+  that ended systems early, 12% of them in one case with the times in millions.
+  A sequence is now ended only where its events pile up, so that 50 in a row do
+  not move the time at all in double precision. **Seeded results change** where
+  a sequence had a gap below 1e-8.
   ``tol`` is now ``None`` by default; a value ends a sequence at the first gap
   below it, as before.
 - **Joint models at an infinite age.** The survival there is the chance that the item
@@ -757,6 +808,169 @@ v0.36 (unreleased)
   likelihood keeps rising as the group's coefficient runs off, and the fit reported a
   coefficient such as -57. Where units entered late this is not proven of
   ``JointFrailty``'s terminal part, and it warns.
+- **Cox-type fits refuse data proven to have no maximum**, as when nothing failed in
+  one group. They warned and returned a coefficient near its limit, such as -37. The
+  error names the covariate, which way its coefficient runs off and what to do instead
+  (merge the group, leave the covariate out, or ``firth=True``). This covers ``CoxPH``,
+  ``FineGray``, the competing-risks, frailty, mixed-effects, landmark, recurrent-event,
+  multi-state, case-cohort and nested case-control Cox fits, ``IntervalCoxPH``,
+  ``ProportionalOdds`` and ``PanelCountRegression``. Case-cohort fits, and penalised Cox
+  fits whose separating covariate had a ``penalizer`` of 0, called such a coefficient
+  ``"verified"``. Groups inspected only at different ages are refused as having no
+  single best fit. ``ProportionalOdds.fit`` no longer stops with an ``OverflowError``
+  when its search goes far out.
+- **Regressions on units that entered late or were seen through windows (``tl``,
+  ``tr``) tell more often whether the data have a best answer**, before they search.
+  Data proven to have none are refused with ``NoFiniteMaximumError``, which says why and
+  what to do: failures that came no later than under a constant rate, ranges that only
+  touch at one age, failures spread over the whole of their windows, or units found
+  failed that were all watched from the start while every one still running entered late.
+  This covers ``LogNormalAFT``, ``WeibullAFT``, ``WeibullPH`` and ``GumbelPH``, and the
+  accelerated life models under a Weibull, LogNormal, Normal or Gumbel law whose log life
+  (or life) is a sum of terms.
+- **A regression in which laws of different spreads fit equally well is refused** with
+  "No single best fit": all that is known of each group is the share that failed in one
+  stretch, or by one age. Give the shape or spread (``fixed=``), or look at units at more
+  than one age. For a distributional regression, give those parameters no covariates
+  (``covariates=``) as well; for a cure or zero-inflated one, give every parameter of the
+  law of the lives. This holds for the proportional hazards, accelerated failure time,
+  proportional odds, additive hazards, accelerated life, distributional and
+  Royston-Parmar regressions. Some of them said that the likelihood "keeps increasing" at
+  a value it had reached (``NormalAFT``, ``GammaPH``), and others returned one of the many
+  fits without a word (``LogNormalPH``, and ``WeibullPO`` with ``tl``).
+- **For copulas, a proof that the dependence found is the best for its margins.**
+  ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` at most 0.000001, where
+  no other value of the copula's parameter fits better with the fitted margins: for the
+  Clayton, Gumbel, Joe, Frank, AMH and Gaussian copulas of two series with ``how="IFM"``,
+  in most samples; for the Gaussian copula of more series, and for a vine whose later
+  trees are independence, where every row is observed in every series. Each margin has to
+  be proven as well. The Student-t copula, other vines and ``how="MLE"`` say
+  ``"not proven"``.
+- **A copula fit that stopped at the lower of two peaks moves to the higher one** where
+  the proof finds it. On 30 pairs of an AMH copula the fit stopped at the edge of the
+  range (log-likelihood 4.0435); it now finds 0.925 (4.0782).
+- **Copula fits refuse two kinds of data that have no best answer**: every row observed in
+  both series has exactly the same probability in each (Kaplan-Meier margins on series in
+  one order), with no other row against it; or no row is observed in both series and
+  every row is likeliest at perfect dependence. They gave a warning before.
+- **Growth and intensity models say when their fit is proven.** ``CrowAMSAA``, ``Duane``,
+  ``CoxLewis``, ``HPP`` and the proportional intensity models with one of them as baseline
+  are ``"verified"`` with a ``maximum_gap`` where the failures' ages are known (``HPP``
+  also on counts over intervals). Estimates are unchanged. A ``CoxLewis`` proportional
+  intensity no longer warns of an unverified maximum on a flat likelihood where it is one.
+- **Fits with zeros (``zi=True``) or a limited share (``lfp=True``) can be proven too**:
+  ``maximum`` is ``"verified"``, with its ``maximum_gap``. Which families and data: "Proof
+  of the maximum" in :doc:`Parametric Estimation`. Where such a likelihood has two peaks,
+  the proof can find the higher one, so some estimates move to a better fit. Most fits
+  with a limited share are faster, as a proven fit needs no other starts.
+- Data that leave such a fit without a maximum are refused for more families:
+  ``lfp=True`` with a Gamma, Beta or Gompertz (exact failures), an Exponential or a
+  Rayleigh; ``zi=True`` for every continuous family that is read without zeros; and both
+  options together. ``zi=True`` without an offset is refused where every unit but the
+  zeros entered late (``tl``): nothing then speaks against every unit failing at 0, and
+  the fit returned an ``f0`` next to 1. Give the share, ``fixed={'f0': ...}``, to fit the
+  rest and have its bounds. Some fits with a limited share on data that have hardly
+  levelled off no longer warn "No finite maximum" where there is one.
+- **Fine-Gray and case-cohort fits say when they are proven.** ``FineGray``, with strata,
+  weights and late entry, and ``CoxPH.fit_case_cohort`` with any of its methods are
+  ``"verified"`` with a ``maximum_gap``, by the proof of ``CoxPH``. Estimates are
+  unchanged. Penalised fits are ``"not proven"`` as before.
+- An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
+  maximum") where its own answer is fine, and a weighted fit with few effective units
+  gives that warning once, not twice.
+- ``concordance()`` of a regression fitted to ranges says how many rows are ranges and
+  what to score instead. It stopped with an error of numpy's, or said that the model does
+  not keep its data (``IntervalCoxPH``).
+- **Units that all entered at one age and were looked at once, at one later age,
+  are refused**: "has no single best answer", as without ``tl``. The fit warned
+  that a law ever more concentrated at that age does better, which it does not.
+  The same goes for one ``tr`` shared by all.
+- **Case-cohort fits no longer go wrong where two event times differ by a
+  rounding**, such as 0.3 and ``0.1 * 3``. ``CoxPH.fit_case_cohort`` with
+  ``method="prentice"`` (the default) or ``"barlow"`` then left cases from outside
+  the subcohort out of their own risk sets, and gave a wrong coefficient (1.17 for
+  1.13 in one sample of 160 units, and up to 0.8 standard errors out in small
+  ones). Other data give the same estimates as before.
+- **Copula fits no longer say "No finite maximum" because a few rows are in one
+  order.** Any two rows seen in both series are, so fits with few such rows among
+  censored ones were told so in about a third of samples, although they had a
+  maximum. It is now said only where the likelihood does grow without bound: where
+  every row seen in both series has the same probability in each and no censored
+  row rules perfect dependence out, or, with ``how="MLE"``, where the margins can
+  be chosen so. Where all the data could lie on one curve and the margins were
+  fitted to them, a warning says that the parameter may only reflect how nearly
+  the margins follow it.
+- **Bounds on the share that never fails**: ``cure_probability_cb(Z)`` on the
+  mixture-cure and promotion-time cure regressions, by Wald, likelihood ratio,
+  bootstrap and BCa.
+- ``PromotionTime(F0)``: the promotion-time distribution of one sample,
+  ``exp(-theta F0(t))``, for nine lifetime distributions. ``distribution_at`` of a
+  promotion-time cure regression returns one instead of refusing; with an
+  ``Exponential`` it returns the ``Gompertz`` that it is.
+- **Student-t copulas read censored rows far out accurately.** A row far out in a
+  corner of three or more series, or a narrow interval beside a value far out,
+  could be off by several units in its log-likelihood (331 in one case, with few
+  degrees of freedom), and nothing said so.
+- **Joint fits integrate steep hazards as finely as they need.** ``WeibullJointPH``
+  and ``WeibullJointAFT`` took an item's cumulative hazard at 15 ages. With a large
+  shape or a strong marker it came out too low, and fits of a few items could end at
+  a log-likelihood of hundreds or more where the truth is about 20. Ordinary fits do
+  not change. Steep ones do, with their likelihood-ratio bounds and predictions,
+  mostly in the third digit or later, and take longer (up to five times as long);
+  likelihood-ratio bounds of joint fits can take about 1.4 times as long.
+- A joint fit refuses data whose failure ages the covariates and one Weibull law
+  reproduce exactly, as the regressions do.
+- A ``WeibullJointAFT`` fit whose likelihood rises as its shape goes to 0 says "no
+  finite maximum" and gives the limit. It was "unverified".
+- A joint fit along a path with a corner that its class does not name in ``breaks``
+  is "unverified" where the corner leaves its log-likelihood more than 1e-6 out, and
+  says by how much.
+- A joint fit whose ``alpha`` is past the largest number says that its predictions
+  mean nothing. They were ``nan``, or a survival of 1, in silence.
+- A joint model's prediction gives the hazard and the density at the item's age now as
+  they are an instant later: ``hf(now)`` was 0. For a new item ``hf(0)`` is 0, the
+  constant hazard or ``inf``, as ``Weibull.hf(0)``.
+- A joint prediction's ``marker`` and ``marker_interval`` refuse an age below 0 and an
+  infinite one, where they gave the path extended back and ``nan``.
+- The refusal of a marker reading that is not a number no longer advises leaving out a
+  reading below a limit of detection, which biases the fit.
+- Joint models with three varying parameters (a marker that curves): the survival at some
+  hundreds of times ``alpha`` and later could be up to 4.5% out with no warning, as the
+  place where such paths fail was looked for wrongly. The warning that a prediction may be
+  more than 0.1% out now also comes where the answer still moves with the closest grid.
+- **An additive hazards fit on the boundary of its support says what is known of it**
+  (#2190). ``model.held_at`` is the time of the observation that holds it there (by cause
+  or transition for a competing-risks or multi-state model; ``None`` inside the support).
+  It is printed and saved. ``model.maximum`` was ``"unverified"`` for every such fit. It
+  is now ``"verified"`` for an ``ExponentialAH`` and an ``AH(Rayleigh)``, proven over every
+  parameter value with ``model.maximum_gap``, ``"not proven"`` (or ``"local maximum"``) for
+  the other baselines, and ``"unverified"`` only where the fit may have stopped short. The
+  same proof makes most fits of those two inside their support ``"verified"``. The warning
+  about the boundary stays, and so does what rests on it: ``prior.from_model`` refuses such
+  a fit and says so, and a bootstrap counts its refits there apart.
+- An additive hazards fit in which one failure carries most of the information ("ended on
+  the positivity boundary") keeps its warning and is no longer ``"unverified"`` for that
+  alone.
+- **An** ``ExponentialAH`` **whose hazards are far apart reaches its maximum.** With a
+  covariate far from 0 (1e9, say), or one group's hazard a millionth of another's or less,
+  the fit could stop 3 to 93 short in the log-likelihood, with "No finite maximum" or
+  "unverified". Where rounding of such numbers is as large as what is claimed the fit says
+  ``"not proven"``, and where it costs more than 0.001, ``"unverified"``.
+- **``fit_anyway()`` fits regressions on units all looked at at one age.** The baseline
+  that the search starts from was refused, with the refusals turned off.
+- **A mixture is fitted the same in any unit of time.** With times in millionths, an
+  ordinary mixture of two ``Normal``, ``Gumbel`` or ``Logistic`` components said
+  ``"unverified"``, and some fits ended up to 23 below the best log-likelihood: the last
+  search measured a location in steps of 1, whatever its component's scale. Fit again if
+  your times are far from ordinary numbers.
+- A copula fit is no longer refused because a censored row's rectangle touches the line of
+  perfect dependence at a corner.
+- **A spline fit whose survival would rise with time is refused.** ``RoystonParmar.fit``
+  and ``RoystonParmarRegression.fit`` could return one, called ``"verified"``, where the
+  data have few failures for the number of knots: the likelihood holds the spline's slope
+  above 0 at the failures only. The refusal says at which time the curve would go wrong,
+  and to use a smaller ``df`` or other ``knots``. At the default ``df`` it met 1 in 100
+  random samples of 15 failures at most, and none of 30 or more. Other fits do not change.
 
 v0.35 (24 December 2026)
 ------------------------

@@ -149,10 +149,13 @@ MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
 
 **When the data cannot identify the model.** A univariate MLE refuses data
 whose likelihood has no finite maximum (e.g. every failure at one time) with a
-`ValueError`. Regression, frailty, Fine-Gray, copula, mixture and degradation
-fits instead warn "No finite maximum: ..." and return what they reached; treat
-the reported values as meaningless and follow the advice in the warning (the
-Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
+`ValueError`. So do the regressions, frailty, Cox-type and Fine-Gray fits where
+a covariate separates the events (a group in which nothing failed): the message
+names the covariate and what to do (`CoxPH.fit(..., firth=True)`,
+`penalizer=0.1`, `fit_bayes`). Copula, mixture and degradation fits, and any
+fit that cannot tell beforehand, instead warn "No finite maximum: ..." and
+return what they reached; treat the reported values as meaningless and follow
+the advice in the warning (the Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
 data; use `how="MPS"`, `"MPP"` or `"MSE"` for it.
 
 ### DataFrame entry
@@ -433,12 +436,13 @@ rc = np.random.default_rng(0); lot = rc.binomial(1, 0.5, 400)
 ever = rc.random(400) < np.where(lot == 1, 0.6, 0.3)
 tc = np.where(ever, 100 * rc.weibull(2.0, 400), 500.0)   # the rest still running at 500
 cm = sp.WeibullMixtureCure.fit(tc, lot, c=(~ever).astype(int))
-cm.cure_probability([1]); cm.sf(100, [1], susceptible=True)   # the latency alone
+cm.cure_probability([1]); cm.cure_probability_cb([1], method="lr"); cm.sf(100, [1], susceptible=True)   # the latency alone
 cm.cure_given_survival(100, [1])       # P(never fails | still running at 100)
 # Promotion-time cure: a ceiling on the cumulative hazard, S = exp(-theta F0(t));
 # covariates on theta (log link) by default, so exp(coef) is a hazard ratio
 pm = sp.WeibullPromotionTimeCure.fit(tc, lot, c=(~ever).astype(int))
 pm.cure_probability([1])               # exp(-theta(z))
+pm.distribution_at([1])                # its one-sample law, sp.PromotionTime(sp.Weibull)
 
 # Equivalent time scale: one life on a main clock (hours) and a subordinate
 # second clock (starts) read at the same moments, T = hours + k * starts.

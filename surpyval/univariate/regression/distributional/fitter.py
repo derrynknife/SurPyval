@@ -80,6 +80,7 @@ from .._fit_skeleton import (
     require_finite_fit,
     say_verdict,
     uniform_draws,
+    unless_level,
     verdict_limits,
 )
 from .._likelihood import (
@@ -94,6 +95,7 @@ from .._no_maximum import (
     DISTRIBUTION,
     PENALISED,
     PENALISED_DISTRIBUTION,
+    SHARED_OUT,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -832,6 +834,9 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
+            shared = hasattr(self.dist, "latency")
+            words = SHARED_OUT if shared else DISTRIBUTION
+            verdict = unless_level(fun, verdict, data, self.dist, words)
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(

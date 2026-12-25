@@ -179,7 +179,7 @@ class SingleProbabilityMixin:
         alpha_ci: float,
         bound: str,
         method: str | None,
-        n_boot: Any = 200,
+        n_boot: Any = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """``model.param_cb`` for the probability (#580); see
@@ -416,7 +416,7 @@ def probability_bounds(
     bound: str = "two-sided",
     method: str | None = None,
     name: str = "p",
-    n_boot: Any = 200,
+    n_boot: Any = 1000,
     random_state: Any = None,
 ) -> npt.NDArray:
     r"""

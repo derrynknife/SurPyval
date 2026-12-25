@@ -276,7 +276,8 @@ def test_additive_hazards_warns_on_positivity_boundary():
     c = np.r_[np.zeros(61), np.ones(30)]
     with pytest.warns(UserWarning, match="positivity boundary"):
         model = sp.ExponentialAH.fit(x, Z, c=c)
-    assert model.maximum == "unverified"
+    # (that failure's hazard is above 0: a zero gradient, and proven)
+    assert model.maximum == "verified" and model.held_at is None
 
 
 def test_additive_hazards_warns_on_the_support_boundary():
@@ -294,7 +295,7 @@ def test_additive_hazards_warns_on_the_support_boundary():
     # It is the maximum on that boundary (#2190), so nothing says that it
     # may be short of it
     assert not any("stopped short" in str(w.message) for w in said)
-    assert model.maximum == "unverified"
+    assert model.maximum == "not proven" and model.held_at in x
     H = np.ravel(model.model.Hf(x, Z, *model.params))
     assert H.min() >= 0 and H.min() < 1e-6
 

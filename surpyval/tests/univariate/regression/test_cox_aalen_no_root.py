@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 
 from surpyval import CoxAalen, CoxPH
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _times_used(x, a, c):
@@ -148,13 +148,14 @@ def test_groups_agree_with_a_stratified_cox_fit(additive):
         c[np.argmin(x)] = 0
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            cox = CoxPH.fit(
-                x,
-                Z[:, :2],
-                c=c,
-                tie_method="breslow",
-                strata=None if additive is None else Z[:, 2],
-            )
+            with fit_anyway():
+                cox = CoxPH.fit(
+                    x,
+                    Z[:, :2],
+                    c=c,
+                    tie_method="breslow",
+                    strata=None if additive is None else Z[:, 2],
+                )
             if np.any(np.isnan(cox.beta)):
                 continue
             if additive is not None and not _all_times_used(x, Z[:, 2], c):

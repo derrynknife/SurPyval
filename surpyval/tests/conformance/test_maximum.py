@@ -62,7 +62,8 @@ from typing import Any, NamedTuple
 import autograd.numpy as anp
 import numpy as np
 import pytest
-from autograd import hessian, jacobian
+from autograd import grad, hessian, jacobian
+from scipy.optimize import minimize
 
 import surpyval as sp
 from surpyval.tests.conformance import leaks
@@ -87,6 +88,7 @@ from surpyval.utils.no_maximum import (
     MAXIMUM_STATES,
     NoFiniteMaximumError,
     fit_anyway,
+    ordinary_maximum,
 )
 
 UNVERIFIED = "did not reach a verified maximum"
@@ -98,16 +100,17 @@ FITTED = (*AT_A_MAXIMUM, "unverified", "no finite maximum")
 OWN_WORDS = {
     # The univariate MLE that fell back to its starting point
     "MLE Failed": "the univariate search returned its start",
-    # The parametric additive hazards fit held by the positivity barrier
-    "ended on the positivity boundary": "the additive hazards barrier",
-    # ... or ended on the boundary of its support, H = 0 at an observation
-    # (#828)
-    "ended on the boundary of the model's support": (
-        "the additive hazards support"
-    ),
+    # The parametric additive hazards fit that ended on the boundary of its
+    # support (#828), or at the positivity boundary, short of the maximum
+    # for all its search knows
+    "may also have stopped short": "the additive hazards boundaries",
     # An accelerated life fit with fewer stress levels than parameters
     "is not identifiable": "a ridge of accelerated life parameters",
 }
+
+# What a fit says that is held on the boundary of its support, H = 0 at an
+# observation: its ``held_at`` is not None.
+HELD = "ended on the boundary of the model's support"
 
 # Cases whose verified maximum has no gradient to check, and why.
 NOT_DIFFERENTIABLE = {
@@ -192,6 +195,13 @@ def _check(case, model, said, data):
         f"maximum': {said}"
     )
     _check_the_proof(model, state)
+    held = getattr(model, "held_at", None)
+    if getattr(model, "_joint", None) is None:
+        # (transitions fitted together do not know)
+        assert any(HELD in m for m in said) == (
+            held is not None
+        ), f"held_at={held!r}, but the fit said: {said}"
+    assert ordinary_maximum(model) == (state in AT_A_MAXIMUM and held is None)
     if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
         return
     searches = SEARCHES[type(model).__name__](model, data)
@@ -698,6 +708,9 @@ def _search_regression(model, data):
     names = list(model.parameter_names)
     held = model._held()
     free = [i for i, nm in enumerate(names) if nm not in held]
+    if model.held_at is not None:
+        _no_higher_inside_the_support(model, free)
+        return []
     if model._fit_centring is not None:
         p_hat, center = model._fit_centring[:2]
     else:
@@ -727,6 +740,62 @@ def _search_regression(model, data):
     search = Search(fun, to_search(p_hat[free]), n_obs)
     coefs = _coefficients(model, names, free)
     return [search.in_covariate_units(coefs, model.data.Z)]
+
+
+def _no_higher_inside_the_support(model, free):
+    """An additive hazards fit held on the boundary of its support has no
+    zero gradient. It is a maximum there: a search from it over the
+    parameters that leave no hazard, nor its integral, below 0 at an
+    observation (sequential quadratic programming, on the likelihood written
+    here) finds nothing higher. For exact and right-censored data."""
+    from surpyval.univariate.regression._fit_skeleton import centred_copy
+
+    data, k, fitter = model.data, model.k_dist, model.model
+    if model.center is not None and np.any(model.center):
+        data = centred_copy(data, model.center)
+    c, n = np.asarray(data.c), np.asarray(data.n, dtype=float)
+    assert set(c) <= {0, 1} and not data.x_tl.size, "a search of its own"
+    x, Z = np.asarray(data.x, dtype=float), np.asarray(data.Z, dtype=float)
+    params = np.array(model._eval_params(), dtype=float)
+    size = np.maximum(np.abs(params), 1e-3 * np.max(np.abs(params)))[free]
+
+    def parts(y):
+        full = list(params)
+        for i, step, unit in zip(free, range(len(free)), size):
+            full[i] = params[i] + y[step] * unit
+        add = anp.dot(Z, anp.array(full[k:]))
+        h = fitter.hf_dist(x, *full[:k]) + add
+        return h, fitter.Hf_dist(x, *full[:k]) + x * add
+
+    def neg_ll(y):
+        h, H = parts(y)
+        failed = anp.where(h > 0, h, 1e-300)
+        return anp.sum(n * H) - anp.sum((n * anp.log(failed))[c == 0])
+
+    start = np.zeros(len(free))
+    room = np.maximum(np.concatenate([np.ones(x.size), x]), 1e-300)
+    room = room * np.max(fitter.hf_dist(x, *params[:k]))
+    inside = lambda y: anp.concatenate(parts(y)) / room  # noqa: E731
+    best = float(neg_ll(start))
+    np.testing.assert_allclose(best, model.neg_ll(), rtol=1e-8)
+    with np.errstate(all="ignore"):
+        found = minimize(
+            neg_ll,
+            start,
+            jac=grad(neg_ll),
+            method="SLSQP",
+            constraints={
+                "type": "ineq",
+                "fun": inside,
+                "jac": jacobian(inside),
+            },
+            options={"ftol": 1e-13, "maxiter": 200},
+        )
+    if np.min(inside(found.x)) > -1e-10:
+        assert found.fun > best - 1e-6 * max(1.0, abs(best)), (
+            f"held_at={model.held_at}, but the log-likelihood is "
+            f"{best - found.fun:.3g} higher along the boundary"
+        )
 
 
 def _coefficients(model, names, free):
@@ -1745,7 +1814,7 @@ def test_577_differences_are_taken_in_each_components_unit():
     )
     data = _small_scale(case)
     model, _ = _said(lambda: case.fit(data))
-    assert model.models["b"].maximum == "not proven"
+    assert model.models["b"].maximum == "verified"
     (search,) = (
         s for s in _search_cause_specific_nhpp(model, data) if s.name == "'b'"
     )

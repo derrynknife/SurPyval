@@ -14,6 +14,8 @@ the same solvers apply, started elsewhere:
   every age: it is read at the unit's;
 - under ARI with full memory, the share of the intensity removed starts at
   the unit's in place of 0;
+- with a memory of several failures, the points start from the unit's own
+  last few;
 - under G1, a unit's next failure leaves a new process with every gap
   stretched by the same factor, so the count from new is averaged over the
   time of that failure.
@@ -25,22 +27,31 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from scipy.stats import poisson
 
-from surpyval.recurrent.renewal import _g1_counts, _repair_counts
+from surpyval.recurrent.renewal import (
+    _g1_counts,
+    _memory_counts,
+    _repair_counts,
+)
 from surpyval.recurrent.renewal._repair_counts import (
     LastFailureCount,
     NoDirectCount,
-    NotResolved,
     ReductionCount,
     VirtualAgeCount,
-    settle,
 )
+from surpyval.recurrent.renewal._settling import NotResolved, settle
 
 if TYPE_CHECKING:
     from surpyval.recurrent.renewal.renewal_model import UnitStates
 
 #: The change of the last refinement at which a count has settled.
 TOL = 1e-5
+#: The same for the chance of each number of failures or fewer. (Averaged
+#: over 10,000 simulated futures, a chance is known to within 5e-3.)
+CHANCE_TOL = 3e-4
+#: The levels of ``_memory_counts`` tried for them.
+_CHANCE_LEVELS = (2, 3, 4, 5, 6)
 
 
 def refusal(model: Any) -> str:
@@ -82,15 +93,18 @@ def expected_ahead(
                 for k, row in enumerate(span)
             ]
         )
+    key = np.c_[states.now, states.since_failure, states.reduction, span]
     if _repair_counts._last_failure_solver(model, 1.0) is not None:
         solve: Callable = _by_last_failure
+    elif _repair_counts._by_memory(model):
+        solve = _by_last_failures
+        key = np.c_[key, _last_failures(states, int(model.m))]
     elif model._family() == "ARI":
         solve = _by_reduction
     else:
         return _by_age(model, states, span, tol)
     # Units in the same state (all those with no failure and one age, say)
     # have the same count.
-    key = np.c_[states.now, states.since_failure, states.reduction, span]
     _, rows, back = np.unique(
         key, axis=0, return_index=True, return_inverse=True
     )
@@ -106,6 +120,107 @@ def expected_ahead(
             ]
     out[:] = found[np.ravel(back)]
     return out
+
+
+def chances_ahead(
+    model: Any, states: "UnitStates", span: np.ndarray, tol: float = CHANCE_TOL
+) -> tuple[list[list[np.ndarray]], list[list[np.ndarray]]]:
+    """
+    The probabilities of 0, 1, 2, ... failures of each unit of ``states``
+    over ``(now, now + span]``, and over each period from one ``span`` to the
+    next (``span`` one row a unit, not decreasing along it): two lists, one
+    entry a unit, of a list with one array for each span.
+
+    Raises as :func:`expected_ahead` does.
+    """
+    reason = refusal(model)
+    if reason:
+        raise NoDirectCount(reason)
+    span = np.asarray(span, dtype=float)
+    key = np.c_[
+        states.now,
+        states.since_failure,
+        states.reduction,
+        states.after_repair,
+        states.scale,
+        span,
+    ]
+    if _repair_counts._by_memory(model):
+        key = np.c_[key, _last_failures(states, int(model.m))]
+    _, rows, back = np.unique(
+        key, axis=0, return_index=True, return_inverse=True
+    )
+    found = [
+        _unit_chances(model, states.take(np.array([k])), span[k], tol)
+        for k in rows
+    ]
+    back = np.ravel(back)
+    return [found[j][0] for j in back], [found[j][1] for j in back]
+
+
+def _unit_chances(
+    model: Any, state: "UnitStates", span: np.ndarray, tol: float
+) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """:func:`chances_ahead` of one unit."""
+    none = np.ones(1)
+    ends = np.unique(span[span > 0])
+    if not ends.size:
+        return [none] * span.size, [none] * span.size
+    if (
+        model._family() != "GeneralizedOneRenewal"
+        and _repair_counts._is_minimal(model)
+    ):
+        mean = model._next_failure_hazard(state, ends)[0]
+        total = [_poisson(m) for m in mean]
+        each = [_poisson(m) for m in np.diff(mean, prepend=0.0)]
+    else:
+        now = float(state.now[0])
+        solver = _points(model, now + float(ends[-1]))
+        last = None
+        for level in _CHANCE_LEVELS:
+            rows = solver.chances(now + ends, level, now, state.failures[0])
+            found = [
+                -np.diff(np.r_[1.0, f, 0.0]) for part in rows for f in part
+            ]
+            change = np.inf
+            if last is not None:
+                change = max(_most_apart(a, b) for a, b in zip(found, last))
+            last = found
+            if change <= tol:
+                break
+        _check(change, tol)
+        # (chances that differ by next to nothing can come out below 0)
+        found = [np.maximum(f, 0.0) / np.maximum(f, 0.0).sum() for f in found]
+        total, each = found[: ends.size], found[ends.size :]
+    # A period that ends where it starts, past the unit's limit, has none.
+    place = np.searchsorted(ends, span)
+    new = np.diff(span, prepend=0.0) > 0
+    return (
+        [total[j] if h > 0 else none for j, h in zip(place, span)],
+        [each[j] if some else none for j, some in zip(place, new)],
+    )
+
+
+def _points(model: Any, horizon: float) -> _memory_counts.MemoryCount:
+    """The solver by weighted points, for every repair that is not minimal."""
+    if model._family() == "GeneralizedOneRenewal":
+        hazard, rate, ends = _repair_counts._lifetime(model)
+        ratio = 1.0 + float(model.restoration)
+        return _memory_counts.StretchCount(hazard, rate, ratio, ends)
+    return _repair_counts.memory_solver(model, horizon)
+
+
+def _poisson(mean: float) -> np.ndarray:
+    top = int(mean + 10.0 * np.sqrt(mean)) + 40
+    chance: np.ndarray = poisson.pmf(np.arange(top), mean)
+    return chance
+
+
+def _most_apart(a: np.ndarray, b: np.ndarray) -> float:
+    """The most the chance of any number of failures or fewer differs."""
+    size = max(a.size, b.size)
+    a, b = (np.r_[z, np.zeros(size - z.size)] for z in (a, b))
+    return float(np.max(np.abs(np.cumsum(a - b))))
 
 
 def _check(change: float, tol: float) -> None:
@@ -169,6 +284,28 @@ def _by_reduction(
     return settle(
         lambda level: solver.count(at, float(model.restoration), level),
         5,
+        tol,
+    )
+
+
+def _last_failures(states: "UnitStates", m: int) -> np.ndarray:
+    """Each unit's last ``m`` failure times, the latest first, and 0 for
+    those it has not had."""
+    out = np.zeros((len(states.failures), m))
+    for row, failures in zip(out, states.failures):
+        last = failures[::-1][:m]
+        row[: last.size] = last
+    return out
+
+
+def _by_last_failures(
+    model: Any, state: "UnitStates", at: np.ndarray, tol: float
+) -> tuple[np.ndarray, float]:
+    """One unit whose next gap depends on its last ``m`` failure times."""
+    now = float(state.now[0])
+    solver = _repair_counts.memory_solver(model, now + float(at[-1]))
+    return _memory_counts.settled(
+        lambda level: solver.march(now + at, level, now, state.failures[0]),
         tol,
     )
 

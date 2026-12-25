@@ -17,6 +17,7 @@ import pytest
 
 import surpyval
 from surpyval import CoxPH
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 NO_MAX = "No finite maximum"
 KEPT = "The baseline is kept at the covariate means"
@@ -43,11 +44,13 @@ def test_one_event_two_covariates_returns(tie_method):
     raise from the baseline move.
     """
     x, Z, c = _data()
-    with pytest.warns(UserWarning, match=NO_MAX):
+    with pytest.raises(NoFiniteMaximumError, match=NO_MAX):
+        CoxPH.fit(x, Z, c, tie_method=tie_method)
+    with pytest.warns(UserWarning, match=NO_MAX), fit_anyway():
         m = CoxPH.fit(x, Z, c, tie_method=tie_method)
     assert m.maximum == "no finite maximum"
     assert np.all(np.isnan(np.diag(m.covariance())))
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         centred = CoxPH.fit(x, Z, c, tie_method=tie_method, center=True)
     np.testing.assert_array_equal(m.center, centred.center)
@@ -64,7 +67,7 @@ def test_one_event_two_covariates_returns(tie_method):
 )
 def test_one_event_kept_at_centre_warns_once(kwargs):
     x, Z, c = _data()
-    with warnings.catch_warnings(record=True) as record:
+    with warnings.catch_warnings(record=True) as record, fit_anyway():
         warnings.simplefilter("always")
         m = CoxPH.fit(x, Z, c, **kwargs)
     messages = _messages(record)
@@ -83,7 +86,7 @@ def test_one_event_stratified_moves_when_it_can():
     # Stratified, the runaway coefficients stay small enough for the move
     # to Z = 0: the baselines are moved and nothing extra is said.
     x, Z, c = _data()
-    with warnings.catch_warnings(record=True) as record:
+    with warnings.catch_warnings(record=True) as record, fit_anyway():
         warnings.simplefilter("always")
         m = CoxPH.fit(x, Z, c, strata=np.arange(30) % 2)
     assert m.maximum == "no finite maximum"
@@ -93,7 +96,7 @@ def test_one_event_stratified_moves_when_it_can():
 
 def test_one_event_two_covariates_centred_returns():
     x, Z, c = _data()
-    with warnings.catch_warnings(record=True) as record:
+    with warnings.catch_warnings(record=True) as record, fit_anyway():
         warnings.simplefilter("always")
         m = CoxPH.fit(x, Z, c, center=True)
     assert m.maximum == "no finite maximum"
@@ -103,7 +106,7 @@ def test_one_event_two_covariates_centred_returns():
 
 def test_one_event_binary_covariate_returns():
     x, Z, c = _data()
-    with pytest.warns(UserWarning, match=NO_MAX):
+    with pytest.warns(UserWarning, match=NO_MAX), fit_anyway():
         m = CoxPH.fit(x, (Z[:, :1] > 0).astype(float), c)
     assert m.maximum == "no finite maximum"
     # Observed -35.02 at e3412770: running off towards -inf.

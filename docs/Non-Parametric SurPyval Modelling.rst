@@ -601,7 +601,7 @@ failure probability or of the cumulative hazard (the survival band mapped throug
 ``on='Hf'`` takes the ``'arcsine'`` and ``'log-log'`` scales, Bie, Borgan and Liestøl's bands of
 the cumulative hazard). ``method='bootstrap'`` is the Hall-Wellner band with a bootstrap critical
 value (Akritas, 1986): ``n_boot`` resamples (1000 by default) and ``random_state``, the rest as
-above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci``, a
+above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (1000 resamples), ``random_state``, ``alpha_ci``, a
 one-sided ``bound``, ``on`` (the bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped,
 as the percentile interval respects monotone maps) and ``interp``; like the Wald bounds it is
 ``nan`` outside the range of the data unless the model has a support (``set_support``).
