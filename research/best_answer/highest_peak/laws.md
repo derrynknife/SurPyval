@@ -197,7 +197,57 @@ A row whose window does not hold `c` loses `G(q)/G(l) >= e^(-a (q-l))` (`(1 - e^
 and a window above `c` it is `S(q)/S(l) = e^-(w(q) - w(l))`, less the window's end, which as a loss counts against
 doubly-exponential gains from ends no nearer than `q`: `w(q) - w(l)` grows no faster with `a` than theirs.
 
-## 9. What is shown, and what is not
+## 9. A table
+
+12,600 samples of `samples.py`, 2,520 of each family, with numbers fixed before any of them was looked
+at, in ball arithmetic, at most 200,000 boxes each: `ordinary` (3 to 40 units) 40001 to 40700 and 90001 to
+90140, `small` (2 to 5 rows) and `odd` (3 to 8 rows of every kind) 40001 to 43500, 60001 to 61400, 90001 to 92100
+and 110001 to 111400. All with the program as it is now, and none is open. Three were when they were first met, each
+for a reason of its own: units that cancel (section 0; `small` 42623), a best member that the search for a start had
+missed (`small` 60678; it now climbs from the member that `above` finds), and windows that agree on one side
+(`odd` 90235; `normal.md`, section 6). The last 2,000, from 110001 on, were first met by the program as it is now.
+The times are from four such runs at once on four cores, some of them beside other work.
+
+| `ordinary` | Logistic | LogLogistic | Weibull | Gumbel | GumbelLEV |
+|---|---|---|---|---|---|
+| samples | 120 | 120 | 120 | 120 | 120 |
+| settled at once, without a box | 0 | 0 | 0 | 0 | 0 |
+| of these: no upper limit | 0 | 0 | 0 | 0 | 0 |
+| settled by ceilings | 120 | 120 | 120 | 120 | 120 |
+| **open** | **0** | **0** | **0** | **0** | **0** |
+| a best answer exists | 103 | 115 | 109 | 105 | 103 |
+| nothing reaches the limit law | 17 | 5 | 11 | 15 | 17 |
+| boxes, median and 99% | 481 and 3,657 | 963 and 11,437 | 1,614 and 13,087 | 1,004 and 9,627 | 1,760 and 16,359 |
+| seconds, median, 99%, most | 1.0, 38.2, 50 | 1.3, 37.1, 45 | 1.5, 50.0, 56 | 1.0, 14.3, 22 | 1.5, 44.2, 57 |
+
+| `small` | Logistic | LogLogistic | Weibull | Gumbel | GumbelLEV |
+|---|---|---|---|---|---|
+| samples | 1200 | 1200 | 1200 | 1200 | 1200 |
+| settled at once, without a box | 402 | 424 | 431 | 432 | 425 |
+| of these: no upper limit | 176 | 176 | 187 | 191 | 203 |
+| settled by ceilings | 798 | 776 | 769 | 768 | 775 |
+| **open** | **0** | **0** | **0** | **0** | **0** |
+| a best answer exists | 461 | 446 | 523 | 514 | 501 |
+| nothing reaches the limit law | 563 | 578 | 490 | 495 | 496 |
+| boxes, median and 99% | 1,119 and 6,068 | 865 and 4,499 | 1,347 and 9,239 | 1,532 and 14,314 | 1,683 and 9,089 |
+| seconds, median, 99%, most | 0.2, 4.4, 10 | 0.2, 2.8, 7 | 0.2, 3.6, 11 | 0.3, 3.8, 23 | 0.3, 4.6, 17 |
+
+| `odd` | Logistic | LogLogistic | Weibull | Gumbel | GumbelLEV |
+|---|---|---|---|---|---|
+| samples | 1200 | 1200 | 1200 | 1200 | 1200 |
+| settled at once, without a box | 145 | 137 | 145 | 161 | 145 |
+| of these: no upper limit | 79 | 59 | 78 | 81 | 76 |
+| settled by ceilings | 1055 | 1063 | 1055 | 1039 | 1055 |
+| **open** | **0** | **0** | **0** | **0** | **0** |
+| a best answer exists | 848 | 833 | 876 | 878 | 888 |
+| nothing reaches the limit law | 273 | 308 | 246 | 241 | 236 |
+| boxes, median and 99% | 1,089 and 5,311 | 930 and 3,926 | 1,626 and 7,368 | 1,574 and 8,597 | 1,822 and 7,360 |
+| seconds, median, 99%, most | 0.4, 3.4, 25 | 0.3, 2.9, 10 | 0.5, 3.9, 22 | 0.5, 3.6, 46 | 0.6, 4.0, 23 |
+
+In three samples (`small` 41663, a GumbelLEV; `odd` 41909, a Weibull; `odd` 61371, a LogLogistic) the best answer lies
+far out, above the limit law by next to nothing.
+
+## 10. What is shown, and what is not
 
 - The same open cases as the Normal: a slope of exactly 0 at the best exponential law; a second
   order of 0 at the flat one; a best member above `B` by less than 1e-9. The first does turn up: `small`
@@ -209,4 +259,6 @@ doubly-exponential gains from ends no nearer than `q`: `w(q) - w(l)` grows no fa
   another.) What would still be missing is the step from the exact tie to the box around it: bounds of the second derivatives
   from both sides, with a negative definite matrix all over the box.
 - `check_laws.py` puts random members, in balls, against every bound, and false claims to the
-  whole. No fault in 660,000 points. Nobody but its author has read this page or the program.
+  whole. No fault in more than 660,000 points. A second reader has read the program as it is now against this page,
+  and put random members of their own to it, in another arithmetic: one step was not proven (what a touching window
+  lacks where the windows agree on one side) and is now, and no verdict was wrong.
