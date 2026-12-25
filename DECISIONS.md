@@ -65,6 +65,16 @@ Design decisions made while working on the open issues, with the reason for each
 | `CopulaRegression` with the independence copula takes its regressions' label. | proposed; for the maintainer to confirm | The likelihood is then their product. | done |
 | Nested frailty: gamma at both levels only; a variance estimated at 0 gives the simpler model with a warning; the test of both variances uses mixture weights computed from the exposures; `maximum` is "not proven" at best. | proposed; for the maintainer to confirm | Each follows the shared gamma frailty. | done |
 
+### Firth's fit for binomial regression (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `BinomialRegression` takes `firth=True`, with penalised profile likelihood-ratio bounds and the Wald bounds as they were. | proposed; for the maintainer to confirm | Finite answers on separated data, as `CoxPH` has. | done |
+| Probit and complementary log-log take the same Jeffreys penalty, documented as not bias-removing. | proposed; for the maintainer to confirm | Finite estimates for every link; the bias-removing adjustment differs by link. | done |
+| `aic` and `bic` are refused after a Firth fit. | proposed; for the maintainer to confirm | The likelihood is not at its maximum; the same as `CoxPH`'s Firth fit. | done |
+| The default of `cb` stays `"wald"` after a Firth fit; the docs recommend `"lr"`. | proposed; for the maintainer to confirm | One default for the model; Wald held as little as 82% of the time in small tables, at a nominal 95%. | done |
+| `maximum` is "not proven" for a Firth fit. | proposed; for the maintainer to confirm | The penalised likelihood need not be concave. | done |
+
 ### `mcf_diff`'s tests with few items (25 Dec 2026)
 
 | Decision | By | Reason | Status |

@@ -122,6 +122,10 @@ v0.36 (unreleased)
   ``SurpyvalData``.
 - The regressions among the new models refuse data proven to have no best estimate
   (``NoFiniteMaximumError``, a ``ValueError``), naming the covariate, the cause and what to do.
+- ``BinomialRegression.fit(..., firth=True)`` (and ``fit_from_df``): Firth's penalised
+  likelihood (Firth 1993; Heinze and Schemper 2002). Estimates and ``method="lr"`` bounds
+  are finite where a covariate separates the failures, or where there are none, which the
+  maximum-likelihood fit refuses; that refusal now names it.
 
 **Changed.**
 
