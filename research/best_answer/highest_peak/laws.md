@@ -190,6 +190,8 @@ doubly-exponential gains from ends no nearer than `q`: `w(q) - w(l)` grows no fa
   (scaled). The best exponential law has `e^(a/4)` equal to the golden ratio, the slope in `eps` is 0 there
   in 60 digits, and `L - B` is about `-0.051 eps^2`: so there is no best answer, but this program says `open`,
   as no ball can tell 0 from next to 0. For ages in whole numbers an exact test would do: both slopes are
-  rational functions of `e^(a/4)`, and a common root shows in a common factor.
+  rational functions of `e^(a/4)`, and a common root shows in a common factor. (`odd` 30912, a Weibull on whole ages, is
+  another.) What would still be missing is the step from the exact tie to the box around it: bounds of the second derivatives
+  from both sides, with a negative definite matrix all over the box.
 - `check_laws.py` puts random members, in balls, against every bound, and false claims to the
   whole. No fault in 660,000 points. Nobody but its author has read this page or the program.
