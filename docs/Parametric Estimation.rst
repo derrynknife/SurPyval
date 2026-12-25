@@ -1332,6 +1332,10 @@ as for ten.
      - Any that they take
    * - ``HPP``, a constant rate of recurrent events
      - Any but right truncated
+   * - ``ExponentialAH``, ``AH(Rayleigh)``, also on the boundary of their
+       support (``model.held_at``)
+     - Any censoring, with or without left truncation, unless the baseline
+       is estimated at 0
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with

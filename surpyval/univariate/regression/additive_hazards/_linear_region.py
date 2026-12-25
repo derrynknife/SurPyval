@@ -97,14 +97,23 @@ def linear_region(search: Any) -> LinearRegion | None:
     time), or no point is known to be inside its support."""
     if not search.fitted._is_additive():
         return None
-    baseline = BASELINES.get(baseline_kind(search.dist))
-    if baseline is None or not concave(search.surv_data):
-        return None
-    params = np.array(search.params, dtype=float)
-    params[0] = baseline.weight(params[0])
-    region = LinearRegion(
-        search, baseline, params, np.asarray(search._free(), dtype=int)
+    return region_of_fit(
+        search.fitted.model, search.surv_data, search.params, search._free()
     )
+
+
+def region_of_fit(
+    fitter: Any, data: Any, params: npt.ArrayLike, free: npt.ArrayLike
+) -> LinearRegion | None:
+    """:func:`linear_region` of an additive hazards ``fitter``'s fit to
+    ``data``: its ``params``, of which those at ``free`` are not held."""
+    baseline = BASELINES.get(baseline_kind(fitter.dist))
+    if baseline is None or not concave(data):
+        return None
+    params = np.array(params, dtype=float)
+    params[0] = baseline.weight(params[0])
+    free = np.asarray(free, dtype=int)
+    region = LinearRegion(fitter, data, baseline, params, free)
     return region if region.usable else None
 
 
@@ -116,10 +125,10 @@ def concave(data: Any) -> bool:
 
 
 class LinearRegion:
-    """The likelihood region of ``search`` over the baseline's ``w`` and the
-    coefficients, ``estimate`` at the fit, of which those at ``free`` are not
-    held: where the log-likelihood is within half the critical value of
-    ``top``, that of the fit."""
+    """The likelihood region of ``fitter``'s fit to ``data`` over the
+    baseline's ``w`` and the coefficients, ``estimate`` at the fit, of which
+    those at ``free`` are not held: where the log-likelihood is within half
+    the critical value of ``top``, that of the fit."""
 
     #: The place and the value of a shape held here among the model's own
     #: parameters (``_shape_region``)
@@ -127,12 +136,12 @@ class LinearRegion:
 
     def __init__(
         self,
-        search: Any,
+        fitter: Any,
+        data: Any,
         baseline: Baseline,
         estimate: npt.NDArray,
         free: npt.NDArray,
     ) -> None:
-        data = search.surv_data
         self.baseline = baseline
         self.estimate = np.array(estimate, dtype=float)
         self.free = free
@@ -162,7 +171,7 @@ class LinearRegion:
         )
         self.lived, self.n_lived = total[self.free], float(total @ held)
         limits = [np.eye(1, held.size)]
-        for x, Z, observed in search.fitted.model._observed_points(data):
+        for x, Z, observed in fitter._observed_points(data):
             limits.append(H(x, Z))
             if observed:
                 limits.append(h(x, Z))

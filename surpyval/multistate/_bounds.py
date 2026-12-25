@@ -365,6 +365,7 @@ class Refit:
     def __init__(self, model: Any, maximum: str) -> None:
         self.model = model
         self.maximum = maximum
+        self.held_at = getattr(model, "held_at", None)
 
 
 def panel_resample(pdata: Any, drawn: npt.NDArray) -> Any:
