@@ -550,12 +550,36 @@ bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
 fails.
 
+On few points the sum of squares can have more than one valley: one distribution
+rises slowly through all of the points, and another steeply through a few of
+them. A search ends in the valley that it starts in, so SurPyval also looks at a
+grid of positions and spreads over the points, and at the distributions through
+each two of up to twelve of the points. It goes down from the sixteen best that
+differ, and searches again where one of them ends lower than the first search:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    model = surv.Gumbel.fit([3, 4, 5, 19], how="MSE")
+    print(model.params.round(3), round(float(model.res.fun), 4))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (model.params.round(3) == [4.853, 1.416]).all()
+
+The first search alone stops at a sum of 0.0729, with a location of 9.7. A
+``Uniform``, a ``Beta4`` and a custom distribution have the first search only.
+
 The sum of squares can be lowest in a limit that no member of the family
 reaches: a Weibull ever more concentrated at one age, say, on a few failures
-after a withdrawal. SurPyval works out those limits on the same points. A fit
-that is not below them is searched once more from the maximum likelihood fit,
-and where that is not below them either it warns "No best least-squares fit was
-found" and names the limit.
+after a withdrawal, or a LogNormal whose offset falls without bound, which
+tends to a Normal. SurPyval works out those limits on the same points. A fit
+without an offset that is not below them is searched once more from the maximum
+likelihood fit, and where a fit ends no lower than its limits it warns "No best
+least-squares fit was found" and names the limit.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
