@@ -944,6 +944,23 @@ worth knowing what they are, because they explain the warnings you may see.
    GeneralizedF below the asymmetric Laplace, whose ``sigma`` and ``P`` mean
    nothing there, warns "No finite maximum".
 
+   Truncated data are held to more. Inside its window a unit shows only a
+   part of a distribution, so members far from the data can all look alike
+   there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
+   GumbelLEV) or on its log (Weibull, LogNormal, LogLogistic), what they tend
+   to as the parameters run off is one of three laws: every failure at one
+   time; the failures inside each window equally likely all over it; or a
+   density inside the windows that falls or rises exponentially (a power of
+   the time, on the log). The best log-likelihood of the three on the data is
+   worked out, and the fit is compared with it. One that is no higher is not
+   the maximum: the search goes on from a member that is higher, where a look
+   for one finds it, and else the fit warns "No finite maximum". One that is
+   higher shows that there is a maximum, however level the likelihood looks,
+   so it is not called a runaway. The ``DiscreteWeibull``, and ``Discretize``
+   of the three on the log, are compared in the same way. The comparison
+   takes the likelihood from formulas that hold far out, where a difference
+   of two survival probabilities is rounding.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
@@ -1000,19 +1017,84 @@ worth knowing what they are, because they explain the warnings you may see.
    the data's units. Offset fits are equivariant too: their start and their
    search (step 3) are in the data's units, and the offset itself is
    multiplied by :math:`k`.
-5. **Checks.** Before fitting, SurPyval refuses data that cannot pin the
-   parameters down: if there are fewer distinct non-right-censored values than
-   free parameters the likelihood has a flat (or unbounded) direction and no
-   unique answer exists. Fixing a parameter buys back a degree of freedom.
-   An MLE fit also refuses data that a single failure time explains
-   completely -- an exact value at 0.5 and a value known only to be below 1,
-   or the intervals :math:`(1, 3]` and :math:`(2, 4]` -- for the families
-   that can concentrate on one point (a location or scale with a free
-   shape, or any of them with an offset): a distribution ever more
-   concentrated there explains the data ever better, so the likelihood has
-   no maximum, and the fit used to return wherever the search stopped (a
-   Weibull :math:`\beta` of 396, a Normal :math:`\sigma` of
-   :math:`5 \times 10^{-324}`). After fitting, a non-finite parameter is never
+5. **Checks.** Before an MLE search, SurPyval refuses data whose likelihood
+   is proven to have no maximum, and says why. An MLE fit refuses data that
+   a single failure time explains completely -- an exact value at 0.5 and a
+   value known only to be below 1, or the intervals :math:`(1, 3]` and
+   :math:`(2, 4]` -- for the families that can concentrate on one point (a
+   location or scale with a free shape, or any of them with an offset): a
+   distribution ever more concentrated there explains the data ever better,
+   and the fit used to return wherever the search stopped (a Weibull
+   :math:`\beta` of 396, a Normal :math:`\sigma` of
+   :math:`5 \times 10^{-324}`).
+
+   For the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel,
+   GumbelLEV, Gamma, Beta, Gompertz and DiscreteWeibull (and a
+   ``Discretize`` of them), with no offset, limited failure population, zero
+   inflation, fixed parameter or truncation, two tests on the data decide:
+
+   - *One failure time.* Read each row as the range of failure times it
+     allows. If the latest start is not after the earliest end, one time
+     explains every row and there is no maximum. Intervals that only touch,
+     such as :math:`(1, 3]` and :math:`(3, 5]`, are refused too, and ages
+     that differ only by rounding (one part in :math:`10^{12}`) count as the
+     same.
+   - *Left and right censored rows only.* The units found failed must have a
+     higher mean log age than those found working (the mean age itself for
+     the Normal, Logistic, Gumbel and GumbelLEV, and the mean of
+     :math:`\log(x / (1 - x))` for the Beta). Otherwise the likelihood keeps
+     rising as the distribution flattens towards the same chance of failure at
+     every age.
+
+   There is a maximum exactly when both tests pass. So one failure at 100 with
+   units still running at 40 and 150 has a best Weibull, and is fitted. The
+   Gompertz has no such test for left and right censored data. It has a
+   maximum where the share found failed at the youngest age is below the share
+   over all ages, and none where the share found failed up to an age is never
+   below it. In between, the fit runs, and reports "no finite maximum" unless
+   it is more likely than the best such flat law.
+
+   With truncation, an MLE fit of those seven and the DiscreteWeibull (and a
+   ``Discretize`` of them) reads the rows and their windows. There is a
+   maximum where four things hold: some unit without a left truncation is known to have been
+   running at some time; some unit without a right truncation is known to
+   have failed by some time; some unit is known to have been running at one
+   time and to have failed by another (an exact failure is), in a window that
+   is open on one side at least; and no single time explains every row. Three
+   failures at 1 and two units that entered at 1 and still run at 5 are
+   fitted, for instance, though they have one failure time between them:
+
+   .. jupyter-execute::
+
+       import surpyval as surv
+
+       model = surv.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])
+       print(model.params.round(3), model.maximum)
+
+   .. jupyter-execute::
+       :hide-code:
+       :hide-output:
+
+       assert model.maximum == 'verified'
+       assert (model.params.round(3) == [0.695, 1.362]).all()
+
+   Rows that prove that there is none are refused: one time explains them
+   all; their ranges only meet at one time; or no unit is known to have
+   failed between two times, so that a distribution spread ever wider
+   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
+   own right truncation can raise the likelihood without end.) Where the rows
+   prove neither, the fit runs, and is held to the laws of step 4. With a
+   limited failure population or zero inflation the count below is passed over
+   where the rows that neither can explain have the four properties: all but
+   the units still running without a right truncation, and all but the zeros
+   and the units found failed without a left one. A Gamma and a Beta are
+   fitted where the four hold, and a Gompertz where the last does and some
+   unit without a right truncation, running after its entry, is known to have
+   failed by a later time.
+
+   Every other fit (another family or option, or MPS, MSE and MOM) needs at
+   least as many distinct non-right-censored values as free parameters.
+   Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the

@@ -17,19 +17,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr
 
-#: The location-scale families, on the times or (``True``) on their logs,
-#: and whether the scale runs off with the location where the windows see
-#: the upper tail and where they see the lower one. Where it does not, it
-#: tends to the length over which the limit falls by ``e``.
-_LOCATION_SCALE = {
-    "Normal_": (False, True, True),
-    "LogNormal_": (True, True, True),
-    "Logistic_": (False, False, False),
-    "LogLogistic_": (True, False, False),
-    "Gumbel_": (False, True, False),
-    "Weibull_": (True, True, False),
-    "GumbelLEV_": (False, False, True),
-}
+from ._truncated_maximum import best_limit, runs_off
 
 #: How much higher (relative) a likelihood must be to count as higher: the
 #: margin within which the fitter treats two answers as equal.
@@ -183,9 +171,13 @@ def _gamma_law(data: Any, neg_ll: float) -> tuple[float, float] | None:
 
 def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     """The positions of the parameters of ``dist``, a location-scale family
-    of two parameters or the Gamma, that run off on truncated ``data`` whose
-    fit has ``neg_ll``: those that do on the way to the exponential law the
-    family tends to, where that law is more likely than the fit; else none.
+    of two parameters (or a discrete one made of it) or the Gamma, that run
+    off on truncated ``data`` whose fit has ``neg_ll``: those that do on the
+    way to the best law that the family tends to (``best_limit``; a power law
+    for the Gamma), where the fit is no more likely than that; else none.
+
+    A location-scale family has a maximum exactly where some member is more
+    likely than that law, so a fit that is not has none to show.
 
     The likelihood closes on the law as 1 over the location, so it is
     level to the verification's tolerance long before it is there, and its
@@ -200,20 +192,15 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     (``another_peak`` else). Its other limit, ``alpha`` at 0, is left to
     ``_Judge.falling_to_0``: of 6,700 random fits one was verified below it,
     by 7e-6."""
-    name = type(dist).__name__
     if not len(data.n_t_unique):
         return ()
-    if name == "Gamma_":
+    if type(dist).__name__ == "Gamma_":
         law = _gamma_law(data, neg_ll)
         return (1,) if law is not None and not law[1] < 0 else ()
-    family = _LOCATION_SCALE.get(name)
-    if family is None:
+    limit = best_limit(dist, data)
+    if limit is None or limit.beaten_by(-neg_ll):
         return ()
-    logs, upper, lower = family
-    limit, side = exponential_limit(data, logs)
-    if not higher(limit, neg_ll):
-        return ()
-    return (0, 1) if (upper if side > 0 else lower) else (0,)
+    return runs_off(dist, limit)
 
 
 #: How many ranges of the times below them an offset has to be to have run

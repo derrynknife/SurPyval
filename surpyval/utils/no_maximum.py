@@ -360,7 +360,9 @@ def warn_unverified(
 
 class NoFiniteMaximumError(ValueError):
     """A fit refused its data because the likelihood has no finite
-    maximum on them: no failures, or fewer distinct failure times than
+    maximum on them: no failures, one failure time that explains every
+    row, a chance of failure that does not rise with age where every row
+    is left or right censored, or too few distinct failure times for the
     free parameters. A ``ValueError``, so that code catching that still
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
@@ -401,6 +403,91 @@ def refused_in(part: str) -> Iterator[None]:
         raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
 
 
+def _refusal(
+    name: str, why: str, advice: str, wrong: str = "has no maximum"
+) -> str:
+    """The one form of the message of a :class:`NoFiniteMaximumError`
+    raised before the search: what is wrong, why, and what to do."""
+    return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
+
+
+def one_time_refusal(name: str, when: str, spread: str) -> str:
+    """The refusal of data that one failure time ``when`` explains
+    ("100", "any time after 150"). ``spread`` is the parameter to fix."""
+    return _refusal(
+        name,
+        f"a single failure time ({when}) is consistent with every "
+        "observation, so a distribution ever more concentrated there "
+        "explains the data ever better, and the fit would run off to a "
+        "degenerate spike",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def touching_refusal(
+    name: str, at: float, share: float, spread: str, discrete: bool
+) -> str:
+    """The refusal of data whose rows' ranges only touch, at ``at``, with
+    a ``share`` of the units that end or start there ending there."""
+    if discrete:
+        why = (
+            f"a failure at {at:g} or at {at + 1:g} is consistent with "
+            f"every observation, so a distribution with ever more of its "
+            f"mass on those two values, {share:.3g} of it at {at:g}, "
+            "explains the data ever better"
+        )
+    else:
+        why = (
+            f"every observation's interval ends at {at:g}, starts there or "
+            f"contains it (intervals that only touch), so a distribution "
+            f"ever more concentrated at {at:g}, with {share:.3g} of its "
+            "mass just below it and the rest just above, explains the data "
+            "ever better"
+        )
+    return _refusal(
+        name,
+        why + f", and no {name} reaches that limit",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+    """The refusal of units all inspected at the one age ``at``, a
+    ``share`` of them found failed."""
+    return _refusal(
+        name,
+        f"every unit was only seen to have failed by {at:g} or to have "
+        f"lasted past it, so every {name} with a chance of failure of "
+        f"{share:.3g} by {at:g} fits equally well",
+        "Provide observations at a second age, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+        # (the highest value is reached, by a whole curve of parameters)
+        "has no single best answer",
+    )
+
+
+def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
+    """The refusal of left and right censored rows in which the chance of
+    failure does not rise with age. ``shown`` is what the data show of it
+    ("the units found failed have a mean log age of 2.9, not above the 3
+    of those found working") and ``law`` the flat law that the fit would
+    run to ("the same chance of failure, 0.6, at every age")."""
+    return _refusal(
+        name,
+        "every observation only says that a unit had failed by an age "
+        "(left censored) or was still working at it (right censored), and "
+        f"the chance of failure does not rise with age: {shown}. The "
+        "likelihood keeps rising as the distribution flattens towards "
+        f"{law}, which no {name} has",
+        "Check that c = -1 marks the units found failed and c = 1 those "
+        "still working; otherwise provide exact failure times or "
+        "intervals, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, or fail for a reason other than the data, before the bounds
 #: warn: a few in a thousand are expected of small samples. A refit with
@@ -422,7 +509,7 @@ class BootstrapRefitWarning(UserWarning):
         estimate they reached.
     no_estimate : int
         Resamples whose likelihood has no maximum at all (no failures,
-        or fewer distinct failure times than parameters), so the fit
+        or one failure time that explains every row, say), so the fit
         refused them; left out.
     unverified : int
         Refits at an unverified maximum, kept.
@@ -569,7 +656,7 @@ def warn_bootstrap_refits(
             f"{no_estimate} on "
             + _plural(no_estimate, "a resample", "resamples")
             + " whose likelihood has no maximum at all (no failures, or "
-            "fewer distinct failure times than parameters), left out, "
+            "one failure time that explains every row, say), left out, "
             f"which narrows the {what}"
         )
     if unverified:

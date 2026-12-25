@@ -23,6 +23,13 @@ from surpyval.univariate.parametric.fitters._truncated_limits import (
     another_peak,
     past_the_family,
 )
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+    limits_bound,
+    member_above,
+    runs_off,
+)
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -56,6 +63,11 @@ _MLE_FAILED = (
 )
 
 
+#: How much less likely than the best law that a family tends to on truncated
+#: data a search can stop, on its way there (``_Judge.nears_a_law``).
+_NEAR_A_LAW = 1e-2
+
+
 class _Search(NamedTuple):
     """What the optimiser ladder found."""
 
@@ -72,7 +84,8 @@ class _Search(NamedTuple):
     off_bound: "npt.NDArray | None" = None
     #: Whether the runaway was found by the family's limit fitting the
     #: data at least as well as the answer (see ``_search``, #616, and
-    #: ``_beside_a_limit``), rather than by Newton's test.
+    #: ``_beside_a_limit``), rather than by Newton's test. (With none named,
+    #: the search stopped on its way to such a limit: ``nears_a_law``.)
     by_limit: bool = False
     #: The positions of the positive parameters falling to 0 at a verified
     #: answer (``_Judge.falling_to_0``): the likelihood has no maximum
@@ -80,6 +93,11 @@ class _Search(NamedTuple):
     #: and the caller says what it is worth. Or of those on their way to a
     #: limit of the family on truncated data (``past_the_family``).
     falling: tuple[int, ...] = ()
+    #: Whether a verified answer looked like a runaway to Newton's test, and
+    #: is none, as it is more likely than every limit of the family
+    #: (``_Judge.beats_the_laws``): the likelihood is nearly level there, and
+    #: its top can be some way on.
+    level: bool = False
 
 
 def _negative_log_likelihood(model: "Parametric") -> Callable[..., Any]:
@@ -394,6 +412,8 @@ class _Judge(NamedTuple):
     limit: Callable[[], "float | None"]
     #: The model being fitted.
     model: Any = None
+    #: Filled where a verified point is one of ``_Search.level``.
+    level: "list | None" = None
 
     def watch(self) -> Callable[[npt.NDArray], None]:
         """A BFGS callback that checks its iterates for a runaway
@@ -414,7 +434,7 @@ class _Judge(NamedTuple):
             runaway = _runaway(
                 self.fun, self.args, x, self.init, keep=self.keep(x)
             )
-            if runaway:
+            if runaway and not self.beats_the_laws(x):
                 self.found[np.asarray(x, dtype=float).tobytes()] = runaway
                 raise StopIteration
 
@@ -829,6 +849,51 @@ class _Judge(NamedTuple):
             if np.isfinite(end)
         )
 
+    def beats_the_laws(self, x: npt.NDArray) -> bool:
+        """Whether ``x``, of a location-scale family's fit to truncated
+        data, shows that the likelihood has a maximum: it is more likely
+        than every law that the family tends to there
+        (``_truncated_maximum``). No parameter runs off then, however level
+        the likelihood looks: 200,000 lives seen from 1 on, of a power law,
+        have a LogNormal of ``mu`` -178 that is 0.17 above every law, and
+        Newton's method did not converge along its profile."""
+        gap = self._over_the_laws(x)
+        return gap is not None and gap[0]
+
+    def nears_a_law(self, x: npt.NDArray) -> bool:
+        """Whether ``x``, of a location-scale family's fit to truncated
+        data, is on its way to the best of the laws that the family tends
+        to there (``_truncated_maximum``): no more likely than it, by less
+        than ``_NEAR_A_LAW``, with no member that is more likely found.
+
+        A rung that stops there has a gradient too small to follow and no
+        maximum ahead, and the others only took it further out, at up to a
+        thousand evaluations each: 7.5 s for a ``Discretize(LogNormal)`` on
+        eight units."""
+        gap = self._over_the_laws(x)
+        return (
+            gap is not None
+            and not gap[0]
+            and gap[1] < _NEAR_A_LAW
+            and member_above(self.model.dist, self.model.surv_data) is None
+        )
+
+    def _over_the_laws(self, x: npt.NDArray) -> "tuple[bool, float] | None":
+        """Whether ``x`` is more likely than the best of the laws that a
+        location-scale family tends to on truncated data, and how much less
+        likely it is; ``None`` for a fit of anything else, and where those
+        laws do not bound the likelihood (``limits_bound``)."""
+        model = self.model
+        if model is None or not _is_plain(model):
+            return None
+        dist, data = model.dist, model.surv_data
+        limit = best_limit(dist, data)
+        if limit is None or not limits_bound(dist, data):
+            return None
+        with np.errstate(all="ignore"):
+            value = likelihood_at(dist, data, self.space[0](x))
+        return limit.beaten_by(value), limit.log_likelihood - value
+
     def _verified_without(self, x: npt.NDArray, held: tuple) -> bool:
         """Whether ``x`` is a verified maximum in its components other
         than ``held`` (``is_local_minimum`` on them)."""
@@ -898,6 +963,10 @@ class _Judge(NamedTuple):
             runaway = _runaway(
                 fun, args, x, self.init, (H, g), self.floor, keep
             )
+            if runaway and self.beats_the_laws(x):
+                runaway = ()
+                if self.level is not None:
+                    self.level.append(True)
             return not runaway, runaway
         if not check:
             return False, ()
@@ -909,7 +978,8 @@ class _Judge(NamedTuple):
         at_edge = self.space[3](x)
         if at_edge:
             return False, at_edge
-        return False, _runaway(fun, args, x, self.init, keep=keep)
+        runaway = _runaway(fun, args, x, self.init, keep=keep)
+        return False, () if runaway and self.beats_the_laws(x) else runaway
 
 
 def _space(model: "Parametric") -> tuple:
@@ -1112,6 +1182,7 @@ def _search(
         [],
         offset_limit(model),
         model,
+        [],
     )
     for method, jac_name, hess_name in _LADDER:
         jac_i, hess_i = by_name[jac_name], by_name[hess_name]
@@ -1183,8 +1254,13 @@ def _search(
         if judge.runs_to_limit(best_result.x):
             runaway, by_limit = (0,), True
             break
+        # Or towards a law that the family tends to on truncated data
+        # (``_beside_a_limit`` then says so)
+        if judge.nears_a_law(best_result.x):
+            by_limit = True
+            break
 
-    if not (verified or runaway) and first_success is not None:
+    if not (verified or runaway or by_limit) and first_success is not None:
         best_result, best_method = first_success
     off_bound = None
     falling: tuple[int, ...] = ()
@@ -1198,6 +1274,8 @@ def _search(
             off_bound = on.off
             if verified and not on.held:
                 falling = judge.falling_to_0(res.x, float(res.fun))
+                if falling and judge.beats_the_laws(res.x):
+                    falling = ()
     return _Search(
         res,
         best_method if best_method is not None else method,
@@ -1206,6 +1284,7 @@ def _search(
         off_bound,
         by_limit,
         falling,
+        verified and bool(judge.level),
     )
 
 
@@ -1217,7 +1296,7 @@ def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
     try other starts, and only the answer it keeps speaks.
     """
     res = search.res
-    if search.verified or search.runaway:
+    if search.verified or search.runaway or search.by_limit:
         # (A runaway is said by the caller: "No finite maximum")
         return None, None, False
     if "Desired error not necessarily" in res.get("message", ""):
@@ -1385,27 +1464,85 @@ def _runaway_limits(
     return {name: float("nan") for name in model.param_map}
 
 
-def _beside_a_limit(
-    model: "Parametric", search: _Search, params: Any, neg_ll: float
-) -> _Search:
-    """``search``, which verified ``params``, with ``neg_ll``, with what a
-    limit of the family more likely than the fit says of it, on truncated
-    data (``_truncated_limits``, #2043): the parameters on their way there
-    (``falling``), or another peak to search from (``off_bound``)."""
-    if (
-        search.falling
-        or model.offset
+def _is_plain(model: "Parametric") -> bool:
+    """Whether the fit is of the distribution's own parameters and no
+    others, all of them free."""
+    return not (
+        model.offset
         or model.lfp
         or model.zi
         or model.hr != 1
         or model.fitting_info["fixed_idx"]
-    ):
+    )
+
+
+def _beside_a_limit(
+    model: "Parametric", search: _Search, params: Any, neg_ll: float
+) -> _Search:
+    """``search``, which ended at ``params``, with ``neg_ll``, with what a
+    limit of the family more likely than the fit says of it, on truncated
+    data (``_truncated_limits``, #2043): the parameters on their way there
+    (``falling``), or another peak to search from (``off_bound``)."""
+    if not _is_plain(model):
         return search
-    past = past_the_family(model.dist, model.surv_data, neg_ll)
+    dist, data = model.dist, model.surv_data
+    limit = best_limit(dist, data)
+    if limit is not None:
+        return _held_to_the_limit(model, search, params, limit)
+    if search.falling or not search.verified:
+        return search
+    past = past_the_family(dist, data, neg_ll)
     if past:
         return search._replace(falling=past, by_limit=True)
-    start = another_peak(model.dist, model.surv_data, neg_ll, params)
+    start = another_peak(dist, data, neg_ll, params)
     return search if start is None else search._replace(off_bound=start)
+
+
+def _held_to_the_limit(
+    model: "Parametric", search: _Search, params: Any, limit: Any
+) -> _Search:
+    """``_beside_a_limit`` for a location-scale family, whose likelihood
+    has a maximum exactly where some member is more likely than the best of
+    the laws that the family tends to, ``limit`` (``_truncated_maximum``).
+
+    So the fit is held to it whatever the search made of it. One that is no
+    more likely is not the maximum: the search goes on from a member that is,
+    where a look for one finds it, and else the parameters run off. One that
+    is more likely shows that there is a maximum, and where the search has
+    not verified it, or did so where the likelihood is nearly level, it goes
+    on too."""
+    dist, data = model.dist, model.surv_data
+    settled = limit.log_likelihood == -np.inf
+    if settled and search.verified and not search.level:
+        return search
+    value = likelihood_at(dist, data, params)
+    if settled or limit.beaten_by(value):
+        if not limits_bound(dist, data):
+            return search
+        if search.verified:
+            start = member_above(dist, data, value) if search.level else None
+            return (
+                search if start is None else search._replace(off_bound=start)
+            )
+        start = member_above(dist, data)
+    else:
+        ran_off = bool(search.runaway or search.falling)
+        # (a search that stopped near the limit has looked already)
+        looked = search.by_limit and not ran_off
+        start = None if looked else member_above(dist, data)
+        if start is None:
+            if ran_off:
+                return search
+            return search._replace(
+                verified=False, runaway=runs_off(dist, limit), by_limit=True
+            )
+    return search._replace(
+        verified=False,
+        runaway=(),
+        falling=(),
+        by_limit=False,
+        off_bound=start,
+    )
 
 
 def _off_a_level(
@@ -1497,9 +1634,12 @@ def mle(model: "Parametric") -> Any:
         results["_neg_ll"] = neg_ll_val
         results["log_likelihood"] = -neg_ll_val
         results["res"] = res
+        held = _beside_a_limit(model, search, params, neg_ll_val)
+        # (of a search that failed, only where else to start from)
+        search = (
+            search._replace(off_bound=held.off_bound) if use_initial else held
+        )
         results["_verified"] = bool(search.verified) and not use_initial
-        if results["_verified"]:
-            search = _beside_a_limit(model, search, params, neg_ll_val)
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

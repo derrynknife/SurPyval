@@ -1,7 +1,7 @@
 """Bootstrap refits with no finite maximum, on every bootstrap path.
 
 A resample can leave the likelihood with no finite maximum: no failures,
-fewer distinct failure times than parameters, a covariate group with no
+one failure time that explains every row, a covariate group with no
 failures. Every bootstrap that refits resamples treats such refits the
 same way:
 
@@ -59,8 +59,8 @@ def _caught(fn, *args, **kwargs):
     [
         # no failures: the likelihood keeps rising as the scale runs out
         ([1.0, 2.0, 3.0, 4.0], [1, 1, 1, 1]),
-        # one distinct failure time for two parameters: beta runs to inf
-        ([2.0, 2.0, 3.0, 4.0], [0, 0, 1, 1]),
+        # one failure time that explains every row: beta runs to inf
+        ([2.0, 2.0, 1.0, 1.5], [0, 0, 1, 1]),
         # only left-censored: the distribution runs down to 0
         ([1.0, 2.0, 3.0], [-1, -1, -1]),
     ],
