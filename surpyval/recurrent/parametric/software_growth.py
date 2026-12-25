@@ -53,20 +53,18 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 from ._no_best_fit import (
+    LIMIT_MARGIN,
     exact_history,
+    gathered,
+    has_counts,
     one_watch,
     order_of_counts,
     run_offs_are_kept,
 )
 from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 
-#: A fit must beat its model's limiting process by more than this much
-#: log-likelihood to be told from it: a search that ran to the edge of
-#: the parameters ends within the searches' tolerance (about 1e-8) of the
-#: limit's likelihood, on either side of it.
-LIMIT_MARGIN = 1e-6
-
-#: The same by least squares, as a share of the MCF's own sum of squares.
+#: What ``LIMIT_MARGIN`` is to the log-likelihood, by least squares: a share
+#: of the MCF's own sum of squares.
 CURVE_MARGIN = 1e-9
 
 
@@ -170,6 +168,11 @@ class GrowthNHPPFitter(NHPPFitter):
         watched: the likelihood rises as the curve does it all at once.
         (Of late ones, and one interval alone, the mean time tells.)"""
         return "first" if order_of_counts(s) == "first" else None
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        # (As the curve does it all at once. The other end is a limiting
+        # process, which the fit is compared with after.)
+        return [float(gathered(s)[0])] if has_counts(s) else []
 
     def _has_selection(self, s: dict) -> bool:
         return bool(np.size(s["sel_to"]) or np.size(s["gap_to"]))

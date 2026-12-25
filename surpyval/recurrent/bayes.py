@@ -288,7 +288,7 @@ class RecurrenceTarget(Target):
         maximum, a constant rate through the data's events (as the fit's
         own search starts); ``None`` where there are no events."""
         if self.mle is not None:
-            return super().start()
+            return self.reached()
         begin = getattr(self.fitter, "_default_start", None)
         if begin is None or not self.n_events() > 0:
             return None
@@ -296,8 +296,24 @@ class RecurrenceTarget(Target):
         with np.errstate(all="ignore"):
             return np.asarray(begin(self.data, q, np.cumsum(d / r)), float)
 
-    def estimates(self) -> npt.NDArray:
+    def reached(self) -> npt.NDArray:
+        """The parameters that the maximum-likelihood fit's search ended
+        at."""
         return np.asarray(self.mle.params, dtype=float)
+
+    def estimates(self) -> npt.NDArray:
+        """The maximum-likelihood estimates; ``nan`` where the likelihood
+        has no maximum, and the fit is where its search stopped: no
+        estimate to compare a prior with, and only a place to start."""
+        found = self.reached()
+        if self.maximum() == "no finite maximum":
+            return np.full(found.shape, np.nan)
+        return found
+
+    def mle_interval(self, name: str, alpha_ci: float) -> tuple | None:
+        if self.maximum() == "no finite maximum":
+            return None
+        return super().mle_interval(name, alpha_ci)
 
     # -- units: one system --------------------
     def _units(self) -> tuple[list, list]:
@@ -1272,22 +1288,8 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         s = data.split_for_nhpp_likelihood()
         return s, _covariate_pieces(s, np.atleast_2d(np.asarray(data.Z)))
 
-    def start(self) -> npt.NDArray | None:
+    def reached(self) -> npt.NDArray:
         return np.asarray(self.mle._mle, dtype=float)
-
-    def estimates(self) -> npt.NDArray:
-        """The maximum-likelihood estimates; ``nan`` where the likelihood
-        has no maximum, and the fit is where its search stopped: no
-        estimate to compare a prior with, and only a place to start."""
-        found = np.asarray(self.mle._mle, dtype=float)
-        if getattr(self.mle, "maximum", None) == "no finite maximum":
-            return np.full(found.shape, np.nan)
-        return found
-
-    def mle_interval(self, name: str, alpha_ci: float) -> tuple | None:
-        if not np.all(np.isfinite(self.estimates())):
-            return None
-        return super().mle_interval(name, alpha_ci)
 
     def with_params(self, theta: npt.NDArray) -> Any:
         import copy

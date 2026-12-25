@@ -496,6 +496,13 @@ class EffortClock(_ClockFitter):
             return None
         return self.base._likelihood_edge(s)
 
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        if not isinstance(self.base, NHPPFitter):
+            return []
+        speeds = float(onp.sum(onp.log(self.effort.rate(s["x_o"]))))
+        limits = self.base._limits_to_beat(self._on_clock(s))
+        return [limit + speeds for limit in limits]
+
     def _curve_times(self, q: onp.ndarray) -> onp.ndarray:
         return onp.asarray(self.effort.cumulative(q), dtype=float)
 

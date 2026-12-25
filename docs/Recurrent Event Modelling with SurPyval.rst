@@ -1134,7 +1134,10 @@ last, and where there is one interval only, which any shape fits equally.
 ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` are refused on the
 events' average time where all the items were watched over the same time, and
 with watches of different lengths only where no curve is more likely than the
-constant (or rising) rate. Other counts are left to the fit.
+constant (or rising) rate. Other counts are fitted, and the fit compared with
+what the model tends to as its parameters run off. Where it is no more likely
+than that, it warns "No finite maximum" and says so in ``model.maximum``: its
+parameters are only where the search stopped.
 
 ``how="MSE"`` has rules of its own, because it fits a curve to the MCF and
 does not look at the likelihood. None of these models has a closest curve
