@@ -6,8 +6,9 @@ Exponential, Weibull, LogNormal, LogLogistic or Gamma. When does the
 likelihood have a highest point, and when is a fit proven to be it?
 
 **Status.** A second reader has derived Lemmas 0 and 1 and section 1 again, with code of
-their own: no false claim, four additions (now in the text, marked *reader*). Sections 2 to 4
-are being read. Nothing below them is proven until then.
+their own: no false claim, four additions (now in the text, marked *reader*). Sections 2 and 3: right, with two additions. Section 4: 4.1 and 4.3 were too wide as first written,
+and four ways out were missing; all corrected here (commit c4157e88 has the first form). Section 5
+has not been read.
 
 ## Setting
 
@@ -35,6 +36,12 @@ in `C` will do.) If
 
 then `L(t) < L(t*)` at every `t` in `C`, and `L` comes as near to `L(t*)` as
 asked for: there is no maximum.
+
+*A tie, every `m_j = 0` (reader).* Then `t*` is the highest point of the closed set. If `L` is strictly
+concave every point of `C` is below it, so there is no maximum either; but in doubles the sign of `m`
+is then noise, and the package says nothing. Ties are common in small samples: for promotion time
+with a LogNormal, if every watch ends at one of two failure ages `y1 < y2` with `r1` and `r2`
+failures, `m = (r2 - r1)(y2 - y1)/b`.
 
 *Proof.* `L(t) <= L(t*) + grad L(t*)(t - t*)` as `L` is concave, and
 `grad h_j(t*)(t - t*) <= h_j(t) - h_j(t*) = h_j(t)` as `h_j` is convex. So
@@ -182,7 +189,10 @@ so its life need not be grouped, only constant within each of the groups of the 
        Gamma:        sum_all n H x b / (b + 1)                       < sum_E n x
        LogNormal:    sum_all n H (y^2 - 2 y / b + 2 / b^2)           < sum_E n y^2
 
-   and if the sign is the other way the limit is beaten.
+   and if the sign is the other way the limit is beaten. This is for a life without covariates.
+   With a grouped life (*reader*) the Exponential and the Gamma have one `h`, so one `m`, a group;
+   the LogNormal keeps one. (The package proves this only without covariates on the life.) With
+   late entry the Gamma has the edge `alpha = 0` too: section 4.4.
 
 ## 3. The Weibull: one shape at a time
 
@@ -264,16 +274,22 @@ one leaves no maximum. A group with no failure (`p` to 0) and one with no unit r
 1) are of this kind. *With late entry*: a failure adds `-log(1 - p F(l))`, which rises with
 `p`; a running unit has `log(1 - p F(x)) - log(1 - p F(l))`, with slope
 `-F(x)/(1 - p F(x)) + F(l)/(1 - p F(l)) <= 0`. So it holds. *With a window that ends*: `p`
-cancels, and the row does not move.
+cancels, and the row does not move, a running unit's neither: "moves one" is of the rows that depend
+on `p` (*reader*).
 *All failed*: every `p_i` to 1 is such a shift. *Promotion time*: a shift that moves no exact
-failure, and raises no running unit's `theta`.
+failure, raises no running unit's `theta`, lowers none of a row found failed, and keeps every other
+range still (*reader*: without the last two it is false; a group with one row, found failed by 5,
+goes to minus infinity as its `theta` falls). In windows: `log E`, `E` the unit's cumulative hazard at
+its failure, has a log-concave density, and `theta` moves a row's range and its window by the same
+amount, so the same shift will do.
 
 **4.2 The life's covariates separate.** Already in the package.
 
 **4.3 A spread to 0: the likelihood has no upper limit.** Not the Exponential. *If some
 life `m_i = x_l,i'd` equals the `y` of every exact failure, lies in the closed range of every
-row `l` and `i`, and there is an exact failure, `L` has no upper limit.* A running unit is
-free. *Proof.* Fix the shares (any `0 < p < 1`, or `theta = 1`) and the coefficients of any
+other row but the running units whose window does not end, and there is an exact failure, `L` has no
+upper limit.* The range is what the row says within its window (*reader*): a unit running at `x` whose
+window ends at `r` failed in `(x, r]`, one found failed by `x` that entered at `l` in `(l, x]`. *Proof.* Fix the shares (any `0 < p < 1`, or `theta = 1`) and the coefficients of any
 other parameter at 0, give every law the scale `exp(m_i)` (the Gamma's mean) and let its
 spread go to 0. The density at an exact failure goes to infinity; a range that holds
 `exp(m_i)`, inside or at an end, keeps a probability above a constant; a running unit adds
@@ -282,7 +298,7 @@ So `L` goes to infinity. *Zero-inflated:* the mirror image. Exact failures above
 units and ranges with `a > 0` as a plain regression would need them; a row found failed
 from new is free, as it adds at least `log f0`; so are zeros.
 
-So as many failures as the life has free coefficients, or one failure age in each
+So as many failures as the life has free coefficients, if their rows of `X_l` are independent, or one failure age in each
 group, leave a mixture cure without an upper limit, whatever was still running. With
 promotion time's default (no covariates on the life) it is one failure age in all.
 
@@ -297,6 +313,16 @@ A failure's `log(theta f x) = log b + s (beta y_i + shift_i) - exp(b (y_i - Y)) 
 And `theta_i F(x_i) <= exp(s shift_i) min(lam w_i, 1)/lam`, which is
 `exp(s (shift_i + beta min(y_i, Y)))` or less: at most 1. So `L >= R (log b - 1) - ... `, without
 end as `s` grows. With all failures at one age this is 4.3.
+
+**4.6 Others, found by the reader.** The package warns of these after its search; it has no proof.
+- *Mixture, no exact failure, spread to 0.* Let the failed rows' ranges share an age,
+  `Y` be the last of their ends, and every running unit have been seen to `Y`. With `p' = p F(Y)` a
+  failed row adds less than `log p'` and a running unit at most `log(1 - p')`. Two failed in (3, 5], two running at 8: `L < 4 log(1/2)`, approached and never reached.
+- *Mixture, every unit entered late*: `p` to 1 and the scale to 0 together, towards a Pareto law with a
+  share. Found by search with a LogLogistic; not proven to be the highest.
+- *Promotion time, Gamma, every unit entered late*: `alpha` to 0 is a finite edge, `h = -alpha`, and
+  Lemma 0 holds there. "Verified" asks for `alpha > 0`, so it is not said wrongly.
+- *Promotion time, every window ends*: `theta` to 0 is finite, the plain truncated regression.
 
 ## 5. Mixture cure, a covariate that is a number
 
@@ -361,6 +387,9 @@ Seeds and counts were fixed before each run. `own.py` was written apart from the
 - `check_short.py`, 2.3: 480 samples of 12 units. 479 agree. In the other (`hard_sample.py`) the
   search stopped 1.4e-4 below the limit; in 60 digits the limit is beaten by 1.9e-5 at sigma 22,
   and the rule's slope, 0.0261808, is that of the likelihood.
+- The reader's own tests: every sample of one to four rows of ages 1 to 4, exact and running, one
+  group: the rule of 2.3 matches a direct search wherever a rule applies and `m` is not 0 (948
+  mixture and 780 promotion-time samples); 215 random samples for section 3.
 - `check_package.py`: what the package says against the search, 1,080 samples of 16 units (seeds 300
   and 301), five laws, three models, six kinds of data. The first run reported two contradictions, both
   from an underflow in `own.py` (`log(1 - exp(-H))` with `H` below the doubles; the exact value there is
