@@ -40,6 +40,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    quiet_maximum_warnings,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -62,7 +63,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from . import _mixture_bounds
+from . import _mixture_bounds, _mixture_starts
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -1345,6 +1346,14 @@ class MixtureModel(
         autograd gradient, the answer kept where it is better. Whether
         the result is a verified maximum (``is_local_minimum``: a zero
         gradient and a positive-definite Hessian)."""
+        verified = self._climb(grad)
+        return verified is not None and verified()
+
+    def _climb(self, gradient: Any) -> Callable[[], bool] | None:
+        """The search of :meth:`_polish`, on the ``gradient`` of the
+        likelihood (autograd's ``grad``, or ``fitters.Gradient``), and what
+        says whether its end is a verified maximum, which costs a Hessian;
+        ``None`` where it cannot start."""
         from .fitters import is_local_minimum, preconditioned_bfgs
 
         def fun(theta: Any) -> Any:
@@ -1352,18 +1361,18 @@ class MixtureModel(
             return self.neg_ll_of(w, params)
 
         n_obs = float(np.sum(self.data.n))
-        jac, hess = grad(fun), hessian(fun)
+        jac, hess = gradient(fun), hessian(fun)
         x0 = self._pack(self.w, self.params)
         if not np.all(np.isfinite(x0)):
             # A weight of 0, or a parameter on its bound: no interior
             # point to polish from.
-            return False
+            return None
         with np.errstate(all="ignore"), ignoring_warnings():
             try:
                 f0 = float(fun(x0))
                 res = preconditioned_bfgs(fun, x0, (), jac, obj_scale=n_obs)
             except Exception:
-                return False
+                return None
             x = x0
             if np.all(np.isfinite(res.x)) and res.fun <= f0:
                 x = res.x
@@ -1371,10 +1380,15 @@ class MixtureModel(
                 self.w = np.asarray(self.w, dtype=float)
                 self.params = np.asarray(self.params, dtype=float)
                 self._neg_ll = float(res.fun)
-            try:
-                return is_local_minimum(fun, jac, hess, x, obj_scale=n_obs)
-            except Exception:
-                return False
+
+        def verified() -> bool:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                try:
+                    return is_local_minimum(fun, jac, hess, x, obj_scale=n_obs)
+                except Exception:
+                    return False
+
+        return verified
 
     def _initialise_params(self) -> Any:
         """The EM starting point: cut the (sorted) data into ``m``
@@ -1460,6 +1474,9 @@ class MixtureModel(
         ``params`` (one row per sub-distribution) and mixing weights ``w``.
         Untruncated data is fitted by the EM algorithm; truncated data by
         direct maximisation of the truncated likelihood.
+
+        A mixture's likelihood can have many peaks. The answer is the best
+        of those found from a few starts, not one proven to be the highest.
 
         Parameters
         ----------
@@ -1788,6 +1805,9 @@ class MixtureModel(
         itself can pass for a maximum, and the fit would lose its warning
         with its likelihood. An end that is on its way to that edge
         (:meth:`_runs_off`) is not verified.
+
+        With two components the best pairs of a grid laid over the data are
+        climbed from too (:meth:`_from_the_grid`).
         """
         margin = 1e-6 * float(np.sum(self.data.n))
         start = (self.w, self.params)
@@ -1815,8 +1835,49 @@ class MixtureModel(
             other = self._failure_split_start()
             if other is not None and not np.allclose(other[1], start[1]):
                 try_from(*other)
+        if self.m == 2:
+            best = self._from_the_grid(best, margin)
         (verified, self._neg_ll, _), self.w, self.params = best
         return verified
+
+    #: How many pairs of the grid's components are climbed from.
+    _GRID_STARTS = 2
+
+    def _from_the_grid(self, best: tuple, margin: float) -> tuple:
+        """``best``, the end of the other starts (as :meth:`_better_start`
+        has it, with the weights and parameters), or the end of a climb from
+        one of the best pairs of a grid (``_mixture_starts``) where that is
+        a higher peak.
+
+        The other starts are two cuts of the lives, and both can lie below
+        the highest peak: on 223 lives in bins, 169 of them in the first,
+        the fit stopped 1.51 below it and said "verified" (#2043). An end is
+        taken only where it is verified as any other is, is higher (by
+        ``margin`` where ``best`` is verified too), and has no component
+        collapsed onto a point or narrowed to a needle on a few exact lives
+        (``_mixture_starts.narrow``), where the likelihood has no upper
+        limit. Else ``best`` stays as it is, to the last bit."""
+        from .fitters import Gradient
+
+        starts = _mixture_starts.two_component_starts(self, self._GRID_STARTS)
+        for self.w, self.params in starts:
+            with np.errstate(all="ignore"):
+                self._neg_ll = float(self.neg_ll_of(self.w, self.params))
+            verified = self._climb(Gradient)
+            (was_verified, neg_ll, _), *_ = best
+            most = neg_ll - margin if was_verified else neg_ll
+            if verified is None or not self._neg_ll < most:
+                continue
+            with quiet_maximum_warnings():
+                if (
+                    _mixture_starts.narrow(self)
+                    or not verified()
+                    or self._runs_off()
+                    or self._warn_if_point_mass()
+                ):
+                    continue
+            best = ((True, float(self._neg_ll), True), self.w, self.params)
+        return best
 
     def _runs_off(self) -> bool:
         """Whether a component of a truncated mixture is on its way to a
