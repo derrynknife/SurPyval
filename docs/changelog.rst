@@ -36,6 +36,7 @@ v0.36 (unreleased)
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
   ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
   refuse ``"exact"`` and simulate as before.
+  ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
@@ -44,6 +45,8 @@ v0.36 (unreleased)
 - ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
   ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
   repair. The other memories refuse it.
+  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
+  perfect or minimal repair. Those with full memory refuse it.
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -266,6 +269,22 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
+- **Simulated counts average 10,000 histories by default**, not 1,000, so their
+  error is about a third of what it was: the variance and intervals of a repair
+  model's ``forecast``, and ``mcf`` and ``plot`` where the count is simulated.
+  ``items=1000`` with the same ``random_state`` gives the old numbers, for a
+  fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
+  all is simulated a group of units at a time, which bounds the memory it takes.
 - **The expected count of a G1 renewal model is calculated, not simulated**,
   where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
   gave a simulation of 1000 histories, different on every call; they now give
@@ -341,6 +360,22 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
+  simulates and gives the numbers it gave (with ``items=1000``, where it gave
+  only ``random_state``); one that relied on ``np.random.seed`` alone needs
+  ``method="simulation"``. With ``q < 0`` nothing changes.
+- **The expected count under imperfect repair is calculated, not simulated**,
+  in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
+  Kijima types), ``ARA`` and ``ARI``, for any continuous lifetime distribution
+  or baseline intensity, to about 1e-6 (relative, above 1), or 2e-5 with a
+  finite memory of 2 or more, with a warning if that is not reached. With such
+  a memory a call takes from a tenth of a second to a few seconds, and up to
+  a few minutes for a long memory, weak repairs and many failures
+  (``m=10``, ``rho=0.1``, 50 failures). A call that gives
+  ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
+  it gave (with ``items=1000``, where it left ``items`` out). Where the expected count is infinite the default is still the
+  simulation, and ``method="exact"`` refuses and says why: Kijima II with
+  ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
+  that the repairs let the age reach.
 
 **Fixed.**
 
@@ -585,11 +620,11 @@ v0.36 (unreleased)
   1.5% out and different on every call. ``expected``, ``period_expected`` and
   ``per_unit`` are now calculated from each unit's current state. The variance
   and the intervals still come from ``items`` simulated futures. Where the
-  expected number is not calculated (``ARA`` and ``ARI`` with a finite memory of
-  2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a discrete lifetime, and
-  a lifetime with a longest value) it is simulated as before, and the result's
-  new ``expected_simulated`` is ``True``. A large fleet takes longer: up to about
-  0.15 seconds a unit.
+  expected number is not calculated (``GeneralizedOneRenewal`` with ``q < 0`` or
+  a discrete lifetime, and a lifetime with a longest value) it is simulated as
+  before, and the result's new ``expected_simulated`` is ``True``. A large fleet
+  takes longer: up to about 0.15 seconds a unit, or 0.1 to 1.1 seconds in the
+  ``ARA`` and ``ARI`` models tried with a finite memory of 2 to 5.
 - **A degradation model's remaining life and induced life are exact** for the
   ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:
   ``predict_rul``'s medians, intervals and probabilities, and ``induced_life``'s

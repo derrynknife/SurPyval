@@ -2091,7 +2091,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2148,7 +2148,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``, as above.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 
@@ -3418,7 +3418,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         mode: Any = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3475,7 +3475,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``random_state``), as :meth:`param_cb`'s. The last three need the
             data the model was fitted to.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 

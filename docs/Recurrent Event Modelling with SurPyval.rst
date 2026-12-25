@@ -1505,7 +1505,7 @@ transformed event times fall from uniformity and calibrates the statistic with
 a parametric bootstrap, so its p-value accounts for the parameters having been
 estimated. A large p-value means the fitted intensity is consistent with the
 data. Each bootstrap replicate is a full refit, so keep ``n_boot`` modest
-while exploring (the default is 200):
+while exploring (the default is 1000):
 
 .. jupyter-execute::
 
@@ -2095,19 +2095,21 @@ compares the two Kijima types:
 
 The true memory, ``m=2``, has the lowest AIC.
 
-The expected number of failures is calculated for ``m=1`` and ``m=np.inf``. With
-``m=2`` the next gap depends on the last two failure times, and ``mcf``
-simulates. As an option, ``method="corrected"`` simulates the same systems and takes out most
+The expected number of failures is calculated, whatever the memory. It can be
+simulated instead, with ``method="simulation"`` (or by giving ``items`` or
+``random_state``), which is a check on the calculation. As an option,
+``method="corrected"`` simulates the same systems and takes out most
 of the noise: a system's number of failures less the cumulative intensity it
 was exposed to is 0 on average, so that difference, known for every simulated
-system, tells how far its count is off by luck. Ten estimates of each
-kind, from 500 systems each:
+system, tells how far its count is off by luck. The calculation, and ten
+estimates of each kind from 500 systems each:
 
 .. jupyter-execute::
 
     seeds = range(10)
     plain = [ara_true.mcf(20, items=500, random_state=s) for s in seeds]
     corrected = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
+    print(f"calculated: {ara_true.mcf(20):.3f}")
     print(f"simulated: mean {np.mean(plain):.3f}, spread {np.std(plain, ddof=1):.3f}")
     print(f"corrected: mean {np.mean(corrected):.3f}, spread {np.std(corrected, ddof=1):.3f}")
 
@@ -2116,6 +2118,7 @@ kind, from 500 systems each:
     :hide-output:
 
     assert min(ara_aic, key=ara_aic.get) == 2, ara_aic
+    assert abs(np.mean(corrected) - ara_true.mcf(20)) < 0.02
 
 ``ARI`` fits the same way but with an intensity (counting process) baseline —
 ``CrowAMSAA`` (the default), ``Duane`` or ``CoxLewis`` — in place of a lifetime
@@ -2227,19 +2230,19 @@ Predicting with a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a renewal model, ``mcf`` gives the expected number of events for a new
-item. It is calculated for most of them (see `Arithmetic Reduction Models (ARA /
-ARI) with SurPyval`_); for a memory of two failures, as here, it is simulated
-(``items`` controls the number of simulated items, default 1000, and
-``random_state`` makes it reproducible). A prediction interval for the count
-comes from ``count(duration).interval()`` where the model has it, and otherwise from
-simulation: simulate many new items and read off the spread of their counts.
-Using the ARA model fitted above:
+item, calculated (see `Arithmetic Reduction Models (ARA / ARI) with
+SurPyval`_). A prediction interval for the count comes from
+``count(duration).interval()`` where the model has it, and otherwise from
+simulation: simulate many new items and read off the spread of their counts
+(for the models with full memory, ``m=np.inf`` or Kijima II).
+Using the ARA model fitted above, both ways:
 
 .. jupyter-execute::
 
     ara = ARA.fit(sim.x, sim.i, sim.c, m=2)
 
-    print("expected failures by t=20, 40:", ara.mcf([20, 40], random_state=1).round(2))
+    print("expected failures by t=20, 40:", ara.mcf([20, 40]).round(2))
+    print("90% interval for the number by t=40:", ara.count(40).interval(0.1))
 
     runs = ara.time_terminated_simulation_data(40, items=2000, random_state=2)
     counts = np.bincount(runs.i[runs.c == 0].astype(int), minlength=2001)[1:]
@@ -2276,10 +2279,8 @@ interval is that of the fleet's count over simulated futures:
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
 past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (1000 by default) behind the variance and the intervals.
-``ARA`` and ``ARI`` with a finite memory of 2 or more have expected numbers that
-are not calculated, and there they are averages over those futures too
-(``expected_simulated`` is ``True``). An item that entered observation late
+futures per unit (10,000 by default) behind the variance and the intervals.
+An item that entered observation late
 (``tl``) is as new at its entry (see above), and its times, and so its state,
 count from there.
 

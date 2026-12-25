@@ -2,7 +2,7 @@
 The expected number of events of the imperfect-repair models, calculated
 rather than simulated.
 
-Three solvers, one for each way a model can remember its past:
+Four solvers, one for each way a model can remember its past:
 
 - :class:`LastFailureCount`, where the next gap depends only on the time of
   the last failure (Kijima I, ARA and ARI with memory 1, and an ordinary
@@ -10,14 +10,15 @@ Three solvers, one for each way a model can remember its past:
 - :class:`VirtualAgeCount`, where it depends only on the virtual age
   (Kijima II, ARA with full memory);
 - :class:`ReductionCount`, where it depends on the time and the intensity
-  reduction in force (ARI with full memory).
+  reduction in force (ARI with full memory);
+- ``_memory_counts.MemoryCount``, where it depends on the last ``m`` failure
+  times (ARA and ARI with a finite memory of two or more), to the wider
+  tolerance :func:`tolerance` gives.
 
 Each is asked for the count at the times ``x`` at a ``level`` of
 refinement, and :func:`settle` raises the level until the answer stops
-moving. A finite memory of two failures or more has a state of two numbers
-or more, and none of the three applies: :func:`expected_count` raises
-:class:`NoDirectCount`, and :func:`corrected_simulation` makes the simulated
-count less noisy instead.
+moving. :func:`corrected_simulation` makes a simulated count less noisy
+instead.
 """
 
 from __future__ import annotations
@@ -33,15 +34,13 @@ from numpy.polynomial import legendre
 from scipy.sparse.linalg import splu
 from scipy.stats import poisson
 
+from surpyval.recurrent.renewal import _memory_counts
 from surpyval.recurrent.renewal._g1_counts import TOL, _apart
+from surpyval.recurrent.renewal._settling import NotResolved, settle
 
 
 class NoDirectCount(ValueError):
     """The model's expected count has no direct calculation here."""
-
-
-class NotResolved(Exception):
-    """A solver reached its size limit before it resolved the process."""
 
 
 # -- polynomials on [0, 1] ---------------------------------------------------
@@ -94,37 +93,6 @@ def _differentiation(nodes: np.ndarray) -> np.ndarray:
     np.fill_diagonal(D, 0.0)
     np.fill_diagonal(D, -D.sum(axis=1))
     return D
-
-
-# -- settling ----------------------------------------------------------------
-
-
-def settle(
-    solve: Callable[[int], np.ndarray], levels: int, tol: float = TOL
-) -> tuple[np.ndarray, float]:
-    """``solve(level)`` for ``level = 0, 1, ...`` until two in a row agree
-    to ``tol`` at every time (relative above 1, as G1's counts are).
-    Returns the last answer and the largest change it was from the one
-    before: above ``tol`` if ``levels`` refinements were not enough, or
-    a level met its size
-    limit (``inf`` if there is no answer at all)."""
-    last = None
-    change = np.inf
-    for level in range(levels):
-        try:
-            found = solve(level)
-        except NotResolved:
-            if last is None and level + 1 < levels:
-                continue
-            break
-        if last is not None:
-            change = _apart(found, last)
-        last = found
-        if change <= tol:
-            break
-    if last is None:
-        raise NotResolved
-    return last, change
 
 
 # -- the last failure time is the whole state --------------------------------
@@ -1131,14 +1099,61 @@ def refusal(model: Any) -> str:
             _virtual_age_functions(model)
         except NoDirectCount as error:
             return str(error)
-    if family == "GeneralizedRenewal" or np.isinf(model.m) or model.m == 1:
-        return ""
-    if float(model.rho) in (0.0, 1.0):
-        return ""
-    return (
-        f"the expected count of {family} with a memory of m = {model.m} "
-        "failures is not calculated directly: its state is the times of "
-        "the last m failures, not one number"
+    return ""
+
+
+def _finite_memory(model: Any) -> bool:
+    """Whether the next gap depends on the last ``m >= 2`` failure times.
+    (Not where the repair is perfect or minimal.)"""
+    if model._family() not in ("ARA", "ARI"):
+        return False
+    return 1 < model.m < np.inf and 0.0 < float(model.rho) < 1.0
+
+
+def _by_memory(model: Any) -> bool:
+    """Whether the expected count needs those times: not where a failure has
+    no weight to speak of by the time it is forgotten, which is as good as
+    full memory."""
+    rest = 1.0 - float(getattr(model, "rho", 1.0))
+    return _finite_memory(model) and rest**model.m > 1e-9
+
+
+def tolerance(model: Any, chances: bool = False) -> float:
+    """The change of the last refinement at which the model's expected count
+    has settled, or the ``chances`` of each number."""
+    by_memory = _finite_memory(model) if chances else _by_memory(model)
+    return _memory_counts.TOL if by_memory else TOL
+
+
+def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
+    """The solver of a model whose next gap depends on the last ``m``
+    failure times."""
+    rho = float(model.rho)
+    # (one whose weight is next to nothing is as good as forgotten)
+    m = int(min(model.m, max(np.ceil(-28.0 / np.log1p(-rho)), 1.0)))
+    if model._family() == "ARI":
+        cif, rate = _baseline_functions(model)
+        at = rate(np.r_[horizon * np.logspace(-12, 0, 200), 0.0][:-1])
+        falls = bool(np.any(np.diff(at) < -1e-12 * np.abs(at[1:])))
+        return _memory_counts.MemoryCount(
+            cif, rate, rho, m, ari=True, falls=falls
+        )
+    from .renewal_model import _lifetime_functions
+
+    hazard, _ = _virtual_age_functions(model)
+    both = _lifetime_functions(model.model)[2]
+
+    def hazard_rate(t: np.ndarray) -> np.ndarray:
+        with np.errstate(all="ignore"):
+            return np.asarray(both(t)[1], dtype=float)  # type: ignore
+
+    ends = np.asarray(getattr(model.model, "support", (0.0, np.inf)))
+    return _memory_counts.MemoryCount(
+        hazard,
+        hazard_rate,
+        rho,
+        m,
+        ends=(max(float(ends[0]), 0.0), float(ends[1])),
     )
 
 
@@ -1151,9 +1166,7 @@ def _expected_count(
     and the relative change of the last refinement: at most ``tol``, or
     more where the calculation did not settle.
 
-    Raises :class:`NoDirectCount` for a memory of 2 or more failures that
-    is not infinite (unless the repair is perfect or minimal, where the
-    memory makes no difference) and for a lifetime whose cumulative hazard
+    Raises :class:`NoDirectCount` for a lifetime whose cumulative hazard
     jumps, and :class:`NotResolved` where no refinement gave an answer.
     """
     reason = refusal(model)
@@ -1188,6 +1201,12 @@ def _expected_count(
             lambda level: solver.solve(_PANEL_TOL[level]).count(at),
             len(_PANEL_TOL),
             tol,
+        )
+        return out, change
+    if _by_memory(model):
+        memory = memory_solver(model, horizon)
+        out[finite], change = _memory_counts.settled(
+            lambda level: memory.counts(at, level), tol
         )
         return out, change
     if family == "ARI":
@@ -1229,12 +1248,16 @@ def count_refusal(model: Any) -> str:
     reason = refusal(model)
     if reason:
         return reason
-    if _is_minimal(model) or _last_failure_solver(model, 1.0) is not None:
+    if (
+        _is_minimal(model)
+        or _finite_memory(model)
+        or _last_failure_solver(model, 1.0) is not None
+    ):
         return ""
     return (
         "the probabilities of each number of events are calculated where "
-        "the next gap depends on the time of the last failure alone: "
-        "Kijima I, a memory of m = 1, and perfect or minimal repair"
+        "the next gap depends on the times of the last few failures alone: "
+        "Kijima I, a finite memory m, and perfect or minimal repair"
     )
 
 
@@ -1258,6 +1281,8 @@ def at_least(
         if top > 10_000_000:
             raise NotResolved
         return np.r_[poisson.sf(np.arange(-1, top), mean), 0.0], change
+    if _finite_memory(model):
+        return _at_least_by_memory(model, at, tol)
     solver = _last_failure_solver(model, x)
     if solver is None:
         raise NoDirectCount(count_refusal(model))
@@ -1285,6 +1310,24 @@ def at_least(
     more = np.minimum(np.cumsum(exactly[::-1])[::-1], 1.0)
     more[0] = 1.0
     return np.r_[more, 0.0], change
+
+
+def _at_least_by_memory(
+    model: Any, at: np.ndarray, tol: float
+) -> tuple[np.ndarray, float]:
+    """:func:`at_least` for a finite memory of two failures or more."""
+    solver = memory_solver(model, float(at[0]))
+    most = 4096
+
+    def solve(level: int) -> np.ndarray:
+        found = solver.march(at, level, by_number=True)[0]
+        if found.size > most:
+            raise NotResolved
+        return np.r_[found, np.zeros(most - found.size)]
+
+    found, change = _memory_counts.settled(solve, tol)
+    found = np.minimum.accumulate(np.clip(np.trim_zeros(found, "b"), 0, 1))
+    return np.r_[1.0, found, 0.0], change
 
 
 # -- less noise from the same simulation -------------------------------------

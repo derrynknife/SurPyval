@@ -419,6 +419,29 @@ Design decisions made while working on the open issues, with the reason for each
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
 | A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
+### Repairs with any memory (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mcf`, `count` and the expected numbers of `forecast` are calculated for `ARA` and `ARI` with a finite memory of 2 or more (`_memory_counts.py`), and that is the default. `method="simulation"`, `"corrected"`, `items=` and `random_state=` simulate as before. | maintainer | Asked for: a general solution, built in if it held up. Against 95 simulated models (`m` from 2 to 10) it did. | done |
+| The method: the failures expected in each cell of time are held as weighted points, thinned to the fewest with the same moments (Litterer and Lyons, 2012). | proposed | The state is `m` failure times, so there is no equation for the count alone and a grid is out of reach past `m = 2`. The number of points follows how much each direction can move the count, not `m`. | done |
+| Its tolerance is 2e-5, not the 1e-6 of the other solvers, and a level settles it only if the change before was in line (at most three times as large). | proposed | Each step down costs about twice the time. Two coarse answers agreed by chance to 1.4e-5 when both were 5e-5 out. | done |
+| How far a past failure can move the count is judged over that unit's own next gap, not over the time to the next failure in the cell. | proposed | In the quiet early life of a sharp wear-out (Weibull shape 8) the second is some 20 times the first: the detail was thrown away, and the count was 9e-4 out while two levels agreed. Checked since against finer solutions with other cells, for 224 random models with shapes to 12: the worst is 3e-5. | done |
+| More than 32 times are read off a quintic through the cells (value, slope, curvature), or each calculated if the count has corners (`Uniform`). | proposed | Each time ended a cell, so a plot of 200 took 34 seconds, and more times gave no more accuracy. | done |
+| Where a refinement would need too many points (long memory, weak repairs, many failures) the last answer is given with a warning of how far it moved; where there is none, it is simulated with a warning. | principle | Principle 22: say what happened and what to do. | done |
+| No limit on the time a call takes: up to a few minutes at `m = 10`, `rho = 0.1` and 50 failures, and 0.1 to 1.1 seconds a unit in a forecast. | proposed | Accuracy was asked for before speed. | open |
+
+### Larger samples by default (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bootstrap bounds and simulated p-values make 1,000 resamples by default, or 999 where the default was 99 (`N_BOOT` of the recurrent-event `diagnose()`, `change_point_test`), so that the p-value is a round number. This takes the place of "the default `n_boot` stays" of the limited-failure study. | maintainer | That study was of the coverage on average, which 200 refits already have. This is for how far a bound moves from one seed to another. | done |
+| A repair forecast's variance and intervals, and a simulated `mcf`, average 10,000 histories by default (`SIMULATED_HISTORIES`). | maintainer | The same. | done |
+| `forecast` simulates at most 500,000 futures at once, a group of units at a time. | proposed | Ten times the futures would take ten times the memory on a large fleet. A smaller one draws the same numbers for a seed as before. | done |
+| `coverage_check` keeps `n_boot=200`. | proposed | It refits `n_sim * n_boot` times: 200,000 at its defaults. | open |
+| `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open |
+| Tests that ran on the old defaults name them (`n_boot=200`, `99`), so they compute what they did. `test_sampling_defaults.py` holds the defaults. | proposed | The suite would take several times as long for the same checks. | done |
+
 ### Calculated in place of sampled (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -442,8 +465,6 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the plain fit of the baseline leaves one of the usual starts of `rho` (0.1, 0.5, 0.9) no intensity at some failure, `ARI.fit` starts that `rho` from two other baselines: the units' first failures alone, and one of nearly constant intensity. Where it leaves none of them one, it starts from smaller values too. | proposed | The plain fit takes repairs for a falling baseline. Under a strong repair of a slowly rising one it ruled out the true `rho`: 11 of 90 simulated fits ended at `rho` near 0, up to 15.7 lower in log-likelihood and "verified"; none of 89 do now. With a falling baseline and `m = inf`, 56 of 60 fits found no start at all. Data that had all three starts keep them. | done |
 | A simulated sequence is ended early only where its events pile up: 50 events in a row that do not move the time in double precision. `tol=` is `None` by default, and a value ends a sequence at the first gap below it, as before. | principle | Principle 6: the fixed 1e-8 made the answer depend on the unit (12% of the systems ended early in one case, and an `mcf` 1% low). One short gap says nothing where the hazard is infinite at 0; 50 in a row do. Seeded results change only where a sequence had a gap below 1e-8. | done |
 
-## 2026-12-24
-
 ### The expected count under imperfect repair (24 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -451,7 +472,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The expected count of `GeneralizedRenewal`, `ARA` and `ARI` is calculated where the state is one number (Kijima I and `m = 1`: the last failure's time; Kijima II and `ARA` with `m = inf`: the virtual age; `ARI` with `m = inf`: the reduction), for any continuous lifetime or baseline, and the simulation stays as `method="simulation"` with the numbers it gave. | maintainer (24 Dec 2026) | Asked for. | done |
 | It plugs into G1's `mcf(x, items, random_state, *, method)`, and is the default where it applies and the count is finite. Where it is infinite the default simulates and `"exact"` refuses, as for G1 with `q < 0`. | proposed | One API and one rule for the four families. | done |
 | `method="corrected"`: the simulated count less `b` times (count - cumulative intensity), `b` estimated at each time. An option for every imperfect-repair model, asked for by name. | proposed | Asked for. For `m` = 2 and 3 the variance fell 7 to over 1000 times (2 to 6 with a falling baseline), and the bias is below 0.1% with 1000 systems. | done |
-| The plain simulation is the default for `ARA` and `ARI` with `2 <= m < inf`; `"corrected"` stays an option. | maintainer (25 Dec 2026) | The traditional simulation is preferred. | done |
+| The plain simulation is the default for `ARA` and `ARI` with `2 <= m < inf`; `"corrected"` stays an option. | maintainer (25 Dec 2026) | The traditional simulation is preferred. | superseded (25 Dec 2026): calculated now ("Repairs with any memory"); where the count is simulated, the plain simulation is still the default |
 | The `ARI` draws no longer lose failures under a falling baseline, wherever they are used (`mcf`, the simulations, `forecast`, predictions from units' states, the Bayesian model). Seeded results for those models change. | maintainer (25 Dec 2026) | They bracketed a gap by doubling from 1, which steps over the stretch where a falling intensity is still above the reduction: 6.30, 6.13 or 1.0 failures for one process, by the unit of time (principle 6). Every other seeded result is as it was. | done |
 | A failure that never comes is `inf`, not the 2^60 it was; count-terminated simulation refuses an `ARI` model under which a system can stop failing for good, and any sequence that does. | proposed | It gave failures at a time of 1.15e18. A Cox-Lewis fit with a finite total already refuses. | done |
 | `next_failure_sf` and `next_failure_hf` of an `ARI` unit, Bayesian too, take the intensity as 0 once it is all taken off. | proposed | They gave chances above 1 (4.6e17 for one) and negative hazards, and disagreed with the draws (principles 8 and 9). | done |
