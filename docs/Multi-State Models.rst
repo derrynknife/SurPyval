@@ -1261,7 +1261,7 @@ it is kept off the intensities:
     :hide-code:
     :hide-output:
 
-    assert by_test.maximum == "verified", by_test.maximum
+    assert by_test.maximum == "not proven", by_test.maximum
     _s = by_test.summary().loc["ill recorded as healthy: second test"]
     assert _s["lower"] < np.log(4) < _s["upper"], _s
 
