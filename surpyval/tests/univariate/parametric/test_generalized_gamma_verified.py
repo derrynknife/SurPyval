@@ -226,7 +226,9 @@ def test_nothing_of_the_proof_is_kept_on_the_model():
 
 
 def test_fits_in_threads_keep_their_own_memo():
-    """Two fits at once, in two threads: each its own label."""
+    """Two fits at once, in two threads: each its own label. A thread starts
+    from an empty context, so no interleaving of the two can change it: the
+    test does not depend on timing."""
     samples = [drawn("Weibull", 30, 2), drawn("Normal", 30, 0)]
     alone = [fitted(x).maximum for x in samples]
     with ThreadPoolExecutor(2) as pool:
