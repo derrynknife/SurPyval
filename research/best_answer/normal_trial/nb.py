@@ -78,17 +78,23 @@ def point(rows,m):  # sigma -> 0 about m, or mu -> +-inf
         elif p==l and tl<p: hi+=1
         elif p==r and p<tr: lo+=1
     return inf if dens else share(hi,lo)
+def scaled(rows):
+    """The rows with every finite end between 0 and 1, and the width that takes them back."""
+    f=[q for r in rows for q in r if abs(q)<inf]; lo,h=min(f),max(f)-min(f); h=h or 1.
+    return [tuple((q-lo)/h if abs(q)<inf else q for q in r) for r in rows],h
 def bound(rows):
-    """(B, where, s)"""
+    """(B, where, s): s belongs to the ages as `scaled` has them."""
+    rows,h=scaled(rows); B,wh,s=_bound(rows); return B-sum(r[0]==r[1] for r in rows)*np.log(h),wh,s
+def _bound(rows):
     ends=sorted({q for r in rows for q in r if abs(q)<inf})
     ms=[-inf,inf]+ends+[(x+y)/2 for x,y in zip(ends,ends[1:])]+([ends[0]-1,ends[-1]+1] if ends else [])
     best=max(((point(rows,m),"point",m) for m in ms),key=lambda t:t[0])
     v,c=spread(rows)
     if v>best[0]: best=(v,"spread",c)
     for sg in (-1,1):
-        g=sg*np.geomspace(1e-6,1e3,90); f=[E(rows,x) for x in g]; i=int(np.argmax(f))
+        g=sg*np.geomspace(1e-6,1e8,140); f=[E(rows,x) for x in g]; i=int(np.argmax(f))
         if f[i]==-inf: continue
-        lo,hi=np.log(abs(g[max(i-1,0)])),np.log(abs(g[min(i+1,89)]))
+        lo,hi=np.log(abs(g[max(i-1,0)])),np.log(abs(g[min(i+1,139)]))
         o=minimize_scalar(lambda t:-E(rows,sg*np.exp(t)),bounds=(lo,hi),method="bounded",options=dict(xatol=1e-10))
         if -o.fun>best[0]+1e-9:
             q=sg*np.exp(o.x); y=lambda z: sum(0. if ((kind(r) in "wu" and z>0 and r[1]==inf) or (kind(r) in "wd" and z<0 and r[0]==-inf)) else x1(r[0],r[1],z)-x1(r[2],r[3],z) for r in rows)
@@ -96,45 +102,53 @@ def bound(rows):
             except ValueError: pass
             best=(max(-o.fun,E(rows,q)),"tilt",q)
     return best
+_G=np.polynomial.legendre.leggauss(60)
+def _off(w,c):  # means of u and u^2 under exp(-c u) on (0,w), u measured from the heavy end
+    if c*w<1: x,g=_G; u=w/2*(1+x); e=np.exp(-c*u)*g; return (e*u).sum()/e.sum(),(e*u*u).sum()/e.sum()
+    e=np.exp(-c*w); return 1/c-(w*e/(1-e) if e else 0.),(2/c**2-(e*(w*w+2*w/c+2/c**2) if e else 0.))/(1-e)
 def x1(l,r,s):  # mean of x under exp(sx) on (l,r)
     if l==r: return l
     if r==inf: return l-1/s
     if l==-inf: return r-1/s
-    x,w=np.polynomial.legendre.leggauss(60); x=(l+r)/2+(r-l)/2*x; e=np.exp(s*(x-(r if s>0 else l)))*w
-    return (e*x).sum()/e.sum()
-def x2(l,r,s,n=60,_g={}):  # mean of x^2 under exp(sx) on (l,r)
+    m=_off(r-l,abs(s))[0]; return r-m if s>0 else l+m
+def x2(l,r,s):  # mean of x^2 under exp(sx) on (l,r)
     if l==r: return l*l
     if r==inf: k=-s; return l*l+2*l/k+2/k**2
     if l==-inf: k=s; return r*r-2*r/k+2/k**2
-    x,w=_g.setdefault(n,np.polynomial.legendre.leggauss(n)); x=(l+r)/2+(r-l)/2*x; e=np.exp(s*(x-(r if s>0 else l)))*w
-    return (e*x*x).sum()/e.sum()
+    m,q=_off(r-l,abs(s)); return r*r-2*r*m+q if s>0 else l*l+2*l*m+q
 def verdict(rows):
-    """Before any fit: 'none' (proven), 'maximum' (proven) or 'compare' (the fit has to beat B)."""
-    B,wh,q=bound(rows)
+    """Before any fit: 'none' (proven), 'maximum' (proven) or 'compare' (the fit has to beat B). A slope inside its own
+    rounding decides nothing."""
+    first,B=rows,bound(rows)[0]; rows,_=scaled(rows); b0,wh,q=_bound(rows)
     if B==inf: return "none",B,"everything at one age"
     if B==-inf: return "maximum",B,"every edge is hopeless"
-    if wh=="point": return ("none",B,"every row certain") if B>-1e-12 else ("compare",B,wh)
     exact=all(r[0]==r[1] for r in rows)
+    if b0==0 and not any(r[0]==r[1] for r in rows) and any(r[:2]!=r[2:] for r in rows): return "none",B,"every row certain"
+    if wh=="point": return "compare",B,wh
     if wh=="tilt":
-        g=0.
+        g=size=0.
         for r in rows:
             k=kind(r)
             if (k in "wu" and q>0 and r[1]==inf) or (k in "wd" and q<0 and r[0]==-inf): continue
-            g+=x2(r[0],r[1],q)-x2(r[2],r[3],q)
-        if 1e-5<abs(q)<9e2:
-            if g<-1e-9: return "maximum",B,"slope"
-            if exact and g>=-1e-9: return "none",B,"slope, one hill"
+            u,v=x2(r[0],r[1],q),x2(r[2],r[3],q); g+=u-v; size+=abs(u)+abs(v)
+        if 1e-5<abs(q)<1e7:
+            if g<-1e-8*size: return "maximum",B,"slope"
+            if exact and g>1e-8*size: return "none",B,"slope, one hill"
         return "compare",B,wh
     hi,lo=q
     if hi and lo:
+        if all(kind(r)=="w" for r in rows):   # exact: the mean age of those found failed against that of those still working
+            from fractions import Fraction as Q
+            f=sum(Q(r[1]) for r in first if r[1]<inf)/lo; w=sum(Q(r[0]) for r in first if r[0]>-inf)/hi
+            return ("maximum",B,"slope") if f>w else ("none",B,"failed not older than working")
         from scipy.special import ndtri
-        b=ndtri(hi/(hi+lo)); ph=np.exp(-b*b/2-H); g=0.
+        b=ndtri(hi/(hi+lo)); ph=np.exp(-b*b/2-H); g=size=0.
         for l,r,tl,tr in rows:
             k=kind((l,r,tl,tr))
-            if k=="f": g+=b*((l+r)/2-(tl+tr)/2)
-            elif k=="w": g+=(-l*ph*(hi+lo)/hi) if r==inf else (r*ph*(hi+lo)/lo)
-            elif k=="u": g+=-(l-tl)*ph*(hi+lo)/hi
-            else: g+=(r-tr)*ph*(hi+lo)/lo
-        if g>1e-9: return "maximum",B,"slope"
-        if all(kind(r)=="w" for r in rows): return "none",B,"failed not older than working"
+            if k=="f": e=b*((l+r)/2-(tl+tr)/2)
+            elif k=="w": e=(-l*ph*(hi+lo)/hi) if r==inf else (r*ph*(hi+lo)/lo)
+            elif k=="u": e=-(l-tl)*ph*(hi+lo)/hi
+            else: e=(r-tr)*ph*(hi+lo)/lo
+            g+=e; size+=abs(e)
+        if g>1e-8*size: return "maximum",B,"slope"
     return "compare",B,wh

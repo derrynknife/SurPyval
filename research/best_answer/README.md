@@ -45,3 +45,7 @@ and a proof that covers *every* parameter value.
   with triangles and bounds `L` on each. `s1.py` to `s4.py` are the tests. Its
   ceilings are in ordinary floating point, and it gives no answer with fewer
   than two different exact ages.
+  A second reader found `verdict()` right in its mathematics and wrong in its
+  arithmetic: quadrature that failed on long windows, tolerances and a grid that
+  depended on the unit of time. That is corrected: closed forms, ages scaled
+  first, and a slope inside its own rounding decides nothing.
