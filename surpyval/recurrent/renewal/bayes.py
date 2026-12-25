@@ -1578,6 +1578,7 @@ class BayesianRenewal(BayesianResult):
         >>> several.mean.shape, several.unit_means.shape
         ((3,), (3, 2))
         """
+        from surpyval.forecasting import _followed, _warn_cut_short
         from surpyval.utils.rng import as_generator
 
         periods = read_duration(duration)
@@ -1587,26 +1588,22 @@ class BayesianRenewal(BayesianResult):
         U = len(failures)
         thetas = self.posterior.draws(draws, random_state=rng)
         each = np.ravel(periods)
-        until = float(each.max(initial=0.0))
         totals = np.zeros((each.size, draws, items))
         per_unit = np.zeros((each.size, U))
+        short = np.zeros(2, dtype=bool)
         with ignoring_warnings(), np.errstate(all="ignore"):
             for d, theta in enumerate(thetas if each.size else ()):
                 model = self.target.with_params(theta)
-                unit, rep, ahead, stop = model._simulate_from_states(
+                found, _, means, cut = _followed(
+                    model,
                     model._state_of(None, failures, now),
-                    until,
+                    np.broadcast_to(each, (U, each.size)),
                     items,
                     rng,
-                    ends=True,
                 )
-                stop = stop.reshape(U, items)
-                for p, length in enumerate(each):
-                    by = ahead <= length
-                    totals[p, d] = np.bincount(rep[by], minlength=items)
-                    per_unit[p] += np.bincount(unit[by], minlength=U)
-                    # (its failures piled up before the period's end)
-                    totals[p, d, (stop < length).any(axis=0)] = np.inf
+                totals[:, d] = found.T
+                per_unit += means.T * items
+                short |= cut
             if each.size:
                 endless, _ = _posterior_counts.at_infinite(
                     self.target,
@@ -1615,6 +1612,7 @@ class BayesianRenewal(BayesianResult):
                     each,
                 )
                 per_unit[endless.T] = np.inf
+        _warn_cut_short(short)
         n = draws * items
         if np.ndim(periods) == 0:
             return SimulatedCount(totals[0], per_unit[0] / n, periods)
