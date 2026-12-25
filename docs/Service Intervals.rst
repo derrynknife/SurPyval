@@ -169,6 +169,10 @@ is Wald by default. ``method="lr"`` gives the likelihood-ratio bound, and
 ``method="bootstrap"`` or ``"bca"`` resamples the items, each with its
 services.
 
+For the age by which some fraction have failed, prefer ``method="lr"``. The
+rate of ageing drops at each service, so such an age near a service moves at
+one speed up and another down, and the Wald bound takes it as one.
+
 An interval longer than any gap in the data is a guess about the rate's
 shape that the data can't check, and a prediction that uses one warns.
 
