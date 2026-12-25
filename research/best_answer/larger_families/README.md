@@ -558,8 +558,32 @@ rests on the search over two shapes.
 
 ## 7. Open
 
+What is left, in no order (25 December 2026; the package branches named are
+the GeneralizedGamma refusal, "verified" and near-Normal ones):
+
+- **Windows for the four families of section 8** (Gamma, Beta,
+  InverseGaussian, ExpoWeibull with `tl`, `tr`).
+- **BirnbaumSaunders and the falling Gompertz** (end of section 8): the first
+  has an argument (`L` concave in `(u, v)`), the second needs one.
+- **A GeneralizedGamma refusal on censored data, built on case 1**
+  (`dual_bound.md`, "Case 1"): the closed form and the uniform cells, with a
+  ceiling over the other branch and over `k >= 0.46`.
+- **The ExpoWeibull's message, with `c1 > 0`** (section 8): a maximum exists,
+  far out (`mu` near `e^30` and beyond), where the fit now says "not
+  verified".
+- **The GeneralizedGamma's search on many ages close together for their
+  size**: on 100,000 and 200,000 ages near 1.7e9 with a relative spread of
+  1e-6 it stops 5e-5 and 1.3e-3 short of the top, "unverified" (the second
+  reading; `rng = np.random.default_rng(4); x = 1.7e9 * np.exp(rng.normal(size=100000) * 0.4e-6)`).
+- **The proof's work at 300,000 distinct ages and more**: those fits end
+  "not proven" at the work limit (ages rounded into groups are proven up to
+  900,000 rows). The curvature bound of a Q-cell (`max z^2 sum w z^2`) and
+  the one-signed sum of `D` are where the time goes.
+
+Older points:
+
 - **The ceiling over the shape near the Normal, and faster near the peak**
-  (GeneralizedGamma, section 2b).
+  (GeneralizedGamma, section 2b): done, in `Q` (`near_normal_q.md`).
 - **A ceiling over the two shapes** (GeneralizedF), complete data first.
 - **Windows:** the points at the end of section 5, then a test.
 - **How far above `B` is worth calling a best answer.**
