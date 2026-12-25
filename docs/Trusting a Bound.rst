@@ -398,14 +398,24 @@ it can matter, unless its entry says otherwise:
   with none where it is a tiny number in place of 0. That second look is not
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
-  A regression's bound can still stop short of the values the data allow, with
-  no warning, for example along a narrow ridge where the coefficients of two
-  covariates run off together. On 46 lives, a ``WeibullPO``'s 99% lower bound
-  on a quantile was 0.044 where there is none. On 20 other random samples like
-  it (26 to 85 lives) the 68 ends that came with no warning were all right, but
-  that is no promise. And on 45 lives, each seen only in a narrow window of its
-  own, a ``WeibullPH``'s 99% upper bound on a quantile was 11.05 where there is
-  none. Compare such a bound with ``method="bootstrap"`` where it matters.
+  A regression's region can also run along a long, narrow ridge, where a
+  coefficient and the baseline run off together, or have a second one that the
+  search does not see from the first. A bound on a quantile, or on the
+  baseline's shape (a ``Weibull``'s ``beta``, a ``LogNormal``'s ``sigma``), of
+  a proportional hazards or proportional odds regression, or of an accelerated
+  failure time one on a log-time baseline, is therefore looked at again in
+  coordinates in which such a ridge is straight. On 143 random truncated fits,
+  1,707 of 1,714 such ends of bounds on a quantile were right, 0 and infinity
+  included; six of the others had a warning, and one was 0.11% out (#2043).
+  That covers the ``Exponential``, ``Rayleigh``, ``Weibull``, ``Gumbel``,
+  ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic`` baselines. A
+  ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to a hazard
+  that starts at a threshold, just before the first failure, and the likelihood
+  can then grow without limit. The region has no end that means anything there:
+  the bound is the one near the estimate, with a warning. Another bound of a
+  regression on truncated data (``cb``, ``mean_cb``, a coefficient, a ``Gamma``
+  baseline) can still stop short along such a ridge, mostly with a warning.
+  Compare it with ``method="bootstrap"`` where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
@@ -414,9 +424,10 @@ it can matter, unless its entry says otherwise:
   quantile, say) some such bounds on a function are infinity, or 0, instead.
   An upper bound on a quantile or the mean of a truncated regression that is
   still a million times the estimate, and the largest value in the data, says
-  that it may be one with no end. A distribution's, on truncated data, that is
-  1e100 times the largest time or more is given as infinite where that can be
-  shown, and has a warning where it cannot.
+  that it may be one with no end, unless the region is seen to end there. A
+  distribution's, on truncated data, that is 1e100 times the largest time or
+  more is given as infinite where that can be shown, and has a warning where it
+  cannot.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,

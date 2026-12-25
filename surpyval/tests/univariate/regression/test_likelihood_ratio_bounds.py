@@ -1332,6 +1332,19 @@ _ELEVEN = {
 }
 
 
+@pytest.fixture
+def without_its_own_look(monkeypatch):
+    """The quantiles as for a model whose region is not looked at in
+    coordinates of its own (``_linear_region.py``: a Gamma baseline's)."""
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    monkeypatch.setattr(
+        _likelihood_ratio.RegressionLikelihoodRatio,
+        "_straight_region",
+        lambda self, crit: None,
+    )
+
+
 def _with(fitter, units):
     given = dict(units)
     return fitter.fit(given.pop("x"), np.c_[given.pop("z")], **given)
@@ -1348,7 +1361,7 @@ def _with(fitter, units):
     ],
 )
 def test_a_quantile_with_no_end_there_says_so(
-    fitter, units, ask, stop, monkeypatch
+    fitter, units, ask, stop, monkeypatch, without_its_own_look
 ):
     # Where the search comes to rest far out, the region is looked at there
     # (``_far_end.py``). The stop stays: an end put nearer, where the
@@ -1371,7 +1384,7 @@ def test_a_quantile_with_no_end_there_says_so(
     assert np.ravel(bound)[0] == stop
 
 
-def test_a_far_end_that_is_one_is_confirmed(monkeypatch):
+def test_a_far_end_that_is_one_is_confirmed(monkeypatch, without_its_own_look):
     # The quantile at 1e-60 is e^47 below the estimate at its lower end,
     # and the region closes there
     from surpyval.univariate.regression import _far_end
