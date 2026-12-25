@@ -1176,6 +1176,19 @@ class FitInputsMixin:
                         imputed_data(x_init, c_init, n_init)
                     )
                 )
+            failed = np.unique(x_init[c_init == 0])
+            wide = np.ptp(x_init)
+            if (
+                np.all(np.isinf(self.support))
+                and failed.size == 1
+                and wide > 0
+            ):
+                # A line through one point has any slope, and the scale was 1
+                # whatever the unit of the ages: a Gumbel in units of 1e6
+                # was not fitted at all
+                at = (failed[0] - init[0]) / init[1]
+                init[1] = wide / 2.0
+                init[0] = failed[0] - at * init[1]
         else:
             with np.errstate(all="ignore"):
                 # Remove x where x is out of support

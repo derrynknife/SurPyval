@@ -36,6 +36,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
@@ -847,6 +848,27 @@ turnbull_estimator, hr
 
             check_weighted_fit(surv_data, how)
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
+        joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
+        if joined is not None:
+            # Start-stop rows: the same likelihood, without a window. The
+            # model keeps the data as given.
+            model = self._fit_from_surpyval_data(
+                joined,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                init,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+                hr,
+            )
+            model.data = {"x": x, "c": c, "n": n, "t": t}
+            model.surv_data = surv_data
+            return model
         # Clamp the truncation values to the (possibly finite) support edges
         tl, tr = self._clamp_truncation_to_support(t, offset)
 
