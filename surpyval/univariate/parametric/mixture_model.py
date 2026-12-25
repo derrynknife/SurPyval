@@ -84,6 +84,12 @@ if TYPE_CHECKING:
 # ``MixtureModel._component_log_likelihood``).
 LOG_FLOOR = -1e4
 
+#: The curvature of the likelihood along its flattest direction, as a share
+#: of that along its steepest, below which a mixture's fit says that the
+#: data barely determine a component. Of 200 ordinary mixtures of two
+#: (Weibull, Normal and Gumbel, 200 units) none was below it.
+_BARELY = 1e-6
+
 
 #: The printout's line for a fit whose likelihood has no upper limit,
 #: whatever the data (``fitters.no_ceiling``).
@@ -1684,6 +1690,7 @@ class MixtureModel(
             self.maximum = (
                 "local maximum" if self._no_highest_point else reached(True)
             )
+            self._warn_if_barely_determined()
         self._warn_if_unexplained_rows()
         return self
 
@@ -1985,6 +1992,73 @@ class MixtureModel(
                             "inspection interval that its failures fall in"
                         )
         return None
+
+    def _curvatures(self) -> tuple[npt.NDArray, npt.NDArray] | None:
+        """The eigenvalues (least first) and eigenvectors of the observed
+        information at the fit, in the coordinates of :meth:`_pack` with a
+        location in units of its component's scale: the others are logs,
+        so none depends on the unit of time. ``None`` where the fit has no
+        covariance."""
+        try:
+            cov = self._theta_covariance()
+        except ValueError:
+            return None  # (asking for the covariance says why)
+        bounds = [tuple(b) for b in self.dist.bounds]
+        scales = [j for j, b in enumerate(bounds) if b == (0, None)]
+        params = np.asarray(self.params, dtype=float)
+        unit = np.ones(len(cov))
+        for i in range(self.m):
+            for j, b in enumerate(bounds):
+                if b == (None, None) and len(scales) == 1:
+                    at = self.m - 1 + i * len(bounds) + j
+                    unit[at] = params[i, scales[0]]
+        with np.errstate(all="ignore"):
+            info = safe_inv(cov / unit[:, None] / unit[None, :])
+        if not np.all(np.isfinite(info)):
+            return None
+        values, vectors = np.linalg.eigh((info + info.T) / 2)
+        return values, vectors
+
+    def _warn_if_barely_determined(self) -> None:
+        """Warn where the likelihood has a highest point but is nearly
+        level along some direction through it: its curvature there is
+        below ``_BARELY`` of the greatest, in the coordinates of
+        :meth:`_curvatures`, which do not depend on the unit of time. It
+        names the parameters that move and their component.
+
+        :meth:`_undetermined` asks of a scale on its own, all else held. A
+        Gumbel component of scale 0.08 among inspections 2 apart can have
+        its best place and be 0.04 lower in log-likelihood at a scale of
+        0.01, once its location moves too: the standard error of the 0.08
+        is 42, and nothing said so."""
+        found = self._curvatures()
+        if found is None:
+            return
+        values, directions = found
+        if values[-1] <= 0 or values[0] >= _BARELY * values[-1]:
+            return
+        # The coordinates: the m - 1 log-ratios of the weights, then each
+        # component's parameters
+        along = np.abs(directions[:, 0])[self.m - 1 :]
+        moves = along.reshape(self.m, -1)
+        i = int(np.argmax(np.max(moves, axis=1)))
+        params = np.asarray(self.params, dtype=float)
+        which = " and ".join(
+            f"{name} ({params[i, j]:.4g})"
+            for j, name in enumerate(self.dist.parameter_names)
+            if moves[i, j] > 0.1 * np.max(moves[i])
+        )
+        warnings.warn(
+            f"The data barely determine {which} of mixture component {i} "
+            f"(weight {np.asarray(self.w)[i]:.3g}): the likelihood is "
+            "nearly level along them, so quite other values fit almost as "
+            "well and their standard errors mean little, as for a component "
+            "narrower than the inspection interval that its failures fall "
+            "in. Read the mixture's functions (sf, qf) rather than those "
+            "parameters, or fit fewer components.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _long_moves(self, params_i: npt.NDArray) -> list:
         """The ways a component can run off, each as the parameters to
