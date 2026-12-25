@@ -75,6 +75,53 @@ v0.36 (unreleased)
   ``formula``. A covariate speeds both clocks up alike, as in an accelerated
   failure time model. Every prediction and bound of such a model takes ``Z``.
   Fits without covariates give what they gave.
+- **New models for repeated events.** Each has bounds, and most have simulation and forecasts;
+  the chapters on recurrent events show them.
+
+  - ``SplineNHPP``: a rate that can fall and rise again, by a restricted cubic spline for the
+    log of the cumulative intensity. It can be the baseline of ``ProportionalIntensityNHPP``
+    and, for the recurrent events, of ``JointFrailty.fit(baseline=SplineNHPP(knots))``.
+  - ``ProportionalIntensityRenewal`` (Kijima I and II), ``ProportionalIntensityARA``,
+    ``ProportionalIntensityARI`` and ``ProportionalIntensityG1Renewal``: imperfect repair with
+    covariates. ``mcf``, ``count`` and the forecasts take an item's covariates.
+  - ``TerminalMCF`` and ``GhoshLin``: the mean number of events where a death or a
+    retirement ends the history, and its regression. ``mcf_diff`` compares two
+    ``TerminalMCF`` fits.
+  - ``RecurrentCoxFrailty``: ``AndersenGill`` with a frailty for each item or cluster.
+  - ``CauseSpecificFrailty``: several types of event on an item, tied by one frailty.
+  - ``frailty="gamma", nested=True`` with ``cluster=`` on the repairable-system models: each
+    item has its own frailty within its cluster's. The model has the variance between
+    clusters and between the items of one, their bounds and tests, and forecasts of an item
+    given its own history and its cluster's.
+  - ``CauseSpecificPanelCountMCF`` and ``CauseSpecificPanelCountRegression``: counts by
+    failure mode, known only at inspections.
+- **New models for lives in whole counts** (cycles, months, demands).
+
+  - ``PH`` and ``PO`` regressions on a discrete baseline (``Geometric``, ``DiscreteWeibull``
+    and the others) fit counts by the likelihood of counts (#2236). v0.35 refused them.
+  - ``DiscreteTimeRegression.fit_tvc``: covariates that change over the counts.
+  - ``DiscreteTimeCompetingRisks``: several causes fitted together, and
+    ``DiscreteTimeMultiState``: one such regression for each state left. Both prove their
+    maximum (``model.maximum_gap``).
+- **New models for lifetimes that go together.**
+
+  - ``CopulaRegression``: two lifetimes with covariates on each (PH, AFT or PO) and on how
+    strongly they are linked.
+  - ``Clayton``, ``Gumbel``, ``Frank`` and ``Joe`` take three to ten series, with one
+    parameter for every pair.
+  - ``BivariateTurnbull``: the joint survival of two lifetimes with any censoring, and no
+    copula chosen. Its ``maximum`` is ``"verified"``, and where the data leave the estimate
+    open, ``sf_range`` and ``mass_range`` give the whole range.
+  - ``CompetingRisksFrailty``: a parametric regression for each cause, tied by one frailty
+    for each group.
+- **More kinds of data.** The parametric shared frailty models take late entry
+  (``entry_selects`` says whether units or whole groups are selected), left- and
+  interval-censored rows. ``ParametricCompetingRisksRegression`` takes left- and
+  interval-censored rows. ``PanelMultiStateRegression`` takes covariates on the
+  misclassification and on the starting state. ``DiscreteTimeRegression.fit`` takes a
+  ``SurpyvalData``.
+- The regressions among the new models refuse data proven to have no best estimate
+  (``NoFiniteMaximumError``, a ``ValueError``), naming the covariate, the cause and what to do.
 
 **Changed.**
 
