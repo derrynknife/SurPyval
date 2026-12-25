@@ -453,3 +453,41 @@ def test_issue_1610_fit_from_df_takes_the_splines_df():
         surv.RoystonParmar.fit_from_df(x_col="x")
     with pytest.raises(ValueError, match="must be a pandas DataFrame"):
         surv.RoystonParmar.fit_from_df(df=3, x_col="x")
+
+
+@pytest.mark.parametrize("df", [2, 3, 4])
+def test_the_knots_count_events_that_share_a_time(df):
+    # As flexsurv places them (``quantile`` of the log time of every
+    # uncensored row) and as RoystonParmarRegression does. On the breast
+    # cancer data of flexsurv's own tests (299 events at 270 times; not
+    # kept here) the regression's fits on knots placed so have the
+    # log-likelihoods those tests expect: -788.981902 on the odds scale
+    # and -792.863798 on the hazard scale, one interior knot
+    from surpyval.datasets import load_rossi_static
+    from surpyval.univariate.regression.royston_parmar_regression import (
+        regression_knots,
+    )
+
+    data = load_rossi_static()
+    x, c = data["week"].to_numpy(float), 1 - data["arrest"].to_numpy()
+    seen = np.log(x[c == 0])
+    assert np.unique(seen).size < seen.size
+    want = np.quantile(seen, np.linspace(0, 1, df + 1))
+    rows = RoystonParmar.fit(x, c=c, df=df)
+    np.testing.assert_allclose(rows.knots, want, rtol=1e-14)
+    # the same data as counts
+    at, n = np.unique(np.column_stack([x, c]), axis=0, return_counts=True)
+    counted = RoystonParmar.fit(at[:, 0], c=at[:, 1], n=n, df=df)
+    np.testing.assert_allclose(counted.knots, want, rtol=1e-14)
+    Z = data[["fin"]].to_numpy(float)
+    beside = regression_knots(x, Z, c, None, None, df)
+    np.testing.assert_allclose(beside, want, rtol=1e-14)
+
+
+def test_the_knots_of_intervals_count_each_of_them():
+    # No event seen exactly: the ends of the intervals, n times each
+    x, n = [[1.0, 2.0], [2.0, 5.0], [5.0, 9.0], [9.0, 14.0]], [9, 1, 2, 3]
+    ends = np.log(np.concatenate([np.repeat(np.array(x), n, axis=0)]))
+    model = RoystonParmar.fit(x, c=[2] * 4, n=n, df=2)
+    want = np.quantile(ends.ravel(), [0, 0.5, 1])
+    np.testing.assert_allclose(model.knots, want, rtol=1e-14)

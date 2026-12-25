@@ -149,6 +149,7 @@ RULES = {
     "occupancy": (0.0, 1.0, 0),
     # The expected time spent in a state since the start: grows with time
     "length_of_stay": (0.0, np.inf, 1),
+    "probability_of_reaching": (0.0, 1.0, 1),
     "mcf": (0.0, np.inf, 1),
     "iif": (0.0, np.inf, 0),
     "qf": (-np.inf, np.inf, 1),
@@ -165,6 +166,7 @@ COUNTING_RULES["next_failure_sf"] = (0.0, 1.0, -1)
 # The totals over the causes of a cause-specific intensity model
 COUNTING_RULES.update(
     total_cif=COUNTING_RULES["cif"],
+    total_mcf=COUNTING_RULES["mcf"],
     total_iif=COUNTING_RULES["iif"],
     total_mtbf=COUNTING_RULES["mtbf"],
 )

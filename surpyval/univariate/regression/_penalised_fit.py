@@ -49,6 +49,7 @@ def fit_parametric_penalised(
     tol: float,
     w: npt.ArrayLike | float | None = None,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> ParametricRegressionModel:
     """The penalised fit of a parametric regression ``fitter`` of family
     ``kind``, whose covariates enter through ``link`` (its
@@ -151,6 +152,7 @@ def fit_parametric_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
     res, scale = fit.result, fit.penalty.scale
     inv_trans, const = built["inv_trans"], built["const"]
@@ -252,6 +254,7 @@ class PenalisedFitMixin:
         tr: npt.ArrayLike | None = None,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the model with a ridge, lasso or elastic-net penalty on the
@@ -320,6 +323,10 @@ class PenalisedFitMixin:
             (counts ``n``). As every penalised fit, a weighted one has no
             standard errors or bounds, and its ``aic`` and ``bic`` are
             refused, as for every weighted fit.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter or leave together: see
+            ``penalty_groups`` of :meth:`fit`, and
+            :mod:`~surpyval.univariate.regression._group_penalty`.
 
         Returns
         -------
@@ -356,4 +363,5 @@ class PenalisedFitMixin:
             standardise,
             tol,
             w,
+            penalty_groups=penalty_groups,
         )

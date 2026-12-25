@@ -908,11 +908,14 @@ def last_active(
     """The last time in each ``(start, end)`` at which ``rate`` is at
     ``level`` or above, for one that has fallen below it by ``end``
     (``start`` if it is below from there on), after ``halvings`` halvings
-    of the interval. The area up to it changes with the square of its
-    error, so 30 are enough for that."""
-    lo, hi = start, end
+    of the interval (of its logarithm while its ends are far apart: an
+    ``end`` can be ``inf``). The area up to it changes with the square of
+    its error, so 30 are enough for that."""
+    lo, hi = start, np.minimum(end, 1e300)
     for _ in range(halvings):
-        middle = 0.5 * (lo + hi)
+        # (the square root of each, as their product can overflow)
+        middle = np.sqrt(np.maximum(lo, 1e-300)) * np.sqrt(hi)
+        middle = np.where(hi > 4.0 * lo, middle, 0.5 * (lo + hi))
         above = rate(middle) >= level
         lo, hi = np.where(above, middle, lo), np.where(above, hi, middle)
     return lo
@@ -1372,13 +1375,13 @@ def _gap_states(model: Any, x: np.ndarray, item: np.ndarray) -> tuple:
         ages = float(model.q) * before
     else:
         gaps = _previous_in_item(x - before, item)
-        ages = KijimaIIVirtualAges(gaps, item)(float(model.q))
-    hazard, _ = _virtual_age_functions(model)
+        with np.errstate(over="ignore"):  # (past the largest number: inf)
+            ages = KijimaIIVirtualAges(gaps, item)(float(model.q))
+    _virtual_age_functions(model)  # (refuses a step function)
+    from .renewal_model import hazard_gained
 
     def grown(rows: np.ndarray, t: np.ndarray) -> np.ndarray:
-        age = ages[rows]
-        with np.errstate(all="ignore"):
-            return hazard(age + (t - before[rows])) - hazard(age)
+        return hazard_gained(model.model, ages[rows], t - before[rows])
 
     return before, grown
 
@@ -1465,8 +1468,12 @@ def corrected_simulation(
     The systems are those a plain simulation to ``max(x)`` draws for the
     same seed.
     """
-    from surpyval.recurrent.simulation import simulate_sequences
+    from surpyval.recurrent.simulation import (
+        simulate_sequences,
+        warn_ended_early,
+    )
     from surpyval.utils.rng import as_generator
+    from surpyval.utils.warnings import caller_stacklevel
 
     at, back = np.unique(np.asarray(x, dtype=float), return_inverse=True)
     run = simulate_sequences(
@@ -1476,10 +1483,13 @@ def corrected_simulation(
         close=np.full(items, float(at[-1])),
         max_events=max_events,
     )
+    warn_ended_early(run, caller_stacklevel())
     counts, exposed = corrected_counts(
         model, at, run.x, run.i, run.c == 0, items
     )
     count, error = combine(counts, exposed)
+    unknown = at > run.lost_from
+    count[unknown] = error[unknown] = np.nan
     # Each time has its own b, so the estimates can cross by a fraction of
     # their error: an expected count does not fall.
     return np.maximum.accumulate(count)[back], error[back], run
