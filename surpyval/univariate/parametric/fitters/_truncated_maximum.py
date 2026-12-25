@@ -23,6 +23,7 @@ reaches it, so a fit below it is not the maximum.
 """
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -792,9 +793,10 @@ def _only_touch(rows: Rows) -> bool:
     return bool(free[touch].all() and (~touch | bounded).any())
 
 
-def _outgrows(rows: Rows, hr: float = 1.0) -> bool:
+def _outgrows(rows: Rows, hr: float = 1.0, logs: bool = False) -> bool:
     """Whether the likelihood of a ``GumbelLEV`` has no upper limit for an
-    exact failure at the end ``x`` of its own window (:func:`at_own_end`).
+    exact failure at the end ``x`` of its own window (:func:`at_own_end`), or
+    with ``logs`` that of a Frechet, a ``GumbelLEV`` on the log of the ages.
 
     Put the mode at the earliest end ``e`` of a range that ends inside its
     window, and let the scale ``s`` fall to 0. The density at ``x`` given the
@@ -802,18 +804,181 @@ def _outgrows(rows: Rows, hr: float = 1.0) -> bool:
     ``p`` after ``e`` loses a factor of :math:`e^{-(p - e) / s}`, or
     :math:`e^{-(p - l) / s}` where its window starts at ``l`` after ``e``;
     ``e`` explains all the others. So the log-likelihood grows as the sum of
-    those exponents, where it is above 0. (A known hazard ratio ``hr`` raises
-    the survival function to that power, and multiplies the exponents of what
-    is lost: the density at ``x`` given the window is the same, as there
-    nearly every unit survives.)"""
+    those exponents, where it is above 0. Where it is 0 it grows as the log
+    of ``1 / s``, once for each exact failure. (A known hazard ratio ``hr``
+    raises the survival function to that power, and multiplies the exponents
+    of what is lost: the density at ``x`` given the window is the same, as
+    there nearly every unit survives.)"""
     _, e = _shared_age(rows)
     own = rows.exact & (rows.end == rows.tr) & (rows.end < e)
     late = (rows.start > rows.tl) & (rows.start > e)
     if np.isinf(e) or not own.any():
         return False
-    gain = float(np.sum((rows.n * (e - rows.end))[own]))
-    lost = (rows.n * (rows.start - np.maximum(rows.tl, e)))[late]
-    return gain - hr * float(np.sum(lost)) > 1e-9 * gain
+    x, p, start = rows.end[own], rows.start[late], np.maximum(rows.tl, e)[late]
+    gains, losses = rows.n[own], hr * rows.n[late]
+    if logs:
+        gain = float(np.sum(gains * np.log(e / x)))
+        net = gain - float(np.sum(losses * np.log(p / start)))
+    else:
+        gain = float(np.sum(gains * (e - x)))
+        net = gain - float(np.sum(losses * (p - start)))
+    if abs(net) > 1e-9 * gain:
+        return net > 0
+    return _no_less(gains, np.full(len(x), e), x, losses, p, start, logs)
+
+
+#: The most units whose gain and loss are compared in exact arithmetic
+_MOST_COUNTED = 1000
+
+
+def _no_less(
+    gains: npt.NDArray,
+    e: npt.NDArray,
+    x: npt.NDArray,
+    losses: npt.NDArray,
+    p: npt.NDArray,
+    start: npt.NDArray,
+    logs: bool,
+) -> bool:
+    """Whether the sum of ``gains (e - x)`` is no less than that of
+    ``losses (p - start)``, exactly, for ages as given: at 1, 2 and 3 both
+    are 1, and rounding must not settle it. With ``logs`` the ages are their
+    logs, and the powers of the ages are compared. ``False`` where there are
+    too many units, or no whole numbers of them, to tell."""
+    counts = np.concatenate([gains, losses])
+    if np.sum(counts) > _MOST_COUNTED:
+        return False
+    if logs and not np.all(counts == np.round(counts)):
+        return False
+    sides = []
+    for n, high, low in ((gains, e, x), (losses, p, start)):
+        total = Fraction(1) if logs else Fraction(0)
+        for k, a, b in zip(n.tolist(), high.tolist(), low.tolist()):
+            if logs:
+                total *= (Fraction(a) / Fraction(b)) ** int(k)
+            else:
+                total += Fraction(k) * (Fraction(a) - Fraction(b))
+        sides.append(total)
+    return sides[0] >= sides[1]
+
+
+def _gathers_before(
+    rows: Rows, tied: float = 0.0, failed: float = 1.0
+) -> bool:
+    """Whether the likelihood has no upper limit for an exact failure at the
+    end ``x`` of its own window (:func:`at_own_end`), for a family whose law
+    can start at any age, with a finite density after it.
+
+    Take ``x`` the earliest such failure, and a law that starts there, in the
+    limit where a density that rises to ``x`` at the rate ``r``, ever faster,
+    has ever less of the failures. Given a failure by ``x``, its density at
+    ``x`` is ``r``, without end. Every range that reaches past ``x`` keeps
+    its chance, and one whose window ends by ``x`` has it all where it
+    reaches that end. So the log-likelihood rises without end where no range
+    ends before ``x`` inside its window. (Where the earliest such end ``e``
+    is after ``x`` the law can start between the two.)
+
+    Where ``e`` is ``x`` itself, units known only to have failed by ``x``
+    each lose the log of ``r`` that each failure at its own end gains
+    (``failed`` times it), and exact failures at ``x`` in longer windows lose
+    ``tied`` times it: the gains must be the more.
+
+    There is a limit in every other case for the GeneralizedGamma and the
+    GeneralizedF, whose density on the log of the age is log-concave. Its
+    rate given a failure by then, ``r``, falls with the age and is above the
+    density's own slope, so a range that ends at ``e`` before ``x`` loses
+    ``r(x) (x - e)`` at least where the failure at ``x`` gains the log of
+    ``r(x)``."""
+    own = rows.exact & (rows.end == rows.tr)
+    if not own.any():
+        return False
+    x = float(np.min(rows.end[own]))
+    _, e = _shared_age(rows)
+    if x != e:
+        return x < e
+    here = rows.end == x
+    inside = here & (rows.end < rows.tr)
+    gained = float(np.sum(rows.n[here & own]))
+    lost = tied * float(np.sum(rows.n[inside & rows.exact]))
+    lost += failed * float(np.sum(rows.n[inside & ~rows.exact]))
+    return gained > lost * (1.0 + 1e-9)
+
+
+#: The families whose law can start at the failure itself: how many times the
+#: log of the distance to it an exact failure there in a longer window loses,
+#: and a unit known only to have failed by then (:func:`_gathers_before`).
+_STARTS_AT = {
+    "Uniform_": (0.0, 1.0),
+    "Exponential_": (0.0, 1.0),
+    "Rayleigh_": (1.0, 2.0),
+}
+
+
+def own_end_proves_none(
+    dist: Any,
+    data: Any,
+    offset: bool = False,
+    lfp: bool = False,
+    hr: float = 1.0,
+) -> str | None:
+    """What the refusal of ``data`` says, where a failure at the very end of
+    its own window (``x`` equal to its ``tr``) proves that the likelihood of
+    ``dist`` rises without end; ``None`` where it does not, or for a family
+    this does not know.
+
+    - ``GeneralizedGamma`` and ``GeneralizedF``: :func:`_gathers_before`,
+      as they tend to a power law that starts at any age;
+    - a ``Uniform``, and an ``Exponential`` or a ``Rayleigh`` with an
+      ``offset``: the same, with the start of the support for that of the
+      law, so no window may end before it;
+    - ``ExpoWeibull``: it tends to every Frechet as ``beta`` falls to 0 and
+      ``mu`` grows, so :func:`_outgrows` on the logs of the ages;
+    - ``GumbelLEV``: :func:`_outgrows`.
+
+    With a limited share (``lfp``) the fit has every one of those laws too,
+    as the share tends to 1, and an ``offset`` leaves the order of the ages
+    as it is. A family with an offset that this does not know (a Weibull) can
+    have no upper limit on any data, and its fits say so."""
+    name = type(dist).__name__
+    ends = np.asarray(data.tr, dtype=float)
+    if dist.discrete or not np.isfinite(ends).any():
+        return None
+    starts = name in _STARTS_AT and (offset or name == "Uniform_")
+    anywhere = name in ("GeneralizedGamma_", "GeneralizedF_")
+    extreme = name in ("ExpoWeibull_", "GumbelLEV_") and not offset
+    if not (starts or anywhere or extreme):
+        return None
+    free = offset or name in ("Uniform_", "GumbelLEV_")
+    rows = rows_of(data, (-np.inf, np.inf) if free else (0.0, np.inf))
+    if not at_own_end(rows):
+        return None
+    x = float(np.min(rows.end[rows.exact & (rows.end == rows.tr)]))
+    if starts:
+        counted = np.asarray(data._likelihood_counts(), dtype=float) > 0
+        if np.min(ends[counted]) < x or not _gathers_before(
+            rows, *_STARTS_AT[name]
+        ):
+            return None
+        way = "its support starts ever closer to that time"
+    elif anywhere:
+        if not _gathers_before(rows):
+            return None
+        way = (
+            "the distribution tends to one that starts there, which still "
+            "explains every other observation"
+        )
+    else:
+        if not _outgrows(rows, hr, name == "ExpoWeibull_"):
+            return None
+        e = _shared_age(rows)[1]
+        way = f"the failures gather at {e:g}, later than that time"
+    return no_maximum_refusal(
+        dist.name,
+        f"a failure at the end of its own window (x and its tr both {x:g}) "
+        f"raises it without end as {way}",
+        "Give such a failure as an interval that ends there, or give its "
+        "window's true end if that is later",
+    )
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
