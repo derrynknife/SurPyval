@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,405 of the 5,531 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,419 of the 5,577 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1641
-     - 501
+     - 1651
+     - 503
      - 68
-     - 1072
+     - 1080
    * - Likelihood ratio
-     - 1451
-     - 254
+     - 1461
+     - 256
      - 22
-     - 1175
+     - 1183
    * - Exact
-     - 58
+     - 60
      - 24
      - 12
-     - 22
+     - 24
    * - Bootstrap
-     - 1820
+     - 1839
      - 110
      - 4
-     - 1706
+     - 1725
    * - BCa
-     - 1535
+     - 1544
      - 27
      - 0
-     - 1508
+     - 1517
    * - Credible
      - 122
      - 89
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6650
-     - 1008
+     - 6700
+     - 1012
      - 111
-     - 5531
+     - 5577
 
 .. list-table::
    :header-rows: 1
@@ -94,10 +94,10 @@ Totals
      - 14
      - 71
    * - recurrent
-     - 806
-     - 38
+     - 856
+     - 42
      - 0
-     - 768
+     - 814
    * - multistate / competing risks
      - 235
      - 28
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6650
-     - 1008
+     - 6700
+     - 1012
      - 111
-     - 5531
+     - 5577
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -748,6 +748,13 @@ Recurrent
      - 0 of 1
      -
    * -
+     - ``next_failure_mean_cb``
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     -
+   * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
@@ -859,6 +866,20 @@ Recurrent
      - 1 of 2
      - 0 of 22
      - 0 of 11
+   * -
+     - ``next_failure_mean_cb``
+     - 1 of 4
+     - 1 of 4
+     - 0 of 1
+     - 0 of 8
+     - 0 of 4
+   * -
+     - ``next_failure_qf_cb``
+     - 1 of 5
+     - 1 of 5
+     - 0 of 1
+     - 0 of 10
+     - 0 of 5
    * -
      - ``next_failure_sf_cb``
      - 1 of 11
@@ -1722,6 +1743,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - InverseGaussian: ``param_cb`` (lr)
    - GeneralizedF: ``param_cb`` (lr)
    - GeneralizedF: ``param_cb`` (wald); a recorded shortfall
+
+``test_coverage_next_failure``
+   - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (wald); the median time to the next failure, and the mean, of one system at the end of its test
+   - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (lr); the median time to the next failure, and the mean, of one system at the end of its test
 
 ``test_coverage_nonparametric``
    - KaplanMeier: ``cb:sf`` (wald)

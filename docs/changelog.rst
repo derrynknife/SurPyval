@@ -37,12 +37,22 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
+  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
+  refuse ``"exact"`` and simulate as before.
   ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
+- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
+  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
+  repair. The other memories refuse it.
+  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
+  perfect or minimal repair. Those with full memory refuse it.
+- ``count(duration)`` also answers for ``GeneralizedRenewal``, ``ARA`` and
+  ``ARI``. It refuses Kijima II with ``q > 1`` where the failures can run away
+  to infinitely many (a wear-out lifetime).
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -55,6 +65,18 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- **The prediction ranges of existing ``forecast`` calls on a repairable fleet
+  change; the expected numbers do not.** The ranges carry the fit's uncertainty
+  by default (``uncertainty="fit"``): Poisson processes with and without
+  covariates or several causes, a shared gamma frailty and the repair models. A
+  90% range of a Crow-AMSAA fleet's failures one test length ahead held 56 to 59%
+  of them with the parameters taken as known, and 92 to 96% with the fit's (one
+  to four test lengths ahead). ``uncertainty=None`` gives the earlier range. Where
+  the fit's uncertainty cannot be had (a model built from its parameters, a
+  penalised fit, a frailty other than gamma) the range is the earlier one, with a
+  warning that says so. A repair model's ranges are then read off 10,000
+  simulated futures a unit among 1000 parameter draws; the calculation below is
+  that of ``uncertainty=None``. A forecast of units that fail once is unchanged.
 - ``GeneralizedGamma`` **fits to failures at known ages are proven.** Where the data have
   a maximum, the fit is now shown to be within 1e-6 of it over every parameter value, and
   ``maximum`` is ``"verified"`` with ``maximum_gap`` the bound, where it said ``"not
@@ -280,25 +302,22 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
-- **The expected count of a G1 renewal model is calculated, not simulated**,
-  where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
-  gave a simulation of 1000 histories, different on every call; they now give
-  the expected count to about 1e-6 (relative, above 1), for any lifetime
-  distribution, with a warning if that is not reached. The change is within the
-  simulation's error (with 1000 histories, about 2% of a count near 1, and less
-  of a larger one). A call that gives ``items`` or ``random_state`` still
-  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
-  ``method="simulation"``. With ``q < 0`` nothing changes.
-- **The expected count under imperfect repair is calculated, not simulated**,
-  in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
-  Kijima types), and of ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``, for
-  any continuous lifetime distribution or baseline intensity, to about 1e-6
-  (relative, above 1), with a warning if that is not reached. A call that gives
-  ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
-  it gave. Where the expected count is infinite the default is still the
-  simulation, and ``method="exact"`` refuses and says why: Kijima II with
-  ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
-  that the repairs let the age reach.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
+- **Simulated counts average 10,000 histories by default**, not 1,000, so their
+  error is about a third of what it was: ``mcf``, ``plot`` and a repair model's
+  ``forecast``, where the count is simulated.
+  ``items=1000`` with the same ``random_state`` gives the old numbers, for a
+  fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
+  all is simulated a group of units at a time, which bounds the memory it takes.
 - **Fit again if you used either of these:** weights ``w`` in an accelerated-life fit
   with ``GeneralLinear`` or ``GeneralLogLinear``, or ``tr_col`` and ``reached`` in
   ``ParametricMultiStateRegression.fit_from_df``. Both were read and then not used,
@@ -355,24 +374,9 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
-- **Late-entry data whose failures came early are refused by a** ``Weibull``,
-  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
-  each) and the failures' mean age (its log for the first two) is below the middle of the
-  time watched, the likelihood has no maximum: it keeps increasing as the distribution
-  spreads out. The fit used to return where the search stopped, with a warning. It now
-  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
-  multi-state model with such a cause or transition is refused too. Bootstrap refits
-  still go on, and are counted as refits with no maximum.
-- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
-  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
-  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
-  so a bound could move visibly from one ``random_state`` to another. The numbers
-  change by about that much, the movement is a little under half of what it was,
-  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
-  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
-  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
-  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
-  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
+  simulates and gives the numbers it gave (with ``items=1000``, where it gave
+  only ``random_state``); one that relied on ``np.random.seed`` alone needs
+  ``method="simulation"``. With ``q < 0`` nothing changes.
 - **A repair model's expected count is calculated, not simulated**: ``mcf(x)``
   and ``plot()`` of ``GeneralizedOneRenewal`` with ``q >= 0``,
   ``GeneralizedRenewal`` (both Kijima types), ``ARA`` and ``ARI``. They averaged
@@ -416,6 +420,14 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
@@ -1014,6 +1026,25 @@ v0.36 (unreleased)
   ``gonen_heller_concordance(ties="exclude")``: the concordance over the pairs with
   different scores.
 - ``sensitivity_fit``: the documentation says why no parametric bootstrap is offered.
+- **Repairable systems: the next failure.** ``next_failure_mean(age)`` and
+  ``next_failure_none(age)`` on every fitted Poisson process: the mean time to each unit's
+  next failure (in closed form for ``HPP``, ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and
+  ``MusaOkumoto``; infinite where the expected count over all time is finite), and the
+  chance that it never fails again. ``JelinskiMoranda.next_failure_mean()`` too.
+- ``next_failure_qf_cb(p, age)`` and ``next_failure_mean_cb(age)``: confidence bounds on the
+  time to the next failure, by the delta method, the likelihood ratio, the bootstraps and
+  (``HPP``) the exact interval. Parameters or refits that never reach the quantile count as
+  infinite: an upper bound of ``inf`` says the data allow it.
+- ``next_failure(...)``: these answers in one call, as plain data (a dictionary a unit),
+  with 90% one-sided bounds on the cautious side by default.
+- ``forecast(..., uncertainty="fit")``: prediction ranges that carry the fitted parameters'
+  uncertainty as well as the count's, for each period and to each horizon, with the
+  distribution of the total (``pmf``). They are calculated for the Poisson processes and a
+  shared gamma frailty. For the renewal models (``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA``, ``ARI``) the simulated futures are shared among
+  ``draws=`` sets of parameters drawn from the fit (1000 by default). With few failures
+  these fall short: at 90%, with six failures, they held 79%. The docstring says so and
+  names ``fit_bayes(...).count`` for that case.
 
 v0.35 (24 December 2026)
 ------------------------
