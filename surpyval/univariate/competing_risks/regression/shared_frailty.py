@@ -151,6 +151,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._assembly import (
     delta_variance,
@@ -251,6 +252,7 @@ class _Refit:
     "Use WeibullFrailty.fit_bayes on the failures of any cause, or "
     "ParametricCompetingRisksRegression.fit_bayes without the frailty.",
 )
+@names_its_missing_bounds
 class CompetingRisksFrailty(
     InformationCriteriaMixin,
     ParameterBoundsMixin,
