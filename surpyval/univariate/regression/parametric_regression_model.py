@@ -2112,6 +2112,12 @@ class ParametricRegressionModel(
         built-in links; an accelerated life model is refused, since its
         life model has no "no effect" value in general.
 
+        For an additive hazards model the chi-squared distribution can be
+        the wrong one, and the p-value too small: where the fit is on the
+        boundary of its support, which it warns of, and more generally on a
+        baseline whose hazard starts from 0, such as a Weibull of shape 2 or
+        more (:doc:`/regression/parametric`).
+
         Returns
         -------
         dict
