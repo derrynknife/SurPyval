@@ -238,22 +238,40 @@ def test_a_vine_is_proven_where_its_likelihood_is_a_sum():
     assert two.maximum == "not proven" and two.maximum_gap is None
 
 
-def test_a_likelihood_at_its_floor_proves_nothing():
-    """Far out every row is at the package's floor (1e-300), where its
-    log-likelihood is flat and not the likelihood's: a search that stopped
-    there was called proven, 14,463 below the peak."""
+def test_a_search_that_stops_far_out_goes_on_to_the_peak():
+    """Every likelihood used to stand at a floor (1e-300) far out, flat, and
+    a search that stopped there was called proven, 14,463 below the peak."""
     u = np.array([[0.907, 0.774], [0.123, 0.139], [0.158, 0.507]])
     family = Joe.rotated(180)
-    margins = [Uniform(), Uniform()]
-    with fit_anyway(), warnings.catch_warnings():
+    with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = family.fit(u, margins=margins)
+        model = family.fit(u, margins=[Uniform(), Uniform()])
     dims = dims_of(model)
-    far = _proof.Problem(family, dims, model.data.n).value(9999.0)
-    assert far == (-np.inf, np.inf)
+    assert model.params[0] == pytest.approx(2.63, abs=0.05)
+    assert _proof.Problem(family, dims, model.data.n).value(9999.0)[0] < -9e3
     found = _proof.prove(family, dims, model.data.n, 9999.0)
     assert found.theta == pytest.approx(2.63, abs=0.05)
     assert found.short_by < PROVEN_WITHIN
+
+
+def test_a_row_that_is_not_known_proves_nothing(monkeypatch):
+    x, _ = sample(Clayton, 2.0, 0, 30, False)
+    model = Clayton.fit(x, margins=[W, W])
+    rows = type(Clayton)._rows_loglik
+
+    def unknown(self, params, dims, known=None):
+        if known is not None:
+            known[0] = False
+        return rows(self, params, dims)
+
+    monkeypatch.setattr(type(Clayton), "_rows_loglik", unknown)
+    dims = dims_of(model)
+    assert _proof.Problem(Clayton, dims, model.data.n).value(2.0) == (
+        -np.inf,
+        np.inf,
+    )
+    found = _proof.prove(Clayton, dims, model.data.n, model.params[0])
+    assert found.short_by is None
 
 
 def test_a_proof_stops_at_the_work_allowed(monkeypatch):

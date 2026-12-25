@@ -41,7 +41,7 @@ from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
 )
-from surpyval.multivariate.parametric.copula.copula import _LOG_FLOOR, _U_CLIP
+from surpyval.multivariate.parametric.copula.copula import _U_CLIP
 from surpyval.utils import maximum_proof
 from surpyval.utils.intervals import widened
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -49,13 +49,10 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 #: How far a row's log-likelihood may be off by rounding, as a share of
 #: one more than its size; and more by the factor ``1 + _NEAR_A_SIDE/d``
 #: where it is only ``d`` from a side of the unit square. The parameter
-#: adds a factor of its own (``Problem.strain``). Measured, not
+#: adds a factor of its own (``Problem.strain``), and an interval one over
+#: its width. Measured, not
 #: derived: ``research/best_answer/copulas/check_rounding.py``.
 _ROUNDING, _NEAR_A_SIDE = 1e-13, 1e-3
-
-#: A row's log-likelihood at or below this is the package's floor, not its
-#: value.
-_FLOOR = float(np.log(_LOG_FLOOR)) + 1.0
 
 #: Rows of a kind beyond this many are put in about this many boxes, or
 #: about a fifteenth of the rows if that is more.
@@ -132,7 +129,7 @@ def rows_of(
     from its other end; ``None`` for a truncation window that is not
     covered (one with a right end in both series)."""
     weights = np.asarray(weights, dtype=float)
-    ends = []
+    ends: list = []
     codes = []
     sure = np.ones(weights.shape, dtype=bool)
     for d, turn in zip(dims, (turn_u, turn_v)):
@@ -158,10 +155,15 @@ def rows_of(
             if not m.any():
                 continue
             kind, swap = _kind(int(a), int(b))
-            r = (u0[m], u1[m]), (v0[m], v1[m])
-            x, y = r[::-1] if swap else r
-            exact = bool(sure[m].all())
-            out.append(Rows(kind, *x, *y, weights[m], 2 in (a, b), 1.0, exact))
+            x, y = (u0[m], u1[m]), (v0[m], v1[m])
+            if swap:
+                x, y = y, x
+            wide, exact = 2 in (a, b), bool(sure[m].all())
+            out.append(
+                Rows(
+                    kind, x[0], x[1], y[0], y[1], weights[m], wide, 1.0, exact
+                )
+            )
     if dims[0]["has_trunc"] or dims[1]["has_trunc"]:
         windows = [(d["ul"], d["ur"]) for d in dims]
         both = counted.copy()
@@ -262,6 +264,11 @@ class Problem:
                 x = np.where(inner, np.minimum(x, 1.0 - x), 0.5)
                 near = np.minimum(near, x)
         self.rounding = _ROUNDING * self.weights * (1.0 + _NEAR_A_SIDE / near)
+        # An interval's likelihood is a difference, the finer the less of it
+        for d in dims:
+            width = np.asarray(d["uhi"], float) - np.asarray(d["ulo"], float)
+            width = np.where(d["c"] == 2, np.maximum(width, 1e-300), 1.0)
+            self.rounding = self.rounding / width
         # The margins' densities do not depend on the parameter
         self.dims = [
             {**d, "logf": np.zeros_like(np.asarray(d["logf"], dtype=float))}
@@ -342,14 +349,11 @@ class Problem:
         rounding can have changed it by."""
         self.calls += 1
         self.work.take(_WORK_VALUE + self.weights.size)
-        rows = self.family._rows_loglik([self.parameter(t)], self.dims)
-        chance = rows
-        if any(d["has_trunc"] for d in self.dims):
-            mass = self.family._trunc_logmass([self.parameter(t)], *self.dims)
-            chance = np.minimum(rows + mass, mass)
-        if not (np.min(chance, initial=0.0) > _FLOOR):
-            # The package keeps a likelihood at ``_LOG_FLOOR`` or above: the
-            # value is no longer that of ``L``
+        known = np.ones(self.weights.shape, dtype=bool)
+        rows = self.family._rows_loglik([self.parameter(t)], self.dims, known)
+        if not np.all((known & np.isfinite(rows)) | ~(self.weights > 0)):
+            # A row whose likelihood is too small for a float, and has no
+            # form in logs, stands at a floor: this is no value of ``L``
             return -np.inf, np.inf
         return (
             float(self.weights @ rows),
@@ -838,9 +842,13 @@ def prove(
     likelier = False
     try:
         with np.errstate(all="ignore"):
-            if not np.isfinite(problem.value(t)[0]):
-                t = _uphill(problem, _start(problem))
-                likelier = True
+            here, error = problem.value(t)
+            if not 4 * error < 0.1 * within:
+                # Too far out to tell 1e-6, or where the likelihood is not
+                # known: a search that stopped there may have stopped early
+                other_t = _uphill(problem, _start(problem))
+                if problem.value(other_t)[0] > here:
+                    t, likelier = other_t, True
             for _ in range(4):
                 try:
                     t, short = _prove_at(problem, other, t, within)
@@ -861,8 +869,7 @@ def prove(
 
 
 def _start(problem: Problem) -> float:
-    """The likeliest point of a coarse grid, for a search that stopped where
-    every likelihood is at its floor."""
+    """The likeliest point of a coarse grid."""
     if problem.gaussian:
         grid = 3.0 * np.tanh(np.linspace(-3.0, 3.0, 13))
     else:
