@@ -137,6 +137,8 @@ from surpyval.serialisation import (
     INT,
     INTS,
     NAN,
+    RAW,
+    SCHEMA_CURVES_AT_THE_MIDDLE,
     Field,
     SerialisableMixin,
 )
@@ -184,6 +186,7 @@ from .._prediction import (
 )
 from .._risk_set_least_squares import (
     RiskSetLeastSquares,
+    from_the_middle,
     own_units,
     risk_set_sums,
 )
@@ -529,26 +532,45 @@ _RUNOFF_ADVICE = (
 
 
 #: The largest log hazard ratio, from a unit whose multiplicative
-#: covariates are all 0 to those in the data, whose exponential's square (in
-#: the curves' variance) a float holds.
-_FAR_FROM_0 = 350.0
+#: covariates are all 0 to one at their middle, whose exponential's square
+#: (in the curves' variance) a float holds.
+_HELD_AT_0 = 350.0
+
+_NOT_HELD = (
+    "CoxAalen's cumulative coefficients are those of a unit whose "
+    "multiplicative covariates are all 0, and these are so far from 0 that a "
+    "float cannot hold them: they are nan. The hazard ratios and every "
+    "prediction are not affected. To have the curves, subtract a constant "
+    "from those columns of Z and fit again."
+)
 
 
-def _refuse_far_from_0(
-    Z: npt.NDArray, columns: npt.NDArray, shift: float
-) -> None:
-    """Refuse curves that a float cannot hold: they are those of a unit
-    with the multiplicative covariates ``Z`` at 0."""
-    middle = ", ".join(f"{m:.6g}" for m in np.median(Z, axis=0))
-    raise ValueError(
-        "CoxAalen's curves are those of a unit whose multiplicative "
-        "covariates are all 0, and with these covariates a float cannot "
-        "hold them: the log hazard ratio from there to the data is "
-        f"{shift:.4g}. Subtract a constant from the covariate column(s) "
-        f"{describe_columns(columns)} of Z, such as the median ({middle}), "
-        "here and wherever the model is asked: the coefficients and the "
-        "predictions stay the same."
-    )
+def _at_0(
+    A: npt.NDArray,
+    cov: npt.NDArray,
+    cross: npt.NDArray,
+    beta: npt.NDArray,
+    V: npt.NDArray,
+    middle: tuple[npt.NDArray, npt.NDArray],
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The curves ``A``, their covariance ``cov`` and that with ``beta``,
+    ``cross``, of a unit at 0, from those of one at the ``middle`` of the
+    additive and the multiplicative covariates: with ``M`` the matrix of the
+    first shift and ``m`` the second, ``A_0 = e^{-beta'm} M A``, by the delta
+    method in ``A`` and ``beta`` (covariance ``V``). nan where no float holds
+    them."""
+    shift, m = from_the_middle(middle[0]), middle[1]
+    away = float(beta @ m)
+    if not abs(away) <= _HELD_AT_0:
+        none = [np.full_like(v, np.nan) for v in (A, cov, cross)]
+        return none[0], none[1], none[2]
+    Dm = cross @ m
+    cross = np.exp(-away) * (shift @ (cross - A[:, :, None] * (V @ m)))
+    cov = cov + float(m @ V @ m) * A[:, :, None] * A[:, None, :]
+    both = A[:, :, None] * Dm[:, None, :]
+    cov = cov - both - np.swapaxes(both, 1, 2)
+    cov = np.exp(-2.0 * away) * (shift @ cov @ shift.T)
+    return np.exp(-away) * (A @ shift.T), cov, cross
 
 
 def _units(
@@ -777,7 +799,9 @@ class CoxAalenModel(
 
     #: The event times at which ``A`` is estimated.
     x: npt.NDArray
-    #: The cumulative regression functions at ``x``, ``(len(x), q)``.
+    #: The cumulative regression functions at ``x``, ``(len(x), q)``: those
+    #: of a unit whose multiplicative covariates are 0, and ``nan`` where
+    #: these are so far from 0 that no float holds them.
     A: npt.NDArray
     #: The multiplicative coefficients (``params`` and ``coef`` are the
     #: same array).
@@ -791,6 +815,13 @@ class CoxAalenModel(
     #: ``A`` with ``beta`` (``(len(x), q, p)``).
     _A_cov: npt.NDArray
     _A_beta_cov: npt.NDArray
+    #: Where predictions are taken from, if some covariate is far from 0
+    #: for its range: that one's median (0 for the others; an entry per
+    #: column of ``Z``), and the three above for a unit there, not at 0.
+    _middle: npt.NDArray | None = None
+    _A_middle: npt.NDArray | None = None
+    _A_cov_middle: npt.NDArray | None = None
+    _A_beta_cov_middle: npt.NDArray | None = None
     _cov: npt.NDArray
     _robust_cov: npt.NDArray
     _aliased: npt.NDArray
@@ -868,6 +899,36 @@ class CoxAalenModel(
     def _coef(self) -> npt.NDArray:
         return np.where(np.isnan(self.beta), 0.0, self.beta)
 
+    def _design(
+        self, X: npt.NDArray, Zm: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The rows of :meth:`_rows` taken from the middle of the covariates
+        that are far from 0 (:attr:`_middle`), for :meth:`_curves`: from 0,
+        ``e^{beta'Z}`` is no float for a date in days."""
+        if self._middle is None:
+            return X, Zm
+        added = X[:, 1:] - self._middle[self.additive]
+        X = np.column_stack([X[:, 0], added])
+        return X, Zm - self._middle[self.multiplicative]
+
+    def _curves(self) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+        """``A``, its covariance and that with ``beta``, for
+        :meth:`_design`'s rows, an aliased column as 0."""
+        found = self.A, self._A_cov, self._A_beta_cov
+        if (
+            self._A_middle is not None
+            and self._A_cov_middle is not None
+            and self._A_beta_cov_middle is not None
+        ):
+            found = self._A_middle, self._A_cov_middle, self._A_beta_cov_middle
+        A, cov, cross = (np.where(np.isnan(v), 0.0, v) for v in found)
+        return A, cov, cross
+
+    def _held_at_0(self) -> bool:
+        """Whether floats hold :attr:`A`, the curves of a unit whose
+        multiplicative covariates are 0."""
+        return self._middle is None or not np.isnan(self.A[:, 0]).any()
+
     def __repr__(self) -> str:
         lines = [
             "Semi-Parametric Regression SurPyval Model",
@@ -881,7 +942,12 @@ class CoxAalenModel(
         se = self.standard_errors()
         for nm, b, s in zip(self.parameter_names, self.beta, se):
             lines.append(f"   {nm:>10}  :  {b: .6f}  (se {s:.6f})")
-        if self.x.size:
+        if self.x.size and not self._held_at_0():
+            lines.append(
+                "Cumulative additive effects: no float holds those of a unit "
+                "with covariates of 0"
+            )
+        elif self.x.size:
             lines.append(f"Cumulative additive effects at t = {self.x[-1]:g}:")
             for nm, a in zip(self.term_names, self.A[-1]):
                 lines.append(f"   {nm:>10}  :  {a: .6f}")
@@ -1059,12 +1125,16 @@ class CoxAalenModel(
         as a table: one row per time (the event times, or ``x``), one
         column per term (:attr:`term_names`), for a unit with every
         multiplicative covariate at 0. A step function, 0 before the first
-        event time and held after the last.
+        event time and held after the last. Where these covariates are so far
+        from 0 that no float holds it (a date in days), it is ``nan``, with a
+        warning that says to subtract a constant; the predictions stand.
         """
         import pandas as pd
 
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
+        if not self._held_at_0():
+            warnings.warn(_NOT_HELD, stacklevel=caller_stacklevel())
         values = self._at(self.A, t)[:, cols]
         values[np.isnan(t) | self._beyond(t)] = np.nan
         return pd.DataFrame(
@@ -1159,6 +1229,14 @@ class CoxAalenModel(
         check_alpha_ci(alpha_ci)
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
+        if not self._held_at_0():
+            if method == "bootstrap":
+                check_refits(1000 if n_boot is None else n_boot, random_state)
+            else:
+                refuse_unused_bootstrap_options(n_boot, random_state, method)
+            warnings.warn(_NOT_HELD, stacklevel=caller_stacklevel())
+            ends = (2,) if bound == "two-sided" else ()
+            return np.full((t.size, cols.size) + ends, np.nan)
         if method == "bootstrap":
             out = self._bootstrap_cumulative_cb(
                 t, cols, alpha_ci, bound, n_boot, random_state
@@ -1244,16 +1322,16 @@ class CoxAalenModel(
     def _cumulative_hazard(self, x: npt.NDArray, Z: Any) -> tuple:
         """``(H*, H, X, Zm, x, risk)``: the estimate ``H = e^{beta'Zm}
         X'A(x)``, its running maximum from 0 floored at 0 (what the model
-        predicts with), the rows paired with ``x``, the times, and
-        ``e^{beta'Zm}``."""
+        predicts with), the rows paired with ``x`` (:meth:`_design`), the
+        times, and ``e^{beta'Zm}``."""
         X, Zm = self._rows(Z)
         check_paired_rows(x.size, X.shape[0], grid=False)
         if x.size == 1 and X.shape[0] > 1:
             x = np.repeat(x, X.shape[0])
         X = np.broadcast_to(X, (x.size, X.shape[1]))
         Zm = np.broadcast_to(Zm, (x.size, Zm.shape[1]))
+        (X, Zm), (A, _, _) = self._design(X, Zm), self._curves()
         risk = np.exp(Zm @ self._coef())
-        A = np.where(np.isnan(self.A), 0.0, self.A)
         if A.shape[0] == 0 or x.size == 0:
             zero = np.where(np.isnan(x), np.nan, 0.0)
             return zero, zero, X, Zm, x, risk
@@ -1343,8 +1421,7 @@ class CoxAalenModel(
         risk: npt.NDArray,
     ) -> npt.NDArray:
         """The delta-method standard error of ``H = e^{beta'Zm} X'A(t)``."""
-        C = np.where(np.isnan(self._A_cov), 0.0, self._A_cov)
-        D = np.where(np.isnan(self._A_beta_cov), 0.0, self._A_beta_cov)
+        _, C, D = self._curves()
         V = np.where(np.isnan(self._cov), 0.0, self._cov)
         g_A = risk[:, None] * X
         g_b = H[:, None] * Zm
@@ -1408,10 +1485,12 @@ class CoxAalenModel(
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()
-        H_star, _, X, Zm, t, risk = self._cumulative_hazard(t, Z)
+        H_star, H, X, Zm, t, risk = self._cumulative_hazard(t, Z)
         if t.size != x_arr.size:
             shape = t.shape
-        se = self._H_se(t, X, Zm, H_star, risk)
+        # (of the estimate itself: with its running maximum in one term, the
+        # band moved with the origin of a covariate where the estimate falls)
+        se = self._H_se(t, X, Zm, H, risk)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
         lo, hi = survival_bounds(H_star, se, z, bound_type)
         if bound != "two-sided":
@@ -1572,8 +1651,7 @@ class CoxAalenModel(
     # -- concordance ------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
-        X, Zm = self._rows(Z)
-        A = np.where(np.isnan(self.A), 0.0, self.A)
+        (X, Zm), (A, _, _) = self._design(*self._rows(Z)), self._curves()
         last = A[-1] if A.shape[0] else np.zeros(X.shape[1])
         risk = (X @ last) * np.exp(Zm @ self._coef())
         return np.broadcast_to(risk, x.shape)
@@ -1589,7 +1667,8 @@ class CoxAalenModel(
     _model_tag = "CoxAalenModel"
     _model_kind = "a Cox-Aalen model"
     _dict_notes = """
-        The event times, ``A`` and its covariances, ``beta`` and its
+        The event times, ``A`` and its covariances (and, with a covariate
+        far from 0, those about its median, ``middle``), ``beta`` and its
         covariances, the additive and multiplicative columns, the
         aliased columns and the covariates' names. Every prediction and
         bound round-trips; the fitted rows (for :meth:`concordance`
@@ -1600,6 +1679,25 @@ class CoxAalenModel(
         Field("A", ARRAY),
         Field("A_cov", ARRAY, attr="_A_cov"),
         Field("A_beta_cov", ARRAY, attr="_A_beta_cov"),
+        Field("middle", ARRAY, attr="_middle", optional=True),
+        Field("A_middle", ARRAY, attr="_A_middle", optional=True),
+        Field("A_cov_middle", ARRAY, attr="_A_cov_middle", optional=True),
+        Field(
+            "A_beta_cov_middle",
+            ARRAY,
+            attr="_A_beta_cov_middle",
+            optional=True,
+        ),
+        # Schema 8: a reader without ``middle`` would take the curves at 0
+        # that no float holds for 0, and predict that nothing ever fails.
+        Field(
+            "middle_only",
+            RAW,
+            optional=True,
+            get=lambda m: None if m._held_at_0() else True,
+            since=SCHEMA_CURVES_AT_THE_MIDDLE,
+            read=False,
+        ),
         Field("beta", ARRAY),
         Field("covariance", ARRAY, attr="_cov"),
         Field("robust_covariance", ARRAY, attr="_robust_cov"),
@@ -1619,6 +1717,13 @@ class CoxAalenModel(
         values["A"] = values["A"].reshape(k, q)
         values["_A_cov"] = values["_A_cov"].reshape(k, q, q)
         values["_A_beta_cov"] = values["_A_beta_cov"].reshape(k, q, p)
+        if values.get("_middle") is not None:
+            for name, shape in (
+                ("_A_middle", (k, q)),
+                ("_A_cov_middle", (k, q, q)),
+                ("_A_beta_cov_middle", (k, q, p)),
+            ):
+                values[name] = values[name].reshape(shape)
         beta = values["beta"].reshape(p)
         values["beta"] = values["params"] = values["coef"] = beta
         values["_cov"] = values["_cov"].reshape(p, p)
@@ -1675,10 +1780,12 @@ class CoxAalen_(FitterRepr):
             a missing or infinite covariate are dropped, with a warning. A
             constant column, or one that is a linear combination of the
             others, is aliased: its coefficient (or column of ``A``) is
-            ``nan``, predictions take it as 0, and one warning names it.
-            A multiplicative column whose coefficient the data do not
-            determine (the additive part accounts for it among the units
-            at risk at every event) is refused by name.
+            ``nan``, predictions take it as 0, and one warning names it. A
+            power of a covariate far from 0 for its range (the square of a
+            date) is so nearly a line that it can be taken for one: subtract
+            a constant first. A multiplicative column whose coefficient the
+            data do not determine (the additive part accounts for it among
+            the units at risk at every event) is refused by name.
         c : array like, optional
             Censoring flags: 0 observed (an event), 1 right censored.
             Defaults to all observed.
@@ -1691,10 +1798,7 @@ class CoxAalen_(FitterRepr):
             The columns of ``Z`` whose effects are additive and change with
             time, by position (or by name for a DataFrame ``Z``). The
             others are multiplicative (hazard ratios). Defaults to none:
-            the additive part is the baseline alone, Cox's model. The
-            bounds of a prediction lose digits as the square of an additive
-            column's distance from 0 over its range: subtract a constant
-            from one very far from 0, such as a date.
+            the additive part is the baseline alone, Cox's model.
         tol : float, optional
             Newton's method stops when a step moves every coefficient by
             less than ``tol`` (relative to their size, plus 1). Default
@@ -1786,10 +1890,11 @@ class CoxAalen_(FitterRepr):
             )
         add_k = np.setdiff1d(add, aliased)
         mult_k = np.setdiff1d(mult, aliased)
-        # (the additive part in units of its own: a date in days, squared,
-        # leaves no digits for what tells the units apart)
-        X, back = own_units(Z_a[:, add_k])
-        Zm = Z_a[:, mult_k]
+        # (each part in units of its own: a date in days, squared, leaves no
+        # digits for what tells the units apart, and e^{beta'Z} no float)
+        added, scaled = own_units(Z_a[:, add_k]), own_units(Z_a[:, mult_k])
+        X = added.U
+        Zm = scaled.U[:, 1:]
         times = _event_times(x_a, c_a, n_a, tl_a, X)
         if times.size == 0:
             raise ValueError(
@@ -1834,14 +1939,16 @@ class CoxAalen_(FitterRepr):
             if off.size and not far:
                 raise ValueError(
                     "CoxAalen's information matrix is singular where its "
-                    f"search ended ({_at(beta_k[off])}), so the data do not "
+                    f"search ended ({_at((beta_k / scaled.size)[off])}), so "
+                    "the data do not "
                     "settle the coefficient(s) of covariate column(s) "
                     f"{describe_columns(mult_k[off])} of Z. Remove the "
                     "column(s), or make fewer covariates additive."
                 )
         if off.size:
             converged = False
-            _warn_runoff(*rows, Zm, last, beta_k, off, n_iter, mult_k)
+            ran = beta_k / scaled.size
+            _warn_runoff(*rows, Zm, last, ran, off, n_iter, mult_k)
         elif not converged:
             stuck = n_iter < max_iter
             warnings.warn(
@@ -1858,8 +1965,6 @@ class CoxAalen_(FitterRepr):
                 + "ake fewer covariates additive."
             )
         q, p = X.shape[1], Zm.shape[1]
-        if not off.size and abs(pieces["shift"]) > _FAR_FROM_0:
-            _refuse_far_from_0(Zm, mult_k, pieces["shift"])
         scale = np.exp(-pieces["shift"])
         A = np.cumsum(pieces["dA"], axis=0) * scale
         C = np.cumsum(pieces["dC"], axis=0) * scale**2
@@ -1884,8 +1989,18 @@ class CoxAalen_(FitterRepr):
         else:
             V = V_rob = np.zeros((0, 0))
             A_cov, AB = C, np.zeros((times.size, q, 0))
-        A, A_cov, AB = A @ back.T, back @ A_cov @ back.T, back @ AB
+        # From those units to the ones given, about the covariates' middle
+        back, size = added.back, scaled.size
+        A, A_cov, AB = A @ back.T, back @ A_cov @ back.T, back @ AB / size
         A_cov = 0.5 * (A_cov + np.swapaxes(A_cov, 1, 2))
+        beta_k = beta_k / size
+        V, V_rob = (v / np.outer(size, size) for v in (V, V_rob))
+        about = (A, A_cov, AB)
+        middle = np.zeros(width)
+        middle[add_k], middle[mult_k] = added.centre, scaled.centre
+        if middle.any():
+            centres = added.centre, scaled.centre
+            A, A_cov, AB = _at_0(A, A_cov, AB, beta_k, V, centres)
         for cov in (V, V_rob):
             cov[off, :] = cov[:, off] = np.nan
 
@@ -1893,14 +2008,27 @@ class CoxAalen_(FitterRepr):
         add_pos = np.r_[0, 1 + np.searchsorted(add, add_k)].astype(int)
         mult_pos = np.searchsorted(mult, mult_k).astype(int)
         Q, Pm, k = add.size + 1, mult.size, times.size
+
+        def whole(
+            A: npt.NDArray, cov: npt.NDArray, cross: npt.NDArray
+        ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+            every = np.arange(k)
+            out = np.full((k, Q), np.nan)
+            out[:, add_pos] = A
+            covs = np.full((k, Q, Q), np.nan)
+            covs[np.ix_(every, add_pos, add_pos)] = cov
+            crosses = np.full((k, Q, Pm), np.nan)
+            crosses[np.ix_(every, add_pos, mult_pos)] = cross
+            return out, covs, crosses
+
         model = CoxAalenModel()
         model.x = times
-        model.A = np.full((k, Q), np.nan)
-        model.A[:, add_pos] = A
-        model._A_cov = np.full((k, Q, Q), np.nan)
-        model._A_cov[np.ix_(np.arange(k), add_pos, add_pos)] = A_cov
-        model._A_beta_cov = np.full((k, Q, Pm), np.nan)
-        model._A_beta_cov[np.ix_(np.arange(k), add_pos, mult_pos)] = AB
+        model.A, model._A_cov, model._A_beta_cov = whole(A, A_cov, AB)
+        if middle.any():
+            model._middle = middle
+            curves = whole(*about)
+            model._A_middle, model._A_cov_middle = curves[:2]
+            model._A_beta_cov_middle = curves[2]
         model.beta = np.full(Pm, np.nan)
         model.beta[mult_pos] = beta_k
         model.params = model.coef = model.beta

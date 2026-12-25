@@ -82,7 +82,8 @@ def test_the_fit_is_the_one_in_fractions_in_any_units(change, beside):
         assert_allclose(model.x, times)
         k = {t: j for j, t in enumerate(times)}
         for t, i, H in _hazards(times, B, tl, x, Z):
-            got = model.B[k[t]] @ np.r_[1.0, Z[i]]
+            row = model._design(np.r_[1.0, Z[i]][None, :])[0]
+            got = model._curves()[0][k[t]] @ row
             assert_allclose(got, H, rtol=1e-7, atol=1e-7)
         stops += len(times) < len(np.unique(x[c == 0]))
     assert stops >= 10
@@ -151,7 +152,7 @@ def test_bounds_and_tests_do_not_depend_on_the_units(change, how):
     Hf = [m.Hf(at, Z) for m, Z in zip(fits, rows)]
     assert_allclose(Hf[1], Hf[0], rtol=1e-8)
     bands = [m.cb(at, Z) for m, Z in zip(fits, rows)]
-    assert_allclose(bands[1], bands[0], atol=1e-5)
+    assert_allclose(bands[1], bands[0], atol=1e-9)
     # the arm's own effect, and its test
     assert_allclose(fits[1].B[:, 2], fits[0].B[:, 2], atol=1e-9)
     assert_allclose(fits[1].B_var[:, 2], fits[0].B_var[:, 2], rtol=1e-6)
@@ -180,27 +181,138 @@ def test_cox_aalen_takes_an_additive_covariate_in_any_units(change):
     Hf = [m.Hf(at, Z) for m, Z in zip(fits, rows)]
     assert_allclose(Hf[1], Hf[0], rtol=1e-8)
     bands = [m.cb(at, Z) for m, Z in zip(fits, rows)]
-    assert_allclose(bands[1], bands[0], atol=1e-5)
+    assert_allclose(bands[1], bands[0], atol=1e-9)
 
 
-def test_cox_aalen_refuses_a_multiplicative_covariate_too_far_from_0():
-    """Its curves are those at 0, where no float holds them: they were 0,
-    and every prediction nan, with nothing said."""
-    x, c, _, z, arm, _ = _sample(4, 200)
-    x, day = np.round(x * np.exp(0.5 * z), 3), np.round(100 * z) + 738_000
-    with pytest.raises(ValueError, match="Subtract a constant.*median") as e:
-        CoxAalen.fit(x, np.c_[arm, day], c=c, additive=[0])
-    assert "column(s) 1 of Z" in str(e.value)
-    middle = float(str(e.value).split("median (")[1].split(")")[0])
-    model = CoxAalen.fit(x, np.c_[arm, day - middle], c=c, additive=[0])
-    near = CoxAalen.fit(
-        x, np.c_[arm, (day - 738_000) / 100], c=c, additive=[0]
-    )
-    assert_allclose(100 * model.beta, near.beta, rtol=1e-8)
-    at = np.median(x)
+def _dated(seed=4, size=200):
+    """Lives that fall with a covariate, and it as a date in days."""
+    x, c, _, z, arm, _ = _sample(seed, size)
+    z = np.round(z, 2)
+    x = np.round(x * np.exp(0.5 * z), 3) + 0.001
+    return x, c, arm, z, np.round(100 * z) + 738_000
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_cox_aalen_takes_a_date_as_a_hazard_ratio():
+    """Its curves are those of a unit whose multiplicative covariates are 0,
+    where no float holds them: they were 0, and every prediction nan, with
+    nothing said. Predictions are taken from the median now, and the curves
+    are nan, which is said where they are asked for."""
+    x, c, arm, z, day = _dated()
+    fits = [
+        CoxAalen.fit(x, np.c_[arm, v], c=c, additive=[0]) for v in (z, day)
+    ]
+    near, far = fits
+    assert_allclose(100 * far.beta, near.beta, rtol=1e-9)
+    assert_allclose(1e4 * far.covariance(), near.covariance(), rtol=1e-9)
+    at = np.quantile(x, [0.2, 0.5, 0.8])
+    for m in (near, type(near).from_dict(near.to_dict())):
+        for f in (far, type(far).from_dict(far.to_dict())):
+            for k in range(4):
+                a, b = ([[arm[k], v[k]]] for v in (z, day))
+                assert_allclose(f.sf(at, b), m.sf(at, a), rtol=1e-9)
+                assert_allclose(f.cb(at, b), m.cb(at, a), rtol=1e-8)
     assert_allclose(
-        model.cb(at, [[1.0, 738_100 - middle]]), near.cb(at, [[1.0, 1.0]])
+        far.concordance().estimate, near.concordance().estimate, rtol=1e-12
     )
+    assert np.isnan(far.A).all() and "no float holds" in repr(far)
+    with pytest.warns(UserWarning, match="subtract a constant") as said:
+        assert np.isnan(far.cumulative_coefficients(at).values).all()
+        assert far.cumulative_coefficients_cb(at).shape == (3, 2, 2)
+    assert len(said) == 2
+    # An older release would read those curves as 0
+    assert far.to_dict()["schema"] == 8 and far.to_dict()["middle_only"]
+    assert near.to_dict()["schema"] < 8 and "middle" not in near.to_dict()
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_the_curves_at_0_are_the_same_from_the_middle(monkeypatch):
+    """Where floats hold them: the curves, their variances and covariances
+    with the coefficients, against a fit that takes nothing from the middle."""
+    from surpyval.univariate.regression import _risk_set_least_squares as ls
+    from surpyval.univariate.regression.cox_aalen import cox_aalen
+
+    x, c, arm, z, _ = _dated()
+    Z = np.c_[z + 60.0, z**2, arm + 0.3 * z]
+    model = CoxAalen.fit(x, Z, c=c, additive=[2])
+    assert (model._middle != 0).tolist() == [True, False, False]
+    assert abs(model.beta @ model._middle[:2]) > 10
+
+    def as_given(Z):
+        U = np.column_stack([np.ones(len(Z)), Z])
+        return ls.OwnUnits(U, np.zeros(Z.shape[1]), np.ones(Z.shape[1]))
+
+    monkeypatch.setattr(cox_aalen, "own_units", as_given)
+    plain = CoxAalen.fit(x, Z, c=c, additive=[2])
+    assert plain._middle is None
+    assert_allclose(model.A, plain.A, rtol=1e-8)
+    assert_allclose(model._A_cov, plain._A_cov, rtol=1e-6)
+    assert_allclose(model._A_beta_cov, plain._A_beta_cov, rtol=1e-6)
+    band = [m.cumulative_coefficients_cb([1.0]) for m in (model, plain)]
+    assert_allclose(band[0], band[1], rtol=1e-6)
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_a_time_of_day_as_a_date_keeps_its_digits():
+    """In days and fractions of them, seconds apart: what tells the units
+    apart is a part in 1e10 of the covariate, and hazards taken from 0 were
+    up to 0.05 off."""
+    for seed in range(10):
+        x, c, tl, z, arm, _ = _sample(seed)
+        if np.ptp(arm) == 0:
+            continue
+        day = 738_000 + np.round(20 * z) / 86_400
+        Z = np.c_[day, arm]
+        times, B = exact_fit(x, c, tl, Z, np.ones(len(x)))
+        model = AalenAdditive.fit(x, Z, c=c, tl=tl)
+        assert_allclose(model.x, times)
+        again = type(model).from_dict(model.to_dict())
+        assert "middle" in model.to_dict()
+        for t, i, H in _hazards(times, B, tl, x, Z):
+            before = [
+                v
+                for s, j, v in _hazards(times, B, np.zeros(len(x)), x + 99, Z)
+                if j == i and s <= t
+            ]
+            for m in (model, again):
+                got = m.Hf(t, [Z[i]])
+                assert_allclose(got, max(0.0, *before), rtol=1e-7, atol=1e-7)
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_a_saved_model_without_a_middle_predicts_as_before():
+    """The dictionary of a release before it, whose predictions are from the
+    curves at 0: with the same covariances they are the same."""
+    x, c, arm, z, _ = _dated()
+    Z = np.c_[arm + 0.3 * z - 45, z + 60]
+    for fit, more in ((AalenAdditive, {}), (CoxAalen, {"additive": [0]})):
+        model = fit.fit(x, Z, c=c, **more)
+        saved = {k: v for k, v in model.to_dict().items() if "middle" not in k}
+        assert len(saved) < len(model.to_dict())
+        old, at = type(model).from_dict(saved), np.quantile(x, [0.2, 0.5])
+        for row in Z[:6]:
+            assert_allclose(old.Hf(at, row), model.Hf(at, row), rtol=1e-9)
+            assert_allclose(old.cb(at, row), model.cb(at, row), rtol=1e-7)
+
+
+@pytest.mark.filterwarnings(
+    "ignore:.*stopped at", "ignore:.*effective sample size"
+)
+def test_the_weights_do_not_decide_whether_units_differ():
+    """Six units a few seconds apart, with a date and its square, and weights
+    twelve orders apart: those at risk at the first three events are told
+    apart by the two covariates whatever they weigh."""
+    second = np.array([13, 25, 15, 19, 27, 19])
+    day = 738_000 + second / 86_400
+    Z = np.c_[day, second.astype(float) ** 2]
+    x = np.array([0.5, 0.4, 0.3, 3.5, 0.9, 0.1])
+    c = np.array([0, 1, 0, 1, 1, 0])
+    for seed in range(20):
+        r = np.random.default_rng([2026, 12, 200, seed])
+        w = 10 ** r.uniform(-6, 6, 6)
+        times, _ = exact_fit(x, c, np.zeros(6), Z, w)
+        assert len(times) == 3
+        assert_allclose(AalenAdditive.fit(x, Z, c=c, w=w).x, times)
 
 
 def test_the_curves_beside_a_parametric_fit_take_any_units():

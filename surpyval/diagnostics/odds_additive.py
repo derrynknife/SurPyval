@@ -90,6 +90,7 @@ from scipy.stats import chi2, norm
 
 from surpyval.univariate.regression._risk_set_least_squares import (
     RiskSetLeastSquares,
+    from_the_middle,
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
@@ -742,7 +743,8 @@ def aalen_cumulative_coefficients(
     tl = np.full(x.size, -np.inf) if tl is None else np.asarray(tl, float)
     at_risk = RiskSetLeastSquares(x, tl, n, Z, np.unique(x[c == 0]))
     dB, dC = at_risk.increments(x, c, n)
-    back = at_risk.back
+    units = at_risk.units
+    back = from_the_middle(units.centre) @ units.back
     cov = back @ np.cumsum(dC, axis=0) @ back.T
     return {
         "time": at_risk.times,

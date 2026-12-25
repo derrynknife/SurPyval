@@ -22,6 +22,7 @@ them says that every unit is alike. So
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -69,28 +70,45 @@ def risk_set_sums(
     return summed
 
 
-def own_units(Z: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-    """``(U, back)``: the design ``[1, (Z - centre) / size]`` of the
-    covariates ``Z`` in units of their own, and the matrix that takes
-    coefficients on it to coefficients on ``[1, Z]``: ``B = back @ B_U``, as
-    ``U = [1, Z] @ back``.
+class OwnUnits(NamedTuple):
+    """Covariates in units of their own, ``u = (z - centre) / size``: the
+    design ``U = [1, u]``, the ``centre`` and the ``size``."""
 
-    A covariate that lies within 10 times its range of 0, and whose size is
-    neither tiny nor huge, is left as it is, and the arithmetic with it. The
-    others are taken from their median, and scaled by a power of 2."""
-    q = Z.shape[1] + 1
-    U, back = np.ones((Z.shape[0], q)), np.eye(q)
-    if q > 1 and Z.shape[0]:
-        away = np.max(np.abs(Z), axis=0) > 10.0 * np.ptp(Z, axis=0)
-        centre = np.where(away, np.median(Z, axis=0), 0.0)
-        U[:, 1:] = Z - centre
-        size = np.max(np.abs(U[:, 1:]), axis=0)
-        as_it_is = (size == 0) | ((size > 1e-3) & (size < 1e3))
-        size = np.exp2(np.round(np.log2(np.where(as_it_is, 1.0, size))))
-        U[:, 1:] /= size
-        back[0, 1:] = -centre / size
-        back[range(1, q), range(1, q)] = 1.0 / size
-    return U, back
+    U: npt.NDArray
+    centre: npt.NDArray
+    size: npt.NDArray
+
+    @property
+    def back(self) -> npt.NDArray:
+        """Takes coefficients on ``U`` to those on ``[1, z - centre]``."""
+        return np.diag(np.r_[1.0, 1.0 / self.size])
+
+
+def from_the_middle(centre: npt.NDArray) -> npt.NDArray:
+    """Takes coefficients on ``[1, z - centre]`` to those on ``[1, z]``."""
+    out = np.eye(centre.size + 1)
+    out[0, 1:] = 0.0 - centre
+    return out
+
+
+def own_units(Z: npt.NDArray) -> OwnUnits:
+    """The covariates ``Z`` in units of their own.
+
+    One that lies within 10 times its range of 0, and whose size is neither
+    tiny nor huge, is left as it is, and the arithmetic with it. The others
+    are taken from their median, and scaled by a power of 2."""
+    p = Z.shape[1]
+    U = np.ones((Z.shape[0], p + 1))
+    if not Z.size:
+        return OwnUnits(U, np.zeros(p), np.ones(p))
+    away = np.max(np.abs(Z), axis=0) > 10.0 * np.ptp(Z, axis=0)
+    centre = np.where(away, np.median(Z, axis=0), 0.0)
+    U[:, 1:] = Z - centre
+    size = np.max(np.abs(U[:, 1:]), axis=0)
+    as_it_is = (size == 0) | ((size > 1e-3) & (size < 1e3))
+    size = np.exp2(np.round(np.log2(np.where(as_it_is, 1.0, size))))
+    U[:, 1:] /= size
+    return OwnUnits(U, centre, size)
 
 
 def _by_rows(
@@ -101,6 +119,11 @@ def _by_rows(
     covariates are ``u`` (those of ``U``), ``Z`` as given, with weights ``w``
     and penalties ``ridge``. ``None`` where they cannot tell the covariates
     apart."""
+    # Rows alike count as one: a fit of theirs has no residual to lose digits
+    # by, squared, where the others are nearly alike
+    Z, at, which = np.unique(Z, axis=0, return_index=True, return_inverse=True)
+    which = which.ravel()
+    u, w = u[at], np.bincount(which, w)
     # From the heaviest: rows alike in a covariate differ by exactly 0
     first, root = u[int(np.argmax(w))], np.sqrt(w)[:, None]
     away = u - first
@@ -112,6 +135,18 @@ def _by_rows(
     if not np.all(norm > 0):
         return None
     left, r, turn = np.linalg.svd(rows / norm, full_matrices=False)
+    if len(r) < len(norm):
+        return None
+    # Whether they tell the covariates apart does not depend on how much each
+    # counts, but its digits do: asked of the rows alone
+    told = r
+    if not ridge.any() and np.any(w != w[0]):
+        alone = np.column_stack([np.ones(len(w)), u - first])
+        alone[:, 1:] -= alone[:, 1:].mean(axis=0)
+        size = np.sqrt(np.sum(alone**2, axis=0))
+        if not np.all(size > 0):
+            return None
+        told = np.linalg.svd(alone / size, compute_uv=False)
     # (a combination of the covariates that holds to their own last digits
     # holds)
     spread = np.ptp(Z, axis=0)
@@ -119,20 +154,19 @@ def _by_rows(
         lost = (np.max(np.abs(Z), axis=0) / spread)[spread > 0]
     most = float(np.max(lost, initial=1.0)) if len(ridge) > 1 else 1.0
     rounding = min(4.0 * max(rows.shape) * _EPS * most, 0.5)
-    if len(r) < len(norm) or not r[-1] > rounding * r[0]:
+    if not told[-1] > rounding * told[0] or not r[-1] > 0:
         return None
     step = (left[: len(w)] / r) @ turn / norm / root
     step[:, 0] -= step[:, 1:] @ (first + centre)
-    return step
+    return step[which]
 
 
 class RiskSetLeastSquares:
     r""":math:`(U'YU + P)^{-1}` at each of ``times`` (sorted), over the rows
     at risk there (``tl < t <= x``), each counted ``n`` times, up to the first
     at which it is singular: ``times`` is then cut there. ``U`` is the design
-    ``[1, Z]`` in units of its own and ``back`` takes its coefficients to
-    those of ``[1, Z]`` (:func:`own_units`). ``penalty`` is a ridge on the
-    terms of ``[1, Z]``, 0 on the first."""
+    ``[1, Z]`` in units of its own (``units``, :func:`own_units`). ``penalty``
+    is a ridge on the terms of ``[1, Z]``, 0 on the first."""
 
     def __init__(
         self,
@@ -143,11 +177,11 @@ class RiskSetLeastSquares:
         times: npt.NDArray,
         penalty: "npt.NDArray | None" = None,
     ) -> None:
-        self.U, self.back = own_units(Z)
-        q = self.U.shape[1]
+        self.units = own_units(Z)
+        self.U = U = self.units.U
+        q = U.shape[1]
         ridge = np.zeros(q) if penalty is None else penalty
-        ridge = ridge * np.diag(self.back) ** 2
-        U = self.U
+        ridge = ridge * np.diag(self.units.back) ** 2
         # (never a running total: units all alike in a covariate, whose codes
         # are not whole numbers, would look different by its rounding)
         A = _windows(x, tl, times).by_time(
