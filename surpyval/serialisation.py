@@ -1701,9 +1701,10 @@ class Maximum(Entry):
     """The ``"maximum"`` a likelihood fit reached
     (:func:`~surpyval.utils.no_maximum.maximum_entry`): left out where it
     is ``"unknown"``, and read as ``default`` from a dictionary saved
-    before it was stored."""
+    before it was stored; with the most that the log-likelihood can be
+    below its maximum, ``"maximum_gap"``, where that is proven."""
 
-    keys = ("maximum",)
+    keys = ("maximum", "maximum_gap")
 
     def __init__(self, default: str = "unknown") -> None:
         self.default = default
@@ -1711,12 +1712,16 @@ class Maximum(Entry):
     def write(self, model: Any, out: dict) -> None:
         from surpyval.utils.no_maximum import maximum_entry
 
-        out.update(maximum_entry(model.maximum))
+        gap = getattr(model, "maximum_gap", None)
+        out.update(maximum_entry(model.maximum, gap))
 
     def read(self, model_dict: dict, values: dict[str, Any]) -> None:
-        from surpyval.utils.no_maximum import restored_maximum
+        from surpyval.utils.no_maximum import restored_gap, restored_maximum
 
         values["maximum"] = restored_maximum(model_dict, self.default)
+        gap = restored_gap(model_dict)
+        if gap is not None:
+            values["maximum_gap"] = gap
 
 
 class Weighted(Entry):

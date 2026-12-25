@@ -19,6 +19,7 @@ from scipy.optimize import minimize
 from scipy.special import ndtri
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import mle as mle_module
 
 CRIT = ndtri(0.975) ** 2  # two-sided 95%
 
@@ -247,7 +248,8 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
     x = failures + [end] * survivors
     c = [0] * len(failures) + [1] * survivors
     model = sp.Weibull.fit(x, c=c, lfp=True)
-    assert 0.997 < model.lfp_p < 1
+    # (exactly 1 where that is the best value, since the fit is set there)
+    assert 0.997 < model.lfp_p <= 1
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         bounds = model.param_cb("beta", alpha_ci=alpha_ci, method="lr")
@@ -256,11 +258,20 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
         assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
 
 
-def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
-    # The fit stops 1.5e-6 short of an lfp_p of 1, where the deviance is
+@pytest.mark.parametrize("at_the_end", [False, True])
+def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit(
+    at_the_end, monkeypatch
+):
+    # A search stops 1.5e-6 short of an lfp_p of 1, where the deviance is
     # 6.8e-6 lower: more than the searches' likelihood allows below the
     # fit (it is nan there), so the rise to 1 was not known. The bounds
     # were at deviances of 1.19, 2.28 and 5.25, with a warning (#2026).
+    # The fit now sets such a proportion at 1; where that is withheld the
+    # bounds are right all the same.
+    if not at_the_end:
+        monkeypatch.setattr(
+            mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
+        )
     failures = np.array(
         [2.44, 3.46, 3.48, 4.84, 4.87, 5.02, 5.49, 5.98]
         + [6.09, 6.45, 6.51, 6.78, 6.94, 7.0, 7.19, 7.64]
@@ -278,7 +289,8 @@ def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
         )
 
     better = model.neg_ll() - neg_ll(model.params[0], 1.0)
-    assert 2e-6 < better < 1e-5
+    assert better == 0 if at_the_end else 2e-6 < better < 1e-5
+    assert (model.lfp_p == 1) == at_the_end
     for alpha_ci in (0.2, 0.05, 0.01):
         with warnings.catch_warnings():
             warnings.simplefilter("error")

@@ -1,0 +1,173 @@
+"""A share or an offset whose best value is the end of its range is set
+exactly there (``fitters.mle._at_the_ends``): a limited share of 1, a zero
+share of 0, an offset at the first failure. The search, on a scale with
+the end at infinity, stopped up to 6e-4 short in log-likelihood."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as surv
+
+
+def test_an_offset_exponential_starts_at_the_first_failure():
+    """The best offset is the first failure and the best rate one over the
+    mean time from it: ``-n (1 + log(mean(x - x1)))``."""
+    x = 20 + np.random.default_rng(1).exponential(10.0, 1000)
+    m = surv.Exponential.fit(x, offset=True)
+    assert m.maximum == "verified"
+    assert m.gamma == x.min()
+    assert m.params[0] == pytest.approx(1 / np.mean(x - x.min()), rel=1e-7)
+    best = -1000 * (1 + np.log(np.mean(x - x.min())))
+    assert -m.neg_ll() == pytest.approx(best, abs=1e-9)
+
+
+def test_an_offset_gompertz_starts_at_the_first_failure():
+    x = 20 + 10 * np.random.default_rng(4).weibull(1.8, 80)
+    m = surv.Gompertz.fit(x, offset=True)
+    assert m.gamma == x.min()
+    assert m.maximum == "verified"
+    beside = [
+        m.dist._neg_ll_func(m.surv_data, *m.params, x.min() - d, 0.0, 1.0)
+        for d in (1e-9, 1e-6, 1e-3)
+    ]
+    assert m.neg_ll() <= min(beside)
+
+
+@pytest.mark.parametrize("family", ["Weibull", "LogNormal", "Exponential"])
+def test_a_share_that_is_not_needed_is_exactly_its_end(family):
+    """And the fit is then the family's own, with no share."""
+    dist = getattr(surv, family)
+    ends = 0
+    for seed in range(4):
+        rng = np.random.default_rng([17, seed])
+        x = 10 * rng.weibull(1.0 if family == "Exponential" else 2.0, 80)
+        x += 0.01
+        end = np.quantile(x, 0.9)
+        c = (x > end).astype(int)
+        x = np.minimum(x, end)
+        plain = dist.fit(x, c=c)
+        for option, name, value in (
+            ("lfp", "lfp_p", 1.0),
+            ("zi", "f0", 0.0),
+        ):
+            m = dist.fit(x, c=c, **{option: True})
+            assert m.maximum == "verified"
+            assert m.neg_ll() <= plain.neg_ll() + 1e-6
+            if abs(getattr(m, name) - value) > 1e-3:
+                continue  # these data have a share of units that never fail
+            ends += 1
+            assert getattr(m, name) == value
+            assert m.neg_ll() == pytest.approx(plain.neg_ll(), abs=1e-6)
+            assert m.params == pytest.approx(plain.params, rel=1e-3)
+            # held there, it has no spread, and the others have the plain
+            # fit's
+            cov = m.covariance()
+            assert np.all(cov[-1] == 0) and np.all(cov[:, -1] == 0)
+            assert cov[:-1, :-1] == pytest.approx(plain.covariance(), rel=1e-2)
+    assert ends >= 4
+
+
+def test_a_zero_share_with_zeros_in_the_data_stays_off_its_end():
+    """At a share of 0 a failure at age 0 would have a density, not a
+    probability: the likelihood is higher there for an Exponential, but it
+    is not what it tends to."""
+    rng = np.random.default_rng(9)
+    x = rng.exponential(0.02, 400)
+    x[:1] = 0.0
+    m = surv.Exponential.fit(x, zi=True)
+    assert m.f0 == pytest.approx(1 / 400, rel=1e-3)
+
+
+def test_a_share_inside_its_range_stays_where_it_is():
+    rng = np.random.default_rng(5)
+    x = 10 * rng.weibull(2.0, 200)
+    c = (rng.random(200) < 0.3).astype(int)
+    x = np.where(c == 1, 40.0, x)
+    m = surv.Weibull.fit(x, c=c, lfp=True)
+    assert m.lfp_p == pytest.approx(np.mean(c == 0), abs=0.01)
+    assert m.covariance()[-1, -1] > 0
+
+
+@pytest.mark.parametrize("method", ["wald", "lr"])
+def test_bounds_at_the_end_are_those_of_the_plain_fit_or_wider(method):
+    rng = np.random.default_rng([8, 0])
+    x = 10 * rng.weibull(1.7, 60) + 0.01
+    end = np.quantile(x, 0.85)
+    c = (x > end).astype(int)
+    x = np.minimum(x, end)
+    m = surv.Weibull.fit(x, c=c, lfp=True)
+    plain = surv.Weibull.fit(x, c=c)
+    assert m.lfp_p == 1.0
+    low, high = m.cb([5.0], on="sf", method=method).ravel()
+    p_low, p_high = plain.cb([5.0], on="sf", method=method).ravel()
+    assert low <= p_low + 1e-3 and high >= p_high - 1e-3
+    if method == "lr":
+        low, high = m.param_cb("lfp_p", method="lr")
+        assert 0.7 < low < 1.0 and high == pytest.approx(1.0)
+    else:
+        # No Wald interval on an edge: said, with what to use instead
+        with pytest.warns(RuntimeWarning, match="on the edge"):
+            assert np.all(np.isnan(m.param_cb("lfp_p")))
+
+
+def test_nothing_is_said_of_an_end():
+    x = 20 + np.random.default_rng(2).exponential(10.0, 50)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        surv.Exponential.fit(x, offset=True)
+        surv.Weibull.fit(x, lfp=True)
+
+
+def test_a_zero_share_of_0_can_be_the_higher_of_two_peaks():
+    """Failed at 4, found failed by 1, failed after 0 and by 3: peaks at
+    shape 0.8945 with no zeros, L = -3.861984, and at shape 4.2986 with a
+    zero share of 0.3303, L = -3.939062."""
+    x = {"xl": [4, -np.inf, 1e-9], "xr": [4, 1, 3]}
+    m = surv.Weibull.fit(**x, zi=True)
+    assert m.f0 == 0.0
+    assert -m.neg_ll() == pytest.approx(-3.861984, abs=1e-6)
+    assert m.params[1] == pytest.approx(0.894467, abs=1e-5)
+
+
+def test_zeros_that_explain_all_but_one_failure_have_no_maximum():
+    """An interval from 0 holds the failures at age 0 too. The zero share
+    then explains all but the failure at 4, onto which the rest can
+    shrink: the likelihood has no upper limit."""
+    data = surv.SurpyvalData(xl=[4, -np.inf, 0], xr=[4, 1, 3])
+    rising = [
+        -surv.Weibull._neg_ll_func(data, 4.0, shape, 0.0, 2 / 3, 1.0)
+        for shape in (10.0, 1e3, 1e6, 1e12)
+    ]
+    assert np.all(np.diff(rising) > 4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = surv.Weibull.fit(data, zi=True)
+    assert m.maximum != "verified"
+
+
+@pytest.mark.parametrize("option", ["lfp", "zi"])
+def test_a_share_never_fits_worse_than_none(option):
+    rng = np.random.default_rng([62, option == "zi"])
+    names = ["Weibull", "LogNormal", "Gamma", "Exponential"]
+    at_the_end = 0
+    for k in range(24):
+        dist = getattr(surv, names[k % 4])
+        n = int(rng.integers(6, 16))
+        c = rng.choice([0, 1, 2], size=n, p=[0.5, 0.3, 0.2])
+        low = rng.integers(1, 20, n).astype(float)
+        x = np.c_[low, np.where(c == 2, low + rng.integers(1, 9, n), low)]
+        x = x if np.any(c == 2) else low
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                plain = dist.fit(x, c=c)
+                m = dist.fit(x, c=c, **{option: True})
+            except ValueError:
+                continue
+        if plain.maximum != "verified":
+            continue
+        assert m.neg_ll() <= plain.neg_ll() + 1e-6
+        at_the_end += m.lfp_p == 1.0 if option == "lfp" else m.f0 == 0.0
+    assert at_the_end >= 10

@@ -18,7 +18,11 @@ from surpyval.univariate.information_criteria import (
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import wald_bound_on_support
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -345,6 +349,10 @@ class ParametricRegressionModel(
     #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: The most the log-likelihood can be below its maximum, over every
+    #: parameter value, where that is proven (at most 1e-6); ``None``
+    #: where it is not.
+    maximum_gap: "float | None" = None
     #: Whether the model was fitted to time-varying covariates
     #: (``fit_tvc``, ``fit_tvc_timeline``), one data row per interval.
     is_tvc: bool = False
@@ -560,7 +568,7 @@ class ParametricRegressionModel(
                 out["inference_centring"] = state
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
         # having no data, could not otherwise compute.
@@ -830,6 +838,7 @@ class ParametricRegressionModel(
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
         # bic() / aic_c() then say they need the data.

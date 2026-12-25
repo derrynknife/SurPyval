@@ -87,6 +87,16 @@ the method's coverage. All of this is said of a fit that reached its maximum
 (``model.maximum`` is ``"verified"``). Where the fit itself warned, take that
 as a warning about its bounds too.
 
+*Is it the maximum?* For the common models that is proven, not only checked:
+``model.maximum_gap`` is the most by which the log-likelihood of any other
+parameter values can be above the fit's, and it is at most 0.000001. Each
+estimate is then within 0.0014 standard errors of the best one. For the other
+models ``maximum_gap`` is ``None``. Their fits are checked where the search
+stopped (a zero gradient, and a log-likelihood that curves down in every
+direction), which cannot rule out a better fit far away.
+:doc:`Parametric Estimation` lists which are which, under "Proof of the
+maximum".
+
 This was measured on random data, against a separate calculation of each range.
 Without truncation, none of 14,100 ends of bounds on 539 fits (13
 distributions, seven regression models) was found wrong with no warning, except

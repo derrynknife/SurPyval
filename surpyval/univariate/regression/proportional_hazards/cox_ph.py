@@ -44,6 +44,12 @@ from surpyval.utils import (
 )
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.maximum_proof import (
+    PROVEN_WITHIN,
+    ceiling,
+    inverse_root,
+    log_sum_exp_shortfall,
+)
 from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -228,7 +234,7 @@ def _solve_beta_and_p_values(
         if kept.size == 0:
             res = OptimizeResult(x=np.zeros(p), success=True, fun=0.0)
             # Nothing estimated: the answer is exact
-            res.maximum = "verified"
+            res.maximum, res.maximum_gap = "verified", 0.0
             nan = np.full(p, np.nan)
             return res, nan, nan.copy(), aliased, np.full((p, p), np.nan)
     # Where the likelihood is monotone (below) the coefficients run off
@@ -286,6 +292,26 @@ def _solve_beta_and_p_values(
         [(k, int(j)) for k, j in enumerate(kept)],
         np.asarray(Z, dtype=float),
     )
+    # The partial likelihood is concave, so its maximum is proven, or
+    # the answer is not one
+    gap = None
+    if risk_sets is not None:
+        score = getattr(res, "jac", None)
+        if score is None or not isinstance(res.get("hess"), np.ndarray):
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                score = jac(res.x)[0]
+        proof = prove_partial_maximum(
+            jac,
+            (np.atleast_1d(res.x), np.atleast_1d(score), hessian_matrix),
+            Zk - covariate_center(Zk, n),
+            (tie_method, _most_tied(x, c, n)),
+            n_events,
+        )
+        gap = proof[3]
+        if gap is not None and not np.array_equal(proof[0], res.x):
+            res.x, res.jac, res.hess = proof[:3]
+            res.fun = float(neg_ll(res.x))
+            hessian_matrix = proof[2]
     res.maximum = _maximum_reached(
         res,
         jac,
@@ -296,7 +322,9 @@ def _solve_beta_and_p_values(
         runoff,
         far or not converged,
         floor,
+        gap,
     )
+    res.maximum_gap = gap if res.maximum == "verified" else None
     # An exactly singular information matrix raises before the
     # pseudo-inverse fallback can run (#259); route it there.
     try:
@@ -347,6 +375,86 @@ def _solve_beta_and_p_values(
     return res, p_values, se, aliased, covariance
 
 
+def prove_partial_maximum(
+    jac: Callable,
+    at: "tuple[npt.NDArray, npt.NDArray, npt.NDArray]",
+    Z: npt.NDArray,
+    ties: "tuple[str, float]",
+    n_events: float,
+) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
+    """``(beta, score, information, gap)``: the coefficients that maximise
+    a partial likelihood, and the most that it can be below its maximum
+    over every value of them, in log-likelihood, where that is proven to
+    be within ``PROVEN_WITHIN``; ``gap`` is ``None``, and the rest as
+    given, where it is not (no finite maximum, above all).
+
+    ``jac(beta)`` gives the score and information of the negative log
+    partial likelihood, ``at`` is ``(beta, score, information)`` where the
+    search stopped, ``Z`` the covariates of the rows, about the centre the
+    likelihood takes them from, ``ties`` the tie method and the most deaths
+    at one time, and ``n_events`` the deaths, with their weights. The proof
+    is that of
+    :func:`~surpyval.utils.maximum_proof.log_sum_exp_shortfall`: every term
+    is linear in the coefficients less the log of a sum of exponentials of
+    them, over the risk set (over its subsets of the size of the tie, with
+    Kalbfleisch and Prentice's ties, whose range is up to that many times as
+    wide). With the exact ties, the chance that the deaths come before the
+    others in some order, the log-likelihood is concave too (a log-concave
+    law's probability of a convex set, Prekopa 1973) but not of that form,
+    and its tangent planes prove it
+    (:func:`~surpyval.utils.maximum_proof.ceiling`). A fit that is short
+    takes a few more Newton steps first."""
+    beta, score, info = (np.array(part, dtype=float) for part in at)
+    tie_method, tied = ties
+    planes = tie_method == "exact" and tied > 1
+    wide = tied if tie_method in ("kalbfleisch-prentice", "kp") else 1.0
+
+    def shortfall(
+        beta: npt.NDArray, score: npt.NDArray, info: npt.NDArray
+    ) -> "float | None":
+        if not planes:
+            return log_sum_exp_shortfall(score, info, wide * Z, n_events)
+        S = inverse_root(info)
+        if S is None:
+            return None
+        return ceiling(
+            lambda b: -np.atleast_1d(jac(b)[0]),
+            beta,
+            S,
+            lambda _: True,
+            -score,
+        )
+
+    with np.errstate(all="ignore"):
+        for _ in range(_PROOF_STEPS + 1):
+            gap = shortfall(beta, score, info)
+            if gap is not None and gap <= PROVEN_WITHIN:
+                return beta, score, info, gap
+            try:
+                beta = beta - np.linalg.solve(info, score)
+            except np.linalg.LinAlgError:
+                break
+            if not np.all(np.isfinite(beta)):
+                break
+            score, info = jac(beta)
+            score, info = np.atleast_1d(score), np.atleast_2d(info)
+    return at[0], at[1], at[2], None
+
+
+#: The most Newton steps taken from a partial-likelihood fit that is not
+#: proven where the search stopped.
+_PROOF_STEPS = 5
+
+
+def _most_tied(x: npt.ArrayLike, c: npt.ArrayLike, n: npt.ArrayLike) -> float:
+    """The most deaths at one time (of all the strata together)."""
+    dead = np.asarray(c) == 0
+    if not np.any(dead):
+        return 0.0
+    _, at = np.unique(np.asarray(x, dtype=float)[dead], return_inverse=True)
+    return float(np.max(np.bincount(at, np.asarray(n, dtype=float)[dead])))
+
+
 def _maximum_reached(
     res: Any,
     jac: Callable,
@@ -357,6 +465,7 @@ def _maximum_reached(
     runoff: Callable | None = None,
     suspect: bool = False,
     floor: float | npt.NDArray = 1.0,
+    gap: "float | None" = None,
 ) -> str:
     """What the partial-likelihood search reached (see
     :func:`_solve_beta_and_p_values`), with its one warning: no finite
@@ -385,7 +494,15 @@ def _maximum_reached(
     of the average unit's), or its answer is not one Newton-Raphson
     converged to (:func:`newton_converged`). Why these suffice is set out
     at ``cox_separation.DECREMENT``. The columns that run off are then
-    recorded as ``res.runoff_columns``."""
+    recorded as ``res.runoff_columns``.
+
+    ``gap`` is how far the answer can be below the maximum, where that is
+    proven (:func:`prove_partial_maximum`), and the answer is then a
+    maximum, whatever its gradient. The data are asked first all the same
+    where the information has collapsed or the search is suspect: far out
+    along a run-off the score and the information are rounding, and so is
+    a proof made of them (a rise of 5e-12 still to come was "proven" to be
+    less than 3e-13). An answer without one is ``"unverified"``."""
     if runoff is None and _warn_if_monotone(info, info_at_start, kept):
         return "no finite maximum"
     score = getattr(res, "jac", None)
@@ -401,7 +518,7 @@ def _maximum_reached(
         obj_scale=max(n_events, 1.0),
     )
     if runoff is not None and (
-        not verified or suspect or information_collapsed(info, info_at_start)
+        gap is None or suspect or information_collapsed(info, info_at_start)
     ):
         found = runoff()
         if found is not None:
@@ -414,12 +531,16 @@ def _maximum_reached(
             else:
                 warn_monotone(which, direction[off])
             return "no finite maximum"
-    if verified:
+    if gap is not None or (verified and runoff is None):
         return "verified"
-    warn_unverified(
-        "The partial-likelihood search",
-        None if res.success else f"it reported: {res.message}",
-    )
+    reason = None if res.success else f"it reported: {res.message}"
+    if verified:
+        # The data were at hand, and their likelihood is concave
+        reason = (
+            "a maximum of a partial likelihood can be proven where there is "
+            "one, and here it could not be"
+        )
+    warn_unverified("The partial-likelihood search", reason)
     return "unverified"
 
 
@@ -1614,6 +1735,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         model.baseline_method = _baseline_method(tie_method)
         model.res = res
         model.maximum = res.maximum
+        model.maximum_gap = res.maximum_gap
         model.beta = copy(res.x)
         model.params = res.x
         if aliased.size:
@@ -1837,6 +1959,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         model.baseline_method = _baseline_method(tie_method)
         model.res = res
         model.maximum = res.maximum
+        model.maximum_gap = res.maximum_gap
         model.beta = copy(res.x)
         model.params = res.x
         if aliased.size:

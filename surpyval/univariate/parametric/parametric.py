@@ -56,6 +56,8 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
+    gap_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
@@ -830,7 +832,8 @@ class Parametric(
 
         - ``"verified"``: a maximum-likelihood fit whose answer is
           verifiably a maximum (a zero gradient and a positive-definite
-          Hessian), or exact (a closed form);
+          Hessian), or exact (a closed form); where ``maximum_gap`` is not
+          ``None``, proven to be the maximum over every parameter value;
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
@@ -852,6 +855,15 @@ class Parametric(
 
         :func:`~surpyval.fit_best.fit_best` ranks a candidate by its criterion
         only when this is ``"verified"``, unless nothing else fitted.
+    maximum_gap : float or None
+        The most that the log-likelihood of any other parameter values can
+        be above the fit's, where that is proven: at most 1e-6, which puts
+        each estimate within 0.0014 standard errors of the best one, and 0
+        for an exact answer. ``None`` where there is no proof: for a family
+        or data whose log-likelihood is not known to be concave, for data
+        with no maximum, and for a fit by another method. "Proof of the
+        maximum" in the user guide's chapter on parametric estimation says
+        which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -878,8 +890,8 @@ class Parametric(
     array([20.881,  2.931])
     >>> model.sf([10, 20]).round(4)
     array([0.8909, 0.4143])
-    >>> model.maximum
-    'verified'
+    >>> model.maximum, model.maximum_gap < 1e-6
+    ('verified', True)
 
     A model built from parameters has the same functions. With a limited
     failure population, one unit in ten never fails, so the mean life is
@@ -897,6 +909,9 @@ class Parametric(
     # their types; the bare annotations do not create the attributes, so
     # the ``hasattr``/``getattr`` guards throughout still behave.
     params: npt.NDArray
+    # The most the log-likelihood can be below its maximum, where that is
+    # proven (documented under Attributes above)
+    maximum_gap: "float | None" = None
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
     #: (1 without ``lfp=True``). It was ``p`` before v0.23 (#608).
@@ -1147,6 +1162,7 @@ class Parametric(
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
+        out.maximum_gap = restored_gap(model_dict)
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
         # "no_maximum" existed says so only through "maximum"
@@ -1291,6 +1307,7 @@ class Parametric(
         # Informational: a reader that predates it ignores it and restores
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
+        out.update(gap_entry(self.maximum_gap))
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
         info = getattr(self, "fitting_info", None) or {}

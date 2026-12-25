@@ -247,6 +247,10 @@ Estimation
     with finite differences at the fit, for every registered model that
     takes them (``conformance/test_derivatives.py``, #562).
 
+    A share or an offset whose best value is the end of its range is
+    returned exactly there, not where the search stopped short of it
+    (``univariate/parametric/test_ends_of_the_range.py``).
+
 13. **Failure is never silent.** An optimiser that does not converge warns,
     and a fit never quietly returns its starting values.
 
@@ -290,6 +294,24 @@ Estimation
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
     a weakly identified parameter. "Verified" is a statement to that
     tolerance, not to the last digit of the parameters (#1702).
+
+    Where the log-likelihood is concave, more is claimed, and it is
+    *proven*: no parameter values, near or far, have a log-likelihood more
+    than 1e-6 above the fit's. That is so for most of the two-parameter
+    families, for seven parametric regressions and for ``CoxPH``, on the
+    data listed under "Proof of the maximum" in
+    :doc:`Parametric Estimation`. The most the fit can be short by is kept
+    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
+    formula's answer). There a fit without a proof is not ``"verified"``
+    whatever its gradient, and one with a proof is never ``"no finite
+    maximum"``. *Checked* by ``univariate/parametric/test_proven_maximum.py``
+    (a proof exactly where a maximum exists, on random small samples of the
+    seven main families; no independent search above a ceiling; three
+    answers enclosed in interval arithmetic; every listed likelihood
+    concave in its coordinates), and for the regressions by
+    ``univariate/regression/test_proven_maximum_regression.py``. For every
+    other fit the checks above are made at the fit, and a higher peak
+    elsewhere, or a likelihood that has none, can pass them.
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.

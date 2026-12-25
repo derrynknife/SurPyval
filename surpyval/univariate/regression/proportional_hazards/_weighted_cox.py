@@ -384,6 +384,7 @@ def fit_weighted_cox(
         _cox_aliased,
         _diverged_columns,
         _require_an_event,
+        prove_partial_maximum,
         validate_coxph,
         warn_monotone,
     )
@@ -431,9 +432,27 @@ def fit_weighted_cox(
     # The columns running off to infinity, where the partial likelihood
     # has no finite maximum (empty where it has one)
     off = np.zeros(0, dtype=int)
+    gap: "float | None" = 0.0
     if kept.size:
         beta_k, converged, iters = newton(lik, kept.size, tol)
         ll, score, info = lik.derivatives(beta_k)
+
+        def negative(beta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            _, score, info = lik.derivatives(beta)
+            return -score, info
+
+        # The weights, all positive, leave the partial likelihood concave,
+        # so its maximum is proven, or the answer is not one
+        proven, _, _, gap = prove_partial_maximum(
+            negative,
+            (beta_k, -score, info),
+            lik.Z,
+            (tie_method, 1.0),
+            float(omega[np.asarray(c) == 0].sum()),
+        )
+        if gap is not None and not np.array_equal(proven, beta_k):
+            beta_k = proven
+            ll, score, info = lik.derivatives(beta_k)
         # The search can stop on a step that is short in standard errors
         # while the coefficients run off, as the information collapses
         # with them: the data then say whether the likelihood has a
@@ -478,8 +497,9 @@ def fit_weighted_cox(
     if off.size:
         # Said by the warning above; and a runaway coefficient has no
         # standard error (as the unweighted fit's)
+        converged, gap = False, None
+    elif gap is None:
         converged = False
-    elif not converged:
         import warnings
 
         warnings.warn(
@@ -518,8 +538,9 @@ def fit_weighted_cox(
     model.maximum = (
         "no finite maximum"
         if off.size
-        else ("verified" if converged else "unverified")
+        else ("verified" if gap is not None else "unverified")
     )
+    model.maximum_gap = gap
     model.beta = beta.copy()
     model.params = beta.copy()
     model._fit_data = {
