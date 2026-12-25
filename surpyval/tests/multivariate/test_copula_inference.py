@@ -716,7 +716,7 @@ def test_a_nu_that_ran_off_leaves_the_rank_based_variance():
 
 
 def test_a_vine_names_the_pairs_whose_nu_ran_off():
-    # The vine's fit does not say so, and its maximum is "verified"
+    # The vine's fit does not say so, and its maximum is "not proven"
     x, _ = _no_tail_dependence(3, 3, 0.8, False)
     vine = Vine.fit(
         x,

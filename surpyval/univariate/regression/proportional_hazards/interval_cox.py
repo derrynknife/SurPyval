@@ -100,6 +100,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.nonparametric._turnbull_npmle import (
     DOES_NOT_EXIST,
+    EXISTS,
     NOT_UNIQUE,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
@@ -114,10 +115,7 @@ from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -142,6 +140,7 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
@@ -172,8 +171,10 @@ from ._interval_npmle import ICLikelihood, find_atoms, maximise, profile
 from .cox_npmle import (
     _CURVE_LR_REFUSAL,
     _CURVE_WALD_REFUSAL,
+    WAYS,
     curve_lr_regime,
 )
+from .cox_separation import refuse_if_separated
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -327,10 +328,12 @@ class _Fit:
         the scale of the no-maximum check."""
         der = self.solution.der
         free = self.solution.d > 0
+        if not free.any():
+            return -der.H_bb
         Hdd = der.H_dd[np.ix_(free, free)]
         Hbd = der.H_bd[:, free]
         try:
-            inner = np.linalg.solve(Hdd, Hbd.T) if free.any() else 0.0
+            inner = np.linalg.solve(Hdd, Hbd.T)
         except np.linalg.LinAlgError:
             return np.full(der.H_bb.shape, np.nan)
         return -(der.H_bb - Hbd @ inner)
@@ -409,7 +412,7 @@ def _check_maximum(
     fit: _Fit, scale: npt.NDArray, kept: npt.NDArray, warn: bool = True
 ) -> str:
     """The model's ``maximum`` and, with ``warn``, one warning when it is
-    not ``"verified"``. A coefficient whose information (the baseline
+    not ``"not proven"``. A coefficient whose information (the baseline
     profiled out) has fallen below ``1e-4`` of ``scale`` is taken to have
     run away, as in ``ProportionalOdds``: the likelihood keeps rising as
     it grows. The threshold is looser than ``ProportionalOdds``'s
@@ -444,7 +447,7 @@ def _check_maximum(
                 "check the covariates for extreme values, or rescale them",
             )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 # ---------------------------------------------------------------------------
@@ -588,9 +591,9 @@ class IntervalCoxPHModel(
         return self._log_phi(Z_arr.reshape(x.size, -1))
 
     def _concordance_data(self) -> tuple | None:
-        # Concordance needs one time per row: not defined for intervals.
+        # (left- and interval-censored rows are refused by their flags)
         data = self._fit_data
-        if data is None or np.any(np.isin(data.c, (-1, 2))):
+        if data is None:
             return None
         return data.xl, data.c, data.n, data.Z
 
@@ -793,7 +796,7 @@ class IntervalCoxPHModel(
     def covariance(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -810,7 +813,7 @@ class IntervalCoxPHModel(
             R's ``icenReg::ic_sp`` gives it. It needs the data the model
             was fitted to.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seeds the bootstrap; ``None`` draws from numpy's global
             generator.
@@ -840,7 +843,7 @@ class IntervalCoxPHModel(
     def standard_errors(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """The coefficients' standard errors, the square roots of the
@@ -1063,7 +1066,7 @@ class IntervalCoxPHModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1205,7 +1208,7 @@ class IntervalCoxPHModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1218,7 +1221,7 @@ class IntervalCoxPHModel(
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2): the
         units (a row of count ``n`` is ``n`` units) are drawn with
-        replacement ``n_boot`` times (200 by default), as for
+        replacement ``n_boot`` times (1000 by default), as for
         :meth:`param_cb`'s bootstrap (the same resamples for the same
         ``random_state``), the model, coefficients and baseline, is
         refitted to each, and the bounds at each time are the ``alpha_ci
@@ -1267,7 +1270,7 @@ class IntervalCoxPHModel(
         method : 'bootstrap', optional
             The kind of bound; the default and the only one offered.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling (``None`` draws from numpy's
             global generator).
@@ -1568,6 +1571,45 @@ def _baseline(
     return times, H[idx], intervals, p0
 
 
+def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
+    """Refuse the rows ``data`` where the coefficients of the columns
+    ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof)."""
+    if not kept.size:
+        return
+    atoms = find_atoms(data.xl, data.xr, data.c, data.tl, data.n)
+    if atoms.verdict != EXISTS:
+        return
+    if np.any(atoms.w > 0):
+        # Late entry: atom by atom
+        at = np.flatnonzero(atoms.finite)
+        found = atom_rows(
+            (at, atoms.a[at], atoms.b[at]),
+            (np.arange(atoms.a.size), atoms.w, atoms.a - 1),
+            data.Z,
+            np.ones(atoms.left.size, dtype=bool),
+        )
+        if found is None:
+            return
+        rows, rises = found
+    else:
+        # The mass up to atom b had the unit failed by; that before atom a
+        # it ran through (steps from 1)
+        rows, rises = curve_rows(
+            np.where(atoms.finite, atoms.b + 1, 0), atoms.a, data.Z
+        )
+    refuse_if_separated(
+        rows,
+        WAYS,
+        "kp",
+        kept,
+        rises=rises,
+        what="the likelihood",
+        event="every unit known to have failed by some time",
+        among="the units known to be running then",
+    )
+
+
 def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
     """The model fitted to the rows ``data`` (``fit``'s work after the
     rows are checked; a bootstrap refit's, on a resample's rows)."""
@@ -1582,6 +1624,7 @@ def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
             "which the baseline absorbs, or a linear combination of "
             "the others)",
         )
+    _refuse_runoff(data, kept)
     fit = _Fit(data, kept, tol)
     verdict = fit.atoms.verdict
     if verdict == DOES_NOT_EXIST:
@@ -1721,6 +1764,14 @@ class IntervalCoxPH_(FitterRepr):
         -------
         IntervalCoxPHModel
             The fitted model.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate separates the units known to have failed by some
+            age from those known to be running then, as a group in which
+            nothing failed does: there is then no best coefficient. A
+            ``ValueError``; the message names the covariates and what to do.
 
         Examples
         --------

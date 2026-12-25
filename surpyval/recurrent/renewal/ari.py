@@ -768,6 +768,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         # events, times inside its support (no event at t = 0 for a power
         # law) and more than one failure-truncated event.
         validate_nhpp_data(data, baseline)
+        self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, baseline, m)
         base_params0 = self._default_start(

@@ -68,6 +68,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -1175,7 +1176,7 @@ class AdditiveHazards_(FitterRepr):
         model._fit_data = (x, c, n, Z)
         model.penalty = fit.penalty
         model.time_scale = tau
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         return model
 
     @takes_unit

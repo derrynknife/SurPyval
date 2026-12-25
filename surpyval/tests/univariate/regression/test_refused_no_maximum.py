@@ -386,7 +386,7 @@ def test_one_age_and_a_shape_that_is_given():
     # 2 cannot. Its rate is each group's failures over its sum of squares
     x, c = [5, 5, 5, 5, 5], [0, 0, 1, 0, 1]
     Z = [[0.0], [0.0], [1.0], [1.0], [1.0]]
-    with pytest.raises(NoFiniteMaximumError, match="one age explains"):
+    with pytest.raises(NoFiniteMaximumError, match="is at the age 5"):
         sp.WeibullPH.fit(x, Z, c=c)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -419,7 +419,7 @@ def test_the_age_does_not_matter():
     # each group looked at at one age: the age is a mix of the covariate
     x, c = [1, 1, 3, 3], [-1, 1, -1, 1]
     Z = [[0.0], [0.0], [1.0], [1.0]]
-    with pytest.raises(NoFiniteMaximumError, match="cannot be told apart"):
+    with pytest.raises(NoFiniteMaximumError, match="No single best fit"):
         sp.WeibullPH.fit(x, Z, c=c)
 
 

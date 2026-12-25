@@ -780,108 +780,77 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     return aliased
 
 
+def _compared(panel: _Panel, Z: npt.NDArray, how: str = "pseudo") -> tuple:
+    """The inspections as ``univariate.regression._baseline_runoff``
+    compares them, with the covariates ``Z`` of each: a unit with a count
+    above 0 by an inspection is held at its mean there, one with none may
+    only fall below it, and is compared from the first inspection that found
+    an event. A unit that never counted one enters the likelihood of the
+    counts between inspections (``how="MLE"``) by its mean at its last
+    inspection alone, whose condition implies those of the others."""
+    from surpyval.univariate.regression._baseline_runoff import curve_rows
+
+    at = panel.hi + 1
+    ran = at
+    if how == "MLE":
+        last = np.r_[panel.unit[1:] != panel.unit[:-1], True]
+        ran = np.where((panel.total[panel.unit] > 0) | last, at, 0)
+    return curve_rows(np.where(panel.N > 0, at, 0), ran, Z)
+
+
 def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
     """A direction ``d`` of the coefficients (in the units of the panel's
-    covariates, the largest component 1 in size) along which the
-    proportional means likelihoods keep increasing without bound, or
-    ``None`` where they have a finite maximum; from the data alone, so
-    that the verdict does not depend on where a search stopped (as
-    ``cox_separation.runoff_direction`` decides it for a Cox fit, #392).
-
-    Along ``beta + s d``, with the baseline at each inspection time ``t_k``
-    scaled by ``exp(s g_k)``, each inspection's term of the
-    pseudo-likelihood (a Poisson term in the unit's cumulative count)
-    tends to ``s`` times ``N (g_k + d'z) - [the expected count's rate]``.
-    It stays bounded only if ``g_k + d'z <= 0`` at every inspection, with
-    equality where the cumulative count ``N`` is positive, and ``g`` is
-    non-decreasing (the mean function is); a direction meeting these and
-    strictly below 0 at some inspection raises the likelihood without
-    bound, as the expected counts there shrink to 0 while every other
-    term holds. The pseudo-likelihood is jointly concave in the log mean
-    function and ``beta``, so such a direction exists exactly when its
-    maximum is not finite. Inspection times before the first positive
-    cumulative count are left out (the mean function's estimate is 0
-    there whatever ``beta`` is). The likelihood of the interval counts
-    leads to the same conditions (a unit's mean function is held level
-    from its first event on, at most level before it), so one rule serves
-    both ``how`` methods.
+    covariates, the largest component 1 in size) along which, the mean
+    function moving with them, neither likelihood of the proportional means
+    model (``how``) ever falls, or ``None`` where none is proven; from the
+    data alone, so that the verdict does not depend on where a search
+    stopped. The proof is in ``univariate.regression._baseline_runoff``:
+    each inspection's term of the pseudo-likelihood, ``N log m - m`` in the
+    unit's mean count ``m``, stays where it is or rises, and so does the
+    likelihood of the counts between inspections.
 
     The typical case is a covariate (or level) whose units count no
     events: every unit with events has the largest ``d'z``. With unit
     inspection schedules that differ, units with no events by a time
     while others have them can separate in the same way, as a Cox
-    partial likelihood does.
-
-    The direction is found by a linear programme in ``(g, d)`` (each
-    covariate centred and scaled to unit spread, ``|d_i| <= 1``)
-    maximising the total gap ``-(g_k + d'z)`` over the inspections.
-    """
-    from scipy import sparse
-    from scipy.optimize import linprog
+    partial likelihood does."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        proven_runoff,
+    )
 
     assert panel.Z is not None
-    Z = panel.Z
-    p = Z.shape[1]
-    scale = (Z - Z.mean(axis=0)).std(axis=0)
-    scale[~(scale > 0)] = 1.0
-    Zs = (Z - Z.mean(axis=0)) / scale
-    positive = panel.N > 0
-    if p == 0 or not np.any(positive):
-        return None
-    first = int(panel.hi[positive].min())
-    rows = np.flatnonzero(panel.hi >= first)
-    K = panel.grid.size - first
-    k = panel.hi[rows] - first
-    m = rows.size
-    # Each inspection's row of the constraint: e_k for g, z for d
-    A = sparse.hstack(
-        [
-            sparse.csr_matrix((np.ones(m), (np.arange(m), k)), shape=(m, K)),
-            sparse.csr_matrix(Zs[panel.unit[rows]]),
-        ]
-    ).tocsr()
-    eq = positive[rows]
-    # The mean function is non-decreasing: g_k - g_{k+1} <= 0
-    mono = sparse.hstack(
-        [
-            sparse.eye(K - 1, K) - sparse.eye(K - 1, K, k=1),
-            sparse.csr_matrix((K - 1, p)),
-        ]
+    rows, _ = _compared(panel, panel.Z[panel.unit])
+    x, compared, c, n, tl, strata = rows
+    found = proven_runoff(x, compared, c, n, tl, strata, "kp")
+    return None if found is None else found[0]
+
+
+def _refuse_runoff(panel: _Panel, kept: npt.NDArray, p: int, how: str) -> None:
+    """Refuse the ``panel`` where the coefficients are proven to run off
+    with the mean function (:func:`_runoff_direction`). ``kept`` are the
+    columns, of ``p``, that the panel's covariates are."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refuse_if_separated,
     )
-    A_ub = sparse.vstack([A[~eq], mono]).tocsr()
-    cost = np.asarray(A.sum(axis=0)).ravel()
-    res = linprog(
-        cost,
-        A_ub=A_ub,
-        b_ub=np.zeros(A_ub.shape[0]),
-        A_eq=A[eq],
-        b_eq=np.zeros(int(eq.sum())),
-        bounds=[(None, None)] * K + [(-1.0, 1.0)] * p,
-        method="highs",
+
+    assert panel.Z is not None
+    Z = np.zeros((panel.unit.size, p))
+    Z[:, kept] = panel.Z[panel.unit]
+    rows, rises = _compared(panel, Z, how)
+    refuse_if_separated(
+        rows,
+        f"{LEAVE_OUT}. PanelCountMCF gives the mean count of each group "
+        "without a coefficient.",
+        "kp",
+        kept,
+        rises=rises,
+        what=(
+            "the pseudo-likelihood" if how == "pseudo" else "the likelihood"
+        ),
+        event="every unit that had counted an event by some inspection",
+        among="the units inspected then or later",
     )
-    if res.status != 0:
-        return None
-    d = np.asarray(res.x[K:], dtype=float)
-    d[np.abs(d) < 1e-9] = 0.0
-    if not np.any(d):
-        return None
-    # Check the direction against the data (as Cox's cutting planes are
-    # checked), with g the least non-decreasing scaling that the
-    # inspections with events fix (g_k = -d'z there), which leaves the
-    # most room below: those inspections level, every other at or below
-    # its time's g, and some clearly below.
-    v = Zs[panel.unit[rows]] @ d
-    tol = 1e-7 * max(1.0, float(np.abs(v).max()))
-    fixed = np.full(K, -np.inf)
-    np.maximum.at(fixed, k[eq], -v[eq])
-    g = np.maximum.accumulate(fixed)
-    gap = -(g[k] + v)
-    if np.any(gap < -tol) or np.any(np.abs(gap[eq]) > tol):
-        return None
-    if not gap.max() > 1e3 * tol:
-        return None
-    direction = d / scale
-    return direction / np.abs(direction).max()
 
 
 def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
@@ -955,6 +924,7 @@ def _regression_fit(
     return beta, lam0, ok
 
 
+@np.errstate(all="ignore")
 def _pseudo_regression(
     panel: _Panel, Zs: npt.NDArray, b0: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray, bool]:
@@ -1720,6 +1690,7 @@ class PanelCountRegression(SerialisableMixin):
                 init_arr = init_arr[kept]
         if init_arr is not None:
             init_arr = np.nan_to_num(init_arr)
+        _refuse_runoff(panel, kept, p, how)
         out = cls._from_panel(panel, how, init_arr)
         out.aliased = aliased
         out._kept = kept

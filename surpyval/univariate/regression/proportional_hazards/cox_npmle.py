@@ -74,6 +74,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.nonparametric._turnbull_npmle import (
     DOES_NOT_EXIST,
+    EXISTS,
     NOT_UNIQUE,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
@@ -83,10 +84,7 @@ from surpyval.utils.covariates import (
     finite_covariate_mask,
 )
 from surpyval.utils.linalg import wald_bound_on_support
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -110,6 +108,7 @@ from .._aliasing import (
     constant_columns,
     warn_aliased,
 )
+from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import paired_probabilities, step_quantiles, unique_rows
@@ -121,6 +120,7 @@ from ..regression_data import (
 )
 from ..semi_parametric_regression_model import hazard_steps
 from . import _cs_npmle as engine
+from .cox_separation import LEAVE_OUT, refuse_if_separated
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -532,7 +532,7 @@ def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
     """The model's ``maximum`` and, with ``warn``, one warning when it is
-    not ``"verified"`` (``IntervalCoxPH``'s rule: a coefficient whose
+    not ``"not proven"`` (``IntervalCoxPH``'s rule: a coefficient whose
     information has fallen below ``1e-4`` of its scale has run away)."""
     sol = fit.solution
     kept = fit.kept
@@ -560,7 +560,7 @@ def _check_maximum(
                 "check the covariates for extreme values, or rescale them",
             )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 def _names(causes: list, single: bool, cols: list) -> list:
@@ -580,6 +580,82 @@ def _warn_tau(tau: float) -> None:
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+#: The ways out of data on which a covariate separates the units known to
+#: have failed from those known to be running.
+WAYS = (
+    f"{LEAVE_OUT}; or keep it in a parametric fit with a penalty, which takes "
+    "the same rows: WeibullPH.fit(..., penalizer=0.1)."
+)
+
+
+def _refuse_runoff(
+    rows: _Rows, causes: list, single: bool, kept: npt.NDArray
+) -> None:
+    """Refuse ``rows`` where the coefficients (of one of the ``causes``) of
+    the columns ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof); right-truncated rows are
+    left to the search."""
+    if not kept.size or np.any(np.isfinite(rows.tr)):
+        return
+    K = len(causes)
+    s = engine.build(rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K)
+    if s.verdict != EXISTS:
+        return
+    N, last = rows.cause.size, s.left.size - 1
+    # The rows' own terms come first, then those of the windows
+    a, b, cause = s.a[:N], s.b[:N], rows.cause
+    enters = np.zeros(N, dtype=np.int64)
+    enters[s.row[N:]] = s.a[N:]
+    every = np.arange(N)
+    for k in range(K):
+        # Of a row that reaches the last atom, only what is recorded there
+        # says anything: that its cause was k, where another could have been
+        shared = int(s.allowed[:, last].sum()) > 1
+        if K == 1 and not np.any(enters > 0):
+            failed = b < last
+            found_rows, rises = curve_rows(
+                np.where(failed, b + 1, 0), a, rows.Z
+            )
+        else:
+            mine = (cause == k) | ((cause < 0) & (b < last))
+            stop = b if shared else np.where(b == last, last - 1, b)
+            at = np.flatnonzero(mine & (stop >= a))
+            other = np.flatnonzero((cause >= 0) & (cause != k))
+            # (the last atom at which that cause can strike)
+            until = np.array(
+                [
+                    np.flatnonzero(s.allowed[cause[i], : b[i] + 1])[-1]
+                    for i in other
+                ],
+                dtype=np.int64,
+            )
+            found = atom_rows(
+                (at, a[at], stop[at]),
+                (every, enters, a - 1),
+                rows.Z,
+                s.allowed[k],
+                # (one whose interval holds the last atom may lie in that)
+                (cause[at] == k) & (stop[at] == b[at]) & (b[at] < last),
+                (other, a[other], until),
+                b[at],
+            )
+            if found is None:
+                continue
+            found_rows, rises = found
+        refuse_if_separated(
+            found_rows,
+            WAYS if K == 1 else f"{LEAVE_OUT}.",
+            "kp",
+            kept,
+            rises=rises,
+            what="the likelihood",
+            event="every unit known to have failed "
+            + ("" if single else f"from cause {to_native(causes[k])!r} ")
+            + "by some time",
+            among="the units known to be running then",
+        )
 
 
 def fit_npmle(
@@ -604,6 +680,7 @@ def fit_npmle(
             "of the other columns (a constant column, which the baselines "
             "absorb, or a linear combination of the others)",
         )
+    _refuse_runoff(rows, causes, single, kept)
     fit = _Fit(rows, K, kept, tol)
     if fit.s.verdict == DOES_NOT_EXIST:
         raise ValueError(
@@ -1398,7 +1475,7 @@ class CoxNPMLEModel(
     def covariance(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1433,7 +1510,7 @@ class CoxNPMLEModel(
     def standard_errors(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance` (same
@@ -1519,7 +1596,7 @@ class CoxNPMLEModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1918,7 +1995,7 @@ class CoxNPMLEModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""

@@ -29,6 +29,7 @@ import numpy as np
 from scipy.linalg import expm
 
 from surpyval.multistate import MultiStateProportionalHazards, TransitionMatrix
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -39,6 +40,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_shared_effects_and_proportional_baselines",
+        "MultiStateProportionalHazards[shared]",
+        "cb:occupancy",
+        "wald",
+    ),
+)
 
 N = 300
 REPS = smoke_reps(400)

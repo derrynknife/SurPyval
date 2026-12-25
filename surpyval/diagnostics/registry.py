@@ -579,7 +579,7 @@ def plot_report(
     family: Family,
     ctx: Context,
     which: str | Sequence[str] | None,
-    n_boot: int = 200,
+    n_boot: int = 1000,
     random_state: Any = None,
 ) -> Any:
     """Draw the panels of ``family``'s checks (those named in ``which``,

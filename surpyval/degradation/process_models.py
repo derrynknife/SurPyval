@@ -82,6 +82,7 @@ from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     maximum_entry,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
 )
@@ -1346,6 +1347,9 @@ class FirstPassageProcessModel(
     #: fit; "not applicable" for a model built from its parameters,
     #: "unknown" for one restored from a dict saved without it (#564).
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (0 for a closed form)
+    maximum_gap: "float | None" = None
 
     def __init__(
         self,
@@ -1721,7 +1725,7 @@ class FirstPassageProcessModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1763,7 +1767,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 
@@ -1830,7 +1834,7 @@ class FirstPassageProcessModel(
         *,
         y0: float | None = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1868,7 +1872,7 @@ class FirstPassageProcessModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed or generator of the resampling.
 
@@ -2061,7 +2065,7 @@ class FirstPassageProcessModel(
             # restored model keeps neg_ll, aic and bic.
             out["_neg_ll"] = float(self._neg_ll)
             out["ic_n"] = self._ic_n
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -2082,6 +2086,7 @@ class FirstPassageProcessModel(
         )
         model.Z_cols = model_dict.get("Z_cols")
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if model_dict.get("covariance") is not None:
             model._covariance = np.asarray(
                 model_dict["covariance"], dtype=float
@@ -3127,8 +3132,9 @@ class WienerProcess:
             The fitted model, whose life-distribution methods (``sf``,
             ``ff``, ``mean``, ...) give the first-passage time from ``y0``
             to ``threshold``. Its ``maximum`` says what the fit reached:
-            ``"verified"`` for the closed form, and with ``Z`` whether the
-            search for the stress coefficients ended at a verified maximum.
+            ``"verified"`` for the closed form, and with ``Z``, where the
+            stress coefficients are searched for, ``"not proven"`` or
+            ``"unverified"``.
 
         Warns
         -----
@@ -3183,8 +3189,10 @@ class WienerProcess:
             model = WienerProcessModel(
                 mu, sigma, threshold, y0=_fitted_y0(y0, x, y, i, mu)
             )
-            # the closed form is the maximum
-            model.maximum = "verified"
+            # the closed form is the maximum: the drift is the best one
+            # whatever the noise, and with it the log-likelihood rises up
+            # to this noise and falls after it
+            model.maximum, model.maximum_gap = "verified", 0.0
             neg_ll = _wiener_neg_ll(dt, dy, None)
             model._covariance = _covariance_of(
                 neg_ll,
@@ -3797,7 +3805,7 @@ class GammaProcess:
             positive-definite Hessian of the likelihood in the space the
             fit searched); one that is not warns that the fit "did not
             reach a verified maximum", and ``maximum`` is ``"unverified"``
-            (``"verified"`` when it is).
+            (``"not proven"`` when it is).
 
         Examples
         --------

@@ -19,11 +19,23 @@ interval for one new unit's failures by age 100, whose count is drawn
 with its own frailty (the count is discrete, so the interval holds at
 least 95%: the check is one sided). The coverage of the forecast
 interval of the fitted fleet's failures over its next 30 time units,
-which carries each unit's history but not the parameters' uncertainty,
-is printed beside that of the Poisson interval of the plain fit, not
-asserted (in the one run: 90.0%, against the Poisson interval's 82.3%;
-the shortfall from 95% is the parameters' uncertainty, which neither
-interval carries).
+taken as known (``uncertainty=None``), which carries each unit's
+history but not the parameters' uncertainty, is printed beside that of
+the Poisson interval of the plain fit, not asserted (in the one run:
+90.0%, against the Poisson interval's 82.3%; the shortfall from 95% is
+the parameters' uncertainty, which neither interval carries). The same
+fleet's interval with the parameters' uncertainty is asserted:
+at least 95%, one sided as the count is discrete (added with that
+method, at the same seeds; the rule was fixed before its first run,
+which gave 0.953).
+
+Both asserted intervals are the forecast's default, which carries the
+parameters' uncertainty since 25 December 2026 (``uncertainty="fit"``);
+a forecast whose interval falls back to known parameters counts as a
+miss. The one new unit's interval was at known parameters before, and
+is printed so beside it: in the first full run with the default (25
+December 2026, at the same seeds) both held 0.987, and the fleet's
+0.953.
 
 Over 200 replicates of the log-normal study: the bias and the Wald
 coverage of every parameter.
@@ -43,6 +55,7 @@ import numpy as np
 
 import surpyval
 from surpyval.recurrent import CrowAMSAA
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -58,6 +71,22 @@ MODULES = (
     "surpyval/forecasting.py",
     "surpyval/recurrent/parametric/",
     "surpyval/recurrent/shared_frailty.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_gamma_recovery_and_coverage",
+        "CrowAMSAA[frailty=gamma]",
+        ("param_cb", "cif_cb:cif"),
+        "wald",
+    ),
+    covers(
+        "test_gamma_recovery_and_coverage",
+        "CrowAMSAA[frailty=gamma]",
+        "param_cb",
+        "lr",
+        "theta",
+    ),
 )
 
 N = 150
@@ -111,9 +140,15 @@ def _one(r):
         lr = model.param_cb("theta", method="lr")
         cif = model.cif_cb(T_QUERY)
         se = model.standard_errors()
-        fleet = model.forecast(AHEAD)
+        fleet = model.forecast(AHEAD, uncertainty=None)
+        # (the default carries the parameters' uncertainty)
+        with_fit = model.forecast(AHEAD)
         unit = model.forecast(T_NEW, age=[0.0])
-        plain = surpyval.forecast(CrowAMSAA.fit(x, i, c), horizon=AHEAD)
+        unit_known = model.forecast(T_NEW, age=[0.0], uncertainty=None)
+        plain = surpyval.forecast(
+            CrowAMSAA.fit(x, i, c), horizon=AHEAD, uncertainty=None
+        )
+    by_default = with_fit.uncertainty == "fit" and unit.uncertainty == "fit"
     return (
         model.params,
         se,
@@ -123,6 +158,8 @@ def _one(r):
         (fleet.lower[0], fleet.upper[0], future),
         (unit.lower[0], unit.upper[0], new),
         (plain.lower[0], plain.upper[0]),
+        (with_fit.lower[0], with_fit.upper[0]),
+        (unit_known.lower[0], unit_known.upper[0], by_default),
     )
 
 
@@ -155,6 +192,10 @@ def test_gamma_recovery_and_coverage():
     fleet = np.array([o[5] for o in out], dtype=float)
     unit = np.array([o[6] for o in out], dtype=float)
     plain = np.array([o[7] for o in out], dtype=float)
+    with_fit = np.array([o[8] for o in out], dtype=float)
+    unit_known = np.array([o[9] for o in out], dtype=float)
+    # (a forecast whose interval fell back to known parameters is a miss)
+    by_default = unit_known[:, 2] == 1
     truth = np.array([ALPHA, BETA, THETA])
     check_bias(params, truth, "frailty NHPP (gamma)", standard_errors=se)
     check_coverage(
@@ -170,16 +211,38 @@ def test_gamma_recovery_and_coverage():
         0.95,
         "frailty NHPP (gamma) cif_cb at 50",
     )
-    hits = np.sum((unit[:, 0] <= unit[:, 2]) & (unit[:, 2] <= unit[:, 1]))
-    check_rate(
-        hits,
+    hits = np.sum(
+        by_default & (unit[:, 0] <= unit[:, 2]) & (unit[:, 2] <= unit[:, 1])
+    )
+    rate = check_rate(
+        int(hits),
         REPS,
         0.95,
         "frailty NHPP (gamma) forecast interval, one new unit to 100",
         side="lower",
     )
+    known_unit = np.mean(
+        (unit_known[:, 0] <= unit[:, 2]) & (unit[:, 2] <= unit_known[:, 1])
+    )
+    print(
+        f"  (one new unit's interval at known parameters: {known_unit:.4f}; "
+        f"by default {rate:.4f}; target 0.95, not asserted)"
+    )
     inside = (fleet[:, 0] <= fleet[:, 2]) & (fleet[:, 2] <= fleet[:, 1])
     poisson = (plain[:, 0] <= fleet[:, 2]) & (fleet[:, 2] <= plain[:, 1])
+    carried = (
+        by_default
+        & (with_fit[:, 0] <= fleet[:, 2])
+        & (fleet[:, 2] <= with_fit[:, 1])
+    )
+    check_rate(
+        int(np.sum(carried)),
+        REPS,
+        0.95,
+        "frailty NHPP (gamma) forecast interval of the fitted fleet over "
+        "30 ahead, with the parameters' uncertainty",
+        side="lower",
+    )
     print(
         "frailty NHPP (gamma) forecast interval of the fitted fleet over "
         "30 ahead (parameters taken as known): {:.4f}; the plain fit's "

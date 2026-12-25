@@ -29,7 +29,7 @@ parameter's intercept.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 import autograd.numpy as np
@@ -48,7 +48,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import fixed_order_dot
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, reached
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
@@ -81,6 +81,7 @@ from .._fit_skeleton import (
     require_finite_fit,
     say_verdict,
     uniform_draws,
+    unless_level,
     verdict_limits,
 )
 from .._likelihood import (
@@ -91,6 +92,13 @@ from .._likelihood import (
 )
 from .._log_age import in_range
 from .._no_maximum import (
+    COVARIATES,
+    DISTRIBUTION,
+    PENALISED,
+    PENALISED_DISTRIBUTION,
+    SHARED_OUT,
+    UNPENALISED,
+    Words,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -234,7 +242,11 @@ class DistributionalFitter(
     _check_distribution = staticmethod(_check_distribution)
 
     def _refuse_no_maximum(
-        self, data: SurpyvalData, held: dict, names: list[str]
+        self,
+        data: SurpyvalData,
+        held: Collection[str],
+        names: list[str],
+        words: Words = COVARIATES,
     ) -> None:
         """Refuse data proven to have no maximum before the search
         (``regression/_no_maximum.py``): the covariates of a parameter that
@@ -263,9 +275,28 @@ class DistributionalFitter(
                 # (a failure at 0 says nothing of the units that work)
                 rows = rows.kept(~rows.exact | (rows.low > dist.support[0]))
                 if name in effect or name in self._shortens:
-                    refuse_separated(rows, name not in held, called)
+                    refuse_separated(rows, name not in held, called, words)
             elif name not in held:
-                refuse_separated_share(more[counted], Zf[counted], called)
+                refuse_separated_share(
+                    more[counted], Zf[counted], called, words
+                )
+
+    def _start(
+        self,
+        data: SurpyvalData,
+        refuse: bool,
+        held: dict,
+        penalised: bool = False,
+    ) -> npt.NDArray:
+        """The parameters without covariates, to start from
+        (``baseline_start``), some of them ``held``."""
+        words = PENALISED_DISTRIBUTION if penalised else DISTRIBUTION
+        if hasattr(self.dist, "latency"):
+            words = PENALISED if penalised else COVARIATES
+            start = self.dist._fit_from_surpyval_data(data, held, words)
+        else:
+            start = baseline_start(self.dist, data, refuse, held, words)
+        return start.params
 
     #: The parameters beside the latency's a rise of which makes every life
     #: shorter (longer) while a failure at a known age can fall.
@@ -765,10 +796,7 @@ class DistributionalFitter(
         def default_init() -> npt.NDArray:
             # The model warns of few effective units itself, once.
             with few_effective_said_later():
-                if hasattr(self.dist, "latency"):
-                    base = self.dist._fit_from_surpyval_data(data).params
-                else:
-                    base = baseline_start(self.dist, data, refuse).params
+                base = self._start(data, refuse, held)
             return space.start(base)
 
         user_init = init is not None and len(np.atleast_1d(init)) > 0
@@ -815,6 +843,9 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
+            shared = hasattr(self.dist, "latency")
+            words = SHARED_OUT if shared else DISTRIBUTION
+            verdict = unless_level(fun, verdict, data, self.dist, words)
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(
@@ -1023,6 +1054,9 @@ class DistributionalFitter(
         pen = _coefficient_penalizer(
             penalizer, positions, self.parameter_names, p
         )
+        if refusal_wanted():
+            held = {coef for coef, size in zip(coef_names, pen) if size != 0}
+            bound._refuse_no_maximum(data, held, coef_names, UNPENALISED)
         # One column per coefficient (its covariate), so each coefficient
         # is standardised by its own column's spread.
         Z_coef = Z_data[:, column_of]
@@ -1048,7 +1082,7 @@ class DistributionalFitter(
             gradient = ag_grad(objective)
             curvature = ag_hessian(objective)
             with np.errstate(all="ignore"):
-                base = self.dist._fit_from_surpyval_data(data).params
+                base = self._start(data, refusal_wanted(), {}, True)
             return PenalisedObjective(
                 lambda tv: float(objective(np.asarray(tv))),
                 lambda tv: onp.asarray(gradient(np.asarray(tv)), dtype=float),
@@ -1092,7 +1126,7 @@ class DistributionalFitter(
             None,
         )
         model.penalty = fit.penalty
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         if not res.verified:
             from surpyval.utils.no_maximum import warn_unverified
 

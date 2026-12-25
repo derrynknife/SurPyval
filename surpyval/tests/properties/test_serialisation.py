@@ -18,6 +18,7 @@ from surpyval.tests.conformance.checks import check_round_trip
 from surpyval.tests.properties import known
 from surpyval.tests.properties import strategies as gen
 from surpyval.tests.properties.common import case_for, outcome, query_points
+from surpyval.utils.no_maximum import fit_anyway
 
 NONPARAMETRIC = ("KaplanMeier", "NelsonAalen", "Turnbull")
 PARAMETRIC = (
@@ -63,9 +64,11 @@ def test_parametric(name, data):
     )
 )
 def test_cox(data):
-    status, model = outcome(
-        sp.CoxPH.fit, **{k: data[k] for k in ("x", "Z", "c", "n")}
-    )
+    # (separated data are refused; a bootstrap's fit to them is a model too)
+    with fit_anyway():
+        status, model = outcome(
+            sp.CoxPH.fit, **{k: data[k] for k in ("x", "Z", "c", "n")}
+        )
     # A generated column can be constant within every risk set, which Cox
     # (no intercept) aliases (#476); a refusal is a failure.
     assume(not (status == "ValueError" and "risk set" in model))

@@ -181,7 +181,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -978,7 +978,7 @@ class RankAFTModel(ResidualAFTModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1006,7 +1006,7 @@ class RankAFTModel(ResidualAFTModel):
         method : ('wald', 'bootstrap'), optional
             As above. Default ``'wald'``.
         n_boot : int, optional
-            The bootstrap's resamples. Default 200.
+            The bootstrap's resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The bootstrap's seed.
 
@@ -1122,7 +1122,7 @@ class RankAFTModel(ResidualAFTModel):
             # estimate
             return SimpleNamespace(
                 beta=expand(-g, kept, p),
-                maximum="verified" if settled else "unverified",
+                maximum=reached(settled),
             )
 
         return Resampling(w, refit)

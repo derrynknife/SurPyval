@@ -389,6 +389,7 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         validate_renewal_times(
             data, dist, type(self).__name__, every_gap_from_new=True
         )
+        self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(
             data.interarrival_times, data.i, data.c, data.n, dist

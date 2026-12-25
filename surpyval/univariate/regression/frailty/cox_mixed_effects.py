@@ -56,7 +56,9 @@ from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -94,6 +96,7 @@ from ..proportional_hazards.cox_likelihood import (
     strata_labels,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     FrameDesign,
     check_covariate_width,
@@ -863,10 +866,21 @@ def _fit(
     p_all = Zfull.shape[1]
     tl_cox = tl if data.truncated else None
     strata_arg = None if data.strata is None else data.strata
-    maximum = "verified"
+    # (a proof of the Cox fit's maximum is none of this model's)
+    maximum = reached(True)
     cox = None
     if p_all:
-        with collecting_warnings() as caught:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+            "CoxPH.fit(..., penalizer=0.1), which have no random effects."
+        )
+        with (
+            collecting_warnings() as caught,
+            refused_as(
+                ways,
+                what="the partial likelihood, whatever the random effects,",
+            ),
+        ):
             cox = CoxPH.fit(
                 x,
                 Zfull,
@@ -877,7 +891,7 @@ def _fit(
                 strata=strata_arg,
                 center=True,
             )
-        maximum = cox.maximum
+        maximum = combined_maximum([cox.maximum, maximum])
         for caught_warning in caught:
             warnings.warn(
                 str(caught_warning.message),
@@ -1227,7 +1241,7 @@ class CoxMixedEffectsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """The bound on a fixed coefficient, by name; the variance

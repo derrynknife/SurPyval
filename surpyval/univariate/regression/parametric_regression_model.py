@@ -20,8 +20,10 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
+    held_entry,
     maximum_entry,
     restored_gap,
+    restored_held,
     restored_maximum,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
@@ -172,10 +174,10 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "Gamma": (
         "its likelihood-ratio region can hold a second piece, at a large "
         "Gamma shape, which at high levels joins the estimate's, and the "
-        "search can stop short of it with no warning (99% upper bounds on "
-        "the cumulative hazard, the hazard and the density were found 11 "
-        "to 19% short of a point inside the region); it is a known gap, "
-        "refused until the search reaches the region's extreme"
+        "search can stop short of it with no warning (95% upper bounds on "
+        "the cumulative hazard and the density were found 23% and 15% short "
+        "of a point inside the region); it is a known gap, refused until "
+        "the search reaches the region's extreme"
     ),
     "LogNormal": _second_piece("a small sigma", "17%"),
     "BirnbaumSaunders": _second_piece("a small alpha", "17%"),
@@ -358,9 +360,11 @@ class ParametricRegressionModel(
     formula: str | None = None
     _model_spec: Any = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero gradient and
-    #: a positive-definite Hessian), ``"unverified"`` or ``"no finite
-    #: maximum"``, each as the fit's warnings say (principles 12 and 13);
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven, by
+    #: ``maximum_gap``), ``"not proven"`` (a zero gradient and a
+    #: positive-definite Hessian), ``"unverified"`` or ``"no finite
+    #: maximum"``, the last two as the fit's warnings say (principles 12 and
+    #: 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
     #: last failure (``additive_hazards._ridge``), and for a fit to
@@ -372,6 +376,12 @@ class ParametricRegressionModel(
     #: parameter value, where that is proven (at most 1e-6); ``None``
     #: where it is not.
     maximum_gap: "float | None" = None
+    #: The time of the observation that holds an additive hazards fit on the
+    #: boundary of its support, where the hazard or its integral is 0 there;
+    #: ``None`` for a fit inside it, and for every other family's. The
+    #: answer is then no stationary point, whatever ``maximum`` says of it,
+    #: and the standard errors are approximate (the fit warns so).
+    held_at: "float | None" = None
     #: Whether the model was fitted to time-varying covariates
     #: (``fit_tvc``, ``fit_tvc_timeline``), one data row per interval.
     is_tvc: bool = False
@@ -590,6 +600,7 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
         # having no data, could not otherwise compute.
@@ -860,6 +871,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
         # bic() / aic_c() then say they need the data.
@@ -1373,6 +1385,14 @@ class ParametricRegressionModel(
                 "hazards. These are the"
                 "\n                      sensible estimates, and nothing is "
                 "wrong with your data."
+            )
+        if self.held_at is not None:
+            out += (
+                "\nBoundary            : on the boundary of the model's "
+                "support, held by the"
+                "\n                      observation at x = "
+                f"{self.held_at:.4g}. The standard errors are"
+                "\n                      approximate."
             )
         data_line = self._data_repr()
         if data_line:
@@ -2116,6 +2136,12 @@ class ParametricRegressionModel(
         built-in links; an accelerated life model is refused, since its
         life model has no "no effect" value in general.
 
+        For an additive hazards model the chi-squared distribution can be
+        the wrong one, and the p-value too small: where the fit is on the
+        boundary of its support, which it warns of, and more generally on a
+        baseline whose hazard starts from 0, such as a Weibull of shape 2 or
+        more (:doc:`/regression/parametric`).
+
         Returns
         -------
         dict
@@ -2293,7 +2319,8 @@ class ParametricRegressionModel(
             Defaults to ``"sf"``.
         alpha_ci, bound, method, n_boot :
             The bound's own, passed to it; ``method=None`` is its
-            default.
+            default. ``n_boot`` is 200, not the bounds' 1000: there are
+            ``n_sim * n_boot`` refits.
         n_sim : int, optional
             The simulated data sets. Defaults to 1000.
         design : str, float or array like, optional
@@ -2718,6 +2745,7 @@ class ParametricRegressionModel(
     _FIT_STATE = (
         "data",
         "res",
+        "maximum_gap",
         "fun",
         "_neg_ll",
         "_aic",
@@ -2737,6 +2765,8 @@ class ParametricRegressionModel(
         "penalty",
         "weighted",
         "effective_n",
+        "maximum_gap",
+        "held_at",
         "_restored",
     )
 

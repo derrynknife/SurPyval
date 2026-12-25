@@ -216,10 +216,19 @@ def sensitivity_fit(
     as the case bootstrap assumes. The likelihood does not depend on
     such a rule (it depends on the data only through the responses at the
     stresses tested), so the Wald and likelihood-ratio bounds can be
-    computed; their level is asymptotic. A parametric bootstrap that
-    re-runs the design's rule is not built. For go/no-go data at
-    stresses fixed in advance, fit the distribution to the censored
-    thresholds directly, as above, for its bootstrap.
+    computed; their level is asymptotic.
+
+    A parametric bootstrap (each unit's response redrawn at its recorded
+    stress from the fit, and refitted) is not offered either, because it
+    errs on the unsafe side. The fitted spread is too small in a small
+    test, and refits to data drawn from it repeat that. In simulations of
+    28 to 100 units, at fixed stresses and up-and-down, its 95% interval
+    held the stress at which 99.9% respond 86 to 92% of the time, and that
+    stress lay above the upper bound in 8 to 14% of the tests, where 2.5%
+    is meant; the likelihood-ratio interval held it 93.5 to 96% of the
+    time. For go/no-go data at stresses fixed in advance, the distribution
+    fitted to the censored thresholds directly, as above, has the case
+    bootstrap.
 
     Parameters
     ----------

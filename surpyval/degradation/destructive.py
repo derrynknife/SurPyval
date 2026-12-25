@@ -230,7 +230,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"verified"``, ``"unverified"``
+    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
     or ``"no finite maximum"``; ``"not applicable"`` for a model built
     from its parameters).
 
@@ -583,7 +583,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -624,7 +624,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             Two-sided bounds put ``[lower, upper]`` on the last axis, with
             ``alpha_ci / 2`` in each tail. Default ``'two-sided'``.
         n_boot : int, optional
-            Number of bootstrap resamples. Default 200.
+            Number of bootstrap resamples. Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
@@ -959,7 +959,7 @@ class DestructiveDegradation_(FitterRepr):
             checked as a maximum (a zero gradient and a positive-definite
             Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
             one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"verified"``
+            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
             when it is).
 
         Examples

@@ -278,7 +278,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure)."""
+    failure). (Fisher scoring stalled 4e-11 below the maximum of a fourth,
+    which was counted with them.)"""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -291,8 +292,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         str(w.message) for w in caught if "did not reach" in str(w.message)
     ]
     assert len(said) == 3 and len(set(said)) == 1
-    assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
-    assert "4 with no finite maximum, kept" in said[0]
+    assert said[0].startswith("3 of the 30 bootstrap refits did not reach")
+    assert "3 with no finite maximum, kept" in said[0]
     assert a[0] <= m.sf(3, Z[0]) <= a[1]
     assert pc[0] < m.beta[0] < pc[1]
     with pytest.raises(ValueError, match="n_boot"):
@@ -481,7 +482,7 @@ def test_the_hazard_with_no_failure_was_0_632():
     m = DiscreteTimeRegression.fit(
         [1, 2, 3, 4, 5, 6], c=[1, 0, 1, 1, 1, 1], baseline="constant"
     )
-    kw = dict(method="bootstrap", random_state=1)
+    kw = dict(method="bootstrap", n_boot=200, random_state=1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = m.cb(2, on="hf", **kw)
@@ -766,3 +767,21 @@ def test_bca_contract():
     assert_allclose(two, np.column_stack([lower, upper]), rtol=0)
     with pytest.raises(ValueError, match="no exact bound"):
         m.param_cb("coef_1", method="exact")
+
+
+@pytest.mark.parametrize("baseline", ["constant", "free"])
+def test_covariates_that_overlap_by_a_hair_have_a_maximum(baseline):
+    """Six units at one count: the third survived at a covariate above one
+    that failed by 1e-9, which was refused as separated. As much below it,
+    there is none."""
+    x, c = np.ones(6), [1, 1, 1, 0, 0, 0]
+    model = DiscreteTimeRegression.fit(
+        x, [0, 1, 2 + 1e-9, 2, 3, 4], c, baseline=baseline, link="logit"
+    )
+    assert 5 < model.beta[0] < 40
+    np.testing.assert_allclose(model.log_likelihood, -2 * np.log(2), atol=1e-4)
+    for gap in (0.0, 1e-9):
+        with pytest.raises(ValueError, match="covariates separate the units"):
+            DiscreteTimeRegression.fit(
+                x, [0, 1, 2 - gap, 2, 3, 4], c, baseline=baseline
+            )

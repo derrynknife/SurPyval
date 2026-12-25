@@ -25,6 +25,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -35,6 +36,22 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/regression/frailty/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_the_coefficient_and_the_variance",
+        "CoxMixedEffects",
+        "param_cb",
+        "wald",
+        "the coefficient",
+    ),
+    covers(
+        "test_coverage_of_the_coefficient_and_the_variance",
+        "CoxMixedEffects",
+        "variance_cb",
+        "default",
+    ),
+)
 
 G, PER = 40, 5
 BETA, SD = 0.6, 0.7

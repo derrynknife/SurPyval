@@ -13,10 +13,11 @@ import numpy.typing as npt
 
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils import validate_coxph
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 
 from .._fit_skeleton import covariate_center
+from .._no_maximum import PENALISE_IT
 from .._penalised import (
     PenalisedObjective,
     Penalty,
@@ -25,6 +26,7 @@ from .._penalised import (
 )
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from .cox_likelihood import baseline_at_origin, combined_generators
+from .cox_separation import refuse_if_separated, unpenalised
 
 if TYPE_CHECKING:
     from .cox_ph import CoxPH_
@@ -144,6 +146,7 @@ def fit_cox_penalised(
     from .cox_ph import _require_an_event
 
     _require_an_event(c, n)
+    _refuse_unpenalised((x, Z, c, n, tl, None), penalizer, tie_method)
     mean = covariate_center(Z, n)
     Zc = Z - mean
     Z_units, n_units = (Z, n) if units is None else units
@@ -188,6 +191,16 @@ def fit_cox_penalised(
     model.H0 = model.h0.cumsum()
     model._fit_tol = tol
     return model
+
+
+def _refuse_unpenalised(rows: tuple, penalizer: Any, tie_method: str) -> None:
+    """Refuse the ``rows`` ``(x, Z, c, n, tl, strata)`` where the
+    coefficients that ``penalizer`` leaves unpenalised run off, the others
+    held: the penalty does not feel it, and the search reported a verified
+    minimum with a coefficient of -36."""
+    free = unpenalised(penalizer, rows[1].shape[1])
+    if free.size:
+        refuse_if_separated(rows, PENALISE_IT, tie_method, free)
 
 
 def _solve(
@@ -277,6 +290,7 @@ def _fit_weighted_penalised(
     _require_an_event(c, n)
     n = np.asarray(n, dtype=float)
     warn_if_few_effective(n, w_arr)
+    _refuse_unpenalised((x, Z, c, n, tl, None), penalizer, tie_method)
     w_s = scaled_weights(n, w_arr)
     omega = n * w_s
     mean = (omega[:, None] * Z).sum(axis=0) / omega.sum()
@@ -366,7 +380,7 @@ def _penalised_model(
     model.tie_method = tie_method
     model.baseline_method = _baseline_method(tie_method)
     model.res = res
-    model.maximum = "verified" if res.verified else "unverified"
+    model.maximum = reached(res.verified)
     model.beta = copy(beta)
     model.params = beta.copy()
     return model
@@ -405,6 +419,20 @@ def _fit_stratified_penalised(
     )
     Z_all = np.vstack([v[5] for v in validated])
     n_all = np.concatenate([v[3] for v in validated])
+    _refuse_unpenalised(
+        (
+            np.concatenate([v[1] for v in validated]),
+            Z_all,
+            np.concatenate([v[2] for v in validated]),
+            n_all,
+            np.concatenate([v[4] for v in validated]),
+            np.repeat(
+                np.arange(len(validated)), [len(v[1]) for v in validated]
+            ),
+        ),
+        penalizer,
+        tie_method,
+    )
     mean = covariate_center(Z_all, n_all)
 
     def generators(scale: npt.NDArray) -> tuple[Callable, Callable]:

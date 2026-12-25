@@ -1,4 +1,6 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
@@ -45,6 +47,8 @@ from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
 )
+from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1104,6 +1108,40 @@ def _at_corner(res: Any, judge: _Judge) -> bool:
     return bool(judge.space[4](res.x))
 
 
+def _where_none_verified(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    best: tuple[Any, "str | None"],
+    first_success: "tuple[Any, str] | None",
+    args: tuple,
+    floor: Any,
+    obj_scale: float,
+) -> tuple[Any, "str | None", bool]:
+    """The answer of a ladder in which no rung was verified, its method, and
+    whether it is verified after all: the ``best`` point found, as a search
+    can stop at the top and not show it, and a later one report success
+    short of it.
+
+    Not where an end of the support is a parameter, a Uniform's: its best
+    value is on the data, where the derivatives that its Wald bounds are
+    made of end, and the first success is next to it. Nor on truncated data
+    with a known hazard ratio: this likelihood alone is compared with that
+    of the laws the family tends to, and far out its rounding, 1e-3, puts it
+    above them."""
+    edge = np.isnan(np.asarray(model.dist.support, float)).any()
+    far = np.any(model.hr != 1) and np.any(np.isfinite(model.surv_data.t))
+    if (edge or far) and first_success is not None:
+        return (*first_success, False)
+    result, method = best
+    top = _verified_beside(fun, derivatives, result, args, floor, obj_scale)
+    if top is not None:
+        result = top
+    # (no worse than a point that a search called a success)
+    result.success = bool(result.success or first_success is not None)
+    return result, method, top is not None
+
+
 def _search(
     model: "Parametric",
     fun: Callable[..., Any],
@@ -1138,9 +1176,9 @@ def _search(
     40 below the maximum; #427). So a rung stops the ladder only when the
     best point so far is verified, which costs one gradient and one
     Hessian; a fit the first rung solves stops there. If no rung is
-    verified, the answer is the first rung that reported success, or
-    failing that the best point found; ``verified`` is then False and the
-    caller tries other starts and, failing those, warns.
+    verified, the answer is the best point found, after a few steps of
+    Newton's method if those verify it; ``verified`` is otherwise False and
+    the caller tries other starts and, failing those, warns.
 
     A likelihood with no finite maximum ends the search where it is found
     (see ``_Judge``): at the first rung that stops short of a verified
@@ -1254,6 +1292,13 @@ def _search(
             best_result.x, not checked or judge.toward_limit(best_result.x)
         )
         first, checked = not checked, True
+        if runaway:
+            # (not where the top is within the rounding of the likelihood)
+            top = _verified_beside(
+                fun, derivatives, best_result, args, floor, obj_scale
+            )
+            if top is not None:
+                best_result, verified, runaway = top, True, ()
         if verified or runaway:
             break
         # Or onto the first failure with the offset (#622)
@@ -1281,8 +1326,17 @@ def _search(
         gap = judge._over_the_laws(best_result.x)
         below = gap is not None and not gap[0]
 
-    if not (verified or runaway or by_limit) and first_success is not None:
-        best_result, best_method = first_success
+    if best_result is not None and not (verified or runaway or by_limit):
+        best_result, best_method, verified = _where_none_verified(
+            model,
+            fun,
+            derivatives,
+            (best_result, best_method),
+            first_success,
+            args,
+            floor,
+            obj_scale,
+        )
     off_bound = None
     falling: tuple[int, ...] = ()
     if best_result is not None:
@@ -1307,6 +1361,125 @@ def _search(
         falling,
         verified and bool(judge.level),
     )
+
+
+#: How far, as a share of its scale, Newton's method may move a parameter
+#: from where a search stopped for the search to have been at the top.
+_AT_THE_TOP = 1e-3
+
+
+def _verified_beside(
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    res: Any,
+    args: tuple,
+    floor: Any,
+    obj_scale: float,
+) -> Any:
+    """The verified maximum next to ``res``, where a search stopped without
+    one, or ``None``: up to three steps of Newton's method, none longer than
+    ``_AT_THE_TOP``, that leave the value as it is to rounding.
+
+    A search stops where the likelihood's last digits end, and its gradient
+    can still be too large there: by 1e-3 where a Gamma's shape is 2e7, as
+    the likelihood falls 1e7 times faster across ``alpha / beta`` than along
+    it. The gradient itself shows where the top is. On the way to a limit of
+    the family a step is as long as the parameter that runs off."""
+    jac, hess = derivatives
+    x = np.asarray(res.x, dtype=float)
+    scale = np.maximum(np.abs(x), floor)
+    most = float(res.fun) + 1e-10 * max(abs(float(res.fun)), 1.0)
+    for _ in range(3):
+        try:
+            H = np.atleast_2d(np.asarray(hess(x, *args), dtype=float))
+            np.linalg.cholesky(np.outer(scale, scale) * H)
+            step = np.linalg.solve(H, np.asarray(jac(x, *args), dtype=float))
+        except (ValueError, np.linalg.LinAlgError):
+            return None
+        if not np.max(np.abs(step) / scale) <= _AT_THE_TOP:
+            return None
+        x = x - step
+        f = float(fun(x, *args))
+        if not f <= most:
+            return None
+        if is_local_minimum(fun, jac, hess, x, args, floor, obj_scale):
+            found = OptimizeResult(res)
+            found.x, found.fun = x, f
+            return found
+    return None
+
+
+#: How far, as a share of its scale, Newton's step may move a parameter from
+#: a verified answer that is left where it is (:func:`_to_the_top`).
+_ON_THE_TOP = 1e-5
+
+#: The most steps :func:`_to_the_top` takes. From where a search stops it
+#: takes 2 to 10, the last ones each squaring what is left.
+_TOP_STEPS = 25
+
+
+def _to_the_top(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    args: tuple,
+    search: _Search,
+) -> _Search:
+    """``search`` with its verified answer taken by Newton's method to where
+    the gradient is 0, for a family whose likelihood can be nearly level at
+    its maximum (``dist._can_be_level``).
+
+    A search stops where the likelihood is within 1e-7 of the top. On a
+    level stretch that is some way from it, and the curvature is not the
+    top's: a GeneralizedGamma's standard error of ``Q`` was 75 where it is
+    100 at the maximum, 0.5% further along in ``Q`` (#2043). The answer is
+    kept where the steps do not settle, or end lower, or at no maximum; and
+    where the first is below ``_ON_THE_TOP``, so that a fit the data
+    determine does not move. A bootstrap's refits, of which only the
+    estimates are used, are left as they are."""
+    if (
+        not getattr(model.dist, "_can_be_level", False)
+        or not search.verified
+        or search.runaway
+        or search.falling
+        or estimates_only_active()
+    ):
+        return search
+    jac, hess = derivatives
+    x = np.asarray(search.res.x, dtype=float)
+    if not len(x) or not np.all(np.isfinite(x)):
+        return search
+    floor = np.broadcast_to(search_floor(model), x.shape)
+    before = float(search.res.fun)
+    for taken in range(_TOP_STEPS):
+        try:
+            H = np.atleast_2d(np.asarray(hess(x, *args), dtype=float))
+            step = np.linalg.solve(H, np.asarray(jac(x, *args), dtype=float))
+        except (ValueError, np.linalg.LinAlgError):
+            return search
+        size = float(np.max(np.abs(step) / np.maximum(np.abs(x), floor)))
+        # (a step as long as the parameter is on its way to a limit)
+        if not size < 0.5:
+            return search
+        if size <= _ON_THE_TOP:
+            if not taken:
+                return search
+            break
+        x = x - step
+    else:
+        return search
+    # (one more: the last step squares what is left)
+    x = x - step
+    f = float(fun(x, *args))
+    n = float(np.sum(model.data["n"]))
+    if not (
+        f <= before + 1e-12 * max(abs(before), 1.0)
+        and is_local_minimum(fun, jac, hess, x, args, floor, n)
+    ):
+        return search
+    res = OptimizeResult(search.res)
+    res.x, res.fun = x, f
+    return search._replace(res=res)
 
 
 def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
@@ -1788,12 +1961,113 @@ def _polished(
     return res
 
 
+def _prove_with_shares(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    hess_at: dict,
+    search: _Search,
+    on_an_end: "tuple[int, ...]",
+) -> "tuple[_Search, float | None, tuple[int, ...]]":
+    """:func:`_prove` for a fit with a limited share, zeros or both
+    (``fitters.share_proof``): ``search``, how far its answer can be below
+    the maximum (``None`` where there is no proof) and the positions of the
+    shares on an end of their range. Where the proof comes upon parameters
+    that fit better, the search is to go on from them (``off_bound``)."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        model.offset
+        or model.hr != 1
+        or not np.all(np.isfinite(x))
+        or (model.lfp and model.param_map["lfp_p"] in info["fixed_idx"])
+    ):
+        # (a share that can fail that is held ties the zeros' share to the
+        # rest, and is not known to leave one peak)
+        return search, None, on_an_end
+    full = np.asarray(info["const"](x), dtype=float)
+    values = np.asarray(info["inv_trans"](full), dtype=float)
+    k, names = model.dist.k, model.param_map
+    free = [i for i in range(len(values)) if i not in info["fixed_idx"]]
+    p = float(values[names["lfp_p"]]) if model.lfp else 1.0
+    f0 = float(values[names["f0"]]) if model.zi else 0.0
+    options = (bool(model.lfp), bool(model.zi))
+    proof = prove_shares(
+        model.dist,
+        model.surv_data,
+        (values[:k], p, f0),
+        options,
+        _covariance_at(model, hess_at, x, k),
+        {i: v for i, v in _held_values(model).items() if i < k},
+        bool(model.zi) and names["f0"] in info["fixed_idx"],
+    )
+    if proof.short_by is None and not proof.higher:
+        return search, None, on_an_end
+    found = values.copy()
+    found[:k] = proof.params
+    if model.lfp:
+        found[names["lfp_p"]] = proof.p
+    if model.zi:
+        found[names["f0"]] = proof.f0
+    if proof.higher:
+        # (a share on its end is where a search cannot leave it)
+        for name, end in (("lfp_p", 1.0), ("f0", 0.0)):
+            if name in names and found[names[name]] == end:
+                found[names[name]] = abs(end - 1e-3)
+        return search._replace(off_bound=found), None, on_an_end
+    res = OptimizeResult(search.res)
+    if proof.moved:
+        with np.errstate(all="ignore"):
+            u = np.asarray(info["transform"](found), dtype=float)[free]
+        for name, end, side in (("lfp_p", 1.0, 1.0), ("f0", 0.0, -1.0)):
+            i = names.get(name) if options[name == "f0"] else None
+            if i is None or i not in free:
+                continue
+            on_an_end = tuple(j for j in on_an_end if j != i)
+            if found[i] == end:
+                for far in _FAR_OUT[:-1]:
+                    u[free.index(i)] = np.copysign(far, side)
+                    if info["inv_trans"](info["const"](u))[i] == end:
+                        break
+                on_an_end += (i,)
+        if not np.all(np.isfinite(u)):
+            return search, None, on_an_end
+        res.x = u
+        res.fun = float(fun(u, model.offset, model.lfp, model.zi, True))
+        if not res.fun <= search.res.fun + 1e-12 * max(
+            abs(search.res.fun), 1.0
+        ):
+            return search, None, on_an_end
+    res.success = True
+    return _Search(res, search.optimizer, True), proof.short_by, on_an_end
+
+
+def _covariance_at(
+    model: "Parametric", hess_at: dict, x: npt.NDArray, k: int
+) -> "npt.NDArray | None":
+    """The covariance of the first ``k`` parameters from the Hessian that
+    the search was verified with at ``x``, where it was kept."""
+    info = model.fitting_info
+    H = hess_at.get(x.tobytes())
+    if H is None or not np.all(np.isfinite(H)):
+        return None
+
+    def natural(u: Any) -> Any:
+        return info["inv_trans"](info["const"](u))
+
+    try:
+        J = np.atleast_2d(jacobian(natural)(x))
+        cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T
+    except np.linalg.LinAlgError:
+        return None
+    return cov[:k, :k]
+
+
 def _concave_in(model: "Parametric") -> "Coordinates | None":
     """The coordinates in which the likelihood of ``model``'s fit is
     concave (``fitters.concave``), so that its maximum can be proven;
     ``None`` where none are known: for a family not listed there, on data
-    it is not listed for, and for a fit with an offset, a limited share,
-    zero inflation or a known hazard ratio."""
+    it is not listed for, and for a fit with an offset, a limited share or
+    zero inflation (:func:`_prove_with_shares`), or a known hazard ratio."""
     if model.offset or model.lfp or model.zi or model.hr != 1:
         return None
     return coordinates(model.dist, model.surv_data, _held_values(model))
@@ -1868,6 +2142,54 @@ def _prove(
 
 #: ``(offset, lfp, zi, transform)`` of a plain fit's objective.
 _PLAIN = (False, False, False, True)
+
+
+#: What a family's proof (``_ceiling_above_fit``) keeps across the starts of
+#: one fit, and no longer: a dict for the fit's duration (:func:`one_fit`),
+#: in its own thread and context, on no object (so never pickled).
+_ONE_FIT: ContextVar[dict | None] = ContextVar(
+    "surpyval_one_fit", default=None
+)
+
+
+@contextmanager
+def one_fit() -> Iterator[None]:
+    """The span of one fit, across its starts (``optimised_fit``): a family's
+    proof keeps there what it learnt of the data (where its ceiling ran out
+    of work), for the fit's other starts."""
+    token = _ONE_FIT.set({})
+    try:
+        yield
+    finally:
+        _ONE_FIT.reset(token)
+
+
+def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
+    """How far below the maximum the answer of ``search`` is at most, by
+    the family's own proof (``dist._ceiling_above_fit``: the
+    GeneralizedGamma's on failures at known ages), where it is no more than
+    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit, with every
+    parameter free and the hazard ratio 1, and not in a bootstrap's or a
+    jackknife's refits (``estimates_only``), whose label nobody reads."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        estimates_only_active()
+        or model.offset
+        or model.lfp
+        or model.zi
+        or len(info["fixed_idx"])
+        or search.runaway
+        or getattr(model, "hr", 1.0) != 1.0
+        or not len(x)
+        or not np.all(np.isfinite(x))
+    ):
+        return None
+    params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    gap = model.dist._ceiling_above_fit(
+        model.surv_data, params, _ONE_FIT.get()
+    )
+    return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
 
 def _over_an_entry(
@@ -1949,8 +2271,20 @@ def mle(model: "Parametric") -> Any:
         gap = None
         if known is not None:
             search, gap = _prove(model, fun, hess_at, known, search)
-        proven = gap is not None
         search, on_an_end = _at_the_ends(model, fun, search)
+        if (lfp or zi) and not (search.verified and estimates_only_active()):
+            search, gap, on_an_end = _prove_with_shares(
+                model, fun, hess_at, search, on_an_end
+            )
+        proven = gap is not None
+        if not proven and not on_an_end:
+            search = _to_the_top(model, fun, (jac, hess_kept), args, search)
+            ceiling = _family_ceiling(model, search)
+            if ceiling is not None:
+                res = OptimizeResult(search.res)
+                res.success = True
+                search = search._replace(res=res, verified=True)
+                gap, proven = ceiling, True
         res = search.res
         warning, unverified_reason, use_initial = _unverified_outcome(search)
 

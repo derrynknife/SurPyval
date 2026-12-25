@@ -35,6 +35,15 @@ moves by as much as ``da + dgamma'Z`` along a direction with ``db = 0``, as
 the log of the rate does at an event of known time, so those directions prove
 the same. The others do not, and are not looked for. Right-truncated data are
 not judged.
+
+**With a frailty.** The items of a cluster share a factor ``u`` of their
+intensities, and the cluster's likelihood is the product of its events'
+intensities times ``E[u**D exp(-u A)]``, for ``D`` events and a cumulative
+intensity ``A``. A direction above leaves the first as it is and lowers ``A``,
+in some cluster to less than it was, and the mean of ``u**D exp(-u A)`` rises
+as ``A`` falls, whatever the law of ``u``. So each direction proves the same
+for a fit with a frailty, whatever its variance. What is said of late starts is
+not said by a direction, and is not used there.
 """
 
 from __future__ import annotations
@@ -45,7 +54,10 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
-from surpyval.univariate.regression._no_maximum import refusal_wanted
+from surpyval.univariate.regression._no_maximum import (
+    PENALISE_IT,
+    refusal_wanted,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 
@@ -225,12 +237,17 @@ def no_maximum(
     free: npt.NDArray,
     names: list[str],
     varying: bool = False,
+    frailty: bool = False,
+    penalised: bool = False,
 ) -> str | None:
     """Why a proportional intensity model of the baseline ``dist`` (``None``
     for a constant rate) has no maximum on ``watched``, and what to do;
     ``None`` where that is not proven. ``names`` are the covariates', and
     ``free`` the columns whose coefficients are estimated; ``varying``
-    covariates (``fit_tvc``) have no penalised or Bayesian fit."""
+    covariates (``fit_tvc``) have no penalised or Bayesian fit, nor has one
+    with a ``frailty``. A fit with a penalty (``penalised``) that leaves the
+    ``free`` columns alone needs one on them."""
+    varying = varying or frailty
     if watched is None or not (watched.events.size and watched.end.size):
         return None
     watched = watched._replace(
@@ -242,7 +259,7 @@ def no_maximum(
     shape = getattr(dist, "_shape_parameter", "")
     if found is None:
         late = watched.exact and np.all(watched.start > 0)
-        if line != "log time" or not late:
+        if frailty or line != "log time" or not late:
             return None
         if _rises_from_reciprocal(watched):
             return None
@@ -274,6 +291,8 @@ def no_maximum(
             "fit ProportionalIntensityHPP with a penalty (penalizer=0.1, "
             "say)"
         )
+        if penalised:
+            return _said(why, PENALISE_IT.rstrip("."), True)
         return _said(why, fix, varying, [names[free[j]] for j in moved])
     also = f", and {coefficients} with it" if len(moved) else ""
     end = "the very end" if way == "end" else "one end"

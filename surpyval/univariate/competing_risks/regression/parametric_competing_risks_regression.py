@@ -102,6 +102,8 @@ from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_held,
     combined_maximum,
     estimates_only,
     refused_in,
@@ -979,7 +981,7 @@ class ParametricCompetingRisksRegression(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1024,6 +1026,9 @@ class ParametricCompetingRisksRegression(
         ``method="wald"``. It is much slower where a cause's quantile has
         no formula (a baseline such as the ``ExpoWeibull``, whose
         incidence takes a tenth of a second to a few seconds a step).
+        Where every cause is additive on an Exponential baseline
+        (``ExponentialAH``) the region is convex and the bound is found on
+        its edge exactly, with a cause that never failed in a group too.
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
@@ -1129,15 +1134,30 @@ class ParametricCompetingRisksRegression(
             # refuses it as a documented gap; a net function above is its
             # cause's own model's, which refuses for itself)
             method = self._bound_method("cb", method)
+        stuck = False
         if method == "lr":
+            from ._constant_hazards import (
+                constant_hazards,
+                stuck_on_the_boundary,
+            )
+
+            constant = constant_hazards(self)
+            stuck = constant is None and stuck_on_the_boundary(self)
             # (a model without its likelihood refuses before any time)
-            region = self._lr_region()
+            region = None if constant or stuck else self._lr_region()
         elif method in ("bootstrap", "bca"):
             check_rows(self, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
             return restore(np.empty((0, 2) if bound == "two-sided" else (0,)))
+        if stuck:
+            width = (2,) if bound == "two-sided" else ()
+            return restore(np.full((t.size, *width), np.nan))
+        if method == "lr" and constant is not None:
+            return restore(
+                constant._bounds(t, rows, event, on, alpha_ci, bound)
+            )
         if method == "lr":
             return restore(
                 self._cb_lr(t, rows, event, on, alpha_ci, bound, region)
@@ -1452,6 +1472,20 @@ class ParametricCompetingRisksRegression(
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self._parts())
+
+    @property
+    def held_at(self) -> dict | None:
+        """The causes whose fit an observation holds on the boundary of its
+        support, each with the time of that observation (its own model's
+        ``held_at``): additive hazards ones; ``None`` where none is."""
+        return combined_held((k, self.models[k]) for k in self.causes)
 
     def _parts(self) -> list:
         return [self.models[k] for k in self.causes]

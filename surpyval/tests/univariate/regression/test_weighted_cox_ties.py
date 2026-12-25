@@ -27,6 +27,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import fit_anyway
 
 R_EFRON_WEIGHT_3 = -4.158883083359671
 R_EFRON_COPIES = -3.178053830347945
@@ -34,7 +35,7 @@ R_BRESLOW = -4.158883083359671
 
 
 def _loglik_at_zero(**kw):
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         # Two subjects: few effective units, and A's death separates
         warnings.simplefilter("ignore")
         model = sp.CoxPH.fit(**kw)

@@ -90,6 +90,7 @@ Worked classifications:
 | IntervalCoxPH (Cox PH for interval-censored data: NPMLE baseline on the Turnbull intervals, fitted jointly with the coefficients) | univariate | single_event | single | terminal | with | continuous | semiparametric |
 | MixtureCure (a fraction that never fails; covariates on that fraction and on the life of the rest) | univariate | single_event | single | terminal | with | continuous | parametric |
 | PromotionTimeCure (non-mixture cure: a bounded cumulative hazard, its cured fraction `exp(-theta)`; covariates on `theta` and on the life) | univariate | single_event | single | terminal | with | continuous | parametric |
+| PromotionTime(F0) (the one-sample promotion-time distribution `exp(-theta F0(t))`; with an Exponential F0 it is a Gompertz) | univariate | single_event | single | terminal | none | continuous | parametric |
 | Equivalence (one life on two clocks, `x1 + k x2`, `k` estimated) | univariate | single_event | single | terminal | none | continuous | parametric |
 | RelativeSurvival (net survival beyond a rate table's population hazards: Pohar Perme, Ederer II) | univariate | single_event | single (the cause not recorded) | terminal | none | continuous | nonparametric |
 | ExcessHazard (population hazard plus `lambda_0(t) exp(beta'Z)`, piecewise-constant baseline) | univariate | single_event | single (the cause not recorded) | terminal | with | continuous | parametric |
@@ -314,11 +315,11 @@ order of how often it is asked for within each group; not a plan.
 
 **Semi-parametric, with covariates.**
 
-- Penalties beyond the lasso, ridge, elastic net and adaptive lasso: group
-  and non-convex (SCAD, MCP) penalties; iterated sure independence
-  screening (screening, stability selection and the adaptive lasso are
-  built: `sure_screening`, `stability_selection`, `penalty_path(...,
-  adaptive=True)`).
+- Penalties beyond the lasso, ridge, elastic net, adaptive lasso and group
+  lasso: non-convex ones (SCAD, MCP) (screening, iterated too, stability
+  selection, the adaptive and the group lasso are built:
+  `sure_screening(..., iterate=True)`, `stability_selection`,
+  `penalty_path(..., adaptive=True)`, `groups=`).
 - Component-wise likelihood boosting of a Cox or AFT model (an estimator
   of the same linear predictor as a penalised fit, reached a covariate at
   a time). Boosting of trees is out of scope.

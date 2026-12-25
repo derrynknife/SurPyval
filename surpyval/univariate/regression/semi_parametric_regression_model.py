@@ -178,10 +178,11 @@ class SemiParametricRegressionModel(
     #: keep (#1745); the default for a model saved before it was kept.
     _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
-    #: positive-definite information), ``"unverified"`` or ``"no finite
-    #: maximum"`` (a monotone partial likelihood), each as the fit's
-    #: warnings say; ``"unknown"`` for a model restored from a dict saved
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero score and a positive-definite
+    #: information), ``"unverified"`` or ``"no finite maximum"`` (a
+    #: monotone partial likelihood), the last two as the fit's warnings
+    #: say; ``"unknown"`` for a model restored from a dict saved
     #: without it.
     maximum: str = "unknown"
     #: The most the log-likelihood can be below its maximum, over every
@@ -1438,7 +1439,7 @@ class SemiParametricRegressionModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1476,6 +1477,7 @@ class SemiParametricRegressionModel(
             cumulative_hazard_se,
             survival_bounds,
         )
+        from .proportional_hazards._sampled_curves import warn_where_no_bounds
 
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1514,6 +1516,7 @@ class SemiParametricRegressionModel(
         )
         if missing:
             se = onp.full(se.shape, onp.nan)
+        warn_where_no_bounds(parts, t)
 
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)
@@ -1607,7 +1610,7 @@ class SemiParametricRegressionModel(
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         self._baseline_arrays(stratum)  # checks the stratum
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))

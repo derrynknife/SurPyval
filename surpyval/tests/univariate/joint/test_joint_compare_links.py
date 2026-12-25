@@ -64,7 +64,7 @@ def test_each_candidate_is_its_links_own_fit():
         alone = _alone(label)
         assert model.link == alone.link
         assert model.parameter_names == alone.parameter_names
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         # the same maximum, whichever start the search had
         gap = (model.params - alone.params) / alone.standard_errors()
         assert np.max(np.abs(gap)) < 1e-4
@@ -97,7 +97,7 @@ def test_the_table_ranks_the_links():
     assert np.all(np.diff(table["aic"].to_numpy()) >= 0)
     assert table["status"].iloc[0] == "best"
     assert set(table["status"].iloc[1:]) == {"ranked"}
-    assert (table["maximum"] == "verified").all()
+    assert (table["maximum"] == "not proven").all()
     for label in LINKS:
         assert table.loc[label, "aic"] == pytest.approx(_alone(label).aic())
         assert table.loc[label, "bic"] == pytest.approx(_alone(label).bic())
@@ -625,7 +625,7 @@ def test_a_warm_start_that_is_not_verified_is_fitted_again(monkeypatch):
         (("slope",), True),
         (("slope",), False),
     ]
-    assert comparison.models["slope"].maximum == "verified"
+    assert comparison.models["slope"].maximum == "not proven"
     np.testing.assert_array_equal(
         comparison.models["slope"].params, _alone("slope").params
     )
@@ -672,7 +672,7 @@ def test_the_pbc_table_is_the_four_links_fitted_alone():
         )
         model = comparison.models[" + ".join(alone.link)]
         row = table.loc[" + ".join(alone.link)]
-        assert alone.maximum == model.maximum == "verified"
+        assert alone.maximum == model.maximum == "not proven"
         gap = (model.params - alone.params) / alone.standard_errors()
         assert np.max(np.abs(gap)) < 1e-3
         assert row["log_likelihood"] == pytest.approx(

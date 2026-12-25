@@ -919,7 +919,7 @@ class CoxAalenModel(
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
         Hinkley 1997, sections 5.3.1 and 7.3): the units (a row of count
-        ``n`` is ``n`` units) drawn with replacement ``n_boot`` times (200
+        ``n`` is ``n`` units) drawn with replacement ``n_boot`` times (1000
         if left out), the model refitted to each resample with the same
         additive covariates, ``tol`` and ``max_iter``, and the bounds the
         ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the refits'
@@ -979,7 +979,7 @@ class CoxAalenModel(
         nothing refitted: :meth:`param_cb` answers an aliased coefficient
         with ``nan`` after it."""
         if method == "bootstrap":
-            check_refits(200 if n_boot is None else n_boot, random_state)
+            check_refits(1000 if n_boot is None else n_boot, random_state)
         else:
             refuse_unused_bootstrap_options(n_boot, random_state, method)
 
@@ -1064,7 +1064,7 @@ class CoxAalenModel(
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2), the
         units drawn and the model refitted as for :meth:`param_cb`
-        (``n_boot`` resamples, 200 if left out, seeded by
+        (``n_boot`` resamples, 1000 if left out, seeded by
         ``random_state``): the bounds at each time are the ``alpha_ci /
         2`` and ``1 - alpha_ci / 2`` levels of the refits' ``A_j`` there,
         each the ``(n_boot + 1) p``-th smallest. A refit's value is
@@ -1094,7 +1094,7 @@ class CoxAalenModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1175,7 +1175,7 @@ class CoxAalenModel(
         """``cumulative_coefficients_cb(method='bootstrap')`` (see
         :meth:`cumulative_coefficients_cb`)."""
         assert self._fit_data is not None
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         # Past the model's last time A holds its value there.
         q = np.minimum(t, float(np.max(self._fit_data[0])))
         # (each term's column of Z: none for the baseline)
@@ -1351,7 +1351,7 @@ class CoxAalenModel(
 
         ``method='bootstrap'``: the case bootstrap's percentile interval,
         the units refitted as for :meth:`param_cb` (``n_boot`` resamples,
-        200 if left out, seeded by ``random_state``), the bounds at each
+        1000 if left out, seeded by ``random_state``), the bounds at each
         time the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
         refits' ``on`` there. A refit's value is missing, and left out of
         that time's interval, where it has none: past where its fit
@@ -1458,7 +1458,7 @@ class CoxAalenModel(
     ) -> npt.NDArray:
         """``param_cb(method='bootstrap')`` of every coefficient, one row
         each."""
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         fits = bootstrap_draws(
             self._resampling(),
             # (a coefficient that ran off enters at its limit, #1683)
@@ -1499,7 +1499,7 @@ class CoxAalenModel(
     ) -> npt.NDArray:
         """``cb(method='bootstrap')`` (see :meth:`cb`)."""
         assert self._fit_data is not None
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()

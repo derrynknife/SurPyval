@@ -295,3 +295,44 @@ def test_589_em_option_is_checked():
     x, c = _censored_mixture()
     with pytest.raises(ValueError, match="'em' must be one of"):
         sp.MixtureModel.fit(x, c=c, dist=sp.Weibull, m=2, em="fast")
+
+
+@pytest.mark.parametrize("kind", ["exact", "left-truncated", "intervals"])
+@pytest.mark.parametrize("dist", [sp.Normal, sp.Gumbel])
+def test_a_mixture_is_the_same_in_any_unit_of_time(dist, kind):
+    # A location was searched and checked in steps of 1 whatever its
+    # component's scale, so the same mixture with its times in millionths
+    # was "unverified" (the parameters 2e-4 off). In another unit the
+    # parameters are multiplied by it, and each density divided by it.
+    rng = np.random.default_rng(7100)
+    x = np.r_[
+        dist.random(80, 20, 3, random_state=rng),
+        dist.random(120, 40, 6, random_state=rng),
+    ]
+    if kind == "left-truncated":
+        x = x[x > 16]
+
+    def fit(unit):
+        if kind == "intervals":
+            low = 4 * np.floor(x / 4)
+            rows = {"xl": unit * low, "xr": unit * (low + 4)}
+        elif kind == "left-truncated":
+            rows = {"x": unit * x, "tl": 16 * unit}
+        else:
+            rows = {"x": unit * x}
+        return sp.MixtureModel.fit(dist=dist, m=2, **rows)
+
+    densities = 0 if kind == "intervals" else len(x)
+    expected = fit(1.0)
+    assert expected.maximum in ("local maximum", "not proven")
+    for unit in (1e-9, 1e-6, 1e6):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            model = fit(unit)
+        assert model.maximum == expected.maximum
+        np.testing.assert_allclose(
+            model.params, unit * np.asarray(expected.params), rtol=1e-5
+        )
+        assert model.log_likelihood == pytest.approx(
+            expected.log_likelihood - densities * np.log(unit), abs=1e-6
+        )

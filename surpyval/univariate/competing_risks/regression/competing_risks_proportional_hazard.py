@@ -54,6 +54,10 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    LEAVE_OUT,
+    refused_as,
+)
 from surpyval.univariate.regression.regression_data import (
     LinearPredictorMixin,
     check_covariate_width,
@@ -69,8 +73,10 @@ from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    combined_gap,
     combined_maximum,
     maximum_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
@@ -107,6 +113,21 @@ from .fine_gray import (
 
 if TYPE_CHECKING:
     import pandas as pd
+
+
+#: The ways out of data on which a covariate separates the failures from one
+#: cause, of a fit without weights and of one with them.
+CAUSE_WAYS = (
+    f"{LEAVE_OUT}; or keep it with CompetingRisksProportionalHazards.fit("
+    "..., penalizer=0.1), or fit that cause alone with CoxPH.fit(..., "
+    "firth=True), the other causes as right censored (c=1), whose estimates "
+    "are finite, with profile-likelihood intervals and a likelihood-ratio "
+    "test of each covariate (p_values)."
+)
+CAUSE_WAYS_WEIGHTED = (
+    f"{LEAVE_OUT}; or fit that cause alone with CoxPH.fit(..., w=w, "
+    "penalizer=0.1), the other causes as right censored (c=1)."
+)
 
 
 def _entry_or_none(tl: Any) -> Any:
@@ -220,6 +241,9 @@ class CompetingRisksProportionalHazards(
     #: their warnings say; ``"unknown"`` for a model restored from a dict
     #: saved without it.
     maximum: str = "unknown"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven of every cause's fit
+    maximum_gap: "float | None" = None
     # Covariate metadata, set by ``fit_from_df``; ``None`` after ``fit``.
     feature_names: list | None = None
     formula: str | None = None
@@ -275,7 +299,7 @@ class CompetingRisksProportionalHazards(
             "x": np.asarray(self.x, dtype=float).tolist(),
             "betas": np.asarray(self.betas, dtype=float).tolist(),
             "h0_e": np.asarray(self.h0_e, dtype=float).tolist(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if getattr(self, "_neg_ll", None) is not None:
             out["_neg_ll"] = float(self._neg_ll)
@@ -356,6 +380,7 @@ class CompetingRisksProportionalHazards(
             ),
         )
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if "_neg_ll" in model_dict:
             model._neg_ll = float(model_dict["_neg_ll"])
         model._ic_n = cls._restored_ic_n(model_dict)
@@ -1378,7 +1403,14 @@ class CompetingRisksProportionalHazards(
             cox_models = {}
             for i, event in enumerate(causes):
                 c_e = np.where(label_mask(e, event), 0, 1)
-                with collect_aliased() as aliased, few_effective_said_later():
+                with (
+                    collect_aliased() as aliased,
+                    few_effective_said_later(),
+                    refused_as(
+                        CAUSE_WAYS if w_kept is None else CAUSE_WAYS_WEIGHTED,
+                        event=f"every failure from cause {to_native(event)!r}",
+                    ),
+                ):
                     cox_model = CoxPH.fit(
                         x,
                         Z,
@@ -1449,6 +1481,7 @@ class CompetingRisksProportionalHazards(
             out._ic_n = ic_sample_size(c, n)
         warn_collected(found, "in the fit of each cause")
         out.maximum = combined_maximum(states)
+        out.maximum_gap = combined_gap(out.models.values())
 
         out.results = results
         out._covariances = covariances

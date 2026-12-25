@@ -53,7 +53,14 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
+from .._no_maximum import (
+    COVARIATES,
+    Words,
+    baseline_start,
+    refusal_wanted,
+)
 from . import _links
+from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -190,7 +197,18 @@ class CuredDistribution:
         *lat, p = params
         return float(self.latency.mean(*lat)) if p >= 1 else float("inf")
 
-    def _fit_from_surpyval_data(self, data: Any) -> Any:
+    def _latency_start(
+        self, data: Any, held: dict | None, words: Words
+    ) -> Any:
+        """The latency fitted as if every unit could fail, or a guess at
+        it. (``held`` and ``words``: see ``baseline_start``.)"""
+        return baseline_start(
+            self.latency, data, refusal_wanted(), held, words, cured=True
+        )
+
+    def _fit_from_surpyval_data(
+        self, data: Any, held: dict | None = None, words: Words = COVARIATES
+    ) -> Any:
         """The start of the search: the limited-failure fit without
         covariates, its proportion kept off the ends."""
         from surpyval.utils.warnings import ignoring_warnings
@@ -201,11 +219,11 @@ class CuredDistribution:
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
             except Exception:
-                fitted = self.latency._fit_from_surpyval_data(data)
+                fitted = self._latency_start(data, held, words)
                 params = [float(v) for v in fitted.params]
                 p = 0.5
         if not onp.all(onp.isfinite(params)) or not onp.isfinite(p):
-            fitted = self.latency._fit_from_surpyval_data(data)
+            fitted = self._latency_start(data, held, words)
             params, p = [float(v) for v in fitted.params], 0.5
 
         class _Start:
@@ -528,7 +546,7 @@ class MixtureCureFitter(DistributionalFitter):
         return onp.concatenate(x), onp.vstack(Z_out)
 
 
-class MixtureCureModel(DistributionalRegressionModel):
+class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
     r"""
     A fitted mixture-cure regression (:func:`MixtureCure`).
 
@@ -701,7 +719,7 @@ class MixtureCureModel(DistributionalRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -757,6 +775,22 @@ class MixtureCureModel(DistributionalRegressionModel):
     # -- the two parts ------------------------------------------------------
 
     _share_kind = "limit"
+    _cure_parameter = INCIDENCE
+    _cure_words = "1 - lfp_p"
+
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        return 1.0 - value
+
+    def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
+        # (the share at eta is 1 less than one at -eta, or falls from 1 as
+        # exp(-exp(eta)): not 1 - lfp_p, whose digits are gone next to 1)
+        link = self.incidence_link
+        if link == "cloglog":
+            return onp.exp(-onp.exp(eta))
+        return onp.asarray(_links.inverse(link, -eta), dtype=float)
+
+    def _wald_cure_problem(self) -> str | None:
+        return self._wald_problem()
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return -np.log1p(-self.model._dist_params_at(Z, params)[-1])

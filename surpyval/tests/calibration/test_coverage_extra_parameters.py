@@ -58,6 +58,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
@@ -73,6 +74,48 @@ MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_likelihood_ratio_coverage",
+        ("Weibull[lfp]", "Weibull[zi]", "Weibull[offset]"),
+        ("param_cb", "cb:sf"),
+        "lr",
+    ),
+    covers(
+        "test_likelihood_ratio_coverage_on_the_edge",
+        "Weibull[lfp]",
+        ("param_cb", "cb:sf"),
+        "lr",
+        "the true lfp_p at 1",
+    ),
+    covers(
+        "test_bootstrap_coverage",
+        ("Weibull[lfp]", "Weibull[zi]"),
+        ("param_cb", "cb:sf", "quantile_cb:qf"),
+        "bootstrap",
+    ),
+    covers(
+        "test_bootstrap_coverage[lognormal_lfp]",
+        "LogNormal[lfp]",
+        ("param_cb", "cb:sf", "quantile_cb:qf"),
+        "bootstrap",
+        "a recorded shortfall",
+    ),
+    covers(
+        "test_bca_coverage[lfp_edge]",
+        "Weibull[lfp]",
+        ("param_cb", "cb:sf", "quantile_cb:qf"),
+        "bca",
+        "the true lfp_p at 1",
+    ),
+    covers(
+        "test_bca_coverage[lognormal_lfp]",
+        "LogNormal[lfp]",
+        ("param_cb", "cb:sf", "quantile_cb:qf"),
+        "bca",
+    ),
 )
 
 N = 100

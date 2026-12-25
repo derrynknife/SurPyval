@@ -20,7 +20,7 @@ decision of 15 December 2026; `DECISIONS.md`).
 
 `.github/workflows/calibration-weekly.yml` runs every study at its full
 size every Saturday at 14:00 UTC (and by hand from the Actions tab),
-about 20 runner-hours, in the plan's `studies` groups (`all` but the
+about 25 runner-hours, in the plan's `studies` groups (`all` but the
 weekly-only groups, whose correctness tests run on `dev` so that they
 run before a release). Each job's summary
 lists every check's line and the pooled coverage; the logs are kept for
@@ -123,7 +123,10 @@ Either way the results are the same: every replicate has its own seed.
 - Fix the design, seeds and rules before the first run, and say them in
   the docstring. Never change a seed, a tolerance or a sample size to
   make a study pass; report a shortfall with its numbers.
-- Declare the code it checks in `MODULES`.
+- Declare the code it checks in `MODULES`, and the bounds whose coverage
+  it checks in `COVERS` (`_covers.py`), as the conformance registry names
+  them; or, with `no_registered_bound`, why there are none. Then rebuild
+  the coverage map (docs/Contributing.rst, "The coverage map").
 - Pass every replicate count through `smoke_reps(full)` (with
   `smoke=` where one replicate takes minutes, so the smoke run is a few
   minutes on a four-core runner), and give each of its own assertions a

@@ -54,6 +54,7 @@ from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1112,7 +1113,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             ):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
-        maximum = "verified"
+        maximum = reached(True)
         names = data.tm.transition_names()
         to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
@@ -1674,7 +1675,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1827,8 +1828,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def with_params(self, params: npt.ArrayLike) -> Any:
         """
         A copy of the model with the parameters ``params`` (in the order
-        of :attr:`parameter_names`), for predictions at other values; the
-        covariance is kept.
+        of :attr:`parameter_names`), for predictions at other values. The
+        covariance is kept. The log-likelihood, and with it ``aic``, is
+        that of ``params``, and ``maximum`` is ``"not applicable"``: they
+        are not the answer of a fit.
         """
         import copy
 
@@ -1849,6 +1852,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.linalg.solve(A, phi - b)
         if self._hidden is not None:
             out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
+        out._neg_ll = float(out._likelihood().fun(out._theta))
+        out.maximum = "not applicable"
         return out
 
     def neg_ll(self) -> float:
@@ -2839,7 +2844,7 @@ class PanelMultiState(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2946,7 +2951,7 @@ class PanelMultiState(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -3362,7 +3367,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3410,7 +3415,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """The confidence bound on :meth:`mean_sojourn` (as

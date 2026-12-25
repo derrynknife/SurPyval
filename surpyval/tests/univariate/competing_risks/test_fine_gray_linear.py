@@ -58,6 +58,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (
 from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils.ipcw import censoring_survival, step_left_limit
 from surpyval.utils.linalg import safe_inv
+from surpyval.utils.no_maximum import fit_anyway
 
 # -- the implementation before #517 -----------------------------------------
 
@@ -278,7 +279,8 @@ def _assert_close(new: Any, old: Any, rtol: float = 1e-12) -> None:
 def test_fit_matches_the_dense_weight_matrix(case, cause, center):
     _, x, Z, e, n = case
     args = validate_fine_gray_inputs(x, Z, e, None, n)
-    with warnings.catch_warnings():
+    # (some of the cases have no finite maximum, and are refused otherwise)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         new = _fit_cause(*args, cause, center)
         old = _old_fit_cause(*args, cause, center)
