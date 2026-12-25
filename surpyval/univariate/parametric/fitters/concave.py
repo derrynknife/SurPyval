@@ -38,7 +38,7 @@ parameter at a value is, where it is a linear equation in them.
   in time, and the logs of two arrival times have a log-concave density.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
   linear in the coefficients too. A Gamma's has coordinates of its own
-  (:func:`_gamma_rates`).
+  (``_LOG_MEAN``).
 - *Accelerated life models*: see :func:`life_coordinates`.
 - *Splines (Royston-Parmar)*: see :func:`spline_coordinates`.
 - *Additive hazards, constant baseline*: see :func:`rate_coordinates`.
@@ -359,6 +359,17 @@ _LOG_RATE = Coordinates(
     {0: lambda v: ((1.0,), onp.log(v))},
 )
 _LOG_RATES = (_LOG_RATE, _LOG_RATE._replace(data=_WATCHED | _ENTRY))
+#: A Gamma's shape ``k`` and ``k`` times the log of its mean, which a linear
+#: predictor times ``k`` adds to: the argument is that for the accelerated
+#: life models (:func:`life_coordinates`). With the shape held at a value
+#: they serve for any censoring; the rate held at one is no linear equation.
+_LOG_MEAN = Coordinates(
+    frozenset({"exact"}),
+    (1,),
+    lambda p: _both(p[0] * (np.log(p[0]) - np.log(p[1])), p[0]),
+    lambda t: _both(t[1], t[1] * np.exp(-t[0] / t[1])),
+    {0: lambda v: ((0.0, 1.0), v)},
+)
 
 
 def regression_coordinates(
@@ -373,11 +384,9 @@ def regression_coordinates(
     if (kind, family) not in _REGRESSIONS:
         return None
     kinds = kinds_of_data(data, dist.support)
-    if family == "Gamma_":
-        gamma = _gamma_rates(k_coef, 0 in fixed)
-        covered = kinds <= gamma.data and set(fixed) <= set(gamma.held)
-        return gamma if covered else None
     known = _LOG_RATES if family == "Exponential_" else _FAMILIES[family]
+    if family == "Gamma_":
+        known = (_LOG_MEAN._replace(data=_ANY) if 0 in fixed else _LOG_MEAN,)
     k = 1 if family == "Exponential_" else 2
     on_baseline = {i for i in fixed if i < k}
     scaled = kind in ("Accelerated Failure Time", "Distributional") and k == 2
@@ -388,39 +397,6 @@ def regression_coordinates(
         if kinds <= each.data and on_baseline <= set(each.held):
             return with_coefficients(each, k, k_coef, scaled)
     return None
-
-
-def _gamma_rates(extra: int, held_shape: bool = False) -> Coordinates:
-    """``(alpha, alpha log(rate / alpha), alpha coefficients)``, for a Gamma
-    whose log rate the covariates act on. With ``s`` the log of a unit's rate
-    over ``alpha``, an exact failure adds ``alpha (s + log x - x exp(s))``,
-    the perspective of a concave function of ``s``, and ``alpha log(alpha) -
-    log Gamma(alpha)``, whose second derivative, ``1 / alpha -
-    trigamma(alpha)``, is below 0. With the shape held at a value
-    (``held_shape``) any censoring will do: the log of a Gamma age has a
-    log-concave density, which the log rate only shifts."""
-
-    def to(p: Any) -> Any:
-        head = np.array([p[0], p[0] * (np.log(p[1]) - np.log(p[0]))])
-        return np.concatenate([head, p[0] * p[2:]])
-
-    def back(t: Any) -> Any:
-        head = np.array([t[0], t[0] * np.exp(t[1] / t[0])])
-        return np.concatenate([head, t[2:] / t[0]])
-
-    def on_coefficient(j: int) -> Callable:
-        def held(v: float) -> tuple:
-            row = onp.zeros(2 + extra)
-            row[0], row[2 + j] = -v, 1.0
-            return tuple(row), 0.0
-
-        return held
-
-    # (the rate held at a value is no linear equation)
-    held: dict = {2 + j: on_coefficient(j) for j in range(extra)}
-    held[0] = lambda v: ((1.0,) + (0.0,) * (1 + extra), v)
-    rows = _ANY if held_shape else frozenset({"exact"})
-    return Coordinates(rows, (0,), to, back, held)
 
 
 def with_coefficients(
