@@ -1581,7 +1581,7 @@ is described below.
   refused now: give the plain arrays instead (#2277).
 
 A ``CopulaRegression`` parameter's likelihood-ratio bounds with a Clayton,
-Gumbel, Frank, Joe or AMH family are about 4 times faster: the searches are
+Gumbel, Frank, Joe or AMH family are 2 to 5 times faster: the searches are
 given the likelihood's differences, taken together, in place of one likelihood
 at a time. The bounds differ from the earlier ones by about 1e-10.
 
