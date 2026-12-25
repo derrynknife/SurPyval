@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import GoelOkumoto
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     simulate_nhpp,
@@ -29,6 +30,21 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_growth_answers_coverage",
+        "GoelOkumoto",
+        (
+            "remaining_faults_cb:remaining_faults",
+            "next_failure_sf_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+            "release_time_cb",
+        ),
+        "wald",
+    ),
+)
 
 A, B, T_END, SYSTEMS = 30.0, 0.05, 60.0, 10
 MISSION, RATE, RELIABILITY = 5.0, 0.02, 0.9

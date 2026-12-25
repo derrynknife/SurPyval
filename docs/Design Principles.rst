@@ -368,7 +368,10 @@ Uncertainty
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
-    the hypothesis tests, not every model.
+    the hypothesis tests, not every model. :doc:`Coverage Map` lists which
+    declared bounds have a study, and ``test_coverage_map.py`` fails for
+    one that has neither a study nor a place on the list of those that do
+    not (``surpyval/tests/calibration/coverage_exemptions.json``).
 
 18. **Intervals behave consistently.** Bounds contain the estimate and stay
     in the valid range; a one-sided bound is the matching end of the

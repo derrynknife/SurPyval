@@ -28,6 +28,7 @@ import warnings
 import numpy as np
 
 from surpyval import SurpyvalData, WeibullJointPH
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -49,6 +50,11 @@ MODULES = (
     "surpyval/univariate/joint/",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the bound on a running item's prediction (predict(...).cb), which is "
+    "not the fitted model's"
 )
 
 UNITS = 300

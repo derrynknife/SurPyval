@@ -83,6 +83,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -104,6 +105,51 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/royston_parmar_regression.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_laplace_families_coverage[{name}]",
+            f"{name}[bayes]",
+            "param_cri",
+            "credible",
+        )
+        for name in (
+            "WeibullDistributional",
+            "WeibullZeroInflated",
+            "WeibullPromotionTimeCure",
+            "WeibullFrailty",
+        )
+    ),
+    *(
+        covers(
+            f"test_laplace_families_near_the_edge[{name}]",
+            f"{name}[bayes]",
+            "cri:sf",
+            "credible",
+        )
+        for name in (
+            "WeibullDistributional",
+            "WeibullZeroInflated",
+            "WeibullPromotionTimeCure",
+            "RoystonParmar",
+            "RoystonParmarPH",
+            "WeibullFrailty",
+        )
+    ),
+    covers(
+        "test_laplace_families_near_the_edge[WeibullPromotionTimeCure]",
+        "WeibullPromotionTimeCure[bayes]",
+        "cure_cri",
+        "credible",
+    ),
+    covers(
+        "test_laplace_families_near_the_edge[WeibullZeroInflated]",
+        "WeibullZeroInflated[bayes]",
+        "doa_cri",
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

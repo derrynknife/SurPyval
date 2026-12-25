@@ -61,7 +61,9 @@ this summary, and fix them, not this file, when they are wrong.
   `main` (`calibration-weekly.yml`; the released code, `DECISIONS.md`,
   18 Dec 2026) and report; a pull request into `dev` regenerates
   `docs/Coverage.rst` from each result. A new study passes every
-  replicate count through `smoke_reps`.
+  replicate count through `smoke_reps` and declares the bounds it covers
+  in `COVERS`; a declared bound with no study is listed in
+  `coverage_exemptions.json` (docs/Contributing.rst, "The coverage map").
   `python .github/calibration_plan.py since BASE HEAD` lists the studies a
   change touches; run those in full locally. A study no hosted runner can
   run in full is in `BY_HAND` (run by hand; in the smoke run all the same).
