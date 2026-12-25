@@ -1213,14 +1213,16 @@ worth knowing what they are, because they explain the warnings you may see.
        :hide-code:
        :hide-output:
 
-       assert model.maximum == 'verified'
+       assert model.maximum == 'not proven'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
    Rows that prove that there is none are refused: one time explains them
    all; their ranges only meet at one time; or no unit is known to have
    failed between two times, so that a distribution spread ever wider
-   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
-   own right truncation can raise the likelihood without end.) Where the rows
+   explains every row. (And a failure exactly at its own right truncation can
+   raise the likelihood of some families without end, a GumbelLEV, a
+   GeneralizedGamma or a Uniform among them: such data are refused too.)
+   Where the rows
    prove neither, the fit runs, and is held to the laws of step 4. With a
    limited failure population or zero inflation the count below is passed over
    where the rows that neither can explain have the four properties: all but

@@ -64,6 +64,10 @@ def _reflected(data: SurpyvalData) -> SurpyvalData:
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
     x = -x if x.ndim == 1 else -x[:, ::-1]
     t = -np.asarray(data.t, dtype=float)[:, ::-1]
+    # A unit can fail at the very end of its window, not at its start, which
+    # is moved back to the next number
+    low = x if x.ndim == 1 else x[:, 0]
+    t[:, 0] = np.where(low == t[:, 0], np.nextafter(low, -np.inf), t[:, 0])
     c = np.where(np.abs(c) == 1, -c, c)
     return SurpyvalData(x=x, c=c, n=data.n, t=t, w=data.w)
 
