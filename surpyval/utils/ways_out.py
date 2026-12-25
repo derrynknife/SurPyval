@@ -1243,8 +1243,8 @@ def who_takes(form: str, kind: str = "lifetime") -> str:
     --------
     >>> from surpyval.utils.ways_out import who_takes
     >>> who_takes("tl", "frailty")
-    'CoxMixedEffects takes left truncation (tl) with random effects by \
-group.'
+    'WeibullFrailty and the other parametric frailty fits, and \
+CoxMixedEffects, take left truncation (tl).'
     """
     form = _FORM.get(form, form)
     if kind in ("relative", "relative-regression") and form != "Z":

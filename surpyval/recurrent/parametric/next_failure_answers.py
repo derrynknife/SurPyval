@@ -313,12 +313,12 @@ class NextFailureAnswersMixin:
         like a logarithm, may have no mean at all, and is refused."""
 
         # A model that knows the whole integral gives it (the spline, whose
-        # tail is a power law's)
+        # tail is a power law's); at parameters of no process, where a
+        # bound's search can step, there is none
         whole = getattr(self.dist, "_mean_ahead", None)
         if whole is not None:
             value = whole(now, params)
-            if value is not None:
-                return float(value)
+            return float("nan") if value is None else float(value)
 
         def ahead(x: float) -> float:
             with np.errstate(all="ignore"):
