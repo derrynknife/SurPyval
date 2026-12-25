@@ -726,7 +726,8 @@ v0.36 (unreleased)
   explains the lifetimes.
 - A ``Gamma`` fitted to censored lives that hardly differ (by 3 in 10,000 and less)
   returned a point up to 0.8 less likely than one its own search had found, with a shape
-  up to 40% off. A fit that cannot show its maximum now returns the best point it found.
+  up to 40% off. A fit that cannot show its maximum now returns the best point it found,
+  or one within 0.001 of it in log-likelihood.
 - ``GeneralizedGamma`` on failures close together for their size (Unix times, say) could
   end below a better answer: seven failures near 1.7e9 ended at -13.1236, with a warning,
   where the maximum is -12.9015. It now searches from the better one that the proof finds.
