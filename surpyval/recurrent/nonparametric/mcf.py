@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
+from scipy.stats import t as student
 
 from surpyval import plotting
 from surpyval._bootstrap import (
@@ -19,6 +20,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     ARRAY,
     FLOAT,
+    INT,
     Codec,
     Field,
     SerialisableMixin,
@@ -269,6 +271,13 @@ class NonParametricCounting(
     mcf_hat: npt.NDArray
     #: ``None`` on simulated models, which carry no variance.
     var: npt.NDArray | None
+    #: The jackknife variance of the MCF (the items left out one at a time;
+    #: :func:`_lawless_nadeau_var`), that ``mcf_cb``'s default interval
+    #: reads with t on ``n_items - 1`` degrees of freedom; ``None`` where
+    #: the model carries no per-item data (``from_xrd``, a simulation).
+    var_jackknife: npt.NDArray | None = None
+    #: The items (clusters) the MCF is told from, with ``var_jackknife``.
+    n_items: int | None = None
     #: The fitted histories as a SurpyvalData with units i
     #: (``_event_data`` keeps what the fits work on).
     data = RecurrentData()
@@ -302,6 +311,9 @@ class NonParametricCounting(
         # A simulated MCF has no variance; None (JSON null) keeps it that
         # way on reload.
         Field("var", Codec(ARRAY.dump, _variance)),
+        # (since 0.36: a dict saved before reads with the robust variance)
+        Field("var_jackknife", Codec(ARRAY.dump, _variance), optional=True),
+        Field("n_items", INT, optional=True),
         Field("origin", FLOAT, default=0.0),
         SUPPORT,
     )
@@ -457,10 +469,11 @@ class NonParametricCounting(
         *,
         alpha_ci: float = 0.05,
         bound_type: str = "log",
-        dist: str = "z",
+        dist: str | None = None,
         method: str = "wald",
         n_boot: int = 1000,
         random_state: Any = None,
+        variance: str | None = None,
     ) -> npt.NDArray:
         """
         Confidence bounds for the MCF at the query times ``x``.
@@ -498,12 +511,15 @@ class NonParametricCounting(
             :math:`\\hat{M} \\pm z \\sqrt{V}`. (``"exp"`` and ``"normal"``,
             the old names of these, were removed in v0.31.)
         dist : str, optional
-            Only ``"z"``, the normal critical value.
+            ``"z"`` asks for the normal quantile whatever the variance;
+            left out, the jackknife variance takes Student's t on the
+            items less one, and the robust one the normal quantile.
         method : ('wald', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
-            normal-approximation interval on the scale ``bound_type`` gives
-            (``method`` is the kind of bound, ``bound_type`` the scale of
-            this one), with the Lawless-Nadeau robust variance.
+            interval on the scale ``bound_type`` gives (``method`` is the
+            kind of bound, ``bound_type`` the scale of this one): by
+            default with the jackknife variance and Student's t on the
+            items less one (see ``variance``).
             ``'bootstrap'`` is the case bootstrap's percentile interval
             (Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997,
             sections 3.5 and 5.2): the items are drawn with replacement
@@ -525,6 +541,19 @@ class NonParametricCounting(
             (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
+        variance : ('jackknife', 'robust'), str, optional
+            The variance of the Wald bounds. ``'jackknife'`` (the default
+            for a fitted MCF): each item left out in turn, the MCF's
+            change summed and squared, :math:`(n - 1)/n` times their sum,
+            with Student's t on :math:`n - 1` degrees of freedom,
+            :math:`n` the items; it does not assume the items share one
+            Poisson process. ``'robust'``: the Lawless-Nadeau robust
+            variance with the normal quantile, the interval of R's
+            ``reda::mcf`` and of SurPyval before 0.36, which is too narrow
+            with few items (see the Notes). A model with no per-item data
+            (``from_xrd``, a simulation) has its own variance, the
+            per-step one, with the normal quantile, whatever this is left
+            as; it refuses ``'jackknife'``. Keyword only.
 
         Returns
         -------
@@ -543,7 +572,39 @@ class NonParametricCounting(
             data), or ``bound``, ``interp``, ``bound_type`` or ``dist`` is
             not one of its values; with ``method='bootstrap'``, if the model
             does not carry its data or ``n_boot`` is not an integer of at
-            least 2.
+            least 2; ``variance='jackknife'`` on a model with no per-item
+            data, and ``variance`` with ``method='bootstrap'``.
+
+        Notes
+        -----
+        The variance of the MCF is told from how its items differ, so it
+        takes a number of them. In a study of 36 designs (3, 5, 10 or 30
+        items; every item watched to the end, to a uniform time in its
+        second half, or in the whole of it; Poisson events at about 4 or
+        1 an item, or with a gamma frailty of variance 2), 2000 data sets
+        each, the 95% interval held, with the jackknife variance and t
+        (the default), 0.95 to 0.99 with 3 items, 0.89 to 0.98 with 5,
+        0.87 to 0.97 with 10 and 0.92 to 0.96 with 30; with the robust
+        variance and z (``variance='robust'``), 0.58 to 0.94, 0.66 to
+        0.92, 0.76 to 0.95 and 0.88 to 0.95. What remains:
+
+        - late ages: where about a tenth of the items are still watched,
+          5 to 10 items hold 0.87 to 0.94 (30 items 0.92 to 0.95), against
+          0.91 to 0.98 where nearly half or all are; the study's ages say
+          no more of where the shortfall begins, so no warning marks it:
+          look at how many items are still watched at the age asked;
+        - heavy frailty: 10 items hold 0.87 to 0.93 and 30 items 0.92 to
+          0.94, at every age;
+        - 3 and 5 items: 3 cover too often (to 0.99); and in up to 45% of
+          data sets with 3 items and 25% with 5 there is no interval at
+          the age asked, where items have about one event each, early in
+          the watch (up to 19% and 6% with about four): ``[0, 0]`` before
+          the first event, NaN with a warning where every item had had the
+          same number; besides the data sets where every item has left
+          before that age (up to 73% and 61% at the latest ages).
+
+        The bounds are pointwise, one time at a time: there is no band
+        over all ages.
         """
         # Up front, as unknown values: 'both' used to fail as an
         # UnboundLocalError ('stat'), and an unknown interp returned the
@@ -575,7 +636,14 @@ class NonParametricCounting(
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
             check_option("bound_type", bound_type, ("log", "plain"))
-            check_option("dist", dist, ("z",))
+            if dist is not None:
+                check_option("dist", dist, ("z",))
+            if variance is not None:
+                raise ValueError(
+                    "variance chooses the variance of the Wald bounds; "
+                    "method='bootstrap' reads its bounds off refits and "
+                    "takes none, so leave variance out with it"
+                )
             n_boot = check_n_boot(n_boot)
             return self._within_support(
                 x,
@@ -603,14 +671,50 @@ class NonParametricCounting(
             {"exp": "log", "normal": "plain"},
             "0.31",
         )
+        var, df = self._wald_variance(variance, dist)
         return self._within_support(
             x,
             lambda q: self._known_bounds(
                 q,
-                self._mcf_cb(q, bound, interp, alpha_ci, bound_type, dist),
+                self._mcf_cb(q, bound, interp, alpha_ci, bound_type, var, df),
                 interp,
+                var,
             ),
         )
+
+    def _wald_variance(
+        self, variance: str | None, dist: str | None
+    ) -> tuple[npt.NDArray | None, float | None]:
+        """The variance of the Wald bounds and the degrees of freedom of
+        their t quantile (``None`` for z): the jackknife one on ``n_items
+        - 1`` where the model has it (the default), else the stored
+        variance (Lawless-Nadeau, or ``from_xrd``'s per step) with z."""
+        if variance is not None:
+            check_option("variance", variance, ("jackknife", "robust"))
+        if dist is not None:
+            check_option(
+                "dist",
+                dist,
+                ("z",),
+                "The 't' option (Student-t with the at-risk count as "
+                "degrees of freedom) was removed: it had no justification "
+                "and was undefined once the risk set fell to one item. The "
+                "default bounds (variance='jackknife') use Student's t on "
+                "the items less one; dist='z' asks for the normal quantile.",
+            )
+        n_items = self.n_items
+        have = self.var_jackknife is not None and n_items is not None
+        if variance == "jackknife" and not have:
+            raise ValueError(
+                "variance='jackknife' needs the per-item data the model was "
+                "fitted to, which this one does not carry (from_xrd, a "
+                "simulation, or a dict saved before 0.36). Use "
+                "variance='robust', the variance it holds."
+            )
+        if variance == "robust" or n_items is None:
+            return self.var, None
+        df = None if dist == "z" else float(max(int(n_items) - 1, 1))
+        return self.var_jackknife, df
 
     def _drawn_bounds(self, alpha_ci: float) -> npt.NDArray | None:
         """The bounds a plot draws, at each of the model's times: without
@@ -622,13 +726,19 @@ class NonParametricCounting(
         return None if np.isnan(cb).all() else cb
 
     def _known_bounds(
-        self, x: npt.ArrayLike, out: npt.NDArray, interp: str
+        self,
+        x: npt.ArrayLike,
+        out: npt.NDArray,
+        interp: str,
+        var: npt.NDArray | None = None,
     ) -> npt.NDArray:
         """The bounds ``out`` at ``x``, NaN (with a warning) where the
-        items do not differ and so tell nothing of the MCF's variance."""
-        if self.var is None:
+        items do not differ and so tell nothing of the MCF's variance
+        (``var``, the stored one by default)."""
+        var = self.var if var is None else var
+        if var is None:
             return out
-        flat = without_spread(np.asarray(self.var), self.mcf_hat).astype(float)
+        flat = without_spread(np.asarray(var), self.mcf_hat).astype(float)
         if not flat.any():
             return out
         q = np.atleast_1d(np.asarray(x, dtype=float))
@@ -687,43 +797,38 @@ class NonParametricCounting(
         interp: str,
         alpha_ci: float,
         bound_type: str,
-        dist: str,
+        var: npt.NDArray | None,
+        df: float | None,
     ) -> npt.NDArray:
-        # ``mcf_cb`` without the bounds (see ``set_support``).
-        # The stored variance (Lawless-Nadeau robust for a fitted MCF, the
-        # per-step one for ``from_xrd``) with a normal (z) critical value.
+        # ``mcf_cb`` without the bounds (see ``set_support``): the variance
+        # ``var`` with Student's t on ``df`` degrees of freedom, or the
+        # normal quantile where ``df`` is None.
         check_option("bound_type", bound_type, ("log", "plain"))
-        check_option(
-            "dist",
-            dist,
-            ("z",),
-            "The 't' option (Student-t with the at-risk count as degrees "
-            "of freedom) has been removed: it had no asymptotic "
-            "justification, was undefined once the risk set fell to one "
-            "item, and widened the bounds arbitrarily as the risk set "
-            "shrank. The normal ('z') critical value is what the asymptotic "
-            "theory of the MCF estimator justifies.",
-        )
         x = np.atleast_1d(np.asarray(x, dtype=float))
+
+        def quantile(p: float) -> float:
+            return float(norm.ppf(p) if df is None else student.ppf(p, df))
+
+        stat: float | npt.NDArray
         if bound in ["upper", "lower"]:
-            stat = norm.ppf(alpha_ci, 0, 1)
+            stat = quantile(alpha_ci)
             if bound == "upper":
                 stat = -stat
         elif bound == "two-sided":
-            stat = norm.ppf(alpha_ci / 2, 0, 1)
+            stat = quantile(alpha_ci / 2)
             # Row 0 carries the negative multiplier (lower bound), row 1
             # the positive one, so two-sided output is [lower, upper] —
             # it used to be [upper, lower], inconsistent with the
             # parametric cif_cb (#285).
             stat = np.array([1, -1]).reshape(2, 1) * stat
 
-        if self.var is None:
+        if var is None:
             raise ValueError(
                 "This model carries no variance (a simulated MCF), so "
                 "confidence bounds are unavailable."
             )
         # (rounding can leave a variance of 0 just below it)
-        se = np.sqrt(np.maximum(self.var, 0.0))
+        se = np.sqrt(np.maximum(var, 0.0))
         if bound_type == "log":
             # Log-scale (exponential) bounds
             # Before the first event (possible for one cause of a
@@ -927,6 +1032,10 @@ class NonParametricCounting(
         """
         out = self._point_estimate(data)
         out.var = _lawless_nadeau_var(data, out.x, out.r, out.d)
+        out.var_jackknife = _lawless_nadeau_var(
+            data, out.x, out.r, out.d, jackknife=True
+        )
+        out.n_items = _n_items(data)
         return out
 
     def _point_estimate(self, data: EventHistoryData) -> NonParametricCounting:
@@ -1020,12 +1129,19 @@ class NonParametricCounting(
         >>> model.mcf([10, 30, 60])
         array([1. , 2. , 3.5])
         >>> bounds = model.mcf_cb([10, 30, 60])
+        >>> bounds[2]  # [lower, upper] at t = 60
+        ConfidenceBounds(lower=0.01510464, upper=811.00910749, level=95%)
+
+        Two systems say little about how systems differ, and the default
+        interval (the jackknife variance, Student's t on one degree of
+        freedom) says so. The robust variance with z, R's ``reda::mcf``,
+        is far narrower, and with so few items far too narrow:
+
+        >>> bounds = model.mcf_cb([10, 30, 60], variance="robust")
         >>> bounds.lower
         array([0.25009765, 1.00019529, 1.93248007])
         >>> bounds.upper
         array([3.99843816, 3.999219  , 6.33900458])
-        >>> bounds[0]  # the same array: [lower, upper] at each time
-        ConfidenceBounds(lower=0.25009765, upper=3.99843816, level=95%)
         """
         data = handle_xicn(x, i, c, n, tl=tl, tr=tr, windows=windows)
         return self._fit_from_recurrent_data(data)
@@ -1044,14 +1160,23 @@ def _observation_origin(data: EventHistoryData) -> float:
 _LN_BLOCKS = 64
 
 
+def _n_items(data: EventHistoryData) -> int:
+    """The items of ``data``, an item split into observation windows
+    counted once (as the variance's clusters are)."""
+    window_map = getattr(data, "window_map", None) or {}
+    return len({window_map[k][0] if k in window_map else k for k in data.ids})
+
+
 def _lawless_nadeau_var(
     data: EventHistoryData,
     x: npt.NDArray,
     r: npt.NDArray,
     d: npt.NDArray,
     counted: npt.NDArray | None = None,
+    jackknife: bool = False,
 ) -> npt.NDArray:
-    """The Lawless-Nadeau robust variance of the Nelson-Aalen MCF.
+    """The Lawless-Nadeau robust variance of the Nelson-Aalen MCF, or
+    (``jackknife=True``) its jackknife variance.
 
     With :math:`\\delta_k(t)` item ``k``'s at-risk indicator,
     :math:`n_k(t)` its events at ``t`` and :math:`\\hat{m}(t) = d(t)/r(t)`
@@ -1070,6 +1195,14 @@ def _lawless_nadeau_var(
     into observation windows are regrouped under their original item.
     With a single item there is nothing to compare it with, and the
     variance is zero.
+
+    The jackknife variance leaves out one item (cluster) at a time: the
+    MCF without item ``k`` changes by its sum above with :math:`1 / (r -
+    1)` in place of :math:`1 / r` (0 where it is the only item at risk,
+    whose step is then kept), those changes sum to 0 over the items, and
+    the variance is :math:`(n - 1) / n` times the sum of their squares,
+    :math:`n` the items. With every item at risk throughout it is
+    :math:`n / (n - 1)` times the Lawless-Nadeau variance.
 
     ``counted`` is an optional row mask restricting which events count
     (``n_k``); ``d`` must count the same events. The cause-specific MCF
@@ -1098,7 +1231,10 @@ def _lawless_nadeau_var(
         return np.zeros(0)
     col = np.searchsorted(x, x_out)
     dm = np.where(r > 0, d / np.where(r > 0, r, 1), 0.0)
-    inv_r = np.where(r > 0, 1.0 / np.where(r > 0, r, 1), 0.0)
+    if jackknife:
+        inv_r = np.where(r > 1, 1.0 / np.where(r > 1, r - 1, 1), 0.0)
+    else:
+        inv_r = np.where(r > 0, 1.0 / np.where(r > 0, r, 1), 0.0)
     W = np.cumsum(inv_r * dm)
     window_map = getattr(data, "window_map", None) or {}
     # The same windows the risk set ``r`` was built from, so each item's
@@ -1218,4 +1354,8 @@ def _lawless_nadeau_var(
         diff[1] += np.bincount(at, alpha_c * (g_to - g_from), minlength=m)
     s_gg, s_ag, s_aa = (np.cumsum(v) for v in diff)
     u = W - W_start[block]
-    return s_gg - 2.0 * u * s_ag + u * u * s_aa
+    total = s_gg - 2.0 * u * s_ag + u * u * s_aa
+    if jackknife:
+        n = len(keys)
+        total = total * ((n - 1) / n if n > 1 else 0.0)
+    return total

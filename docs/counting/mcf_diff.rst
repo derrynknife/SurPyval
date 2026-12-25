@@ -2,10 +2,12 @@ Comparing Two MCFs
 ==================
 
 The difference between two groups' mean cumulative functions, with
-pointwise confidence bounds from the Lawless-Nadeau robust variance, and
-the pseudo-score tests of Cook, Lawless and Nadeau (1996) of whether the
-groups' event rates differ (constant and linear weights; robust or
-Poisson variance). Fit a :doc:`NonParametricCounting <nonparametric_mcf>`
+pointwise confidence bounds (by default the jackknife variance with
+Student's t on Satterthwaite's degrees of freedom; ``variance="robust"``
+the Lawless-Nadeau robust variance with z), and the pseudo-score tests of
+Cook, Lawless and Nadeau (1996) of whether the groups' event rates differ
+(constant and linear weights; robust or Poisson variance; by default a
+permutation test). Fit a :doc:`NonParametricCounting <nonparametric_mcf>`
 to each group and pass both. A worked example is in
 :doc:`../Recurrent Event Modelling with SurPyval`.
 

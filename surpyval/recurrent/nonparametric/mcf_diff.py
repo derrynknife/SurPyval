@@ -77,12 +77,17 @@ FEW_ITEMS = 10
 
 
 def _few_or_none(
-    n_items: list, n_events: list, no_spread: list | None = None
+    n_items: list,
+    n_events: list,
+    no_spread: list | None = None,
+    few: bool = True,
 ) -> list[str]:
     """What makes the groups' robust variances too small, one line each;
-    ``no_spread`` says which groups' share of the variance is 0."""
+    ``no_spread`` says which groups' share of the variance is 0, and
+    ``few=False`` leaves out the number of items (which the jackknife
+    variance with Student's t allows for)."""
     said = []
-    if min(n_items) < FEW_ITEMS:
+    if few and min(n_items) < FEW_ITEMS:
         said.append(
             "it is told from {} items in group a and {} in group b (under "
             "{} it is too small: with 3 per group a 5% test rejects groups "
@@ -121,10 +126,11 @@ class MCFDiffResult:
         many more events per item group a has had by then.
     var : numpy.ndarray
         The variance of ``difference``: the sum of the groups'
-        Lawless-Nadeau robust variances (the groups are independent). NaN
-        at a time by which there were events and the items of each group
-        had all had the same number: their spread, which it is told from,
-        is 0, and that is not a difference known exactly.
+        Lawless-Nadeau robust variances (the groups are independent), as
+        R's ``reda::mcfDiff`` gives it; ``diff_cb(variance='robust')``
+        reads it. NaN at a time by which there were events and the items
+        of each group had all had the same number: their spread, which it
+        is told from, is 0, and that is not a difference known exactly.
     origin : float
         Where both MCFs are defined from (the later of the two origins);
         the difference is 0 from there to the first ``x``.
@@ -162,6 +168,14 @@ class MCFDiffResult:
         The time unit of the models, when they have one.
     method : str
         The tests' ``method``: ``"permutation"``, ``"t"`` or ``"chi2"``.
+    var_jackknife : numpy.ndarray or None
+        The sum of the groups' jackknife variances of their MCFs (each
+        item of a group left out in turn), which ``diff_cb``'s default
+        bounds read; NaN where ``var`` is. ``None`` in a result saved
+        before 0.36.
+    df : numpy.ndarray or None
+        Satterthwaite's degrees of freedom of ``var_jackknife``, each
+        group's variance on its items less one: the default bounds' t.
 
     Examples
     --------
@@ -193,6 +207,8 @@ class MCFDiffResult:
     n_events: list = field(default_factory=list)
     unit: str | None = None
     method: str = "chi2"
+    var_jackknife: npt.NDArray | None = None
+    df: npt.NDArray | None = None
 
     @property
     def se(self) -> npt.NDArray:
@@ -239,11 +255,36 @@ class MCFDiffResult:
         bound: str = "two-sided",
         *,
         alpha_ci: float | None = None,
+        variance: str | None = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on the difference of the MCFs at ``x``:
-        the difference plus or minus ``z`` standard errors (Wald bounds;
-        a difference can be negative, so there is no log scale).
+        the difference plus or minus a quantile times its standard error
+        (Wald bounds; a difference can be negative, so there is no log
+        scale). By default the standard error is the jackknife one and the
+        quantile Student's t on Satterthwaite's degrees of freedom
+        (``var_jackknife``, ``df``); ``variance='robust'`` gives the
+        Lawless-Nadeau standard error with the normal quantile, the bounds
+        of R's ``reda::mcfDiff`` and of SurPyval before 0.36, which are
+        too narrow with few items. In a study with no difference (3, 5,
+        10 or 30 items a group, groups of one and two times that, every
+        item watched to the end or group a to a uniform time in its second
+        half, three processes, 2000 data sets each), the default 95% bounds
+        held 0 0.906 to 0.994 of the time with 3 to 5 items, 0.909 to
+        0.973 with 10 and 0.938 to 0.962 with 30; the robust ones 0.77 to
+        0.95. With 3 to 10 items every value below 0.937 (the lowest
+        0.906) was at an age where about a tenth of group a's items were
+        still watched; with 3 and 5 items the bounds held too often
+        elsewhere (to 0.99).
+
+        The bounds are pointwise: at each time on its own. Scanning them
+        over the follow-up for a time where 0 is outside finds one by
+        chance, with no difference, in 4% to 37% of data sets of 3 or 5
+        items a group and 13% to 54% of 10 or 30, the more times there
+        are; the test of
+        :func:`mcf_diff` weighs the whole follow-up at once and is the
+        answer to whether the groups differ. In the same study it rejected
+        while every bound held 0 in at most 2% of data sets.
 
         Parameters
         ----------
@@ -256,6 +297,10 @@ class MCFDiffResult:
             ``1 - alpha_ci`` interval, or a one-sided bound exceeded with
             probability ``alpha_ci``. Defaults to the result's
             ``alpha_ci``. Keyword only.
+        variance : ('jackknife', 'robust'), str, optional
+            The variance of the bounds (see above): ``'jackknife'``, the
+            default where the result holds it, or ``'robust'``. Keyword
+            only.
 
         Returns
         -------
@@ -276,7 +321,19 @@ class MCFDiffResult:
         >>> b = NonParametricCounting.fit(
         ...     [6, 10, 3, 8, 10], i=[1, 1, 2, 2, 2], c=[0, 1, 0, 0, 1]
         ... )
-        >>> mcf_diff(a, b).diff_cb([5, 10]).round(4)
+        >>> result = mcf_diff(a, b)
+        >>> result.diff_cb([5, 10]).round(4)
+        array([[-2.0424,  4.0424],
+               [-6.4185,  7.4185]])
+
+        Two items a group give the t few degrees of freedom; the robust
+        variance with z (R's ``reda::mcfDiff``) is far narrower, and warns
+        that it is too narrow to rely on:
+
+        >>> import warnings
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     result.diff_cb([5, 10], variance="robust").round(4)
         array([[ 0.02  ,  1.98  ],
                [-1.0495,  2.0495]])
         """
@@ -284,19 +341,41 @@ class MCFDiffResult:
         if alpha_ci is None:
             alpha_ci = self.alpha_ci
         check_alpha_ci(alpha_ci)
+        if variance is not None:
+            check_option("variance", variance, ("jackknife", "robust"))
+        var_jk, df_jk = self.var_jackknife, self.df
+        have = var_jk is not None and df_jk is not None
+        if variance == "jackknife" and not have:
+            raise ValueError(
+                "variance='jackknife' needs the jackknife variances, which "
+                "this result does not hold (it was saved before 0.36). Use "
+                "variance='robust'."
+            )
         centre = self._lookup(x, self.difference)
-        se = self._lookup(x, self.se)
-        self._warn_of_the_bounds(int(np.sum(np.isnan(se) & ~np.isnan(centre))))
+        level = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+        jackknife = variance != "robust" and have
+        if var_jk is not None and df_jk is not None and jackknife:
+            se = np.sqrt(self._lookup(x, var_jk))
+            df = self._lookup(x, df_jk)
+            q = student.ppf(1 - level, np.where(np.isfinite(df), df, 1.0))
+            # (no variance yet, before any event: the bounds are the
+            # difference itself, as with the robust variance)
+            width = np.where(se > 0, q * se, np.where(np.isnan(se), np.nan, 0))
+        else:
+            se = self._lookup(x, self.se)
+            width = norm.ppf(1 - level) * se
+        self._warn_of_the_bounds(
+            int(np.sum(np.isnan(width) & ~np.isnan(centre))), few=not jackknife
+        )
         if bound == "two-sided":
-            z = norm.ppf(1 - alpha_ci / 2)
-            return np.column_stack([centre - z * se, centre + z * se])
-        z = norm.ppf(1 - alpha_ci)
-        return centre + z * se if bound == "upper" else centre - z * se
+            return np.column_stack([centre - width, centre + width])
+        return centre + width if bound == "upper" else centre - width
 
-    def _warn_of_the_bounds(self, missing: int) -> None:
+    def _warn_of_the_bounds(self, missing: int, few: bool = True) -> None:
         """Warn where the bounds' variance is missing (at that many of the
-        times asked) or not to be relied on."""
-        said = _few_or_none(self.n_items, self.n_events)
+        times asked) or not to be relied on (``few``: the robust variance
+        from few items)."""
+        said = _few_or_none(self.n_items, self.n_events, few=few)
         if not said and not missing:
             return
         text = ""
@@ -436,6 +515,9 @@ class MCFDiffResult:
         # (a result saved before the permutation and t references had the
         # chi-squared one)
         values.setdefault("method", "chi2")
+        # (and before the jackknife bounds, whose bounds are the robust)
+        values.setdefault("var_jackknife", None)
+        values.setdefault("df", None)
         names = {f.name for f in fields(cls)}
         missing = sorted(names - set(values))
         if missing:
@@ -443,8 +525,9 @@ class MCFDiffResult:
                 "the dict is missing {}".format(", ".join(missing))
             )
         kwargs = {name: values[name] for name in names}
-        for name in ("x", "difference", "var"):
-            kwargs[name] = np.asarray(kwargs[name], dtype=float)
+        for name in ("x", "difference", "var", "var_jackknife", "df"):
+            if kwargs[name] is not None:
+                kwargs[name] = np.asarray(kwargs[name], dtype=float)
         return cls(**kwargs)
 
     def __repr__(self) -> str:
@@ -457,12 +540,17 @@ class MCFDiffResult:
         ]
         if self.x.size:
             last = float(self.x[-1])
+            jackknife = self.var_jackknife is not None
+            var = np.asarray(
+                self.var_jackknife if jackknife else self.var, dtype=float
+            )
             lines.append(
                 "Difference       : {:.4g} at t = {:.6g} "
-                "(SE {:.4g})".format(
+                "(SE {:.4g}{})".format(
                     float(self.difference[-1]),
                     last,
-                    float(np.sqrt(self.var[-1])),
+                    float(np.sqrt(var[-1])),
+                    ", jackknife" if jackknife else "",
                 )
             )
         if self.method == "chi2":
@@ -489,6 +577,15 @@ class MCFDiffResult:
                 text = "t squared {:.4g} ({:.3g} DoF), p-value {:.4g}".format(
                     test["statistic"], test["df"], test["p_value"]
                 )
+                if "smallest" in test:
+                    why = "the {:,} {}splits cannot give one below {:.3g}"
+                    text += " ({})".format(
+                        why.format(
+                            test["arrangements"],
+                            "" if test["exact"] else "random ",
+                            test["smallest"],
+                        )
+                    )
             else:
                 text = "chi-squared {:.4g} (1 DoF), p-value {:.4g}".format(
                     test["statistic"], test["p_value"]
@@ -967,10 +1064,12 @@ def _robust_tests(
     alpha_ci: float,
     n_perm: int,
     random_state: Any,
+    asked: bool = False,
 ) -> tuple[dict, list[str], str]:
     """The tests of :func:`mcf_diff` by the permutation or the t
     reference: the tests, the weights whose test has no answer, and what
-    to say of a permutation reference that cannot reach ``alpha_ci``."""
+    to say of a permutation reference that cannot reach ``alpha_ci``
+    (``asked``: the caller wrote ``method='permutation'``)."""
     pool = _Pool(a, b)
     observed = pool.tests(pool.observed)
     assert observed is not None  # (the caller found a common time)
@@ -993,24 +1092,31 @@ def _robust_tests(
         else 1.0 / (total + 1)
     )
     if smallest > alpha_ci:
-        said = (
-            "the {} items can be split into groups of {} and {} in only {} "
-            "ways, so a permutation p-value cannot be below {:.3g}, above "
-            "alpha_ci = {:g}: the p-values are those of the t reference "
-            "(method='t') instead".format(
-                pool.n,
-                n_a,
-                pool.n - n_a,
-                comb(pool.n, n_a),
-                smallest,
-                alpha_ci,
+        # The t reference answers, and the result says why (it holds its
+        # level as the permutation test does). Warned of only where the
+        # caller asked for what they do not get: an n_perm too small for
+        # alpha_ci, or method='permutation' written out.
+        for test in tests.values():
+            test.update(arrangements=total, exact=exact, smallest=smallest)
+        if not exact:
+            said = (
+                "{} random arrangements cannot give a p-value below "
+                "{:.3g}, above alpha_ci = {:g}: the p-values are those of "
+                "the t reference (method='t') instead; give n_perm of at "
+                "least {}".format(
+                    total, smallest, alpha_ci, int(np.ceil(1 / alpha_ci))
+                )
             )
-            if exact
-            else "{} random arrangements cannot give a p-value below "
-            "{:.3g}, above alpha_ci = {:g}: the p-values are those of the "
-            "t reference (method='t') instead; give n_perm of at least "
-            "{}".format(total, smallest, alpha_ci, int(np.ceil(1 / alpha_ci)))
-        )
+        elif asked:
+            said = (
+                "the {} splits of the items cannot give a p-value below "
+                "{:.3g}, above alpha_ci = {:g}: the p-values are those of "
+                "the t reference (method='t') instead, which holds its "
+                "level with few items too; leave method out to have this "
+                "without a warning".format(total, smallest, alpha_ci)
+            )
+        else:
+            said = ""
         return tests, missing, said
     # (the observed arrangement scored as every other one is)
     seen = pool.studentised(pool.observed[None, :].astype(float))
@@ -1119,15 +1225,22 @@ def mcf_diff(
         one, with the Poisson variance). Where the arrangements of the
         labels are too few for a p-value as small as ``alpha_ci`` (two
         groups of 3 have 20, so none is below 0.1), the permutation test
-        gives the t reference's p-values instead, with a warning that says
-        so. Keyword only.
+        gives the t reference's p-values instead, which hold their level
+        too: each test's ``reference`` is then ``"t"``, its ``smallest``
+        the smallest p-value the arrangements could give, and the printout
+        says so (a warning too, where ``method="permutation"`` is written
+        out). Keyword only.
     n_perm : int, optional
         The random arrangements of the group labels the permutation test
         compares, where there are more than 10,000 in all (999 by
         default; the p-value is then ``(1 + k) / (1 + n_perm)``, ``k``
         of them at least as extreme). Keyword only.
     random_state : int or numpy.random.Generator, optional
-        The seed of those random arrangements. Keyword only.
+        The seed of those random arrangements. Left out, they are drawn
+        from numpy's global generator (``docs/Conventions.rst``), so two
+        calls on more than 10,000 arrangements need not give the same
+        p-value unless ``np.random.seed`` is set before each; an int gives
+        the same every time. Keyword only.
 
     Returns
     -------
@@ -1149,7 +1262,7 @@ def mcf_diff(
     --------
     Two groups of two systems each, observed to t = 10 (so few that their
     labels can be arranged in only 6 ways, too few for a permutation
-    p-value below 0.33: the t reference is asked for):
+    p-value below 0.33: the t reference answers, and says so):
 
     >>> from surpyval.recurrent import NonParametricCounting, mcf_diff
     >>> a = NonParametricCounting.fit(
@@ -1158,9 +1271,11 @@ def mcf_diff(
     >>> b = NonParametricCounting.fit(
     ...     [6, 10, 3, 8, 10], i=[1, 1, 2, 2, 2], c=[0, 1, 0, 0, 1]
     ... )
-    >>> result = mcf_diff(a, b, method="t")
+    >>> result = mcf_diff(a, b)
     >>> result.diff([3, 5, 10])
     array([0. , 1. , 0.5])
+    >>> result.tests["linear"]["reference"]
+    't'
     >>> round(result.tests["linear"]["p_value"], 4)
     0.5479
 
@@ -1205,6 +1320,7 @@ def mcf_diff(
     """
     check_alpha_ci(alpha_ci)
     check_option("test_variance", test_variance, TEST_VARIANCES)
+    asked = method is not None
     if method is None:
         method = "permutation" if test_variance == "robust" else "chi2"
     check_option("method", method, TEST_METHODS)
@@ -1244,7 +1360,11 @@ def mcf_diff(
         _step(model_a.x, model_a.mcf_hat, x),
         _step(model_b.x, model_b.mcf_hat, x),
     )
-    var[without_spread(var, height)] = np.nan
+    flat = without_spread(var, height)
+    var[flat] = np.nan
+    # The jackknife variances, with Satterthwaite's degrees of freedom on
+    # each group's items less one: diff_cb's default bounds.
+    var_jk, df = _jackknife_of_the_difference(model_a, model_b, x, flat)
 
     # The tests: on the times both groups have items at risk.
     grid = np.union1d(model_a.x, model_b.x)
@@ -1261,7 +1381,7 @@ def mcf_diff(
     n_events = [a.n_events, b.n_events]
     if method != "chi2":
         tests, missing, said = _robust_tests(
-            a, b, method, alpha_ci, int(n_perm), random_state
+            a, b, method, alpha_ci, int(n_perm), random_state, asked
         )
         _warn_of_the_references(missing, said, n_items, n_events)
         return _result(
@@ -1278,6 +1398,8 @@ def mcf_diff(
             n_items,
             n_events,
             method,
+            var_jk,
+            df,
         )
     grid = grid[both]
     a, b = _Group(data_a, grid), _Group(data_b, grid)
@@ -1341,7 +1463,31 @@ def mcf_diff(
         n_items,
         n_events,
         method,
+        var_jk,
+        df,
     )
+
+
+def _jackknife_of_the_difference(
+    model_a: Any, model_b: Any, x: npt.NDArray, flat: npt.NDArray
+) -> tuple[npt.NDArray | None, npt.NDArray | None]:
+    """The jackknife variance of the difference at ``x`` (NaN where
+    ``flat``: the items of each group had all had the same number of
+    events) and Satterthwaite's degrees of freedom, each group's variance
+    on its items less one; ``None`` where a model has no jackknife."""
+    models = (model_a, model_b)
+    if any(getattr(m, "var_jackknife", None) is None for m in models):
+        return None, None
+    parts = [_step(m.x, np.asarray(m.var_jackknife), x) for m in models]
+    n = [max(int(m.n_items) - 1, 1) for m in models]
+    var = parts[0] + parts[1]
+    terms = sum(np.where(v > 0, v**2 / k, 0.0) for v, k in zip(parts, n))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        df = np.where(
+            terms > 0, var**2 / np.where(terms > 0, terms, 1), np.nan
+        )
+    var = np.where(flat, np.nan, var)
+    return var, df
 
 
 def _result(
@@ -1358,6 +1504,8 @@ def _result(
     n_items: list,
     n_events: list,
     method: str,
+    var_jk: npt.NDArray | None = None,
+    df: npt.NDArray | None = None,
 ) -> MCFDiffResult:
     unit_a = getattr(model_a, "unit", None)
     unit_b = getattr(model_b, "unit", None)
@@ -1376,4 +1524,6 @@ def _result(
         n_events=n_events,
         unit=unit_a if same_unit(unit_a, unit_b) else None,
         method=method,
+        var_jackknife=var_jk,
+        df=df,
     )

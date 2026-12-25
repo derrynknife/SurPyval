@@ -393,11 +393,18 @@ bounds, returned as ``[lower, upper]`` columns (the array is a
 ``ConfidenceBounds``, which also names them: ``bounds.lower`` and
 ``bounds.upper``, and prints them labelled) and computed on the log scale
 so they cannot go negative (``bound_type="plain"`` gives the symmetric
-estimate :math:`\pm` *z* standard errors instead); ``bound="lower"`` or
+estimate :math:`\pm` *t* standard errors instead); ``bound="lower"`` or
 ``"upper"`` gives a one-sided bound and ``alpha_ci`` sets the level
-(the default 0.05 gives 95% bounds). The
-variance behind them is the Lawless-Nadeau robust variance, which allows for
-items differing in their rates (see :doc:`Recurrent Event Analysis`).
+(the default 0.05 gives 95% bounds). The variance behind them is the
+jackknife one, each item left out in turn, which allows for items differing
+in their rates (see :doc:`Recurrent Event Analysis`), with Student's t on
+the items less one. That holds its level with few items far better than the
+Lawless-Nadeau robust variance with the normal quantile, which R's
+``reda::mcf`` and SurPyval before 0.36 give and ``variance="robust"`` asks
+for: with 5 items a 95% interval of the robust kind held 66% to 92% of the
+time in simulations, the default 89% to 98%. Where only about a tenth of
+the items are still watched, the default held 87% to 94% with 5 to 10
+items; the bounds are pointwise (``mcf_cb``'s notes give the numbers).
 ``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
 percentile bounds instead: the items are drawn with replacement, each with all its events, and the
 MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept
@@ -476,7 +483,6 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
-    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 
@@ -505,12 +511,16 @@ whether the same systems changed at an intervention.)
     assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
-month 10, but with three pumps per site the interval runs from below zero
+month 10, but with three pumps per site the interval runs from -1.38 to 2.72
 and neither test finds a clear difference (p-values 0.39 and 0.38). Three
 pumps a site can be split into two groups of three in only 20 ways, too few
 for a permutation p-value below 0.1, so the tests are referred to Student's
-t, and a warning says so. The other warning says that three items are too
-few for the interval: it is too narrow. ``result.plot()`` draws the
+t, which holds its level too, and the printout says so. The interval is
+wide for the same reason: its standard error is the jackknife one (each
+pump left out in turn), and its t has about 3 degrees of freedom. The
+interval of R's ``reda::mcfDiff``, ``result.diff_cb(10,
+variance="robust")``, runs from -0.40 to 1.73: with three pumps a site it
+is too narrow, and says so in a warning. ``result.plot()`` draws the
 difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
@@ -518,8 +528,18 @@ returns NaN.
 The formulas. With :math:`\hat M_a` and :math:`\hat M_b` the groups'
 Nelson-Aalen MCFs, the difference :math:`\hat M_a(t) - \hat M_b(t)` has
 variance :math:`\hat V_a(t) + \hat V_b(t)`, the sum of the groups'
-Lawless-Nadeau robust variances (the groups are independent), and the
-interval is the difference :math:`\pm z` standard errors. The tests are
+jackknife variances (each item of a group left out in turn; the groups are
+independent), and the interval is the difference plus or minus Student's
+t, on Satterthwaite's degrees of freedom :math:`(\hat V_a + \hat V_b)^2 /
+(\hat V_a^2 / (n_a - 1) + \hat V_b^2 / (n_b - 1))`, standard errors. With
+``variance="robust"`` it is the Lawless-Nadeau robust variances and
+:math:`\pm z` standard errors, which are too narrow with few items. The
+interval is pointwise, one time at a time: scanned over the follow-up for
+a time where it leaves out 0, it finds one by chance in many data sets
+with no difference (from 4% with 3 items a group to half with 30, the
+more times, the more often). Whether the groups differ at all is the
+test's answer, which weighs the whole follow-up at once; there is no
+simultaneous band. The tests are
 the pseudo-score tests of Cook, Lawless and Nadeau (1996). With
 :math:`r_a(t), r_b(t)` the items under observation and
 :math:`d\hat M(t) = d(t) / r(t)` each MCF's step at :math:`t`,

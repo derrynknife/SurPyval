@@ -26,6 +26,7 @@ from surpyval.recurrent.nonparametric.mcf import (
     _MCF_RANGE,
     NonParametricCounting,
     _lawless_nadeau_var,
+    _n_items,
     _observation_origin,
 )
 from surpyval.serialisation import (
@@ -85,6 +86,10 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
+    model.var_jackknife = _lawless_nadeau_var(
+        data, x, r, d, counted=label_mask(data.e, cause), jackknife=True
+    )
+    model.n_items = _n_items(data)
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.
@@ -275,8 +280,10 @@ class CauseSpecificMCF(SerialisableMixin):
         """Confidence bounds on the cause-specific MCF for the event type
         ``event``; ``kwargs`` are those of
         ``NonParametricCounting.mcf_cb``, and so is ``method``:
-        ``'wald'`` (the default) is its normal-approximation interval
-        with the cause's Lawless-Nadeau robust variance; ``'bootstrap'``
+        ``'wald'`` (the default) is its Wald interval, by default with the
+        cause's jackknife variance and Student's t on the items less one
+        (``variance='robust'``: the Lawless-Nadeau variance with the
+        normal quantile); ``'bootstrap'``
         the case bootstrap's percentile interval, the items (with all
         their rows, of every cause) drawn with replacement and the
         cause's MCF refitted to each resample (Cook and Lawless 2007,

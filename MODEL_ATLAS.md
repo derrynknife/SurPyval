@@ -314,6 +314,13 @@ order of how often it is asked for within each group; not a plan.
   planning curves (`surpyval.test_planning`: the idealised curve,
   PM2-Continuous and PM2-Discrete).
 
+**Recurrent, non-parametric (the MCF).**
+
+- A simultaneous band over all ages, for one MCF or for the difference of
+  two: `mcf_cb` and `MCFDiffResult.diff_cb` are pointwise (added 25 Dec
+  2026). Whether two MCFs differ anywhere is answered by `mcf_diff`'s
+  test.
+
 **Semi-parametric, with covariates.**
 
 - Penalties beyond the lasso, ridge, elastic net, adaptive lasso and group
