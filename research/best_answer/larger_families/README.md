@@ -304,6 +304,9 @@ don't enclose a peak) at 0.2%.
 
 ## 2c. The rate at `k = 0`, with running units
 
+(The dual bound below is written up to stand alone, with its proof, the
+rounding of each step and a certified computation, in `dual_bound.md`.)
+
 On failures alone a refusal comes from the ceiling of section 2. With running
 units, where `B` is the limit of the branch itself, the profile `Lam(k)` nears
 `B` as `k` falls to 0. A refusal then needs to know from which side, and how
@@ -339,9 +342,11 @@ At `k = 0` the bound is `B`: strong duality for the cut-off law. For `k > 0`:
 
 The second term is the deficit, about `-(N_e - sum t_j) k log(1/k)`. (Section
 2c first said `N_e - n_T - sum t_j`. That was wrong: it is 3.55 on the example,
-not 2.55.) The running units' terms are exponentially small in `1/k` where they
-are away from the cut-off, and `-log Gamma(1 + k) <= gamma k`. On the example,
-in 40 digits:
+not 2.55.) The running units' terms are of order `k`, about `-gamma k t_j`, and
+below 0 where they are away from the cut-off. This section first called them
+exponentially small, which they are not: `F_k(u)` is about
+`e^u / Gamma(1 + k)` well below 0. Also `-log Gamma(1 + k) <= gamma k`. On the
+example, in 40 digits:
 
 | k | 0.2 | 0.05 | 0.01 | 0.002 |
 |---|---|---|---|---|
@@ -650,6 +655,7 @@ one: `L` is concave in `(u, v)`.
 - `windows_by_slopes.md`: section 5 on one page. `refusals.md`: drafts for the fix
   session, and how often a best answer exists.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
-- `rate_at_zero.py`, `dual_at_zero.py`: section 2c.
+- `rate_at_zero.py`, `dual_at_zero.py`: section 2c. `dual_bound.md`, `dual_bound.py`: the dual
+  bound on its own, its proof, rounding and certified check.
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
   in high precision.
