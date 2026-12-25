@@ -637,6 +637,14 @@ UNIT_RESULTS = UnitResults(
 )
 
 
+#: The bounds of a life at a rate of usage, with what each is of
+_AT_USAGE = {
+    "cb_at_usage": "sf_at_usage",
+    "quantile_cb_at_usage": "qf_at_usage",
+    "mean_cb_at_usage": "mean_at_usage",
+}
+
+
 def estimate(case, spec, fname=None, event=None):
     """The estimate the method's bounds are about, one per row."""
     with _silenced():
@@ -684,10 +692,8 @@ def _estimate(case, spec, fname, event):
                 out.append(model.rmst(*args)["rmst"])
         elif spec.method == "cs_cb":
             out.append(model.cs(*args))
-        elif spec.method == "cb_at_usage":
-            out.append(model.sf_at_usage(*args))
-        elif spec.method == "quantile_cb_at_usage":
-            out.append(model.qf_at_usage(*args))
+        elif spec.method in _AT_USAGE:
+            out.append(getattr(model, _AT_USAGE[spec.method])(*args))
         elif spec.method == "param_cb" and "Z" in spec.kwargs:
             # (the distribution's parameter at a covariate row)
             (name,) = args

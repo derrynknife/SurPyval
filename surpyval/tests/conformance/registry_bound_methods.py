@@ -88,12 +88,17 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "RoystonParmarModel": {
         "cb": ("bca",),
+        **{
+            method: ("bootstrap", "bca")
+            for method in ("quantile_cb", "mean_cb", "param_cb")
+        },
     },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
         "cb_at_usage": ("wald", "bca"),
         "param_cb": ("wald", "bca"),
         "quantile_cb_at_usage": ("bca",),
+        "mean_cb_at_usage": ("bootstrap", "bca"),
     },
     "LandmarkCox": {
         "cb": ("bootstrap",),
@@ -102,6 +107,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("wald", "bca"),
         "quantile_cb": ("bca",),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
     },
     **{
         model: {

@@ -570,6 +570,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_zero_inflated.py"),
             _c("test_coverage_mixture_cure.py"),
             _c("test_coverage_equivalence.py"),
+            _c("test_coverage_life_summaries.py"),
         ),
         workers="0",
     ),

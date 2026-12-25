@@ -6806,6 +6806,9 @@ def _bounds(case):
                 slow=True,
                 label="cb[bootstrap]",
             ),
+            *_LIFE_BOUNDS,
+            _PARAM_CB,
+            Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         ),
         # Net survival's pointwise bounds on each scale; neither is cut at
         # 1 (net survival can exceed it), nor the "plain" one at 0, where
@@ -6955,6 +6958,22 @@ def _bounds(case):
                 kind="summary",
                 query=((0.1, 0.0), (0.5, 0.3), (0.9, 1.0)),
                 label="quantile_cb_at_usage",
+            ),
+            Bound(
+                "mean_cb_at_usage",
+                kind="summary",
+                query=((0.0,), (0.3,)),
+                label="mean_cb_at_usage",
+            ),
+            Bound(
+                "mean_cb_at_usage",
+                kind="summary",
+                query=((0.3,),),
+                kwargs={"method": "lr"},
+                wald=False,
+                rtol=1e-3,
+                slow=True,
+                label="mean_cb_at_usage[lr]",
             ),
             # The profile likelihood ratio and the case bootstrap over
             # every parameter, k included (#1633); BCa is declared in
@@ -7312,6 +7331,22 @@ def _bounds(case):
                 query=(0.1, 0.9),
                 label="quantile_cb[bootstrap]",
                 **boot,
+            ),
+            Bound("cs_cb", kind="summary", query=_window_query(case)),
+            Bound("mean_cb", kind="summary", query=((),)),
+            Bound(
+                "cs_cb",
+                kind="summary",
+                query=_window_query(case)[:1],
+                label="cs_cb[lr]",
+                **lr,
+            ),
+            Bound(
+                "mean_cb",
+                kind="summary",
+                query=((),),
+                label="mean_cb[lr]",
+                **lr,
             ),
         )
     if cls == "DistributionalRegressionModel":

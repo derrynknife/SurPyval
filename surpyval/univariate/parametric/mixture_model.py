@@ -66,7 +66,6 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _mixture_bounds
 from .probability_plotting import (
@@ -202,7 +201,6 @@ def _stack(values: list, n: int) -> npt.NDArray:
     return out
 
 
-@names_its_missing_bounds
 class MixtureModel(
     ParameterBoundsMixin,
     InformationCriteriaMixin,
@@ -3180,6 +3178,121 @@ class MixtureModel(
             else:
                 out = t[:, None] + k * sd[:, None]
         return out if bound == "two-sided" else out[:, 0]
+
+    @keeps_query_shape
+    def cs_cb(
+        self,
+        x: npt.ArrayLike,
+        given: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        on: str = "sf",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the conditional survival :meth:`cs`: the
+        chance that a unit that has reached the age ``given`` survives a
+        further ``x`` (``on="ff"`` for the chance that it fails first,
+        ``"Hf"`` for the cumulative hazard between the two ages, on whose
+        log all three are bounded).
+
+        Parameters
+        ----------
+        x : array like or scalar
+            The further times.
+        given : array like or scalar
+            The ages reached, one for every ``x`` or one for each.
+        alpha_ci : float, optional
+            The significance level: 0.05 (the default) gives a 95% bound.
+        bound : ('two-sided', 'upper', 'lower'), optional
+            Defaults to two-sided.
+        on : ('sf', 'ff', 'Hf'), optional
+            What to bound (``'R'`` and ``'F'`` are accepted for ``'sf'``
+            and ``'ff'``). Defaults to ``'sf'``.
+        method : ('wald', 'lr', 'bootstrap', 'bca'), optional
+            The kinds of :meth:`quantile_cb`. Defaults to ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap refits. Defaults to 200.
+        random_state : int or numpy Generator, optional
+            The seed of the bootstrap's resamples.
+
+        Returns
+        -------
+        numpy array
+            The bound(s), shaped as ``x``; a two-sided bound adds a last
+            ``[lower, upper]`` axis.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> wmm.cs(5, 8).round(4)
+        np.float64(0.7479)
+        >>> wmm.cs_cb(5, 8).round(4)
+        array([0.3568, 0.9214])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_method("cs_cb", method, bound)
+        on = {"R": "sf", "F": "ff"}.get(on, on)
+        check_option("on", on, ("sf", "ff", "Hf"))
+        warn_past_tested(alpha_ci, method)
+        more, age = np.broadcast_arrays(
+            np.asarray(x, dtype=float), np.asarray(given, dtype=float)
+        )
+        return _mixture_bounds.cs_cb(
+            self,
+            np.ravel(more),
+            np.ravel(age),
+            on,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on the :meth:`mean` life of the mixture, on its
+        log (on the mean itself for a distribution on the whole line). The
+        arguments are those of :meth:`quantile_cb`.
+
+        A mean that is infinite (a component whose survival falls no faster
+        than ``1 / t``) can be finite over part of the parameters:
+        ``"lr"`` and the bootstraps then give its lower bound, and the Wald
+        bounds are ``nan``, with a warning.
+
+        Returns
+        -------
+        numpy array or float
+            ``[lower, upper]``, or the one bound asked for.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> wmm.mean_cb().round(2)
+        array([ 7.35, 13.14])
+        >>> wmm.mean_cb(bound="lower", method="lr").round(2)
+        np.float64(7.52)
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_method("mean_cb", method, bound)
+        warn_past_tested(alpha_ci, method)
+        return _mixture_bounds.mean_cb(
+            self, method, alpha_ci, bound, n_boot, random_state
+        )[0]
 
     def _require_fit_data(self, what: str) -> None:
         # The likelihood pieces also run mid-fit, before ``params`` is

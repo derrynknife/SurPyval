@@ -249,24 +249,15 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cs_cb(x, given) for the survival beyond an age",
         ),
     },
-    "MixtureModel": {
-        "mean_cb": (_PATH, "quantile_cb(0.5) for the median"),
-        "cs_cb": (
-            _not_built("the conditional survival"),
-            "cb(x) for the survival function",
-        ),
-    },
-    "RoystonParmarModel": {
-        "param_cb": _COEFFICIENTS,
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
     "EquivalenceModel": {
         "quantile_cb": (
             "the bound of a quantile is given at a rate of usage",
             "quantile_cb_at_usage(p, rate)",
         ),
-        "mean_cb": (_PATH, "quantile_cb_at_usage(0.5, rate) for a median"),
+        "mean_cb": (
+            "the bound of a mean is given at a rate of usage",
+            "mean_cb_at_usage(rate)",
+        ),
     },
     "RelativeSurvival": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the net survival"),

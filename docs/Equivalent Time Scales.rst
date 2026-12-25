@@ -113,8 +113,8 @@ How to read it:
   data cannot tell starts from no effect, and hours alone may do.
 - ``alpha`` and ``beta`` are the Weibull scale (in equivalent hours) and
   shape on the combined clock.
-- **Bounds.** ``param_cb``, ``cb``, ``cb_at_usage`` and
-  ``quantile_cb_at_usage`` are Wald by default (the delta method over
+- **Bounds.** ``param_cb``, ``cb``, ``cb_at_usage``,
+  ``quantile_cb_at_usage`` and ``mean_cb_at_usage`` are Wald by default (the delta method over
   every parameter, :math:`k` included). ``method="lr"`` gives the
   profile-likelihood bound instead (any parameter by its profile; a
   function, such as the survival or a life along a usage path, by its
@@ -263,8 +263,8 @@ The life at one duty, as a plain life model
 
 ``model.at_usage(rate)`` binds one rate and gives the life of a unit used
 at it as an ordinary life model in hours: its ``sf``, ``ff``, ``df``,
-``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb`` and
-``quantile_cb`` take hours only, each the model's ``*_at_usage`` at that
+``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb``,
+``quantile_cb`` and ``mean_cb`` take hours only, each the model's ``*_at_usage`` at that
 rate. ``rate`` is in the model's own units: the second clock's units per
 unit of the first, here starts per hour. A unit at that rate ages
 ``1 + k rate`` equivalent hours per hour (``life.acceleration``). Hand it
