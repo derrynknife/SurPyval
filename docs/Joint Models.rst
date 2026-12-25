@@ -538,7 +538,8 @@ proof. Where the likelihood is higher at a steep hazard than where the
 search ended, and lower in the limit, the fit is taken on from there.
 
 This is looked for only where a fit is ``"unverified"``, with one failure
-mode. The steep end needs the integral over an item's path parameters done
+mode, and not where the failures are nearly on one Weibull law (a shape
+above 200 of the lifetimes' own regression). The steep end needs the integral over an item's path parameters done
 more finely than usual (:ref:`how the integral is done
 <joint-integration>`): it is looked for with one or two varying parameters
 and up to 50 items, and can take minutes.
