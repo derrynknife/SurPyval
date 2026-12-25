@@ -318,7 +318,8 @@ Estimation
 
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
-    fit's. There is one where the log-likelihood is concave: for most of
+    fit's. There is one where the log-likelihood is concave (or, for the
+    Normal and LogNormal with late starts, has one peak): for most of
     the two-parameter families, for seven parametric regressions, for
     ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
@@ -328,13 +329,15 @@ Estimation
     as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
     formula's answer). There a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
-    (the others are ``"not proven"``), and a fit with one is never ``"no
+    (the others, and a Normal or LogNormal with late starts and running
+    units, are ``"not proven"``), and a fit with one is never ``"no
     finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
-    coordinates), and for the regressions by
+    coordinates) and ``univariate/parametric/test_one_peak.py``, and for
+    the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
     ``univariate/regression/test_weighted_partial_proofs.py`` and
     ``univariate/test_proven_glm.py``, and for the intensities by
