@@ -31,6 +31,7 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _constant(x: npt.ArrayLike, value: float) -> npt.NDArray:
@@ -48,6 +49,7 @@ def _quantile(p: npt.ArrayLike, value: float) -> npt.NDArray:
     return np.where(warn_outside_unit_interval(p), np.nan, q)
 
 
+@names_its_missing_bounds
 class _PointMass(Distribution):
     """The serialisation the two classes share. They are the model
     themselves (every method is a classmethod), so the instance-method

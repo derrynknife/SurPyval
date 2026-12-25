@@ -83,6 +83,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: Jelinski-Moranda's sum over the whole numbers of faults: every one up
 #: to ``n + WHOLE``, then blocks each ``STEP`` longer than the last, each
@@ -986,22 +987,8 @@ class _BayesianCampaign(BayesianResult):
         )[0]
         return out
 
-    # -- confidence bounds are another thing ---------------------------------
-    def _refuse_cb(self, what: str, instead: str) -> Any:
-        raise ValueError(
-            "A Bayesian fit has credible intervals, not confidence bounds: "
-            f"use {instead} in place of {what}."
-        )
 
-    def param_cb(self, *args: Any, **kwargs: Any) -> Any:
-        """Refuses: use :meth:`param_cri`."""
-        return self._refuse_cb("param_cb", "param_cri(name)")
-
-    def current_rate_cb(self, *args: Any, **kwargs: Any) -> Any:
-        """Refuses: use :meth:`current_rate_cri`."""
-        return self._refuse_cb("current_rate_cb", "current_rate_cri()")
-
-
+@names_its_missing_bounds
 class BayesianJelinskiMoranda(_BayesianCampaign):
     """
     A Bayesian Jelinski-Moranda model (``JelinskiMoranda.fit_bayes``): the
@@ -1101,6 +1088,7 @@ class BayesianJelinskiMoranda(_BayesianCampaign):
         )
 
 
+@names_its_missing_bounds
 class BayesianLittlewoodVerrall(_BayesianCampaign):
     """
     A Bayesian Littlewood-Verrall model
@@ -1116,6 +1104,11 @@ class BayesianLittlewoodVerrall(_BayesianCampaign):
         The posterior medians of ``alpha``, ``beta0`` and ``beta1``.
     posterior : Posterior
         The posterior's points.
+    diagnostics : dict
+        How the posterior was computed. With ``method="laplace"``,
+        ``pareto_k`` and ``shift`` are of a first set of draws, and
+        ``second_pareto_k`` and ``ess`` of those in ``posterior``;
+        ``draws_apart`` is how far the two differ.
     mle : LittlewoodVerrallModel or None
         The maximum-likelihood fit; ``None`` where ``alpha`` has no
         estimate.

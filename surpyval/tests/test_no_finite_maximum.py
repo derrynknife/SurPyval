@@ -109,7 +109,7 @@ def test_a_family_without_negative_dependence_is_not_told_about_it():
     message = str(caught[0].message)
     assert "No finite maximum" not in message
     assert "the bound of the family's range" in message
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 @pytest.mark.parametrize("copula", [Clayton, Gumbel, Frank, Gaussian])

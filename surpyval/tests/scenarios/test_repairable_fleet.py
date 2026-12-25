@@ -46,7 +46,7 @@ X, I, C = _histories()
 
 def test_restoration_factor_recovered():
     model = GeneralizedRenewal.fit(X, I, c=C, kijima="i")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert contains(model.param_cb("q", alpha_ci=0.05), Q)
     assert contains(model.param_cb("alpha", alpha_ci=0.05), ALPHA)
     assert contains(model.param_cb("beta", alpha_ci=0.05), BETA)

@@ -1,7 +1,7 @@
 {
  "about": "The bounds coverage matrix: every case of the conformance registry, every bound method its fit has, every kind of bound, as the code answered when called. Written by scripts/bounds_matrix.py build; docs/Bounds Matrix.rst is rendered from it (the lists, totals and the survey's view are derived when rendering: bounds_matrix.py survey prints the last).",
  "commit": "065fb90e5d12033846456e4dae3cb89dcd6dd2c6",
- "calls_made_on": ["0771f69c80c0beab1a5d15ecbd1cf21aeb65ec0b", "16f3af39fff9c2f0f2142e902e001b27d776728b", "373a6f73ab75fff71c693155e520526497b27eee", "bce1560e9c8e6a6362ecf2577123e720779c4c65", "c05c5db4751d9e81ac2a9f7e83b7ecefe089dfe8"],
+ "calls_made_on": ["0771f69c80c0beab1a5d15ecbd1cf21aeb65ec0b", "16f3af39fff9c2f0f2142e902e001b27d776728b", "373a6f73ab75fff71c693155e520526497b27eee", "bce1560e9c8e6a6362ecf2577123e720779c4c65", "c05c5db4751d9e81ac2a9f7e83b7ecefe089dfe8", "d5f68499c67fad29fd284af70de4c223bdeac82b with uncommitted changes"],
  "date": "2026-12-24",
  "settings": {"timeout_seconds": 60.0, "retime_cap_seconds": 300.0, "n_boot": 5, "n_boot_recalled": "the registry's n_boot for that bound, or 200 where it sets none", "random_state": 0, "alpha_ci": "the default", "query": "a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature"},
  "kinds": ["wald", "lr", "exact", "bootstrap", "bca", "parametric_bootstrap"],
@@ -1248,9 +1248,7 @@
    {"function":"param_cri","target":null,"kind_of_bound":"param","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":262}}},
    {"function":"quantile_cri","target":null,"kind_of_bound":"summary","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":262}}},
    {"function":"remaining_faults_cri","target":null,"kind_of_bound":"summary","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":262}}},
-   {"function":"current_rate_cb","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"default":{"state":"refused","sub":"by design","reason":261}},"undeclared":true},
-   {"function":"function_cri","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":262}},"undeclared":true},
-   {"function":"param_cb","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"default":{"state":"refused","sub":"by design","reason":65}},"undeclared":true}
+   {"function":"function_cri","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":262}},"undeclared":true}
   ]},
   {"case":"JoeCopula","model_class":"CopulaModel","family":"copulas / multivariate","fitters":["surpyval.multivariate.Joe"],"rows":[
    {"function":"cb","target":"sf","kind_of_bound":"function","takes_method":true,"default":"wald","declared":["bca","bootstrap","wald"],"cells":{"wald":{"state":"offered","evidence":"coverage","source":90,"check":"no","check_reason":178},"lr":{"state":"not feasible","sub":"Copula profile-likelihood bounds (11 Dec 2026, #1636)","reason":1,"alternative":["method='wald'",true]},"exact":{"state":"refused","sub":"not built","reason":2,"alternative":["method='wald'",true]},"bootstrap":{"state":"offered","check":"no","check_reason":178},"bca":{"state":"offered","check":"no","check_reason":178},"parametric_bootstrap":{"state":"refused","sub":"not built","reason":3,"alternative":["method='wald'",true]}}},
@@ -1293,9 +1291,7 @@
    {"function":"current_rate_cri","target":null,"kind_of_bound":"summary","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":263}}},
    {"function":"param_cri","target":null,"kind_of_bound":"param","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":263}}},
    {"function":"quantile_cri","target":null,"kind_of_bound":"summary","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":263}}},
-   {"function":"current_rate_cb","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"default":{"state":"refused","sub":"by design","reason":261}},"undeclared":true},
-   {"function":"function_cri","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":263}},"undeclared":true},
-   {"function":"param_cb","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"default":{"state":"refused","sub":"by design","reason":65}},"undeclared":true}
+   {"function":"function_cri","target":null,"kind_of_bound":"extra","takes_method":false,"default":null,"declared":[],"cells":{"credible":{"state":"offered","check":"no","check_reason":263}},"undeclared":true}
   ]},
   {"case":"LogLogistic","model_class":"Parametric","family":"parametric univariate","fitters":["surpyval.LogLogistic"],"not_called":{"bound_check":20,"coverage_check":21,"diagnose":6,"get_plot_data":22,"likelihood_contour":23,"plot":7},"rows":[
    {"function":"cb","target":"sf","kind_of_bound":"function","takes_method":true,"default":"wald","declared":["bca","bootstrap","lr","wald"],"cells":{"wald":{"state":"offered","evidence":"coverage","source":102,"check":"yes"},"lr":{"state":"offered","evidence":"coverage","source":103,"check":"yes"},"exact":{"state":"refused","sub":"not built","reason":2,"alternative":["method='wald'",true]},"bootstrap":{"state":"offered","check":"yes"},"bca":{"state":"offered","check":"yes"},"parametric_bootstrap":{"state":"refused","sub":"not built","reason":3,"alternative":["method='wald'",true]}}},

@@ -1169,6 +1169,12 @@ prior at all it is 22 to 125. The next 100 hours are expected to bring
 mean is itself uncertain, so it is wider than a Poisson at the fitted
 values. The probability that the MTBF now is at least 30 hours is 0.92.
 
+``count`` takes several periods at once: ``model.count(duration=[50, 100,
+200])`` gives the next 50, the next 100 and the next 200 hours, each its own
+period and not a running total. ``start`` and ``end`` take arrays too. The
+result's ``mean`` then has one value a period, and ``pmf``, ``cdf``,
+``quantile`` and ``interval`` one row a period.
+
 The posterior of a Crow-AMSAA fit has two parameters, so it is computed
 on the grid: exact, with a stated integration error, and no
 approximation to check. (The grid is laid on the expected number of
@@ -1341,6 +1347,7 @@ belief lies near each end?
     model.param_cri("rho")            # 0.86 to 0.999
     model.next_failure_sf(10.0)       # each pump: no failure in 10 weeks
     model.count(20.0)                 # failures in the next 20 weeks
+    model.count([5.0, 10.0, 20.0])    # in the next 5, 10 and 20 weeks
 
 The repair efficiency's maximum-likelihood estimate is 1, on the end of
 its range; the posterior's median is 0.97, its 95% credible interval
@@ -1860,6 +1867,12 @@ These posteriors can be very skewed, so the fit is checked twice, and
   parameter's 2.5%, 50% or 97.5% point further apart than 10% of its 95%
   interval's width, the fit is refused.
 
+The draws you get, in ``model.posterior`` and behind every interval, are
+the **second** set. In ``model.diagnostics``, ``second_pareto_k`` and
+``ess`` are theirs; ``pareto_k`` and ``shift`` belong to the first set,
+and ``draws_apart`` is the largest gap between the two, as a share of an
+interval's width. ``summary()`` says which is which.
+
 The second check is there because k alone misses cases. In 201 simulated
 Littlewood-Verrall campaigns compared with the exact grid, 20 of the 189
 fits with a k below 0.7 had a limit more than half a posterior standard
@@ -1954,6 +1967,10 @@ what to use.
      - The grid for one free parameter, Laplace beyond, always reweighted
        and checked twice; refused without the priors it needs, and where
        a check fails.
+   * - ``PanelMultiState`` and its regression
+     - Refuse, naming ``ParametricPanelMultiState.fit_bayes`` with
+       ``Exponential`` transitions (``ExponentialPH`` in the regression),
+       which is the same model.
    * - ``JelinskiMoranda``
      - Exact: a sum over the whole numbers of faults. ``N`` needs a prior.
    * - ``LittlewoodVerrall``
@@ -1976,11 +1993,17 @@ what to use.
        ``WienerProcess.fit_bayes`` and ``GammaProcess.fit_bayes``.
    * - The non-parametric estimators (``KaplanMeier``, ``Turnbull``,
        the mean cumulative functions, ``MultiState``,
-       ``CompetingRisks``), trees and forests, ``PanelMultiState``,
-       the panel-count models, ``LandmarkCox``, ``RelativeSurvival``,
-       the discrete growth models and the equivalence fits
-     - No ``fit_bayes``: there is no likelihood of a fixed set of
-       parameters, or none has been written.
+       ``CompetingRisks``), trees and forests, the panel-count models,
+       ``LandmarkCox``, ``RelativeSurvival``
+     - Refuse (no likelihood of a fixed set of parameters), each naming
+       a parametric fit with a ``fit_bayes``, or ``fit``.
+   * - ``CauseSpecificProportionalIntensity``,
+       ``GeneralizedOneRenewal``, ``BinomialRegression``,
+       ``ExcessHazard``, ``Dabrowska``, the discrete growth models and the equivalence
+       fits
+     - Refuse (none has been written, or the estimate is a step
+       function), each naming the nearest model with a ``fit_bayes``, or
+       ``fit`` and its bounds.
 
 What every Bayesian fit reports
 -------------------------------

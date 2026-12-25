@@ -571,8 +571,9 @@ def test_a_line_that_meets_nan_does_not_stop_the_search(monkeypatch):
     lift_weibull_ah_lr_gap(monkeypatch)
     model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     got, said = _said(lambda: model.cb(8.0, row, method="lr"))
-    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert np.all(np.isfinite(got)) and len(said) == 2
     assert "not confirmed as the region's extreme" in said[0]
+    assert "boundary of its support" in said[1]
 
 
 def test_the_solvers_error_does_not_come_out(monkeypatch):

@@ -167,6 +167,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -184,6 +185,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     refuse_weighted,
@@ -689,7 +691,7 @@ def _fit_cause(
         res = OptimizeResult(
             x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
         )
-        derivatives, runaway, maximum = None, [], "verified"
+        derivatives, runaway, maximum = None, [], reached(True)
         off, proportion = np.zeros(0, dtype=int), None
     # The negative log-likelihood itself.
     res.fun = float(res.fun) + offset
@@ -1697,7 +1699,7 @@ def _runoff_of_cause(
         floor=floor,
         obj_scale=max(n_events, 1.0),
     )
-    return none, "verified" if verified else "unverified", None
+    return none, reached(verified), None
 
 
 class _RiskSets(NamedTuple):
@@ -2232,6 +2234,7 @@ def _prepared(
     return x, Z, e, c, n, w_kept, found, strata_levels, event, tl_kept
 
 
+@names_its_missing_bounds
 class FineGrayModel(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,

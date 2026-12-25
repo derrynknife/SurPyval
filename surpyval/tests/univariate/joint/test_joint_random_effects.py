@@ -261,7 +261,7 @@ def _fits():
 
 def test_a_diagonal_fit_has_no_correlation():
     full, diagonal = _fits()
-    assert diagonal.maximum == "verified"
+    assert diagonal.maximum == "not proven"
     assert diagonal.random_effects_structure == "diagonal"
     assert diagonal.parameter_names == [
         n for n in full.parameter_names if n != "corr_a_b"
@@ -324,7 +324,7 @@ def test_a_fleet_without_the_correlation_is_recovered():
     model = JointPH(Weibull, random_effects="diagonal").fit(
         data, marker_reference=CENTRE
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     expected = np.array([truth[n] for n in model.parameter_names])
     z = (model.params - expected) / model.standard_errors()
     assert np.all(np.abs(z) < 3), dict(zip(model.parameter_names, z))
@@ -370,7 +370,7 @@ def test_blocks_of_a_three_parameter_path_fit():
 def test_the_accelerated_and_two_stage_fits_take_the_structure():
     data = _fleet()
     accelerated = JointAFT(Weibull, random_effects="diagonal").fit(**data)
-    assert accelerated.maximum == "verified"
+    assert accelerated.maximum == "not proven"
     assert "corr_a_b" not in accelerated.parameter_names
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

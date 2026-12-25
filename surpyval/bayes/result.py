@@ -356,6 +356,8 @@ def fit_target(
         diag["free_parameters"] = list(bound.free_names)
         diag.update(outside)
         if target.strict:
+            # (``pareto_k`` and ``shift`` are the first set's; these, and
+            # ``ess``, are of the draws kept)
             diag["second_pareto_k"] = float(approx.second_k)
             diag["draws_apart"] = float(approx.apart)
         diag.update(_working_normal(approx, rp))

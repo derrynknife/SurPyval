@@ -63,6 +63,7 @@ from surpyval.multistate.bayes import (
 from surpyval.serialisation import require_model_tag
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The posterior's points behind a prediction: the first of the Laplace
 #: draws (a Sobol sequence, whose first power of two is spread as evenly
@@ -460,6 +461,7 @@ def panel_priors(priors: Any, target: PanelTarget) -> Any:
     return PriorSpec(single, joint)
 
 
+@names_its_missing_bounds
 class BayesianPanelMultiState(StatePredictions, BayesianResult):
     """
     A Bayesian parametric multi-state model fitted to states seen at
@@ -485,7 +487,12 @@ class BayesianPanelMultiState(StatePredictions, BayesianResult):
         The maximum-likelihood fit to the same visits.
     diagnostics : dict
         How the posterior was computed, and its checks against the exact
-        posterior (``pareto_k``, ``shift``, ``ess``).
+        posterior. A Laplace fit is drawn twice: ``pareto_k`` and
+        ``shift`` are of the first set of draws (from the normal at the
+        posterior's peak), ``second_pareto_k`` and ``ess`` of the second,
+        which are the draws in ``posterior`` and behind every interval;
+        ``draws_apart`` is how far the two differ, as a share of an
+        interval's width.
 
     Examples
     --------
@@ -640,6 +647,7 @@ class BayesianPanelMultiState(StatePredictions, BayesianResult):
         return super().from_dict(model_dict)
 
 
+@names_its_missing_bounds
 class BayesianPanelMultiStateRegression(
     StateRegressionPredictions, BayesianPanelMultiState
 ):

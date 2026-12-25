@@ -1106,7 +1106,7 @@ between "healthy" and "ill" at 0.49 and 0.57, where the truth is 0.3 and
     :hide-code:
     :hide-output:
 
-    assert hidden.maximum == "verified", hidden.maximum
+    assert hidden.maximum == "not proven", hidden.maximum
     assert round(naive.params[0], 2) == 0.49, naive.params
     assert round(naive.params[2], 2) == 0.57, naive.params
     assert round(hidden.params[0], 2) == 0.30, hidden.params

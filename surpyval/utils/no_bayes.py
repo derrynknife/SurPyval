@@ -35,6 +35,15 @@ NO_FINITE_BASELINE = (
     "form, grid, Laplace) to put priors on"
 )
 
+#: Why a non-parametric estimate has none.
+STEP_FUNCTION = (
+    "it estimates a step function, which has no fixed, finite set of "
+    "parameters for the Bayesian engines (closed form, grid, Laplace) to put "
+    "priors on"
+)
+#: Why a parametric model has none yet.
+NO_TARGET = "no Bayesian target is written for its likelihood"
+
 
 class _Refuse:
     """What a refused ``fit_bayes`` is when it is reached: called, it
@@ -74,7 +83,10 @@ class _Refusal:
 
 
 def refuses_fit_bayes(
-    name: str, why: str, instead: str
+    name: str,
+    why: str,
+    instead: str,
+    methods: tuple[str, ...] = ("fit_bayes", "fit_bayes_from_df"),
 ) -> Callable[[type[T]], type[T]]:
     """A class decorator giving the class (and its instances) a
     ``fit_bayes`` and a ``fit_bayes_from_df`` that raise a
@@ -89,6 +101,9 @@ def refuses_fit_bayes(
     instead : str
         What to use, as a sentence: something that works for the data
         the family takes.
+    methods : tuple of str, optional
+        Which it refuses: both, or ``("fit_bayes_from_df",)`` for a family
+        whose ``fit_bayes`` takes arrays alone.
 
     Examples
     --------
@@ -107,7 +122,7 @@ WeibullPH.fit_bayes.
     """
 
     def decorate(cls: type[T]) -> type[T]:
-        for method in ("fit_bayes", "fit_bayes_from_df"):
+        for method in methods:
             refusal = _Refusal(name, why, instead)
             refusal.method = method
             setattr(cls, method, refusal)

@@ -56,6 +56,7 @@ from surpyval.univariate.competing_risks._assembly import (
     first_failures,
     incidence_on_probability_scale,
     incidence_over_counts,
+    integral_over_counts,
     integrand_function,
     narrow_falls,
     summed_ic_terms,
@@ -80,6 +81,7 @@ from surpyval.univariate.competing_risks.parametric import (
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.parametric import Uniform, Weibull
+from surpyval.univariate.parametric.mixture_model import MixtureModel
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
@@ -87,7 +89,7 @@ from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_gap, combined_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -104,6 +106,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 _CB_METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -261,6 +264,7 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
     return call
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisks(
     SummedCriteriaMixin,
     ParameterBoundsMixin,
@@ -706,10 +710,19 @@ class ParametricCompetingRisks(
 
         if self._heavy_tail(upper):
             return np.inf
+        # The part a sum over the counts has, where a cause is on counts
+        # (and the survival, short of S(inf), falls to 0): the rest is past
+        # the time it was taken to.
+        total, reached = 0.0, 0.0
+        if s_end == 0.0 and any(map(_on_counts, self.models.values())):
+            total, reached = self._mean_over_counts()
+        begin = -np.inf if reached == 0.0 else np.log(reached / scale)
+        middle = max(begin, 0.0)
         with ignoring_warnings(IntegrationWarning):
-            total = sum(
+            total += sum(
                 quad(upper, a, b, epsabs=0.0, epsrel=1e-12, limit=500)[0]
-                for a, b in ((-np.inf, 0.0), (0.0, np.inf))
+                for a, b in ((begin, middle), (middle, np.inf))
+                if a < b
             )
             if self._support_end(0.0) < 0:
                 # The part of the support below 0 counts negatively.
@@ -720,6 +733,31 @@ class ParametricCompetingRisks(
 
                 total -= quad(lower, -np.inf, 0.0, epsrel=1e-12, limit=500)[0]
         return float(total)
+
+    def _mean_over_counts(self) -> tuple[float, float]:
+        """``(area, end)``: the area under the all-cause survival from 0 to
+        ``end`` (``inf`` where all of it is), with some of the causes on
+        counts, whose survivals hold steady between two of them."""
+        models = list(self.models.values())
+        counted = [m.sf for m in models if _on_counts(m)]
+        smooth = [m for m in models if not _on_counts(m)]
+
+        def rate(t: npt.NDArray) -> npt.NDArray:
+            out = np.ones(t.shape)
+            for m in smooth:
+                out = out * np.asarray(m.sf(t), dtype=float)
+            return out
+
+        with np.errstate(all="ignore"), ignoring_warnings():
+            area, end = integral_over_counts(
+                np.array([np.inf]),
+                0.0,
+                counted,
+                rate if smooth else None,
+                None if smooth else np.asarray,
+                cuts=_sharp_times(smooth),
+            )
+        return float(area[0]), float(end[0])
 
     def _ff_ceiling(self) -> float:
         """``lim F(t)`` as ``t -> inf`` of the all-cause failure function:
@@ -775,17 +813,34 @@ class ParametricCompetingRisks(
                 rtol=4 * np.finfo(float).eps,
                 maxiter=500,
             )
-            return float(np.exp(y))
-        return float(
-            brentq(
-                resid,
-                lo,
-                hi,
-                xtol=1e-14 * max(abs(lo), abs(hi), 1e-300),
-                rtol=4 * np.finfo(float).eps,
-                maxiter=500,
-            )
+            return self._at_count(float(np.exp(y)), resid)
+        return self._at_count(
+            float(
+                brentq(
+                    resid,
+                    lo,
+                    hi,
+                    xtol=1e-14 * max(abs(lo), abs(hi), 1e-300),
+                    rtol=4 * np.finfo(float).eps,
+                    maxiter=500,
+                )
+            ),
+            resid,
         )
+
+    def _at_count(self, t: float, resid: Callable[[float], float]) -> float:
+        """The root ``t``, or the whole count beside it where a cause on
+        counts steps past the target there: the root-finder stops a rounding
+        short of it, where the target is not reached."""
+        k = float(np.round(t))
+        if (
+            t != k
+            and abs(t - k) <= 1e-9 * max(1.0, abs(k))
+            and any(map(_on_counts, self.models.values()))
+            and resid(k) >= 0
+        ):
+            return k
+        return t
 
     @staticmethod
     def _heavy_tail(upper: Any) -> bool:
@@ -910,8 +965,9 @@ class ParametricCompetingRisks(
             # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
             value = np.full(upper.shape, np.nan)
-            if type(model) is Parametric and getattr(
-                model.dist, "discrete", False
+            if _on_counts(model) or (
+                type(model) is Parametric
+                and getattr(model.dist, "discrete", False)
             ):
                 # (a sum over its counts; ``nan`` where there are too many)
                 with np.errstate(all="ignore"), ignoring_warnings():
@@ -920,6 +976,14 @@ class ParametricCompetingRisks(
                         value = incidence_over_counts(
                             upper, first, model.ff, survivals
                         )
+            many = [m for m in others if _on_counts(m)]
+            if not _on_counts(model) and any(
+                _has_many_counts(m) for m in many
+            ):
+                # (more steps of another cause than the integral is split at)
+                value = self._incidence_between_counts(
+                    flat[todo], event, many, others, value
+                )
             left = np.isnan(value)
             if left.any():
                 value[left] = incidence_on_probability_scale(
@@ -932,6 +996,45 @@ class ParametricCompetingRisks(
                 )
             out[todo] = value
         return out
+
+    def _incidence_between_counts(
+        self,
+        times: npt.NDArray,
+        event: Any,
+        many: list,
+        others: list,
+        value: npt.NDArray,
+    ) -> npt.NDArray:
+        """:meth:`_incidence` of the continuous cause ``event`` at ``times``
+        beside the causes ``many`` on counts, whose survivals hold steady
+        between two of them, and the rest of ``others``: a sum over the
+        counts, ``value`` where it does not reach."""
+        model = self.models[event]
+        smooth = [m for m in others if not any(m is d for d in many)]
+        alone = _Beside(model, smooth)
+        first = min(_first_count(m) for m in many)
+        late = times > first
+        start = float(alone.cif(np.array([first]))[0])
+        value = np.array(value)
+        if not np.isfinite(start):
+            return value
+        if (~late).any():
+            value[~late] = alone.cif(times[~late])
+        if not late.any():
+            return value
+        with np.errstate(all="ignore"), ignoring_warnings():
+            total, reached = integral_over_counts(
+                times[late],
+                first,
+                [m.sf for m in many],
+                alone.rate if smooth else None,
+                alone.cif if smooth else model.ff,
+                lambda t: 1.0 - float(np.ravel(model.ff(t))[0]),
+                _sharp_times([model, *smooth]) if smooth else (),
+            )
+        whole = reached == times[late]
+        value[late] = np.where(whole, start + total, np.nan)
+        return value
 
     def probability_of_cause(self, event: Any) -> Any:
         """
@@ -2038,6 +2141,13 @@ class ParametricCompetingRisks(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
 
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.causes)
+
     def neg_ll(self) -> float:
         """Total negative log-likelihood: the sum over the per-cause fits,
         or the joint fit's where there are left- or interval-censored
@@ -2701,16 +2811,69 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
 _MOST_SPLITS = 256
 
 
+def _on_counts(model: Any) -> bool:
+    """Whether the cause ``model`` fails at whole counts only and holds
+    steady between them: a distribution on counts, or a mixture of one."""
+    return type(model) in (Parametric, MixtureModel) and bool(
+        getattr(model.dist, "_on_counts", False)
+    )
+
+
+def _first_count(model: Any) -> float:
+    """The first count of a cause on counts (:func:`_on_counts`)."""
+    with np.errstate(all="ignore"), ignoring_warnings():
+        return float(np.ravel(model.qf(np.array([1e-300])))[0])
+
+
+def _has_many_counts(model: Any) -> bool:
+    """Whether a cause on counts has more of them than the integral of
+    another's incidence is split at (:func:`_counts`)."""
+    first = _first_count(model)
+    return np.isfinite(first) and not _counts(model).size
+
+
+class _Beside:
+    """The incidence of a continuous cause ``model`` beside the continuous
+    causes ``others`` alone."""
+
+    def __init__(self, model: Any, others: list) -> None:
+        self.model, self.others = model, others
+        self.pair = ParametricCompetingRisks.from_fitted(
+            {0: model, **{j + 1: m for j, m in enumerate(others)}}
+        )
+
+    def cif(self, t: npt.NDArray) -> npt.NDArray:
+        return np.asarray(self.pair.cif(t, 0), dtype=float)
+
+    def rate(self, t: npt.NDArray) -> npt.NDArray:
+        out = np.asarray(self.model.df(t), dtype=float)
+        for m in self.others:
+            out = out * np.asarray(m.sf(t), dtype=float)
+        return out
+
+
+def _sharp_times(models: list) -> list[float]:
+    """The times at which the functions of the continuous causes ``models``
+    may start, end, jump, or fall within a few counts."""
+    times = [0.0]
+    for m in models:
+        times.extend(getattr(m, "support", (-np.inf, np.inf)))
+        if type(m) is Parametric:
+            lo, hi = _fall(m)
+            if hi - lo < 3.0:
+                times.extend((lo, hi))
+    return [float(t) for t in times if np.isfinite(t)]
+
+
 def _counts(model: Any) -> npt.NDArray:
     """The counts at which the survival of the cause ``model`` steps, all
     but 1e-16 of its probability between the first and the last: none
-    where it is not a distribution on counts, where its survival does not
-    step (a Geometric's formula falls between the counts too), or where
-    there are more than :data:`_MOST_SPLITS`."""
+    where it is not a distribution on counts (:func:`_on_counts`), where its
+    survival does not step (a fixed probability of failing), or where there
+    are more than :data:`_MOST_SPLITS`
+    (:func:`~.._assembly.integral_over_counts` adds those up)."""
     none = np.empty(0)
-    if type(model) is not Parametric or not getattr(
-        model.dist, "discrete", False
-    ):
+    if not _on_counts(model):
         return none
     with np.errstate(all="ignore"), ignoring_warnings():
         ends = np.array([1e-16, 0.5, 1 - 1e-16])

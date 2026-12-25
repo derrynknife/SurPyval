@@ -62,6 +62,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -428,7 +429,8 @@ class JelinskiMoranda(FitterRepr):
         model.T = T
         model.K = stats.K
         model.how = "MLE"
-        model.maximum = "verified"
+        # (the best whole number of faults, with the best rate for it)
+        model.maximum, model.maximum_gap = "verified", 0.0
         model.x = failures
         # (the design: tested to a c = 1 row, or to the last failure)
         model._ended = c is not None and bool(np.any(np.asarray(c) == 1))
@@ -650,6 +652,7 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
     )
 
 
+@names_its_missing_bounds
 class JelinskiMorandaModel(SerialisableMixin):
     """
     A fitted Jelinski-Moranda model: ``N`` faults in all, each found at
@@ -704,6 +707,8 @@ class JelinskiMorandaModel(SerialisableMixin):
     #: the whole numbers, so ``"verified"``; ``"not applicable"`` for a
     #: model built from its parameters.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum: 0 for a fit
+    maximum_gap: "float | None" = None
 
     dist: Any
     N: int

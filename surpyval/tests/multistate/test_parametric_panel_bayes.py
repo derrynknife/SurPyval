@@ -457,3 +457,25 @@ def test_a_posterior_too_far_from_normal_is_refused():
     message = str(err.value)
     assert "No credible interval can be trusted" in message
     assert "above 0.7" in message and "method='grid'" in message
+
+
+def test_the_constant_intensity_models_name_the_same_model():
+    from surpyval.multistate import PanelMultiState, PanelMultiStateRegression
+
+    same = "ParametricPanelMultiState"
+    for model in (PanelMultiState, PanelMultiStateRegression):
+        with pytest.raises(ValueError, match=f"For the same model.*{same}"):
+            model.fit_bayes([0, 1], ["a", "b"], [1, 1])
+    fit = PanelMultiState.fit(**{k: v for k, v in TWO.items() if k != "dist"})
+    twin = ParametricPanelMultiState.fit(**TWO)
+    assert np.allclose(fit.params, twin.params, rtol=1e-5)
+
+
+def test_the_draws_given_are_the_second_set():
+    # diagnostics["second_pareto_k"] and "ess" are of the draws kept
+    model = ParametricPanelMultiState.fit_bayes(**VISITS, dist=sp.Exponential)
+    w, d = model.posterior.weights, model.diagnostics
+    assert d["ess"] == pytest.approx(1 / np.sum(w**2), rel=1e-9)
+    assert d["second_pareto_k"] != d["pareto_k"]
+    said = f"exact posterior (Pareto k {d['second_pareto_k']:.2f}"
+    assert said in repr(model)

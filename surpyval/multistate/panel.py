@@ -51,8 +51,10 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -68,6 +70,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
 #: a move timed exactly with the earlier state held until it
@@ -952,6 +955,7 @@ def _crude_start(data: _PanelData, scale: float) -> npt.NDArray:
 # ---------------------------------------------------------------------------
 # The models
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     """What the panel-data multi-state models share."""
 
@@ -1109,7 +1113,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             ):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
-        maximum = "verified"
+        maximum = reached(True)
         names = data.tm.transition_names()
         to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
@@ -1824,8 +1828,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def with_params(self, params: npt.ArrayLike) -> Any:
         """
         A copy of the model with the parameters ``params`` (in the order
-        of :attr:`parameter_names`), for predictions at other values; the
-        covariance is kept.
+        of :attr:`parameter_names`), for predictions at other values. The
+        covariance is kept. The log-likelihood, and with it ``aic``, is
+        that of ``params``, and ``maximum`` is ``"not applicable"``: they
+        are not the answer of a fit.
         """
         import copy
 
@@ -1846,6 +1852,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.linalg.solve(A, phi - b)
         if self._hidden is not None:
             out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
+        out._neg_ll = float(out._likelihood().fun(out._theta))
+        out.maximum = "not applicable"
         return out
 
     def neg_ll(self) -> float:
@@ -2484,6 +2492,13 @@ def _inverse_information(H: npt.NDArray) -> npt.NDArray | None:
     return 0.5 * (cov + cov.T)
 
 
+@refuses_fit_bayes(
+    "PanelMultiState",
+    NO_TARGET,
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiState.fit_bayes(..., dist=surpyval.Exponential, "
+    "priors=...); or fit and its bounds.",
+)
 class PanelMultiState(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data: units whose state is seen
@@ -3008,6 +3023,14 @@ class PanelMultiState(_PanelMultiStateBase):
         )
 
 
+@refuses_fit_bayes(
+    "PanelMultiStateRegression",
+    NO_TARGET,
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiStateRegression.fit_bayes(..., "
+    "model=surpyval.ExponentialPH, priors=...); or fit and its bounds.",
+)
+@names_its_missing_bounds
 class PanelMultiStateRegression(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data with covariates on the

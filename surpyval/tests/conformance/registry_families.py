@@ -74,6 +74,10 @@ PROPERTIES: dict[str, str] = {
     "df_hf_sf": (
         "df == hf * sf (continuous); df(k) == hf(k) * sf(k - 1) (discrete)"
     ),
+    "between_counts": (
+        "a discrete model holds steady between two whole counts: sf(k + 0.5) "
+        "== sf(k), df(k + 0.5) == 0, and df adds up to ff"
+    ),
     "qf_ff": "qf(ff(x)) == x inside the support",
     "cif_sum": "the causes' cumulative incidences sum to 1 - sf",
     "occupancy_sum": "the states' occupation probabilities sum to 1",
@@ -537,6 +541,7 @@ _SURVIVAL = frozenset({UNIVARIATE, REGRESSION, CAUSES, CAUSES_REGRESSION})
 _APPLICABLE: dict[str, frozenset[str]] = {
     "sf_ff": _SURVIVAL,
     "Hf_sf": _SURVIVAL,
+    "between_counts": _SURVIVAL,
     # CAUSES: the all-cause functions (only ParametricCompetingRisks has
     # df and qf; the property also needs them). CAUSES_REGRESSION: those
     # of ParametricCompetingRisksRegression.

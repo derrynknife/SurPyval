@@ -128,7 +128,7 @@ def _kw(d, **more):
 
 
 def _check_intensities(model, ref):
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-9)
     assert_allclose(model.params[:H], ref["q"], rtol=RTOL)
     assert_allclose(model.standard_errors()[:H], ref["q_se"], rtol=RTOL)
@@ -311,7 +311,7 @@ def test_estimated_initial_probabilities_against_msms_likelihood(given, data):
         data["i"],
         **_kw(data, initial_probabilities="estimate"),
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.log_likelihood > values(SOURCE, "given")["loglik"]
     assert model.log_likelihood > ref["loglik"]
     # the fourth state (dead) is no first row's: its probability is 0
@@ -368,7 +368,7 @@ def test_cav(ref_id):
         misclassification=MIS,
     )
     ref = values(SOURCE, ref_id)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-10)
     assert_allclose(model.params[:H], ref["q"], rtol=RTOL)
     assert_allclose(model.standard_errors()[:H], ref["q_se"], rtol=RTOL)

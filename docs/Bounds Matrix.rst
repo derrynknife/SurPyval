@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``373a6f73ab75``, ``bce1560e9c8e``, ``c05c5db4751d``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``373a6f73ab75``, ``bce1560e9c8e``, ``c05c5db4751d``, ``d5f68499c67f`` with uncommitted changes.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -125,8 +125,8 @@ Cells, one per case, bound function and target, and kind:
      - 56
      - 0
      - 0
-     - 74
-     - 650
+     - 70
+     - 646
    * - refused (not built)
      - 3
      - 60
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 796 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 273; not called: 1470 (case and method); for the maintainer's ruling: 6.
+Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 796 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 269; not called: 1470 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4117,11 +4117,6 @@ Bayesian
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
-     - current_rate_cb (undeclared)
-     - ·
-     - ○
-     - JelinskiMoranda[bayes]
-   * - BayesianJelinskiMoranda
      - current_rate_cri
      - ●
      - ·
@@ -4130,11 +4125,6 @@ Bayesian
      - function_cri (undeclared)
      - ●
      - ·
-     - JelinskiMoranda[bayes]
-   * - BayesianJelinskiMoranda
-     - param_cb (undeclared)
-     - ·
-     - ○
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - param_cri
@@ -4157,11 +4147,6 @@ Bayesian
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
-     - current_rate_cb (undeclared)
-     - ·
-     - ○
-     - LittlewoodVerrall[bayes]
-   * - BayesianLittlewoodVerrall
      - current_rate_cri
      - ●
      - ·
@@ -4170,11 +4155,6 @@ Bayesian
      - function_cri (undeclared)
      - ●
      - ·
-     - LittlewoodVerrall[bayes]
-   * - BayesianLittlewoodVerrall
-     - param_cb (undeclared)
-     - ·
-     - ○
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
      - param_cri
@@ -5218,13 +5198,9 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - HPP[bayes]: ``param_cb`` (refused 1)
 - Hypoexponential: ``rmst`` (offered 1)
 - InverseGaussian: ``rmst`` (offered 1)
-- JelinskiMoranda[bayes]: ``current_rate_cb`` (refused 1)
 - JelinskiMoranda[bayes]: ``function_cri`` (offered 1)
-- JelinskiMoranda[bayes]: ``param_cb`` (refused 1)
 - LandmarkCox: ``beta_cb`` (offered 2, refused 4)
-- LittlewoodVerrall[bayes]: ``current_rate_cb`` (refused 1)
 - LittlewoodVerrall[bayes]: ``function_cri`` (offered 1)
-- LittlewoodVerrall[bayes]: ``param_cb`` (refused 1)
 - LogLogistic: ``rmst`` (offered 1)
 - LogLogisticDistributional: ``rmst`` (offered 1)
 - LogLogisticMixtureCure: ``rmst`` (offered 1)

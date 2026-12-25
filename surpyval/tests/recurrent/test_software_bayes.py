@@ -275,9 +275,10 @@ def test_the_answers_and_saving(k):
     assert type(again) is type(model) and repr(again) == repr(model)
     assert np.array_equal(again.cri([1.0, 5.0]), model.cri([1.0, 5.0]))
     assert np.array_equal(again.params, model.params)
-    for refused in (model.param_cb, model.current_rate_cb):
+    for name in ("param_cb", "current_rate_cb", "cb"):
+        assert not hasattr(model, name)
         with pytest.raises(ValueError, match="credible intervals"):
-            refused("alpha")
+            getattr(model, name)
 
 
 def test_no_fault_may_be_left():

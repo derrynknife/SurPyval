@@ -49,6 +49,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.model_data import RecurrentData
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -65,6 +66,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _cause_model(data: Any, cause: Any) -> Any:
@@ -112,6 +114,12 @@ def _labels(labels: list) -> list:
     return [label_from_native(v) for v in labels]
 
 
+@refuses_fit_bayes(
+    "CauseSpecificMCF",
+    STEP_FUNCTION,
+    "Use CauseSpecificNHPP.fit_bayes.",
+)
+@names_its_missing_bounds
 class CauseSpecificMCF(SerialisableMixin):
     """
     Cause-specific Mean Cumulative Function for a recurrent process with
@@ -314,7 +322,9 @@ class CauseSpecificMCF(SerialisableMixin):
 
         With ``plot_bounds`` each cause's pointwise two-sided
         ``1 - alpha_ci`` bounds are drawn as dashed steps in the colour of
-        its MCF. The arguments are keyword only.
+        its MCF, where they are known (see
+        :meth:`NonParametricCounting.mcf_cb`). The arguments are keyword
+        only.
         """
         check_alpha_ci(alpha_ci)
         if ax is None:
@@ -333,8 +343,8 @@ class CauseSpecificMCF(SerialisableMixin):
                     plotting.LINE_WIDTH if plotting.theme_enabled() else None
                 ),
             )
-            if plot_bounds and model.var is not None:
-                cb = model.mcf_cb(model.x, alpha_ci=alpha_ci)
+            cb = model._drawn_bounds(alpha_ci) if plot_bounds else None
+            if cb is not None:
                 if plotting.theme_enabled():
                     ax.fill_between(
                         model.x,

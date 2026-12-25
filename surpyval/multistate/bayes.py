@@ -35,6 +35,7 @@ from surpyval.serialisation import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind every prediction (``BayesianMultiState.draws``
 #: by default).
@@ -245,6 +246,7 @@ class StatePredictions:
         return out.reshape(xs.shape + (K, K))
 
 
+@names_its_missing_bounds
 class BayesianMultiState(StatePredictions, SerialisableMixin):
     """
     A Bayesian parametric multi-state model
@@ -594,6 +596,7 @@ class StateRegressionPredictions(StatePredictions):
         return out.reshape(xs.shape + (K, K))
 
 
+@names_its_missing_bounds
 class BayesianMultiStateRegression(
     StateRegressionPredictions, BayesianMultiState
 ):

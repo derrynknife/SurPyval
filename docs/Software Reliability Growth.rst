@@ -94,7 +94,7 @@ production phase of one module's development [JM1972]_ (as tabulated in
     assert days[-1] == 250 and len(days) == 26
     assert round(model.params[0], 2) == 33.99, model.params
     assert round(model.params[1], 5) == 0.00579, model.params
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 The fit says that about 34 faults were there to be found, each found at a
 rate of 0.0058 a day. The last failure was on day 250, and with no other
@@ -179,7 +179,9 @@ better; a difference under 2 is no real preference):
     assert _aic["Yamada delayed S-shaped"] == 165.84, _aic
     assert min(_aic, key=_aic.get) == "Yamada delayed S-shaped"
     assert max(_aic, key=_aic.get) == "Crow-AMSAA"
-    assert all(f.maximum == "verified" for f in fits.values())
+    _proven = {k for k, f in fits.items() if f.maximum == "verified"}
+    assert _proven == {"Crow-AMSAA", "Homogeneous Poisson Process"}
+    assert all(f.maximum in ("verified", "not proven") for f in fits.values())
 
 The delayed S-shaped curve fits these failures best: they were slow to
 start (2 in the first 25 days, 7 in the fourth). The constant rate
@@ -603,7 +605,7 @@ next failure that allows for not knowing the rate:
     :hide-code:
     :hide-output:
 
-    assert lv.maximum == "verified"
+    assert lv.maximum == "not proven"
     _lv_sf = float(lv.next_failure_sf(30.0))
     assert 0 < _lv_sf < 1
 
@@ -718,24 +720,48 @@ extra parameter. For ``GoelOkumoto`` the detection rate ``b`` becomes
 ``ratio * b``, the change-point model of Zhao [Zhao1993]_; the curve is
 continuous at ``tau`` and the number of faults is unchanged. Where the
 time is not known, leave ``tau`` out and it is estimated, from failure
-*times* of one system.
+*times* of one system. The best time is often just before a failure, the
+first of the quicker ones; ``tau`` is then the last number below that
+failure's time (104.99999999999999 for a failure at 105).
 
 The NTDS failures above are a case. ``GoelOkumoto`` fitted them with
-growth all the way; but look for a change, and the growth model with a
-change point is refused:
+growth all the way; look for a change, and the best one is at the very end:
 
 .. jupyter-execute::
 
     from surpyval.recurrent import HPP, ChangePoint
 
+    late = ChangePoint(GoelOkumoto).fit(days)
+    print("change at day", round(late.change_point["tau"], 1),
+          " ratio", late.params[-1].round(1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert late.change_point["tau"] == np.nextafter(247.0, 0.0)
+    assert round(late.params[-1], 1) == 40.7, late.params
+
+The last three failures came on days 247, 249 and 250, after 91 quiet days,
+and nothing makes the data likelier than a detection rate forty times higher
+from just before the first of them. That is no change in the testing: when
+the test went on, the next failure took 87 days. Three failures are the fewest
+that the search leaves on a side of the change, and an estimate that rests on
+so few is one to distrust.
+
+The failures thin out from day 105, and that change does not rest on three of
+them. Give the growth model that time, and it is refused:
+
+.. jupyter-execute::
+
     try:
-        ChangePoint(GoelOkumoto).fit(days)
+        ChangePoint(GoelOkumoto, tau=105).fit(days)
     except ValueError as err:
         print(err)
 
-Either side of the best change point the failures are steady: there is
-no growth left for the curve to measure, and the fit says which model to
-use instead, a constant rate that changes.
+Either side of day 105 the failures are steady: there is no growth left for
+the curve to measure, and the fit says which model to use instead, a constant
+rate that changes. For that model day 105 is the best time of all.
 
 .. jupyter-execute::
 
@@ -744,7 +770,7 @@ use instead, a constant rate that changes.
     steps = ChangePoint(HPP).fit(days)
     growth = GoelOkumoto.fit(days)
     print("change at day", steps.change_point["tau"],
-          " 90% bounds", change_point_cb(steps, alpha_ci=0.1))
+          " 90% bounds", change_point_cb(steps, alpha_ci=0.1).round(1))
     print("rate before:", steps.params[0].round(3), "a day;  after:",
           (steps.params[0] * steps.params[1]).round(3))
     print("aic", round(steps.aic() + 2, 1), "against", round(growth.aic(), 1),
@@ -757,7 +783,9 @@ use instead, a constant rate that changes.
     :hide-output:
 
     assert steps.change_point["tau"] == 105.0
-    assert change_point_cb(steps, alpha_ci=0.1).tolist() == [104.0, 116.0]
+    assert change_point_cb(steps, alpha_ci=0.1).round(1).tolist() == [
+        104.0, 125.6]
+    assert steps.maximum == "verified"
     assert round(steps.params[0], 3) == 0.190, steps.params
     assert round(steps.params[0] * steps.params[1], 3) == 0.041
     assert round(steps.aic() + 2, 1) == 162.5, steps.aic()

@@ -49,9 +49,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
-from surpyval.utils.no_maximum import (
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
@@ -62,6 +60,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 
@@ -471,7 +470,7 @@ class LittlewoodVerrall(FitterRepr):
             res.x,
             psi,
             failures,
-            "verified" if verified else "unverified",
+            reached(verified),
         )
 
     def _fitted_model(
@@ -687,6 +686,7 @@ class LittlewoodVerrall(FitterRepr):
         return model
 
 
+@names_its_missing_bounds
 class LittlewoodVerrallModel(SerialisableMixin):
     """
     A fitted Littlewood-Verrall model.

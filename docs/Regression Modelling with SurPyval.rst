@@ -2630,10 +2630,22 @@ estimate pulled towards 0 and no confidence bounds:
 
 The same check refuses data that one law and the covariates explain exactly (as
 many covariates as failures, say), and units each looked at once whose failures
-don't come with age. What it proves is this: some way of moving the parameters
-never lowers any unit's likelihood, and raises one. No fit can then be the best,
-because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
-kind of ``ValueError``.
+don't come with age. Where the baseline has a shape, failures that are all at one
+age are refused too if no unit ran past it: the law tightens around that age
+without end, unless its shape is given (``fixed={"beta": 2}``).
+
+What the check proves is this: some way of moving the parameters never lowers any
+unit's likelihood, and raises one. No fit can then be the best, because moving on
+from it is better. The error is a ``NoFiniteMaximumError``, a kind of
+``ValueError``.
+
+It also refuses what the baseline alone would be refused for in
+truncated data: a failure at the very end of its own window (``x``
+equal to its ``tr``), under a ``GeneralizedGamma``, ``GeneralizedF``,
+``ExpoWeibull`` or ``Uniform`` baseline, where the data prove that
+the likelihood has no upper limit. With every coefficient at 0 the
+regression is that baseline. Give such a failure as an interval that
+ends there.
 
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
@@ -3615,7 +3627,7 @@ from ``-inf``, a constant covariate reproduces the ordinary ``fit``.
 An accelerated life model whose life parameter scales time (Weibull,
 Exponential, Gamma, LogNormal) accumulates an age like AFT, at the rate
 :math:`1 / L(V)` (see :ref:`tvc-bounds-mean`); one whose life parameter is a
-location (Normal, Gumbel, Logistic) raises ``NotImplementedError``.
+location (Normal, Gumbel, Logistic) raises a ``ValueError``.
 
 .. _tvc-coverage:
 
@@ -4350,8 +4362,8 @@ above is evaluated along a test in which the temperature is ramped from
 A step schedule gives a step-stress test the same way. For the location
 families (Normal, Gumbel, Logistic) the life parameter :math:`\mu` shifts the
 distribution rather than rescaling time. A change of stress then carries no
-accumulated age from one level to the next, so those models raise
-``NotImplementedError`` along a path.
+accumulated age from one level to the next, so those models raise a
+``ValueError`` along a path.
 
 A family that rescales time (AFT, and accelerated life) also accumulates the
 same age over every period of a periodic path, so along one it integrates a
@@ -5278,7 +5290,7 @@ has the coefficients but cannot choose the penalty by them.
                                    c=rossi['censored'], w=10 * w,
                                    penalizer=0.05, l1_ratio=0.5)
     assert np.allclose(rescaled.params, weighted.params, atol=1e-10)
-    assert weighted.weighted and weighted.maximum == 'verified'
+    assert weighted.weighted and weighted.maximum == 'not proven'
 
 **More models.** The same objective, standardisation and refusals apply to
 
@@ -5367,7 +5379,7 @@ has the coefficients but cannot choose the penalty by them.
     :hide-code:
     :hide-output:
 
-    assert shape_too.maximum == 'verified', shape_too.maximum
+    assert shape_too.maximum == 'not proven', shape_too.maximum
     assert np.all(shape_too.params[5:] == 0), shape_too.params
 
 **Choosing the penalty: the path and AIC or BIC.** ``penalty_path`` fits
@@ -5435,7 +5447,7 @@ labels, not the path).
     :hide-output:
 
     assert np.all(adaptive.coefficients[0] == 0)
-    assert adaptive.best('bic').maximum == 'verified'
+    assert adaptive.best('bic').maximum == 'not proven'
 
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised
@@ -5523,7 +5535,7 @@ weighted, and they refuse them rather than ignore them.
     :hide-code:
     :hide-output:
 
-    assert lin_ying.maximum == odds.maximum == 'verified'
+    assert lin_ying.maximum == odds.maximum == 'not proven'
     assert np.any(lin_ying.params == 0) and np.any(odds.params == 0)
 
 
@@ -5586,7 +5598,7 @@ and reports the Wald intervals and p-values.
     :hide-code:
     :hide-output:
 
-    assert firth.maximum == 'verified', firth.maximum
+    assert firth.maximum == 'not proven', firth.maximum
     assert np.all(np.isfinite(firth.firth.upper))
 
 ``fit(..., firth=True)`` takes delayed entry ``tl`` (so start-stop rows, as
@@ -6606,8 +6618,8 @@ prediction/inference state is serialised — the empirical overlay in ``plot``
 needs the fitted data, so re-fit if you need that. An Accelerated Life model is
 rebuilt from its distribution and life-model names, so the built-in life models
 round-trip but a custom ``LifeModel`` subclass (like ``InverseSquareRoot``
-above) cannot be rebuilt from a name and raises ``NotImplementedError`` when
-serialised:
+above) cannot be rebuilt from a name and raises a ``ValueError`` when
+serialised (keep such a model with ``pickle``):
 
 .. jupyter-execute::
 
@@ -6616,8 +6628,8 @@ serialised:
           np.allclose(al_restored.sf([1e4], [use]), model_arr.sf([1e4], [use])))
     try:
         model_custom.to_dict()
-    except NotImplementedError as err:
-        print('custom life model:', type(err).__name__)
+    except ValueError as err:
+        print('custom life model:', err)
 
 A model fitted from a DataFrame keeps its covariate names, and a formula model
 keeps everything its formula learned from the data -- the levels of each

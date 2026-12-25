@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.warnings import caller_stacklevel
 
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
@@ -640,7 +640,7 @@ def fit_case_cohort(
     from scipy.stats import norm
 
     model.p_values = 2 * norm.sf(np.abs(model.beta / se))
-    model.maximum = "verified" if converged else "unverified"
+    model.maximum = reached(converged)
     model.center = np.zeros(p)
     model._fit_center = mean
     model.x = times

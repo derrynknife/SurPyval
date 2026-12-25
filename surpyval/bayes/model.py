@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import integrate, optimize, special, stats
 
+from surpyval.bayes._quantile import log_gap, solve_on_log_time
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import (
@@ -47,6 +48,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _SIDES = ("two-sided", "lower", "upper")
 #: The most times qf's root bracket is widened before it gives up (each
@@ -92,6 +94,7 @@ def _bound_text(lo: float | None, hi: float | None) -> str:
     )
 
 
+@names_its_missing_bounds
 class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     """
     A Bayesian fit of a parametric distribution: the posterior of its
@@ -1126,24 +1129,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if comp.size == 0:
             return float("nan")
         a, b = float(comp.min()), float(comp.max())
-        # The root is sought on a scale where the function has digits:
-        # log ff - log u up to one half, log(1 - u) - log sf above (1 - u
-        # is exact there). ff - u itself is flat to a rounding wherever
-        # ff is near 1, and a root-finder cannot leave such a stretch.
-        # (A log is held to -1000, below that of any double, so the ends
-        # of a bracket where nothing has failed, or nothing is left, are
-        # finite numbers of the right sign.)
-        lower = u <= 0.5
-        target = float(np.log(u) if lower else np.log1p(-u))
-
-        def f(t: float) -> float:
-            fname = "ff" if lower else "sf"
-            v = float(self._predict(fname, np.array([t]))[0])
-            if np.isnan(v):
-                return float("nan")
-            with np.errstate(divide="ignore"):
-                lv = max(float(np.log(v)), -1000.0)
-            return lv - target if lower else target - lv
+        # (sought on a scale where the function has digits, log_gap)
+        f = log_gap(lambda name, t: self._predict(name, np.array([t]))[0], u)
 
         # (the bracket stops at the predictive support's lower edge)
         a = max(a, edge)
@@ -1187,7 +1174,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if fb == 0:
             return b
         if a >= 0:
-            return _solve_on_log_time(f, a, b, fb)
+            return solve_on_log_time(f, a, b, fb)
         return float(
             optimize.brentq(
                 f,
@@ -3061,19 +3048,24 @@ def _how_computed(model: Any) -> str:
             if d.get("importance")
             else f"{d.get('draws')} draws"
         )
+        if "second_pareto_k" in d:
+            # (a strict target's: the draws kept are the second set)
+            return (
+                f"By {d.get('draws')} draws from a Student t, reweighted "
+                "towards the exact posterior (Pareto k "
+                f"{float(d['second_pareto_k']):.2f}; above 0.7 is refused). "
+                "They agree to "
+                f"{float(d['draws_apart']):.1%} of an interval's width with "
+                "a first set, from the normal at the posterior's peak "
+                f"(Laplace; Pareto k {float(k):.2f})."
+            )
         return (
             "Approximated by a normal at the posterior's peak (Laplace), "
             f"{how}; checked against the exact posterior: Pareto k "
             f"{float(k):.2f} (below 0.5 good, above 0.7 poor), and "
             f"reweighting moves {d.get('shift_at')} by "
-            f"{float(d.get('shift', 0.0)):.1%} of its interval's width"
-            + (
-                "; a second set of draws, from heavier tails, agrees to "
-                f"{float(d['draws_apart']):.1%}"
-                if "draws_apart" in d
-                else ""
-            )
-            + f": {d.get('approximation')}."
+            f"{float(d.get('shift', 0.0)):.1%} of its interval's width: "
+            f"{d.get('approximation')}."
         )
     return f"From {d.get('draws', len(model.posterior.weights))} draws."
 
@@ -3167,51 +3159,6 @@ def _normal_density(post: Posterior) -> Any:
         return out
 
     return log_density
-
-
-def _solve_on_log_time(f: Any, a: float, b: float, fb: float) -> float:
-    """The root of ``f`` (negative at ``a >= 0``, positive at ``b``)
-    sought on the log of time, so it is found to a relative tolerance
-    however close to 0 it is (a posterior point of a small shape puts
-    the quantile at 1e-12 decades below the points' own quantiles). From
-    a bracket starting at 0, a positive lower end is found first."""
-    lo = a
-    if lo == 0:
-        lo = b
-        flo = fb
-        while flo >= 0 and lo > 5e-324:
-            lo = lo * 1e-8 if lo > 1e-300 else 5e-324
-            flo = f(lo)
-        if flo >= 0:
-            return lo
-    if lo == b:
-        return b
-
-    def g(v: float) -> float:
-        return f(float(np.exp(v)))
-
-    v_lo, v_hi = float(np.log(lo)), float(np.log(b))
-    # ``exp(log(t))`` need not be ``t`` to the last bit, so the ends of the
-    # bracket are taken again on the log scale: where one has the other
-    # end's sign there, the root is within a rounding of that end.
-    g_lo, g_hi = g(v_lo), g(v_hi)
-    if not g_lo < 0:
-        return float(np.exp(v_lo)) if g_lo == g_lo else lo
-    if not g_hi > 0:
-        return float(np.exp(v_hi)) if g_hi == g_hi else b
-    # To the last digits of the time, not of its log: near a time of 1
-    # (the upper edge of a Beta) the log is near 0, and an absolute
-    # tolerance of 1e-15 on it left the time nine doubles out, which moves
-    # a tail probability of 1e-12 there by 1e-7 of itself.
-    root = optimize.brentq(
-        g,
-        v_lo,
-        v_hi,
-        xtol=5e-324,
-        rtol=4 * np.finfo(float).eps,
-        maxiter=1000,
-    )
-    return float(np.exp(root))
 
 
 # Temporary aliases for the names these helpers had before they became
