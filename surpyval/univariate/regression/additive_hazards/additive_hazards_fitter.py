@@ -868,6 +868,10 @@ class AdditiveHazardsFitter(
             the baseline's family (and for the Exponential the positivity
             bound moves), so, unlike the log-linear families, the additive
             model is never centred by default.
+            About the means nothing is left of a constant column, nor of
+            one of the indicators of every group, so its coefficient is
+            aliased there (``nan``, with a warning), where the fit at
+            ``Z = 0`` can estimate it.
 
         w : array_like or float, optional
             Sampling, propensity or censoring weights, one positive number

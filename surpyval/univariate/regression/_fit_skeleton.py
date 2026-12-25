@@ -933,6 +933,7 @@ def alias_coefficients(
     pmap: dict,
     per_column: bool = True,
     absorbs: "Callable[[], bool] | None" = None,
+    center: bool = False,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -945,6 +946,11 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    With ``center`` the model is one of the columns less their means, so
+    those are judged, whatever the family: a constant column is one of
+    zeros there, and two whose sum is constant (an indicator of each of two
+    groups) are each the other's negative.
 
     ``absorbs`` is given for a family whose baseline takes in a constant
     only while a parameter of it stays in its range (an additive hazards
@@ -965,17 +971,18 @@ def alias_coefficients(
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
 
-    def found(intercept: bool) -> npt.NDArray:
-        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
-        constant = (
-            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
-        )
+    def found(centred: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if centred else Zf
+        constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
         return free[aliased_columns(gram, Z.shape[0], constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
-    aliased = found(intercept)
-    if absorbs is not None and not intercept:
+    aliased = found(intercept or center)
+    if center:
+        # (an Exponential's rate takes in a constant about the means)
+        intercept = intercept or absorbs is not None
+    elif absorbs is not None and not intercept:
         within = found(True)
         if within.size > aliased.size and absorbs():
             intercept, aliased = True, within
@@ -989,8 +996,14 @@ def alias_coefficients(
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
-            else "they are all zero or a linear combination of the other "
-            "columns"
+            else (
+                "they are constant (center=True takes each column's mean "
+                "from it, which leaves nothing of a constant one) or a "
+                "linear combination of the other columns and a constant"
+                if center
+                else "they are all zero or a linear combination of the "
+                "other columns"
+            )
         ),
     )
     held = tuple(names[j] for j in aliased.tolist())
@@ -1094,6 +1107,7 @@ def prepare_regression_fit(
         pmap,
         per_column,
         None if absorbs is None else functools.partial(absorbs, data, fixed),
+        center,
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
     if centring is None and getattr(fixed, "absorbed", False):
