@@ -222,10 +222,10 @@ def test_a_quantile_still_warns_of_a_share_estimated_at_its_end(extra, asked):
 #: beside the end it depends on where the search happened to stop, 0.02 or
 #: 0.89 for the same data.)
 _WALD = {
-    **{
-        f"cb {on}": lambda m, t, side, on=on: m.cb(t, on=on, bound=side)
-        for on in ("sf", "ff", "hf", "Hf")
-    },
+    "cb sf": lambda m, t, side: m.cb(t, on="sf", bound=side),
+    "cb ff": lambda m, t, side: m.cb(t, on="ff", bound=side),
+    "cb hf": lambda m, t, side: m.cb(t, on="hf", bound=side),
+    "cb Hf": lambda m, t, side: m.cb(t, on="Hf", bound=side),
     "quantile_cb": lambda m, t, side: m.quantile_cb([0.1, 0.95], bound=side),
     "mean_cb": lambda m, t, side: m.mean_cb(bound=side),
     "mrl_cb": lambda m, t, side: m.mrl_cb(t, bound=side),
