@@ -12,6 +12,7 @@ from scipy.stats import chi2, norm
 import surpyval as sp
 from surpyval.datasets import load_rossi_static
 from surpyval.univariate.regression.proportional_hazards import _cox_bootstrap
+from surpyval.utils.no_maximum import fit_anyway
 
 pytestmark = pytest.mark.filterwarnings(
     # (fits and refits whose coefficients run off, and bounds left open)
@@ -118,10 +119,12 @@ def test_lr_bound_is_where_the_profile_crosses(seed):
 
 def test_lr_bound_of_a_group_with_no_failure_is_exact():
     # One failure among 3 at risk without the covariate and 5 with it: the
-    # likelihood of b is 1 / (3 + 5 e^b), best at minus infinity
+    # likelihood of b is 1 / (3 + 5 e^b), best at minus infinity (which fit
+    # refuses, and a bootstrap's refits keep)
     x = np.r_[1.0, np.full(7, 2.0)]
     c, Z = np.r_[0, np.ones(7)], np.r_[np.zeros(3), np.ones(5)]
-    model = sp.CoxPH.fit(x, Z, c=c)
+    with fit_anyway():
+        model = sp.CoxPH.fit(x, Z, c=c)
     assert model.maximum == "no finite maximum"
     crit = chi2.ppf(0.95, 1)
     exact = np.log((np.exp(crit / 2) - 1) * 3 / 5)
