@@ -309,6 +309,35 @@ def test_the_answer_does_not_depend_on_the_unit(unit):
         sp.Normal.fit(x=np.array([10.0, 30.0, 20.0]) * unit, c=[-1, -1, 1])
 
 
+#: About 2023, in nanoseconds since 1970, where doubles are 256 apart
+_NOW = 1.7e18
+
+
+def test_ages_far_from_0_and_near_each_other_have_a_maximum():
+    # A Normal is placed freely along the ages: these lie within 1e-12 of
+    # their size of each other, and 4000 spacings apart
+    late = 256.0 * np.array([0.0, 900.0, 1500.0, 1700.0, 4000.0])
+    model, _ = _fit(sp.Normal, x=_NOW + late)
+    assert model.mu - _NOW == pytest.approx(late.mean(), abs=2 * 256)
+    assert model.sigma == pytest.approx(late.std(), rel=1e-3)
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize(
+    "dist", [sp.Normal, sp.Logistic, sp.Gumbel, sp.GumbelLEV]
+)
+def test_the_answer_does_not_depend_on_where_the_ages_lie(dist):
+    # 10, 30 | 15 rises, and 10, 30 | 20 and 10, 30 | 25 do not
+    for running, rises in [(15.0, True), (20.0, False), (25.0, False)]:
+        for unit in (2560.0, 25600.0):
+            x = _NOW + unit * np.array([10.0, 30.0, running])
+            data = sp.SurpyvalData(x, [-1, -1, 1])
+            answer = read_data(dist, data)
+            assert (answer.refusal is None) == rises
+    exact = sp.SurpyvalData(_NOW + 2560.0 * np.array([10.0, 30.0, 25.0]))
+    assert read_data(dist, exact).refusal is None
+
+
 @pytest.mark.parametrize("sign", [1, -1])
 @pytest.mark.parametrize("dist", [sp.Normal, sp.Gumbel])
 def test_a_tie_of_large_decimal_ages_is_a_tie(dist, sign):

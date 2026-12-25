@@ -58,8 +58,9 @@ the logarithm and a summation by parts. What neither settles is left to
 the fit, which must then beat the flat law (:func:`limit_to_beat`). No
 rise is not a refusal: there can be a maximum all the same.
 
-Ages that differ only by rounding count as the same (:data:`ROUNDING`):
-bin edges worked out as a width times a count differ in the last digit.
+Ages that differ only by rounding count as the same (:data:`ROUNDING`,
+:data:`LAST_DIGITS`): bin edges worked out as a width times a count differ
+in the last digit.
 """
 
 from __future__ import annotations
@@ -84,6 +85,12 @@ if TYPE_CHECKING:
 #: width: an edge at 0 has no size of its own, and ``0.1 * 3 - 0.3`` is
 #: 5.6e-17.
 ROUNDING = 1e-12
+
+#: The same for a law placed freely along the ages (a Normal), for which
+#: their distance from 0 says nothing: nanoseconds since 1970 an hour
+#: apart differ by 2e-6 of their size, and a millisecond apart by 6e-13.
+#: There only the last digits held are rounding.
+LAST_DIGITS = 4.0 * float(np.finfo(float).eps)
 
 
 class _Family(NamedTuple):
@@ -190,11 +197,20 @@ def failure_ranges(dist: Any, surv_data: SurpyvalData) -> Ranges:
     return Ranges(start[says], end[says], weight[says])
 
 
-def meeting_time(rows: Ranges) -> tuple[float, float] | None:
+def _rounding(scale: str | None) -> float:
+    """The share of the ages' size that is rounding, by the scale on
+    which a family places its law."""
+    return LAST_DIGITS if scale == "age" else ROUNDING
+
+
+def meeting_time(
+    rows: Ranges, rounding: float = ROUNDING
+) -> tuple[float, float] | None:
     """Test 1: ``(latest start, earliest end)`` where one failure time
     lies in every row's range, or where the ranges only touch at one;
     ``None`` where no time does. The latest start is above the earliest
-    end only where the two differ by rounding (``ROUNDING``)."""
+    end only where the two differ by rounding, a share ``rounding`` of
+    their size (or ``ROUNDING`` of the narrower interval's width)."""
     if rows.start.size == 0:
         return -np.inf, np.inf
     last, first = float(np.max(rows.start)), float(np.min(rows.end))
@@ -204,9 +220,10 @@ def meeting_time(rows: Ranges) -> tuple[float, float] | None:
     # (an exact failure has no width, and a censored row has no end)
     meet = (rows.end == first) | (rows.start == last)
     width = float(np.min((rows.end - rows.start)[meet]))
+    allowed = rounding * size
     if np.isfinite(width):
-        size = max(size, width)
-    return (last, first) if last - first <= ROUNDING * size else None
+        allowed = max(allowed, ROUNDING * width)
+    return (last, first) if last - first <= allowed else None
 
 
 #: What test 2 averages
@@ -230,14 +247,22 @@ def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     failed = np.isneginf(rows.start)
     y_failed = _transformed(scale, rows.end[failed])
     y_working = _transformed(scale, rows.start[~failed])
-    size = max(np.max(np.abs(y_failed)), np.max(np.abs(y_working)))
-    if scale != "age":
+    size = float(max(np.max(np.abs(y_failed)), np.max(np.abs(y_working))))
+    near = 0.0
+    if scale == "age":
+        # Means are taken from the lowest age, and their rounding is by
+        # the ages' distances from it
+        near = float(min(np.min(y_failed), np.min(y_working)))
+        spread = max(np.max(y_failed), np.max(y_working)) - near
+        rounding = ROUNDING * float(spread) + LAST_DIGITS * size
+    else:
         # An age's relative rounding is its log's absolute one
-        size = max(size, 1.0)
+        rounding = ROUNDING * max(size, 1.0)
     return (
-        float(np.average(y_failed, weights=rows.weight[failed])),
-        float(np.average(y_working, weights=rows.weight[~failed])),
-        ROUNDING * float(size),
+        near + float(np.average(y_failed - near, weights=rows.weight[failed])),
+        near
+        + float(np.average(y_working - near, weights=rows.weight[~failed])),
+        rounding,
     )
 
 
@@ -309,10 +334,12 @@ def _span(low: float, high: float, one: str) -> str:
     return f"any {one} in ({low:g}, {high:g}]"
 
 
-def _one_time(dist: Any, rows: Ranges, spread: str) -> Answer | None:
+def _one_time(
+    dist: Any, rows: Ranges, spread: str, rounding: float = ROUNDING
+) -> Answer | None:
     """Why there is no maximum where one time explains every row
     (:func:`meeting_time`), else ``None``."""
-    met = meeting_time(rows)
+    met = meeting_time(rows, rounding)
     if met is None:
         return None
     last, first = met
@@ -390,7 +417,7 @@ def read_data(
     if family is None:
         return None
     rows = failure_ranges(dist, surv_data)
-    gathers = _one_time(dist, rows, family.spread)
+    gathers = _one_time(dist, rows, family.spread, _rounding(family.scale))
     if gathers is not None:
         return gathers
     if not rows.one_sided:
