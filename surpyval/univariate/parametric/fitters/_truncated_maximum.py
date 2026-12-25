@@ -35,6 +35,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     Answer,
     LimitLaw,
     range_in_words,
+    rounding_share,
     spread_parameter,
 )
 from surpyval.utils.no_maximum import (
@@ -88,12 +89,16 @@ class Rows(NamedTuple):
 
 
 def rows_of(
-    data: Any, support: tuple[float, float], discrete: bool = False
+    data: Any,
+    support: tuple[float, float],
+    discrete: bool = False,
+    rounding: float = SAME_AGE,
 ) -> Rows:
     """The ranges and windows of ``data`` (a ``SurpyvalData``) for a family
     with ``support``. Ranges are cut to their windows: a unit running at 5
     with a ``tr`` of 9 has the range 5 to 9. A ``discrete`` family's count of
-    ``k`` is a failure between ``k - 1`` and ``k``."""
+    ``k`` is a failure between ``k - 1`` and ``k``. ``rounding`` is the share
+    of the ages' size that is rounding (:func:`_same_ages`)."""
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
     low, high = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
     exact = c == 0
@@ -107,24 +112,28 @@ def rows_of(
     start, end = np.maximum(start, tl), np.minimum(end, tr)
     n = np.asarray(data._likelihood_counts(), dtype=float)
     says = (exact | (start > tl) | (end < tr)) & (n > 0)
-    return _same_ages(Rows(start, end, tl, tr, n, exact).where(says))
+    rows = Rows(start, end, tl, tr, n, exact).where(says)
+    return _same_ages(rows, rounding)
 
 
-def _same_ages(rows: Rows) -> Rows:
+def _same_ages(rows: Rows, rounding: float) -> Rows:
     """``rows`` with the latest start and the earliest end made the same age
     where they differ by rounding alone, as data without windows are read
     (``_maximum_exists.meeting_time``): bin edges worked out as a width times
     a count differ in the last digit, and then only seem to rule out a law
-    with every failure there."""
+    with every failure there. By how much is a share ``rounding`` of the ages,
+    less for a family placed freely along them than for one on their log
+    (``_maximum_exists.rounding_share``): in nanoseconds since 1970, a
+    millisecond is 6e-13 of an age."""
     latest, earliest = _shared_age(rows)
     if not (np.isfinite(earliest) and earliest < latest < np.inf):
         return rows
     meet = (rows.end == earliest) | (rows.start == latest)
-    size = max(abs(earliest), abs(latest))
+    allowed = rounding * max(abs(earliest), abs(latest))
     width = float(np.min((rows.end - rows.start)[meet]))
     if np.isfinite(width):
-        size = max(size, width)
-    if latest - earliest > SAME_AGE * size:
+        allowed = max(allowed, SAME_AGE * width)
+    if latest - earliest > allowed:
         return rows
     near = (rows.start > earliest) & (rows.start <= latest)
     start = np.where(near, earliest, rows.start)
@@ -722,7 +731,10 @@ def truncated_rows(dist: Any, data: Any) -> Rows | None:
     tl, tr = np.asarray(data.tl, float), np.asarray(data.tr, float)
     if not (((tl > low) & np.isfinite(tl)) | (tr < high)).any():
         return None
-    return rows_of(data, (low, high), dist.discrete)
+    behind = _law_behind(dist)
+    freely = behind != "" and not _FAMILIES[behind][1]
+    rounding = rounding_share("age" if freely else "log")
+    return rows_of(data, (low, high), dist.discrete, rounding)
 
 
 def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
@@ -780,7 +792,7 @@ def _only_touch(rows: Rows) -> bool:
     return bool(free[touch].all() and (~touch | bounded).any())
 
 
-def _outgrows(rows: Rows) -> bool:
+def _outgrows(rows: Rows, hr: float = 1.0) -> bool:
     """Whether the likelihood of a ``GumbelLEV`` has no upper limit for an
     exact failure at the end ``x`` of its own window (:func:`at_own_end`).
 
@@ -790,7 +802,10 @@ def _outgrows(rows: Rows) -> bool:
     ``p`` after ``e`` loses a factor of :math:`e^{-(p - e) / s}`, or
     :math:`e^{-(p - l) / s}` where its window starts at ``l`` after ``e``;
     ``e`` explains all the others. So the log-likelihood grows as the sum of
-    those exponents, where it is above 0."""
+    those exponents, where it is above 0. (A known hazard ratio ``hr`` raises
+    the survival function to that power, and multiplies the exponents of what
+    is lost: the density at ``x`` given the window is the same, as there
+    nearly every unit survives.)"""
     _, e = _shared_age(rows)
     own = rows.exact & (rows.end == rows.tr) & (rows.end < e)
     late = (rows.start > rows.tl) & (rows.start > e)
@@ -798,10 +813,10 @@ def _outgrows(rows: Rows) -> bool:
         return False
     gain = float(np.sum((rows.n * (e - rows.end))[own]))
     lost = (rows.n * (rows.start - np.maximum(rows.tl, e)))[late]
-    return gain - float(np.sum(lost)) > 1e-9 * gain
+    return gain - hr * float(np.sum(lost)) > 1e-9 * gain
 
 
-def windows_prove_none(dist: Any, data: Any) -> Answer | None:
+def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
     location-scale family or a discrete one made of it, has no maximum: why,
     and the simpler law that a fit made all the same runs to, where there is
@@ -809,12 +824,14 @@ def windows_prove_none(dist: Any, data: Any) -> Answer | None:
     other distribution, and for data without windows. The data must lie
     inside the support.
 
-    Every reason holds row by row, by comparisons of the ages alone."""
+    Every reason holds row by row, by comparisons of the ages alone, and with
+    a known hazard ratio ``hr`` too: it only raises the survival function of
+    every law to a power."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
         return None
-    refusal = _why_none(dist, behind, rows)
+    refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
         return Answer(refusal=refusal)
     refusal = _why_simpler(dist, rows, spread_parameter(behind))
@@ -823,7 +840,7 @@ def windows_prove_none(dist: Any, data: Any) -> Answer | None:
     return Answer(refusal, limit_to_beat(dist, data))
 
 
-def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
+def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
     """What the refusal of ``rows`` says, where they leave a fit nowhere to
     go: many answers are equally good, or the likelihood rises without end;
     ``None`` elsewhere."""
@@ -848,7 +865,7 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
         return one_time_refusal(name, when, spread)
     if not _tells_two_ages(rows):
         return one_age_refusal(name, earliest, _share_before(rows), spread)
-    if behind == "GumbelLEV_" and _outgrows(rows):
+    if behind == "GumbelLEV_" and _outgrows(rows, hr):
         return no_maximum_refusal(
             name,
             "a failure at the end of its own window (x equal to its tr) "
@@ -990,7 +1007,13 @@ def limit_to_beat(
         f"the other failures {where} every age in the data",
     }[limit.kind]
     # (what the sums round by counts against the fit)
-    return LimitLaw(limit.log_likelihood + limit.rounding, what)
+    return LimitLaw(
+        limit.log_likelihood + limit.rounding,
+        what,
+        "the data do not tell the distribution from that law, seen through "
+        "their windows: it needs more failures at known times, or units "
+        "seen through wider windows",
+    )
 
 
 def limits_bound(dist: Any, data: Any) -> bool:

@@ -1025,8 +1025,10 @@ worth knowing what they are, because they explain the warnings you may see.
      allows. If the latest start is not after the earliest end, one time
      explains every row and there is no maximum. Intervals that only touch,
      such as :math:`(1, 3]` and :math:`(3, 5]`, are refused too, and ages
-     that differ only by rounding (one part in :math:`10^{12}`) count as the
-     same.
+     that differ only by rounding count as the same: one part in
+     :math:`10^{12}`, or, for the Normal, Logistic, Gumbel and GumbelLEV,
+     only the last digits that a double holds. Those four are placed freely
+     along the ages, so how far the ages lie from 0 says nothing.
    - *Left and right censored rows only.* The units found failed must have a
      higher mean log age than those found working (the mean age itself for
      the Normal, Logistic, Gumbel and GumbelLEV, and the mean of
