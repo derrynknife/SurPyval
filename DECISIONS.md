@@ -397,6 +397,15 @@ Design decisions made while working on the open issues, with the reason for each
 | `hf` and `df` keep the searches' bound and warn where a value 0.1% past it is in the region. A lower bound under 1e-9 of the estimate is taken as 0, with no warning. | proposed | The level alone does not give them; a point beyond a gap proves nothing. | done |
 | Ordinary fits taking up to twice as long for `sf`, and two to four times for `hf` and `df`, is accepted. | proposed | The bounds were wrong in silence. | done |
 
+### Early failures among units that all entered late (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A plain Weibull, LogNormal, Normal or Gumbel refuses exact and running rows that all entered late where the failures' mean `y` is below the middle of the time watched. | maintainer (24 Dec: refuse data proven to have no maximum) | Proven: the hazard rises, is strictly convex and has a concave log, so a law with a constant hazard in `y` beats every member. On 1,936 random samples it refused 446, all found to have no maximum by the fit before. | done |
+| A multi-state or competing-risks model with one such transition or cause is refused, and names it. | the same | A unit enters a second state late, so it is met there more often: 15 of 60 simulated samples of 8 units. | done |
+| A tie, within 1e-9 of the ages' spread and the digits of the ages, is not refused. | proposed | Rounding decides it; the fit's own checks still say so. | done |
+| Fits inside another fit (renewal, equivalence, the common-shape test) and bootstrap refits go on. | proposed | They read the fit's `maximum`, or need only its value. | done |
+
 ### Data with no maximum, truncated (25 Dec 2026)
 
 | Decision | By | Reason | Status |

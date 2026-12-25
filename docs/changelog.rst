@@ -341,6 +341,14 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
