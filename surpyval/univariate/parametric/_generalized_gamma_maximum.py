@@ -154,11 +154,20 @@ def _phi(t: npt.NDArray) -> npt.NDArray:
     return np.where(small, series, np.expm1(t) - t)
 
 
+#: Below this largest tilt ``D`` is ``log1p`` of a sum of ``e^t - 1 - t``,
+#: terms of one sign that keep their digits (``e^500`` is far from
+#: overflow); above it ``top + log(...)``, two numbers of size ``top``,
+#: whose difference loses ``top / D`` of ``D``'s digits. With an age 150 sd
+#: out (1e5 units and more) and ``top = 1`` that was 2e-11 of ``D``, above
+#: ``_D_ROUND`` (the second reading of the "verified" branch).
+_SUMMED = 500.0
+
+
 def _D(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> npt.NDArray:
     """log of the w-weighted mean of e^{beta y} (y centred), for each beta."""
     t = np.multiply.outer(beta, y)
     top = t.max(1)
-    small = top < 1
+    small = top < _SUMMED
     with np.errstate(over="ignore", invalid="ignore"):
         inside = np.log1p((_phi(np.where(small[:, None], t, 0.0)) * w).sum(1))
         outside = top + np.log((np.exp(t - top[:, None]) * w).sum(1))
