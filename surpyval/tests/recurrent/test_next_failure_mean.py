@@ -338,3 +338,26 @@ def test_a_splines_tail_against_mpmath(count):
             exact = u + mp.log(mp.gammainc(s, u)) - s * mp.log(u) + mp.log(s)
         got = dist._log_tail(1.0, count, [float(np.log(count)), slope])
         assert got == pytest.approx(float(exact), abs=1e-9), slope
+
+
+def test_a_splines_lr_bound_reaches_an_end_along_the_falling_edge():
+    # The greatest mean of the region is at splines whose slope touches 0
+    # between two knots; the search stopped short of it (2,384 to 2,507 by
+    # machine). ``inside`` rises and is in the region, found by a search of
+    # its own, so the bound is no less than the mean there
+    x = [6488.5, 1565.2, 5059.5, 5179.2, 5826.7, 5995.2, 7840.8, 8348.3]
+    x += [8821.4, 9096.1, 9378.9, 3863.8, 5939.4, 5755.3, 6496.1, 6006.8]
+    x += [9276.9, 9646.1]
+    i = [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 5, 5, 5]
+    c = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1]
+    model = SplineNHPP(knots=4).fit(x, i, c)
+    inside = [-13.14775077, 1.36380873, -53.17900736]
+    inside += [99.88713166, -26.60733884, -84.50567644]
+    inside = model._mle + 0.9999 * (np.array(inside) - model._mle)
+    deviance = 2.0 * (model._neg_ll(inside) - model._neg_ll(model._mle))
+    assert deviance < 3.8414
+    there = model.dist.from_params(inside).next_failure_mean(age=[5859.0])[0]
+    assert there > 2890.0
+    lower, upper = model.next_failure_mean_cb(age=[5859.0], method="lr")[0]
+    assert there <= upper < 1.01 * there
+    assert lower == pytest.approx(756.94, rel=1e-4)
