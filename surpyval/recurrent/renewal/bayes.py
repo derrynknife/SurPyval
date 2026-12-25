@@ -1536,24 +1536,34 @@ class BayesianRenewal(BayesianResult):
         with ignoring_warnings():
             by = self.count(float(x[-1]), age=[0.0])
         chance = (
-            f"By {x[-1]:.4g} that happened in {by.infinite:.3g} of "
-            f"{by.replicates} simulated futures"
-            if by.infinite > 0
-            else f"By {x[-1]:.4g} that happened in none of {by.replicates} "
-            "simulated futures"
+            f"By {x[-1]:.4g} infinitely many came in "
+            + (f"{by.infinite:.3g}" if by.infinite > 0 else "none")
+            + f" of {by.replicates} simulated futures"
         )
         if by.infinite < 1:
             chance += (
-                ", and the mean of the others is "
-                f"{by.finite_mean:.4g} (count(x, age=[0.0]).finite_mean)"
+                f", and the expected number in the others is "
+                f"{by.finite_mean:.4g}"
             )
+        q = float(model.restoration)
+        runaway = (model._is_g1() and q < 0) or (
+            getattr(model, "kijima_type", None) == "ii" and q > 1
+        )
+        without = (
+            "With a prior that has no such q, as priors={'q': "
+            "surpyval.prior.uniform(0, 1)} has none, it is finite."
+            if runaway
+            else "With priors that have no such parameters it is finite."
+        )
         warnings.warn(
             f"The expected number of failures is infinite at {x.size} of the "
             "times asked for, as it is at some of the posterior's "
-            f"parameters: there, {model._why_infinite()}. {chance}. count "
-            "also gives the probability of each number, the median and "
-            "limits. A prior that rules those parameters out makes it "
-            "finite.",
+            f"parameters: there, {model._why_infinite()}. {chance}. The "
+            "number of failures itself is what to read: "
+            "count(x, age=[0.0]) gives the probability of each number "
+            "(pmf), its median (quantile(0.5)) and limits (interval()), "
+            "the probability of infinitely many (infinite) and the "
+            f"expected number without them (finite_mean). {without}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -1628,7 +1638,8 @@ class BayesianRenewal(BayesianResult):
             neither is given there are 10,000 futures, each under a draw of
             its own: for so many futures that is the least Monte Carlo
             error, as those under one draw share its parameters. It takes
-            some 5 to 20 seconds. Where one is given, the other makes up
+            some 5 to 20 seconds, and minutes where hundreds of failures
+            are to come. Where one is given, the other makes up
             10,000 futures in all (``draws=400`` is quicker).
         random_state : int or numpy.random.Generator, optional
             The seed (0 by default, so the answer is the same on every
