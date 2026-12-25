@@ -1994,7 +1994,7 @@ class LifeAtUsage:
         ``model.mean_cb_at_usage(rate, **kwargs)`` (its ``method``, Wald by
         default, among them)."""
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
-        return self.model.mean_cb_at_usage(self.rate, **kwargs)
+        return self.model.mean_cb_at_usage(self.rate, Z=self.Z, **kwargs)
 
     def __repr__(self) -> str:
         covariates = "" if self.Z is None else f", Z={self.Z.tolist()}"
@@ -2969,6 +2969,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         method: str = "wald",
         n_boot: int = 1000,
         random_state: Any = None,
+        *,
+        Z: Any = None,
     ) -> Any:
         """
         Bounds on the mean life along a usage path, :meth:`mean_at_usage`:
@@ -2979,7 +2981,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         every parameter (``k`` included), on the log of the mean for the
         Wald bound. A mean that is infinite at the estimates has no Wald
         bound: ``nan``, with a warning; the others give its lower bound
-        where the data allow a finite one.
+        where the data allow a finite one. ``Z`` is the covariates of a
+        model fitted with some: one row for every rate, or one each.
 
         Examples
         --------
@@ -3010,7 +3013,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         if rb.size == 0:
             return np.empty(shape + ((2,) if two else ()))
         out = _equivalence_bounds.mean_life_band(
-            self, rb, method, alpha_ci, bound, n_boot, random_state
+            self, rb, method, alpha_ci, bound, n_boot, random_state, Z
         )
         return _reshape(out, shape, two)
 
