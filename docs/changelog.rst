@@ -1064,6 +1064,10 @@ v0.36 (unreleased)
 - ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
   regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
   be the highest point of the likelihood.
+- **Laws of counts with a window far out** kept too few digits of its probability: a
+  ``Poisson`` fitted to 300 counts of mean 5, and one known to lie between 45 and 60, gave a
+  mean of 9.8. It is 5.2. The same loss beside a limited share, zeros or a known hazard
+  ratio is cured too.
 
 v0.35 (24 December 2026)
 ------------------------
