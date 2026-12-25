@@ -1118,8 +1118,8 @@ class LinearRegion:
         if self.thorough:
             # (one that runs far is as good a start as the lowest is)
             for other in found[1:]:
-                got = self._to_those_beside(held, v, [other])
-                found = _apart([*found, *got])
+                beside = self._to_those_beside(held, v, [other])
+                found = _apart([*found, *beside])
         return found
 
     def _to_those_beside(
