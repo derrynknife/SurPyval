@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
@@ -39,6 +39,8 @@ from surpyval.utils.event_history_data import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.intensity_proof import (
+    BEYOND_A_FLOAT,
+    held_by_the_model,
     prove_intensity,
     prove_intensity_rows,
 )
@@ -422,21 +424,30 @@ class ProportionalIntensityNHPP(
                 numerical=True,
                 floor=floor,
             )
-        out.maximum = reached(verified)
+        out.maximum, beyond = reached(verified), False
         if not ran_off and not (verified and estimates_only_active()):
             with np.errstate(all="ignore"):
                 given = full(to_natural(res.x))
                 found = prove(given, np.flatnonzero(~free).tolist())
             if found is not None and found[1] is not None:
-                params, out.maximum_gap = found
-                out.maximum, verified = "verified", True
+                params, gap = found
+                best = OptimizeResult(res)
                 if not np.array_equal(params, given):
-                    res.x = to_search(params[free])
-                    res.fun = objective(res.x)
+                    best.x = to_search(params[free])
+                    best.fun = objective(best.x)
+                beyond = not held_by_the_model(
+                    params, full(to_natural(best.x)), best.fun, res.fun
+                )
+                if not beyond:
+                    res, out.maximum_gap = best, gap
+                    out.maximum, verified = "verified", True
         if ran_off:
             out.maximum = "no finite maximum"
         elif not verified:
-            warn_unverified("The proportional intensity fit")
+            warn_unverified(
+                "The proportional intensity fit",
+                **(BEYOND_A_FLOAT if beyond else {}),
+            )
         res.x = to_natural(res.x)
         out.res = res
         fitted = np.where(free, full(res.x), np.nan)
