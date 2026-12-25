@@ -208,7 +208,7 @@ def test_584_a_maximum_on_a_finite_bound_is_not_a_runaway():
     # finite bound.
     case = CASE_BY_NAME["Exponential[offset]"]
     model, rec = _caught(case.fit, case.data())
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert not rec
 
 
@@ -225,7 +225,7 @@ def test_584_a_rung_that_failed_on_a_slope_is_not_a_runaway():
     x = np.array(d["x"], dtype=float)
     x[0] = -1.0
     model, rec = _caught(case.fit, {**d, "x": x})
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert -model._neg_ll == pytest.approx(-41.5995068, abs=1e-6)
     assert not [w for w in rec if "finite maximum" in str(w.message)]
 
@@ -433,7 +433,7 @@ def test_a_hazard_term_the_data_do_without_is_a_maximum_at_the_edge():
     x = [4, 7, 9, 11, 12, 14, 15, 16, 17, 18]
     x += [19, 20, 21, 22, 23, 25, 26, 28, 31, 34]
     model, messages = _fit(added.fit, x)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert messages == []
     assert model.params[2] < 1e-5
     assert model.neg_ll() == pytest.approx(

@@ -292,12 +292,17 @@ it:
    * - ``ic_n``
      - The sample size used by ``bic`` and ``aic_c``.
    * - ``maximum``
-     - Whether the fit reached a maximum of the likelihood: ``"verified"``,
+     - Whether the fit reached a maximum of the likelihood: ``"verified"``
+       (proven), ``"not proven"`` (it passed the checks made at the fit),
        ``"local maximum"`` (an additive hazards fit whose likelihood has no
        highest point, or an ``ExpoWeibull`` that a limit of its family fits
        better than), ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
-       that says ``"local maximum"``.
+       that says ``"local maximum"``, and 0.35 and earlier one that says
+       ``"not proven"``.
+   * - ``maximum_gap``
+     - The most the fitted log-likelihood can be below its maximum, where
+       that is proven. Left out where it is not.
    * - ``data_summary``
      - The "Data" line of the model's printout.
    * - ``distribution`` or ``dist``

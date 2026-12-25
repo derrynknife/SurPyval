@@ -127,7 +127,7 @@ def test_an_end_of_the_hazard_not_confirmed_is_not_used(
     stopping_short, row, alpha_ci, want, monkeypatch
 ):
     model, Z = stopping_short
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     row = getattr(Z, row)(axis=0)
     asked = {"method": "lr", "alpha_ci": alpha_ci}
     # Over the convex region nothing is left in doubt (#1884)

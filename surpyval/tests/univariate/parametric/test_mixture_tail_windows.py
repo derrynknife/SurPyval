@@ -302,7 +302,7 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     # The maximum, which 12 random starts of a derivative-free search all
     # reach; the fit had stopped 15 below it, where depended on the
     # processor
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit.log_likelihood == pytest.approx(-452.03820481, abs=1e-6)
     order = np.argsort(fit.w)
     assert_allclose(fit.w[order], [0.300699, 0.699301], rtol=1e-4)
@@ -326,7 +326,7 @@ def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
     # One start alone ended "verified" at a maximum 1.2183 lower.
     x, tl = _left_truncated_weibulls()
     fit = sp.MixtureModel.fit(x, tl=tl, dist=sp.Weibull, m=2)
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
 
 
@@ -343,7 +343,7 @@ def test_three_truncated_components_are_searched_from_both_starts():
     fit = sp.MixtureModel.fit(
         xl=xl, xr=xr, n=n, tl=3.93, dist=sp.LogNormal, m=3
     )
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit.log_likelihood == pytest.approx(-164.41605, abs=1e-4)
 
 
@@ -436,4 +436,4 @@ def test_a_true_maximum_with_little_in_the_window_stays_verified():
     )
     inside = np.exp([np.max(fit._log_window_prob(p)) for p in fit.params])
     assert np.min(inside) < 1e-3
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"

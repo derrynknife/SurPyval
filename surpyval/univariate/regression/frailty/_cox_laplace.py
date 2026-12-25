@@ -45,7 +45,11 @@ from autograd import elementwise_grad, grad, jacobian
 from scipy.optimize import minimize_scalar
 
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import expand
@@ -362,7 +366,7 @@ def laplace_cox_frailty(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-    if em.not_converged and maximum == "verified":
+    if em.not_converged and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The Cox frailty fit",

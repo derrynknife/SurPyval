@@ -268,13 +268,14 @@ Estimation
     semi-parametric regressions, frailty, competing-risks, recurrence and
     copula models, and the degradation process and destructive models --
     records what it reached as its model's ``maximum``
-    (``"verified"``, ``"unverified"`` or ``"no finite maximum"``, or
+    (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
+    maximum"``, or
     ``"local maximum"`` for an additive hazards fit on a likelihood with no
     highest point and for an ``ExpoWeibull`` that a limit of its family fits
     better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
-    starved fit and its time-varying-covariate fit alike; and a verified
-    maximum passes an independent check at the reported parameters (the
+    starved fit and its time-varying-covariate fit alike; and a fit that
+    says it is at a maximum passes an independent check at the reported parameters (the
     gradient of the model's own likelihood ~0 and its Hessian positive
     definite, a parameter on a boundary of its space held out where the
     likelihood does not rise off it, and a refit from off it finding
@@ -292,26 +293,30 @@ Estimation
     log-likelihood, ``h`` the curvature per observation in the same
     scaled units, so a point that passes is within ``n * gtol^2 /
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
-    a weakly identified parameter. "Verified" is a statement to that
-    tolerance, not to the last digit of the parameters (#1702).
+    a weakly identified parameter. That is all that passing the checks
+    says, to that tolerance and not to the last digit of the parameters
+    (#1702), and on its own it is called ``"not proven"``.
 
-    Where the log-likelihood is concave, more is claimed, and it is
-    *proven*: no parameter values, near or far, have a log-likelihood more
-    than 1e-6 above the fit's. That is so for most of the two-parameter
-    families, for seven parametric regressions and for ``CoxPH``, on the
-    data listed under "Proof of the maximum" in
+    ``"Verified"`` claims more, and only with a *proof*: no parameter
+    values, near or far, have a log-likelihood more than 1e-6 above the
+    fit's. There is one where the log-likelihood is concave: for most of
+    the two-parameter families, for seven parametric regressions and for
+    ``CoxPH``, on the data listed under "Proof of the maximum" in
     :doc:`Parametric Estimation`. The most the fit can be short by is kept
     as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is not ``"verified"``
+    formula's answer). There a fit without a proof is ``"unverified"``
     whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by ``univariate/parametric/test_proven_maximum.py``
-    (a proof exactly where a maximum exists, on random small samples of the
-    seven main families; no independent search above a ceiling; three
-    answers enclosed in interval arithmetic; every listed likelihood
-    concave in its coordinates), and for the regressions by
-    ``univariate/regression/test_proven_maximum_regression.py``. For every
-    other fit the checks above are made at the fit, and a higher peak
-    elsewhere, or a likelihood that has none, can pass them.
+    maximum"``. *Checked* by
+    ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
+    a maximum exists, on random small samples of the seven main families;
+    no independent search above a ceiling; three answers enclosed in
+    interval arithmetic; every listed likelihood concave in its
+    coordinates), and for the regressions by
+    ``univariate/regression/test_proven_maximum_regression.py``. Every
+    other fit that passes the checks is ``"not proven"`` by default: a
+    higher peak elsewhere, or a likelihood that has none, can pass them.
+    The word changes nothing else: bounds, tests and ``fit_best`` treat it
+    as ``"verified"``.
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.

@@ -304,7 +304,7 @@ def test_an_ordinary_negative_binomial_fit_is_silent():
     x = sp.NegativeBinomial.random(200, 3.0, 0.4, random_state=0)
     model, caught = _caught(sp.NegativeBinomial.fit, x)
     _silent(caught)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 # ---------------------------------------------------------------------------

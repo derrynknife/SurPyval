@@ -79,7 +79,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import PASSED_CHECKS, warn_unverified
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -783,7 +783,7 @@ class AdditiveHazardsFitter(
                 return False
         params = np.asarray(fit._eval_params(), dtype=float)
         at_0 = params[0] - params[1:] @ np.asarray(fit.center, dtype=float)
-        return fit.maximum == "verified" and bool(at_0 > 0)
+        return fit.maximum in PASSED_CHECKS and bool(at_0 > 0)
 
     # -- factory ----------------------------------------------------------
 
@@ -1005,7 +1005,7 @@ class AdditiveHazardsFitter(
             maximum = "unverified"
         elif not (on_limit or converged):
             warn_unverified("The additive hazards fit")
-        if maximum == "verified":
+        if maximum in PASSED_CHECKS:
             fixed_at = set(range(len(params))) - set(free)
             if find_ridge(self, data, params, fixed_at) is not None:
                 # The likelihood has no highest point (``_ridge``)

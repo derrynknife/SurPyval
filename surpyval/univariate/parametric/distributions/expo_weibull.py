@@ -20,6 +20,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     estimates_only_active,
     warn_local_maximum,
 )
@@ -616,7 +617,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
                     fit = Beta4._fit_from_surpyval_data(data, fixed=fixed)
                 except (ValueError, ArithmeticError):
                     continue
-                if fit.maximum == "verified" and onp.isfinite(fit._neg_ll):
+                if fit.maximum in PASSED_CHECKS and onp.isfinite(fit._neg_ll):
                     fits.append(fit)
         out = []
         if fits:

@@ -830,18 +830,22 @@ class Parametric(
         whether its log-likelihood, ``aic``, ``bic`` and ``aic_c`` and its
         standard errors mean what they say (principles 12 and 13):
 
-        - ``"verified"``: a maximum-likelihood fit whose answer is
-          verifiably a maximum (a zero gradient and a positive-definite
-          Hessian), or exact (a closed form); where ``maximum_gap`` is not
-          ``None``, proven to be the maximum over every parameter value;
+        - ``"verified"``: a maximum-likelihood fit proven to be the
+          maximum over every parameter value (``maximum_gap`` is the most
+          it can be short by), or exact (a closed form);
+        - ``"not proven"``: a maximum-likelihood fit that passes every
+          check made at it (a zero gradient and a positive-definite
+          Hessian), as any peak does. SurPyval has no proof, for this
+          model and these data, that no other parameter values fit
+          better. Nothing is wrong with the fit, and it warns of nothing;
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
           data, and the fit warned so (an additive hazards regression
           reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
-          reach a verified maximum; the parameters are the best point it
-          found, and the fit warned so;
+          end at a point that passes those checks; the parameters are the
+          best point it found, and the fit warned so;
         - ``"no finite maximum"``: a maximum-likelihood fit to data on
           which the likelihood has no finite maximum (a parameter runs
           off to a limit of its range); the fit warned "No finite
@@ -854,7 +858,8 @@ class Parametric(
           dictionary saved before the attribute existed.
 
         :func:`~surpyval.fit_best.fit_best` ranks a candidate by its criterion
-        only when this is ``"verified"``, unless nothing else fitted.
+        only when this is ``"verified"`` or ``"not proven"``, unless
+        nothing else fitted.
     maximum_gap : float or None
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts

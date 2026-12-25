@@ -394,7 +394,7 @@ def test_fit_recovers_the_rates():
     model = Hypoexponential.fit(x, stages=2)
     assert isinstance(model, Parametric)
     assert model.k == 2
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     se = model.standard_errors()
     assert np.all(np.abs(model.params - [0.5, 2.0]) < 3 * se)
     assert model.params[0] < model.params[1]
@@ -407,7 +407,7 @@ def test_fit_with_censoring_and_truncation_is_a_maximum():
     c = (x > 8).astype(int)
     x = np.minimum(x, 8)
     model = Hypoexponential.fit(x, c, tl=0.5, stages=2)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     data = SurpyvalData(x, c, tl=0.5)
     best = _neg_ll(model, data)
     for step in ([1, 0], [0, 1], [1, 1], [1, -1]):
@@ -421,7 +421,7 @@ def test_fit_with_censoring_and_truncation_is_a_maximum():
 def test_erlang_data_give_equal_rates():
     x = Gamma.random(200, 3, 1.0, random_state=2)
     model = Hypoexponential.fit(x, stages=3)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     rates = model.params
     assert np.all(np.diff(rates) >= 0)
     assert np.ptp(rates) < 1e-2 * rates.mean()

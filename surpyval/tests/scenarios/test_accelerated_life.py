@@ -73,7 +73,7 @@ def test_dual_stress_fit_is_the_mle():
         _alt_neg_ll,
         [[np.log(c), a, n, np.log(beta)], [np.log(C_TRUE), 8000, -2, 0.5]],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(ref.fun, abs=1e-5)
 
 
@@ -168,7 +168,7 @@ def test_step_stress_cumulative_exposure_is_the_mle():
             [np.log(3e4), 5000.0, 1.0],
         ],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(ref.fun, abs=1e-5)
 
 

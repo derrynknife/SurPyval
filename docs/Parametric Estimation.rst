@@ -1104,7 +1104,9 @@ worth knowing what they are, because they explain the warnings you may see.
    four-parameter Beta, whose likelihood is unbounded as a shape below 1
    meets an end point at the data's extreme. The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
-   and what it reached in ``model.maximum``: ``'verified'`` (or exact),
+   and what it reached in ``model.maximum``: ``'verified'`` (proven, or
+   exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
+   no proof that no other parameter values fit better),
    ``'local maximum'`` (the fit warned that a limit of the family fits
    better), ``'unverified'`` (it warned that it is not verifiably a maximum)
    or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
@@ -1196,7 +1198,10 @@ an offset, a limited share, zeros or a known hazard ratio, for mixtures and
 frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
 GeneralizedGamma and the GeneralizedF, for most other truncated data and for
 the other regressions. Some of these do have two peaks. There the fit is only
-checked where the search stopped, and ``maximum_gap`` is ``None``.
+checked where the search stopped: ``maximum`` is ``'not proven'``, and
+``maximum_gap`` is ``None``. That is no fault of the fit, and nothing else about
+the model changes with it: the same bounds and tests are offered, and
+``fit_best`` ranks it as it does a proven fit.
 
 On data that have no maximum [Silvapulle1986]_ there is no proof, and the fit is not
 ``'verified'`` even where its gradient is as good as 0. Units found failed by 10

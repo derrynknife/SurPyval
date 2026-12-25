@@ -272,7 +272,9 @@ region) are given; at ``given = 0`` they are ``cb``'s:
 
 The model also records how it was made: the estimation method, the optimiser
 that converged (see :doc:`Parametric Estimation`), whether a maximum
-likelihood fit reached a verified maximum (``maximum``: ``'verified'``,
+likelihood fit reached the maximum of its likelihood (``maximum``:
+``'verified'`` where that is proven, ``'not proven'`` where the fit passes every
+check and SurPyval has no proof that no other parameter values fit better, or
 ``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last three
 with a warning; see
 :class:`~surpyval.univariate.parametric.parametric.Parametric`), the support,
@@ -437,7 +439,7 @@ a two-stage chain are followed until time 12:
     :hide-code:
     :hide-output:
 
-    assert two.maximum == "verified"
+    assert two.maximum == "not proven"
     assert two.aic() < surv.Exponential.fit(observed, censored).aic()
     assert np.all(np.diff(two.params) >= 0)
 
@@ -1437,8 +1439,8 @@ The information criteria assume a *regular* maximum of the likelihood, so two
 kinds of candidate are set aside, and ranked only when no regular candidate
 fitted, with a warning that names them: the ``Uniform`` and ``Beta4``, whose
 support ends are parameters fitted on the extreme observations (they are tried
-only when named in ``include``), and any fit that is not a verified maximum --
-one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
+only when named in ``include``), and any fit that did not pass the checks of a
+maximum -- one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
 ``'unverified'`` (it warns "No finite maximum", "A local maximum", or that its
 search did not reach a verified maximum; ``fit_best`` holds that warning back
 and gives its own). Without

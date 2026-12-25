@@ -25,7 +25,7 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import PASSED_CHECKS, warn_unverified
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -2290,7 +2290,7 @@ def _fit(
                 model, arrays, (u, value, cov_u, maximum), kept_warnings
             )
         )
-        if maximum == "verified":
+        if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
                 maximum = _certified_off_the_edges(
@@ -2582,7 +2582,7 @@ def _at_a_spread_of_zero(
     if not model.layout.q:
         return None
     at_zero = _spreads_at_zero(model, arrays, u)
-    if not at_zero and maximum != "verified":
+    if not at_zero and maximum not in PASSED_CHECKS:
         # a search stalled on its way to 0 stops short of it
         at_zero = _spreads_not_told_from_zero(model, arrays, u, value)
     if not at_zero:
@@ -2980,7 +2980,7 @@ def _at_a_correlation_edge(
         return None
     moved, k, j = pair
     if not moved < _NO_SPREAD:
-        if maximum == "verified":
+        if maximum in PASSED_CHECKS:
             return None
         # a search stalled on its way to the edge stops short of it
         L = np.asarray(theta["L"], dtype=float)

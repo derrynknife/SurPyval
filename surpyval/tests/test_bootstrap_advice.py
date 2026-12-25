@@ -242,7 +242,7 @@ def test_an_offset_fit_is_told_the_likelihood_ratio_can_be_nan():
     # is unbounded: its likelihood-ratio bound is nan, with a warning.
     x = 5.0 + 10.0 * np.random.default_rng(2).weibull(1.3, 30)
     model = _quiet(sp.Weibull.fit, x, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     said = _said(
         lambda: model.cb([12.0], method="bootstrap", n_boot=8, random_state=1)
     )

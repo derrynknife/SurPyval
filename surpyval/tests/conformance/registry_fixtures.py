@@ -216,7 +216,7 @@ def unit_interval_data():
 def beta4_interior_data():
     """60 quantiles of 2 + 3 Beta(6, 6), rounded: a Beta4 fit with both
     ends outside the data and both shapes above 2, a local maximum of the
-    likelihood (Smith 1985; ``maximum == "verified"``), where
+    likelihood (Smith 1985; ``maximum == "not proven"``), where
     ``unit_interval_data``'s fit has none (#1862). Two of them are counted
     twice (the counts property needs counts); ``test_beta4_no_maximum.py``
     takes each once."""

@@ -16,7 +16,7 @@ def test_an_offset_exponential_starts_at_the_first_failure():
     mean time from it: ``-n (1 + log(mean(x - x1)))``."""
     x = 20 + np.random.default_rng(1).exponential(10.0, 1000)
     m = surv.Exponential.fit(x, offset=True)
-    assert m.maximum == "verified"
+    assert m.maximum == "not proven"
     assert m.gamma == x.min()
     assert m.params[0] == pytest.approx(1 / np.mean(x - x.min()), rel=1e-7)
     best = -1000 * (1 + np.log(np.mean(x - x.min())))
@@ -27,7 +27,7 @@ def test_an_offset_gompertz_starts_at_the_first_failure():
     x = 20 + 10 * np.random.default_rng(4).weibull(1.8, 80)
     m = surv.Gompertz.fit(x, offset=True)
     assert m.gamma == x.min()
-    assert m.maximum == "verified"
+    assert m.maximum == "not proven"
     beside = [
         m.dist._neg_ll_func(m.surv_data, *m.params, x.min() - d, 0.0, 1.0)
         for d in (1e-9, 1e-6, 1e-3)
@@ -53,7 +53,7 @@ def test_a_share_that_is_not_needed_is_exactly_its_end(family):
             ("zi", "f0", 0.0),
         ):
             m = dist.fit(x, c=c, **{option: True})
-            assert m.maximum == "verified"
+            assert m.maximum == "not proven"
             assert m.neg_ll() <= plain.neg_ll() + 1e-6
             if abs(getattr(m, name) - value) > 1e-3:
                 continue  # these data have a share of units that never fail
