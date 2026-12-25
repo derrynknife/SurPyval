@@ -984,6 +984,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         *,
         strata: npt.ArrayLike | None = None,
         priors: Any = None,
+        tie_method: str | None = None,
         breakpoints: Any = None,
         baseline_prior: Any = None,
         baseline_strength: float = 1.0,
@@ -1004,16 +1005,13 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         baseline is drawn exactly given the coefficients. With the
         defaults (a cut at every distinct time in the data, and no prior
         on the heights) the marginal likelihood is the partial
-        likelihood with Breslow's ties, so the fit is ``CoxPH.fit(...,
-        tie_method="breslow")`` with priors on the coefficients and
-        credible intervals in place of confidence bounds. ``CoxPH.fit``
-        itself takes Efron's ties by default, so with tied times its
-        default estimate is not this posterior's peak: compare with
-        ``tie_method="breslow"`` (the summary's comparison column is
-        that fit). This is the textbook construction (Kalbfleisch 1978;
-        Ibrahim, Chen and Sinha 2001, chapter 3), whose marginal gives
-        Breslow's ties; Efron's are not yet offered here, and
-        ``tie_method`` is refused. See :mod:`surpyval.bayes.cox`.
+        likelihood with the same ties, Efron's by default, so the fit is
+        ``CoxPH.fit`` with priors on the coefficients and credible
+        intervals in place of confidence bounds (the summary's
+        comparison column is that fit). ``tie_method="breslow"`` is the
+        textbook construction (Kalbfleisch 1978; Ibrahim, Chen and Sinha
+        2001, chapter 3), one height for all of an interval's tied
+        failures. See :mod:`surpyval.bayes.cox`.
 
         Where the partial likelihood has no maximum in a coefficient (a
         covariate orders the failures completely), its posterior rests
@@ -1040,6 +1038,14 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             ``surpyval.prior.fixed(value)``. A coefficient with none
             gets ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's
             standard deviation in the data.
+        tie_method : {'efron', 'breslow'}, optional
+            How tied failure times are handled: Efron's method, as
+            ``fit``'s default (each tied failure has a step of its own,
+            the tied units' weight at risk falling from step to step),
+            or Breslow's. Without ties the two are the same. Refused
+            with ``breakpoints``, whose model counts each unit's time at
+            risk up to its own time and has no ties to handle. Default
+            ``None``: Efron's, or with ``breakpoints`` neither.
         breakpoints : int or array like, optional
             The grid of the baseline, in place of a cut at every
             distinct time: the cuts between the intervals (increasing
@@ -1106,7 +1112,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         >>> model = sp.CoxPH.fit_bayes(x, Z, c)
         >>> type(model).__name__, model.method
         ('BayesianCox', 'grid')
-        >>> cox = sp.CoxPH.fit(x, Z, c, tie_method="breslow")
+        >>> cox = sp.CoxPH.fit(x, Z, c)
         >>> bool(abs(model.params[0] - cox.params[0]) < 0.05)
         True
         >>> model.param_cri("coef_0").shape
@@ -1123,6 +1129,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tl,
             strata=strata,
             priors=priors,
+            tie_method=tie_method,
             breakpoints=breakpoints,
             baseline_prior=baseline_prior,
             baseline_strength=baseline_strength,
@@ -1143,6 +1150,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tl_col: str | None = None,
         *,
         priors: Any = None,
+        tie_method: str | None = None,
         breakpoints: Any = None,
         baseline_prior: Any = None,
         baseline_strength: float = 1.0,
@@ -1161,7 +1169,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             The data.
         x_col, Z_cols, c_col, n_col, formula, strata_col, tl_col
             The columns, as for :meth:`fit_from_df`.
-        priors, breakpoints, baseline_prior, baseline_strength
+        priors, tie_method, breakpoints, baseline_prior, baseline_strength
             As for :meth:`fit_bayes`.
         importance, method
             As for :meth:`fit_bayes`.
@@ -1195,6 +1203,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             self,
             df,
             priors=priors,
+            tie_method=tie_method,
             breakpoints=breakpoints,
             baseline_prior=baseline_prior,
             baseline_strength=baseline_strength,
