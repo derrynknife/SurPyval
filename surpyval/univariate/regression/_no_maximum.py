@@ -516,6 +516,10 @@ class Shares(NamedTuple):
     rows: Rows
     #: Whether some group was looked at at more than one age.
     again: bool = False
+    #: The covariates, the entry and the age of each look, a row for each,
+    #: and the share that had failed.
+    at: npt.NDArray = np.zeros((0, 2))
+    share: npt.NDArray = np.zeros(0)
 
     def level_at(self, fun: Callable, x: npt.NDArray) -> bool:
         """Whether some fit gives each look its share, with parameters to
@@ -627,7 +631,7 @@ def _shares_of(rows: Rows) -> Shares | None:
         return None
     value = some @ np.log(share) + (every - some) @ np.log1p(-share)
     again = len(np.unique(rows.Z, axis=0)) < len(looks)
-    return Shares(-float(value), len(looks), rows, again)
+    return Shares(-float(value), len(looks), rows, again, looks, share)
 
 
 def refuse_level(
@@ -924,7 +928,7 @@ def _in_their_windows(rows: Rows) -> Rows:
     )
 
 
-def _refuse_one_age(
+def refuse_one_age(
     dist: Any, data: Any, words: Words, failures: str, cured: bool
 ) -> bool:
     """Refuse data that one age explains (:func:`_at_one_age`), if the
@@ -989,11 +993,11 @@ def baseline_start(
     gathers = gathers and not held
     if cured and refuse and gathers:
         # (the baseline alone can have a maximum where a unit ran on)
-        _refuse_one_age(dist, data, words, failures, cured)
+        refuse_one_age(dist, data, words, failures, cured)
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        if gathers and _refuse_one_age(dist, data, words, failures, cured):
+        if gathers and refuse_one_age(dist, data, words, failures, cured):
             raise
         if not (refuse or _one_look(dist, data)):
             raise
@@ -1007,6 +1011,14 @@ def baseline_start(
             return fit(data, fixed=held)
         except ValueError:
             pass
+    return fit_to_the_ages(dist, data, held)
+
+
+def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:
+    """The fit of ``dist`` to every row's age taken as that of a failure, and
+    to a fifth earlier and later, so that they differ: of the size of the
+    ages, whatever the data say. (``held`` are parameters of it.)"""
+    fit = dist._fit_from_surpyval_data
     from surpyval.utils.surpyval_data import SurpyvalData
 
     x = np.asarray(data.x, dtype=float)
