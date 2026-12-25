@@ -583,7 +583,10 @@ def gap(
         series = _power_moments(v, w)
         # D' is the tilted mean less the weighted mean, which is 0 only to
         # its rounding: next to the Normal k D' is 1/beta^2 times it
-        off = abs(float(np.sum(w * v))) + 4 * eps * float(np.max(np.abs(v)))
+        # (and the tilted mean has its own rounding: a pairwise sum of n
+        # terms, each at most max|v|)
+        rounding = (2 * np.log2(len(v)) + 16) * eps * float(np.max(np.abs(v)))
+        off = abs(float(np.sum(w * v))) + rounding
         ends = _Edges(v, w, np.geomspace(start, last, 17), series)
         work += ends.rows * len(v)
         lo, hi = ends.take(np.arange(16)), ends.take(np.arange(1, 17))
