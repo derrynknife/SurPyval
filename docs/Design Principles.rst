@@ -221,10 +221,12 @@ Estimation
     a Poisson) and that settles it
     (``univariate/parametric/test_maximum_exists.py`` and
     ``test_maximum_exists_edges.py``, against a direct search on every
-    small case). Where no test tells, the fit runs, and
-    warns if it is no better than a limit that its family does not reach:
-    a univariate fit to data that bound no failure from one side, or with
-    truncated intervals that only touch, and the regression,
+    small case); one to truncated data where the rows and their windows
+    prove it (``test_truncated_maximum.py`` there, against a direct search
+    too). Where no test tells, the fit runs, and warns if it is no better
+    than a limit that its family does not reach: a univariate fit to data
+    that bound no failure from one side, or to truncated data below a law
+    that the family only tends to, and the regression,
     frailty, Fine-Gray, copula, mixture and degradation fits warn "No
     finite maximum" (#392; ``test_no_finite_maximum.py``).
     ``conformance/test_aliasing.py`` refits every registered model

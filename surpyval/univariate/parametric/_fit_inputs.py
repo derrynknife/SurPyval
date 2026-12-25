@@ -31,6 +31,10 @@ from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import covered, limit_to_beat, read_data
 from .fitters import offset_step
+from .fitters._truncated_maximum import (
+    windows_decide,
+    windows_prove_none,
+)
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -321,11 +325,14 @@ class FitInputsMixin:
         """Refuse, before any search, data that are proven to leave the
         likelihood of a plain fit without a maximum, for the families
         whose data can be read for one (``_maximum_exists.read_data``,
-        which has the tests and their proofs). A fit whose caller reads
-        its ``maximum`` (a bootstrap's refit) is made where it runs to a
-        simpler law, and is held to it afterwards
+        which has the tests and their proofs, or
+        ``fitters._truncated_maximum`` for truncated data). A fit whose
+        caller reads its ``maximum`` (a bootstrap's refit) is made where it
+        runs to a simpler law, and is held to it afterwards
         (``_warn_if_limit_not_beaten``)."""
         answer = read_data(self, surv_data, hr=hr)
+        if answer is None:
+            answer = windows_prove_none(self, surv_data, hr)
         if answer is None or answer.refusal is None:
             return
         if answer.limit is None or not maximum_warnings_quiet():
@@ -666,8 +673,11 @@ class FitInputsMixin:
         # A count of distinct values is not the question for a maximum
         # likelihood fit whose data can be read for a maximum: they are,
         # once they are known to lie in the support
-        read = how == "MLE" and covered(
-            self, surv_data, offset, lfp, zi, fixed, hr
+        # (Truncated data are also read with ``lfp`` or ``zi`` where they
+        # settle a maximum, and then prove nothing against a plain fit)
+        read = how == "MLE" and bool(
+            covered(self, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
         )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, so it has no

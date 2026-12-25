@@ -932,6 +932,23 @@ worth knowing what they are, because they explain the warnings you may see.
    ``maximum`` is ``'local maximum'``; the GeneralizedF, whose ``sigma`` and
    ``P`` mean nothing there, warns "No finite maximum".
 
+   Truncated data are held to more. Inside its window a unit shows only a
+   part of a distribution, so members far from the data can all look alike
+   there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
+   GumbelLEV) or on its log (Weibull, LogNormal, LogLogistic), what they tend
+   to as the parameters run off is one of three laws: every failure at one
+   time; the failures inside each window equally likely all over it; or a
+   density inside the windows that falls or rises exponentially (a power of
+   the time, on the log). The best log-likelihood of the three on the data is
+   worked out, and the fit is compared with it. One that is no higher is not
+   the maximum: the search goes on from a member that is higher, where a look
+   for one finds it, and else the fit warns "No finite maximum". One that is
+   higher shows that there is a maximum, however level the likelihood looks,
+   so it is not called a runaway. The ``DiscreteWeibull``, and ``Discretize``
+   of the three on the log, are compared in the same way. The comparison
+   takes the likelihood from formulas that hold far out, where a difference
+   of two survival probabilities is rounding.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
@@ -1050,9 +1067,49 @@ worth knowing what they are, because they explain the warnings you may see.
    Where the slope does not settle it, the fit runs and reports "no finite
    maximum" unless it is more likely than the simpler law.
 
-   Every other fit (another family or option, or MPS, MSE and MOM) needs at
-   least as many distinct non-right-censored values as free parameters.
-   Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never
+   With truncation, an MLE fit of the first seven families above (Weibull to
+   GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads
+   the rows and their windows. There is a maximum where four things hold: some
+   unit without a left truncation is known to have been running at some time;
+   some unit without a right truncation is known to
+   have failed by some time; some unit is known to have been running at one
+   time and to have failed by another (an exact failure is), in a window that
+   is open on one side at least; and no single time explains every row. Three
+   failures at 1 and two units that entered at 1 and still run at 5 are
+   fitted, for instance, though they have one failure time between them:
+
+   .. jupyter-execute::
+
+       import surpyval as surv
+
+       model = surv.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])
+       print(model.params.round(3), model.maximum)
+
+   .. jupyter-execute::
+       :hide-code:
+       :hide-output:
+
+       assert model.maximum == 'verified'
+       assert (model.params.round(3) == [0.695, 1.362]).all()
+
+   Rows that prove that there is none are refused: one time explains them
+   all; their ranges only meet at one time; or no unit is known to have
+   failed between two times, so that a distribution spread ever wider
+   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
+   own right truncation can raise the likelihood without end.) Where the rows
+   prove neither, the fit runs, and is held to the laws of step 4. With a
+   limited failure population or zero inflation the count below is passed over
+   where the rows that neither can explain have the four properties: all but
+   the units still running without a right truncation, and all but the zeros
+   and the units found failed without a left one. A Gamma and a Beta are
+   fitted where the four hold, and a Gompertz where the last does and some
+   unit without a right truncation, running after its entry, is known to have
+   failed by a later time.
+
+   Every other fit (another family, an option or truncated data not named
+   above, or MPS, MSE and MOM) needs at least as many distinct
+   non-right-censored values as free parameters. Fixing a parameter needs one
+   fewer. After fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the

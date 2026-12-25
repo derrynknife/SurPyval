@@ -215,7 +215,7 @@ def failure_ranges(dist: Any, surv_data: SurpyvalData) -> Ranges:
     return Ranges(start[says], end[says], weight[says])
 
 
-def _rounding(scale: str | None) -> float:
+def rounding_share(scale: str | None) -> float:
     """The share of the ages' size that is rounding, by the scale on
     which a family places its law."""
     return LAST_DIGITS if scale == "age" else ROUNDING
@@ -342,7 +342,7 @@ def flat_law(rows: Ranges) -> LimitLaw:
     )
 
 
-def _span(low: float, high: float, one: str) -> str:
+def range_in_words(low: float, high: float, one: str) -> str:
     """The times in (``low``, ``high``], or the whole numbers from
     ``low`` to ``high`` (``one`` is "time" or "value"), in words."""
     if not np.isfinite(high):
@@ -362,7 +362,9 @@ def _one_time(
         return None
     last, first = met
     if last < first:
-        span = _span(last, first, "value" if dist.discrete else "time")
+        span = range_in_words(
+            last, first, "value" if dist.discrete else "time"
+        )
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
         return Answer(refusal=one_time_refusal(dist.name, span, spread))
@@ -391,7 +393,9 @@ def _one_time(
 
 def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
     """The families that can gather at one time or flatten."""
-    gathers = _one_time(dist, rows, family.spread, _rounding(family.scale))
+    gathers = _one_time(
+        dist, rows, family.spread, rounding_share(family.scale)
+    )
     if gathers is not None:
         return gathers
     if not rows.one_sided:
@@ -622,22 +626,33 @@ _BETA = _Family("logit", "alpha")
 
 # Keyed by the fitter's class, not by its name: a ``CustomDistribution``
 # may be called "Gompertz" and be another law.
+
+#: The families that can gather at one time or flatten
+_FAMILIES = {
+    "Weibull_": _Family("log", "beta"),
+    "LogNormal_": _Family("log", "sigma"),
+    "LogLogistic_": _Family("log", "beta"),
+    "DiscreteWeibull_": _Family("log", "beta"),
+    "Normal_": _Family("age", "sigma"),
+    "Logistic_": _Family("age", "sigma"),
+    "Gumbel_": _Family("age", "sigma"),
+    "GumbelLEV_": _Family("age", "sigma"),
+    "Gamma_": _GAMMA,
+    "Beta_": _BETA,
+    "Gompertz_": _Family(None, "shape"),
+}
+
+
+def spread_parameter(family: str) -> str:
+    """The parameter that sets the spread of ``family`` (its fitter's class,
+    by name), which a refusal says to fix."""
+    return _FAMILIES[family].spread
+
+
 _READERS: dict[str, _Reader] = {
     **{
         name: partial(_two_ways_out, family)
-        for name, family in {
-            "Weibull_": _Family("log", "beta"),
-            "LogNormal_": _Family("log", "sigma"),
-            "LogLogistic_": _Family("log", "beta"),
-            "DiscreteWeibull_": _Family("log", "beta"),
-            "Normal_": _Family("age", "sigma"),
-            "Logistic_": _Family("age", "sigma"),
-            "Gumbel_": _Family("age", "sigma"),
-            "GumbelLEV_": _Family("age", "sigma"),
-            "Gamma_": _GAMMA,
-            "Beta_": _BETA,
-            "Gompertz_": _Family(None, "shape"),
-        }.items()
+        for name, family in _FAMILIES.items()
     },
     "Exponential_": _moves_only,
     "Rayleigh_": _moves_only,
