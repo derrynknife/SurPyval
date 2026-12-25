@@ -285,7 +285,7 @@ def _refuse(proof: Proof, names: list[str], name: str, rows: Rows) -> None:
     if not proof.why:
         return
     runs = []
-    if proof.moved is not None:
+    if proof.moved is not None and proof.why == "covariates":
         runs = [names[j] for j in np.flatnonzero(proof.moved)]
     raise NoFiniteMaximumError(_message(runs, name, rows, proof.why))
 

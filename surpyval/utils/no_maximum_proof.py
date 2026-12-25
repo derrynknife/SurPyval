@@ -57,9 +57,10 @@ likelihood is concave in the right terms, so its highest point over ``b >=
   (:func:`_late_flat_slope`). This is so however many covariates there are
   and whatever their rank.
 
-This module knows of arrays alone, not of the models: :func:`rows_of` and
-:func:`prove` are for any fit whose units' ``z`` is as above. The
-regressions' use of it is ``univariate/regression/_no_maximum.py``.
+This module knows of arrays alone, not of the models: :func:`rows_of`,
+:func:`prove` and :func:`raising_direction` are for any fit whose units'
+``z`` is as above. The regressions' use of it is
+``univariate/regression/_no_maximum.py``.
 """
 
 from __future__ import annotations
@@ -604,6 +605,72 @@ def _can_move(programme: _Programme, d: npt.NDArray) -> npt.NDArray:
     return seen
 
 
+class _Look(NamedTuple):
+    """What :func:`_look` finds."""
+
+    #: A direction ``(da, db, dgamma)`` that raises the likelihood for ever,
+    #: and which columns of ``Z`` some such direction moves.
+    along: npt.NDArray | None = None
+    moved: npt.NDArray | None = None
+    #: Whether it is proven that there is none, nor one that moves no row.
+    none_there: bool = False
+
+
+def _look(model: Model, rows: Rows, spread: bool) -> _Look:
+    """A direction, with the law's spread moving or not, that lowers no row
+    and raises one, proven in exact arithmetic."""
+    alone = False
+    if rows.windows:
+        if spread and not rows.exact.any():
+            return _Look()
+        # a law whose shares may fall: a tighter law alone tells
+        alone = not model.log_concave
+        if alone and not spread:
+            return _Look()
+    programme = _programme(model, rows, spread)
+    if programme.basis.shape[1] == 0:
+        return _Look(none_there=programme.clear)
+    found = _push(programme, alone)
+    d = _direction(programme, found)
+    if d is None:
+        return _Look(none_there=not alone and _none_there(programme, found))
+    along = _exact_direction(model, rows, programme, d)
+    if along is None or (alone and not along[1] > 0):
+        return _Look()
+    moved = _can_move(programme, d)[int(model.constant) + int(spread) :]
+    return _Look(along, moved)
+
+
+def raising_direction(
+    model: Model, rows: Rows, spread: bool
+) -> npt.NDArray | None:
+    """Which columns of ``Z`` (``True`` for each) move along a direction
+    that never lowers the likelihood and raises it, proven in exact
+    arithmetic; ``None`` where none is found, which says nothing. With
+    ``spread`` the law may tighten along it (``db`` above 0), and then no
+    column need move. (Of units seen through windows, the likelihood may
+    fall at first along such a one, and then has no limit.)
+
+    A counting process whose events have the rate ``d/dt exp(z)`` at age
+    ``t`` has the same directions: each event as an exact failure, and each
+    unit as one still running where its watch ends (and where it starts, if
+    ``exp(z)`` may fall with the age).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum_proof import (
+    ...     Model, raising_direction, rows_of
+    ... )
+    >>> inf = float("inf")
+    >>> rows = rows_of([1, 2, 3, 3], [1, 2, inf, inf], [[0], [0], [1], [1]])
+    >>> raising_direction(Model(), rows, spread=False).tolist()
+    [True]
+    """
+    if not rows.exact.size:
+        return None
+    return _look(model, rows, spread).moved
+
+
 # -- one age, and the flat laws -----------------------------------------------
 
 
@@ -754,7 +821,7 @@ class Proof(NamedTuple):
     #: ``"level"`` (laws of any spread have the same likelihood). Empty
     #: where none of these is proven, which says nothing.
     why: str = ""
-    #: Which columns of ``Z`` run off, for ``"covariates"``.
+    #: Which columns of ``Z`` run off, for ``"covariates"`` and ``"law"``.
     moved: npt.NDArray | None = None
     #: A direction ``(da, db, dgamma)`` that proves it, where one does.
     along: npt.NDArray | None = None
@@ -785,36 +852,17 @@ def prove(rows: Rows, model: Model) -> Proof:
     """
     if not rows.exact.size:
         return Proof()
-    windows = rows.windows
-    spread = model.spread and bool(rows.exact.any() or not windows)
-    # with windows, and a law whose shares may fall: a tighter law alone
-    law_alone = windows and not model.log_concave
     settled = False
-    for tightens in (False, True)[int(law_alone) : 1 + int(spread)]:
-        programme = _programme(model, rows, tightens)
-        if programme.basis.shape[1] == 0:
-            settled = programme.clear
-            continue
-        found = _push(programme, law_alone)
-        d = _direction(programme, found)
-        if d is None:
-            settled = not law_alone and _none_there(programme, found)
-            continue
-        settled = False
-        along = _exact_direction(model, rows, programme, d)
-        if along is None:
-            continue
-        if along[1] > 0:
-            return Proof("law", along=along)
-        if law_alone:
-            continue
-        moved = _can_move(programme, d)
-        moved = moved[int(model.constant) + int(tightens) :]
-        return Proof("covariates", moved, along)
-    if not model.concave or spread != model.spread:
+    for spread in (False, True) if model.spread else (False,):
+        look = _look(model, rows, spread)
+        if look.along is not None:
+            why = "law" if look.along[1] > 0 else "covariates"
+            return Proof(why, look.moved, look.along)
+        settled = look.none_there
+    if not model.concave:
         return Proof()
     once = not np.any(rows.has_low & rows.has_high)
-    if not windows:
+    if not rows.windows:
         if model.link is None or not once:
             return Proof(exists=settled)
         flat, why = _flat_slope(model, rows), "flat"

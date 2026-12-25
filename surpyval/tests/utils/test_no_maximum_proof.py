@@ -12,7 +12,12 @@ import numpy as np
 import pytest
 from scipy.special import log_ndtr
 
-from surpyval.utils.no_maximum_proof import Model, prove, rows_of
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    prove,
+    raising_direction,
+    rows_of,
+)
 
 INF = np.inf
 WEIBULL = Model(concave=True, link="cloglog")
@@ -204,6 +209,59 @@ def test_a_row_that_says_nothing_is_left_out():
     )
     assert rows.low.tolist() == [1, 2]
     assert not rows.windows
+
+
+def test_the_columns_of_a_direction():
+    # Two covariates: no failure where the second is 1
+    low, high = [1, 2, 3, 3, 4], [1, 2, 3, INF, INF]
+    Z = np.array([[0, 0], [1, 0], [0, 0], [1, 1], [0, 1]])
+    rows = rows_of(low, high, Z)
+    for spread in (False, True):
+        moved = raising_direction(Model(), rows, spread)
+        assert moved.tolist() == [False, True]
+    # one failure in that group, and there is none
+    high = [1, 2, 3, 3, INF]
+    assert raising_direction(Model(), rows_of(low, high, Z), False) is None
+    # one age explains every failure: only the law moves
+    rows = rows_of([2, 2, 1], [2, 2, INF], np.array([[0], [1], [0]]))
+    assert raising_direction(Model(), rows, True).tolist() == [False]
+    assert raising_direction(Model(), rows, False) is None
+
+
+@pytest.mark.parametrize("power", [True, False])
+def test_the_directions_of_a_counting_process(power):
+    # Units watched to 5 with events at a rate of exp(a + gamma Z) times a
+    # power of the age, or exp(b t): the second group has no event
+    event, group = np.array([1.0, 2.0, 4.0]), np.array([0.0, 0.0, 1.0])
+    ends = np.array([5.0, 5.0])
+
+    def log_lik(a, b, gamma):
+        units = np.exp(a + gamma * np.array([0.0, 1.0]))
+        if power:
+            at = np.log(b) + (b - 1) * np.log(event)
+            expected = units * ends**b
+        else:
+            at = b * event
+            expected = units * np.expm1(b * ends) / b
+        return np.sum(at + a + gamma * group) - np.sum(expected)
+
+    for groups, moves in ((group, False), (np.zeros(3), True)):
+        group = groups
+        if power:
+            low = np.r_[event, ends]
+            Z = np.r_[groups, 0, 1][:, None]
+        else:
+            # (the rate may fall with the age: each unit's start as well)
+            low = np.r_[event, ends, ends]
+            age = np.r_[event, ends, 0, 0]
+            Z = np.column_stack([age, np.r_[groups, 0, 1, 0, 1]])
+        high = np.r_[event, np.full(low.size - 3, INF)]
+        found = raising_direction(Model(), rows_of(low, high, Z), power)
+        assert (found is not None) == moves
+        values = [log_lik(-1.0, 0.7, -s) for s in (0, 1, 2, 4, 8)]
+        assert np.all(np.diff(values) > 0) == moves
+        if moves:
+            assert found.tolist() == ([True] if power else [False, True])
 
 
 # -- units seen through windows -----------------------------------------------
