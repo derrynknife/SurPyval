@@ -378,7 +378,8 @@ nothing (+2e-12 here, and 1e-301 in `tiny_rise.py`). If it is an exact failure
 `L` falls, but by an amount that no cell can see at moderate `k`. Only an
 analytic bound settles it.
 
-**Not done.** The closed-form step for the smallest cells. The conjugates'
+**Done since** (`dual_bound.md`, "Case 1"): the closed-form step for the
+smallest cells, and cells uniform in `k` above it. **Not done.** The conjugates'
 bounds over a cell of shapes, for the uses beyond `k = 0`. The cut-off between
 rows, where the exponentially small sign has to be bounded analytically.
 
@@ -657,6 +658,7 @@ one: `L` is concave in `(u, v)`.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
 - `rate_at_zero.py`, `dual_at_zero.py`: section 2c. `dual_bound.md`, `dual_bound.py`: the dual
   bound on its own, its proof, rounding and certified check.
+- `case1_closed.py`: case 1 of section 2c closed, every small shape (`dual_bound.md`).
 - `near_normal_q.md`, `near_normal_q.py`, `near_normal_check.py`, `near_normal_study.py`,
   `near_normal_sound.py`: the ceiling next to the Normal, in Prentice's Q (a prototype).
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
