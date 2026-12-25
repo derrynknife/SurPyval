@@ -1303,6 +1303,8 @@ FAMILY = {
     "QuantileRegressionModel": "semi-parametric",
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
+    "CaseCohortModel": "semi-parametric",
+    "NestedCaseControlModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
     "CauseSpecificMCF": "recurrent",
     "CauseSpecificNHPP": "recurrent",
@@ -2183,6 +2185,12 @@ def _cov(cases, functions, kind, node):
 _SF = ("cb", "sf")
 _PARAM = ("param_cb", None)
 _Q = ("quantile_cb", "qf")
+_cov(
+    ("CoxPH[case-cohort]", "CoxPH[nested case-control]"),
+    (_SF,),
+    "wald",
+    "test_coverage_cox_sampled.py::test_sampled_cohort_curve_coverage",
+)
 for _d in ("Weibull", "LogNormal"):
     _cov(
         _d,
