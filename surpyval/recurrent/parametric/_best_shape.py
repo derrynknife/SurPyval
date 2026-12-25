@@ -101,7 +101,7 @@ def _least(
             values = np.array([at(u, shape)[0] for u in grid])
             around = np.pad(values, 1, constant_values=np.inf)
             low = (values <= around[:-2]) & (values <= around[2:])
-            for k in np.flatnonzero(low & np.isfinite(values)):
+            for k in np.flatnonzero(low & np.isfinite(values)).tolist():
                 ends = grid[max(k - 1, 0)], grid[min(k + 1, grid.size - 1)]
                 dips.append((values[k], float(grid[k]), ends, shape))
         found = []
