@@ -59,6 +59,8 @@ class MusaOkumoto(GrowthNHPPFitter):
 
     _no_estimate = "the decay theta"
     _edge = "theta falls to 0"
+    _shape_parameter = "theta"
+    _sooner = "lambda0 grows without bound"
     total_parameter = None
     _mean_time_decides = False
     _reciprocal_limit = True

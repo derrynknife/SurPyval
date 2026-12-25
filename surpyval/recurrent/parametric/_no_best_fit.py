@@ -26,8 +26,18 @@ its best for each ``b``:
 - the Cox-Lewis ``b`` falls without bound, and the log-likelihood with it,
   unless every event is at the earliest time watched.
 
-A count over an interval makes the log-likelihood no longer concave, and
-right truncation adds a term that is not: such data are not judged here.
+A count over an interval makes the log-likelihood no longer concave. One
+thing is still known (:func:`order_of_counts`). With the scale at its best,
+the slope of the log-likelihood in ``b`` is, summed over the events, the mean
+of ``v`` in the interval the event is known to be in, less its mean over all
+the time watched, both under the intensity itself. A mean over a stretch only
+grows with either end of it. So where no stretch watched starts or ends after
+an event's interval does, the slope is never below 0, and where none starts
+or ends before, never above it: there is no maximum. If all are one and the
+same stretch it is 0, and every ``b`` fits equally. The same holds for a
+growth model's shape, along which its intensity moves to earlier times. Other
+counts, and right-truncated data, whose likelihood has one more term, are not
+judged here.
 
 **By least squares** the curve is fitted to the mean cumulative function
 (MCF) at each time in the data. As its parameters run off, a curve becomes
@@ -42,6 +52,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+from collections import Counter
 from collections.abc import Iterator
 from decimal import Decimal, localcontext
 
@@ -127,11 +138,57 @@ def exact_history(s: dict) -> tuple | None:
     return start[watched], end[watched], events
 
 
+def order_of_counts(s: dict) -> str | None:
+    """Where the counted events of the data split ``s`` are among the time
+    watched: ``"last"`` (no stretch watched starts or ends after an event's
+    interval does), ``"first"`` (none starts or ends before), ``"same"``
+    (all are one stretch), or ``None``, also with no count or with right
+    truncation. An event at a known time is an interval of no length.
+
+    Examples
+    --------
+    Three weeks of counts, all of them in the first:
+
+    >>> import numpy as np
+    >>> from surpyval.recurrent.parametric._no_best_fit import (
+    ...     order_of_counts,
+    ... )
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> weeks = np.array([[0.0, 1.0], [1.0, 2.0], [2.0, 3.0]])
+    >>> data = handle_xicn(
+    ...     weeks, c=[2, 2, 2], n=[5, 0, 0], as_recurrent_data=True
+    ... )
+    >>> order_of_counts(data.split_for_nhpp_likelihood())
+    'first'
+    """
+    if np.size(s["sel_to"]) or np.size(s["gap_to"]):
+        return None
+    n = np.concatenate([s["n_left"], s["n_i"]]).astype(float)
+    if not np.any(n > 0):
+        return None
+    low = np.concatenate([s["x_left_prev"], s["x_i_l"]]).astype(float)
+    high = np.concatenate([s["x_left"], s["x_i_r"]]).astype(float)
+    exact = np.asarray(s["x_o"], dtype=float)
+    # The time watched, without the ends at which one row's stretch goes on
+    # as the next one's
+    starts = Counter(np.r_[low, s["x_o_prev"], s["x_right_prev"]].tolist())
+    ends = Counter(np.r_[high, s["x_o"], s["x_right"]].tolist())
+    begun, done = starts - ends, ends - starts
+    if not begun:
+        return None
+    low, high = np.r_[low[n > 0], exact], np.r_[high[n > 0], exact]
+    last = max(begun) <= low.min() and max(done) <= high.min()
+    first = min(begun) >= low.max() and min(done) >= high.max()
+    if last and first:
+        return "same"
+    return "last" if last else "first" if first else None
+
+
 def power_law_edge(s: dict) -> str | None:
     """The way the likelihood of a power law runs off on the data split
     ``s``: ``"end"`` (the shape grows without bound), ``"start"`` (it falls
-    to 0), or ``None`` where there is a maximum, or the data are not
-    judged (:func:`exact_history`).
+    to 0), one of :func:`order_of_counts`, or ``None`` where there is a
+    maximum, or the data are not judged.
 
     Examples
     --------
@@ -149,7 +206,7 @@ def power_law_edge(s: dict) -> str | None:
     """
     history = exact_history(s)
     if history is None:
-        return None
+        return order_of_counts(s)
     start, end, events = history
     if np.all(events == end.max()):
         return "end"
@@ -161,7 +218,7 @@ def power_law_edge(s: dict) -> str | None:
 def log_linear_edge(s: dict) -> str | None:
     """As :func:`power_law_edge`, for an intensity whose log is a straight
     line in time: ``"end"`` (the slope grows without bound), ``"start"``
-    (it falls without bound) or ``None``.
+    (it falls without bound), one of :func:`order_of_counts` or ``None``.
 
     Examples
     --------
@@ -175,7 +232,7 @@ def log_linear_edge(s: dict) -> str | None:
     """
     history = exact_history(s)
     if history is None:
-        return None
+        return order_of_counts(s)
     start, end, events = history
     if np.all(events == end.max()):
         return "end"
@@ -262,12 +319,16 @@ def least_squares_edge(q: npt.ArrayLike, d: npt.ArrayLike) -> str | None:
     return None
 
 
-def likelihood_message(name: str, shape: str, edge: str, s: dict) -> str:
+def likelihood_message(
+    name: str, shape: str, edge: str, s: dict, sooner: str
+) -> str:
     """Why the ``name`` likelihood of the data split ``s`` has no maximum
     (an ``edge`` of :func:`power_law_edge` or :func:`log_linear_edge`), and
-    what to do; ``shape`` is the parameter that runs off."""
+    what to do; ``shape`` is the parameter that runs off, and ``sooner`` how
+    it does as the intensity moves to the start."""
     history = exact_history(s)
-    assert history is not None
+    if history is None:
+        return _counts_message(name, shape, edge, s, sooner)
     start, end, events = history
     if edge == "end":
         why = (
@@ -301,6 +362,41 @@ def likelihood_message(name: str, shape: str, edge: str, s: dict) -> str:
             "Fit CoxLewis or GoelOkumoto, whose rates can fall faster, or "
             "give each system's record from time 0 if there is one"
         )
+    return (
+        f"The {name} model has no maximum-likelihood fit to these data: "
+        f"{why}. {fix}; or give the parameters priors, with fit_bayes."
+    )
+
+
+def _counts_message(
+    name: str, shape: str, edge: str, s: dict, sooner: str
+) -> str:
+    """:func:`likelihood_message` for the edges of
+    :func:`order_of_counts`."""
+    n = np.concatenate([s["n_left"], s["n_i"]]).astype(float)
+    low = np.concatenate([s["x_left_prev"], s["x_i_l"]])[n > 0].min()
+    high = np.concatenate([s["x_left"], s["x_i_r"]])[n > 0].max()
+    more = "count the events in more, shorter intervals"
+    if edge == "same":
+        why = (
+            f"all that was watched is one interval, {low:.6g} to {high:.6g}, "
+            f"in which the events were only counted, so every {shape} fits "
+            "them equally"
+        )
+        fix = f"Fit HPP (a constant rate), or {more}"
+    elif edge == "last":
+        why = (
+            f"every event was in the last interval watched, up to "
+            f"{high:.6g}, so the likelihood keeps rising as {shape} grows "
+            "without bound"
+        )
+        fix = f"Fit HPP (a constant rate), watch for longer, or {more}"
+    else:
+        why = (
+            f"every event was in the first interval watched, from {low:.6g}, "
+            f"so the likelihood keeps rising as {sooner}"
+        )
+        fix = f"To say how fast the events thin out, {more}"
     return (
         f"The {name} model has no maximum-likelihood fit to these data: "
         f"{why}. {fix}; or give the parameters priors, with fit_bayes."

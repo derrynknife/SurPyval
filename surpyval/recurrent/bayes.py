@@ -1272,8 +1272,22 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         s = data.split_for_nhpp_likelihood()
         return s, _covariate_pieces(s, np.atleast_2d(np.asarray(data.Z)))
 
-    def estimates(self) -> npt.NDArray:
+    def start(self) -> npt.NDArray | None:
         return np.asarray(self.mle._mle, dtype=float)
+
+    def estimates(self) -> npt.NDArray:
+        """The maximum-likelihood estimates; ``nan`` where the likelihood
+        has no maximum, and the fit is where its search stopped: no
+        estimate to compare a prior with, and only a place to start."""
+        found = np.asarray(self.mle._mle, dtype=float)
+        if getattr(self.mle, "maximum", None) == "no finite maximum":
+            return np.full(found.shape, np.nan)
+        return found
+
+    def mle_interval(self, name: str, alpha_ci: float) -> tuple | None:
+        if not np.all(np.isfinite(self.estimates())):
+            return None
+        return super().mle_interval(name, alpha_ci)
 
     def with_params(self, theta: npt.NDArray) -> Any:
         import copy

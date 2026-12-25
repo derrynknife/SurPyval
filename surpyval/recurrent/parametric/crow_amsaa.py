@@ -95,7 +95,9 @@ class CrowAMSAA(NHPPFitter):
         return alpha * (N ** (1.0 / beta))
 
     _shape_parameter = "beta"
+    _sooner = "beta falls to 0"
     _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "log time"
 
     def _likelihood_edge(self, s: dict) -> "str | None":
         return power_law_edge(s)

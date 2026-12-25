@@ -175,9 +175,10 @@ class InflectionS(GrowthNHPPFitter):
         limits = [_power_law_limit(s, 1)]
         edge = log_linear_edge(s)
         if edge is not None:
-            # (every failure at the end: the likelihood of the rising rate
-            # has no upper limit; at the start: the best rate falls)
-            return limits + [np.inf] * (edge == "end")
+            # Every failure at the end, or counted in the last interval: the
+            # rising rate has no best, and as it steepens its likelihood
+            # passes that of any curve here. (Early ones: a falling rate.)
+            return limits + [np.inf] * (edge in ("end", "last"))
         with ignoring_warnings():
             rising = CoxLewis._fit_from_recurrent_data(data)  # type: ignore
         if rising.params[1] > 0:
