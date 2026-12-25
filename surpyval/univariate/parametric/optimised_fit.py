@@ -1192,7 +1192,16 @@ turnbull_estimator, hr
                 return verified
         best = results.get("_neg_ll", np.inf)
         value = alt.get("_neg_ll", np.inf)
-        if np.isfinite(value) and value < best - 1e-9 * max(1.0, abs(value)):
+        margin = 1e-9 * max(1.0, abs(value))
+        if (
+            results.get("_falling_to_0")
+            and alt.get("_verified", False)
+            and not alt.get("_falling_to_0")
+        ):
+            # The other search says that no member is as likely as a limit,
+            # and one that is as likely shows that it is not so.
+            margin = -margin
+        if np.isfinite(value) and value < best - margin:
             model.fitting_info = alt_info
             return alt
         return results
