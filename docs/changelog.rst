@@ -91,6 +91,11 @@ v0.36 (unreleased)
 - A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
   posterior point of next to no weight (1e-9 or less in all). Such points are
   left out; a period whose expected number of events is infinite is refused.
+- ``mcf`` of a proportional intensity model (``ProportionalIntensityHPP`` and
+  ``ProportionalIntensityNHPP``) is exact: the model's cumulative intensity at
+  ``Z``. It was the average of 1000 simulated histories, about 1.5% out and
+  different on every call. ``items=``, ``random_state=`` or
+  ``method="simulation"`` still asks for the simulation.
 - **Fitting an ARI model with a falling baseline gave the wrong answer** where
   units were watched for long after their last failure. The repairs can take
   all of a falling intensity off, and the unit then fails no more; the

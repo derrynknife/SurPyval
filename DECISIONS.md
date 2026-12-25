@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### Calculated in place of sampled (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A value that can be calculated is not sampled by default: a sampled one carries an error the caller does not see, and can change from call to call. | maintainer | The error was 0.1% to 3% in the functions measured. | in progress |
+| `mcf` of a proportional intensity model is its `cif` at `Z`. `items=` or `random_state=` still simulates, as for the repair models' `mcf`. | maintainer | Its events are a Poisson process, whose expected number is the cumulative intensity. | done |
+
 ### ARI's likelihood under a falling baseline, and simulations in any unit (25 Dec 2026)
 
 | Decision | By | Reason | Status |
