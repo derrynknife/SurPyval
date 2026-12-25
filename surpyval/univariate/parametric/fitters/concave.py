@@ -775,13 +775,17 @@ def rate_coordinates(
     *The set* is that of the models: a rate above 0, and a hazard that is
     not below 0 at any row of ``Z``: half spaces, and so convex.
 
-    *Its edge.* A hazard of 0 at an exact failure is no maximum: the
-    log-likelihood is minus infinity there. At a row whose units are all
-    still running the likelihood can be highest with no hazard at all. That
-    is a maximum, in the model but on its edge, where the slope need not be
-    0: the fit says so in its own words, and it is not proven here. A rate
-    of 0 is not in the model, and where the likelihood is highest there
-    (``no_rate``, for the proof of that) it has no maximum."""
+    *Its edge.* At a row whose units are all still running the likelihood
+    can be highest with no hazard at all. That is a maximum, in the model but
+    on its edge, where the slope need not be 0: the fit says so in its own
+    words, and it is not proven here. An exact failure has no likelihood at a
+    hazard of 0, and with no window that closes its log-likelihood falls to
+    minus infinity on the way there. In one that closes it does not: the ages
+    tend to an even spread over the window, and where the likelihood is
+    highest there it has no maximum. The fit then ends near that edge,
+    "unverified"; that there is none is not proven. Nor is a rate of 0 in the
+    model: where the likelihood is highest there (``no_rate``, for the proof
+    of that) it has no maximum."""
     rows = onp.unique(onp.asarray(Z, dtype=float), axis=0)
 
     def inside(t: npt.NDArray) -> bool:
