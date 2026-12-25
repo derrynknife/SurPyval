@@ -186,6 +186,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
             )
             gone = {"lr": why, "bootstrap": why, "bca": why}
         method = check_bound_method(self, "param_cb", method, kinds, **gone)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             cause = list(self.event_idx_map)[k // np.shape(self.betas)[1]]
             own = self.models[cause]
@@ -197,7 +198,6 @@ class CauseSpecificBoundsMixin(CurveHooks):
                 n_boot=n_boot,
                 random_state=random_state,
             )
-        warn_past_tested(alpha_ci, method)
         variance = np.diag(np.asarray(self.covariance(), dtype=float))
         aliased = aliased_bound(self, name, bound)
         if aliased is not None:

@@ -997,12 +997,12 @@ class RoystonParmarModel(
         array([1.857, 2.297])
         """
         check_alpha_ci(alpha_ci)
-        method = self._bound_kind("param_cb", method, alpha_ci, bound)
         if name not in self.parameter_names:
             raise ValueError(
                 f"Unknown parameter {name!r}; expected one of "
                 f"{self.parameter_names}"
             )
+        method = self._bound_kind("param_cb", method, alpha_ci, bound)
         return _royston_bounds.param_cb(
             self, name, method, alpha_ci, bound, n_boot, random_state
         )
