@@ -865,7 +865,8 @@ v0.36 (unreleased)
   were off by up to 0.2 in deviance. It now keeps its digits. Other fits do not change.
 - **Joint models with failure modes:** the chance of failing by each mode was wrong where a
   mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
-  chance of failing at all was right.
+  chance of failing at all was right. Where a mode's shape is above 4, ``cif`` and its
+  bounds now take about ten times as long.
 - **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
   too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
   of an item's life. The integral over age is now split on both sides of it, at no cost in
