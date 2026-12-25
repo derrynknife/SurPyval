@@ -5394,9 +5394,12 @@ class Parametric(
 
         if not self.lfp or self.lfp_p != 1:
             return out
+        side = signed_side(alpha_ci, bound)[1]
+        if side == "lower":
+            return out
         out = np.array(out, dtype=float)
-        if signed_side(alpha_ci, bound)[1] != "lower":
-            out[..., -1] = np.inf
+        # (one row a value, of both ends or of the one asked for)
+        out[(..., 1) if side == "two-sided" else ...] = np.inf
         return out
 
     def _warn_infinite_mean(self, what: str) -> None:
