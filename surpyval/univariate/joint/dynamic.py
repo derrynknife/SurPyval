@@ -3,6 +3,7 @@ its readings so far and that it is still running (#891)."""
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -183,17 +184,19 @@ class DynamicPrediction:
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """``log sf`` and ``log hf`` at the flat ages ``x``: 0 and
         ``-inf`` up to ``age``, ``nan`` for ``nan`` (and every age where
-        a covariate is missing). ``hazard`` false: ``log hf`` is not worked
-        out, which takes about half the time, and is ``nan`` after
-        ``age``."""
+        a covariate is missing). At an infinite age ``log sf`` is the log of
+        the chance of never failing, and ``log hf`` ``-inf``. ``hazard``
+        false: ``log hf`` is not worked out, which takes about half the
+        time, and is ``nan`` after ``age``."""
         x = np.asarray(x, dtype=float)
         log_sf = np.where(np.isnan(x), np.nan, 0.0)
         log_hf = np.where(np.isnan(x), np.nan, -np.inf)
         if self._missing:
             return np.full(x.shape, np.nan), np.full(x.shape, np.nan)
         after = np.isfinite(x) & (x > self.age)
-        # an infinite age: survival 0 there
-        log_sf = np.where(np.isposinf(x), -np.inf, log_sf)
+        forever = np.isposinf(x)
+        if forever.any():
+            log_sf[forever] = self._log_never
         if after.any():
             s, h = self.model._conditional(
                 x[after],
@@ -206,10 +209,20 @@ class DynamicPrediction:
             log_sf[after], log_hf[after] = s, np.nan if h is None else h
         return log_sf, log_hf
 
+    @functools.cached_property
+    def _log_never(self) -> float:
+        """The log of the chance that the item never fails (``-inf`` where
+        it fails in the end), its survival at an infinite age."""
+        return self.model._at_infinity(
+            self.covariates, self._ages, self._values, self.age
+        )[1]
+
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         """``P(T > x | T > age, readings)``: the probability the item is
-        still running at age ``x`` (1 up to ``age``)."""
+        still running at age ``x`` (1 up to ``age``). At an infinite age,
+        the chance that it never fails: 0, but where its path can carry the
+        marker away from failure for good."""
         return np.exp(self._log_sf_hf(np.asarray(x, dtype=float), False)[0])
 
     @keeps_query_shape
@@ -445,22 +458,9 @@ class DynamicPrediction:
 
     def _cif_all(self, x: npt.NDArray) -> npt.NDArray:
         """Every mode's chance of failing by it by each age of the flat
-        ``x``, ``(n_modes, x.size)``: 0 up to ``age``, ``nan`` at
-        ``nan`` and ``inf`` (and every age where a covariate is
-        missing)."""
-        n_modes = len(self.modes or [])
-        out = np.zeros((n_modes, x.size))
-        out[:, ~np.isfinite(x)] = np.nan
-        if self._missing:
-            return np.full(out.shape, np.nan)
-        Z, markers, given = self._args
-        f, after, _ = self.model._log_cif_function(x, Z, markers, given)
-        if after.any():
-            est = self.model._estimated
-            params = np.asarray(self.model.params, dtype=float)[est]
-            with np.errstate(all="ignore"):
-                out[:, after] = np.exp(np.asarray(f(params), dtype=float))
-        return out
+        ``x``, ``(n_modes, x.size)``: 0 up to ``age``, ``nan`` for ``nan``
+        (and every age where a covariate is missing)."""
+        return self.model._cif_values(x, *self._args)
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike, mode: Any = None) -> npt.NDArray:
@@ -469,9 +469,8 @@ class DynamicPrediction:
         age ``x``, given its readings so far and that it was running at
         ``age`` (0 up to ``age``): the mode's cumulative incidence from
         now. ``mode=None`` is the chance of failing by any mode, ``ff``.
-        The modes' chances and ``sf`` add to 1 at every age. ``nan`` at
-        an infinite age (use a late finite one for the chance of ever
-        failing by the mode).
+        The modes' chances and ``sf`` add to 1 at every age. At an
+        infinite age it is the chance of ever failing by the mode.
 
         It is the expectation, over the item's path parameters given its
         readings and its survival to ``age``, of the chance of failing by

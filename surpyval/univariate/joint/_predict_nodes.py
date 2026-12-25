@@ -148,6 +148,11 @@ SPLIT_FROM = 12.0
 RISE = 8.0
 #: The most pieces.
 PIECES = 32
+#: The cumulative hazard up to which the chance of failing by a mode is
+#: integrated over age by one rule of 15 points (within 5e-6), and the most
+#: times an interval is halved for it.
+EARLY = 10.0
+MOST_HALVES = 80
 #: The log of a cumulative hazard past which the survival is nothing: how
 #: steeply it came there is of no matter.
 GONE = 4.0
@@ -322,6 +327,64 @@ def integrals(
     )[in_order(parts)]
 
 
+def fails_in_pieces(
+    theta: dict,
+    whole: Model,
+    model: Model,
+    arrays: JointArrays,
+    nodes: tuple,
+    u: float,
+    x: npt.NDArray,
+) -> npt.NDArray:
+    """The ages, a row for each of ``x``, between which the chance of failing
+    by a mode from ``u`` is integrated in turn (the row's last repeated, to
+    one length): those ``model``'s age integral was split at (``whole``'s
+    not), and ``u`` plus the halves of ``x - u``, down to the first by which
+    the cumulative hazard of the median path of those that fail is at most
+    :data:`EARLY`.
+
+    The failures come early in a long interval, as the survival has died
+    away long before its end, and the 15 points of the whole of it see few
+    of them: the split between the modes was 0.4% out at ten scales and 8%
+    at a thousand."""
+    n = len(x)
+    zero, start = np.zeros(n), np.full(n, u)
+
+    def log_at(t: npt.NDArray) -> npt.NDArray:
+        return np.asarray(
+            log_integrand(theta, model, arrays, nodes, t, zero, True)
+        )
+
+    log_p = log_at(start)
+    seen = np.where(np.isfinite(log_p), log_p, -np.inf)
+    p = np.exp(seen - np.max(seen, axis=1, keepdims=True))
+
+    def median(t: npt.NDArray) -> npt.NDArray:
+        H = np.where(p > 0, log_p - log_at(t), np.inf)
+        order = np.argsort(np.nan_to_num(H, nan=np.inf), axis=1)
+        fails = np.nan_to_num(p * -np.expm1(-H))
+        share = np.cumsum(np.take_along_axis(fails, order, 1), axis=1)
+        at = np.argmax(share >= 0.5 * share[:, -1:], axis=1)
+        return np.take_along_axis(H, order, 1)[np.arange(n), at]
+
+    halves = np.zeros(n, dtype=int)
+    for _ in range(MOST_HALVES):
+        more = median(u + (x - u) * 0.5**halves) > EARLY
+        if not more.any():
+            break
+        halves += more
+    added = np.setdiff1d(model.path.cuts, whole.path.cuts)
+    if not halves.any() and not added.size:
+        return np.stack([start, x], axis=1)
+    rows = []
+    for x_i, count in zip(x, halves):
+        cut = u + (x_i - u) * 0.5 ** np.arange(count, 0, -1)
+        inside = added[(added > u) & (added < x_i)]
+        rows.append(np.unique(np.concatenate([[u, x_i], cut, inside])))
+    most = max(len(row) for row in rows)
+    return np.stack([np.pad(r, (0, most - len(r)), "edge") for r in rows])
+
+
 def _alive(
     theta: dict,
     model: Model,
@@ -485,12 +548,22 @@ def _log_hazard_at(
     """The log of the cumulative hazard to ``t``, of every cause, at the
     nodes ``b`` ``(N, K, q)``."""
     n, K = b.shape[:2]
-    if n * K * (len(model.path.cuts) + 1) > PART and n > 1:
+    most = max(1, PART // (len(model.path.cuts) + 1))
+    if n * K > most and n > 1:
 
         def of(i: Any) -> tuple:
             return (_log_hazard_at(theta, model, arrays.take(i), b[i], t[i]),)
 
         return _by_rows(of, model, n, K)[0]
+    if K > most:
+        # one item's many points (three parameters or more), some at a time
+        return np.concatenate(
+            [
+                _log_hazard_at(theta, model, arrays, b[:, lo : lo + most], t)
+                for lo in range(0, K, most)
+            ],
+            axis=1,
+        )
     cumhaz = lifetime_functions(model.layout)[0]
     params = _path_params(theta, model.layout, arrays.Z, b)
     each = [
@@ -1065,6 +1138,7 @@ def _lines(
             cut, np.minimum(WIDTH / np.maximum(steep, 1e-9), far), far
         )
         step = np.minimum(STEP, AT_MODE / np.hypot(width, centre))
+        step = step / model.closer
         first = np.arcsinh((np.minimum(split, end) - centre) / width)
         span = np.arcsinh((np.maximum(split, end) - centre) / width) - first
         count = int(np.ceil(np.max(span / step) * np.pi / 16.0)) * 8
