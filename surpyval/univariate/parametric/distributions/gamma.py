@@ -8,7 +8,6 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
-from autograd.scipy.special import gamma as agamma
 from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
@@ -823,7 +822,14 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         >>> Gamma.moment(3, 3, 4)
         np.float64(0.9375)
         """
-        return agamma(m + alpha) / (beta**m * agamma(alpha))
+        if m == int(m):
+            # a rising factorial, a factor at a time: gamma(alpha) is
+            # infinite from alpha = 172
+            total: Any = onp.float64(1.0) + 0.0 * alpha
+            for j in range(int(m)):
+                total = total * ((alpha + j) / beta)
+            return total
+        return np.exp(agammaln(m + alpha) - agammaln(alpha) - m * np.log(beta))
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

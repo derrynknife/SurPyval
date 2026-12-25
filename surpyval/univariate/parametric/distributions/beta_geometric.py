@@ -272,9 +272,8 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
             # (5.2413 against 5.25 at a = 5, b = 3), and the variance and
             # the method of moments both read this moment.
             c = a + b - 1.0
-            return 2.0 * c * (c - 1.0) / ((a - 1.0) * (a - 2.0)) - c / (
-                a - 1.0
-            )
+            mean = c / (a - 1.0)
+            return 2.0 * mean * ((c - 1.0) / (a - 2.0)) - mean
         # The general case of the two above. A sum over the mass function
         # to the 1 - 1e-6 quantile used to stand in for it, and lost the
         # heavy tail: 32.28 against 33.25 for m = 3 at a = 5, b = 3.

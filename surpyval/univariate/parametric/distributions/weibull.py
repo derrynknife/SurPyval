@@ -7,6 +7,7 @@ import numpy as onp
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -16,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from .._residual_life import upper_gamma_scaled
 from ._stable import (
     log1mexp,
@@ -383,7 +385,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.mean(3, 4)
         np.float64(2.7192074311664314)
         """
-        return alpha * gamma_func(1 + 1.0 / beta)
+        return self.moment(1, alpha, beta)
 
     def moment(self, m: int, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -415,7 +417,10 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.moment(2, 3, 4)
         np.float64(7.976042329074821)
         """
-        return alpha**m * gamma_func(1 + m / beta)
+        k = 1 + m / beta
+        return power_product(
+            gamma_func(k), (alpha, m), log_factor=lambda: gammaln(k)
+        )
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

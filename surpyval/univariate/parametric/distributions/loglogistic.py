@@ -19,6 +19,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import (
     log_ratio,
     on_support,
@@ -526,9 +527,17 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         >>> LogLogistic.moment(2, 10, 3)
         np.float64(241.83991523122904)
         """
-        from scipy.stats import fisk
-
-        return fisk.moment(m, beta, scale=alpha)
+        if m == 0:
+            return onp.float64(1.0) + 0.0 * alpha
+        # infinite from the order of the shape on, as the mean is
+        exists = beta > m
+        shape = np.where(exists, beta, 2.0 * m)
+        angle = np.pi * m / shape
+        # (its sine from the nearer end, exact where it is next to pi)
+        sine = np.sin(np.minimum(angle, np.pi * (shape - m) / shape))
+        out = power_product(angle / sine, (alpha, m))
+        out = np.where(exists, out, np.inf)
+        return out[()] if isinstance(out, onp.ndarray) else out
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

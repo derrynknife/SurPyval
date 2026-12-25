@@ -151,6 +151,124 @@ def test_a_python_number_too_far_for_its_power(ask, expected):
     assert ask() == pytest.approx(expected, rel=1e-9, abs=0.0)
 
 
+# Expected: mpmath, 60 digits, from the closed forms (the logistic's and
+# the Gumbel's by its quadrature over the density).
+@pytest.mark.parametrize(
+    "ask, expected",
+    [
+        # each an OverflowError before, and infinite
+        (lambda: surpyval.Weibull.moment(2, 1e200, 2.0), np.inf),
+        (lambda: surpyval.GeneralizedGamma.mean(0.0, 1e160, 0.5), np.inf),
+        (lambda: surpyval.LogNormal.moment(1, 0.0, 1e160), np.inf),
+        (lambda: surpyval.Uniform.moment(2, 0.0, 1e200), np.inf),
+        (lambda: surpyval.Poisson.moment(2, 1e200), np.inf),
+        (lambda: surpyval.Geometric.moment(2, 1e-300), np.inf),
+        (lambda: surpyval.Weibull.moment(2, 10**200, 2), np.inf),
+        (lambda: surpyval.Exponential.moment(m=2, failure_rate=1e200), 0.0),
+        # ... and finite, though a square on the way is not
+        (lambda: surpyval.Normal.entropy(0.0, 1e160), 369.83255341225198),
+        (lambda: surpyval.Normal.entropy(0, 10**160), 369.83255341225198),
+        (lambda: surpyval.LogNormal.entropy(1.0, 1e160), 370.83255341225198),
+        (lambda: surpyval.Uniform.moment(3, -1e200, 1e200), 0.0),
+        (lambda: surpyval.Gompertz.moment(2, 0.0, 1e200), 0.0),
+        (
+            lambda: surpyval.Exponential.moment(200, 1000.0),
+            7.886578673647905e-226,
+        ),
+        (lambda: surpyval.BirnbaumSaunders.moment(2, 1e100, 1e-160), 1.5e80),
+        # nan, 0 or infinite before
+        (lambda: surpyval.Normal.entropy(0.0, 1e-200), -459.09808006560446),
+        (lambda: surpyval.Normal.moment(3, 1e-200, 1e160), 3e120),
+        (lambda: surpyval.Normal.moment(3, 0.0, 1e160), 0.0),
+        (
+            lambda: surpyval.Weibull.moment(2, 1e-160, 0.01),
+            7.8865786736479049e54,
+        ),
+        (lambda: surpyval.Weibull.mean(1e-300, 0.005), 7.8865786736479052e74),
+        (lambda: surpyval.BirnbaumSaunders.mean(1e160, 1e-300), 5e19),
+        (lambda: surpyval.InverseGaussian.moment(2, 1e-160, 1e-300), 1e-180),
+        (lambda: surpyval.Gamma.moment(2, 1e-200, 1e-200), 1e200),
+        (lambda: surpyval.Beta4.moment(2, 2.0, 3.0, -1e200, 1e200), np.inf),
+        (lambda: surpyval.BetaGeometric.moment(2, 1e200, 1e200), 6.0),
+        (lambda: surpyval.Gumbel.moment(3, 1.0, 1e160), -np.inf),
+        # a third of it before: the terms left lost to one that cancels
+        (
+            lambda: surpyval.Logistic.moment(3, 1.0, 1e100),
+            9.8696044010893589e200,
+        ),
+    ],
+)
+def test_2043_a_moment_or_entropy_at_extreme_parameters(ask, expected):
+    assert _silent(ask) == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize(
+    "ask, expected",
+    [
+        # nan from alpha = 172: gamma(alpha) is past the doubles
+        (lambda: surpyval.Gamma.moment(2, 200.0, 1.0), 40200.0),
+        # infinite, as the mean is from a shape of 1; it was nan
+        (lambda: surpyval.LogLogistic.moment(2, 10.0, 1.5), np.inf),
+        (lambda: surpyval.LogLogistic.moment(2, 10.0, 2.0), np.inf),
+        (lambda: surpyval.LogLogistic.moment(2, 3.0, 2.5), 38.482535956161424),
+        (lambda: surpyval.Logistic.moment(6, 1.0, 2.0), 101936.59885780168),
+        (lambda: surpyval.Gumbel.moment(5, 1.0, 2.0), -2247.1807714076322),
+        (lambda: surpyval.GumbelLEV.moment(3, -3.0, 1.0), -23.773310507076801),
+        (lambda: surpyval.Weibull.moment(0.5, 3.0, 2.0), 1.5699351423663697),
+        (lambda: surpyval.Gamma.moment(0.5, 3.0, 2.0), 1.1749820037332817),
+    ],
+)
+def test_2043_moments_at_ordinary_parameters(ask, expected):
+    assert _silent(ask) == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize(
+    "ask, expected",
+    [
+        # each an OverflowError: a coefficient past the doubles
+        (
+            lambda: surpyval.Exponential.moment(200, 50.0),
+            1.2673243309726426e35,
+        ),
+        (
+            lambda: surpyval.InverseGaussian.moment(200, 0.5, 30.0),
+            1.4287843411159411e41,
+        ),
+        (
+            lambda: surpyval.BirnbaumSaunders.moment(200, 0.1, 0.5),
+            272045518948.35223,
+        ),
+        # it took a derivative for each order, and did not end
+        (
+            lambda: surpyval.Logistic.moment(200, 1.0, 0.05),
+            2.3811082804250447e123,
+        ),
+        # the terms of its sum reach 1e36 with either sign
+        (
+            lambda: surpyval.Gumbel.moment(100, 1.0, 0.05),
+            1.5174502106190412e19,
+        ),
+        # right before too
+        (lambda: surpyval.Normal.moment(300, 1.0, 0.5), 3.935660243502935e230),
+    ],
+)
+def test_2043_a_moment_of_a_high_order(ask, expected):
+    assert _silent(ask) == pytest.approx(expected, rel=1e-11, abs=0.0)
+
+
+def test_2043_a_models_moment_beyond_the_doubles():
+    # the binomial sum over an offset of 0 took 0 times infinity: nan
+    weibull = Weibull.from_params([1e200, 2.0])
+    assert _silent(weibull.moment, 3) == np.inf
+    # each an OverflowError
+    late = Weibull.from_params([1.0, 2.0], gamma=1e200)
+    assert _silent(late.moment, 2) == np.inf
+    early = Weibull.from_params([1.0, 2.0], gamma=-1e200)
+    assert _silent(early.moment, 3) == -np.inf
+    gamma = surpyval.Gamma.from_params([200.0, 1.0])
+    assert _silent(gamma.var) == pytest.approx(200.0, rel=1e-10)
+
+
 def test_a_number_asked_for_as_a_number_is_answered_with_one():
     for value in (
         surpyval.NegativeBinomial.sf(3, 3, 0.4),

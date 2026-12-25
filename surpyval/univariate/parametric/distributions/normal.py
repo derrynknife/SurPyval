@@ -18,6 +18,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils import normal as norm
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import normal_standard, symmetric_moment
 from ._stable import normal_hazard
 
 
@@ -402,9 +403,7 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         >>> Normal.moment(2, 3, 4)
         np.float64(25.0)
         """
-        from scipy.stats import norm as scipy_norm
-
-        return scipy_norm.moment(m, mu, sigma)
+        return symmetric_moment(m, mu, sigma, normal_standard)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
@@ -434,7 +433,8 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         >>> Normal.entropy(3, 4)
         np.float64(2.8052328943245635)
         """
-        return 0.5 * np.log(2 * np.pi * np.e * sigma**2)
+        # (not the log of sigma^2, which can overflow or be 0)
+        return 0.5 * np.log(2 * np.pi * np.e) + np.log(sigma)
 
     def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return norm.logpdf(x, mu, sigma)
