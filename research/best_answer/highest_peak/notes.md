@@ -343,7 +343,8 @@ proven value.
 
 ## Files
 
-- `normal.md`, `normal.py`, `check_normal.py`: the Normal, whole.
+- `normal.md`, `normal.py`, `check_normal.py`: the Normal, whole; `certify.py`,
+  `check_certify.py`: the same in ball arithmetic.
 - `ceiling.py`: the ceilings, and `solve`.
 - `example.py`: a LogNormal with two peaks.
 - `samples.py`: the random samples.

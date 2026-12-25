@@ -217,16 +217,46 @@ Rows with no lower limit as in section 3, at `z >= h/A`. The sum does not rise
 with `h` if twice the number of failures at their own ends is at most `H` times
 the rate lost.
 
-## 9. What is shown, and what is not
+## 9. In ball arithmetic (`certify.py`)
+
+`normal.py` is ordinary floating point and passes a box with no allowance, so it
+shows the argument and is no certificate. `certify.py` is one. It is a separate
+program: it takes from `normal.py` only hints (a good member, how far out to go,
+the rate of the best exponential law), and a wrong hint can only make it fail.
+
+- Every number is a ball that holds the exact one (Arb, through `python-flint`,
+  220 bits), from the ages and their logs on. `x < y` counts only if it holds
+  for every pair of points of the two balls.
+- What has to be *equal* is not left to balls: ages are compared as given; the
+  first slope `c1`, equal distances from a touching age and shares that cancel at
+  `s*` are worked out in whole numbers and fractions (for a LogNormal: a sum of
+  logs is 0 if the product is 1).
+- Boxes are halved at a number both halves share, so that they cover what they
+  came from.
+- `B` need not be known to the last digit. A law's own value at the hint's rate is
+  a lower bound of it, and below that, or down from an edge, is below `B`. For
+  `highest`, the exponential laws of every rate are shown to lie under the best
+  member too, by cells in `h` alone, and the flat and one-age laws one by one.
+
+*What it costs*: with 3 to 8 rows about a second a sample, about ten times what
+`normal.py` takes; with 3 to 40 units about 5 seconds. Most of it is the error function. Interval
+arithmetic is the honest way here, not an allowance: the strict statements have
+no margin an allowance could be taken from.
+
+## 10. What is shown, and what is not
 
 - *Closed*: ranges that only touch; a failure exactly at its own window's end;
-  "nothing reaches `B`", strictly.
-- *Rounding*: `normal.py` is ordinary floating point, and a box passes with no
-  allowance. The strict tests have a margin only as large as the slopes they
-  find. So this file shows the argument, not yet a certificate.
+  "nothing reaches `B`", strictly; rounding.
 - *Not covered*: a slope that is exactly 0 at the best *exponential* law, or a
-  second order that is 0 as well at the flat one. Such a sample ends `open`, after
-  its budget of boxes. None of the random samples does.
-- `check_normal.py` puts random members against every bound here. It found no
-  fault; three of the bounds were nevertheless written too low at first, in cases
-  the random members did not come near. They were found by writing this down.
+  second order that is 0 as well at the flat one. Such a sample ends `open`, when
+  its budget of boxes is spent. So does one whose best member is above `B` by next to
+  nothing (1e-9 of it).
+- `highest` allows another member to be better by up to 1e-6. It does not say
+  that the maximum is at one place.
+- `Arb` is taken at its word, and so is Python.
+- `check_normal.py` and `check_certify.py` put random members against every bound
+  of the two programs, the second also false claims, which it has to refuse. They
+  found no fault in the bounds as they are now. But three bounds of `normal.py` and four places
+  of `certify.py` were too low or too bold at first where the random members did
+  not come near, and were found by reading the code against this page. That is a
+  reason for a second reader, not for trust in the tests.

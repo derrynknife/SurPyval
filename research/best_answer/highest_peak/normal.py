@@ -186,7 +186,7 @@ class Touch:
                 if l>c and q<r: t.beyond.append(("R",l-c,q-c,r-c,n))
                 if r<c and p>l: t.beyond.append(("L",c-r,c-p,c-l,n))
                 continue
-            far=lambda lo,hi:[x for x in(("L",c-lo) if np.isfinite(lo) and lo<c else None,("R",hi-c) if np.isfinite(hi) and hi>c else None) if x]
+            far=lambda lo,hi:[x for x in(("L",round(float(c-lo),13)) if np.isfinite(lo) and lo<c else None,("R",round(float(hi-c),13)) if np.isfinite(hi) and hi>c else None) if x]
             t.terms+=[(k,n,kind(p,q)) for k in far(p,q)]+[(k,-n,kind(l,r)) for k in far(l,r)]
             if kind(p,q)!=kind(l,r): t.open.append((far(l,r),n))
             if kind(p,q)!=kind(l,r): t.square+=[((j,k),n) for j in far(l,r) for k in far(l,r)]    # -log(1-x) <= x + x^2 up to x=1/2
@@ -399,5 +399,6 @@ def decide(P,start=None,tol=1e-6,Z=6.,budget=400_000,at=None):
         count[:]=[0,0]
     r=run(False); info.update(boxes=tuple(count),t=time.perf_counter()-t0,why=r)
     if r!="done": return "open: "+r,best[0],best[1],sum(count),info
+    if best[0]>B+1e-9*max(1,abs(B)): reached=None                                            # (a better one, nearer)
     if reached: info["reached"]=reached; best=[max(best[0],B),reached]
     return ("highest" if B==-inf or reached or best[0]>B+1e-9*max(1,abs(B)) else "none by tol"),best[0],best[1],sum(count),info
