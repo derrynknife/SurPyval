@@ -14,7 +14,7 @@ from surpyval import GeneralizedF, SurpyvalData
 from surpyval._likelihood_ratio import precision
 from surpyval.univariate.parametric.distributions import generalized_f
 
-#: 25 units, 13 of them below the detection limit, 6.89
+#: 25 units, 12 of them below the detection limit, 6.89
 LIMIT = 6.89
 SEEN = "9.17 11.76 8.09 13.9 6.9 6.94 20.6 8.07 7.99 8.09 8.3 14.21 16.1"
 #: Where the check of the lower 95% bound on ``mu`` went (a bound of two or
