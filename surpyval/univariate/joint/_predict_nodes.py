@@ -29,7 +29,9 @@ slope at the mode (:func:`_steep`):
   on intervals, halved where they have not settled. For more parameters it
   is a Gauss-Hermite grid, a larger one until it settles.
 
-An integral that does not settle says so (:func:`_warn_unsettled`).
+An integral that does not settle says so (:func:`_warn_unsettled`): where the
+last rule is more than :data:`ROUGH` from a rougher one, or, for three
+parameters, has moved by more than :data:`STILL_MOVES` from the rule before.
 
 An item's slope is taken in the parameters' scale given its readings, which
 tell it more closely than the prior does. Below :data:`STEEP`, at the mode
@@ -126,6 +128,12 @@ HUGE = 1e100
 #: from which it has settled, and from which it is said to be rough.
 SETTLED = 4e-4
 ROUGH = 1e-3
+#: ... and the change, from the last rule across the slope but one to the
+#: last, from which it is said to be rough too, by the number of varying
+#: parameters: a rough rule can be as far out as the one it is held against.
+#: Of 155 random predictions over 0.1% out at a thousand ``alpha``, ROUGH
+#: alone told of 114 and both of 126; of the 64 over 1%, of 62 and of 63.
+STILL_MOVES = {3: 2e-3}
 #: The relative change of an integral, from the adaptive grid to two of
 #: three and four points a parameter fewer, up to which the grid is kept
 #: however steep the hazard.
@@ -823,6 +831,7 @@ def _steep(
 
     left = np.arange(len(rows))
     peak = np.zeros(len(rows))
+    before = np.full(len(rows), np.nan)
     settled = True
     rules = _rules(q)
     for turn, (y, w, rough) in enumerate(rules):
@@ -848,7 +857,11 @@ def _steep(
             again.append(some[more])
             if last:
                 settled &= not np.any(change > ROUGH)
+                moved = np.abs(np.exp(before[some] - peak[some]) - A @ w)
+                moves = off(A @ w, moved, total @ w, some)
+                settled &= not np.any(moves > STILL_MOVES.get(q, np.inf))
                 more[:] = False
+            before[some] = peak[some] + np.log(A @ w)
             yield from _own_parts(
                 model,
                 mode,

@@ -293,6 +293,19 @@ def test_the_cut_is_found_below_any_hazard(path):
     np.testing.assert_allclose(survives, expected, rtol=1e-4)
 
 
+def test_an_average_that_still_moves_says_so(monkeypatch):
+    # With 15 points across the slope each way it is 1.1% out, and with 13
+    # it is as far out, which was taken for having settled
+    path = (1.0, 2.0, 0.25, 0.5, 1.0)
+    model = _curving(*path)
+    with pytest.warns(UserWarning, match="more than 0.1% out") as caught:
+        survives = float(model.sf(1e6))
+    assert len(caught) == 1
+    assert 0.005 < abs(survives / _curved_survival(1e3, *path) - 1) < 0.02
+    monkeypatch.setattr(_predict_nodes, "STILL_MOVES", {})
+    assert no_warnings(model.sf, 1e6) == survives
+
+
 def test_an_integral_that_does_not_settle_says_so(monkeypatch):
     # (no case is known that does not: so a tolerance none can meet)
     monkeypatch.setattr(_predict_nodes, "SETTLED", 1e-30)

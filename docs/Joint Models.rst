@@ -2458,8 +2458,8 @@ from the paths still running there and the hazard each has left. Where items
 differ so much that many of those still fail later, by more than about three
 factors of e in life for a standard deviation, a warning says that it may be
 more than 0.1% out. With three varying parameters, a marker that curves, it
-can be further out: by more than 1% in 32 of 181 random models at a thousand
-times ``alpha``, 28 of them with the warning, and by 14% in the worst.)
+can be further out: by more than 1% in 64 of 373 random models at a thousand
+times ``alpha``, 63 of them with the warning, and by 14% in the worst.)
 
 One item's dynamic prediction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
