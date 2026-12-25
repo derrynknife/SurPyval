@@ -147,8 +147,8 @@ to 0.54 of the fit's time and at most 0.7.
 
 Rounding: every value of `L` is allowed an error, row by row, of `1e-13` of one
 more than the row's size, times `1 + 1e-3/d` with `d` the row's distance to the
-nearest side of the square, times `1 + theta/30` (Gaussian: `1/sqrt(1 - rho^2)`).
-It goes into every top and slope. This is the one assumption that is not
+nearest side of the square, times `1 + theta/30` (Gaussian: `1/sqrt(1 - rho^2)`),
+over the width of an interval. It goes into every top and slope. This is the one assumption that is not
 proven: it is what the package's functions keep to where they were compared
 with 60 digits and more (`check_rounding.py`: at most a quarter of it used, by
 10,800 rows as near as 1e-9 to a side), not a bound derived for them. The first
@@ -161,12 +161,13 @@ For the Gaussian the sums of `(a - b)^2` and `(a + b)^2` are taken as they are;
 from the squares and products they cancel (the reader: pairs 1e-11 apart). And a
 point `z` is moved to the one whose `rho` is a double exactly.
 
-**The floor.** The package keeps every likelihood at 1e-300 or above, so far
-out its log-likelihood is a flat -690.78 a row and not `L`. The first version
-took that for `L`, and called a Joe at `theta = 9999.999` proven, 14,463 below
-its best (seed 202, case 24 of `check_proof.py`). A value with a row at the floor
-is now no value: nothing is proven from it, and a fit that stopped there is
-searched for again.
+**The floor.** The package kept every likelihood at 1e-300 or above, so far out
+its log-likelihood was a flat -690.78 a row and not `L`. The first version took
+that for `L`, and called a Joe at `theta = 9999.999` proven, 14,463 below its
+best (seed 202, case 24 of `check_proof.py`). The search itself was misled too.
+Rows are now taken in logs where they are too small for a float; a row that has
+no such form (a quadrant of the Student-t, some boxes) is said not to be known,
+and a value with one is no value: nothing is proven from it.
 
 **Far out.** Each side without an end needs a point past which `L` is below
 `L(p)`. For the `density` rows, with `n` of them and `D` the sum of the
