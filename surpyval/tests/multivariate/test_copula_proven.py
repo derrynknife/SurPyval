@@ -398,3 +398,25 @@ def test_a_likelier_answer_not_proven_passes_the_checks_itself(
     )
     model = family.fit(x, margins=[W, W])
     assert model.maximum == "unverified"
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("spread", [0.0, 1e-9, 1e-6])
+@pytest.mark.parametrize("seed", range(4))
+def test_a_nearly_perfect_gaussian_with_intervals_is_fitted(seed, spread):
+    """The proof's search went to a correlation that rounds to -1, where the
+    mass of a box divided by 0."""
+    r = np.random.default_rng(seed)
+    u = np.r_[r.uniform(0.1, 0.9, 10), 0.3, 0.6]
+    v = np.clip(1 - u + spread * r.normal(size=12), 0.01, 0.99)
+    x = np.column_stack([u, v])
+    lo, hi = x.copy(), x.copy()
+    lo[10:] -= 0.05
+    hi[10:] += 0.05
+    c = np.zeros((12, 2), dtype=int)
+    c[10:] = 2
+    margins = [Uniform(), Uniform()]
+    model = Gaussian.fit(x, c=c, xl=lo, xr=hi, margins=margins)
+    assert -1 < model.params[0] < -0.9
+    problem = _proof.Problem(Gaussian, dims_of(model), model.data.n)
+    assert problem.value(-23.4) == (-np.inf, np.inf)

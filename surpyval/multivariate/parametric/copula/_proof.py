@@ -58,7 +58,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 _ROUNDING, _NEAR_A_SIDE = 1e-13, 1e-3
 #: The rounding of the probabilities whose difference is the likelihood of a
 #: row with an interval, with a factor for the log of the nearest side.
-_DIFFERENCE = 6e-15
+_DIFFERENCE = 1.5e-14
 
 #: Rows of a kind beyond this many are put in about this many boxes, or
 #: about a fifteenth of the rows if that is more.
@@ -161,15 +161,12 @@ def rows_of(
             if not m.any():
                 continue
             kind, swap = _kind(int(a), int(b))
-            x, y = (u0[m], u1[m]), (v0[m], v1[m])
+            one, two = (u0[m], u1[m]), (v0[m], v1[m])
             if swap:
-                x, y = y, x
+                one, two = two, one
             wide, exact = 2 in (a, b), bool(sure[m].all())
-            out.append(
-                Rows(
-                    kind, x[0], x[1], y[0], y[1], weights[m], wide, 1.0, exact
-                )
-            )
+            n = weights[m]
+            out.append(Rows(kind, *one, *two, n, wide, 1.0, exact))
     if dims[0]["has_trunc"] or dims[1]["has_trunc"]:
         windows = [(d["ul"], d["ur"]) for d in dims]
         both = counted.copy()
@@ -359,6 +356,8 @@ class Problem:
         """``L``, without the margins' densities, and the most that
         rounding can have changed it by."""
         self.calls += 1
+        if self.gaussian and not abs(self.parameter(t)) < 1.0:
+            return -np.inf, np.inf  # (it rounds to 1: no copula)
         self.work.take(_WORK_VALUE + self.weights.size)
         known = np.ones(self.weights.shape, dtype=bool)
         rows = self.family._rows_loglik([self.parameter(t)], self.dims, known)
@@ -907,6 +906,9 @@ def _uphill(problem: Problem, t: float) -> float:
         return -value if np.isfinite(value) else np.inf
 
     low, high = problem.low, problem.high
+    if problem.gaussian:
+        # (past this a correlation has a few doubles left before 1)
+        low, high = -17.0, 17.0
     size = 1.0 if problem.gaussian else max(t - low, 0.05)
     ends = []
     for side in (-1, 1):
