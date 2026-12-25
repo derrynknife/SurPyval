@@ -7,7 +7,6 @@ The likelihoods here are written apart from the package's, in 40 digits."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -20,6 +19,8 @@ from surpyval.univariate.parametric.royston_parmar import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
 
 INF = float("inf")
 

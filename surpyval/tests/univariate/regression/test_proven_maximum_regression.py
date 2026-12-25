@@ -5,7 +5,6 @@ there is (``fitters.concave``, ``utils.maximum_proof``)."""
 import json
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy import stats
@@ -13,7 +12,6 @@ from scipy.optimize import minimize
 from scipy.special import gammaln
 
 import surpyval as surv
-from surpyval.tests.univariate.regression._exact_rise import rise_near
 from surpyval.univariate.regression import _likelihood
 from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
@@ -177,6 +175,9 @@ def test_nothing_is_claimed_where_nothing_is_proven(fit):
 def test_a_gammas_failures_are_proven(fixed):
     """Against the likelihood written out in 40 digits, by Newton's method
     from the fit, and searches from elsewhere."""
+    mp = pytest.importorskip("mpmath")
+    from surpyval.tests.univariate.regression._exact_rise import rise_near
+
     rng = np.random.default_rng([20261225, 77, len(fixed)])
     for shape in (0.4, 1.0, 5.0, 60.0):
         Z = np.c_[rng.normal(size=14).round(2), rng.integers(0, 2, 14)]
@@ -495,6 +496,7 @@ def test_a_window_across_the_last_float_of_a_normal_tail(name, window):
     and one to -37.51 was 1.7e-3, with a slope to match. Both are the
     distribution's own logs now, and against 60 digits."""
 
+    mp = pytest.importorskip("mpmath")
     low, high = window
     # (two standard deviations to a unit, so that -37.7 is a mean of 100)
     lives = np.array([1000.0 + 20.0 * low, 1000.0 + 20.0 * high])
@@ -578,6 +580,7 @@ def test_a_narrow_window_far_down_the_tail_is_known(name):
     """Its probability is the density times its width, and the density had
     underflowed: the window's log was -inf, and called known."""
 
+    mp = pytest.importorskip("mpmath")
     low, high = 0.4825523405161177, 0.4825523405219458
     Z = np.array([[-1.0]])
     shape = 0.006731958574397218

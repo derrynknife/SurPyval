@@ -1,7 +1,9 @@
 """How far a function's maximum is above a point next to it, in many
 digits."""
 
-import mpmath as mp
+import pytest
+
+mp = pytest.importorskip("mpmath")
 
 
 def rise_near(fun, d):

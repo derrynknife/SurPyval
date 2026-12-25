@@ -6,7 +6,6 @@ The likelihood here is written apart from the package's, in 40 digits."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy import stats
@@ -16,6 +15,8 @@ import surpyval as surv
 from surpyval import AcceleratedLife, life_models
 from surpyval.tests.univariate.regression._exact_rise import rise_near
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+mp = pytest.importorskip("mpmath")
 
 #: The life of each model, of the parameters as the fit gives them and a
 #: stress row.
