@@ -14,8 +14,9 @@ ctx.prec = 100
 one, zero = arb(1), arb(0)
 class Open(Exception): pass
 def num(v): v = Fraction(v); return arb(v.numerator)/arb(v.denominator)
-def up(x): return float(x.upper())+abs(float(x.upper()))*1e-15+1e-300          # a float not below the ball
-def dn(x): return float(x.lower())-abs(float(x.lower()))*1e-15-1e-300
+def up(x):                                                                        # a float not below the ball: infinite if there's no telling
+    v = float(x.upper()); return math.inf if math.isnan(v) or v == math.inf else -1e308 if v < -1e308 else v+abs(v)*1e-15+1e-300
+def dn(x): return -up(-x)
 def soft(z): return (1+z.exp()).log() if z < 40 else z+(1+(-z).exp()).log()      # log(1 + e^z)
 
 class Group:

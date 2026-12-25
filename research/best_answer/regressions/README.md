@@ -1,5 +1,7 @@
 # Regressions on truncated data
 
+What to build from this, and what not yet: `guide.md`.
+
 ## Part 1: units that joined late (exact failures and running units)
 
 **Status:** a full written argument. A second reader checked sections 0 to 3 step
@@ -436,6 +438,9 @@ A random test can show an error. It proves nothing.
 - Part 3: `logistic.py`, `test_logistic.py`, `jobs_logistic.txt` and
   `example_logistic.py`. They need python-flint.
 - Part 5: `windows.py`, `test_windows.py` and `jobs_windows.txt`.
+- Part 6: `weibull_windows.py` (python-flint), `test_weibull_windows.py`, `test_weibull_groups.py`,
+  `jobs_weibull_windows.txt`, `example_weibull_windows.py`, and `check_against_certify.py` with `jobs_certify.txt`.
+- `guide.md`: which parts to build into the package, and `cost.py`: what they cost.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt`, `tally.py`, `rises.py` and
   `example_corrections.py`.
 - `scale.py`: the same samples in other units and from other origins.
@@ -810,6 +815,10 @@ seconds.
 A search far out never came above the ceiling. It often stopped below the floor,
 which is a value that is reached, so the patterns find what such a search misses.
 
+Rounding a very negative number up to a float gave "not a number" (below -1e308), and one of
+those would have spoiled the order in which the boxes are taken. No value here comes near
+that. It's put right (`up()`), and the 920 samples gave the same table again.
+
 ## Part 4: no exact failure
 
 **Status:** a written argument. A second reader redid it and found one step wrong,
@@ -1075,6 +1084,198 @@ window. Nothing disagreed.
 A search at `b` = 1e-4 gave `B` to 4e-7. The likelihood agrees with mpmath to 2e-11,
 `b` from 1e-5 to 10.
 
+## Part 6: windows that end, Weibull and Gumbel, exact failures
+
+**Status:** a written argument, not yet read by anyone else. It covers WeibullAFT,
+WeibullPH and GumbelPH (`y` the log age, for Gumbel the age) with any covariates.
+Failures are known exactly, each in a window `(l, r]` that may be open at either end.
+Running units have no end (`r` infinite). A unit still running in a window that
+ends isn't an exact row, and isn't covered.
+
+**Result.**
+
+| the data | the answer |
+|---|---|
+| a mix | no maximum |
+| no way out (below) | a maximum |
+| no covariate, or one factor | **decided both ways,** by computing (`groups()`) |
+| one covariate on a line | `B` with a floor and a ceiling (`limits()`). A fit above the ceiling proves a maximum. "None" isn't proven |
+| more covariates | the ways out are named below, one for each side of the covariates' convex hull. Not written as code |
+
+Write `k = x'c + log b`, so a unit's hazard is `exp(k + b v)`, and
+`I(p, q)` for the integral of `exp(b v)` over `(p, q)`. A failure adds
+
+    k + b y - exp(k) I(l, y) - log(1 - exp(-exp(k) I(l, r)))
+
+without the last term if its window has no end. A running unit adds `-exp(k) I(l, y)`.
+
+**A mix** is `(beta, delta)`, not 0, with `beta >= 0`, `beta y + x'delta = 0` at every
+failure inside its window, and `<= 0` at every running unit and at every failure at the
+very end of its window (`y = r`).
+
+### Argument
+
+**1. With a mix there's no maximum.**
+
+- *`beta > 0`.* Go along it in `(b, c)`. At a failure with equality `z(y) = b y + x'c` stays,
+  and `I(l, y)` shrinks like `1/b`, so the unit adds `log b` and something bounded. At a
+  failure at `y = r` with `< 0`, let `q = exp(k + b r)` and `m` be the integral of `exp(-b u)` over
+  `(0, r - l)`. The unit adds `log q - log(exp(q m) - 1)`, which falls in `q` and in `m`. Along the
+  mix `z(r)` falls, so `q m` goes to 0, and what's left is `-log m`, like `log b`. A running
+  unit adds at least `-exp(z(y))`, which doesn't rise. So `L` goes to infinity.
+- *`beta = 0`.* `b` stays, and `k` stays at the failures inside. Elsewhere `k` stays or falls. A
+  running unit then gains. So does a failure at `y = r`, by the formula just above. The
+  columns aren't aliased, so some unit changes, and `L` rises from every point.
+
+**2. `b` to infinity, no mix: `L` goes to minus infinity.** Let `w = -x'c/b`, the age about
+which the unit's law gathers. For `b >= 1/(y - l)` at every late unit, a failure adds at most
+
+    log b + 3/2 - b times how far y is from the point of (.., r] nearest to w
+
+and a running unit at most `-b (y - w)` if `w < y`, else 0. (Four cases, with `t = b (y - w)`:
+`w <= y`; `y < w <= r`; `w > r`; running. In each, `I(l, y)` is at least `1 - 1/e` of its value
+without late entry.) The sum of the distances is made of finitely many linear pieces in `c/b`
+and isn't below 0, so it has a least value. That's 0 only at a mix. So `L` is at most
+`f (log b + 3/2) - b` times a number above 0, with `f` failures.
+
+**3. `b` to 0.** A failure adds at most `log(exp(k + b y) / (exp(k) I(l, y)))`, because
+`-s - log(1 - exp(-s)) <= -log s`. From new that's `log b`. So with a failure from new, minus
+infinity. Else take a part of the sequence on which every `k` has a limit.
+Plus infinity: minus infinity for any unit. A number: the flat law with rate `exp(k)` on
+the window; a running unit from new gives minus infinity. Minus infinity: a failure's law
+becomes uniform on its window, if that ends; if not, it adds minus infinity. A
+running unit adds 0 (at most 0 from new, and 0 is reached if `k` falls faster than `log b`).
+
+**4. `b` to a number above 0, `c` without end.** Plus infinity for a `k` gives minus
+infinity. A failure whose `k` goes to minus infinity gets the law `exp(b v)` on its window:
+it adds `b y - log I(l, r)` if the window ends, else minus infinity. A running unit adds 0.
+
+**So `B` is the highest of these:**
+
+- *flat:* `b = 0` and every `k` a number, if every unit is late;
+- *a pattern:* some units have `k` a number (`0`), the others minus infinity (`-`), with
+  `b >= 0`. Every `-` failure's window ends.
+
+As in part 3 the patterns are the signs of `x'delta` for one `delta`, here `0` or below. And only
+those with the most `0` count: such `delta` form a closed cone without a line, so each is a
+sum of extreme rays, a ray's `-` units are among those of `delta`, and in the ray's problem the
+other units can still run to minus infinity.
+
+**An extreme ray is a side of the covariates' convex hull.** `x'delta <= 0` for all, with
+equality on as many units as fix `delta` up to its length: a facet, with `0` on it and `-` off it.
+So there are
+
+- without covariates one: every unit `-`, and `B` is the highest of the sum of `b y - log I(l, r)`;
+- with one covariate two: the lowest value at `0` and all others `-`, or the highest;
+- with two at most as many as there are different rows; with `p`, of the order of that number
+  to the power `p/2` (rounded down).
+
+**No way out.** If some unit, failed or running, is from new and every facet has a failure off
+it whose window has no end, nothing is left, and there's a maximum. (`b = 0` needs a unit from
+new to run and to have `-`, so a facet.) With no window that ends, that's part 1's rule.
+
+**When the data decide.** Take a pattern's best `(b, c0)` and its ray `rho`. At `c0 + t rho` a `-` unit
+adds to its limit
+
+    exp(x'c0 + log b + t x'rho) [I(l, r)/2 - I(l, y)]      failed      (running: -I(l, y))
+
+and terms of the second order. The units with the smallest `|x'rho|` count most. If their sum is
+above 0 there's a maximum. (`-log((1 - exp(-s))/s) = s/2 - s^2/24 + ...`.) If it isn't,
+nothing is proven for the whole.
+
+### No covariate, or one factor: decided both ways
+
+Let every group of units have a `k` of its own. That's no covariate, one with two values,
+or a factor with any number of levels, and `L` is a sum over the groups at each `b`.
+
+**In `e = exp(k)` a group's sum `F(b, e)` is concave, `b` being fixed.** A failure's part is
+`-log((1 - exp(-s))/s) - e I(l, y)` with `s = e I(l, r)` and what doesn't change with `e`. The
+first has the second derivative `-1/s^2 + 1/(4 sinh(s/2)^2) < 0`. Without an end it's `log e - e I`.
+So at each `b` a group has one best `e`, and it's 0, the limit, exactly when every
+failure in it has a window that ends and
+
+    D(b) = sum over its failures of I(l, r)/2 - sum over all its units of I(l, y) <= 0
+
+Let `M(b)` be the sum over the groups of the best `F(b, e)`. **Then `L` has a maximum exactly when
+`M` has a highest point at some `b > 0` where the best `e` is above 0 in every group.** Everything
+is a search in one number. In ball arithmetic:
+
+- *"Maximum":* a fit above a ceiling of `B`. Here `B` is the highest, over `b` and the groups `g`
+  that can lose their hazard, of `M(b)` with `F_g(b, 0)` in place of `g`'s best; and `M(0)` if every unit is late.
+- *"None":* the whole of `b` is cut into strips, and each is settled by one of three.
+  (i) `D(b) < 0` throughout for some group: `L` is below its limit with `e = 0`, at most `B`. (ii) A ceiling
+  of `M` below `B`. (iii) On a strip `0 <= b <= q`, every unit late: `L` falls in `b` wherever it
+  could reach `B`, so it's below its value at `b = 0`.
+
+*Ceilings.* On a box of `(b, k)`: `k + b y - exp(k) I(l, y)` is concave, so it's below its tangent plane
+at the middle. `t = k + log I(l, r)` is convex, so it's above its tangent plane `t0`.
+`-log(1 - exp(-exp(t)))` falls and is convex in `t`, so it's below its value at `t0`, and that's below
+its chord over the range of `t0` on the box. The sum is linear. *Outside:* `b` large by step 2, `b` small
+with a failure from new by `log b`; `k` large by one unit's `k - exp(k) (y - l)`; `k` small by
+`exp(k)` times half the sum of `I(l, r)` above the limit, or, if a failure has no end, by `k` itself.
+
+The same boxes, over a facet's `(b, k)` with the tangents of the `-` units added, give `limits()`.
+
+**`D < 0` at the best limit law proves nothing alone.** Four units failed at 9, 15, 20 and 24 and would
+only be known of by 37; two are still running at 17 and 22; all from new
+(`example_weibull_windows.py`, in 50 digits). The best limit law has `b` = 1.1888, `B` = -3.308072, and `D` is
+below 0 there. The highest `L` for a given shape is 0.27 below `B` at shape 2. But at shape
+3.6105 and scale 21.672 `L` is -3.255922, above `B`: a maximum. That's why the strips have to
+cover every `b`.
+
+**A ceiling for any covariates that way.** A regression is the model with every different row of covariates as
+a group, kept to a subspace. Each of its ways out is one of that model's. So `groups()` with each row
+as a group gives a ceiling for the regression's `B`: a fit above it proves a maximum. That's of use
+for factors, not for a covariate that differs at every unit (then there's a mix).
+
+### Checks
+
+Seeds and counts are in `jobs_weibull_windows.txt` and `jobs_certify.txt`, fixed before the run and never
+changed. Samples of 3 to 24 units: windows that end or don't, late entry or from new, right truncation at
+one common age, up to 70% still running.
+
+*Against another method.* `highest_peak/certify_laws.py` covers the whole plane for a Weibull without
+covariates in another way, and was written by another session. On 640 samples
+(`check_against_certify.py`):
+
+| `groups()` | the certificate | samples |
+|---|---|---|
+| maximum | highest | 434 |
+| none | none | 198 |
+| none, a mix | no limit | 7 |
+| maximum | open | 1 |
+
+*Against a search of its own,* that knows nothing of `B`:
+
+| | samples | no way out: a maximum | a fit above `B`: a maximum | none | a mix |
+|---|---|---|---|---|---|
+| no covariate | 280 | 80 | 118 | 77 | 5 |
+| 2 groups | 100 | 12 | 41 | 46 | 1 |
+| 3 groups | 100 | 14 | 44 | 42 | 0 |
+| 4 groups | 45 | 1 | 11 | 33 | 0 |
+
+Nothing disagreed and nothing was left open. The search never came above `B` where the verdict was
+"none". Its own `B` was at most 2e-5 below the floor, never above a ceiling, and where the verdict is
+"none", which gives no ceiling, never 0.001 above the floor. The median time was 0.01 to 1.3 seconds, the longest 30.
+
+| | samples | no way out | above the ceiling of `B` | none found | a mix |
+|---|---|---|---|---|---|
+| one covariate, `limits()` | 120 | 15 | 54 | 45 | 6 |
+
+The floor and the ceiling were at most 9e-6 apart (1e-7 unless 40,000 boxes ran out). A search far out
+came no higher than 2e-5 above the ceiling (it stops at `b` = 1e-5, not at 0), and no lower than
+5e-6 below the floor.
+
+**Faults of the scripts found on the way.** The seeds that showed them were kept and run again, with
+fresh ones beside them. None gave a wrong verdict.
+
+- A very negative number rounded up came out as "not a number" (part 3 has the same fix).
+- `groups()` left samples open that it now decides: it looked for the best `k` no lower than -40, though it
+  goes down with `b`; it scanned `b` only up to a first guess of the far end; and at `b = 0` it kept wide cells
+  that it hadn't halved. Once its floor for `B` was 0.008 too low (a second peak in `b`).
+- The test's own likelihood lost its digits where a hazard was near 1e-319, and its scan of `b` once stepped
+  over a narrow peak: `B` = -7.382488 there, as `groups()` said, not -7.3969.
+
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
 - **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
@@ -1085,14 +1286,11 @@ A search at `b` = 1e-4 gave `B` to 4e-7. The likelihood agrees with mpmath to 2e
 - **Weibull with covariates, late units found failed, and units from new both
   found failed and running.** The running ones need `x'k` below `log b`, the others
   above.
-- **Windows that end, the rest.** Outlines, not checked.
-  - *Weibull and Gumbel, exact failures.* Not concave. A unit in a window with an
-    end doesn't have to keep a hazard above 0. As `x'c` runs to minus infinity its law
-    becomes `exp(b v)` on the window, with the same `b` for every such unit, whatever
-    its covariates. So the limits are sign patterns again, `-` for units whose
-    window ends and `0` for the rest, and as `b` goes to 0 they join the flat laws
-    `exp(-r v)`, `r = exp(x'k)` or 0. The boxes of part 3 should give each a ceiling.
-  - *Rows that aren't exact, in windows that end.* A row's chance is a ratio of two
+- **Windows that end, the rest.**
+  - *Weibull and Gumbel, exact failures, two covariates or more:* the ways out are known
+    (part 6), their ceilings aren't written.
+  - *LogisticPO and LogLogistic, exact failures:* not looked at.
+  - *Rows that aren't exact* (an outline, not checked). A row's chance is a ratio of two
     integrals, and its log is no longer concave, not even at the edge. Both
     families would need boxes.
 - **Frailty and mixtures:** not looked at.
