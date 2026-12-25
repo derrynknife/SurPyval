@@ -390,7 +390,10 @@ def times_at_hazard(
     exp(-H_target)`` as the caller has it, which the inversion takes as
     it is."""
     from ._closed_form_qf import closed_form_times
+    from ._count_life import count_quantiles, is_discrete
 
+    if is_discrete(model.distribution):
+        return count_quantiles(model, params, rows, H_target, p)
     H_target = np.asarray(H_target, dtype=float)
     rows = np.asarray(rows, dtype=float)
     out = closed_form_times(model.model, params, rows, H_target)
@@ -887,8 +890,17 @@ class RestrictedMeanMixin:
         callers say so."""
         from scipy.integrate import quad_vec
 
+        from ._count_life import count_means, is_discrete
+
         out = np.full(taus.shape, np.nan)
         ok = ~np.isnan(taus) & np.all(np.isfinite(rows_c), axis=1)
+        if is_discrete(self.distribution):
+            out[ok] = count_means(
+                lambda k, row: self.model.sf(k, row, *params),
+                rows_c[ok],
+                taus[ok],
+            )
+            return out
         # (nothing to integrate: a quadrature of 0 alone has no relative
         # error to reach, and does not end)
         out[ok & (taus == 0)] = 0.0
@@ -1603,12 +1615,20 @@ class RestrictedMeanMixin:
         ``m`` each row's median at ``params`` (so the integrand's scale
         is the row's own); ``S = 1`` below the support's start. A row
         alone, and the rows that quadrature does not suit, are integrated
-        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`)."""
+        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`). On a
+        discrete baseline the sum of ``S`` over the counts."""
         from scipy.integrate import quad_vec
+
+        from ._count_life import count_means, is_discrete
 
         out = np.full(rows_c.shape[0], np.nan)
         ok = np.all(np.isfinite(rows_c), axis=1)
         if not ok.any():
+            return out
+        if is_discrete(self.distribution):
+            out[ok] = count_means(
+                lambda k, row: self.model.sf(k, row, *params), rows_c[ok]
+            )
             return out
         r_ok = rows_c[ok]
         lower = float(self.distribution.support[0])

@@ -849,6 +849,11 @@ job's limit. Locally:
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
+The parts balanced by the recorded times depend on the interpreter and on
+the packages installed, so run every part in one environment, as CI does. To
+spread a run over machines that differ, leave ``--shard-durations`` out: a
+test's part then depends on its id alone, and no test falls between two parts.
+
 Every change is tested locally by the tests for what it changed, before it is
 pushed:
 

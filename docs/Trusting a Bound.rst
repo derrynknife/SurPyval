@@ -101,7 +101,8 @@ that group. (A few models cannot tell the two apart, and give ``nan`` for all.)
 *Is it the maximum?* For the common models that is proven, not only checked,
 and ``model.maximum`` is ``"verified"``: ``model.maximum_gap`` is the most by
 which the log-likelihood of any other parameter values can be above the fit's,
-and it is at most 0.000001. Each estimate is then within 0.0014 standard errors
+and it is at most 0.000001 (times the mean weight, for a fit with weights
+``w``). Each estimate is then within 0.0014 standard errors
 of the best one. For the other models it is ``"not proven"``, and
 ``maximum_gap`` is ``None``. Their fits are checked where the search stopped (a
 zero gradient, and a log-likelihood that curves down in every direction), which

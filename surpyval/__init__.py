@@ -279,6 +279,21 @@ _LAZY = {
         ),
         "surpyval.univariate.equivalence",
     ),
+    # A life that ages faster the longer since its last service
+    **dict.fromkeys(
+        (
+            "ExponentialServiceAgeing",
+            "GammaServiceAgeing",
+            "LogLogisticServiceAgeing",
+            "LogNormalServiceAgeing",
+            "ServiceAgeing",
+            "ServiceAgeingFitter",
+            "ServiceAgeingModel",
+            "ServicedLife",
+            "WeibullServiceAgeing",
+        ),
+        "surpyval.univariate.service_ageing",
+    ),
     # Relative survival: net survival and excess hazards beyond a
     # population's own rates (a rate table)
     **dict.fromkeys(
@@ -291,7 +306,10 @@ _LAZY = {
     **dict.fromkeys(
         (
             "CompetingRisks",
+            "CompetingRisksFrailty",
             "CompetingRisksProportionalHazards",
+            "DiscreteTimeCompetingRisks",
+            "DiscreteTimeCompetingRisksModel",
             "FineGray",
             "ParametricCompetingRisks",
             "ParametricCompetingRisksRegression",
@@ -302,6 +320,7 @@ _LAZY = {
     ),
     **dict.fromkeys(
         (
+            "DiscreteTimeMultiState",
             "MultiState",
             "MultiStateProportionalHazards",
             "PanelMultiState",
@@ -320,8 +339,11 @@ _LAZY = {
             "ARI",
             "AndersenGill",
             "CauseSpecificAndersenGill",
+            "CauseSpecificFrailty",
             "CauseSpecificMCF",
             "CauseSpecificNHPP",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
             "CauseSpecificProportionalIntensity",
             "ChangePoint",
             "CoxLewis",
@@ -330,6 +352,7 @@ _LAZY = {
             "EffortClock",
             "GeneralizedOneRenewal",
             "GeneralizedRenewal",
+            "GhoshLin",
             "GoelOkumoto",
             "HPP",
             "InflectionS",
@@ -341,9 +364,15 @@ _LAZY = {
             "PanelCountMCF",
             "PanelCountRegression",
             "PrenticeWilliamsPeterson",
+            "ProportionalIntensityARA",
+            "ProportionalIntensityARI",
+            "ProportionalIntensityG1Renewal",
             "ProportionalIntensityHPP",
             "ProportionalIntensityNHPP",
+            "ProportionalIntensityRenewal",
             "RayleighDefects",
+            "RecurrentCoxFrailty",
+            "TerminalMCF",
             "WeiLinWeissfeld",
             "YamadaDelayedS",
         ),
@@ -552,6 +581,7 @@ if TYPE_CHECKING:
         survival_probability,
     )
     from surpyval.multistate import (
+        DiscreteTimeMultiState,
         MultiState,
         MultiStateProportionalHazards,
         PanelMultiState,
@@ -568,8 +598,11 @@ if TYPE_CHECKING:
         HPP,
         AndersenGill,
         CauseSpecificAndersenGill,
+        CauseSpecificFrailty,
         CauseSpecificMCF,
         CauseSpecificNHPP,
+        CauseSpecificPanelCountMCF,
+        CauseSpecificPanelCountRegression,
         CauseSpecificProportionalIntensity,
         ChangePoint,
         CoxLewis,
@@ -578,6 +611,7 @@ if TYPE_CHECKING:
         EffortClock,
         GeneralizedOneRenewal,
         GeneralizedRenewal,
+        GhoshLin,
         GoelOkumoto,
         InflectionS,
         JelinskiMoranda,
@@ -588,9 +622,15 @@ if TYPE_CHECKING:
         PanelCountMCF,
         PanelCountRegression,
         PrenticeWilliamsPeterson,
+        ProportionalIntensityARA,
+        ProportionalIntensityARI,
+        ProportionalIntensityG1Renewal,
         ProportionalIntensityHPP,
         ProportionalIntensityNHPP,
+        ProportionalIntensityRenewal,
         RayleighDefects,
+        RecurrentCoxFrailty,
+        TerminalMCF,
         WeiLinWeissfeld,
         YamadaDelayedS,
     )
@@ -605,7 +645,10 @@ if TYPE_CHECKING:
     )
     from surpyval.univariate.competing_risks import (
         CompetingRisks,
+        CompetingRisksFrailty,
         CompetingRisksProportionalHazards,
+        DiscreteTimeCompetingRisks,
+        DiscreteTimeCompetingRisksModel,
         FineGray,
         ParametricCompetingRisks,
         ParametricCompetingRisksRegression,
@@ -681,6 +724,17 @@ if TYPE_CHECKING:
         ExcessHazard,
         RateTable,
         RelativeSurvival,
+    )
+    from surpyval.univariate.service_ageing import (
+        ExponentialServiceAgeing,
+        GammaServiceAgeing,
+        LogLogisticServiceAgeing,
+        LogNormalServiceAgeing,
+        ServiceAgeing,
+        ServiceAgeingFitter,
+        ServiceAgeingModel,
+        ServicedLife,
+        WeibullServiceAgeing,
     )
 
 # The subpackages ``import surpyval`` used to import, so that

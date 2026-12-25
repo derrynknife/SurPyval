@@ -688,6 +688,10 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
     return None
 
 
+#: How far apart two probabilities have to be to be told apart for certain.
+_APART = 1e-12
+
+
 def _tends_to_a_chance(r: Rows, dense: bool) -> bool:
     """Whether the rows' likelihoods do, towards ``min(u, v)``, what one of
     the two cases of :func:`runs_off` asks: with ``dense``, the first."""
@@ -696,14 +700,14 @@ def _tends_to_a_chance(r: Rows, dense: bool) -> bool:
         return dense
     if r.kind == "density":
         return r.exact and bool(np.all(u == v))
-    if dense and r.kind in ("below", "above") and np.any(u == v):
-        return False
+    # (by more than their rounding: a turned series is at ``1 - v``, whose
+    # last digit can put a row that only touches the line inside it)
     if r.kind == "below":
-        return bool(np.all(v >= u if dense else v > u))
+        return bool(np.all(v - u > _APART))
     if r.kind == "above":
-        return bool(np.all(v <= u if dense else v < u))
+        return bool(np.all(u - v > _APART))
     if r.kind == "side":
-        return dense and bool(np.all(u > v))
+        return dense and bool(np.all(u - v > _APART))
     return True
 
 

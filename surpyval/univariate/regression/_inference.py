@@ -48,7 +48,8 @@ from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import warn_no_covariance
 
 from ._aliasing import aliased_bound
-from ._bounds import logit_sf_bound
+from ._bounds import logit_sf_bound, logit_transformed_cb
+from ._count_life import count_quantile_cb, is_discrete
 from ._ran_off import failures_at
 
 if TYPE_CHECKING:
@@ -901,10 +902,12 @@ class InferenceMixin:
         was on the logit before v0.22). Each keeps ``sf`` in ``(0, 1)``,
         and is formed from the cumulative hazard so the ``Hf`` bound has
         no ceiling where ``sf`` underflows. ``hf``/``df`` use a log-scale
-        bound (so they stay positive). On an additive hazards model one
-        warning counts the covariate rows at which the Wald bound can reach
-        parameters whose failure rate ``h_0(x) + beta'Z`` is negative,
-        where the model is not a distribution: it is approximate there.
+        bound (so they stay positive), or a logit-scale one on a discrete
+        baseline, where they are probabilities. On an additive hazards
+        model one warning counts the covariate rows at which the Wald bound
+        can reach parameters whose failure rate ``h_0(x) + beta'Z`` is
+        negative, where the model is not a distribution: it is approximate
+        there.
 
         ``method="lr"`` gives the likelihood-ratio bound instead, as for
         the univariate models' ``cb(method="lr")``: at each ``x`` and row
@@ -1068,9 +1071,13 @@ class InferenceMixin:
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
             )
-            out = _nan_outside(
-                log_transformed_cb(est, se, alpha_ci, bound), outside
+            # (a discrete life's hazard and mass are probabilities)
+            transformed = (
+                logit_transformed_cb
+                if is_discrete(self.distribution)
+                else log_transformed_cb
             )
+            out = _nan_outside(transformed(est, se, alpha_ci, bound), outside)
             self._warn_wald_past_support(
                 "cb",
                 rows,
@@ -1183,7 +1190,10 @@ class InferenceMixin:
             ``'bootstrap'`` is the percentile interval of the quantile
             over the case bootstrap refits of :meth:`cb`, and ``'bca'``
             the BCa interval of the same refits' quantiles, as there;
-            both need the data.
+            both need the data. On a discrete baseline the bound is, by
+            every method, the first count at which the end of :meth:`cb`'s
+            band on ``ff`` reaches ``p``, as for the discrete
+            distributions.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only). Default 1000.
@@ -1297,6 +1307,19 @@ class InferenceMixin:
         from ._likelihood_ratio import quantile_cb_lr
 
         lr = method == "lr"
+        if is_discrete(self.distribution):
+            return count_quantile_cb(
+                self,
+                probs,
+                rows,
+                bound,
+                alpha_ci=alpha_ci,
+                method=method,
+                n_boot=n_boot,
+                random_state=random_state,
+                robust=robust,
+                cluster=cluster,
+            )
         t_hat = np.asarray(self.qf(probs, rows), dtype=float).reshape(-1)
         if lr:
             instead = function_advice(

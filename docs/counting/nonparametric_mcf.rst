@@ -8,8 +8,10 @@ events, right-censored end-of-observation rows, left truncation (delayed
 entry), right truncation (``tr``, which ends an item's observation like an
 end-of-observation row there) and gapped multi-window observation, and gives
 confidence bounds
-via ``mcf_cb``: from the Lawless-Nadeau robust variance, or with
-``method="bootstrap"`` the case bootstrap over the items.
+via ``mcf_cb``: from the jackknife variance over the items with Student's
+t (by default), the Lawless-Nadeau robust variance with the normal quantile
+(``variance="robust"``), or with ``method="bootstrap"`` the case bootstrap
+over the items.
 ``NonParametricCounting.fit`` returns a fitted instance of the class
 below.
 

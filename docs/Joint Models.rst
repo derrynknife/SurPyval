@@ -117,7 +117,11 @@ in several pieces where the hazard is steep over an item's life (a shape
 above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
-is ``"unverified"``. That is the integral over age. The grid over the path
+is ``"unverified"``. (From a shape of about 200 on this can fail: two
+splits can miss the hazard together, agree, and give a log-likelihood far too
+high. Failure ages all within a thousandth of each other
+lead a search there. Every such fit seen was ``"unverified"``; do not use its
+estimates.) That is the integral over age. The grid over the path
 parameters is looked at too, against one of two points fewer a parameter,
 but only a change of more than 0.1 in an item's log-likelihood turns a
 search away. So the log-likelihood of a fit that passes its checks can be
@@ -1013,8 +1017,10 @@ is harder to identify than another, the modes' estimates are biased.
 What is refused, each saying what to do: a mode on an item still
 running, a mode with fewer failures
 than it has parameters of its own (the message gives the counts),
-``"alpha"`` in ``shared``, the accelerated survival part (``JointAFT``)
-and the two-stage estimate. Data with one mode only, or with no event
+``"alpha"`` in ``shared``, and the accelerated survival part
+(``JointAFT``). The two-stage estimate (`A quick first look: the two-stage
+fit`_) takes modes where every failure is at a known age by a known mode and
+they share nothing, and refuses the rest. Data with one mode only, or with no event
 types, give the model of one kind of failure, exactly as before. Each
 mode adds its cumulative hazard to every item's likelihood, so a fit
 with two modes takes about twice as long.
@@ -2315,7 +2321,8 @@ refused for a model of several.
   60, the four path parameters correlated across the markers (the
   starts 0.5), both markers in the hazard (0.8 and 0.08 a unit), every
   parameter varying and every correlation estimated on the full grid.
-  All 200 fits reached a verified maximum (55 s each, the median). The
+  All 200 fits passed every check of their maximum (55 s each, the
+  median; 140 s on a 4-processor cloud machine a month later). The
   95% intervals of all 20 parameters covered the truth 92.0% to 97.0% of
   the time (Monte Carlo se 1.5%): the effects 92.5% (vibration) and
   95.5% (temperature), the cross-correlations 92.0% to 95.0%. Biases
@@ -2392,8 +2399,7 @@ effect shared is nested in the fit without, so
 never shared (it depends on where the covariates are centred). Lags,
 weights, ``compare_links(..., marker=)``, predictions, bounds and saving
 work as without modes; the survival is that of every mode together.
-``JointAFT`` and the two-stage estimate do not take modes yet, as with
-one marker.
+``JointAFT`` does not take modes yet, as with one marker.
 
 The modes are not fitted one at a time. Each item's path is uncertain,
 and it is integrated over once with every mode's hazard in the
@@ -2889,6 +2895,13 @@ a second. The per-parameter tables are in
 
 Use it for a first look at a new dataset, and to see how far the joint
 model moves the answer; report the joint fit.
+
+With failure modes (``e``) step two fits each mode by itself, the other modes'
+failures taken as items still running at those ages. That is right given each
+item's predicted path, for failures at known ages by known modes and items
+still running (late entry included). A failure found in an interval or before
+an age, one of unknown mode, right truncation and ``shared=`` tie the modes
+together: they are refused, and ``how="MLE"`` takes them.
 
 Saving and loading
 ------------------

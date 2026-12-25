@@ -528,6 +528,11 @@ fit is refused, saying why. Its ``aic()`` compares with that of the
 other models fitted to the same failure times, and it can be one of the
 models given to ``compare_predictions``.
 
+If something is known of the number of faults beforehand,
+``JelinskiMoranda.fit_bayes`` takes it as a prior on ``N`` and gives a
+finite credible interval for the faults left, on any data; see "Two
+software reliability models" in :doc:`Bayesian Fitting with SurPyval`.
+
 Before testing starts: defects by phase
 ---------------------------------------
 
@@ -617,6 +622,12 @@ are no more scattered than a model with exact rates would make them,
 simpler models to use. ``LittlewoodVerrall`` can be given to
 ``compare_predictions`` with the others, which is the fair way to judge
 whether its extra caution earns its keep on your data.
+
+``LittlewoodVerrall.fit_bayes`` takes a prior on ``alpha`` (how much the
+rate varies from fix to fix) and carries the uncertainty of the
+parameters into its predictions of the next failure, which ``fit`` does
+not; it answers where ``alpha`` has no estimate too. See "Two software
+reliability models" in :doc:`Bayesian Fitting with SurPyval`.
 
 **Likelihood-ratio bounds at extreme levels.** Every likelihood-ratio bound
 is checked after its search, and warns where it is not confirmed as the

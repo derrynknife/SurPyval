@@ -76,6 +76,12 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     verify_or_polish,
 )
+from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
+    flat_of,
+    prove_in,
+    rate_coordinates,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -87,6 +93,7 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    UNPROVEN,
     estimates_only_active,
     reached,
     warn_unverified,
@@ -95,6 +102,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
@@ -103,19 +111,26 @@ from .._fit_skeleton import (
     SearchVerdict,
     _gradient,
     assemble_regression_model,
+    below_floats,
     free_baseline,
     free_coefficients,
     free_parameters,
+    inside_and_known,
     judge_search,
     keep_information,
     make_objective,
     prepare_regression_fit,
+    prove_verdict,
     say_verdict,
     search_derivatives,
     uniform_draws,
     unless_level,
 )
-from .._no_maximum import COVARIATES
+from .._no_maximum import (
+    COVARIATES,
+    refusal_wanted,
+    refuse_unlimited_rate,
+)
 from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
@@ -123,6 +138,7 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
+from ._linear_region import concave
 from ._proof import level_at, prove
 from ._ridge import Ridge, find_ridge
 from ._window_ends import interval_ends
@@ -860,6 +876,107 @@ class AdditiveHazardsFitter(
             _, at = least_share(self, data, there)
         return res, arrived, gap, at
 
+    def _proven_in_windows(
+        self,
+        neg_ll: Any,
+        res: Any,
+        converged: bool,
+        data: SurpyvalData,
+        maps: tuple[Callable, Callable],
+        free: list[int],
+    ) -> tuple[SearchVerdict | None, bool]:
+        """:meth:`_proven` of what that does not cover: lives seen only if
+        they ended before some time, on a constant baseline, whose
+        likelihood is concave with them too (``concave.rate_coordinates``;
+        a Rayleigh's need not be), and a maximum that is not on the edge of
+        the model. The verdict on the answer ``res`` with its proof;
+        ``None`` for any other, with whether that is an answer that passed
+        the checks (``converged``) and whose proof failed."""
+        if family_of(self.dist) != "Exponential_" or concave(data):
+            return None, False
+        state = reached(converged)
+        rows = onp.asarray(data.Z, dtype=float)
+        verdict = prove_verdict(
+            neg_ll,
+            SearchVerdict(res, state, search_derivatives(neg_ll, res.x), []),
+            self,
+            lambda params, held: rate_coordinates(rows, params, held),
+            data,
+            maps,
+            free,
+        )
+        if verdict.gap is None:
+            return None, converged and verdict.maximum == "unverified"
+        return verdict, False
+
+    def _say_short(
+        self,
+        data: SurpyvalData,
+        params: npt.NDArray,
+        free: list[int],
+        center: bool,
+        reason: str | None = None,
+    ) -> None:
+        """Warn that the search did not reach a verified maximum, for the
+        ``reason`` given or, where it is proven, that the likelihood is
+        highest with no rate at all."""
+        advice = {}
+        if self._highest_at_no_rate(data, params, free):
+            reason = (
+                "the likelihood is highest where the rate, the hazard at "
+                f"{'the covariate means' if center else 'Z = 0'}, is 0, "
+                "which is not in the model"
+            )
+            advice["advice"] = (
+                "a covariate's effect is too large for an additive model, so "
+                "try a proportional hazards model"
+                if center
+                else "fit with center=True, whose rate is the hazard at the "
+                "covariate means"
+            )
+        warn_unverified("The additive hazards fit", reason, **advice)
+
+    def _highest_at_no_rate(
+        self, data: SurpyvalData, params: npt.NDArray, free: list[int]
+    ) -> bool:
+        """Whether it is proven that the likelihood of a constant baseline
+        is highest where its rate is 0, which the model does not reach.
+
+        With the rate held at 0 the likelihood is concave in the
+        coefficients, and has a proven maximum. Where it falls there as the
+        rate rises, it is higher than anywhere in the model: a concave
+        function lies below its tangent plane, which is level in the
+        coefficients and falls in the rate. (The slope in the rate is known
+        to 0.0014 of the root of its information, as the maximum is within
+        1e-6; a hundredth is asked for.)"""
+        params = onp.asarray(params, dtype=float)
+        if family_of(self.dist) != "Exponential_" or 0 not in free:
+            return False
+        rows = onp.asarray(data.Z, dtype=float)
+        hazards = params[0] + rows @ params[1:]
+        if not params[0] < 1e-3 * hazards.max() or len(free) < 2:
+            return False
+        held = {i: params[i] for i in range(params.size) if i not in free}
+        held[0] = 0.0
+        start = params.copy()
+        start[0] = 0.0
+        known = rate_coordinates(rows, params, held, no_rate=True)
+
+        def negative(p: Any) -> Any:
+            return self._neg_ll_anywhere(data, p)
+
+        found = prove_in(
+            negative,
+            (known.to, known.back, inside_and_known(known, self, data)),
+            flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
+            start,
+        )
+        if found is None or not found[0].holds:
+            return False
+        rise = float(jacobian(negative)(found[1])[0])
+        bend = float(hessian(negative)(found[1])[0, 0])
+        return bool(bend > 0 and rise > 0.01 * bend**0.5)
+
     def _rate_absorbs(
         self, center: bool, data: SurpyvalData, fixed: dict
     ) -> bool:
@@ -1041,6 +1158,18 @@ class AdditiveHazardsFitter(
         # baseline plus a constant leaves the baseline's family (#463).
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
+        bounded = False
+        if family_of(self.dist) == "Exponential_" and refusal_wanted():
+            Z_raw = np.asarray((centring.raw if centring else data).Z)
+            names = sorted(pmap, key=pmap.__getitem__)
+            cols = [j for j, name in enumerate(names) if name not in fixed]
+            bounded = refuse_unlimited_rate(
+                data,
+                Z_raw[:, cols],
+                (centring.center if centring else np.zeros(len(names)))[cols],
+                self.dist.parameter_names[0] not in fixed,
+                [names[j] for j in cols],
+            )
 
         with np.errstate(all="ignore"):
 
@@ -1074,7 +1203,7 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
-            gap, settled = None, False
+            gap, settled, denied = None, False, False
             if not estimates_only_active():
                 proven = self._proven(
                     data,
@@ -1087,6 +1216,18 @@ class AdditiveHazardsFitter(
                 if proven is not None:
                     res, settled, gap, held = proven
                     converged, held = settled, held if settled else None
+                else:
+                    seen, denied = self._proven_in_windows(
+                        true_neg_ll,
+                        res,
+                        converged,
+                        data,
+                        (transform, lambda u: inv_trans(const(u))),
+                        free,
+                    )
+                    if seen is not None:
+                        res, gap = seen.res, seen.gap
+                        converged, settled, held = True, True, None
 
             params = inv_trans(const(res.x))
 
@@ -1132,8 +1273,22 @@ class AdditiveHazardsFitter(
             verdict = unless_level(
                 true_neg_ll, verdict, data, self.dist, COVARIATES
             )
+            if bounded and verdict.no_maximum:
+                # (the search stopped on the edge of the model: no
+                # coefficient that the data determine runs off)
+                verdict = verdict._replace(
+                    maximum="unverified", runaway=[], baseline=()
+                )
+                converged = False
+            reason = below_floats(self, data, params)
+            if reason is not None and verdict.maximum in PASSED_CHECKS:
+                verdict = verdict._replace(maximum="unverified")
+                warn_unverified("The additive hazards fit", reason)
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
+        if denied and maximum in PASSED_CHECKS:
+            maximum = "unverified"
+            self._say_short(data, params, free, center, UNPROVEN)
         if verdict.no_maximum:
             say_verdict(verdict)
         elif (
@@ -1144,7 +1299,7 @@ class AdditiveHazardsFitter(
             and not converged
         ):
             # (one held by the barrier says so in its own words)
-            warn_unverified("The additive hazards fit")
+            self._say_short(data, params, free, center)
         if maximum == "not proven" and find() is not None:
             # The likelihood has no highest point (``_ridge``)
             maximum = "local maximum"
@@ -1166,7 +1321,7 @@ class AdditiveHazardsFitter(
             centring=centring,
         )
         model.maximum = maximum
-        model.maximum_gap = gap
+        model.maximum_gap = as_weighted(gap, data.n, data.w)
         model.held_at = at
         # The exact information for the model's covariance (#392).
         keep_information(

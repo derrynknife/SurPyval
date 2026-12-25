@@ -26,8 +26,14 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._count_life import (
+    check_count_schedule,
+    is_discrete,
+    refuse_on_counts,
+)
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     ACCELERATED_LIFE,
@@ -398,6 +404,13 @@ class TVCEvaluationMixin:
         )
         # Columns of Z (an accelerated life model's life-model parameters
         # are not one per column).
+        if not hasattr(schedule, "segments"):
+            refuse_on_counts(
+                self.distribution,
+                "Evaluation along a CovariatePath",
+                "a covariate changes from count to count, not between "
+                "them. Give a StepSchedule that changes at whole counts.",
+            )
         n_cov = self._n_covariates()
         if schedule.p != n_cov:
             raise ValueError(
@@ -793,6 +806,8 @@ class TVCEvaluationMixin:
         starts, ends, Zseg = self._tvc_segments(
             schedule, max(t_max, 0.0) if from_zero else t_max, lo
         )
+        if is_discrete(self.distribution):
+            check_count_schedule(starts, self.distribution.name)
         xq_eval = np.where(missing, t_max, xq)
 
         falls = np.zeros(xq.shape[0], dtype=bool)
@@ -2063,6 +2078,12 @@ class TVCEvaluationMixin:
         )
 
         self._check_tvc_evaluable()
+        refuse_on_counts(
+            self.distribution,
+            "mean_tvc",
+            "sum sf_tvc over the counts 0, 1, 2, ..., or use mean(Z) for a "
+            "constant covariate.",
+        )
         self._tvc_check_age(given, "given")
         g = None if given is None else float(given)
         Z, xl = self._tvc_given(Z, xl, g)
@@ -2352,6 +2373,12 @@ class TVCEvaluationMixin:
         from .tvc_path import CovariatePath, step_path
 
         self._check_tvc_evaluable()
+        refuse_on_counts(
+            self.distribution,
+            "qf_tvc",
+            "read the first count at which 1 - sf_tvc reaches p, or use "
+            "qf(p, Z) for a constant covariate.",
+        )
         pq = np.atleast_1d(np.asarray(p, dtype=float))
         known = ~np.isnan(pq)
         if np.any((pq[known] < 0) | (pq[known] > 1)):
@@ -2760,6 +2787,7 @@ class TVCEvaluationMixin:
         return float(u[np.argmax(ok)]) if ok.any() else 1.0
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: npt.ArrayLike,

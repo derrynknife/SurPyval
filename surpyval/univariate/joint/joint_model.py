@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 from autograd import make_jvp
 from autograd.scipy.special import logsumexp
+from autograd.tracer import getval
 from scipy.stats import norm
 
 from surpyval.serialisation import (
@@ -45,6 +46,7 @@ from ._likelihood import (
     EFFECTS,
     GH_FIT,
     GH_PREDICT,
+    GL_POINTS,
     INTEGRATIONS,
     JointArrays,
     Layout,
@@ -53,6 +55,7 @@ from ._likelihood import (
     PathFunction,
     _at,
     _path_params,
+    age_pieces,
     block_labels,
     cause_thetas,
     check_lag,
@@ -73,12 +76,24 @@ from ._multi import (
     weight_words,
 )
 from ._never import FROM, Forever, at_infinity, failed_by
-from ._predict_nodes import fails_in_pieces, in_order, integrals, placed
+from ._predict_nodes import (
+    LARGE_SHAPE,
+    PART,
+    all_in_pieces,
+    fails_in_pieces,
+    in_order,
+    integrals,
+    placed,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
 
     from .dynamic import DynamicPrediction
+
+#: The cumulative hazard down to which it is told from the difference of two
+#: logs of an integrand (1e-5 of it, by rounding).
+LEAST_TOLD = 1e-9
 
 #: The functions ``cb`` bounds ('R' and 'F' are 'sf' and 'ff').
 _CB_ON = ("sf", "R", "ff", "F", "cif")
@@ -2891,7 +2906,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         # (an age the item cannot survive to: log sf -inf, and its
         # hazard there not defined, nan)
         with np.errstate(all="ignore"):
-            log_sf = logs[0, 1:] - logs[0, 0]
+            log_sf = np.minimum(logs[0, 1:] - logs[0, 0], 0.0)
             return log_sf, (logs[1] - logs[0])[1:] if hazard else None
 
     def _log_hazard_now(
@@ -3231,18 +3246,27 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         to_start = whole.split(model.path.finer)
         order = in_order(parts)
         zero = np.zeros(n)
+        large = float(np.max(theta["beta"])) > LARGE_SHAPE
+
+        def between(i: Any, here: Any) -> Any:
+            """The ages that the chances by ``xs[i]`` are integrated between
+            (:func:`by_mode`), a row for each; or with a large shape, whose
+            pieces are many, and one set of nodes, one row for them all."""
+            args = theta, whole, model, base.take(i), here, u, xs[i]
+            if large and all(np.all(each == each[:1]) for each in here):
+                return all_in_pieces(*args)
+            return fails_in_pieces(*args)
+
         with np.errstate(all="ignore"):
-            pieces = [
-                fails_in_pieces(
-                    theta, whole, model, base.take(i), nodes(), u, xs[i]
-                )
-                for i, nodes in parts
-            ]
+            pieces = [between(i, nodes()) for i, nodes in parts]
 
         def by_mode(th: Any, i: Any, here: Any, edges: Any, at: Any) -> Any:
             """``log int_u^x h_k(s) S(s) / S(u) ds`` for each mode, at the
             nodes, over the ages between each two of ``edges`` in turn;
             ``at``: the log of the integrand at ``u``."""
+            if isinstance(edges, tuple):
+                row, stops = edges
+                return by_mode_at_once(th, i, here, row, stops, at)
             some = base.take(i)
             thetas = cause_thetas(th, model.layout)
             path_params = _path_params(th, model.layout, some.Z, here[0])
@@ -3263,6 +3287,48 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 each.append(reaches[None] + fails(whole, lo, hi))
             return logsumexp(anp.stack(each), axis=0)
 
+        def by_mode_at_once(
+            th: Any, i: Any, here: Any, row: Any, stops: Any, at: Any
+        ) -> Any:
+            """:func:`by_mode` for ages of one set of nodes: over the pieces
+            between the ages ``row``, once each, and the sum of the first
+            ``stops`` of them for each age."""
+            thetas = cause_thetas(th, model.layout)
+            K = here[0].shape[1]
+            ages = GL_POINTS * age_pieces(whole.path)
+            size = max(1, 20 * PART // (K * ages**2))
+            each = []
+            for a in range(0, len(row) - 1, size):
+                lo, hi = row[:-1][a : a + size], row[1:][a : a + size]
+                some = base.take(np.full(len(lo), i[0]))
+                own = tuple(np.repeat(n[:1], len(lo), axis=0) for n in here)
+                path_params = _path_params(th, model.layout, some.Z, own[0])
+                before = log_integrand(
+                    th, to_start, some, own, lo, np.zeros(len(lo)), True
+                )
+                each.append(
+                    (before - at[:1])[None]
+                    + log_each_cause_fails_between(
+                        thetas,
+                        whole.path,
+                        path_params,
+                        some,
+                        lo,
+                        hi,
+                        whole.centre,
+                    )
+                )
+            every = anp.concatenate(each, axis=1)
+            found: dict = {}
+            first, so_far = 0, None
+            for stop in np.unique(stops):
+                more = logsumexp(every[:, first:stop], axis=1)
+                so_far = (
+                    more if so_far is None else anp.logaddexp(so_far, more)
+                )
+                first, found[stop] = stop, so_far
+            return anp.stack([found[stop] for stop in stops], axis=1)
+
         def share(th: Any, i: Any, here: Any, edges: Any) -> Any:
             """The log of each mode's share, of the ages ``i``."""
             base_i, u_i, x_i, zero_i = base.take(i), rows[i], xs[i], zero[i]
@@ -3270,9 +3336,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             at = log_integrand(th, model, base_i, here, u_i, zero_i, True)
             # S(x | b) on the same nodes
             to_x = log_integrand(th, model, base_i, here, x_i, zero_i, True)
-            log_F = log1mexp(anp.log(at - to_x))
             log_G = by_mode(th, i, here, edges, at)
-            log_split = log_G - logsumexp(log_G, axis=0)
+            log_sum = logsumexp(log_G, axis=0)
+            log_split = log_G - log_sum
+            # (a hazard so small that the difference has lost its digits, or
+            # is 0: that of the modes' together)
+            H = at - to_x
+            told = getval(H) > LEAST_TOLD
+            log_F = anp.where(
+                told, log1mexp(anp.log(anp.where(told, H, 1.0))), log_sum
+            )
             return (
                 logsumexp((at + log_F)[None] + log_split, axis=-1)
                 - logsumexp(at + log_F, axis=-1)[None]
@@ -3287,8 +3360,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 ],
                 axis=1,
             )[:, order[asked]]
-            log_total = log1mexp(anp.log(-f_sf(params)))
-            return log_total[None] + log_share
+            H = -f_sf(params)
+            # (no chance yet, by rounding)
+            none = getval(H) <= 0.0
+            log_total = log1mexp(anp.log(anp.where(none, 1.0, H)))
+            return anp.where(none, -np.inf, log_total)[None] + log_share
 
         return f, after, False
 

@@ -505,7 +505,7 @@ def test_a_fit_that_runs_off_is_not_told_that_a_column_is_constant():
     Z = np.array([[5.0], [4.0], [-1.0], [0.0], [1.0], [0.5]])
     sub = [False, False, False, True, True, True]
     data = dict(subcohort=sub, cohort_size=30, c=[0, 0, 0, 1, 1, 1])
-    with pytest.raises(NoFiniteMaximumError, match="still rises"):
+    with pytest.raises(ValueError, match="level to rounding"):
         CoxPH.fit_case_cohort(x, Z, method="self-prentice", **data)
     with pytest.raises(ValueError, match="column is constant"):
         CoxPH.fit_case_cohort(x, 0 * Z + 2, method="barlow", **data)

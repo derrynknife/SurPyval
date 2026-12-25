@@ -93,6 +93,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
@@ -1942,6 +1943,7 @@ class ProportionalOdds_(FitterRepr):
         }
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,

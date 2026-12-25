@@ -376,6 +376,11 @@ class PromotionTimeCureFitter(DistributionalFitter):
         return self.dist.latency
 
     @property
+    def _failures_from(self) -> Any:
+        """The distribution whose support the failures lie in."""
+        return self.dist.latency
+
+    @property
     def signs(self) -> tuple[float, ...]:
         latency = self.dist.latency.name
         return tuple(

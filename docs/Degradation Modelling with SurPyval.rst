@@ -688,6 +688,15 @@ positive ``measurement_var``: if every training unit's path fitted its
 measurements exactly there is no noise model to blend with, and
 ``predict_rul`` says so.
 
+.. note::
+
+    The population is taken as known here: its mean, its spread and the
+    measurement noise are the fit's estimates. With fewer than about twenty
+    units they are not known well, and the interval is too short. Use
+    ``DegradationAnalysis.fit_bayes``, which averages over them too, for the
+    linear, logarithmic and Lloyd-Lipow paths (see "Degradation paths: a small
+    fleet" in :doc:`Bayesian Fitting with SurPyval`).
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:

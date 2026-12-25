@@ -61,6 +61,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.no_maximum import estimates_only
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -212,7 +213,7 @@ class SplineBaseline(ParametricFitter):
         a regression fit."""
         # (only a start: the regression's own best baseline need not fall
         # where the one without covariates does)
-        with falling_curve_allowed():
+        with falling_curve_allowed(), estimates_only():
             model = RoystonParmar.fit(
                 x=data.x,
                 c=data.c,
@@ -692,6 +693,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         tr: npt.ArrayLike | None = None,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit with a ridge, lasso or elastic-net penalty on the covariate
@@ -706,7 +708,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         ----------
         x, Z, c, n, t, tl, tr : array_like
             As for :meth:`fit`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for ``WeibullPH.fit_penalised`` (weights ``w`` are
             refused).
 
@@ -745,6 +747,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             l1_ratio=l1_ratio,
             standardise=standardise,
             tol=tol,
+            penalty_groups=penalty_groups,
         )
 
 

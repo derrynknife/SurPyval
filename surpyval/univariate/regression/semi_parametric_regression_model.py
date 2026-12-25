@@ -188,8 +188,9 @@ class SemiParametricRegressionModel(
     #: without it.
     maximum: str = "unknown"
     #: The most the log-likelihood can be below its maximum, over every
-    #: parameter value, where that is proven (at most 1e-6); ``None``
-    #: where it is not.
+    #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
+    #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
+    #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
     #: For a fit by ``CoxPH.fit_firth``, its intervals, tests and
     #: penalised log-likelihoods (a ``FirthResult``, in

@@ -50,6 +50,8 @@ SEED0 = 1000
 
 import numpy as np  # noqa: E402
 
+from surpyval.utils.no_maximum import PASSED_CHECKS  # noqa: E402
+
 WHICH = sys.argv[1]
 #: The accelerated survival part: its fleets and fitter.
 AFT = WHICH.startswith("aft_")
@@ -270,7 +272,7 @@ def summarise(results, truth):
         reps=len(results),
         fitted=R,
         failed=[r for r in results if not r["ok"]],
-        verified=sum(r.get("maximum") == "verified" for r in fits),
+        verified=sum(r.get("maximum") in PASSED_CHECKS for r in fits),
         maxima=sorted({str(r.get("maximum")) for r in fits}),
         fit_time_total=float(sum(r["time"] for r in results)),
         fit_time_mean=float(np.mean([r["time"] for r in results])),

@@ -1226,7 +1226,10 @@ worth knowing what they are, because they explain the warnings you may see.
    :math:`\sum(y^2-y_l^2)/(2\sum(y-y_l))` over all the units, the middle of the
    time watched. A law whose hazard is constant in :math:`y` then explains the
    data better than any member of the family, all of which tend to it as they
-   spread out. (And a failure exactly at its own right truncation can raise the
+   spread out. Where the mean is above it there is a maximum, and no fit says
+   otherwise, but where it is only just above, the maximum is far out and
+   hardly higher than that law, and a fit that stops short of it warns that its
+   parameters can be far from the best. (And a failure exactly at its own right truncation can raise the
    likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
    a Uniform among them: such data are refused too.) Units all seen through
    one window (one ``tl``, or none, and one ``tr``, or none) and looked at
@@ -1302,11 +1305,14 @@ gives the proof:
   search can have stopped at a lower peak.
 
 The most that the fit can be short by is ``model.maximum_gap``, at most
-:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within about
-:math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever the
-sample size. The planes are placed by their slopes alone, never by subtracting
-one log-likelihood from another, so the proof is as sharp for a billion units
-as for ten.
+:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within
+about :math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever
+the sample size. For a fit with weights ``w`` the :math:`10^{-6}` is asked with
+the weights scaled to a mean of 1, so that their size does not decide the word,
+and ``maximum_gap`` is in the units of ``neg_ll()``, which has the weights as
+given: at most :math:`10^{-6}` times their mean. The planes are placed by their
+slopes alone, never by subtracting one log-likelihood from another, so the
+proof is as sharp for a billion units as for ten.
 
 .. jupyter-execute::
 
@@ -1351,10 +1357,31 @@ as for ten.
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
        ``GumbelPH``
      - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``
+   * - ``PH(Geometric)``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``,
+       ``PH(DiscreteWeibull)``
      - Any censoring
    * - ``GammaAFT``
-     - Failures
+     - Failures; with the shape ``fixed``, any censoring
+   * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model
+       whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and
+       of a Gumbel with one of those two
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``AcceleratedLife`` of a LogNormal with a life model whose log life is a
+       sum, and of a Normal with ``Linear`` or ``GeneralLinear``
+     - Any censoring; or failures, truncated on either side
+   * - ``AcceleratedLife`` of a Logistic with ``Linear`` or ``GeneralLinear``
+     - Any censoring
+   * - ``AcceleratedLife`` of a Gamma with a life model whose log life is a sum
+     - Failures; with the shape ``fixed``, any censoring
+   * - ``AcceleratedLife`` of any of these with any other life model, at as many
+       different stresses as it has parameters
+     - As above
+   * - ``RoystonParmar`` on any scale, ``RoystonParmarPH``,
+       ``RoystonParmarPO``, where the fitted spline rises everywhere
+     - Any censoring; on the hazard scale with ``df=1`` (a Weibull), also
+       failures and right censored rows with left truncation
    * - ``Distributional``, with covariates on the parameter that sets the life
        and no other: of a Weibull, Exponential, LogNormal, LogLogistic, Normal,
        Logistic, Gumbel or GumbelLEV
@@ -1372,6 +1399,8 @@ as for ten.
    * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or
        Exponential, with covariates on ``f0`` and the life
      - Any censoring that leaves it said which units failed at 0
+   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
+     - Any that they take
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
@@ -1392,11 +1421,8 @@ as for ten.
        support (``model.held_at``)
      - Any censoring, with or without left truncation, unless the baseline
        is estimated at 0
-
-For the cure regressions the coordinates are the latency's natural parameters
-and one number that takes in the share: a unit still running then adds the log
-of one less an integral of an exponential, which is concave. A Weibull has them
-at each shape, and the shapes are covered by ceilings over ranges of them.
+   * - ``ExponentialAH``, where the rate and every row's hazard are above 0
+     - Any censoring and truncation
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be
@@ -1408,17 +1434,21 @@ errors) the slope points inwards all round, by more than all rounding, which it
 cannot do without being zero somewhere inside. Where the ages span less than a
 thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
 
+For the cure regressions the coordinates are the latency's natural parameters
+and one number that takes in the share: a unit still running then adds the log
+of one less an integral of an exponential, which is concave. A Weibull has them
+at each shape, and the shapes are covered by ceilings over ranges of them.
+
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
-which the table begins; never, by the one peak, for the regressions with a
+which the table begins; never by the one peak, nor for the regressions with a
 share or a ``Distributional``, nor for the rate of a ``GammaAFT``). An exact
 formula, such as the Normal's on complete data, is its own proof, and its
 ``maximum_gap`` is 0. So are, among the other models, a ``CrowAMSAA`` fit to
 exact failures seen from age 0, a constant rate that changes at a given time,
 ``JelinskiMoranda``'s best whole number of faults, and a ``WienerProcess``
-without stresses. A model fitted a cause (or a
-transition) at a time is proven where each of those fits is, and its
-``maximum_gap`` is the sum of theirs.
+without stresses. A model fitted a cause (or a transition) at a time is proven
+where each of those fits is, and its ``maximum_gap`` is the sum of theirs.
 
 **Zeros and a limited share.** With one of these the log-likelihood need not be
 concave, and it can have two peaks. The proof is another one.

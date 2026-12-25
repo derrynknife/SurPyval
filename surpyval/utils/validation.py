@@ -929,10 +929,11 @@ def validate_1d(arr: npt.ArrayLike, name: str) -> npt.NDArray:
 #: What a competing-risks regression offers for left- or interval-censored
 #: rows instead.
 CR_WINDOWS_INSTEAD = (
-    "FineGray, CompetingRisksProportionalHazards and "
-    "ParametricCompetingRisksRegression take exact and right-censored rows "
-    "only. With covariates, fit the cause-specific Cox "
-    "model by CoxPH.fit(x, Z, c=c, e=e), which takes failures found at "
+    "FineGray and CompetingRisksProportionalHazards take exact and "
+    "right-censored rows only. With covariates, fit the cause-specific Cox "
+    "model by CoxPH.fit(x, Z, c=c, e=e), or a parametric regression per "
+    "cause by ParametricCompetingRisksRegression.fit(x, Z, e, c=c), which "
+    "take failures found at "
     "inspections (x as [xl, xr] rows); without covariates, "
     "CompetingRisks.fit(x, e, c=c) (non-parametric) or "
     "ParametricCompetingRisks.fit(x, e, c=c)."

@@ -251,8 +251,11 @@ Estimation
     search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
-    separate the units, by the same check. The cure and zero-inflated ones
-    also refuse a latency that the covariates let tighten around every
+    separate the units, by the same check, and so do the competing-risks
+    regressions fitted over every cause together, a cause at a time
+    (``univariate/competing_risks/test_causes_no_maximum.py``). The cure and
+    zero-inflated ones also refuse a latency that the covariates let tighten
+    around every
     failure age, a cure model of units that all failed, and, where it can be
     proven, a follow-up too short to show units that never fail (that one
     after the search, whose answer the proof starts from;
@@ -342,8 +345,9 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave (or, for the
     Normal and LogNormal with late starts, has one peak): for most of
-    the two-parameter families, for nine parametric regressions, for most
-    cure and zero-inflated regressions, for ``Distributional`` with covariates
+    the two-parameter families, for eleven parametric regressions, for most
+    accelerated life models, for the Royston-Parmar splines, for most cure
+    and zero-inflated regressions, for ``Distributional`` with covariates
     on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
     ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
@@ -352,7 +356,11 @@ Estimation
     proof of its own there, though its log-likelihood is not concave
     (``fitters/share_proof.py``), and one without it is ``"not proven"``.
     The most the fit can be short by is kept as ``model.maximum_gap``
-    (``None`` where there is no proof, 0 for a formula's answer). Where the
+    (``None`` where there is no proof, 0 for a formula's answer). With
+    weights ``w`` the 1e-6 is asked with the weights at a mean of 1, so that
+    all of them times 100 gives the same word, and the ``maximum_gap`` is in
+    the units of ``neg_ll()``, with the weights as given (*checked* by
+    ``utils/test_weights.py``). Where the
     log-likelihood is concave, a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
     (the others, an additive hazards fit and a Normal or LogNormal with
@@ -367,6 +375,8 @@ Estimation
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_proven_accelerated_life.py``,
+    ``univariate/regression/test_proven_spline_and_rate.py``,
     ``univariate/regression/test_weighted_partial_proofs.py``,
     ``univariate/regression/test_additive_edge_record.py`` (additive
     hazards, on the boundary of the support too) and
