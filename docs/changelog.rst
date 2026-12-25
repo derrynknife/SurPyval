@@ -480,13 +480,33 @@ v0.36 (unreleased)
   default**, not 1,000, so the error is about a third of what it was. A
   ``forecast`` of more than 500,000 simulated futures in all is simulated a
   group of units at a time, which bounds the memory it takes. ``mcf`` and
-  ``count`` of a Bayesian fit (``fit_bayes``) are simulated as before, at their
-  own sizes.
+  ``count`` of a Bayesian fit are the next entry's.
 
   ``items=1000`` with the same ``random_state`` gives the simulated numbers of
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
+
+- **A Bayesian repair model's expected count is calculated, not simulated**:
+  ``mcf`` of a ``GeneralizedRenewal``, ``ARA`` or ``ARI`` fitted with
+  ``fit_bayes``. It averaged 20 systems under each of 200 posterior draws, and
+  was 3 to 4% out on nine failures. It is now the average over the whole
+  posterior, to about 0.1%, and takes some 10 seconds to a minute. Giving
+  ``draws``, ``items``, ``random_state`` or ``method="simulation"`` still
+  simulates.
+
+  ``count`` is still simulated, but by default from 10,000 posterior draws with
+  a future under each, not 400 with 25. For the same number of futures the error
+  of its mean is about a third of what it was. It takes 5 to 20 seconds, and
+  minutes where hundreds of failures are to come; ``draws=400, items=25`` gives
+  the numbers of v0.35.
+
+  Where the posterior allows failures that run away to infinitely many (Kijima II
+  with ``q > 1`` and a hazard that keeps rising, which the default prior does),
+  the expected count is infinite. ``mcf`` gives ``inf`` there, with a warning.
+  The result of ``count`` has the chance of it, ``infinite``, and the mean
+  without it, ``finite_mean``. Simulated histories were cut short there, and
+  counted as finite.
 
 **Fixed.**
 
@@ -718,6 +738,12 @@ v0.36 (unreleased)
   ``next_failure_hf`` below 0. The intensity now stops at 0, after which the
   unit fails no more: ``next_failure_sf`` levels off, and a failure that never
   comes is ``inf`` in ``next_failure_qf`` and ``next_failure_random``.
+- ``next_failure_sf(np.inf)`` of a repair model is the chance that the unit never
+  fails again: above 0 for an ``ARI`` with a falling baseline, or one whose total
+  is finite, and 0 for the others. It was 1 for the first of these (as at any
+  time past about 1e18), and ``nan`` for the rest. After ``fit_bayes`` it was
+  always 0, and ``next_failure_qf`` gave a time of about 1e60 where it is now
+  ``inf``: a unit less likely than ``p`` ever to fail again.
 - ``count_terminated_simulation`` (and ``_data``) of an ARI model under which a
   system can stop failing for good is refused, and points to
   ``time_terminated_simulation``. It gave failures at a time of about 1e18.

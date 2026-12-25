@@ -2107,9 +2107,16 @@ class RenewalModel(
                 now = states.now[:, None]
                 cif, rate = _baseline_functions(self)
                 reduction = states.reduction[:, None]
-                grown = np.asarray(cif(now + x) - cif(now + 0.0 * x))
-                grown = grown - reduction * x
-                past = rate(now + x) < reduction
+                # (no reduction takes nothing off, even over all time)
+                taken = np.where(reduction > 0.0, reduction * x, 0.0)
+                grown = cif(now + x) - cif(now) - taken
+                ends = rate(now + x)
+                # Over all time with a reduction: without end, or nothing
+                # where the repair took all of a constant intensity
+                ever = np.isinf(x) & (reduction > 0.0)
+                grown = np.where(ever & (ends > reduction), np.inf, grown)
+                grown = np.where(ever & (ends == reduction), 0.0, grown)
+                past = ends < reduction
                 if past.any():
                     # A falling baseline: no intensity past its floor of 0
                     floored = reduced_exposure(

@@ -122,8 +122,13 @@ class AgedHazard:
         shape = v.shape
         v, x = v.ravel(), x.ravel()
         with np.errstate(all="ignore"):
-            out = np.array(self.hazard(v + x) - self.hazard(v + 0.0 * x))
+            out = np.array(self.hazard(v + x) - self.hazard(v))
             out[(x == 0) & np.isposinf(v)] = 0.0
+            ever = np.isposinf(x) & np.isposinf(v)
+            if ever.any():
+                # (all time from there on: 0 only where the rate is)
+                rate = self.far_rate(v[ever])
+                out[ever] = np.where(rate == 0.0, 0.0, rate * np.inf)
             inside = (v < self.end) | np.isposinf(v)
             rows = np.flatnonzero((x > 0) & (x < AGED * v) & inside)
             if self.both is None:
