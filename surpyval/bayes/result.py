@@ -231,7 +231,7 @@ def fit_target(
             "these priors and data. Use method='auto'."
         )
     if case is None:
-        if method == "grid" and bound.d > GRID_MAX:
+        if method == "grid" and bound.d > GRID_MAX and not target.grid_any:
             raise ValueError(
                 f"This fit has {bound.d} free parameters "
                 f"({', '.join(bound.free_names)}); the grid takes 1 to "

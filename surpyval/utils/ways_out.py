@@ -659,6 +659,14 @@ MISSING: dict[str, dict[str, Entry]] = {
         mean_cb="quantile_cri(0.5), of the median time to the next failure "
         "(the mean is infinite where alpha <= 1)",
     ),
+    "BayesianDegradation": _credible(
+        cb="cri(x)",
+        param_cb="param_cri(name)",
+        quantile_cb="quantile_cri(p)",
+        mean_cb="quantile_cri(0.5), of the median life (the mean is not "
+        "finite)",
+        induced_cb="cri(x, on='ff')",
+    ),
     "BayesianRecurrence": _credible(
         cb="cri(x, on='cif')",
         mcf_cb="cri(x, on='cif')",

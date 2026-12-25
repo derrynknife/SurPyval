@@ -59,6 +59,7 @@ def _load_families() -> None:
     import surpyval.bayes.regression  # noqa: F401
     import surpyval.bayes.spline  # noqa: F401
     import surpyval.degradation.bayes  # noqa: F401
+    import surpyval.degradation.path_bayes  # noqa: F401
     import surpyval.multistate.panel_bayes  # noqa: F401
     import surpyval.recurrent.bayes  # noqa: F401
     import surpyval.recurrent.renewal.bayes  # noqa: F401
@@ -203,6 +204,9 @@ class Target:
     unit_name = "unit"
     default_method = "auto"
     laplace_draws = 4096
+    #: Whether the target's own grid (:meth:`own_grid`) takes any number of
+    #: free parameters; the shared lattice takes three.
+    grid_any = False
     #: Whether a failed Laplace check points to PyMC even for three or
     #: fewer free parameters (a likelihood too slow for the grid).
     laplace_only = False

@@ -39,7 +39,6 @@ from surpyval.univariate.regression.parametric_regression_model import (
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import psd_project, safe_inv
-from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.readings_entry import readings_column, takes_readings
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
@@ -184,19 +183,6 @@ class _Population(NamedTuple):
     was_clipped: bool
 
 
-@refuses_fit_bayes(
-    "DegradationAnalysis",
-    (
-        "it fits a path to each unit and then a life distribution to the "
-        "times the paths cross the threshold (two stages, the second on "
-        "extrapolated times), which is not one likelihood for a prior to "
-        "multiply"
-    ),
-    "Use WienerProcess.fit_bayes or GammaProcess.fit_bayes, the "
-    "degradation processes with a Bayesian fit; or, for the life "
-    "distribution of failure times that were observed, the "
-    "distribution's own fit_bayes (Weibull.fit_bayes).",
-)
 class DegradationAnalysis_(FitterRepr):
     """
     Pseudo-failure-time degradation analysis.
@@ -640,6 +626,152 @@ class DegradationAnalysis_(FitterRepr):
         model._how = how
         return model
 
+    @takes_unit
+    @takes_readings
+    def fit_bayes(
+        self,
+        x: Any,
+        y: npt.ArrayLike = None,  # type: ignore[assignment]
+        i: npt.ArrayLike = None,  # type: ignore[assignment]
+        threshold: float = None,  # type: ignore[assignment]
+        path: str | PathModel = "linear",
+        *,
+        priors: Any = None,
+        Z: npt.ArrayLike | None = None,
+        links: dict[str, str] | None = None,
+        acceleration: str | None = None,
+    ) -> Any:
+        """
+        Fit the fleet by Bayes' rule: a posterior over how the units'
+        paths vary and how the readings scatter, and predictions of life
+        that carry all that a small fleet leaves unknown.
+
+        In words: each unit's readings follow a line of its own, the lines
+        vary from unit to unit, and a few units say only roughly by how
+        much. :meth:`fit`'s ``predict_rul`` takes its estimates of that as
+        known, so with few units its interval is too short; this one's is
+        averaged over every fleet the readings and the priors allow. There
+        is no life distribution here: a unit's life is when its path
+        reaches ``threshold``.
+
+        The posterior is computed exactly (the fleet's mean path in closed
+        form, the other four parameters on a lattice that holds a spread of
+        0 as any other value), in a few seconds.
+
+        Parameters
+        ----------
+        x, y, i, threshold
+            The readings and the failure level, as for :meth:`fit`. A unit
+            may have a single reading.
+        path : {'linear', 'logarithmic', 'lloyd-lipow'}, optional
+            The path. The others are refused: they are not linear in their
+            parameters, or have more than two.
+        priors : dict, joint prior or list, optional
+            A prior by parameter: ``a`` and ``b``, the mean path; ``sd_a``,
+            ``sd_b`` and ``corr_a_b``, how the units vary; ``sd_noise``,
+            the readings about a unit's path. For example ``{"sd_noise":
+            prior.between(0.5, 2)}`` for a known gauge, or
+            ``prior.from_model(earlier)``, an earlier fleet's
+            ``fit_bayes``, whose readings then count with these (at
+            ``weight=``). Those on ``a`` and ``b`` are normal. A parameter
+            left out has a flat prior: on ``a``, ``b``, the standard
+            deviations ``sd_a`` and ``sd_b`` themselves, the correlation
+            and ``log sd_noise``. With those it takes three units, and a
+            fit that the readings do not determine is refused.
+        Z, links, acceleration
+            Refused: there is no Bayesian fit of paths that depend on
+            stress.
+
+        Returns
+        -------
+        surpyval.degradation.path_bayes.BayesianDegradation
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> x = np.tile([100.0, 200.0, 300.0, 400.0], 3)
+        >>> i = np.repeat(["A", "B", "C"], 4)
+        >>> y = [41, 69, 101, 128, 35, 66, 92, 124, 40, 76, 109, 144]
+        >>> model = DegradationAnalysis.fit_bayes(
+        ...     x, y, i, threshold=450,
+        ...     priors={"sd_b": sp.prior.between(0.005, 0.1)})
+        >>> lo, hi = model.param_cri("b")
+        >>> bool(0.2 < lo < hi < 0.4)
+        True
+        """
+        if Z is not None or links is not None or acceleration is not None:
+            raise ValueError(
+                "DegradationAnalysis.fit_bayes has no fit of paths that "
+                "depend on stress (Z, links, acceleration). Use "
+                "WienerProcess.fit_bayes(..., Z=...) or "
+                "GammaProcess.fit_bayes(..., Z=...), whose Bayesian fits "
+                "do, or fit the units of one stress at a time."
+            )
+        from surpyval.degradation import path_bayes
+
+        x_arr, y_arr, i_arr = self._handle_xyi(x, y, i)
+        threshold = self._finite_threshold(threshold)
+        return path_bayes.fit(
+            x_arr, y_arr, i_arr, threshold, path, priors=priors
+        )
+
+    @takes_unit
+    def fit_bayes_from_df(
+        self,
+        df: pd.DataFrame,
+        x_col: str = "x",
+        y_col: str | None = None,
+        i_col: str = "i",
+        m_col: str | None = None,
+        **fit_kwargs: Any,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on a DataFrame of readings, one row each, the
+        columns named as :meth:`fit_from_df` names them. The other
+        arguments (``threshold``, ``path``, ``priors``) are
+        :meth:`fit_bayes`'s.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> df = pd.DataFrame({
+        ...     "hours": [100, 200, 300, 400] * 3,
+        ...     "wear": [41, 69, 101, 128, 35, 66, 92, 124,
+        ...              40, 76, 109, 144],
+        ...     "unit": ["A"] * 4 + ["B"] * 4 + ["C"] * 4})
+        >>> model = DegradationAnalysis.fit_bayes_from_df(
+        ...     df, "hours", "wear", "unit", threshold=450)
+        >>> model.parameter_names
+        ['a', 'b', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise']
+        """
+        from surpyval.utils.dataframe import as_pandas as _as_pandas
+
+        df = _as_pandas(df)
+        refuse_column_names(fit_kwargs, "x", "y", "i")
+        y_col = readings_column(m_col, y_col)
+        return self.fit_bayes(
+            df[x_col].to_numpy(),
+            df[y_col].to_numpy(),
+            df[i_col].to_numpy(),
+            **fit_kwargs,
+        )
+
+    @staticmethod
+    def _finite_threshold(threshold: Any) -> float:
+        """The threshold as a float, refused where it is not a finite
+        number."""
+        # a 0-d array (e.g. ``np.array(15.0)`` or a reduction's result) is a
+        # number too; anything with a shape is not
+        if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
+            threshold = threshold.item()
+        if not isinstance(threshold, Number) or not np.isfinite(threshold):
+            raise ValueError("threshold must be a finite number")
+        return float(threshold)
+
     @staticmethod
     def _check_fit_arguments(
         threshold: float,
@@ -649,14 +781,7 @@ class DegradationAnalysis_(FitterRepr):
         stress_ref: Any,
     ) -> float:
         """Check ``fit``'s scalar options; the threshold as a float."""
-        # a 0-d array (e.g. ``np.array(15.0)`` or a reduction's result) is a
-        # number too; anything with a shape is not
-        if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
-            threshold = threshold.item()
-        if not isinstance(threshold, Number) or not np.isfinite(threshold):
-            raise ValueError("threshold must be a finite number")
-        threshold = float(threshold)
-
+        threshold = DegradationAnalysis_._finite_threshold(threshold)
         check_option(
             "population_method", population_method, ("moments", "reml")
         )

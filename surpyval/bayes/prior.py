@@ -503,6 +503,33 @@ class FlatMeanGap(Flat):
         return {"prior": "FlatMeanGap", "said": self.said}
 
 
+class FlatSpread(Flat):
+    """The default prior on the spread between a fleet's units
+    (``sd_a``, ``sd_b`` of ``DegradationAnalysis.fit_bayes``): flat on the
+    standard deviation itself, from 0. Flat on its log, as other positive
+    parameters are, would put infinite mass next to 0, where the units are
+    alike, which no readings rule out (Gelman, 2006).
+
+    Examples
+    --------
+    >>> from surpyval.bayes.prior import FlatSpread
+    >>> FlatSpread().proper
+    False
+    """
+
+    def __init__(self, said: str = "") -> None:
+        super().__init__(said or "flat on the standard deviation itself")
+
+    def log_density_phi(self, phi: npt.NDArray, t: Transform) -> Any:
+        return np.asarray(t.log_jacobian(phi), dtype=float)
+
+    def describe(self, t: Transform) -> str:
+        return "flat on the standard deviation itself, from 0"
+
+    def to_dict(self) -> dict:
+        return {"prior": "FlatSpread", "said": self.said}
+
+
 class Fixed(Prior):
     """The parameter is known: held at ``value`` (as ``fixed=`` in
     ``fit``).
@@ -2028,6 +2055,8 @@ def prior_from_dict(d: dict) -> Any:
         return FlatAtMeans(d.get("said", ""))
     if kind == "FlatMeanGap":
         return FlatMeanGap(d.get("said", ""))
+    if kind == "FlatSpread":
+        return FlatSpread(d.get("said", ""))
     if kind == "Fixed":
         return Fixed(d["value"])
     if kind == "MultivariateNormal":

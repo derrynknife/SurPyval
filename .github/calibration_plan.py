@@ -817,6 +817,14 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=3000,
         job_timeout=75,
     ),
+    # The Bayesian fit of a fleet of degradation paths.
+    Group(
+        "degradation-bayes",
+        (_c("test_coverage_degradation_bayes.py"),),
+        workers="0",
+        test_timeout=3000,
+        job_timeout=75,
+    ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
     # copulas of several series' recovery 20 and 17, so three groups.
