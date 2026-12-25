@@ -450,13 +450,36 @@ class GroupedRows:
             return None
         return np.column_stack([self.tl, np.full(self.tl.size, np.inf)])
 
-    def ends(self) -> tuple[npt.NDArray, npt.NDArray]:
-        """The ages between which each row's unit failed: equal for a
-        failure, infinite above for a unit still running and minus infinite
-        below for one found failed."""
+    def ends(self, start: float) -> tuple[npt.NDArray, npt.NDArray]:
+        """The ages between which each row's unit failed, for the refusal of
+        covariates that separate the units (``refuse_separated``), whose
+        ages start at ``start``: equal for a failure, infinite above for a
+        unit still running, and minus infinite below for one found failed
+        (by the first inspection after it entered, if it entered late).
+
+        The refusal needs a group's likelihood to rise when a unit still
+        running lives longer, or one found failed lives shorter. Given the
+        group's frailty ``u`` it does, whatever ``u`` is, and so does its
+        average over ``u``: the unit's factor is ``exp(-u H(x))`` or ``1 -
+        exp(-u H(x))``, with ``H(x) - H(tl)`` for ``H(x)`` where
+        ``entry_selects`` is ``"units"``. Where it is ``"groups"`` the
+        group is divided by its chance of being kept, the average of its
+        survival to entry. A longer life of a unit that entered late raises
+        that too, and the likelihood can fall: such data can have a maximum
+        with the units separated. So those units are given here as failures
+        at one age, which may not move."""
         x = self.x if self.x.ndim == 2 else np.column_stack([self.x] * 2)
-        low = np.where(self.c == -1, -np.inf, x[:, 0])
-        return low, np.where(self.c == 1, np.inf, x[:, 1])
+        low, high = x[:, 0], np.where(self.c == 1, np.inf, x[:, 1])
+        found = self.c == -1
+        if self.tl is not None:
+            found = found | ((self.c == 2) & (low <= self.tl))
+        low = np.where(found, -np.inf, low)
+        if self.tl is not None and self.entry_selects == "groups":
+            late = self.tl > start
+            low, high = np.where(late, x[:, 1], low), np.where(
+                late, x[:, 1], high
+            )
+        return low, high
 
     def fit_data(self, Z: npt.NDArray, support: tuple, family: str) -> dict:
         """What a fit needs of the rows (:meth:`FrailtyFitter._neg_ll_of`)
@@ -943,13 +966,10 @@ class FrailtyFitter(FitterRepr):
         data = rows.fit_data(Zc, self.dist.support, self.family)
 
         refuse = refusal_wanted()
-        if refuse and n_beta and rows.tl is None:
-            # Given its group's frailty, a unit lives longer as its linear
-            # predictor falls, and so it does whatever the frailties are.
-            # (With delayed entry the survival to entry moves too, and that
-            # is not shown: such a fit is not refused here.)
+        if refuse and n_beta:
+            start = self.dist.support[0]
             refuse_separated(
-                rows_of(*rows.ends(), Zc),
+                rows_of(*rows.ends(start), Zc, w, start=start),
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
                 [coefs[j] for j in kept],
             )

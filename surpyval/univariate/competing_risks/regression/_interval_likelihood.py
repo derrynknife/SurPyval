@@ -74,7 +74,7 @@ from surpyval.univariate.regression.royston_parmar_regression import (
     RoystonParmarRegression,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
 from surpyval.utils.warnings import ignoring_warnings
 
 from ..parametric._interval_likelihood import (
@@ -771,7 +771,7 @@ def starts(
                 model = fitters[k].fit(
                     x_k, Z, c=c_k, n=n, init=inits[k], **extra
                 )
-            if model.maximum == "verified" or not (window & own).any():
+            if model.maximum in PASSED_CHECKS or not (window & own).any():
                 break
         out.append(Cause.of(k, model))
     return out
@@ -881,7 +881,7 @@ def fit(
             )
             res = verdict.res
             moved = np.abs(res.x - before) / np.maximum(np.abs(res.x), floor)
-            if verdict.maximum != "verified" or np.max(moved) < 1e-7:
+            if verdict.maximum not in PASSED_CHECKS or np.max(moved) < 1e-7:
                 break
         theta = natural(res.x)
         neg_ll = float(res.fun)

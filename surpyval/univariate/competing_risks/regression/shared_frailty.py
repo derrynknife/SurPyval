@@ -293,8 +293,9 @@ class CompetingRisksFrailty(
         With delayed entry, the sampling the fit assumed (see
         :meth:`fit`).
     maximum : str
-        What the fit reached: ``"verified"``, ``"unverified"`` or ``"no
-        finite maximum"``.
+        What the fit reached: ``"not proven"`` (it passes the checks of a
+        maximum; that none is higher is not proven), ``"unverified"`` or
+        ``"no finite maximum"``.
 
     Examples
     --------

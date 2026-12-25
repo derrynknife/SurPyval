@@ -139,7 +139,7 @@ def inspected():
 
 def test_the_likelihood_is_the_integrated_one(mixed):
     data, model = mixed
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     kinds = {(int(c), k is None) for c, k in zip(data[3], data[2])}
     assert kinds == {
         (0, False),
@@ -325,7 +325,7 @@ def test_the_causes_are_correlated_and_each_model_has_its_block(inspected):
         own = model.models[k]
         npt.assert_array_equal(own.covariance(), cov[block, block])
         npt.assert_allclose(own.params, model.params[block])
-        assert own.maximum == model.maximum == "verified"
+        assert own.maximum == model.maximum == "not proven"
 
 
 # -- simulation ------------------------------------------------------------
@@ -463,7 +463,7 @@ def test_each_cause_can_have_its_own_family(family):
     _, x, Z, e = draw(80, 41)
     X, c = windows(x, e, 3.0)
     model = Fit(X, Z, e, c=c, model=family)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     m = {k: model.models[k] for k in "ab"}
     total = 0.0
     for (lo, hi), z, k, flag in zip(X, Z, e, c):
@@ -497,7 +497,7 @@ def test_each_cause_can_have_its_own_family(family):
 def test_the_units_of_time_and_covariates_do_not_matter(inspected):
     (X, Z, e, c), model = inspected
     far = Fit(1e4 * X, Z * [1.0, 20.0] + [0.0, 1000.0], e, c=c)
-    assert far.maximum == "verified"
+    assert far.maximum == "not proven"
     npt.assert_allclose(
         far.params[[1, 2, 5, 6]], model.params[[1, 2, 5, 6]], rtol=1e-3
     )

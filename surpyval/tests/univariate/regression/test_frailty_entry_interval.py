@@ -11,6 +11,8 @@ import pandas as pd
 import pytest
 from autograd import grad
 from scipy.integrate import quad
+from scipy.optimize import minimize
+from scipy.special import gammaln
 
 import surpyval as sp
 from surpyval.diagnostics.frailty import zero_variance_test
@@ -21,6 +23,7 @@ from surpyval.univariate.regression.frailty._interval_integral import (
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     grouped_rows,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 DENSITY = ("gamma", "lognormal", "inverse_gaussian")
 FAMILIES = (*DENSITY, "positive_stable")
@@ -459,7 +462,7 @@ def _simulate(seed, G, m, entry=False, step=None, family="gamma", end=25.0):
 def test_the_truth_is_recovered(seed, family, entry, step):
     data = _simulate(seed, 500, 4, entry, step, family)
     model = sp.Frailty(sp.Weibull, family=family).fit(**data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - TRUTH) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5), z
 
@@ -499,7 +502,7 @@ def test_units_picked_among_survivors_recover_the_truth(seed, family, step):
     data = _picked(seed, 500, 4, family, step)
     fitter = sp.Frailty(sp.Weibull, family=family)
     model = fitter.fit(**data, entry_selects="units")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - TRUTH) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5), z
     # ... and the other assumption fails the same check
@@ -601,6 +604,139 @@ def test_no_frailty_in_the_data_gives_the_proportional_hazards_fit(family):
     np.testing.assert_allclose(list(model.frailties.values()), 1.0, atol=1e-5)
 
 
+# -- covariates that separate the units -------------------------------------
+
+#: Three groups of units ``(x, c, tl, z)``: with ``z`` 1 none failed, or
+#: each was found failed at its first inspection and none was still running.
+NONE_FAILED = [(5, 0, 1, 0), (9, 1, 2, 0), (7, 0, 3, 0), (4, 0, 0, 0)] + [
+    (6, 1, 2, 1),
+    (8, 1, 3, 1),
+]
+ALL_FAILED = [(5, 0, 1, 0), (9, 1, 2, 0), (7, 0, 3, 0), (4, 0, 0, 0)] + [
+    (6, -1, 2, 1),
+    (8, -1, 0, 1),
+]
+
+
+def _separated(rows):
+    x, c, tl, z = np.array(rows, dtype=float).T
+    groups = np.array(["a", "a", "b", "b", "a", "c"])
+    return {"x": x, "c": c.astype(int), "tl": tl, "Z": z, "groups": groups}
+
+
+@pytest.mark.parametrize("family", DENSITY)
+@pytest.mark.parametrize(
+    "rows, sign", [(NONE_FAILED, -1), (ALL_FAILED, 1)], ids=["none", "all"]
+)
+def test_separated_units_picked_among_survivors_are_refused(
+    rows, sign, family
+):
+    data = _separated(rows)
+    fitter = sp.Frailty(sp.Weibull, family=family)
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows without"):
+        fitter.fit(**data, entry_selects="units")
+    # (by the integral written out: it rises at every step)
+    x = np.column_stack([data["x"], data["x"]])
+    data.update(x=x, Z=data["Z"][:, None], n=np.ones(6))
+    for theta in (0.3, 1.5):
+        rise = [
+            np.log(
+                _by_integration(
+                    family, (9.0, 1.4, sign * coef, theta), data, by_unit=True
+                )[:, 0]
+            ).sum()
+            for coef in (0, 1, 2, 3)
+        ]
+        assert np.all(np.diff(rise) > 1e-3)
+
+
+def test_separated_units_of_groups_that_survived_can_have_a_maximum():
+    # Eight groups in which one unit entered at 5 and was seen until 5.1.
+    # The larger the coefficient, the more surely such a group was left out
+    # unless it is a hardy one, and the fewer failures are to be expected
+    # of its other unit: the likelihood is highest at a coefficient of 1.06,
+    # though no unit with z = 1 failed.
+    kinds = [
+        (8, [(10, 1, 0, 0), (5.1, 1, 5, 1)]),
+        (6, [(0.1, 0, 0, 0), (0.2, 0, 0, 0), (0.3, 0, 0, 0)]),
+        (3, [(2, 0, 0, 0), (3, 1, 0, 0)]),
+        (2, [(0.5, 1, 0, 1), (1, 0, 0, 0)]),
+    ]
+    rows, groups = [], []
+    for many, kind in kinds:
+        for _ in range(many):
+            groups += [len(set(groups))] * len(kind)
+            rows += kind
+    x, c, tl, z = np.array(rows, dtype=float).T
+    data = {"c": c.astype(int), "tl": tl, "Z": z, "groups": groups}
+
+    def log_like(rate, coef, theta):
+        # the group's integral over a gamma frailty, in closed form
+        k, risk, total = 1 / theta, rate * np.exp(coef * z), 0.0
+        for g in range(max(groups) + 1):
+            at = np.equal(groups, g)
+            D = np.sum(c[at] == 0)
+            H, A = np.sum((risk * x)[at]), np.sum((risk * tl)[at])
+            total += np.sum(np.log(risk[at & (c == 0)]))
+            total += gammaln(k + D) - gammaln(k) + k * np.log(k + A)
+            total -= (k + D) * np.log(k + H)
+        return total
+
+    model = sp.ExponentialFrailty.fit(x, **data)
+    assert model.maximum == "not proven"
+    np.testing.assert_allclose(model.beta, [1.0572], atol=1e-3)
+    assert -model.neg_ll() == pytest.approx(log_like(*model.params), abs=1e-9)
+    assert -model.neg_ll() == pytest.approx(-16.316, abs=1e-3)
+
+    def best(coef):
+        found = [
+            minimize(
+                lambda p: -log_like(np.exp(p[0]), coef, np.exp(p[1])),
+                start,
+                method="Nelder-Mead",
+            ).fun
+            for start in ([-1, 0], [-1, 1], [-3, -1])
+        ]
+        return -min(found)
+
+    # (run off either way it is lower)
+    assert max(best(-20.0), best(20.0)) < -17
+    # Picked among the survivors, the same units are refused
+    with pytest.raises(NoFiniteMaximumError, match="separates the failures"):
+        sp.ExponentialFrailty.fit(x, **data, entry_selects="units")
+
+
+def test_groups_that_survived_are_refused_by_their_units_from_the_start():
+    # With z = 1 no unit failed, and none of those entered late
+    data = _separated(NONE_FAILED)
+    data["tl"][data["Z"] == 1] = 0.0
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows without"):
+        sp.WeibullFrailty.fit(**data)
+    # ... one that did leaves it open: the fit runs
+    data["tl"][-1] = 3.0
+    quietly(sp.WeibullFrailty.fit, **data)
+
+
+@pytest.mark.parametrize("law", [sp.Gumbel, sp.Normal])
+def test_units_running_at_an_age_below_0_count(law):
+    # With z = 1 three units were found failed, and one was still running
+    # at -5: it was not counted, and the fit refused.
+    x = np.array([-5, -4, -3, -2, -1, 1, 2, 3, 1, 2, 2.5, -5])
+    data = {
+        "c": [0, 0, 1, 0, 0, 0, 1, 0, -1, -1, -1, 1],
+        "Z": np.repeat([0.0, 1.0], [8, 4]),
+        "groups": np.tile([0, 1, 2], 4),
+    }
+    fitter = sp.Frailty(law)
+    model = fitter.fit(x, **data)
+    later = fitter.fit(x + 20, **data)
+    assert model.neg_ll() == pytest.approx(later.neg_ll(), abs=1e-6)
+    np.testing.assert_allclose(model.beta, later.beta, atol=1e-4)
+    data["c"] = [0, 0, 1, 0, 0, 0, 1, 0, -1, -1, -1, -1]
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows without"):
+        fitter.fit(x, **data)
+
+
 @pytest.fixture(scope="module")
 def fitted():
     data = _simulate(48, 60, 3, entry=True, step=4.0)
@@ -671,7 +807,6 @@ def test_the_sampling_reaches_every_path(picked):
     assert lo < model.params[0] < hi
     # The likelihood-ratio bound: at each end the best of the other
     # parameters is chi2_1(0.95) / 2 below the fit
-    from scipy.optimize import minimize
     from scipy.stats import chi2
 
     for end in model.param_cb("coef_0", method="lr"):
@@ -815,7 +950,6 @@ def test_bounds_use_every_row(fitted):
     assert lo < model.theta < hi
     # The likelihood-ratio bound: the other parameters' maximum there is
     # chi2_1(0.95) / 2 below the fit's
-    from scipy.optimize import minimize
     from scipy.stats import chi2
 
     for end in model.param_cb("coef_0", method="lr"):

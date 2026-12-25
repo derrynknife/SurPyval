@@ -117,10 +117,10 @@ def _breach(beta, u, lam, a=1.0, groups=COLUMNS, Z=Z):
 def test_optimality_conditions(lam, a):
     options = dict(c=C, penalizer=lam, l1_ratio=a, penalty_groups=GROUPS)
     cox = sp.CoxPH.fit(X, Z, **options)
-    assert cox.maximum == "verified"
+    assert cox.maximum == "not proven"
     assert _breach(cox.params, _cox(cox.params)[1], lam, a) < 1e-8
     weibull = sp.WeibullPH.fit(X, Z, **options)
-    assert weibull.maximum == "verified"
+    assert weibull.maximum == "not proven"
     alpha, shape, *beta = weibull.params
     u = _weibull(np.array([np.log(alpha), np.log(shape), *beta]))[1]
     assert np.max(np.abs(u[:2])) < 1e-8
@@ -218,7 +218,7 @@ def test_the_group_solver_on_groups_of_one_finds_the_lasso(name, monkeypatch):
 
     monkeypatch.setattr(_penalised, "solve_penalised", by_groups)
     grouped = FITS[name].fit(X, Z, c=C, penalizer=0.02, l1_ratio=0.8)
-    assert grouped.maximum == "verified"
+    assert grouped.maximum == "not proven"
     assert_allclose(grouped.params, plain.params, rtol=1e-7, atol=1e-8)
     assert_array_equal(grouped.params == 0, plain.params == 0)
     assert grouped.penalty.effective_df == pytest.approx(
@@ -407,7 +407,7 @@ def test_more_columns_than_units():
     model = sp.CoxPH.fit(
         x, wide, penalizer=0.12, l1_ratio=1, penalty_groups=groups
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.penalty.group_norms[0] > 0
     assert 1 <= np.sum(model.penalty.group_norms > 0) < 30
 
@@ -617,7 +617,7 @@ def test_refuses_dependent_columns_in_a_group():
         X, every, penalty_groups=["site"] * 4, standardise=False,
         c=C, penalizer=0.01, l1_ratio=1,
     )  # fmt: skip
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(model.params != 0)
 
 
