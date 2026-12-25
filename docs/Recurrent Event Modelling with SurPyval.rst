@@ -1543,8 +1543,9 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity: its ``mcf`` and ``plot`` work by simulating many items
-from the fitted model. Each simulated failure adds an exponential amount to
+cumulative intensity. For a ``GeneralizedOneRenewal`` with ``q >= 0`` its
+``mcf`` and ``plot`` solve an equation for the expected number of events; for
+the others they work by simulating many items from the fitted model. Each simulated failure adds an exponential amount to
 the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
@@ -1918,10 +1919,31 @@ Process.
 
 We can see that the restoration factor is quite similar. What is interesting is
 that the underlying Weibull distribution has a shape parameter greater than 1.
-This indicates that the underlying distribution is not exponential. Since the
-G1 Renewal Process does not have a closed form solution for the cif we can
-create a non-parametric model from a monte carlo simulation. Let's do this and
-compare it to the data MCF.
+This indicates that the underlying distribution is not exponential. The
+expected number of events by a time has no closed form, but it can be
+calculated numerically where ``q >= 0``, for any lifetime distribution, and so
+can the probability of each number of events:
+
+.. jupyter-execute::
+
+    print("expected events by 50, 100, 227:", model.mcf([50, 100, 227]).round(3))
+    print("P(10, 11, 12, 13 events by 227) :", model.count(227).pmf([10, 11, 12, 13]).round(3))
+    model.count([50, 100, 227])
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(model.mcf([50, 100, 227]), [5.307, 7.953, 11.552], atol=2e-3)
+    assert np.allclose(model.count(227).pmf([11, 12]), [0.465, 0.483], atol=2e-3)
+
+``model.count`` is the distribution of the number of events of a *new* unit in
+its first ``duration``, at the fitted parameters; an array gives several
+periods, each its own from new. (The ``count`` of a Bayesian fit is over the
+*next* ``duration`` of the fitted units, from where each is now, with the
+uncertainty in the parameters.) ``model.mcf(x, items=..., random_state=...)`` (or ``method="simulation"``)
+estimates the first by simulation instead. We can also create a non-parametric
+model from a simulation. Let's do this and compare it to the data MCF.
 
 .. jupyter-execute::
     :hide-code:
@@ -1949,6 +1971,48 @@ The image above shows that the blue line (the model from the simulation) is in
 very good agreement to the data. This is a good indication that the underlying
 distribution is Weibull and that the repair effectiveness has been correctly
 estimated.
+
+Will the expected number of events be infinite?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+With ``q < 0`` each gap is shorter than the one before by a constant factor, so
+infinitely many fit in a finite time and the expected number of events is
+infinite (:doc:`Recurrent Event Analysis` says exactly when). ``mcf`` then
+falls back to simulation, whose histories are cut short once their gaps are
+tiny, with a warning, and ``mcf(x, method="exact")`` refuses. Whether the data
+really say ``q < 0`` is what ``infinite_count_test`` answers:
+
+.. jupyter-execute::
+
+    x = np.array([1, 2, 3, 4, 4.5, 5, 5.5, 5.7, 6])
+    shrinking = GeneralizedOneRenewal.fit(x, dist=Weibull)
+    result = shrinking.infinite_count_test(horizon=8, random_state=1)
+    result
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.verdict == "shrinking"
+    assert round(result.pile_up_mean, 1) == 7.4
+    assert round(result.pile_up_probability, 2) == 0.88
+    assert result.p_shrinking < 1e-3 and result.gap_trend.p_shrinking < 5e-3
+
+It gives the one-sided likelihood-ratio tests of ``q`` from the fit, and a
+second test that assumes no lifetime distribution: if ``q = 0``, a unit's gaps
+could have come in any order, so the trend in them is compared with that in
+every other order. The first is approximate (with one unit of ten gaps it
+rejects 7% to 9% of the time at a 5% level); the second holds its level, for
+units watched to a fixed time as well, but has less power. Both reject
+here. The model's events pile up at about 7.4 on average, so by time 8, two
+units after the last failure, it is 88% certain to have had infinitely many.
+
+That is a statement about the fitted model carried forward: real data always
+has a finite number of events. Read a "shrinking" verdict as "this trend cannot
+go on", and do not predict near the pile-up time. The probabilities from
+``count`` stay finite at any ``q`` and are the thing to use before it; its
+``infinite`` is the probability of infinitely many events, and its ``mean`` is
+``inf``.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

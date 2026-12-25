@@ -238,6 +238,11 @@ def forecast(
     their exact (Poisson-binomial) distribution. A unit that fails is
     counted once (it is not replaced).
 
+    A forecast is for a fleet over calendar periods. For the distribution
+    of the number of events in a period, use ``count`` on a model that has
+    it (a Bayesian recurrent-event fit, or :meth:`RenewalModel.count` for
+    a new unit).
+
     A recurrent-event model counts every failure of a repairable unit
     (#615):
 

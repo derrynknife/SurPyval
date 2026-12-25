@@ -394,6 +394,52 @@ v0.36 (unreleased)
 - **The method of moments on data far from 0 (#2043).** ``fit(how="MOM")``
   could return a wrong answer with no warning, or not end: a ``Uniform`` on
   data between 1e8 and 1e8 + 1 had its ends about 2 out on either side.
+- **The distribution of the number of events of a G1 renewal model**:
+  ``count(duration)`` gives that of a new unit in its first ``duration``,
+  calculated to about 1e-6, for any lifetime distribution and any ``q``, with
+  the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
+  Bayesian fits' ``count`` has. With ``q < 0``, where the expected count is
+  infinite, the probabilities are still finite, and ``infinite`` is the
+  probability of infinitely many events.
+- **Whether a G1 renewal model's expected count is infinite**:
+  ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
+  infinitely many events fit in a finite time. It gives the one-sided
+  likelihood-ratio tests, when the events pile up, and a test on the order of
+  the gaps that assumes no lifetime distribution. See
+  :doc:`Recurrent Event Modelling with SurPyval`.
+- ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
+  ``"simulation"``. ``"exact"`` is for ``GeneralizedOneRenewal``;
+  ``GeneralizedRenewal``, ``ARA`` and ``ARI`` refuse it and simulate as before.
+
+- **``count`` takes several periods at once** on every Bayesian recurrent-event
+  fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
+  ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
+  ``start`` and ``end`` where there are any, may be arrays. Each element is a
+  period of its own, not a running total. ``mean`` has the shape of the
+  periods, and the other members that shape first. A renewal fit reads every
+  period off the same simulated futures, so a shorter one is not, to the digit,
+  what it gives alone at the same seed. A call for one period gives exactly
+  what it did.
+
+**Changed.**
+
+- **The expected count of a G1 renewal model is calculated, not simulated**,
+  where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
+  gave a simulation of 1000 histories, different on every call; they now give
+  the expected count to about 1e-6 (relative, above 1), for any lifetime
+  distribution, with a warning if that is not reached. The change is within the
+  simulation's error (with 1000 histories, about 2% of a count near 1, and less
+  of a larger one). A call that gives ``items`` or ``random_state`` still
+  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
+  ``method="simulation"``. With ``q < 0`` nothing changes.
+
+**Fixed.**
+
+- ``BayesianCauseSpecific.count`` over every cause took ``systems=-1`` and gave
+  a negative number of events: it refuses now, as the other fits do.
+- A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
+  posterior point of next to no weight (1e-9 or less in all). Such points are
+  left out; a period whose expected number of events is infinite is refused.
 
 v0.35 (24 December 2026)
 ------------------------

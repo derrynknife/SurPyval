@@ -1937,6 +1937,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         the expected count and the prediction interval of the count, for
         each horizon and each period between horizons.
 
+        A forecast is for a fleet over calendar periods; ``count``, on the
+        models that have it, gives the distribution of the number of
+        events in a period.
+
         Parameters
         ----------
         age : array_like, optional

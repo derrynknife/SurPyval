@@ -567,6 +567,43 @@ change in life is fixed by the *number* of repairs, not by how long the item
 has been running, so G1 suits processes that improve or degrade step by step
 with each intervention.
 
+**The expected number of events.** After its first event a G1 process is a copy
+of itself stretched by :math:`r = 1 + q`. So the expected number of events
+by :math:`x`, :math:`M(x)`, satisfies one equation that covers every event:
+
+.. math::
+
+    M(x) = F(x) + \int_{0}^{x} M\!\left(\frac{x - y}{r}\right) dF(y),
+    \qquad r \ge 1,
+
+where :math:`F` is the CDF of the lifetime, whatever its distribution. The time
+of event :math:`n` has CDF :math:`F_n`, with :math:`F_1 = F` and
+
+.. math::
+
+    F_{n+1}(x) = \int_{0}^{x} F_n(x - y)\, dF(y / r^n), \qquad r > 0,
+
+and the probability of exactly :math:`n` events by :math:`x` is
+:math:`F_n(x) - F_{n+1}(x)` (:math:`1 - F(x)` for none). SurPyval solves both
+numerically, to about :math:`10^{-6}`, using only :math:`F`.
+
+**When the expected number is infinite.** With :math:`q < 0` the gaps
+shrink geometrically, and their total, :math:`S_\infty = \sum_k r^k X_k`, is
+finite: infinitely many events pile up before a finite time, of mean
+:math:`E[X] / (-q)`. Every :math:`F_n(x)` is at least
+:math:`P(S_\infty \le x)`, so wherever that is above 0 the sum
+:math:`M(x) = \sum_n F_n(x)` is infinite. For a lifetime that can be
+arbitrarily short that is every :math:`x > 0`; for one of at least :math:`g`
+it is every :math:`x` above :math:`g / (-q)`. With :math:`q \ge 0` the expected
+number is always finite. It is finite at any :math:`q`, too, if some lifetimes
+never end (a Gompertz with a negative shape), as such a gap stops the events.
+The probabilities of each number of events are finite at any :math:`q`.
+
+This is a property of the model carried forward, not of the data: any
+real record has a finite number of events. It says that gaps cannot go on
+shrinking by a constant factor for ever, so predictions near the pile-up time
+are the model's, not the data's.
+
 Arithmetic Reduction of Age and Intensity (ARA/ARI)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
