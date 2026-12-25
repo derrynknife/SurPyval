@@ -325,7 +325,7 @@ Estimation
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
-    the two-parameter families, for seven parametric regressions, for most
+    the two-parameter families, for nine parametric regressions, for most
     cure and zero-inflated regressions, for
     ``CoxPH`` and for ``BinomialRegression`` and
     ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in

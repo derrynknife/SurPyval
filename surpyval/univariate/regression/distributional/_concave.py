@@ -36,15 +36,16 @@ import numpy.typing as npt
 from autograd.scipy.special import gammaln
 
 from surpyval.univariate.parametric.fitters.concave import (
-    SHAPE_ON_LOG,
     Coordinates,
     coordinates,
     family_of,
     kinds_of_data,
     regression_coordinates,
-    with_coefficients,
 )
-from surpyval.univariate.regression.kinds import ACCELERATED_FAILURE_TIME
+from surpyval.univariate.regression.kinds import (
+    ACCELERATED_FAILURE_TIME,
+    DISTRIBUTIONAL,
+)
 
 from . import _links
 
@@ -141,6 +142,52 @@ def _placed(order: npt.NDArray) -> npt.NDArray:
     return onp.argsort(order)
 
 
+# -- covariates on the life alone ---------------------------------------------
+
+#: The parameter that each law's life is set by, where it is not in
+#: :data:`_LIFE`: a location.
+_LOCATION = {"Normal_": 0, "Logistic_": 0, "Gumbel_": 0, "GumbelLEV_": 0}
+
+
+def life_alone(bound: Any, data: Any, held: dict) -> "Concave | None":
+    """The coordinates of a distributional regression whose covariates act on
+    the parameter that sets the life and on no other: an accelerated failure
+    time regression or, for a law of any age, one of its location."""
+    life = {**_LIFE, **_LOCATION}.get(family_of(bound.dist))
+    names = list(bound.parameter_names)
+    # (a coefficient held at 0 is a column left out)
+    if life is None or any(
+        name in names or value != 0 for name, value in held.items()
+    ):
+        return None
+    if bound.links[life] != _links.default_link(bound.bounds[life]):
+        return None
+    coefs = bound._coefficient_names(None)
+    columns, at = [], 0
+    for i, cols in enumerate(bound._require_positions()):
+        for col in cols:
+            if coefs[at] not in held:
+                if i != life:
+                    return None
+                columns.append(int(col))
+            at += 1
+    Z = onp.asarray(data.Z, dtype=float)[:, columns]
+    counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
+    if not _full_rank(onp.column_stack([onp.ones(len(Z)), Z])[counted]):
+        return None
+    base = (
+        regression_coordinates(
+            DISTRIBUTIONAL, bound.dist, data, len(columns), {}
+        )
+        if columns
+        else coordinates(bound.dist, data, {})
+    )
+    if base is None:
+        return None
+    above = list(base.positive)
+    return Concave(base.to, base.back, lambda t: bool(onp.all(t[above] > 0)))
+
+
 # -- zero-inflated ------------------------------------------------------------
 
 
@@ -182,36 +229,9 @@ def _latency_coordinates(
     extra = layout.life.size
     if not extra:
         return coordinates(latency, data, {})
-    family = family_of(latency)
-    if family == "Gamma_":
-        if kinds_of_data(data, latency.support) != {"exact"}:
-            return None
-        return _gamma_life(extra)
-    if family == "LogLogistic_":
-        if not kinds_of_data(data, latency.support) <= SHAPE_ON_LOG.data:
-            return None
-        return with_coefficients(SHAPE_ON_LOG, 2, extra, True)
     return regression_coordinates(
         ACCELERATED_FAILURE_TIME, latency, data, extra, {}
     )
-
-
-def _gamma_life(extra: int) -> Coordinates:
-    """``(alpha, alpha log(rate / alpha), alpha coefficients)``. With ``xi``
-    the log of a unit's rate over ``alpha``, exact failures add ``alpha g(xi)
-    + k(alpha)``, ``g`` concave: the first term is its perspective, and the
-    second derivative of ``k`` is ``n (1 / alpha - trigamma(alpha))``, below
-    0."""
-
-    def to(p: Any) -> Any:
-        head = np.array([p[0], p[0] * (np.log(p[1]) - np.log(p[0]))])
-        return np.concatenate([head, p[0] * p[2:]])
-
-    def back(t: Any) -> Any:
-        head = np.array([t[0], t[0] * np.exp(t[1] / t[0])])
-        return np.concatenate([head, t[2:] / t[0]])
-
-    return Coordinates(frozenset({"exact"}), (0,), to, back, {})
 
 
 def _side_by_side(base: Coordinates, layout: Layout, link: str) -> Concave:

@@ -45,6 +45,7 @@ from surpyval.univariate.parametric.fitters.concave import (
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
+    unboxed,
 )
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
@@ -53,6 +54,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -99,6 +101,7 @@ from .._likelihood import (
     log_window_error,
     regression_neg_ll,
     support_start,
+    tail_is_known,
 )
 from .._log_age import in_range
 from .._no_maximum import (
@@ -119,7 +122,7 @@ from ..regression_data import (
     design_matrix_from_df,
     truncation_window,
 )
-from . import _links, _one_shape
+from . import _concave, _links, _one_shape
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -291,7 +294,7 @@ class DistributionalFitter(
         """The coordinates of the parameters not ``held`` in which the
         log-likelihood of ``data`` is concave (:class:`._concave.Concave`),
         or ``None`` where none are known."""
-        return None
+        return _concave.life_alone(self, data, held)
 
     def _start(
         self,
@@ -1934,7 +1937,11 @@ def _prove(
             )
             for i in range(space.n)
         ]
-        return bound.neg_ll(data, *full)
+        value = bound.neg_ll(data, *full)
+        at = [float(unboxed(v)) for v in full]
+        # (a row at the floor of its probability gives no slope to go by)
+        known = tail_is_known(bound, data, PROVEN_WITHIN, *at)
+        return value if known else value * np.nan
 
     covariance = None
     with np.errstate(all="ignore"):
