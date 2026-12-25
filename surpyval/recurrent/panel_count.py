@@ -1536,6 +1536,7 @@ class PanelCountMCF(SerialisableMixin):
         >>> model.mcf_cb([5], n_boot=200, random_state=1).shape
         (1, 2)
         """
+        check_alpha_ci(alpha_ci)
         check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         draws = self.bootstrap(n_boot, random_state)
         return curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
@@ -2106,6 +2107,7 @@ class PanelCountRegression(SerialisableMixin):
         for these estimators) are refused, with a ``ValueError`` that says
         what to use instead.
         """
+        check_alpha_ci(alpha_ci)
         check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         z = self._Z(Z)
         betas, base = self.bootstrap(n_boot, random_state)
