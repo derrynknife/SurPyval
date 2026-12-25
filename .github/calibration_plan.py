@@ -794,6 +794,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
+            _c("test_coverage_cox_sampled.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),
