@@ -274,6 +274,13 @@ Keys any model writes when they apply
      - A fit proven to be the maximum of its likelihood: the most its
        log-likelihood can be below the highest there is, at most 0.000001
        (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
+   * - ``no_highest_point``
+     - A fit with an offset, or a mixture, whose ``maximum`` is
+       ``"local maximum"`` because its likelihood has no highest point:
+       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+       simpler model fits better than, and its likelihood-ratio bounds warn
+       so. SurPyval 0.35 ignores the key and reads every such file that way;
+       the estimates and bounds are the same.
 
 Names shared between families
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -310,13 +317,6 @@ it:
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
        ``"not proven"``.
-   * - ``no_highest_point``
-     - ``True`` where the fit is a ``"local maximum"`` because its
-       likelihood, with an offset or as a mixture's, has no highest point.
-       Left out otherwise.
-   * - ``maximum_gap``
-     - The most the fitted log-likelihood can be below its maximum, where
-       that is proven. Left out where it is not.
    * - ``data_summary``
      - The "Data" line of the model's printout.
    * - ``distribution`` or ``dist``

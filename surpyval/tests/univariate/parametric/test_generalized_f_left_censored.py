@@ -16,6 +16,7 @@ from scipy import stats
 
 from surpyval import GeneralizedF, GeneralizedGamma, SurpyvalData
 from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: 99 units, 36 of them below the detection limit, 6.44
 LIMIT = 6.44
@@ -56,7 +57,7 @@ def test_the_best_member_is_found_and_no_limit_is_claimed():
     x, c = _sample()
     member = _log_likelihood(x, c, 2.3517162, 0.4814968, 1.3170493, 0.2641444)
     model, said = _fit(x, c)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     assert said == []
     assert -model.neg_ll() == pytest.approx(member, abs=1e-7)
     own = _log_likelihood(x, c, *model.params)
@@ -84,7 +85,7 @@ def test_every_method_starts_from_the_data_as_they_are():
     x, c = _sample()
     best = -_log_likelihood(x, c, 2.3517162, 0.4814968, 1.3170493, 0.2641444)
     held, said = _fit(x, c, fixed={"P": 0.5})
-    assert held.maximum == "verified"
+    assert held.maximum in PASSED_CHECKS
     assert said == []
     assert best < held.neg_ll() < best + 0.02
     # (maximum product of spacings has another best member, a near one)

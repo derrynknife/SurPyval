@@ -18,7 +18,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
 # mpmath is a test dependency (the tests extra); a bare install of the
@@ -281,7 +281,7 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     # Before the windows were exact this fit stopped, "verified", at a
     # degenerate first component (shape 7.5e-7, weight 1 - 1.3e-6); the
     # rule, fixed before the run: the fit's log-likelihood is above that
-    # point's by more than 0.1, and it is not reported "verified" at a
+    # point's by more than 0.1, and it is not reported as a maximum at a
     # component with a shape below 1e-4
     xl, xr, tl = _left_truncated_gamma_intervals()
     with ignoring_warnings():
@@ -299,7 +299,7 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     )
     assert fit.log_likelihood > before + 0.1
     degenerate = np.min(fit.params[:, 0]) < 1e-4
-    assert not (degenerate and fit.maximum in PASSED_CHECKS)
+    assert not (degenerate and fit.maximum in AT_A_MAXIMUM)
     # The maximum, which 12 random starts of a derivative-free search all
     # reach; the fit had stopped 15 below it, where depended on the
     # processor

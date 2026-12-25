@@ -568,12 +568,36 @@ bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
 fails.
 
+On few points the sum of squares can have more than one valley: one distribution
+rises slowly through all of the points, and another steeply through a few of
+them. A search ends in the valley that it starts in, so SurPyval also looks at a
+grid of positions and spreads over the points, and at the distributions through
+each two of up to twelve of the points. It goes down from the sixteen best that
+differ, and searches again where one of them ends lower than the first search:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    model = surv.Gumbel.fit([3, 4, 5, 19], how="MSE")
+    print(model.params.round(3), round(float(model.res.fun), 4))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (model.params.round(3) == [4.853, 1.416]).all()
+
+The first search alone stops at a sum of 0.0729, with a location of 9.7. A
+``Uniform``, a ``Beta4`` and a custom distribution have the first search only.
+
 The sum of squares can be lowest in a limit that no member of the family
 reaches: a Weibull ever more concentrated at one age, say, on a few failures
-after a withdrawal. SurPyval works out those limits on the same points. A fit
-that is not below them is searched once more from the maximum likelihood fit,
-and where that is not below them either it warns "No best least-squares fit was
-found" and names the limit.
+after a withdrawal, or a LogNormal whose offset falls without bound, which
+tends to a Normal. SurPyval works out those limits on the same points. A fit
+without an offset that is not below them is searched once more from the maximum
+likelihood fit, and where a fit ends no lower than its limits it warns "No best
+least-squares fit was found" and names the limit.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
@@ -1003,6 +1027,19 @@ worth knowing what they are, because they explain the warnings you may see.
    hazard ratio. Nor is it a proof: what the fit gives is the highest peak
    found, above every simpler law, not proven to be the highest.
 
+   An offset fit on lives entered late (``tl=``) can have two peaks too. A
+   life counts by its survival past its entry time :math:`t_l`, and that is
+   1 once the offset is beyond :math:`t_l`: the likelihood has a kink there,
+   and can have a peak on each side. So the likelihood is also read at
+   offsets on the other side of the entry times from the answer's, the other
+   parameters at their best for each, and where it is higher at a peak
+   there, the fit is searched again from it. (A search used to stop at
+   whichever peak it came to, "verified": the lower one for 9 of 528 random
+   fits, by up to 0.5 in deviance, and for 75 of 377 to evenly spaced lives
+   with a shape near 1.) This takes about half of the fit's time again. A
+   higher likelihood towards the family's limit, as the offset runs to
+   :math:`-\infty`, is no peak, and such a fit stays where it is.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
@@ -1165,14 +1202,16 @@ worth knowing what they are, because they explain the warnings you may see.
        :hide-code:
        :hide-output:
 
-       assert model.maximum == 'verified'
+       assert model.maximum == 'not proven'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
    Rows that prove that there is none are refused: one time explains them
    all; their ranges only meet at one time; or no unit is known to have
    failed between two times, so that a distribution spread ever wider
-   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
-   own right truncation can raise the likelihood without end.) Where the rows
+   explains every row. (And a failure exactly at its own right truncation can
+   raise the likelihood of some families without end, a GumbelLEV, a
+   GeneralizedGamma or a Uniform among them: such data are refused too.)
+   Where the rows
    prove neither, the fit runs, and is held to the laws of step 4. With a
    limited failure population or zero inflation the count below is passed over
    where the rows that neither can explain have the four properties: all but
