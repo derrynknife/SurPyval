@@ -195,6 +195,24 @@ def _three(units, dist=sp.Weibull, clock="forward", transitions=THREE):
     )
 
 
+def _as_death_gathers(options, clock, at, shapes):
+    """The log-likelihood with the move from well to dead ever nearer to
+    the time ``at``."""
+    given = {k: v for k, v in options.items() if k != "transitions"}
+    tm = TransitionMatrix(options["transitions"])
+    data = check_spells(**given, transitions=tm, intervals=True)
+
+    def hazard(model, t, rows, rate):
+        return model.hf(t) if rate else model.Hf(t)
+
+    lik = IntervalLikelihood(data, clock, hazard, [0.0] * 3)
+    ill, dead = (sp.Weibull.from_params(p) for p in ([5.0, 1.5], [6.0, 1.5]))
+    return [
+        -lik.neg_ll([ill, sp.Weibull.from_params([at, shape]), dead])
+        for shape in shapes
+    ]
+
+
 #: The two moves out of "well" have many times, and so has the one out of
 #: "ill", on either clock
 ORDINARY = [
@@ -236,22 +254,8 @@ def test_a_known_time_that_explains_the_rest_is_refused(clock):
     ):
         fit()
     # and the likelihood rises there by the log of the shape
-    tm = TransitionMatrix(THREE)
-    options = {k: v for k, v in options.items() if k != "transitions"}
-    data = check_spells(**options, transitions=tm, intervals=True)
-
-    def hazard(model, t, rows, rate):
-        return model.hf(t) if rate else model.Hf(t)
-
-    lik = IntervalLikelihood(data, clock, hazard, [0.0] * 3)
-    others = [sp.Weibull.from_params(p) for p in ([5.0, 1.5], [6.0, 1.5])]
-    values = [
-        -lik.neg_ll(
-            [others[0], sp.Weibull.from_params([4.0, shape]), others[1]]
-        )
-        for shape in (1e2, 1e4, 1e6)
-    ]
-    assert_allclose(np.diff(values), np.log(100.0), rtol=0.05)
+    rise = np.diff(_as_death_gathers(options, clock, 4.0, (1e2, 1e4, 1e6)))
+    assert_allclose(rise, np.log(100.0), rtol=0.05)
 
 
 def test_a_known_time_that_one_spell_rules_out_is_not_refused():
@@ -259,6 +263,25 @@ def test_a_known_time_that_one_spell_rules_out_is_not_refused():
     units = ORDINARY[:5] + [("dead", 2), ("dead", 2), ("alive", 2)]
     maximum, *_ = _outcome(_three(units)[1])
     assert maximum == "verified"
+
+
+@pytest.mark.parametrize("clock", ["forward", "reset"])
+def test_a_known_time_at_the_start_of_another_move_proves_nothing(clock):
+    """One died at 2 and the others fell ill after 2: a death gathered at 2
+    leaves nobody to fall ill after it, however soon."""
+    units = [
+        ("dead", 2),
+        ("ill", 2, 3, "dead", 5),
+        ("ill", 2, 4, "dead", 8),
+        ("ill", 2, 5, "alive", 9),
+        ("alive", 1),
+    ]
+    options, fit = _three(units, clock=clock)
+    with pytest.warns(UserWarning, match="a single time .* 'well -> dead'"):
+        assert fit().maximum == "unverified"
+    # and gathered there it is less likely, not more
+    rise = np.diff(_as_death_gathers(options, clock, 2.0, (1e2, 1e3, 1e4)))
+    assert np.all(rise < -1.0)
 
 
 @pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal], ids=["W", "LN"])

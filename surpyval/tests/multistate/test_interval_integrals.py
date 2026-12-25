@@ -78,7 +78,7 @@ def test_one_shape_on_the_forward_clock_has_a_closed_form(shape, after):
     if not np.isfinite(known):
         pytest.skip("the chance is below the smallest number")
     assert_allclose(-lik.neg_ll(models), known, rtol=1e-11)
-    assert lik.resolved(models)
+    assert lik.checked(models)[1]
 
 
 @pytest.mark.parametrize("after", ["nothing", "still ill", "died"])
@@ -114,7 +114,7 @@ def test_a_steep_hazard_of_the_time_in_a_state(dist, steep, after):
     )
     models = [well, dead, ill]
     assert_allclose(np.exp(-lik.neg_ll(models)), known, rtol=1e-9)
-    assert lik.resolved(models)
+    assert lik.checked(models)[1]
 
 
 @pytest.mark.parametrize("shape", [0.3, 1.0, 17.5, 60.0, 900.0])
@@ -136,10 +136,10 @@ def test_a_steepness_past_the_panels_is_said_not_to_be_resolved(monkeypatch):
     models = [
         Weibull.from_params(p) for p in ([2.0, 400.0], [2.1, 390.0], [4, 1])
     ]
-    assert lik.resolved(models)
+    assert lik.checked(models)[1]
     monkeypatch.setattr(_interval, "_PANELS", 4)
     lik = _likelihood([[1.0, 3.0]], ["ill"], ["well"], [0.0], "forward")
-    assert not lik.resolved(models)
+    assert not lik.checked(models)[1]
 
 
 def test_an_interval_the_width_of_the_rounding_is_resolved():
@@ -161,7 +161,7 @@ def test_an_interval_the_width_of_the_rounding_is_resolved():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             value = -lik.neg_ll(models)
-        assert lik.resolved(models)
+        assert lik.checked(models)[1]
         # (all but the same as the density at the middle, times the width)
         middle = 0.5 * width
         well, dead, ill = (

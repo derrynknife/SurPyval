@@ -666,7 +666,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         if joint.maximum != "no finite maximum":
             for h, m in zip(together, joint.models):
                 every[h] = m
-            rough = not within.resolved(every)
+            rough = not within.checked(every)[1]
             if gathers or rough:
                 joint = replace(joint, maximum="unverified")
                 _joint.warn_not_proven(

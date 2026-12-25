@@ -34,7 +34,7 @@ nodes spread over the whole of it miss. So every matrix is held to what
 its integrals are known to be: the chance of leaving a state, by any
 move, between two times is the difference of its :math:`S`. An interval
 where they differ is cut into panels, each with nodes of its own, until
-they agree (:class:`_Spell`); :meth:`IntervalLikelihood.resolved` says
+they agree (:class:`_Spell`); :meth:`IntervalLikelihood.checked` says
 whether they do.
 """
 
@@ -82,9 +82,11 @@ _PANELS, _PARTS, _TIMES, _POINTS = 64, 4, 16, 4_000_000
 
 #: How near a model's parameters are to ones whose integrals are right,
 #: relative, to share their panels without a check: the step of a numerical
-#: gradient, which moves a hazard of shape 1000 by 3% of its width, and
+#: gradient, which moves a hazard of shape 1000 by a tenth of its width, and
 #: where no interval had to be cut (no hazard is steep) that of a Hessian.
-_NEAR, _NEAR_WHOLE = 3e-5, 3e-4
+_NEAR, _NEAR_WHOLE = 1e-4, 3e-4
+#: How near they are for those panels to be the first ones tried
+_CLOSE = 0.1
 
 #: The ends of an interval's panels, as parts of its width
 _Cuts = tuple[float, ...]
@@ -744,30 +746,30 @@ class IntervalLikelihood:
 
     def neg_ll(self, models: list) -> float:
         at = np.concatenate([np.ravel(m._estimates()) for m in models])
+        starts = [self.whole]
         with np.errstate(all="ignore"):
-            if self._near(at):
-                assert self.right is not None
-                total = self._total(self.right[1], models, False)[0]
-            else:
-                total, terms = self._read(models)
-                self.right = None if terms is None else (at, terms)
+            if self.right is not None:
+                was, last = self.right
+                moved = _change(was, at)
+                if moved <= (_NEAR_WHOLE if last is self.whole else _NEAR):
+                    total = self._total(last, models, False)[0]
+                    return -total if np.isfinite(total) else np.inf
+                if moved <= _CLOSE and last is not self.whole:
+                    starts.insert(0, last)
+            for start in starts:
+                total, terms = self._read(models, start)
+                if terms is not None:
+                    break
+        self.right = None if terms is None else (at, terms)
         return -total if np.isfinite(total) else np.inf
 
-    def _near(self, at: npt.NDArray) -> bool:
-        """Whether the parameters ``at`` are next to the last ones whose
-        integrals were found right."""
-        if self.right is None:
-            return False
-        was, terms = self.right
-        near = (_NEAR_WHOLE if terms is self.whole else _NEAR) * np.abs(at)
-        return bool(np.all((np.abs(at - was) <= near) | np.isnan(at)))
-
-    def resolved(self, models: list) -> bool:
-        """Whether every integral of the likelihood at ``models`` is what
-        it is known to be (:class:`_Spell`): not where a hazard is too
-        steep for the most panels an interval is cut into."""
+    def checked(self, models: list) -> tuple[float, bool]:
+        """:meth:`neg_ll`, and whether every integral in it is what it is
+        known to be (:class:`_Spell`): not where a hazard is too steep for
+        the most panels an interval is cut into."""
         with np.errstate(all="ignore"):
-            return self._read(models)[1] is not None
+            total, terms = self._read(models, self.whole)
+        return (-total if np.isfinite(total) else np.inf), terms is not None
 
     def _total(
         self, terms: _Terms, models: list, check: bool = True
@@ -777,11 +779,12 @@ class IntervalLikelihood:
         alone, values, wrong = terms.log_likelihood(models, check)
         return alone + float(np.sum(self.n_chains * values)), wrong
 
-    def _read(self, models: list) -> tuple[float, _Terms | None]:
-        """The log-likelihood, the intervals of its chains cut into panels
-        until the integrals are right, and the terms with those panels;
-        ``None`` where they could not be made right."""
-        terms = self.whole
+    def _read(
+        self, models: list, terms: _Terms
+    ) -> tuple[float, _Terms | None]:
+        """The log-likelihood, the panels of ``terms`` cut until the
+        integrals are right, and the terms with those panels; ``None``
+        where they could not be made right."""
         for time in range(_TIMES + 1):
             total, wrong = self._total(terms, models)
             if np.isnan(total):
@@ -814,6 +817,13 @@ class IntervalLikelihood:
         return max(map(len, cuts)) > _PANELS + 1 or cls._points(cuts) > (
             _POINTS // 4
         )
+
+
+def _change(was: npt.NDArray, now: npt.NDArray) -> float:
+    """The largest relative change of a parameter (one held is NaN)."""
+    same = (was == now) | (np.isnan(was) & np.isnan(now))
+    change = np.where(same, 0.0, np.abs(now - was) / np.abs(was))
+    return float(np.max(change, initial=0.0))
 
 
 def _cut(cuts: _Cuts, wrong: npt.NDArray) -> _Cuts:
