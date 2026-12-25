@@ -392,6 +392,9 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # probability of each count (``"counts_likelihood"``, #2236): SurPyval 0.34
 # and before saved one fitted by a continuous life's density, wrong, under
 # an older schema, which is refused at the load.
+# And by a binomial regression fitted by Firth's penalised likelihood
+# (``"firth"``): a reader of schema 7 would take its estimates for the
+# maximum-likelihood ones and bound them by the unpenalised profile.
 # Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
@@ -447,6 +450,8 @@ _SCHEMA_HIDDEN_PANEL = 7
 _SCHEMA_EFRON_BAYES = 8
 # A discrete-time hazard regression fitted by ``fit_tvc`` (schema 8).
 SCHEMA_UNIT_ROWS = 8
+# A binomial regression fitted by Firth's penalised likelihood (schema 8).
+SCHEMA_FIRTH_TRIALS = 8
 # The same with covariates on the misclassification or initial
 # probabilities (schema 8).
 _SCHEMA_HIDDEN_COVARIATES = 8
