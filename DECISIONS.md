@@ -74,6 +74,9 @@ Design decisions made while working on the open issues, with the reason for each
 | "No finite maximum" for perfect dependence is decided from the probabilities of a copula's rows, not their order. | proposed; for the maintainer to confirm | One row off the line is enough for a maximum. | done |
 | Margins fitted to the same data count as mapping one series onto the other when they agree to 1e-6. | proposed; for the maintainer to confirm | That is about how well a fit finds them, as with x and x / 2. | done |
 | Paired data that could lie on one curve get a warning, not a label. | proposed; for the maintainer to confirm | The maximum is real, but may only reflect the margins. | done |
+| The bound on the cured share is the parameter's bound through 1 - lfp_p or exp(-theta), on the link scale. | proposed; for the maintainer to confirm | Exact for the likelihood-ratio and percentile bounds, as the function is monotone, and it keeps the Wald bound inside (0, 1). | done |
+| A one-sample promotion-time model is a wrapper distribution (`PromotionTime(F0)`), not an option on `fit`. | proposed; for the maintainer to confirm | An option would put a third kind of share into every formula of the univariate model. | done |
+| `PromotionTime(Exponential)` is refused in favour of `Gompertz`. | proposed; for the maintainer to confirm | It is the same distribution under another name. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 

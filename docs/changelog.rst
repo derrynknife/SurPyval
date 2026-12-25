@@ -847,6 +847,17 @@ v0.36 (unreleased)
   be chosen so. Where all the data could lie on one curve and the margins were
   fitted to them, a warning says that the parameter may only reflect how nearly
   the margins follow it.
+- **Bounds on the share that never fails**: ``cure_probability_cb(Z)`` on the
+  mixture-cure and promotion-time cure regressions, by Wald, likelihood ratio,
+  bootstrap and BCa.
+- ``PromotionTime(F0)``: the promotion-time distribution of one sample,
+  ``exp(-theta F0(t))``, for nine lifetime distributions. ``distribution_at`` of a
+  promotion-time cure regression returns one instead of refusing; with an
+  ``Exponential`` it returns the ``Gompertz`` that it is.
+- **Student-t copulas read censored rows far out accurately.** A row far out in a
+  corner of three or more series, or a narrow interval beside a value far out,
+  could be off by several units in its log-likelihood (331 in one case, with few
+  degrees of freedom), and nothing said so.
 
 v0.35 (24 December 2026)
 ------------------------
