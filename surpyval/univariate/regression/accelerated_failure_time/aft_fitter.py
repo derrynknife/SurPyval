@@ -21,7 +21,7 @@ from .._fit_skeleton import (
     draws_by_row,
     split_log_linear,
 )
-from .._log_age import OF_THE_LOG, by_the_log_age, in_range
+from .._log_age import by_the_log_age, in_range, takes_logs
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
@@ -104,9 +104,9 @@ class AFTFitter(
         self, x: npt.NDArray, Z: npt.NDArray, *params: float
     ) -> npt.NDArray:
         """``RegressionFitter.ages_in_range``, of the scaled age."""
-        if self.dist.name in OF_THE_LOG:
-            return np.ones(x.shape, dtype=bool)  # (never formed)
         ages, dist_params, phi = split_log_linear(self, x, Z, params)
+        if takes_logs(self.dist, dist_params):
+            return np.ones(x.shape, dtype=bool)  # (never formed)
         phi = np.asarray(phi, dtype=float)
         return in_range(self.dist.name, phi * ages, [phi], dist_params)
 
