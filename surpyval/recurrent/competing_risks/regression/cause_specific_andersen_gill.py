@@ -76,7 +76,7 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_gap, combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -682,6 +682,13 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         return combined_maximum(
             self.models[k].maximum for k in self.event_types
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every type's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.event_types)
 
     @property
     def aliased(self) -> npt.NDArray:

@@ -48,6 +48,7 @@ from surpyval.serialisation import (
     declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -165,6 +166,30 @@ def score_and_information(
     s = ratio * (y - m * np.exp(log_p))
     W = m * weight
     return X.T @ s, X.T @ (W[:, None] * X)
+
+
+def fitted_state(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str, b: npt.NDArray
+) -> "tuple[str, float | None]":
+    """The ``maximum`` of a fit with the coefficients ``b``, and its
+    ``maximum_gap``. The log-likelihood is concave in the coefficients,
+    whatever they are, as the logs of the probability of a failure and of
+    a success both are in the linear predictor, for the three links: they
+    are the logs of the two tails of a logistic, normal or extreme value
+    law, whose densities are log-concave. So the fit is proven to be its
+    maximum (``utils.maximum_proof``)."""
+
+    def by_row(eta: npt.NDArray) -> npt.NDArray:
+        log_p, _, ratio, _ = link_pieces(link, eta)
+        return ratio * (y - m * np.exp(log_p))
+
+    eta = X @ b
+    h = 1e-5 * (1.0 + np.abs(eta))
+    with np.errstate(all="ignore"):
+        curved = (by_row(eta - h) - by_row(eta + h)) / (2.0 * h)
+    return concave_state(
+        lambda t: X.T @ by_row(X @ t), b, X.T @ (curved[:, None] * X)
+    )
 
 
 def fit_glm(
@@ -388,8 +413,12 @@ class BinomialRegressionModel(SerialisableMixin):
     df_residual : int
         The rows less the estimated parameters.
     maximum : str
-        ``"verified"``: the fit's score is zero to its tolerance (a fit
-        with no finite maximum is refused).
+        ``"verified"``: the log-likelihood is proven to be nowhere more
+        than 1e-6 above the fit's (a fit with no finite maximum is
+        refused); ``"not proven"`` where it could not be shown.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, where that
+        is proven.
 
     Examples
     --------
@@ -461,7 +490,9 @@ class BinomialRegressionModel(SerialisableMixin):
         _, null_ll, _ = fit_glm(y, m, self._X[:, :1], link)
         self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
         self.df_residual = int(y.size - p)
-        self.maximum = "verified"
+        self.maximum, self.maximum_gap = fitted_state(
+            y, m, self._X, link, self._bs
+        )
         _, info = score_and_information(y, m, self._X, link, eta)
         try:
             cov_s = np.linalg.inv(info)

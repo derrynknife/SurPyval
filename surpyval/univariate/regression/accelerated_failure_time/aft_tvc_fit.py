@@ -56,6 +56,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.covariates import (
     coefficient_floor,
 )
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -714,7 +715,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         )
         model.is_tvc = True
         model.penalty = fit.penalty
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         if not res.verified:
             warn_unverified("The penalised fit")
         model.n_subjects = int(grp["n_subjects"])

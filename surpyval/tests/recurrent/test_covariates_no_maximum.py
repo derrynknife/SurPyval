@@ -236,7 +236,7 @@ def test_the_fits_refuse_and_fit_as_the_check_says(fitter, baseline):
         why = said(baseline, systems)
         if why is None:
             model = fitter.fit(**arrays(systems), **options)
-            assert model.maximum == "verified", systems
+            assert model.maximum == "not proven", systems
             assert np.max(np.abs(model.coeffs)) < 20
         else:
             with pytest.raises(NoFiniteMaximumError):
@@ -301,7 +301,7 @@ def test_the_covariates_alone_are_not_enough(baseline, shape):
         "i": [1, 1, 2, 2],
         "c": [0, 1, 0, 1],
     }
-    assert ProportionalIntensityHPP.fit(**data).maximum == "verified"
+    assert ProportionalIntensityHPP.fit(**data).maximum == "not proven"
     with pytest.raises(NoFiniteMaximumError) as error:
         ProportionalIntensityNHPP.fit(**data, baseline=baseline)
     message = str(error.value)
@@ -315,7 +315,7 @@ def test_late_starts_with_covariates():
     with pytest.raises(NoFiniteMaximumError, match="beta falls to 0 .noth"):
         ProportionalIntensityNHPP.fit(**rows, baseline=CrowAMSAA)
     model = ProportionalIntensityNHPP.fit(**rows, baseline=CoxLewis)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # An exact tie, as with no covariates: 2 * 2 = 1 * 4 in each group
     tie = [(1, 4, (2, 2), (0.0,)), (1, 4, (2, 2), (1.0,))]
     assert not power_law_has_a_maximum(tie)
@@ -371,7 +371,7 @@ def test_each_change_is_the_end_of_something_watched():
     # the same covariates changes nothing
     rows["c"] = [0, 1, 0, 0, 1]
     model = ProportionalIntensityHPP.fit_tvc(**rows, Z=[0, 0, 1, 0, 0])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.coeffs == pytest.approx([np.log((1 / 2) / (2 / 8))])
 
 
@@ -420,7 +420,7 @@ def test_counts_of_a_group_with_no_event(baseline):
         fitted(x, Z, n=[2, 1, 0, 0], **rows)
     if baseline is None:
         model = fitted(x, Z, n=[2, 1, 0, 1], **rows)
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         assert model.coeffs == pytest.approx([np.log(3)], rel=1e-4)
 
 
@@ -430,7 +430,7 @@ def test_counts_of_covariates_that_change():
     with pytest.raises(NoFiniteMaximumError, match="'coef_0' runs off"):
         fit(**rows, Z=[0, 1, 0], n=[2, 0, 1])
     model = fit(**rows, Z=[0, 1, 0], n=[2, 1, 1])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.coeffs == pytest.approx(
         [np.log((1 / 5) / (3 / 13))], abs=1e-5
     )

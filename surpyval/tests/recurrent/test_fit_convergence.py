@@ -160,6 +160,6 @@ def test_577_hpp_proportional_intensity_with_small_scale_covariates():
     data = _rossi()
     ref = _silent(fitter.fit, **data)
     small = _silent(fitter.fit, **{**data, "Z": data["Z"] * 1e-6})
-    assert small.maximum == ref.maximum == "verified"
+    assert small.maximum == ref.maximum == "not proven"
     np.testing.assert_allclose(_ll(small), _ll(ref), rtol=1e-8)
     np.testing.assert_allclose(small.coeffs * 1e-6, ref.coeffs, rtol=1e-4)

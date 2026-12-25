@@ -354,7 +354,7 @@ def test_a_four_dimension_fleet_is_recovered_on_the_pruned_grid():
     model = _four("pruned")
     assert model.integration == "pruned"
     assert model.varying == ["a", "b", "c", "d"]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - _four_truth(model)) / model.standard_errors()
     assert np.all(np.abs(z) < 3), dict(zip(model.parameter_names, z))
     assert "Integration         : adaptive Gauss-Hermite, pruned grid" in repr(

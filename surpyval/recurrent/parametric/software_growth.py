@@ -48,7 +48,7 @@ from surpyval.utils.event_history_data import (
     EventHistoryData,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
@@ -367,7 +367,7 @@ def _at_the_highest_peak(
     model, said = first
     here = _log_likelihood(model)
     if (
-        model.maximum == "verified"
+        model.maximum in PASSED_CHECKS
         and here > max(limits, default=-np.inf) + LIMIT_MARGIN
         and mean_time_decides(fitter, data)
     ):

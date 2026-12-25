@@ -408,7 +408,7 @@ Second, what is reported. A fit held on the edge says so:
   bounds, ``neg_ll()``, predictions) is that of the fit with the
   parameter common to all items. ``aic()`` still counts the spread's
   parameters, so it is that fit's AIC plus 2 for each.
-- ``maximum`` is that fit's, usually ``"verified"``, with no warning.
+- ``maximum`` is that fit's, usually ``"not proven"``, with no warning.
 
 To ask whether the parameter varies at all, compare the two fits:
 ``aic()``, or the likelihood-ratio test, ``varying_fit.likelihood_ratio_test(common_fit)``.
@@ -630,7 +630,7 @@ carried forward (each reading a step of its ``time_varying_covariates``):
     assert round(model.params[-1], 2) == 0.98
     assert round(model.standard_errors()[-1], 2) == 0.10
     assert abs(model.params[-1] - 0.9) < model.standard_errors()[-1]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     est = dict(zip(model.parameter_names, model.params))
     assert round(est["a"], 1) == 3.0
     assert round(est["b"], 5) == 0.00273
@@ -754,7 +754,7 @@ on the rate only:
     :hide-code:
     :hide-output:
 
-    assert split.maximum == "verified"
+    assert split.maximum == "not proven"
     assert split.parameter_names == [
         "a", "b", "b_load", "sd_a", "sd_b", "corr_a_b", "sd_noise",
         "alpha", "beta", "site", "marker_effect",
@@ -819,7 +819,7 @@ failed at the first. The same pumps, inspected (and read) every 90 days:
     :hide-code:
     :hide-output:
 
-    assert from_inspections.maximum == "verified"
+    assert from_inspections.maximum == "not proven"
     est = dict(zip(from_inspections.parameter_names, from_inspections.params))
     se = dict(
         zip(from_inspections.parameter_names, from_inspections.standard_errors())
@@ -892,7 +892,7 @@ nothing to do with the vibration (made-up numbers):
     :hide-code:
     :hide-output:
 
-    assert modes.maximum == "verified"
+    assert modes.maximum == "not proven"
     assert modes.causes == ["bearing", "seal"]
     est = dict(zip(modes.parameter_names, modes.params))
     se = dict(zip(modes.parameter_names, modes.standard_errors()))
@@ -931,7 +931,7 @@ differently:
     :hide-code:
     :hide-output:
 
-    assert one_effect.maximum == "verified"
+    assert one_effect.maximum == "not proven"
     assert test["df"] == 1 and test["p_value"] < 0.05
 
 The test rejects one effect for both: the modes differ in what the
@@ -1102,7 +1102,7 @@ each item's own:
     :hide-code:
     :hide-output:
 
-    assert exponential.maximum == "verified"
+    assert exponential.maximum == "not proven"
     z = (exponential.params[-1] - 0.9) / exponential.standard_errors()[-1]
     assert abs(z) < 3
 
@@ -1152,7 +1152,7 @@ ratio of rates:
     :hide-code:
     :hide-output:
 
-    assert log_rate.maximum == "verified"
+    assert log_rate.maximum == "not proven"
     assert log_rate.parameter_names[:5] == [
         "a", "log(b)", "sd_a", "sd_log(b)", "corr_a_log(b)"
     ]
@@ -1234,7 +1234,7 @@ known to turn:
     :hide-code:
     :hide-output:
 
-    assert spline.maximum == "verified"
+    assert spline.maximum == "not proven"
     assert spline.parameter_names[:3] == ["level", "rate", "s1"]
     assert line.aic() - spline.aic() > 50
 
@@ -1552,7 +1552,7 @@ is rising, each ppm a year multiplying the hazard by :math:`e^{1.0} = 2.7`:
     :hide-code:
     :hide-output:
 
-    assert by_slope.maximum == "verified"
+    assert by_slope.maximum == "not proven"
     assert by_slope.parameter_names[-1] == "slope_effect"
     z = (by_slope.params[-1] - 1.0) / by_slope.standard_errors()[-1]
     assert abs(z) < 3
@@ -1606,7 +1606,7 @@ debris so far multiplying the hazard by :math:`e^{0.3}`:
     :hide-code:
     :hide-output:
 
-    assert by_area.maximum == "verified"
+    assert by_area.maximum == "not proven"
     z = (by_area.params[-1] - 0.3) / by_area.standard_errors()[-1]
     assert abs(z) < 3
     assert by_area.effect_units == {"cumulative_effect": "ppm·years"}
@@ -1653,7 +1653,7 @@ both its level and its slope:
     :hide-code:
     :hide-output:
 
-    assert level_and_slope.maximum == "verified"
+    assert level_and_slope.maximum == "not proven"
     est = dict(zip(level_and_slope.parameter_names, level_and_slope.params))
     se = dict(
         zip(level_and_slope.parameter_names, level_and_slope.standard_errors())
@@ -1960,7 +1960,7 @@ above 4:
     :hide-code:
     :hide-output:
 
-    assert aged.maximum == "verified" and aged.survival == "AFT"
+    assert aged.maximum == "not proven" and aged.survival == "AFT"
     _p = dict(zip(aged.parameter_names, aged.params))
     _se = dict(zip(aged.parameter_names, aged.standard_errors()))
     for _name, _truth in [("marker_effect", 0.6), ("alpha", 2.5), ("beta", 2.0)]:

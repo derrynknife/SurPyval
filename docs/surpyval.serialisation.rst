@@ -273,7 +273,10 @@ Keys any model writes when they apply
    * - ``maximum_gap``
      - A fit proven to be the maximum of its likelihood: the most its
        log-likelihood can be below the highest there is, at most 0.000001
-       (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
+       (0 for an exact formula). Without it, a ``maximum`` of
+       ``"verified"`` is read as ``"not proven"``: SurPyval 0.35 and
+       earlier wrote ``"verified"`` for every fit that passed the checks
+       made at it. They ignore the key.
    * - ``no_highest_point``
      - A fit with an offset, or a mixture, whose ``maximum`` is
        ``"local maximum"`` because its likelihood has no highest point:

@@ -1812,8 +1812,9 @@ below). The fitted parameters are ``model.mu`` and ``model.sigma``
 (together, ``model.params``), and ``hf``, ``Hf``, ``df`` and
 ``random(size, random_state=...)`` complete the set of life methods. As for
 every maximum-likelihood fit, ``model.maximum`` says what the fit reached:
-``"verified"`` here (the closed form), ``"unverified"`` (with a warning) for a
-search that stopped short of a verified maximum, and ``"no finite maximum"``
+``"verified"`` here (the closed form), ``"not proven"`` for a search whose
+answer passes the checks of a maximum (with stresses, or another process),
+``"unverified"`` (with a warning) for one that does not, and ``"no finite maximum"``
 for noise-free readings fitted by the Gamma process or the destructive model.
 
 **A baseline.** Suppose the same signal had been read from a healthy level of

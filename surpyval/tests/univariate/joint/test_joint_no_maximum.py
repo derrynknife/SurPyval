@@ -49,11 +49,11 @@ def test_a_kind_with_no_failure_is_refused(name):
         warnings.simplefilter("error")
         with pytest.raises(NoFiniteMaximumError) as info:
             fitter.fit(**data)
-        assert fitter.fit(**_fleet()).maximum == "verified"
+        assert fitter.fit(**_fleet()).maximum == "not proven"
         # kept out of the hazard, as the message says, it may move the
         # path: nothing separates
         left = fitter.fit(**data, hazard_covariates=[])
-    assert left.maximum == "verified"
+    assert left.maximum == "not proven"
     message = str(info.value)
     assert "coefficient of 'coef_0' grows without bound" in message
     assert "leave the covariate out." in message
@@ -106,7 +106,7 @@ def test_a_failure_mode_that_one_kind_never_had():
     modes = np.where(rng.random(len(failed)) < 0.6, "crack", "wear")
     e = np.where(failed, modes, None)
     model = sp.WeibullJointPH.fit(**data, e=e)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # every failure of the second kind of item was by wear
     e = np.where(failed & (data["Z"][:, 0] == 1), "wear", e)
     with pytest.raises(NoFiniteMaximumError, match="of 'crack: coef_0' gr"):
@@ -124,7 +124,7 @@ def test_a_bootstrap_keeps_a_resample_with_no_maximum():
     of_kind = np.flatnonzero((data["Z"][:, 0] == 1) & (data["c"] == 0))
     data["c"][of_kind[2:]] = 1
     model = sp.WeibullJointPH.fit(**data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         low, high = model.param_cb(

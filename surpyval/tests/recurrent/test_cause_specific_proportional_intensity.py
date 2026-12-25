@@ -245,7 +245,7 @@ def test_hand_checked_likelihood_and_criteria():
     assert model.aic_c() == pytest.approx(
         model.aic() + (2 * 16 + 8) / (n - 4 - 1), abs=1e-9
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_hand_checked_table_and_bounds():
@@ -350,7 +350,7 @@ def test_recovers_simulated_truth(simulated, fitted):
     within 3.5 standard errors of the truth, on the scale of its interval;
     every effect that is there is found at the 1% level."""
     assert fitted.event_types == ["bearing", "motor", "seal"]
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     summary = fitted.summary()
     table = fitted.coefficients()
     for mode, (alpha, beta, coef) in TRUTH.items():

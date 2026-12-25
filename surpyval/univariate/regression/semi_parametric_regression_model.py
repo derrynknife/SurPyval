@@ -176,10 +176,11 @@ class SemiParametricRegressionModel(
     #: keep (#1745); the default for a model saved before it was kept.
     _fit_tol: float = 1e-10
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero score and a
-    #: positive-definite information), ``"unverified"`` or ``"no finite
-    #: maximum"`` (a monotone partial likelihood), each as the fit's
-    #: warnings say; ``"unknown"`` for a model restored from a dict saved
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
+    #: ``"not proven"`` (a zero score and a positive-definite
+    #: information), ``"unverified"`` or ``"no finite maximum"`` (a
+    #: monotone partial likelihood), the last two as the fit's warnings
+    #: say; ``"unknown"`` for a model restored from a dict saved
     #: without it.
     maximum: str = "unknown"
     #: The most the log-likelihood can be below its maximum, over every

@@ -810,7 +810,7 @@ def test_a_fit_of_nearly_no_nu_ends_at_its_maximum(seed):
     tail = np.column_stack([_scores._log_t_tail(nu, s) for s in size.T])
     z = np.clip(-np.sign(g) * _scores.ndtri_exp(tail), -6.3, 6.3)
     model = StudentT.fit(z, margins=[surv.Normal.from_params([0, 1])] * 2)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert 0.002 < model.params[1] < 0.008
 
     def neg_ll(q):

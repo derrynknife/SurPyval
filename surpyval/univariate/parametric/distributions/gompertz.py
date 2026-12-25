@@ -17,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     estimates_only_active,
     warn_local_maximum,
 )
@@ -179,7 +180,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
         except (ValueError, ArithmeticError):
             return []
-        if fit.maximum != "verified":
+        if fit.maximum not in PASSED_CHECKS:
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 

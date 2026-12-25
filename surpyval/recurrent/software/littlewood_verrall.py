@@ -49,9 +49,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
-from surpyval.utils.no_maximum import (
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
@@ -451,7 +449,7 @@ class LittlewoodVerrall(FitterRepr):
         model.params = np.array([alpha, beta0, beta1])
         model.n = data.n
         model.how = "MLE"
-        model.maximum = "verified" if verified else "unverified"
+        model.maximum = reached(verified)
         model._data = data
         model._u = np.asarray(res.x, dtype=float)
         model.x = failures
