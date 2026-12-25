@@ -33,6 +33,24 @@ MAX_EVENTS_WARNING = (
     "Some sequences reached max_events ({}) before T; increase max_events or "
     "check the model parameters."
 )
+UNKNOWN_NEXT = (
+    "the time to their next event could not be calculated, as at an age too "
+    "large for the lifetime's hazard to be known there"
+)
+
+
+def warn_ended_early(run: "SimulatedSequences", stacklevel: int = 2) -> None:
+    """Warn where sequences of ``run`` were ended because their events pile
+    up or because their next one is unknown."""
+    if run.stalled:
+        warnings.warn(STALLED_WARNING, stacklevel=stacklevel + 1)
+    if np.isfinite(run.lost_from):
+        warnings.warn(
+            f"Some sequences were ended early, the first at "
+            f"{run.lost_from:.4g}: {UNKNOWN_NEXT}. The expected count after "
+            "that time is given as nan.",
+            stacklevel=stacklevel + 1,
+        )
 
 
 class SimulatedSequences:
@@ -42,7 +60,8 @@ class SimulatedSequences:
     times, ``i`` the 0-based sequence index, ``c`` 0 for an event and 1 for
     the end-of-observation row at a sequence's ``close``. ``stalled`` and
     ``hit_max_events`` say whether any observed-to-``close`` sequence was
-    ended early (see :func:`simulate_sequences`).
+    ended early, and ``lost_from`` is the time from which one is unknown,
+    ``inf`` if none is (see :func:`simulate_sequences`).
     """
 
     def __init__(
@@ -52,12 +71,14 @@ class SimulatedSequences:
         c: np.ndarray,
         stalled: bool,
         hit_max_events: bool,
+        lost_from: float = np.inf,
     ) -> None:
         self.x = x
         self.i = i
         self.c = c
         self.stalled = stalled
         self.hit_max_events = hit_max_events
+        self.lost_from = lost_from
 
     def xicn(self) -> dict:
         """The rows as an ``xicn`` dict with 1-based item ids."""
@@ -109,7 +130,9 @@ def simulate_sequences(
       happened. The events are taken to be piling up once the last
       ``_STANDSTILL`` of them have not moved the time at all in double
       precision, which is the same in every time unit; or, with a ``tol``,
-      at the first interarrival time below it.
+      at the first interarrival time below it. It also ends at its last
+      event where ``step`` cannot say when the next one is (``nan``), and
+      ``lost_from`` is the earliest time that happened.
     * to a fixed number of events, ``close[k]`` infinite (or ``close`` not
       given): exactly ``count[k]`` events are drawn, all observed.
 
@@ -135,9 +158,22 @@ def simulate_sequences(
     unmoved = np.zeros(items, dtype=int)
     active = np.flatnonzero(timed | (count_arr > 0))
     stalled = hit_max = False
+    lost_from = np.inf
     xs, ids, cs = [], [], []
     while active.size:
         gap = np.asarray(step(active, open_uniforms(rng, active.size)))
+        lost = np.isnan(gap)
+        if lost.any():
+            if not np.all(timed[active[lost]]):
+                raise ValueError(
+                    f"{int(np.sum(lost & ~timed[active]))} of the {items} "
+                    "sequences simulated to a number of events stopped "
+                    f"short of it: {UNKNOWN_NEXT}. Simulate fewer events."
+                )
+            lost_from = min(lost_from, float(running[active[lost]].min()))
+            active, gap = active[~lost], gap[~lost]
+            if not active.size:
+                break
         before = running[active]
         t = before + gap
         running[active] = t
@@ -170,7 +206,12 @@ def simulate_sequences(
     if not xs:
         empty = np.zeros(0)
         return SimulatedSequences(
-            empty, empty.astype(int), empty.astype(int), stalled, hit_max
+            empty,
+            empty.astype(int),
+            empty.astype(int),
+            stalled,
+            hit_max,
+            lost_from,
         )
     i = np.concatenate(ids)
     # Rounds are in time order, so a stable sort by sequence keeps each
@@ -182,6 +223,7 @@ def simulate_sequences(
         np.concatenate(cs)[order],
         stalled,
         hit_max,
+        lost_from,
     )
 
 
@@ -322,19 +364,19 @@ class RecurrenceSimulationMixin:
         )
         return run.xicn()
 
-    def _simulate_time_xicn(
+    def _simulate_to_time(
         self,
         T: float,
         items: int,
         tol: "float | None",
         max_events: int,
         random_state: "int | None",
-    ) -> dict:
+    ) -> SimulatedSequences:
         """
-        Simulate ``items`` time-terminated sequences and return the raw event
-        data as an ``xicn`` dict. Each sequence ends in a right-censored (c=1)
-        row at ``T``, or an observed (c=0) row at its last event if it stalls
-        or hits ``max_events``. Warns in the latter cases.
+        Simulate ``items`` time-terminated sequences. Each ends in a
+        right-censored (c=1) row at ``T``, or an observed (c=0) row at its
+        last event if it stalls, hits ``max_events`` or its next event is
+        unknown. Warns in the latter cases.
         """
         run = simulate_sequences(
             self._new_batch_sampler(items),
@@ -344,11 +386,10 @@ class RecurrenceSimulationMixin:
             tol=tol,
             max_events=max_events,
         )
-        if run.stalled:
-            warnings.warn(STALLED_WARNING)
+        warn_ended_early(run)
         if run.hit_max_events:
             warnings.warn(MAX_EVENTS_WARNING.format(max_events))
-        return run.xicn()
+        return run
 
     def count_terminated_simulation_data(
         self, events: int, items: int = 1, random_state: "int | None" = None
@@ -456,10 +497,8 @@ class RecurrenceSimulationMixin:
         """
         from surpyval.utils.recurrent_utils import handle_xicn
 
-        xicn = self._simulate_time_xicn(
-            T, items, tol, max_events, random_state
-        )
-        return handle_xicn(**xicn).to_surpyval_data()
+        run = self._simulate_to_time(T, items, tol, max_events, random_state)
+        return handle_xicn(**run.xicn()).to_surpyval_data()
 
     def count_terminated_simulation(
         self, events: int, items: int = 1, random_state: "int | None" = None
@@ -549,15 +588,16 @@ class RecurrenceSimulationMixin:
 
         A sequence is ended early at its last event, which is kept as an
         observed event (no censoring row at ``T``), if its events pile up
-        (or an interarrival time falls below ``tol``, where one is given) or
-        it reaches ``max_events`` before T. A warning is raised in either
-        case.
+        (or an interarrival time falls below ``tol``, where one is given),
+        it reaches ``max_events`` before T, or the time to its next event
+        cannot be calculated; the MCF ends there in the last case. A warning
+        is raised in each.
         """
-        xicn = self._simulate_time_xicn(
-            T, items, tol, max_events, random_state
-        )
-
-        model = fit_mcf(xicn)
+        run = self._simulate_to_time(T, items, tol, max_events, random_state)
+        model = fit_mcf(run.xicn())
+        known = model.x <= run.lost_from
+        if not known.all():
+            model.x, model.mcf_hat = model.x[known], model.mcf_hat[known]
         self._postprocess_simulated_model(model)
         model.var = None
         return model

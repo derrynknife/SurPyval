@@ -421,6 +421,23 @@ def _silenced():
         yield
 
 
+def _given(case, model, name):
+    """What the case gives every call of a curve or a life: the stratum of
+    a stratified model, the covariates of a model that takes them by
+    name (a two-clock fit's, whose ``param_cb`` takes none)."""
+    given = {
+        key: value
+        for key, value in case.call_kwargs.items()
+        if key in ("stratum", "Z")
+    }
+    if "Z" in given:
+        # (of the class: a test can put its own in the model's place)
+        method = getattr(type(model), name)
+        if "Z" not in inspect.signature(method).parameters:
+            del given["Z"]
+    return given
+
+
 def _call(case, spec, model, side, alpha, fname, event, k):
     kw = dict(spec.kwargs)
     kw.update(_level(spec, alpha))
@@ -431,9 +448,10 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         x = _query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            # a stratified model's curve is one stratum's
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**_given(case, model, spec.method), **kw}
+        if case.interface == "bivariate":
+            # (a copula regression's covariates)
+            kw.update(case.call_kwargs)
         args = [x if k is None else x[k]]
         if case.interface in WITH_COVARIATES:
             if case.z_style != "paired":
@@ -456,6 +474,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
     if spec.kind == "coef":
         return np.asarray(method(**kw), float)
     rows = []
+    kw = {**_given(case, model, spec.method), **kw}
     for args in spec.query:
         out = method(*args, **kw)
         if spec.kind == "rul":
@@ -639,6 +658,18 @@ def estimate(case, spec, fname=None, event=None):
         return _estimate(case, spec, fname, event)
 
 
+#: The method whose value a bound method of the same arguments is about,
+#: where its name doesn't say.
+_ESTIMATE_OF = {
+    "cb_at_usage": "sf_at_usage",
+    "quantile_cb_at_usage": "qf_at_usage",
+    "cb_at_interval": "sf_at_interval",
+    "quantile_cb_at_interval": "qf_at_interval",
+    "interval_effect_cb": "interval_effect",
+    "ageing_rate_cb": "ageing_rate",
+}
+
+
 def _estimate(case, spec, fname, event):
     model = shared_fit(case)
     if spec.kind == "function":
@@ -680,10 +711,10 @@ def _estimate(case, spec, fname, event):
                 out.append(model.rmst(*args)["rmst"])
         elif spec.method == "cs_cb":
             out.append(model.cs(*args))
-        elif spec.method == "cb_at_usage":
-            out.append(model.sf_at_usage(*args))
-        elif spec.method == "quantile_cb_at_usage":
-            out.append(model.qf_at_usage(*args))
+        elif spec.method in _ESTIMATE_OF:
+            name = _ESTIMATE_OF[spec.method]
+            kw = _given(case, model, name)
+            out.append(getattr(model, name)(*args, **kw))
         elif spec.method == "param_cb" and "Z" in spec.kwargs:
             # (the distribution's parameter at a covariate row)
             (name,) = args
@@ -699,7 +730,9 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            out.append(getattr(model, spec.method.removesuffix("_cb"))())
+            # (at the dependence's covariates, where it follows some)
+            at = {k: v for k, v in spec.kwargs.items() if k == "Z_dependence"}
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(**at))
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
         elif spec.method in _AT_AGES:
@@ -710,6 +743,7 @@ def _estimate(case, spec, fname, event):
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (
+            "correlation_cb",
             "expected_events_cb",
             "time_to_intensity_cb",
             "time_to_reliability_cb",
@@ -3785,8 +3819,11 @@ def _check_model(case, model):
         return
     if case.interface == "bivariate":
         X = case.x[:5]  # each coordinate rises along these
-        check_valid("cdf", np.asarray(model.cdf(X), float), (0.0, 1.0, 1))
-        check_valid("sf", np.asarray(model.sf(X), float), (0.0, 1.0, -1))
+        at = case.call_kwargs
+        cdf = np.asarray(model.cdf(X, **at), float)
+        check_valid("cdf", cdf, (0.0, 1.0, 1))
+        sf = np.asarray(model.sf(X, **at), float)
+        check_valid("sf", sf, (0.0, 1.0, -1))
         return
     rules = COUNTING_RULES if case.interface.startswith("counting") else RULES
     rows = [None] if case.Z is None else list(case.Z)
@@ -3997,10 +4034,17 @@ def _first_argument(methods, name, own=()):
 
 
 def _covariates_second(sigs):
-    # Covariates are Z, right after the times (or the size of a draw).
+    # Covariates are Z, right after the times (or the size of a draw). The
+    # two-clock fits took covariates after their methods had arguments by
+    # position (on= of cb, rate= of random), so there Z is by name only.
+    by_name = ("EquivalenceModel",)
     out = []
     for o, m, ps in sigs:
         names = [p.name for p in ps]
+        if o in by_name and all(
+            p.kind is p.KEYWORD_ONLY for p in ps if p.name == "Z"
+        ):
+            continue
         if m in _TIME_FUNCTIONS + ("random", "qf") and "Z" in names:
             if names.index("Z") != 1:
                 out.append(f"{o}.{m}({', '.join(names[:3])}, ...)")
@@ -4022,6 +4066,7 @@ def _how(sigs):
         "VineFitter": "IFM",
         "CompetingRisks": "Nelson-Aalen",
         "PanelCountRegression": "pseudo",
+        "CauseSpecificPanelCountRegression": "pseudo",
     }
     return [
         f"{o}.{m}(how={p.default!r})"
@@ -4035,13 +4080,19 @@ def _how(sigs):
 
 CONVENTIONS = {
     # The Cox summary's level defaults to None: 0.05, or a Firth fit's own
-    # level, whose profile-likelihood intervals were found at fit time.
+    # level, whose profile-likelihood intervals were found at fit time (and
+    # so on the models of sampled cohorts, which have it from that class).
     "alpha_ci": (
         "the level of an interval is alpha_ci=0.05",
         lambda sigs: [
             o
             for o in _level_name(sigs)
-            if o != "SemiParametricRegressionModel.summary(alpha_ci=None)"
+            if o
+            not in (
+                "SemiParametricRegressionModel.summary(alpha_ci=None)",
+                "CaseCohortModel.summary(alpha_ci=None)",
+                "NestedCaseControlModel.summary(alpha_ci=None)",
+            )
         ],
     ),
     "bound": (
@@ -4059,6 +4110,8 @@ CONVENTIONS = {
                 "CompetingRisks": "cif",
                 # its regression counterpart, likewise
                 "ParametricCompetingRisksRegression": "cif",
+                "DiscreteTimeCompetingRisksModel": "cif",
+                "CompetingRisksFrailty": "cif",
                 # and the Fine-Gray model, a regression on one cause's
                 # cumulative incidence
                 "FineGrayModel": "cif",

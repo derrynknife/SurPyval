@@ -516,3 +516,19 @@ def test_a_limit_with_an_end_is_not_searched_from():
             0.1, alpha_ci=0.25, bound="lower", method="lr"
         )
     assert float(bound) == pytest.approx(0.2728, abs=1e-4)
+
+
+@pytest.mark.slow
+def test_a_bound_from_a_fit_on_its_way_to_the_generalised_gamma():
+    """20 lives, 4 of them below a detection limit. The fit runs to P = 0. It
+    was taken as far as P = 1e-12, 2e-5 more likely than at 2e-4, and the
+    search from there ended at 0.0620, where the profile deviance is 3.55."""
+    x = [2.85] * 4 + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54]
+    x += [5.01, 5.23, 5.75, 5.91, 6.04, 6.66, 8.98]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x, c=[-1] * 4 + [0] * 16)
+        lower, upper = model.cb([5.9295], on="sf", method="lr")[0]
+    # (by a profile search of its own, both at 3.8415)
+    assert lower == pytest.approx(0.05915, abs=2e-4)
+    assert upper == pytest.approx(0.33149, abs=2e-4)

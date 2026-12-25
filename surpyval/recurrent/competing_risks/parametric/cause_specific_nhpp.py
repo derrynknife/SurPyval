@@ -38,6 +38,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
     refuse_crow,
 )
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -531,6 +532,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """Each cause's own recurrent data: its events, over the whole of
         every item's observation window (``cause_rows``). Data with no
         event of any cause are refused, as ``dist`` refuses them."""
+        refuse_spline(dist, "CauseSpecificNHPP")
         refuse_no_cause(data, dist)
         # Each item's shared observation window [entry, end].
         windows = {item: cls._item_window(data, item) for item in data.ids}

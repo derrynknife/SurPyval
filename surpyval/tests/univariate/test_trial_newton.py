@@ -11,7 +11,7 @@ from surpyval import BinomialRegression, DiscreteTimeRegression
 def test_rows_of_many_trials_beside_small_ones_are_fitted(link):
     """Data with a maximum on which Fisher scoring did not converge in 200
     steps: the slope there, from 50-digit chances, is 0."""
-    import mpmath
+    mpmath = pytest.importorskip("mpmath")
 
     y = [400000, 3, 2, 0, 2, 4, 4, 1]
     m = [400000, 3, 4, 1, 2, 4, 4, 1]

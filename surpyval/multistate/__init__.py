@@ -17,6 +17,9 @@ simplest cases.
   a parametric distribution (or regression) for each transition, and the
   probabilities from the Kolmogorov forward equations, smooth and
   extendable past the data.
+- :class:`DiscreteTimeMultiState`: states recorded on every count
+  (cycles, months, inspections), the chance of each move on a count a
+  function of covariates and of the count.
 - :class:`PanelMultiState` and :class:`PanelMultiStateRegression`: a
   Markov model of states seen only at visits (panel data, R's ``msm``),
   with covariates on the intensities in the second.
@@ -31,6 +34,7 @@ simplest cases.
 """
 
 from surpyval.multistate._data import from_stacked, to_stacked
+from surpyval.multistate.discrete_time import DiscreteTimeMultiState
 from surpyval.multistate.nonparametric import MultiState
 from surpyval.multistate.panel import (
     PanelMultiState,
@@ -48,6 +52,7 @@ from surpyval.multistate.regression import MultiStateProportionalHazards
 from surpyval.multistate.transitions import TransitionMatrix
 
 __all__ = [
+    "DiscreteTimeMultiState",
     "MultiState",
     "MultiStateProportionalHazards",
     "PanelMultiState",

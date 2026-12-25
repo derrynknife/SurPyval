@@ -11,7 +11,8 @@ pseudo-likelihood over non-decreasing step functions), and
 unspecified. Bounds and standard errors come from resampling units (the
 bootstrap). The theory is in :doc:`/Recurrent Event Analysis` and worked
 examples in :doc:`/Recurrent Event Modelling with SurPyval`. Each
-``fit`` returns a fitted instance of its class.
+``fit`` returns a fitted instance of its class. For counts split by cause
+see :doc:`cause_specific_panel_count`.
 
 The parametric intensity models (``CrowAMSAA``, ``CoxLewis``, ...) take
 panel counts as interval-counted rows (``c=2``, ``x`` the ``[previous,
