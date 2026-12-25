@@ -1339,6 +1339,10 @@ turnbull_estimator, hr
     def _warn_of_level(self, results: dict, fixed: dict) -> None:
         """Say that a fit was moved by ``_off_level``."""
 
+    #: Whether the likelihood can be nearly level at its maximum, so that a
+    #: fit is taken all the way to the top (``fitters.mle._to_the_top``).
+    _can_be_level = False
+
     #: Whether ``_warn_if_at_limit`` is asked of a fit with parameters held
     #: too, which its ``results`` then give as ``fixed``.
     _limit_takes_fixed = False

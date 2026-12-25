@@ -174,10 +174,10 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "Gamma": (
         "its likelihood-ratio region can hold a second piece, at a large "
         "Gamma shape, which at high levels joins the estimate's, and the "
-        "search can stop short of it with no warning (99% upper bounds on "
-        "the cumulative hazard, the hazard and the density were found 11 "
-        "to 19% short of a point inside the region); it is a known gap, "
-        "refused until the search reaches the region's extreme"
+        "search can stop short of it with no warning (95% upper bounds on "
+        "the cumulative hazard and the density were found 23% and 15% short "
+        "of a point inside the region); it is a known gap, refused until "
+        "the search reaches the region's extreme"
     ),
     "LogNormal": _second_piece("a small sigma", "17%"),
     "BirnbaumSaunders": _second_piece("a small alpha", "17%"),
