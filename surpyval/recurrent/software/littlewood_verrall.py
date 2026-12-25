@@ -45,10 +45,12 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.parametric.fitters import verify_or_polish
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     warn_unverified,
 )
@@ -331,6 +333,11 @@ def _read(x: Any, c: Any, gaps: bool) -> tuple:
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "LittlewoodVerrall",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class LittlewoodVerrall(FitterRepr):
     """
     The Littlewood-Verrall software reliability model: the time to the
@@ -539,6 +546,7 @@ class LittlewoodVerrall(FitterRepr):
         return model
 
 
+@names_its_missing_bounds
 class LittlewoodVerrallModel(SerialisableMixin):
     """
     A fitted Littlewood-Verrall model.

@@ -69,6 +69,7 @@ from surpyval.serialisation import (
     rows_codec,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -263,6 +264,7 @@ class _Process:
         return np.where(missing, np.nan, out)
 
 
+@names_its_missing_bounds
 class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     r"""
     A fitted censored quantile regression: the coefficient process

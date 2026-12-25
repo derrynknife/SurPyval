@@ -44,6 +44,7 @@ from surpyval.univariate.competing_risks.parametric.bayes import (
     split_priors,
 )
 from surpyval.univariate.regression.life_at import life_at_one_row
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, unknown_cause_error
 from surpyval.utils.warnings import ignoring_warnings
@@ -285,6 +286,7 @@ class BayesianCompetingRisksAt(BayesianCompetingRisks):
         )
 
 
+@names_its_missing_bounds
 class BayesianCompetingRisksRegression(SerialisableMixin):
     """
     A Bayesian parametric competing-risks regression

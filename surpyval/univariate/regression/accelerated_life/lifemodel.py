@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from autograd import numpy as np
 from numpy import ndarray
 
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter_repr import FitterRepr
 
 #: An absolute temperature below this, in kelvin (-73 degrees Celsius), is
@@ -147,10 +148,9 @@ class LifeModel(FitterRepr, ABC):
         ``c`` underflowing, where their product is an ordinary life,
         #634). Only for a model with :attr:`log_scale_parameters`.
         """
-        raise NotImplementedError(
-            "{} has no log_life: it has no log_scale_parameters".format(
-                self.name
-            )
+        raise NotAvailable(
+            "{} has no log_life: it has no log_scale_parameters. Use "
+            "phi(Z, *params), the life itself.".format(self.name)
         )
 
     def _phi_from_log_life(self, Z: ndarray, params: tuple) -> ndarray:

@@ -93,6 +93,7 @@ from surpyval.univariate.regression.frailty.families import (
     laplace_log_integral,
     whole_counts,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
@@ -844,6 +845,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.coeffs, dtype=float)
 
 
+@names_its_missing_bounds
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of

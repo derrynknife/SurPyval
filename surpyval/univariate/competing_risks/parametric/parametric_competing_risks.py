@@ -83,6 +83,7 @@ from surpyval.univariate.parametric import Uniform, Weibull
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
@@ -261,6 +262,7 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
     return call
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisks(
     SummedCriteriaMixin,
     ParameterBoundsMixin,

@@ -124,6 +124,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -453,6 +454,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     return aliased_columns(gram, Z.shape[0], constant_columns(Z))
 
 
+@names_its_missing_bounds
 class CoxAalenModel(
     DiagnoseMixin,
     ConditionalSurvivalMixin,

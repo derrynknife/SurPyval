@@ -27,6 +27,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -1309,6 +1310,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         raise NotImplementedError
 
 
+@names_its_missing_bounds
 class ParametricMultiState(_ParametricMultiStateBase):
     r"""
     A parametric multi-state model: a parametric distribution for the
@@ -2160,6 +2162,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         )
 
 
+@names_its_missing_bounds
 class ParametricMultiStateRegression(_ParametricMultiStateBase):
     r"""
     A parametric multi-state regression: a parametric regression (a

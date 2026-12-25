@@ -60,6 +60,7 @@ from surpyval.bayes.regression import (
 from surpyval.bayes.result import BayesianResult, fit_target
 from surpyval.bayes.target import Target, axis_scales, register_target
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
@@ -478,6 +479,7 @@ def _covariate_means(data: _Rows) -> npt.NDArray:
     return out
 
 
+@names_its_missing_bounds
 class BayesianFrailty(BayesianResult):
     """
     A Bayesian fit of a parametric shared-frailty regression: the

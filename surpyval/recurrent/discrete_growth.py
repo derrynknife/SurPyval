@@ -55,6 +55,8 @@ from surpyval.serialisation import (
     SerialisableMixin,
     declared_to_dict,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     BOUNDS,
@@ -156,6 +158,7 @@ def _stage_frame(stages: dict) -> pd.DataFrame:
     )
 
 
+@names_its_missing_bounds
 class DiscreteGrowthModel(SerialisableMixin):
     """A fitted growth model of success/fail data by stage: returned by
     the ``fit`` of :class:`CrowAMSAADiscrete`, :class:`LloydLipow`,
@@ -1387,6 +1390,11 @@ def _shape(out: np.ndarray, shape: tuple, bound: str) -> np.ndarray:
 # -- the fitters ----------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "A growth model of trials",
+    NO_TARGET,
+    "Use fit and its bounds; for growth in time, CrowAMSAA.fit_bayes.",
+)
 class _GrowthFitter:
     """What each growth model supplies; the fitting is shared."""
 

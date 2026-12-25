@@ -26,6 +26,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import (
     scale_free_hessian,
     wald_bound_on_support,
@@ -1172,6 +1173,7 @@ class UnitStates:
         )
 
 
+@names_its_missing_bounds
 class RenewalModel(
     ParameterBoundsMixin,
     DiagnoseMixin,

@@ -63,6 +63,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1770,6 +1771,7 @@ def _distributional_from_mle(
     return model
 
 
+@names_its_missing_bounds
 class BayesianRegression(BayesianResult):
     """
     A Bayesian fit of a parametric regression (proportional hazards,

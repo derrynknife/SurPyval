@@ -64,6 +64,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
@@ -247,6 +248,7 @@ def _baseline(
     return dLambda, H0, drift
 
 
+@names_its_missing_bounds
 class AdditiveHazardsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,

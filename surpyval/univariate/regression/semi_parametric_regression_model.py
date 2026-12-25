@@ -16,6 +16,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils import is_missing_event
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -83,6 +84,7 @@ def hazard_steps(
     )
 
 
+@names_its_missing_bounds
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
     PenalisedModelMixin,

@@ -43,6 +43,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import SerialisableMixin
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import (
     RecurrentData,
@@ -709,6 +710,7 @@ class CountPrediction:
         )
 
 
+@names_its_missing_bounds
 class BayesianRecurrence(BayesianResult):
     """
     A Bayesian fit of a recurrent-event process (``CrowAMSAA.fit_bayes``,
@@ -1326,6 +1328,7 @@ def _is_pi_fit(model: Any) -> bool:
 register_adapter(_is_pi_fit, lambda model: ProportionalIntensityTarget(model))
 
 
+@names_its_missing_bounds
 class BayesianProportionalIntensity(BayesianRecurrence):
     """
     A Bayesian fit of a proportional intensity model
@@ -1586,6 +1589,7 @@ TOTAL_DRAWS = 4000
 TOTAL_SEED = 20261125
 
 
+@names_its_missing_bounds
 class BayesianCauseSpecific(SerialisableMixin):
     """
     A Bayesian fit of cause-specific intensities

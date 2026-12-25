@@ -105,6 +105,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -470,6 +471,7 @@ def _nonzero_center(model: Any) -> list | None:
     return center.tolist() if np.any(center) else None
 
 
+@names_its_missing_bounds
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,

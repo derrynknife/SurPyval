@@ -64,6 +64,7 @@ from surpyval.univariate.binomial_regression import (
     _separated,
     wald_summary,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
@@ -667,6 +668,7 @@ def _aliased(
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeRegressionModel(SerialisableMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.

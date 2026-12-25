@@ -1363,9 +1363,8 @@ right-censored sample (the data were simulated with ``alpha = 10`` and
     except ValueError as e:
         print("MOM :", e)
 
-Asking a method for something it cannot do raises a ``ValueError`` (or
-``NotImplementedError``) that says why, rather than returning a quietly wrong
-answer.
+Asking a method for something it cannot do raises a ``ValueError`` that says
+why, rather than returning a quietly wrong answer.
 
 Likelihoods and information criteria for any method
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

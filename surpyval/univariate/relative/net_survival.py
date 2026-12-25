@@ -97,7 +97,9 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -195,6 +197,12 @@ def _steps(cumulative: npt.NDArray) -> list:
     return np.diff(cumulative, prepend=0.0).tolist()
 
 
+@refuses_fit_bayes(
+    "RelativeSurvival",
+    STEP_FUNCTION,
+    "Use fit and its bounds.",
+)
+@names_its_missing_bounds
 class RelativeSurvival(SerialisableMixin):
     r"""
     Net survival from relative survival data: the survival of the units

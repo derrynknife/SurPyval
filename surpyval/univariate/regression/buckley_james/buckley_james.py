@@ -57,6 +57,7 @@ from surpyval._bootstrap import (
 from surpyval.serialisation import ARRAY, BOOL, INT, Field, rows_codec
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -218,6 +219,7 @@ def _fit_beta(
     return beta, it, converged
 
 
+@names_its_missing_bounds
 class BuckleyJamesModel(ResidualAFTModel):
     """
     A fitted Buckley-James accelerated-failure-time model.

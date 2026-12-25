@@ -69,6 +69,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.linalg import (
     delta_method_se,
@@ -78,6 +79,7 @@ from surpyval.utils.linalg import (
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -1292,6 +1294,7 @@ class ProcessLevel:
 # --------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class FirstPassageProcessModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):
@@ -3039,6 +3042,12 @@ class WienerProcessModel(FirstPassageProcessModel):
         )
 
 
+@refuses_fit_bayes(
+    "WienerProcess",
+    "its Bayesian fit takes arrays",
+    "Use WienerProcess.fit_bayes with the DataFrame's columns.",
+    methods=("fit_bayes_from_df",),
+)
 class WienerProcess:
     """Fitter for the Wiener-process degradation model (see
     :class:`WienerProcessModel`)."""
@@ -3619,6 +3628,12 @@ class GammaProcessModel(FirstPassageProcessModel):
         )
 
 
+@refuses_fit_bayes(
+    "GammaProcess",
+    "its Bayesian fit takes arrays",
+    "Use GammaProcess.fit_bayes with the DataFrame's columns.",
+    methods=("fit_bayes_from_df",),
+)
 class GammaProcess:
     """Fitter for the Gamma-process degradation model (see
     :class:`GammaProcessModel`)."""

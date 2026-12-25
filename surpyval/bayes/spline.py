@@ -57,6 +57,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
@@ -781,6 +782,7 @@ def _log_time_at(
     return out
 
 
+@names_its_missing_bounds
 class BayesianRoystonParmar(BayesianResult):
     """
     A Bayesian fit of a Royston-Parmar (spline) model: the posterior of

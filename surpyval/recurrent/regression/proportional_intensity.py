@@ -34,6 +34,7 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -95,6 +96,7 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     return aliased
 
 
+@names_its_missing_bounds
 class ProportionalIntensityModel(
     ParameterBoundsMixin,
     TVCEvaluationMixin,

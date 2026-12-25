@@ -20,6 +20,7 @@ from surpyval.serialisation import (
     Maximum,
     SerialisableMixin,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.recurrent_data import notes_text
@@ -83,6 +84,7 @@ def refuse_crow(where: str, method: Any) -> None:
         )
 
 
+@names_its_missing_bounds
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,

@@ -72,6 +72,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     fit_columns,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -2305,6 +2306,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.beta, dtype=float)
 
 
+@names_its_missing_bounds
 class JointFrailtyModel(
     ParameterBoundsMixin, SerialisableMixin, LikelihoodInferenceMixin
 ):

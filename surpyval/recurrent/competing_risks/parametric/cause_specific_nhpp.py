@@ -46,6 +46,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
 )
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -155,6 +156,7 @@ class _AllCauses:
         self.data = event_data(first)
 
 
+@names_its_missing_bounds
 class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     """
     Parametric cause-specific intensity model for a recurrent process with

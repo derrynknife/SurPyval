@@ -65,6 +65,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -304,6 +305,7 @@ def _default_bandwidth(times: npt.NDArray) -> float:
     return max(1.06 * spread * max(times.size, 2) ** (-1 / 5), 1e-12)
 
 
+@names_its_missing_bounds
 class AalenAdditiveModel(
     DiagnoseMixin,
     ConditionalSurvivalMixin,

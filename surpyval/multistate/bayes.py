@@ -32,6 +32,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
@@ -52,6 +53,7 @@ def _levels(alpha_ci: float, bound: str) -> list[float]:
     return [alpha_ci] if bound == "lower" else [1 - alpha_ci]
 
 
+@names_its_missing_bounds
 class BayesianMultiState(SerialisableMixin):
     """
     A Bayesian parametric multi-state model
@@ -449,6 +451,7 @@ def fit(
     return BayesianMultiState(models, mle)
 
 
+@names_its_missing_bounds
 class BayesianMultiStateRegression(BayesianMultiState):
     """
     A Bayesian parametric multi-state regression

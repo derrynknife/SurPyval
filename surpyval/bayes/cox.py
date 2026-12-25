@@ -106,6 +106,7 @@ from surpyval.bayes.regression import (
 )
 from surpyval.bayes.result import BayesianResult, fit_target, interval_levels
 from surpyval.bayes.target import Target, register_target
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -1293,6 +1294,7 @@ def fit_from_df(
 # ---------------------------------------------------------------------------
 # The result
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class BayesianCox(BayesianResult):
     """
     A Bayesian fit of the Cox proportional hazards model

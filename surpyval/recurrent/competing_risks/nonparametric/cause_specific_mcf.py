@@ -42,6 +42,7 @@ from surpyval.univariate.nonparametric._support import (
     SUPPORT,
     check_support,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -49,6 +50,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.model_data import RecurrentData
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -112,6 +114,12 @@ def _labels(labels: list) -> list:
     return [label_from_native(v) for v in labels]
 
 
+@refuses_fit_bayes(
+    "CauseSpecificMCF",
+    STEP_FUNCTION,
+    "Use CauseSpecificNHPP.fit_bayes.",
+)
+@names_its_missing_bounds
 class CauseSpecificMCF(SerialisableMixin):
     """
     Cause-specific Mean Cumulative Function for a recurrent process with

@@ -146,6 +146,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils._value_method import value_method
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.dataframe import (
     cause_column,
@@ -2231,6 +2232,7 @@ def _prepared(
     return x, Z, e, c, n, w_kept, found, strata_levels, event, tl_kept
 
 
+@names_its_missing_bounds
 class FineGrayModel(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,

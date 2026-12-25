@@ -99,6 +99,7 @@ from surpyval.univariate.regression.regression_data import (
     serialise_covariate_meta,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import combined_maximum, estimates_only
@@ -185,6 +186,7 @@ def _cause_inits(init: Any, causes: list) -> dict:
     return {k: init for k in causes}
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisksRegression(
     SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
 ):

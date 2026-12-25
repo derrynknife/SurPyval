@@ -25,6 +25,7 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import (
     param_name,
     percentile_bounds,
@@ -85,6 +86,7 @@ _BOOT = "method='bootstrap'"
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
 
 
+@names_its_missing_bounds
 class CopulaModel(
     ParameterBoundsMixin, SerialisableMixin, MultivariateDistribution
 ):

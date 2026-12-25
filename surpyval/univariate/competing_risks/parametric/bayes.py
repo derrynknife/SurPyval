@@ -49,6 +49,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -98,6 +99,7 @@ def _shape(values: npt.NDArray, levels: list[float], shape: tuple) -> Any:
     return np.stack(out, axis=-1) if len(out) == 2 else out[0]
 
 
+@names_its_missing_bounds
 class BayesianCompetingRisks(SerialisableMixin):
     """
     A Bayesian parametric competing-risks model

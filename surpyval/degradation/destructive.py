@@ -72,6 +72,7 @@ from surpyval.univariate.information_criteria import (
 from surpyval.univariate.parametric import LogNormal
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
@@ -218,6 +219,7 @@ def _data_arrays(data: dict) -> dict:
     }
 
 
+@names_its_missing_bounds
 class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     """
     Result of :meth:`DestructiveDegradation.fit`.

@@ -14,6 +14,7 @@ from surpyval._likelihood_ratio.check import (
     warn_unsettled,
 )
 from surpyval.serialisation import stamp_schema
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
@@ -520,7 +521,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         """Not defined: a distributional regression has no single
         covariate multiplier. :meth:`parameters_at` gives each row's
         parameters."""
-        raise NotImplementedError(
+        raise NotAvailable(
             "phi() is not defined for a distributional regression: the "
             "covariates move each parameter on its own, not through one "
             "multiplier. Use parameters_at(Z) for each row's parameters."

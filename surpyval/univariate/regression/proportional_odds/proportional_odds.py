@@ -94,6 +94,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -529,6 +530,7 @@ def _baseline_at_origin(
     return out
 
 
+@names_its_missing_bounds
 class ProportionalOddsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,

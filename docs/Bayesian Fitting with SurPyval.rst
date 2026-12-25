@@ -1838,10 +1838,17 @@ what to use.
    * - The non-parametric estimators (``KaplanMeier``, ``Turnbull``,
        the mean cumulative functions, ``MultiState``,
        ``CompetingRisks``), trees and forests, ``PanelMultiState``,
-       the panel-count models, ``LandmarkCox``, ``RelativeSurvival``,
-       the discrete growth models and the equivalence fits
-     - No ``fit_bayes``: there is no likelihood of a fixed set of
-       parameters, or none has been written.
+       the panel-count models, ``LandmarkCox``, ``RelativeSurvival``
+     - Refuse (no likelihood of a fixed set of parameters), each naming
+       a parametric fit with a ``fit_bayes``, or ``fit``.
+   * - ``CauseSpecificProportionalIntensity``,
+       ``GeneralizedOneRenewal``, ``JelinskiMoranda``,
+       ``LittlewoodVerrall``, ``BinomialRegression``, ``ExcessHazard``,
+       ``Dabrowska``, the discrete growth models and the equivalence
+       fits
+     - Refuse (none has been written, or the estimate is a step
+       function), each naming the nearest model with a ``fit_bayes``, or
+       ``fit`` and its bounds.
 
 What every Bayesian fit reports
 -------------------------------

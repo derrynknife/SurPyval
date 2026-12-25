@@ -24,6 +24,8 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.regression._aliasing import aliased_bound
+from surpyval.utils.bound_refusals import names_its_missing_bounds
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.shapes import keeps_query_shape
@@ -595,7 +597,7 @@ def internal_theta(params: Any, layout: Layout, refs: tuple) -> dict:
 def _saved_path(path: Any) -> tuple:
     """``(key, links)``: a built-in path model by its name (a spline by
     its dict), on links (``LinkedPathModel``) with them; a path of one's
-    own is refused (``NotImplementedError``)."""
+    own is refused (a ``ValueError``)."""
     from surpyval.degradation.path_models import PATH_MODELS, path_model_key
     from surpyval.degradation.stress import LinkedPathModel
 
@@ -608,7 +610,7 @@ def _saved_path(path: Any) -> tuple:
     if not isinstance(key, dict) and type(PATH_MODELS.get(key)) is not type(
         path
     ):
-        raise NotImplementedError(
+        raise NotAvailable(
             f"The {path.name!r} path model is not a built-in "
             "one, so it cannot be rebuilt from a name: keep the model "
             "with pickle."
@@ -697,6 +699,7 @@ def _finite_number(name: str, value: Any) -> float:
     return out
 
 
+@names_its_missing_bounds
 class JointModel(InformationCriteriaMixin, SerialisableMixin):
     """
     A fitted joint model of a marker and a lifetime, returned by the
@@ -3009,7 +3012,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             theta, model, base, rows, steep_at=xs, warn=at is None
         )
         if not isinstance(nodes, tuple):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "The chance of each failure mode is integrated on a grid "
                 f"of the varying parameters, which a model of more than "
                 f"{max(GH_PREDICT)} of them has none of (its predictions "
@@ -3585,7 +3588,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         :meth:`from_dict` rebuilds it, and it predicts and bounds as the
         original. A built-in path on links (``LinkedPathModel``) is saved
         as its name and its links. A path model of one's own cannot be
-        rebuilt from a name, and is refused (``NotImplementedError``); the
+        rebuilt from a name, and is refused (a ``ValueError``); the
         model pickles all the same.
 
         Examples

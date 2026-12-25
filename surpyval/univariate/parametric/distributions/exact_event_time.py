@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     reject_structural_params,
 )
 from surpyval.utils.data_formats import xcnt_handler
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
@@ -78,7 +79,7 @@ class ExactEventTime_(ParametricFitter):
     # ``sf``, ``ff``, ``Hf`` and ``qf`` are all well defined here and
     # are unaffected.
     def df(self, x: Numeric, T: Boxable) -> npt.NDArray:
-        raise NotImplementedError(
+        raise NotAvailable(
             "ExactEventTime has no density: all of its probability is a "
             "point mass at T, so the density is a Dirac delta rather than "
             "a function of x. Use sf, ff or Hf, which are step functions "
@@ -86,11 +87,11 @@ class ExactEventTime_(ParametricFitter):
         )
 
     def hf(self, x: Numeric, T: Boxable) -> npt.NDArray:
-        raise NotImplementedError(
+        raise NotAvailable(
             "ExactEventTime has no hazard rate: its density is a Dirac "
             "delta at T and its survival is zero from T onwards, so the "
-            "ratio is undefined at and after the event. Hf is well "
-            "defined -- it steps from 0 to infinity at T."
+            "ratio is undefined at and after the event. Use Hf, which is "
+            "well defined -- it steps from 0 to infinity at T."
         )
 
     def Hf(self, x: Numeric, T: Boxable) -> npt.NDArray:
@@ -221,9 +222,11 @@ class ExactEventTime_(ParametricFitter):
             )
 
         if 2 in c:
-            raise NotImplementedError(
-                "Exact failure time estimation not implemented for interval \
-                censored data"
+            raise NotAvailable(
+                "ExactEventTime.fit does not take interval-censored data "
+                "(c=2). Give each interval as the two checks it is: a row at "
+                "its left end with c=1 (not yet happened) and a row at its "
+                "right end with c=-1 (already happened)."
             )
 
         # The estimator needs both a right-censored bound (below T) and a

@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -168,6 +169,7 @@ def _bounds(
     "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
     "cause's events for its covariates' effects.",
 )
+@names_its_missing_bounds
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and

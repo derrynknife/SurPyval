@@ -48,6 +48,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils import is_missing_event
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -853,6 +854,7 @@ class _SharedFrailty(
         raise NotImplementedError
 
 
+@names_its_missing_bounds
 class FrailtyModel(_SharedFrailty):
     """A fitted shared-frailty proportional-hazards model.
 

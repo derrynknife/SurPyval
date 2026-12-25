@@ -140,6 +140,7 @@ from surpyval.univariate.regression._fit_skeleton import (
 )
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import AT_A_MAXIMUM, quiet_maximum_warnings
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -2152,7 +2153,7 @@ def _validate(model: Any) -> None:
             )
     link = getattr(getattr(model, "reg_model", None), "name", None)
     if link not in (LogLinearPhi.NAME_E, LogLinearPhi.NAME_EXP):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not check a parametric regression with the "
             "covariate link {!r}: its tests are built on the exp(beta'Z) "
             "link of WeibullPH, PH(dist), WeibullAFT and AFT(dist). Refit "

@@ -40,6 +40,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import (
@@ -92,6 +93,7 @@ def _bound_text(lo: float | None, hi: float | None) -> str:
     )
 
 
+@names_its_missing_bounds
 class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     """
     A Bayesian fit of a parametric distribution: the posterior of its

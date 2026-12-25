@@ -61,6 +61,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric.fitters import is_local_minimum
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import (
@@ -242,6 +243,7 @@ def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     return lowest, where
 
 
+@names_its_missing_bounds
 class RoystonParmarModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):

@@ -54,6 +54,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     coefficient_names,
     loaded_coefficient_names,
@@ -1133,6 +1134,7 @@ class CoxFrailtyFitter(FitterRepr):
         )
 
 
+@names_its_missing_bounds
 class CoxFrailtyModel(_SharedFrailty):
     """
     A fitted shared gamma frailty model with a Cox baseline, returned by

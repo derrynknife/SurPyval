@@ -66,9 +66,11 @@ from surpyval.utils import (
     validate_cr_inputs,
     validate_event,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_formats import _get_idx, xcnt_handler, xcnt_to_xrd
 from surpyval.utils.dataframe import frame_column
 from surpyval.utils.deprecation import positional_option
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data, needs_data
 from surpyval.utils.units import axis_label, takes_unit
@@ -171,6 +173,12 @@ def _table_value(
 _PAST_DATA = "tau is past the resample's data"
 
 
+@refuses_fit_bayes(
+    "CompetingRisks",
+    STEP_FUNCTION,
+    "Use ParametricCompetingRisks.fit_bayes.",
+)
+@names_its_missing_bounds
 class CompetingRisks(SerialisableMixin):
     """
     Non-parametric competing-risks estimate: the Aalen-Johansen cumulative

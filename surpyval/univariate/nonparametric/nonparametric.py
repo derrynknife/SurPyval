@@ -18,6 +18,7 @@ from surpyval._bootstrap import (
 )
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
@@ -235,6 +236,7 @@ def warn_bounds_past_data(
     )
 
 
+@names_its_missing_bounds
 class NonParametric(
     BandsMixin,
     SerialisableMixin,

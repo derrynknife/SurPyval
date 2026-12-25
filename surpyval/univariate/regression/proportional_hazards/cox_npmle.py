@@ -78,6 +78,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -861,6 +862,7 @@ def _restore_neg_ll(model: Any, model_dict: dict) -> None:
     model._neg_ll = float(model_dict["_neg_ll"])
 
 
+@names_its_missing_bounds
 class CoxNPMLEModel(
     InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
 ):

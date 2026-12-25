@@ -43,6 +43,7 @@ from surpyval.bayes.target import (
     register_adapter,
     register_target,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
@@ -747,6 +748,7 @@ class SimulatedCount:
         )
 
 
+@names_its_missing_bounds
 class BayesianRenewal(BayesianResult):
     """
     A Bayesian fit of a renewal or imperfect-repair process

@@ -57,9 +57,15 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import (
+    NO_FINITE_BASELINE,
+    STEP_FUNCTION,
+    refuses_fit_bayes,
+)
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.removed_names import removed_value
@@ -1188,6 +1194,13 @@ def _data_dict(panel: _Panel, x: Any, i: Any, n: Any) -> dict:
 # ---------------------------------------------------------------------------
 # Non-parametric
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountMCF",
+    STEP_FUNCTION,
+    "Use the fit_bayes of an intensity model, which takes counts between "
+    "inspections: CrowAMSAA.fit_bayes, say.",
+)
+@names_its_missing_bounds
 class PanelCountMCF(SerialisableMixin):
     r"""
     The non-parametric mean cumulative function (MCF) from panel counts:
@@ -1542,6 +1555,13 @@ def _seed_key(random_state: Any) -> Any:
 # ---------------------------------------------------------------------------
 # Regression
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountRegression",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes, which has a parametric "
+    "baseline and takes counts between inspections.",
+)
+@names_its_missing_bounds
 class PanelCountRegression(SerialisableMixin):
     r"""
     The proportional means model for panel counts: the expected number of

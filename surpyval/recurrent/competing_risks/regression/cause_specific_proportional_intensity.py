@@ -76,6 +76,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_collected,
 )
 from surpyval.univariate.regression.regression_data import named_covariates
+from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_formats import is_missing_event
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -84,12 +85,14 @@ from surpyval.utils.dataframe import (
     refuse_recurrent_column_names,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
@@ -166,7 +169,7 @@ def _not_available(name: str) -> Callable[..., Any]:
     instead = _NOT_AVAILABLE[name].format(name=name + "()")
 
     def refuse(self: Any, *args: Any, **kwargs: Any) -> Any:
-        raise NotImplementedError(
+        raise NotAvailable(
             f"{name}() is not available on a {_NAME} model yet. {instead}"
         )
 
@@ -174,7 +177,7 @@ def _not_available(name: str) -> Callable[..., Any]:
     refuse.__qualname__ = f"{_NAME}.{name}"
     refuse.__doc__ = (
         f"Not available on this model yet: raises a "
-        f"``NotImplementedError`` that says what to use instead. "
+        f"``ValueError`` that says what to use instead. "
         f"{instead}\n\n"
         "        Examples\n"
         "        --------\n"
@@ -194,7 +197,7 @@ def _not_available(name: str) -> Callable[..., Any]:
         "        ... )\n"
         "        >>> try:\n"
         f"        ...     model.{name}()\n"
-        "        ... except NotImplementedError as error:\n"
+        "        ... except ValueError as error:\n"
         f"        ...     print(str(error)[:{len(name) + 19}])\n"
         f"        {name}() is not available\n"
     )
@@ -250,6 +253,13 @@ class _TimeVaryingFrame(ProportionalIntensityTVCFitMixin):
 _FRAME = _TimeVaryingFrame()
 
 
+@refuses_fit_bayes(
+    "CauseSpecificProportionalIntensity",
+    NO_TARGET,
+    "Use ProportionalIntensityNHPP.fit_bayes on the events of one cause at "
+    "a time: the causes have likelihoods of their own.",
+)
+@names_its_missing_bounds
 class CauseSpecificProportionalIntensity(
     SummedCriteriaMixin, SerialisableMixin
 ):
