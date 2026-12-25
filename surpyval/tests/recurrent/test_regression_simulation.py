@@ -39,6 +39,29 @@ def test_regression_simulation_seed_is_reproducible():
     assert not np.allclose(a, c)
 
 
+def test_the_mcf_is_the_cumulative_intensity():
+    """It was the average of 1000 simulated histories, about 1.5% out."""
+    model = _fit()
+    xs = np.array([[0.0, 5.0], [20.0, 40.0]])
+    alpha, beta = model.params
+    want = (xs / alpha) ** beta * np.exp(model.coeffs[0])
+    np.testing.assert_allclose(model.mcf(xs, [1.0]), want, rtol=1e-12)
+    np.testing.assert_array_equal(model.mcf(xs, [1.0]), model.mcf(xs, [1.0]))
+    assert np.ndim(model.mcf(20.0, [1.0])) == 0
+    assert np.isnan(model.mcf([5.0, np.nan], [1.0])[1])
+    simulated = model.mcf(xs, [1.0], method="simulation", random_state=1)
+    np.testing.assert_allclose(simulated, want, rtol=0.1)
+    assert not np.array_equal(simulated, want)
+
+
+def test_an_exact_mcf_takes_no_simulation_options():
+    for option in ({"items": 10}, {"random_state": 1}):
+        with pytest.raises(ValueError, match="simulates nothing"):
+            _fit().mcf([5.0], [1.0], method="exact", **option)
+    with pytest.raises(ValueError, match="method"):
+        _fit().mcf([5.0], [1.0], method="corrected")
+
+
 def test_regression_count_terminated_simulation():
     model = _fit()
     sim = model.count_terminated_simulation(

@@ -351,6 +351,35 @@ def validate_intensity_model(baseline: object, fitter: str) -> None:
     )
 
 
+def validate_ari_baseline(baseline: object) -> None:
+    """
+    Refuse, for ARI, a baseline intensity on a clock (``EffortClock``, or
+    ``ChangePoint`` of anything but ``HPP``), which can fall and then rise
+    again.
+
+    ARI takes an amount off the baseline at each failure, and the intensity
+    is 0 where nothing is left. Its counts, draws and predictions take a
+    unit that has reached 0 to stay there, as it does under a baseline that
+    only rises, only falls, or rises and then falls; one that rises again
+    would wake it, and gave wrong counts. (A change point on a constant
+    rate is one step, up or down.) The baseline says which it is, as
+    ``can_rise_again``.
+    """
+    if not getattr(baseline, "can_rise_again", False):
+        return
+    base = getattr(baseline, "base", None)
+    name = getattr(base, "name", "its model")
+    raise ValueError(
+        "ARI's `baseline` cannot be on a clock ({}): its intensity can fall "
+        "and then rise again, and ARI supposes that a unit whose intensity "
+        "the repairs have brought to 0 stays there. Use the model on time "
+        "({}) as the baseline, or, for the change itself without imperfect "
+        "repair, fit the clock model on its own.".format(
+            getattr(baseline, "name", type(baseline).__name__), name
+        )
+    )
+
+
 def validate_lifetime_dist(dist: object, fitter: str) -> None:
     """
     Refuse a ``dist`` that is not a lifetime distribution, for the fitters

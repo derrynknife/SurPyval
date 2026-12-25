@@ -57,6 +57,7 @@ from ._clock import (
     covariates_by_name,
     stress_row,
 )
+from ._linear_passage import LinearPassage, linear_passage
 from ._measurements import validate_xy
 from .path_models import (
     PathModel,
@@ -1142,10 +1143,15 @@ class DegradationModel(SerialisableMixin):
         a prior, the new unit's measurements as the likelihood (with
         the pooled ``measurement_var`` as the noise variance), and the
         Gaussian posterior of the unit's path parameters is pushed
-        through the threshold crossing by Monte Carlo. The posterior
+        through the threshold crossing. The posterior
         is exact (conjugate) for path models that are linear in their
         parameters, and an iterated-linearisation (Laplace)
         approximation otherwise.
+
+        For the ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths
+        (without ``links``) the failure time's distribution is known, and
+        the medians, intervals and probabilities are calculated from it.
+        For the others they are those of ``n_samples`` Monte Carlo draws.
 
         Compared to :meth:`predict_failure_time`, this shrinks short
         or noisy trajectories toward the population instead of
@@ -1189,8 +1195,8 @@ class DegradationModel(SerialisableMixin):
             intervals, between 0 and 1. Defaults to 0.05 (95%
             intervals).
         n_samples : int, optional
-            Number of Monte Carlo posterior samples (at least one).
-            Defaults to 10,000.
+            Number of Monte Carlo posterior samples (at least one), the
+            result's ``samples``. Defaults to 10,000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for reproducible sampling. ``None`` (the default)
             seeds from numpy's global RNG, so ``np.random.seed`` controls it.
@@ -1221,7 +1227,7 @@ class DegradationModel(SerialisableMixin):
         >>> round(pred.failure_time), round(pred.rul)
         (1473, 1173)
         >>> [round(v) for v in pred.failure_time_interval]
-        [1395, 1562]
+        [1394, 1563]
         """
         check_alpha_ci(alpha_ci)
         # a numerically-zero variance (exact path fits) makes the
@@ -1305,21 +1311,44 @@ class DegradationModel(SerialisableMixin):
 
         age = float(x_arr.max())
         quantiles = [0.5, alpha_ci / 2.0, 1.0 - alpha_ci / 2.0]
-        ft_med, ft_lower, ft_upper = _quantiles(failure_times, quantiles)
-        rul_samples = failure_times - age
-        rul_med, rul_lower, rul_upper = _quantiles(rul_samples, quantiles)
+        # (a unit read only at time 0 has no reading that finds it failed)
+        law = (
+            self._exact_passage(posterior_mean, posterior_cov)
+            if linked is None and (path_x > 0).any()
+            else None
+        )
+        if law is None:
+            at_quantiles = _quantiles(failure_times, quantiles)
+            prob_failed = float((failure_times <= age).mean())
+            prob_never_fails = float(never.mean())
+        else:
+            at_quantiles = law.qf(quantiles)
+            if clock is not None:
+                at_quantiles = clock.calendar(at_quantiles)
+            prob_failed = float(law.ff([float(path_x.max())])[0])
+            prob_never_fails = law.never
+        ft_med, ft_lower, ft_upper = at_quantiles
 
         return RULPrediction(
             failure_time=float(ft_med),
             failure_time_interval=(float(ft_lower), float(ft_upper)),
-            rul=float(rul_med),
-            rul_interval=(float(rul_lower), float(rul_upper)),
-            prob_failed=float((failure_times <= age).mean()),
-            prob_never_fails=float(never.mean()),
+            rul=float(ft_med - age),
+            rul_interval=(float(ft_lower - age), float(ft_upper - age)),
+            prob_failed=prob_failed,
+            prob_never_fails=prob_never_fails,
             posterior_mean=posterior_mean,
             posterior_cov=posterior_cov,
             alpha_ci=alpha_ci,
             samples=failure_times,
+        )
+
+    def _exact_passage(
+        self, mean: npt.NDArray, cov: npt.NDArray
+    ) -> LinearPassage | None:
+        """The failure time's exact law (on the path's clock) for normal
+        path parameters, or ``None`` where there is none."""
+        return linear_passage(
+            self.path_model, mean, cov, self.threshold, self._failure_side
         )
 
     def _path_posterior(
@@ -1571,12 +1600,18 @@ class DegradationModel(SerialisableMixin):
     ) -> InducedFailureDistribution:
         """
         The population failure-time distribution induced by the path model
-        (the Lu-Meeker approach), as a Monte-Carlo diagnostic complement to the
+        (the Lu-Meeker approach), as a diagnostic complement to the
         pseudo-failure-time ``life_model``.
 
         Path parameters are drawn from the fitted population distribution
         ``theta ~ N(path_param_mean, path_param_cov)`` and each draw is pushed
         through the path model's ``inv_path(threshold)`` to a failure time.
+        For the ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths
+        (without ``links``, and at a constant stress) that time's
+        distribution is known, and the result's ``ff``, ``sf``, ``qf``,
+        ``median`` and ``prob_never_fails`` are calculated from it, not from
+        the draws.
+
         This derives the population life directly from the path model, rather
         than via each unit's noisy extrapolated failure time. Overlaying the
         returned distribution's ``ff`` on this model's own ``ff`` is a check
@@ -1587,7 +1622,7 @@ class DegradationModel(SerialisableMixin):
         (:meth:`induced_cb`). Its number differs from this one: it is at
         the maximum-likelihood fit of the readings (here, the model's own
         moment or REML estimates), and it is the probability of being past
-        the threshold at a time (here, of first passage, by simulation);
+        the threshold at a time (here, of first passage);
         the two estimands agree for a path that does not come back from
         the failed side.
 
@@ -1615,7 +1650,7 @@ class DegradationModel(SerialisableMixin):
         Returns
         -------
         InducedFailureDistribution
-            The Monte-Carlo induced failure-time distribution.
+            The induced failure-time distribution.
 
         Examples
         --------
@@ -1633,7 +1668,7 @@ class DegradationModel(SerialisableMixin):
         >>> induced = model.induced_life(random_state=0)
         >>> round(induced.median()), round(float(model.qf(0.5)))
         (1452, 1472)
-        >>> induced.prob_never_fails
+        >>> round(induced.prob_never_fails, 6)
         0.0
         """
         if self._is_clock:
@@ -1664,8 +1699,9 @@ class DegradationModel(SerialisableMixin):
             theta = linked.to_natural(theta)
 
         t = self._induced_times(theta)
+        law = self._exact_passage(mean, cov) if linked is None else None
         return InducedFailureDistribution(
-            t, self.threshold, self.path_model.name, stress=stress
+            t, self.threshold, self.path_model.name, stress=stress, law=law
         )
 
     @keeps_query_shape
@@ -1693,7 +1729,7 @@ class DegradationModel(SerialisableMixin):
         which ``F`` depends: Verbeke & Molenberghs 2000, section 6.2), so
         :meth:`induced_cb` bounds this estimate.
 
-        :meth:`induced_life` is the same idea by simulation, and gives a
+        :meth:`induced_life` is the same idea for any path, and gives a
         different number for two reasons: another estimator (it draws from
         the model's own population estimates, by moments or REML, where
         this is the maximum-likelihood fit) and another estimand (first
@@ -1877,11 +1913,17 @@ class DegradationModel(SerialisableMixin):
         root = psd_root(np.asarray(self.path_param_cov, dtype=float))
         theta = mean + rng.standard_normal((n_samples, mean.size)) @ root.T
         tau = self._induced_times(theta)
+        # at a constant stress the clock runs at one rate
+        law = None
+        if clock.rate is not None:
+            law = self._exact_passage(mean, np.asarray(self.path_param_cov))
         return InducedFailureDistribution(
             clock.inverse(tau),
             self.threshold,
             self.path_model.name,
             stress=stress,
+            law=law,
+            rate=1.0 if clock.rate is None else float(clock.rate),
         )
 
     def _reg_qf(self, p: npt.ArrayLike, Z: Any) -> npt.NDArray:

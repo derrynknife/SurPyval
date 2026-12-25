@@ -1207,9 +1207,11 @@ refitted; the others return the non-parametric MCF of the simulated items:
   time-terminated versions for it.
 
 Pass ``random_state`` for a reproducible result. The time-terminated versions also
-take ``tol`` and ``max_events``: a sequence whose gaps shrink below ``tol``
-(a process heading for an asymptote) or that reaches ``max_events`` events
-before ``T`` is stopped at its last event, with a warning. Simulation is a good way to check
+take ``tol`` and ``max_events``: a sequence whose events pile up before ``T`` (a
+process heading for an asymptote: 50 events in a row that do not move the time at
+all in double precision) or that reaches ``max_events`` events before it is
+stopped at its last event, with a warning. With a ``tol``, in the model's unit
+of time, a sequence also stops at its first gap below it. Simulation is a good way to check
 that a model does what you think, or to see how much data you need to
 estimate it — here, how precisely one system watched for 50 hours pins down
 the shape parameter:
@@ -1546,9 +1548,14 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity: its ``mcf`` and ``plot`` work by simulating many items
-from the fitted model. Each simulated failure adds an exponential amount to
-the lifetime's cumulative hazard at the item's virtual age and solves for
+cumulative intensity. Its ``mcf`` and ``plot`` solve an equation for the
+expected number of events where the next gap depends on the history through one
+number: the ``GeneralizedOneRenewal`` with ``q >= 0``, both Kijima types of the
+``GeneralizedRenewal``, and ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``.
+For ``ARA`` and ``ARI`` with any other memory, and where the expected number is
+infinite, they simulate many items from the fitted model, as they do for any
+of these models with ``method="simulation"``. Each simulated failure adds an
+exponential amount to the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
 hazard of 20 the age is found by Newton's method with the hazard rate,
@@ -1707,9 +1714,25 @@ builds a model from known values for simulation; ``GeneralizedOneRenewal``,
 
     assert round(model.q, 2) == 0.16, model.q
 
-We cannot write down the cumulative intensity function of the model since it
-does not have a closed form solution. We can however estimate it with a monte
-carlo simulation of the model. Let's do that and compare it to a
+The expected number of events of the model has no closed form, but it can be
+calculated: ``model.mcf(t)`` gives it to about 1e-6, and ``model.plot()`` draws
+it. ``count`` gives the probability of each number of events (for Kijima I;
+for Kijima II there is only the mean):
+
+.. jupyter-execute::
+
+    print("expected events by 2, 4, 6:   ", model.mcf([2, 4, 6]).round(3))
+    print("P(7, 8, 9, 10 events by 6):", model.count(6).pmf([7, 8, 9, 10]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.isclose(model.count(6).pmf(np.arange(60)) @ np.arange(60), model.mcf(6))
+    _sim = model.mcf([2, 4, 6], items=20000, random_state=1)
+    assert np.allclose(model.mcf([2, 4, 6]), _sim, rtol=0.02)
+
+We can also simulate the model. Let's do that and compare it to a
 non-parametric description of the MCF:
 
 .. jupyter-execute::
@@ -1723,9 +1746,8 @@ the data with the ``count_terminated_simulation`` method. This method takes
 two arguments, the first is the number of failures to simulate up to and the
 second is the number of simulations to run. The more simulations you run the
 more accurate the model will be. The method returns a ``NonParametricCounting``
-model that can be used to plot the results. (``model.plot()`` and
-``model.mcf(t)`` do the same simulation for you, time-terminated at the times
-of interest; pass ``items`` and ``random_state`` to control them.)
+model that can be used to plot the results. (``model.mcf(t)`` simulates too, to
+the latest of the times ``t``, if you give it ``items`` or ``random_state``.)
 
 You can see that the cumulative intensity function of the model is a very good
 fit to the data. You can also see that it is "wavy." This is because the
@@ -1921,10 +1943,31 @@ Process.
 
 We can see that the restoration factor is quite similar. What is interesting is
 that the underlying Weibull distribution has a shape parameter greater than 1.
-This indicates that the underlying distribution is not exponential. Since the
-G1 Renewal Process does not have a closed form solution for the cif we can
-create a non-parametric model from a monte carlo simulation. Let's do this and
-compare it to the data MCF.
+This indicates that the underlying distribution is not exponential. The
+expected number of events by a time has no closed form, but it can be
+calculated numerically where ``q >= 0``, for any lifetime distribution, and so
+can the probability of each number of events:
+
+.. jupyter-execute::
+
+    print("expected events by 50, 100, 227:", model.mcf([50, 100, 227]).round(3))
+    print("P(10, 11, 12, 13 events by 227) :", model.count(227).pmf([10, 11, 12, 13]).round(3))
+    model.count([50, 100, 227])
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(model.mcf([50, 100, 227]), [5.307, 7.953, 11.552], atol=2e-3)
+    assert np.allclose(model.count(227).pmf([11, 12]), [0.465, 0.483], atol=2e-3)
+
+``model.count`` is the distribution of the number of events of a *new* unit in
+its first ``duration``, at the fitted parameters; an array gives several
+periods, each its own from new. (The ``count`` of a Bayesian fit is over the
+*next* ``duration`` of the fitted units, from where each is now, with the
+uncertainty in the parameters.) ``model.mcf(x, items=..., random_state=...)`` (or ``method="simulation"``)
+estimates the first by simulation instead. We can also create a non-parametric
+model from a simulation. Let's do this and compare it to the data MCF.
 
 .. jupyter-execute::
     :hide-code:
@@ -1952,6 +1995,48 @@ The image above shows that the blue line (the model from the simulation) is in
 very good agreement to the data. This is a good indication that the underlying
 distribution is Weibull and that the repair effectiveness has been correctly
 estimated.
+
+Will the expected number of events be infinite?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+With ``q < 0`` each gap is shorter than the one before by a constant factor, so
+infinitely many fit in a finite time and the expected number of events is
+infinite (:doc:`Recurrent Event Analysis` says exactly when). ``mcf`` then
+falls back to simulation, whose histories are cut short once their gaps are
+tiny, with a warning, and ``mcf(x, method="exact")`` refuses. Whether the data
+really say ``q < 0`` is what ``infinite_count_test`` answers:
+
+.. jupyter-execute::
+
+    x = np.array([1, 2, 3, 4, 4.5, 5, 5.5, 5.7, 6])
+    shrinking = GeneralizedOneRenewal.fit(x, dist=Weibull)
+    result = shrinking.infinite_count_test(horizon=8, random_state=1)
+    result
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.verdict == "shrinking"
+    assert round(result.pile_up_mean, 1) == 7.4
+    assert round(result.pile_up_probability, 2) == 0.88
+    assert result.p_shrinking < 1e-3 and result.gap_trend.p_shrinking < 5e-3
+
+It gives the one-sided likelihood-ratio tests of ``q`` from the fit, and a
+second test that assumes no lifetime distribution: if ``q = 0``, a unit's gaps
+could have come in any order, so the trend in them is compared with that in
+every other order. The first is approximate (with one unit of ten gaps it
+rejects 7% to 9% of the time at a 5% level); the second holds its level, for
+units watched to a fixed time as well, but has less power. Both reject
+here. The model's events pile up at about 7.4 on average, so by time 8, two
+units after the last failure, it is 88% certain to have had infinitely many.
+
+That is a statement about the fitted model carried forward: real data always
+has a finite number of events. Read a "shrinking" verdict as "this trend cannot
+go on", and do not predict near the pile-up time. The probabilities from
+``count`` stay finite at any ``q`` and are the thing to use before it; its
+``infinite`` is the probability of infinitely many events, and its ``mean`` is
+``inf``.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2013,6 +2098,22 @@ compares the two Kijima types:
 
 The true memory, ``m=2``, has the lowest AIC.
 
+The expected number of failures is calculated for ``m=1`` and ``m=np.inf``. With
+``m=2`` the next gap depends on the last two failure times, and ``mcf``
+simulates. As an option, ``method="corrected"`` simulates the same systems and takes out most
+of the noise: a system's number of failures less the cumulative intensity it
+was exposed to is 0 on average, so that difference, known for every simulated
+system, tells how far its count is off by luck. Ten estimates of each
+kind, from 500 systems each:
+
+.. jupyter-execute::
+
+    seeds = range(10)
+    plain = [ara_true.mcf(20, items=500, random_state=s) for s in seeds]
+    corrected = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
+    print(f"simulated: mean {np.mean(plain):.3f}, spread {np.std(plain, ddof=1):.3f}")
+    print(f"corrected: mean {np.mean(corrected):.3f}, spread {np.std(corrected, ddof=1):.3f}")
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -2049,6 +2150,10 @@ quantify how precisely.
 
     assert np.all(np.abs(ari.model.params / [10, 2.5] - 1) < 0.1)
     assert abs(ari.rho - 0.6) > abs(ari.model.params[1] / 2.5 - 1)
+
+Under a baseline that falls with time (:math:`\beta < 1` here), the repairs can
+take off all of the intensity. It is then 0 from there on: the unit fails no
+more, in the fit as in the simulations and predictions.
 
 Checking a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2125,9 +2230,11 @@ Predicting with a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a renewal model, ``mcf`` gives the expected number of events for a new
-item by simulation (``items`` controls the number of simulated items, default
-1000, and ``random_state`` makes it reproducible). Because the future depends on the
-item's history, a prediction interval for the count also comes from
+item. It is calculated for most of them (see `Arithmetic Reduction Models (ARA /
+ARI) with SurPyval`_); for a memory of two failures, as here, it is simulated
+(``items`` controls the number of simulated items, default 1000, and
+``random_state`` makes it reproducible). A prediction interval for the count
+comes from ``count(duration).interval()`` where the model has it, and otherwise from
 simulation: simulate many new items and read off the spread of their counts.
 Using the ARA model fitted above:
 
@@ -2156,9 +2263,9 @@ failure on the lifetime's axis and the factor its next gap is scaled by):
 From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
-intensity then. :func:`surpyval.forecast` simulates each item's future from
-its own state, so ``per_unit`` is each item's expected number of failures and
-the interval is that of the fleet's count:
+intensity then. :func:`surpyval.forecast` starts each item from its own state:
+``per_unit`` is each item's expected number of failures, calculated, and the
+interval is that of the fleet's count over simulated futures:
 
 .. jupyter-execute::
 
@@ -2172,7 +2279,10 @@ the interval is that of the fleet's count:
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
 past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (1000 by default). An item that entered observation late
+futures per unit (1000 by default) behind the variance and the intervals.
+``ARA`` and ``ARI`` with a finite memory of 2 or more have expected numbers that
+are not calculated, and there they are averages over those futures too
+(``expected_simulated`` is ``True``). An item that entered observation late
 (``tl``) is as new at its entry (see above), and its times, and so its state,
 count from there.
 

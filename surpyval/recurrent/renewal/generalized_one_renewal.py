@@ -77,12 +77,18 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     a positive ``q`` to reliability growth; fit this model when you want the
     geometric process with a parametric lifetime distribution.
 
-    Since the Generalised One Renewal Process does not have closed form
-    solutions for the instantaneous intensity function and the cumulative
-    intensity function these values cannot be calculated directly with this
-    class. Instead, the model can be used to simulate recurrence data which is
-    fitted to a ``NonParametricCounting`` model. This model can then be used
-    to calculate the cumulative intensity function.
+    The process has no closed-form intensity, but after its first event it is
+    a copy of itself stretched by ``1 + q``, which gives an integral equation
+    for the expected number of events. The fitted model's ``mcf`` solves it
+    numerically, for any lifetime distribution, where ``q >= 0``; and
+    ``count`` gives the distribution of the number of events by a time, at
+    any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
+    in a finite time, so the expected count itself is infinite (at every time
+    after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
+    averages simulated histories, cut short once their gaps are tiny, and
+    ``infinite_count_test`` says how sure the data are that ``q < 0``. The
+    model can also simulate recurrence data, fitted to a
+    ``NonParametricCounting`` model.
 
     Examples
     --------
@@ -113,6 +119,14 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     >>> np_model.mcf(np.array([1, 2, 3, 4, 5, 6]))
     array([0.1756    , 1.1906    , 2.293     , 3.6696    , 5.56849246,
            8.55720633])
+
+    ``q`` is below 0, so the expected count is infinite, but the probability
+    of 7, 8, ... events by time 6 is not:
+
+    >>> model.count(6).pmf([7, 8, 9, 10, 11]).round(3)
+    array([0.204, 0.215, 0.165, 0.108, 0.066])
+    >>> model.infinite_count_test(random_state=1).verdict
+    'shrinking'
     """
 
     @staticmethod
