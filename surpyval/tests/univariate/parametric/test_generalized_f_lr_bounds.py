@@ -502,14 +502,17 @@ def test_a_region_past_its_budget_is_searched_from_the_fit(
 
 def test_a_limit_with_an_end_is_not_searched_from():
     # the limit's rate above mu runs off (a power law up to the longest
-    # life): from inside, a bound on a quantile took 22 minutes
+    # life): from inside, a bound on a quantile took 22 minutes. The search
+    # from the fit finds nothing. The laws of the limit that the level
+    # allows, searched on their own, reach 0.2728 (a deviance of 0.4548 by a
+    # search written apart from it, for the critical value of 0.4549)
     rng = np.random.default_rng(0)
     x = np.round(np.exp(rng.laplace(1, 0.5, 15)), 3)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = GeneralizedF.fit(x)
-    with pytest.warns(RuntimeWarning, match="nan where nothing was found"):
+    with pytest.warns(RuntimeWarning, match="rejects the fit itself"):
         bound = model.quantile_cb(
             0.1, alpha_ci=0.25, bound="lower", method="lr"
         )
-    assert np.isnan(np.ravel(bound)).all()
+    assert float(bound) == pytest.approx(0.2728, abs=1e-4)
