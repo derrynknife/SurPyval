@@ -61,7 +61,11 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
 )
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import NoFiniteMaximumError, combined_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
+    combined_maximum,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -79,6 +83,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 # The parameter of each intensity model that carries its trend, and the
 # value at which the intensity is constant. Above that value the intensity
@@ -202,6 +207,7 @@ class _AllCauses:
         self.data = event_data(first)
 
 
+@names_its_missing_bounds
 class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     """
     Parametric cause-specific intensity model for a recurrent process with
@@ -295,6 +301,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             getattr(self.models[k], "maximum", "unknown")
             for k in self.event_types
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self._parts())
 
     # -- information criteria (#711): the likelihood factorises over causes
 

@@ -49,11 +49,11 @@ def test_a_kind_with_no_failure_is_refused(name):
         warnings.simplefilter("error")
         with pytest.raises(NoFiniteMaximumError) as info:
             fitter.fit(**data)
-        assert fitter.fit(**_fleet()).maximum == "verified"
+        assert fitter.fit(**_fleet()).maximum == "not proven"
         # kept out of the hazard, as the message says, it may move the
         # path: nothing separates
         left = fitter.fit(**data, hazard_covariates=[])
-    assert left.maximum == "verified"
+    assert left.maximum == "not proven"
     message = str(info.value)
     assert "coefficient of 'coef_0' grows without bound" in message
     assert "leave the covariate out." in message
@@ -106,7 +106,7 @@ def test_a_failure_mode_that_one_kind_never_had():
     modes = np.where(rng.random(len(failed)) < 0.6, "crack", "wear")
     e = np.where(failed, modes, None)
     model = sp.WeibullJointPH.fit(**data, e=e)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # every failure of the second kind of item was by wear
     e = np.where(failed & (data["Z"][:, 0] == 1), "wear", e)
     with pytest.raises(NoFiniteMaximumError, match="of 'crack: coef_0' gr"):
@@ -124,7 +124,7 @@ def test_a_bootstrap_keeps_a_resample_with_no_maximum():
     of_kind = np.flatnonzero((data["Z"][:, 0] == 1) & (data["c"] == 0))
     data["c"][of_kind[2:]] = 1
     model = sp.WeibullJointPH.fit(**data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         low, high = model.param_cb(
@@ -132,3 +132,33 @@ def test_a_bootstrap_keeps_a_resample_with_no_maximum():
         )
     assert 0 < low < high
     assert not any("could not be fitted" in str(w.message) for w in caught)
+
+
+def _marker_explains_the_lifetimes():
+    """Nine items whose failures the marker explains with no help from a
+    baseline that ages: the shape of the start's search runs to 0."""
+    start = [1.08, 0.04, 0.35, 0.67, 0.93, 0.93, 0.9, 1.18, 0.72]
+    rate = [0.52, 0.74, 0.59, 0.51, 0.68, 0.73, 0.47, 0.26, 0.45]
+    x = [5.7, 5.75, 5.11, 5.72, 4.58, 2.2, 2.23, 4.91, 5.08]
+    rng = np.random.default_rng(0)
+    markers = [
+        {
+            float(a): float(b0 + b1 * a + rng.normal(0, 0.1))
+            for a in np.arange(0, end, 0.6)
+        }
+        for b0, b1, end in zip(start, rate, x)
+    ]
+    kind = np.array([1.0, 0, 0, 1, 0, 1, 0, 1, 1])
+    c = [0, 1, 1, 0, 0, 1, -1, 1, 1]
+    return {"x": x, "c": c, "Z": kind[:, None], "markers": markers}
+
+
+@pytest.mark.parametrize("how", ["MLE", "two-stage"])
+def test_a_start_that_runs_out_of_range(how):
+    # The start's alpha was 0.0, and the fit a ZeroDivisionError with no
+    # word of what had happened; the two-stage estimates were nan
+    data = _marker_explains_the_lifetimes()
+    with pytest.warns(UserWarning, match="maximum|finite point"):
+        model = sp.WeibullJointPH.fit(**data, how=how)
+    assert np.all(np.isfinite(model.params))
+    assert model.maximum != "verified"

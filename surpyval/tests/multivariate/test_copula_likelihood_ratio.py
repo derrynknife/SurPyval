@@ -177,7 +177,7 @@ def test_student_t_tau_is_the_rho_interval_by_invariance():
     margins = [sp.Normal.from_params([10, 2]), sp.Normal.from_params([20, 3])]
     x = mv.StudentT.from_params([0.6, 4.0], margins).random(80, random_state=5)
     model = mv.StudentT.fit(x, margins=[sp.Normal, sp.Normal], how="MLE")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     rho = model.param_cb("rho", method="lr")
     np.testing.assert_allclose(
         model.kendall_tau_cb(method="lr"),

@@ -22,9 +22,9 @@ being ill, and of being dead, at time 3 for a unit healthy at 0
 (``sojourn_cb``).
 
 Every replicate counts, whatever its fit reached: a fit that ran to an
-edge of a probability's range (``maximum`` not ``"verified"``) keeps its
-bounds, and a bound that is NaN is a miss. How many replicates did so is
-printed.
+edge of a probability's range (``maximum`` ``"unverified"`` or ``"no
+finite maximum"``) keeps its bounds, and a bound that is NaN is a miss.
+How many replicates did so is printed.
 
 The seed, the sizes, the replicates, the truth, what is checked and the
 slack (0.01, the suite's rule) were fixed and committed before any run.

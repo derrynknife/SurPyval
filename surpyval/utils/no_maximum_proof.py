@@ -66,6 +66,7 @@ This module knows of arrays alone, not of the models: :func:`rows_of`,
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -75,6 +76,11 @@ import numpy.typing as npt
 #: A row this close to not moving, in the columns' own spread, is taken as
 #: not moving, for the exact arithmetic to confirm.
 _STILL = 1e-7
+#: Rows whose columns differ by less than this, in the columns' own spread,
+#: may be a tie or not: where they cannot all be still, one of them is held.
+_ALIKE = 1e-6
+#: How many choices of the rows to hold still are tried.
+_CHOICES = 10
 #: The slope at the flat law below which the likelihood is said to fall,
 #: per unit and in the ages' own spread.
 _SLOPE = 1e-7
@@ -494,7 +500,28 @@ def _exact_direction(
     row where it may be, worked out and tried in exact arithmetic, and
     raises the likelihood (or, ``level``, moves no row at all: the
     likelihood is the same all along it); ``None`` where there is none that
-    can be shown to."""
+    can be shown to.
+
+    Rows that lie closer together than the programme can tell are not all
+    still along a direction that separates them. So where holding them all
+    fails, one of each such group is held (:func:`_near_ties`)."""
+    along = _held_still(model, rows, programme, d, level)
+    if along is None and not level:
+        along = _held_still(model, rows, programme, d, level, True)
+    return along
+
+
+def _held_still(
+    model: Model,
+    rows: Rows,
+    programme: _Programme,
+    d: npt.NDArray,
+    level: bool,
+    near_ties: bool = False,
+) -> npt.NDArray | None:
+    """:func:`_exact_direction`, with the rows that ``d`` seems not to move
+    all held still, or, ``near_ties``, some of them, by as little as every
+    column can add."""
     raw = d / programme.spread
     first = int(model.constant)
     if model.constant:
@@ -508,9 +535,10 @@ def _exact_direction(
     size = float(raw[law]) if tight else size
     raw, coefs = raw / size, coefs / size
     # only the numbers that move: the constant, and these coefficients
-    use = np.flatnonzero(
-        (np.abs(coefs) > 1e-9 * np.max(np.abs(raw))) & ~in_log
-    )
+    counts = np.abs(coefs) > 1e-9 * np.max(np.abs(raw))
+    if near_ties:
+        counts = ~np.array(rows.logs or (False,) * coefs.size, dtype=bool)
+    use = np.flatnonzero(counts & ~in_log)
     moving = np.r_[raw[:first], coefs[use]]
     guess = [_exactly(v).limit_denominator(10**9) for v in moving]
     # The coefficient of a log has to be a fraction for its sums with the
@@ -554,32 +582,47 @@ def _exact_direction(
     still = read(rows.exact, rows.low)
     falls = read(rows.has_low & ~rows.exact, rows.low)
     rises = read(rows.has_high & ~rows.exact, rows.high)
-    held = _independent(
-        still + [row for row in falls + rises if row[2] <= _STILL]
-    )
-    v = _solve(
-        [columns for columns, *_ in held],
-        [{term: -c for term, c in y.items()} for _, y, _ in held],
-        guess,
-    )
-    if v is None:
-        return None
+    loose = falls + rises
+    near = [row for row in loose if row[2] <= _STILL]
 
-    def moves(row: tuple) -> int | None:
+    def moves(row: tuple, v: list[Number]) -> int | None:
         total = dict(row[1])
         for column, number in zip(row[0], v):
             if column:
                 _plus(total, number, column)
         return _sign(total)
 
-    if any(moves(row) != 0 for row in still):
-        return None
-    signs = [moves(row) for row in falls]
-    signs += [None if s is None else -s for s in map(moves, rises)]
-    if any(s is None or s > 0 for s in signs):
-        return None
-    moved = any(signs) or bool(tight and still)
-    if moved == level:
+    def tried(held: list) -> tuple[list[Number] | None, list]:
+        """The direction that leaves the rows ``held`` still, where it is
+        one that will do, and the rows that it moves the wrong way."""
+        v = _solve(
+            [columns for columns, *_ in held],
+            [{term: -c for term, c in y.items()} for _, y, _ in held],
+            guess,
+        )
+        if v is None or any(moves(row, v) != 0 for row in still):
+            return None, []
+        signs = [moves(row, v) for row in falls]
+        signs += [
+            None if s is None else -s for s in (moves(r, v) for r in rises)
+        ]
+        wrong = [r for r, s in zip(loose, signs) if s is None or s > 0]
+        moved = any(signs) or bool(tight and still)
+        return (None if wrong or moved == level else v), wrong
+
+    if not near_ties:
+        v, _ = tried(_independent(still + near))
+    else:
+        # (another of a group is held where one moves some the wrong way)
+        v = None
+        ahead: list = []
+        for _ in range(_CHOICES):
+            held = still + ahead + near
+            v, wrong = tried(_near_ties(held, still + loose, model.constant))
+            if v is not None or not wrong:
+                break
+            ahead = wrong + [row for row in ahead if row not in wrong]
+    if v is None:
         return None
     along = np.zeros(2 + rows.Z.shape[1])
     numbers = [_float(number) for number in v]
@@ -606,6 +649,36 @@ def _independent(held: list) -> list:
     size = np.abs(np.diag(r))
     rank = int(np.sum(size > 1e-10 * max(float(size[0]), 1e-300)))
     return [held[i] for i in sorted(order[: max(rank, 1)])]
+
+
+def _near_ties(held: list, every: list, constant: bool) -> list:
+    """Of the rows ``held``, from the first on, each whose columns are not
+    alike (:data:`_ALIKE`, in the spread that the columns have over ``every``
+    row) to a combination of those taken before it. The first column is the
+    ``constant``, where there is one."""
+    if not held:
+        return []
+    A = np.array([[float(v) for v in columns] for columns, *_ in held])
+    if A.shape[1] == 0:
+        return held[:1]
+    of_all = np.array([[float(v) for v in columns] for columns, *_ in every])
+    if constant:
+        shift = np.r_[0.0, of_all[:, 1:].mean(axis=0)]
+        A, of_all = A - shift, of_all - shift
+    scale = np.sqrt(np.mean(of_all**2, axis=0))
+    A = A / np.where(scale > 0, scale, 1.0)
+    taken: list = []
+    axes = np.zeros((0, A.shape[1]))
+    for row, a in zip(held, A):
+        rest = a - (a @ axes.T) @ axes
+        rest = rest - (rest @ axes.T) @ axes
+        size = float(np.linalg.norm(rest))
+        if size > _ALIKE:
+            axes = np.vstack([axes, rest / size])
+            taken.append(row)
+        if len(taken) == A.shape[1]:
+            break
+    return taken
 
 
 def _can_move(programme: _Programme, d: npt.NDArray) -> npt.NDArray:
@@ -691,6 +764,47 @@ def raising_direction(
     if not rows.exact.size:
         return None
     return _look(model, rows, spread).moved
+
+
+def direction_of(
+    model: Model, rows: Rows, exact_Z: Callable[[], npt.NDArray] | None = None
+) -> npt.NDArray | None:
+    """The coefficients of ``Z`` along a direction, the law's spread left
+    alone, that never lowers the likelihood and raises it, proven in exact
+    arithmetic; ``None`` where none is found, which says nothing.
+    ``exact_Z`` works out ``Z`` in fractions, where its numbers are not
+    decimals as they were written (differences of them): it is asked for
+    only where the programme finds a direction.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum_proof import (
+    ...     Model, direction_of, rows_of
+    ... )
+    >>> inf = float("inf")
+    >>> rows = rows_of([1, 2, 3, 3], [1, 2, inf, inf], [[0], [0], [1], [1]])
+    >>> direction_of(Model(), rows).tolist()
+    [-1.0]
+    """
+    if not rows.exact.size:
+        return None
+    programme = _programme(model, rows, False)
+    if programme.basis.shape[1] == 0:
+        return None
+    d = _direction(programme, _push(programme))
+    if d is None:
+        return None
+    if exact_Z is not None:
+        rows = rows._replace(exact_Z=exact_Z())
+    along = _exact_direction(model, rows, programme, d)
+    return None if along is None else along[2:]
+
+
+def fractions_of(Z: npt.NDArray) -> npt.NDArray:
+    """The numbers of ``Z`` as the decimals that they were written as."""
+    out = np.empty(Z.shape, dtype=object)
+    out.ravel()[:] = [_exactly(v) for v in Z.ravel().tolist()]
+    return out
 
 
 # -- one age, and the flat laws -----------------------------------------------

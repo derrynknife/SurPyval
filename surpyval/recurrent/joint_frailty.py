@@ -76,7 +76,9 @@ from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -94,6 +96,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
 
@@ -1995,7 +1998,7 @@ class JointFrailty(FitterRepr):
         out.params = params
         out.feature_names = names
         out.n_covariates = p
-        out.maximum = "verified" if verified else "unverified"
+        out.maximum = reached(verified)
         if not verified:
             warn_unverified("The joint frailty fit")
         lik = _Likelihood(units, units.Z, family)
@@ -2305,6 +2308,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.beta, dtype=float)
 
 
+@names_its_missing_bounds
 class JointFrailtyModel(
     ParameterBoundsMixin, SerialisableMixin, LikelihoodInferenceMixin
 ):
@@ -2335,7 +2339,9 @@ class JointFrailtyModel(
     family, time_scale : str
         As fitted.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------
@@ -2535,6 +2541,11 @@ class JointFrailtyModel(
             else:
                 H = et * (xs / ts) ** tk
                 h0 = et * tk / ts * (xs / ts) ** (tk - 1.0)
+                # an infinite age: no unit is without the terminal event
+                # (left out of the integral, as a missing one is, so that
+                # the others are worked out as they are without it)
+                endless = np.isposinf(H)
+                H = np.where(endless, np.nan, H)
                 if u is None:
                     zero = np.zeros_like(H)
                     if theta <= 0:
@@ -2560,6 +2571,7 @@ class JointFrailtyModel(
                     ua = u**alpha
                     log_s = -ua * H
                     hf = ua * h0
+                log_s = np.where(endless, -np.inf, log_s)
                 if name == "sf":
                     out = np.exp(log_s)
                 elif name == "ff":
@@ -2964,7 +2976,7 @@ class JointFrailtyModel(
                 # and a lower end of 1.49 came out as 0, with a warning)
                 neg_ll_grad=(
                     _LikelihoodGradient(self._lik)
-                    if self.maximum == "verified"
+                    if self.maximum in PASSED_CHECKS
                     else None
                 ),
             )
@@ -3157,12 +3169,14 @@ class JointFrailtyModel(
                 if name == "sf":
                     sign = -sign
                 out = np.exp(log_value + sign * q * se)
-            # where the function is 0 (age 0) it is known exactly
-            zero = value == 0
-            if bound == "two-sided":
-                out[zero] = 0.0
-            else:
-                out = np.where(zero, 0.0, out)
+            # where the function is 0 (age 0) or infinite (an infinite
+            # age) it is known exactly
+            for known in (0.0, np.inf):
+                exact = value == known
+                if bound == "two-sided":
+                    out[exact] = known
+                else:
+                    out = np.where(exact, known, out)
             if name == "sf":
                 out = np.exp(-out)
                 if bound == "two-sided":

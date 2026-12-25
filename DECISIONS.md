@@ -15,6 +15,89 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### Copula rows too unlikely for a float (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A copula row's likelihood is taken in logs where a float cannot hold it; the floor of 1e-300 stays only where there is no such form (the Student-t with both series censored, two or more censored series of three, some truncation windows, a user's own family). | proposed; for the maintainer to confirm | The floor gave wrong estimates. | done |
+| A fit that rests on a row still at the floor is "unverified", with the reason. | proposed; for the maintainer to confirm | A floor has no slope and is no likelihood; the regressions do the same. | done |
+| Interval rows below 1e-4 are taken from the smaller quadrants. | proposed; for the maintainer to confirm | A difference of probabilities is off by up to 1e-16. | done |
+
+### A regression's start, and failures at one age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A regression's start says nothing of its own. Where the baseline alone has no maximum, the regression refuses only what is proven for the regression, in its own words; otherwise it starts from a guess. | proposed | The baseline's refusal spoke of a fit without covariates, and refused data that the regression can fit. | done |
+| Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
+
+### Discrete families between whole counts (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A discrete family's `sf`, `ff` and `Hf` at an age between two whole counts are those at the count below, and `df` and `hf` are 0 there, as Poisson's were (a strict floor; below 0 nothing has failed). At whole counts nothing moves. | maintainer | Nothing can fail between two counts. The formula taken between them gave competing risks incidences that did not add to `ff`. | done |
+| Competing risks sums a cause on counts over its counts, exactly, in place of splitting the integral at up to 256 of them. It takes the place of "does not step, and is not split". | proposed | 1e-15 at 37,000 counts in milliseconds; the split was 1e-7 out in up to 12 s. | done |
+
+### Separated covariates (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Data are said to be separated only where a direction is confirmed in exact arithmetic on the covariates as given; a linear programme's word is a suggestion. | proposed | An overlap smaller than the programme's tolerance leaves a maximum, however far out. | done |
+
+### What "verified" means, for every model (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A model fitted in parts is proven where every part is, and its gap is the sum of theirs. | proposed | The parts share no parameter, so the shortfalls add. | done |
+| A fit at a value chosen by a search (a change point) is not proven by a proof at that value. | proposed | Another value may do better. | done |
+| A saved "verified" without its gap is read as "not proven". | proposed | The file cannot show more. | done |
+
+### `GeneralizedGamma` on failures alone, with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `GeneralizedGamma` refuses failures at known ages that are proven to have no maximum, and names the best of the Weibull, LogNormal and Gamma, which it holds. | maintainer | Asked whether it should refuse small samples proven to have no best answer: yes. | done |
+| The proof: on failures alone the family tends only to a power law cut off at the last failure and a Pareto law from the first, so there is a maximum exactly when some member is above the better of the two. A ceiling over every parameter value settles it, each claim clearing the law by 1e-10 a unit; near a tie it cannot tell, and the fit is made as before. | proposed | Refuse only on a proof. Read by a second reader. | done |
+
+### Bounds and fits a model lacks (25 Dec 2026, #1602)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound that a model lacks is refused when its name is read, by an error that is a `ValueError` and an `AttributeError` (`MissingBound`), from one table in `surpyval/utils/bound_refusals.py`; so `hasattr` stays `False`, and `dir` leaves the name out. A refusal that was a `NotImplementedError` is one that is a `ValueError` too (`NotAvailable`, `surpyval/utils/errors.py`). | coordinator | Principle 2, with no break for code that asks `hasattr` or catches the old types. | done |
+
+### Covariate columns with `center=True` (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Aliasing is judged on the columns the model is fitted to: about their means with `center=True`, as given otherwise. | proposed | An indicator for every group is a constant about its means, whatever the family. | done |
+
+### Additive hazards near no effect (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of a fit on the boundary of its support are kept, with a warning that names the Wald bounds. | proposed | On a baseline whose hazard starts from 0 fast enough (a Weibull of shape 2 or more, a Rayleigh) the likelihood ratio has no chi-squared law near no effect, and more data helps little. | done |
+| No bootstrap is named as a way out there. | proposed | At shape 3 and 40 units the percentile interval covered 77%. A coverage study of this case that fails is reported as it is. | done |
+
+### A joint model at an infinite age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `sf`, `ff`, `Hf` and their bounds at an infinite age are taken from the average over the item's paths of `exp(-H(inf; b))`, as `S(X)` times that average over the paths still running at a late age `X`. | coordinator | An item whose marker carries it away from failure for good may never fail; 1 and 0 were both artefacts of the integral. | done |
+| `cif(inf)` is the share that ever fails by each mode; the modes add to `ff(inf)`. | proposed; for the maintainer to confirm | The same average, split between the modes. It was `nan`. | done |
+| `mean()` is `inf` with its warning only where `sf(inf)` is above 0; else the integral goes on until what is left is nothing, and is `nan` with a warning where that is out of reach (in place of the 1e-17 stop of 25 Nov 2026, "A joint model's quantiles and mean"). | proposed; for the maintainer to confirm | A search that stops at a small survival was up to 5% low, and one that looks at the survival at a thousand `alpha` called a finite mean infinite. | done |
+| A joint prediction whose integral may be more than 0.1% out says so once a call, about the age it is taken from. | proposed | It was said for each late age tried, used or not. | done |
+
+### Maximum product of spacings (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An MPS start at which the objective is not finite is replaced by the best of the laws that a least-squares fit starts from, or by the maximum-likelihood fit for a family without them. A finite start is kept as it is. | proposed | Of 133 such starts none led to a verified fit. Fits that worked do not change by a digit. | done |
+
+### Bayesian quantiles (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A posterior predictive quantile is `inf` only where the predictive curve itself does not reach the probability, not where some draws' own curves do not. | proposed | The curve is the average of the draws', and can reach what some of them never do. | done |
+
 ### An additive hazards fit on the edge of its support (25 Dec 2026, #2190)
 
 | Decision | By | Reason | Status |
@@ -28,6 +111,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A `Beta4` is compared with its gamma limits only when unverified, or with an end more than one data range away. Its parameters move only when it is over 0.005 short in log-likelihood. | proposed | The nearest verified fit found short was at 4.6 ranges. | done |
 | The member reported next to a limit has a shape of max(1e4, 100 n, min(100 k, 1e5)), k being the gamma's shape. | proposed | Further out made bounds about three times slower, nearer gave a short one. | done |
+| A member next to a limit, a gamma limit or a search's own answer is not compared where rounding in the probabilities of windows and intervals could move its log-likelihood by more than 1e-6 over the sample. A search's answer is then judged by the integral of its density over each row's times. | proposed | Such a probability is a difference of two values of `F`, which share nearly all their digits where the law is far wider than the window: a member said 106.133 for 79.333 and replaced a fit at 84.453. On 44 samples in windows every value is now right to 1e-6 by 40 digits, and none is below the former fit. | done |
 | On truncated data too, the likelihood-ratio searches of a `Beta4` stay on the estimate's side of the ridge before an observation. | principle | The rule for the other data (#1872): the connected piece that holds the estimate. | done |
 
 ### `RankAFT` and `CoxAalen` with no best coefficient (25 Dec 2026)
@@ -324,6 +408,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
+| A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
 ### Calculated in place of sampled (25 Dec 2026)
 
@@ -725,7 +810,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Where an incidence is under a hundredth of the cause's F_k(t) and the first pass's own error estimate is above 1e-11 of it, what lies between the pieces' end subintervals is integrated again, from the first pass's subintervals, to 1e-11 of the incidence (`_refine_small`). The end subintervals and their log parts stay as the first pass left them. | proposed | Holding the first pass itself to the incidence moved the end subintervals and made it chase rounding. The four review cases go from 3.4e-8, 9.9e-6, 1.3e-7 and 6.0e-11 to 3e-12 or better, and 120 random models of the kind from 11 off by more than 1e-11 (7e-5 at worst) to none (1.5e-13). On the issue's 150 models no value moves by more than 1e-13, in the same time. | done |
 | The incidence of a cause on counts is its sum over the counts (`incidence_over_counts`), in blocks of 256 whatever the times, so a vector call is its single calls. Past 131,072 counts the integral is used, as before. | proposed | On the probability scale it is the integral of a step function, which the rule met as a jump at every count: up to 8.8e-6 off, and 10 s a time for a Poisson. | done |
 | The integral is split on each side of another cause's fall (its quantiles at 1e-13 and 1 - 1e-13 of what falls) where that is under a twentieth of F_k at the time asked for (`narrow_falls`), in the regression too. A wider fall is left to the rule. The width is judged against F_k(t), the range of the integral, not F_k at the fall: an early fall is wide beside the second and can still lie between the rule's nodes. | proposed | The rule could settle on subintervals that hold a narrow fall past their outermost node, and report a small error, with no warning: Weibull(100, 2.5) with Normal(86, 0.001) gave 0.49676886 at t = 191 for 0.49635158. On 1,350 random models whose other cause ends early, 3 are off by more than 1e-11 (2.9e-11 at worst here, 2.6e-9 in a review's own; all with a LogLogistic). It costs 5 to 6% more points of the integrand on the issue's 150 models and none on 150 ordinary ones. A cause that is not one distribution (a mixture) is not looked at. | done |
-| Another cause whose survival steps at its counts splits the integral there, up to 256 counts (`_counts`). A survival that falls between the counts too (the Geometric's formula) does not step, and is not split. | proposed | A break point at each known jump, as for an offset or a support's end. | done |
+| Another cause whose survival steps at its counts splits the integral there, up to 256 counts (`_counts`). A survival that falls between the counts too (the Geometric's formula) does not step, and is not split. | proposed | A break point at each known jump, as for an offset or a support's end. | done; superseded (25 Dec 2026): every discrete family steps, and the counts are summed (see "Discrete families between whole counts") |
 
 ### ExpoWeibull bounds that end next to a limit of the family, and its mean there (23 Dec 2026, #2084, #2047)
 

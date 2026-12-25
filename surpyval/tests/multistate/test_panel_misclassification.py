@@ -189,7 +189,7 @@ def fitted(sample):
 def test_recovers_the_truth_of_simulated_data(fitted):
     """600 units (seed 20261207, fixed before the first run): every true
     value inside its 99.9% Wald bound."""
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     truth = [0.3, 0.05, 0.2, 0.25, 0.1, 0.15, 0.3]
     assert fitted.parameter_names == [
         "healthy -> ill: intensity",
@@ -478,7 +478,7 @@ def test_regression_with_misclassification(sample):
         shared=0,
     )
     model = PanelMultiStateRegression.fit(x, z[i], s, i, **kw)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names[4:] == [
         "z0",
         "healthy recorded as ill: probability",

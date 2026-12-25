@@ -73,8 +73,10 @@ from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    combined_gap,
     combined_maximum,
     maximum_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
@@ -95,6 +97,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     few_effective_said_later,
@@ -150,6 +153,7 @@ def _check_interp(interp: str) -> None:
     "hazard a parametric regression, with credible intervals on its "
     "predictions at covariates.",
 )
+@names_its_missing_bounds
 class CompetingRisksProportionalHazards(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,
@@ -237,6 +241,9 @@ class CompetingRisksProportionalHazards(
     #: their warnings say; ``"unknown"`` for a model restored from a dict
     #: saved without it.
     maximum: str = "unknown"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven of every cause's fit
+    maximum_gap: "float | None" = None
     # Covariate metadata, set by ``fit_from_df``; ``None`` after ``fit``.
     feature_names: list | None = None
     formula: str | None = None
@@ -292,7 +299,7 @@ class CompetingRisksProportionalHazards(
             "x": np.asarray(self.x, dtype=float).tolist(),
             "betas": np.asarray(self.betas, dtype=float).tolist(),
             "h0_e": np.asarray(self.h0_e, dtype=float).tolist(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if getattr(self, "_neg_ll", None) is not None:
             out["_neg_ll"] = float(self._neg_ll)
@@ -373,6 +380,7 @@ class CompetingRisksProportionalHazards(
             ),
         )
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if "_neg_ll" in model_dict:
             model._neg_ll = float(model_dict["_neg_ll"])
         model._ic_n = cls._restored_ic_n(model_dict)
@@ -1473,6 +1481,7 @@ class CompetingRisksProportionalHazards(
             out._ic_n = ic_sample_size(c, n)
         warn_collected(found, "in the fit of each cause")
         out.maximum = combined_maximum(states)
+        out.maximum_gap = combined_gap(out.models.values())
 
         out.results = results
         out._covariances = covariances

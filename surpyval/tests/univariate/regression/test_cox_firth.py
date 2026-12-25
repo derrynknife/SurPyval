@@ -47,7 +47,7 @@ def test_firth_is_finite_under_separation_without_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.CoxPH.fit(x, Z, c=c, firth=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.isfinite(model.params))
     assert np.all(np.isfinite(model.firth.lower))
     assert np.all(np.isfinite(model.firth.upper))
@@ -79,7 +79,7 @@ def test_penalised_score_is_zero_at_the_estimate_with_strata():
     ]
     assert_allclose(score, numeric, rtol=1e-6, atol=1e-7)
     model = sp.CoxPH.fit(x, Z, c=c, n=n, tl=tl, strata=strata, firth=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.is_stratified
     assert np.all(model.firth.lower < model.params)
     assert np.all(model.params < model.firth.upper)

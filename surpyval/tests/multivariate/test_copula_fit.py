@@ -350,7 +350,7 @@ def test_a_fit_at_the_independence_bound_warns(family):
         str(w.message) for w in caught if "independence" in str(w.message)
     )
     assert "Kendall's tau" in message and "rotation=90" in message
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with pytest.warns(RuntimeWarning) as caught:
         assert np.isnan(model.param_cb("theta")).all()
     message = str(caught[0].message)

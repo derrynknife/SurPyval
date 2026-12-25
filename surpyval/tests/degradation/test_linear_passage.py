@@ -134,6 +134,21 @@ def test_a_restored_induced_life_has_the_exact_share_that_never_fails():
     assert again.median() == law.qf([0.5])[0] / 2.0
 
 
+def test_only_an_exact_life_writes_its_law_and_only_a_clock_its_rate():
+    # A life of draws alone writes what it did before there were laws, and
+    # a dictionary from then is read as one.
+    times = np.array([1.0, 2.0, np.inf])
+    saved = InducedFailureDistribution(times, 2.0, "Power").to_dict()
+    assert not {"law", "rate"} & set(saved)
+    old = InducedFailureDistribution.from_dict(saved)
+    assert old.prob_never_fails == 1 / 3
+    law = linear_passage(LinearPath_(), *CASES["mixed"], 1.0)
+    exact = InducedFailureDistribution(times, 2.0, "Linear", law=law)
+    assert "law" in exact.to_dict() and "rate" not in exact.to_dict()
+    clock = InducedFailureDistribution(times, 2.0, "Linear", law=law, rate=2.0)
+    assert clock.to_dict()["rate"] == 2.0
+
+
 def test_the_induced_life_does_not_depend_on_the_seed():
     model = _model()
     one = model.induced_life(random_state=0)
@@ -148,6 +163,6 @@ def test_the_induced_life_does_not_depend_on_the_seed():
     np.testing.assert_array_equal(again.ff(t), one.ff(t))
     assert again.median() == one.median()
     # one saved before the law was is read as the draws it holds
-    del saved["law"], saved["rate"]
+    del saved["law"]
     old = InducedFailureDistribution.from_dict(saved)
     np.testing.assert_allclose(old.ff(t), drawn)
