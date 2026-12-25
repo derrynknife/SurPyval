@@ -599,7 +599,7 @@ def _numbers(case, model):
     try:
         out = predictions(case, model)
     except ValueError as error:
-        if "pass Z" not in str(error) and "vector Z" not in str(error):
+        if not re.search("pass Z|vector Z|give Z", str(error)):
             raise
         out = {}
     params = getattr(model, "params", None)
@@ -724,12 +724,26 @@ def _takes(name, form):
     return bool(taken & set(letters))
 
 
+def _with(fit, data):
+    return fit(**data)
+
+
 def _option_that_takes(case, form, text):
     """Whether the message names an option of the same fit
-    (``how='MLE'``) with which the form is taken."""
-    for key, value in re.findall(r"\b(how|heuristic)='([\w-]+)'", text):
-        data = dict(_forms(case.name)[form](), **{key: value})
-        if not isinstance(_try(case.fit, data), Exception):
+    (``how='MLE'``), or of the fitter it is a method of, with which the
+    form is taken."""
+    fitter = getattr(case.fit, "fitter", None)
+    options = re.findall(r"\b(how|heuristic|family)='([\w-]+)'", text)
+    for key, value in options:
+        fit, data = case.fit, _forms(case.name)[form]()
+        if key == "family" and hasattr(fitter, "family"):
+            if value == fitter.family:
+                continue
+            other = sp.Frailty(fitter.dist, family=value)
+            fit = functools.partial(_with, other.fit)
+        else:
+            data = dict(data, **{key: value})
+        if not isinstance(_try(fit, data), Exception):
             return True
     return False
 
