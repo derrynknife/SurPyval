@@ -851,6 +851,58 @@ def test_the_rate_at_which_a_failure_at_its_own_end_outgrows_the_rest():
     assert model.maximum in ("verified", "no finite maximum")
 
 
+@pytest.mark.parametrize("hr, proven", [(0.2, True), (3, True), (5, False)])
+def test_a_known_hazard_ratio_multiplies_what_is_lost(hr, proven):
+    """The first failure of 1, 5 and 6 gains 4 for each 1 that the last
+    loses, times the hazard ratio."""
+    data = sp.SurpyvalData([1, 5, 6], tr=[1, INF, INF])
+    rows = tm.truncated_rows(sp.GumbelLEV, data)
+    assert tm._outgrows(rows, hr) == proven
+
+    def at(s):
+        """The log-likelihood at a mode of 5, in 100 digits."""
+        with mp.workdps(100):
+            s, total = mp.mpf(s), mp.mpf(0)
+            for x in (1, 5, 6):
+                z = (x - 5) / s
+                failed = mp.exp(-mp.exp(-z))
+                density = hr * failed * mp.exp(-z) / s
+                total += mp.log(density) + (hr - 1) * mp.log1p(-failed)
+                if x == 1:
+                    total -= mp.log(-mp.expm1(hr * mp.log1p(-failed)))
+            return float(total)
+
+    values = [at(s) for s in (0.2, 0.1, 0.05)]
+    rises = values[0] < values[1] < values[2]
+    assert rises == proven
+    if proven:
+        with pytest.raises(NoFiniteMaximumError, match="without end"):
+            sp.GumbelLEV.fit(data, hr=hr)
+    else:
+        # There is one, 9.63 at 5.451 and 0.236. (The search stops short of
+        # it, and says so.)
+        model, said = fitted("GumbelLEV", x=data, hr=hr)
+        assert model.maximum == "unverified" and len(said) == 1
+        assert -model.neg_ll() < 9.63
+
+
+def test_a_fit_with_a_hazard_ratio_is_held_to_the_laws():
+    """They have the same log-likelihoods, whatever the ratio."""
+    model, said = fitted(
+        "LogNormal",
+        x=[3, 6, 8],
+        c=[1, 0, 1],
+        n=[1, 1, 3],
+        tl=[-INF, 4, -INF],
+        tr=[6, 7, 11],
+        hr=0.2,
+    )
+    limit = tm.best_limit(model.dist, model.surv_data)
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    assert "no LogNormal the search reached fits the data better" in said[0]
+    assert 0 < limit.log_likelihood + model.neg_ll() < 0.01
+
+
 def test_counts_are_fitted_with_one_failure_time():
     # Failed by 5 while in from 1 on, and running at 4, 6 and 7
     data = {
@@ -994,6 +1046,64 @@ def test_ages_that_differ_by_rounding_are_the_same():
         sp.Normal, sp.SurpyvalData([0.3, 0.3 + 1e-9], tl=[0.1, 0.2])
     )
     assert tm._shared_age(rows) == (0.3 + 1e-9, 0.3)
+
+
+#: About 2023, in nanoseconds since 1970, where doubles are 256 apart, and a
+#: millisecond there
+NOW, MILLISECOND = 1.7e18, 1e6
+#: Samples with a maximum, and two without
+NEAR_0 = {
+    "settled": {
+        "x": [7, 3, 5, 6, 2],
+        "c": [0, -1, 1, 0, 1],
+        "tl": [4, -INF, 2, 3, -INF],
+    },
+    "ages next to each other": {
+        "x": [2, 5, 4],
+        "c": [1, 1, -1],
+        "n": [3, 2, 2],
+        "tl": [-INF, -INF, 2],
+    },
+    "ranges that only touch": {
+        "x": [[1, 3], [3, 5], [2, 2]],
+        "c": [2, 2, 1],
+        "tl": [-INF, -INF, 1],
+    },
+    "one age": {"x": [4, 6, 3], "c": [0, -1, 1], "tl": [2, 1, 1]},
+}
+
+
+@pytest.mark.parametrize("case", NEAR_0)
+@pytest.mark.parametrize("name", ["Normal", "Logistic", "Gumbel", "GumbelLEV"])
+def test_the_answer_does_not_depend_on_where_the_ages_lie(name, case):
+    """A millisecond is 6e-13 of an age there. Taken as rounding, it made
+    one age of the second sample's, which has a maximum."""
+    dist, near = getattr(sp, name), NEAR_0[case]
+    far = {
+        k: NOW + MILLISECOND * np.array(v) if k in ("x", "tl") else v
+        for k, v in near.items()
+    }
+    near, far = (sp.SurpyvalData(**data) for data in (near, far))
+    rows, there = (tm.truncated_rows(dist, data) for data in (near, far))
+    assert tm.settled(rows) == tm.settled(there)
+    exact = np.sum(rows.n[rows.exact])
+    limits = [tm.best_limit(dist, data).log_likelihood for data in (near, far)]
+    if np.isfinite(limits[0]):
+        limits[1] += exact * np.log(MILLISECOND)
+        assert limits[1] == pytest.approx(limits[0], abs=2e-3)
+    else:
+        assert limits[0] == limits[1]
+    if case in ("ranges that only touch", "one age"):
+        for data in (near, far):
+            with pytest.raises(NoFiniteMaximumError):
+                dist.fit(data)
+        return
+    # (the search cannot place the maximum to its usual tolerance there)
+    (model, _), (late, _) = (fitted(name, x=data) for data in (near, far))
+    assert model.maximum == "verified"
+    assert late.maximum in ("verified", "unverified")
+    found = -late.neg_ll() + exact * np.log(MILLISECOND)
+    assert found == pytest.approx(-model.neg_ll(), abs=0.6)
 
 
 def test_data_that_say_nothing_are_refused():

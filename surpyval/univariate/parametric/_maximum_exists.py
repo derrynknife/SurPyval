@@ -41,7 +41,11 @@ the Beta too. The density of ``y`` is log-concave, so ``log F`` and
 ``log(1 - F)`` are concave in ``y`` and lie below their tangents where
 ``F = N_1 / N``. Those add up to at most ``g N`` times the difference of
 the two mean ``y`` (``g`` the density there) above the flat law's
-log-likelihood: with no rise, no member is above it.
+log-likelihood: with no rise, no member is above it. (A known hazard
+ratio changes the law. For the first families its density stays
+log-concave, or in the family, and the tests stand. For the Gamma and the
+Beta it need not, and without a rise a member can be above the flat law:
+there only flat data prove that there is no maximum, as below.)
 
 The Gompertz has a maximum there where the share found failed at the
 youngest age is below the share over all ages (:func:`fewest_first`): on
@@ -54,8 +58,9 @@ the logarithm and a summation by parts. What neither settles is left to
 the fit, which must then beat the flat law (:func:`limit_to_beat`). No
 rise is not a refusal: there can be a maximum all the same.
 
-Ages that differ only by rounding count as the same (:data:`ROUNDING`):
-bin edges worked out as a width times a count differ in the last digit.
+Ages that differ only by rounding count as the same (:data:`ROUNDING`,
+:data:`LAST_DIGITS`): bin edges worked out as a width times a count differ
+in the last digit.
 """
 
 from __future__ import annotations
@@ -81,6 +86,12 @@ if TYPE_CHECKING:
 #: 5.6e-17.
 ROUNDING = 1e-12
 
+#: The same for a law placed freely along the ages (a Normal), for which
+#: their distance from 0 says nothing: nanoseconds since 1970 an hour
+#: apart differ by 2e-6 of their size, and a millisecond apart by 6e-13.
+#: There only the last digits held are rounding.
+LAST_DIGITS = 4.0 * float(np.finfo(float).eps)
+
 
 class _Family(NamedTuple):
     """How the tests read a family."""
@@ -89,6 +100,8 @@ class _Family(NamedTuple):
     scale: str | None
     #: The parameter that sets the spread, which a refusal says to fix
     spread: str
+    #: Whether no rise proves that there is no maximum (test 2)
+    settles: bool = True
 
 
 # Keyed by the fitter's class, not by its name: a ``CustomDistribution``
@@ -108,6 +121,12 @@ _FAMILIES = {
 }
 
 
+def spread_parameter(family: str) -> str:
+    """The parameter that sets the spread of ``family`` (its fitter's class,
+    by name), which a refusal says to fix."""
+    return _FAMILIES[family].spread
+
+
 class LimitLaw(NamedTuple):
     """A simpler law that a fit can run to and that none of the family's
     members reaches."""
@@ -115,6 +134,14 @@ class LimitLaw(NamedTuple):
     log_likelihood: float
     #: What it is, to follow "towards"
     what: str
+    #: What to do where the fit does not beat it
+    advice: str = ""
+    #: What the reported parameters are then; by default, only where the
+    #: search stopped
+    reported: str = (
+        ", the standard errors and the bounds are where the search stopped "
+        "and are meaningless"
+    )
 
     def beaten_by(self, log_likelihood: float) -> bool:
         """Whether a fit's log-likelihood is above the law's by more than
@@ -176,11 +203,20 @@ def failure_ranges(dist: Any, surv_data: SurpyvalData) -> Ranges:
     return Ranges(start[says], end[says], weight[says])
 
 
-def meeting_time(rows: Ranges) -> tuple[float, float] | None:
+def rounding_share(scale: str | None) -> float:
+    """The share of the ages' size that is rounding, by the scale on
+    which a family places its law."""
+    return LAST_DIGITS if scale == "age" else ROUNDING
+
+
+def meeting_time(
+    rows: Ranges, rounding: float = ROUNDING
+) -> tuple[float, float] | None:
     """Test 1: ``(latest start, earliest end)`` where one failure time
     lies in every row's range, or where the ranges only touch at one;
     ``None`` where no time does. The latest start is above the earliest
-    end only where the two differ by rounding (``ROUNDING``)."""
+    end only where the two differ by rounding, a share ``rounding`` of
+    their size (or ``ROUNDING`` of the narrower interval's width)."""
     if rows.start.size == 0:
         return -np.inf, np.inf
     last, first = float(np.max(rows.start)), float(np.min(rows.end))
@@ -190,9 +226,10 @@ def meeting_time(rows: Ranges) -> tuple[float, float] | None:
     # (an exact failure has no width, and a censored row has no end)
     meet = (rows.end == first) | (rows.start == last)
     width = float(np.min((rows.end - rows.start)[meet]))
+    allowed = rounding * size
     if np.isfinite(width):
-        size = max(size, width)
-    return (last, first) if last - first <= ROUNDING * size else None
+        allowed = max(allowed, ROUNDING * width)
+    return (last, first) if last - first <= allowed else None
 
 
 #: What test 2 averages
@@ -216,14 +253,22 @@ def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     failed = np.isneginf(rows.start)
     y_failed = _transformed(scale, rows.end[failed])
     y_working = _transformed(scale, rows.start[~failed])
-    size = max(np.max(np.abs(y_failed)), np.max(np.abs(y_working)))
-    if scale != "age":
+    size = float(max(np.max(np.abs(y_failed)), np.max(np.abs(y_working))))
+    near = 0.0
+    if scale == "age":
+        # Means are taken from the lowest age, and their rounding is by
+        # the ages' distances from it
+        near = float(min(np.min(y_failed), np.min(y_working)))
+        spread = max(np.max(y_failed), np.max(y_working)) - near
+        rounding = ROUNDING * float(spread) + LAST_DIGITS * size
+    else:
         # An age's relative rounding is its log's absolute one
-        size = max(size, 1.0)
+        rounding = ROUNDING * max(size, 1.0)
     return (
-        float(np.average(y_failed, weights=rows.weight[failed])),
-        float(np.average(y_working, weights=rows.weight[~failed])),
-        ROUNDING * float(size),
+        near + float(np.average(y_failed - near, weights=rows.weight[failed])),
+        near
+        + float(np.average(y_working - near, weights=rows.weight[~failed])),
+        rounding,
     )
 
 
@@ -278,10 +323,14 @@ def flat_law(rows: Ranges) -> LimitLaw:
         failed * float(np.log(failed / total))
         + working * float(np.log(working / total)),
         f"the same chance of failure, {failed / total:.3g}, at every age",
+        "every observation is left or right censored and they show no "
+        "clear rise in the chance of failure with age; a fit needs exact "
+        "failure times or intervals, or units inspected at ages that tell "
+        "early failures from late ones",
     )
 
 
-def _span(low: float, high: float, one: str) -> str:
+def range_in_words(low: float, high: float, one: str) -> str:
     """The times in (``low``, ``high``], or the whole numbers from
     ``low`` to ``high`` (``one`` is "time" or "value"), in words."""
     if not np.isfinite(high):
@@ -291,15 +340,19 @@ def _span(low: float, high: float, one: str) -> str:
     return f"any {one} in ({low:g}, {high:g}]"
 
 
-def _one_time(dist: Any, rows: Ranges, spread: str) -> Answer | None:
+def _one_time(
+    dist: Any, rows: Ranges, spread: str, rounding: float = ROUNDING
+) -> Answer | None:
     """Why there is no maximum where one time explains every row
     (:func:`meeting_time`), else ``None``."""
-    met = meeting_time(rows)
+    met = meeting_time(rows, rounding)
     if met is None:
         return None
     last, first = met
     if last < first:
-        span = _span(last, first, "value" if dist.discrete else "time")
+        span = range_in_words(
+            last, first, "value" if dist.discrete else "time"
+        )
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
         return Answer(refusal=one_time_refusal(dist.name, span, spread))
@@ -333,6 +386,7 @@ def covered(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> _Family | None:
     """How these tests read ``dist``, or ``None`` for a fit they do not
     cover: another family, or one with an offset, a limited failure
@@ -347,7 +401,11 @@ def covered(
         return None
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
-    return None if np.any(tl > low) or np.any(tr < high) else family
+    if family is None or np.any(tl > low) or np.any(tr < high):
+        return None
+    if hr != 1 and type(base).__name__ in ("Gamma_", "Beta_"):
+        return family._replace(settles=False)
+    return family
 
 
 def read_data(
@@ -357,31 +415,37 @@ def read_data(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> Answer | None:
     """What the data, which must lie inside the support, say about
-    whether the maximum-likelihood fit of ``dist`` has a maximum
-    (:class:`Answer`); ``None`` for a fit that is not :func:`covered`."""
-    family = covered(dist, surv_data, offset, lfp, zi, fixed)
+    whether the maximum-likelihood fit of ``dist`` (with the known hazard
+    ratio ``hr``) has a maximum (:class:`Answer`); ``None`` for a fit that
+    is not :func:`covered`."""
+    family = covered(dist, surv_data, offset, lfp, zi, fixed, hr)
     if family is None:
         return None
     rows = failure_ranges(dist, surv_data)
-    gathers = _one_time(dist, rows, family.spread)
+    gathers = _one_time(
+        dist, rows, family.spread, rounding_share(family.scale)
+    )
     if gathers is not None:
         return gathers
     if not rows.one_sided:
         return Answer()
     limit = flat_law(rows)
-    if family.scale is not None:
-        if chance_rises(family.scale, rows):
-            return Answer()
+    if (
+        fewest_first(rows)
+        if family.scale is None
+        else chance_rises(family.scale, rows)
+    ):
+        return Answer()
+    if family.scale is not None and family.settles:
         failed, working, _ = _mean_ages(family.scale, rows)
         shown = (
             f"the units found failed have a {_MEAN[family.scale]} of "
             f"{failed:.4g}, not above the {working:.4g} of those found "
             "working"
         )
-    elif fewest_first(rows):
-        return Answer()
     elif is_flat(rows):
         shown = (
             "the share found failed among the units inspected up to an age "
@@ -400,6 +464,7 @@ def limit_to_beat(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> LimitLaw | None:
     """The simpler law that a maximum-likelihood fit has to beat to be a
     maximum, where the data do not settle whether there is one, or show
@@ -413,5 +478,5 @@ def limit_to_beat(
 
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
-    answer = read_data(dist, surv_data, offset, lfp, zi, fixed)
+    answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
     return None if answer is None else answer.limit

@@ -843,6 +843,7 @@ turnbull_estimator, hr
             fixed,
             heuristic,
             turnbull_estimator,
+            hr,
         )
 
         # Passed checks

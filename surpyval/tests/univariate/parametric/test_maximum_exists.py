@@ -309,6 +309,35 @@ def test_the_answer_does_not_depend_on_the_unit(unit):
         sp.Normal.fit(x=np.array([10.0, 30.0, 20.0]) * unit, c=[-1, -1, 1])
 
 
+#: About 2023, in nanoseconds since 1970, where doubles are 256 apart
+_NOW = 1.7e18
+
+
+def test_ages_far_from_0_and_near_each_other_have_a_maximum():
+    # A Normal is placed freely along the ages: these lie within 1e-12 of
+    # their size of each other, and 4000 spacings apart
+    late = 256.0 * np.array([0.0, 900.0, 1500.0, 1700.0, 4000.0])
+    model, _ = _fit(sp.Normal, x=_NOW + late)
+    assert model.mu - _NOW == pytest.approx(late.mean(), abs=2 * 256)
+    assert model.sigma == pytest.approx(late.std(), rel=1e-3)
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize(
+    "dist", [sp.Normal, sp.Logistic, sp.Gumbel, sp.GumbelLEV]
+)
+def test_the_answer_does_not_depend_on_where_the_ages_lie(dist):
+    # 10, 30 | 15 rises, and 10, 30 | 20 and 10, 30 | 25 do not
+    for running, rises in [(15.0, True), (20.0, False), (25.0, False)]:
+        for unit in (2560.0, 25600.0):
+            x = _NOW + unit * np.array([10.0, 30.0, running])
+            data = sp.SurpyvalData(x, [-1, -1, 1])
+            answer = read_data(dist, data)
+            assert (answer.refusal is None) == rises
+    exact = sp.SurpyvalData(_NOW + 2560.0 * np.array([10.0, 30.0, 25.0]))
+    assert read_data(dist, exact).refusal is None
+
+
 @pytest.mark.parametrize("sign", [1, -1])
 @pytest.mark.parametrize("dist", [sp.Normal, sp.Gumbel])
 def test_a_tie_of_large_decimal_ages_is_a_tie(dist, sign):
@@ -383,6 +412,24 @@ def test_no_failure_at_the_youngest_age_proves_a_gompertz_maximum():
     assert model.log_likelihood == pytest.approx(-1.850741, abs=1e-6)
     assert model.params[0] < 0
     assert model.maximum == "verified" and caught == []
+
+
+def test_a_gamma_with_a_hazard_ratio_can_beat_the_flat_law_without_a_rise():
+    # The mean log age of the failed is below that of the working, which
+    # settles it for a Gamma, but not with a hazard ratio of 0.2
+    data = dict(
+        x=[0.1912, 14.2008, 1.0475, 3.5149],
+        c=[-1, -1, 1, 1],
+        n=[26, 26, 27, 18],
+    )
+    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+        sp.Gamma.fit(**data)
+    limit = limit_to_beat(sp.Gamma, sp.SurpyvalData(**data), hr=0.2)
+    model, _ = _fit(sp.Gamma, **data, hr=0.2)
+    assert model.log_likelihood > limit.log_likelihood + 2.4
+    # The first families' answer does not depend on it
+    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+        sp.LogNormal.fit(**data, hr=0.2)
 
 
 def test_beating_a_limit_law_takes_more_than_rounding():

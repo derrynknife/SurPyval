@@ -1498,14 +1498,15 @@ def _runaway_limits(
     return {name: float("nan") for name in model.param_map}
 
 
-def _is_plain(model: "Parametric") -> bool:
+def _is_plain(model: "Parametric", any_hr: bool = False) -> bool:
     """Whether the fit is of the distribution's own parameters and no
-    others, all of them free."""
+    others, all of them free, without a known hazard ratio (or with one, for
+    ``any_hr``)."""
     return not (
         model.offset
         or model.lfp
         or model.zi
-        or model.hr != 1
+        or (model.hr != 1 and not any_hr)
         or model.fitting_info["fixed_idx"]
     )
 
@@ -1517,10 +1518,23 @@ def _beside_a_limit(
     limit of the family more likely than the fit says of it, on truncated
     data (``_truncated_limits``, #2043): the parameters on their way there
     (``falling``), or another peak to search from (``off_bound``)."""
-    if not _is_plain(model):
+    if not _is_plain(model, any_hr=True):
         return search
     dist, data = model.dist, model.surv_data
     limit = best_limit(dist, data)
+    if model.hr != 1:
+        # The laws are the same, with the same log-likelihoods, but the look
+        # for a better member (``member_above``) does not know the ratio
+        if (
+            limit is None
+            or search.runaway
+            or not np.isfinite(neg_ll)
+            or limit.beaten_by(-neg_ll)
+        ):
+            return search
+        return search._replace(
+            verified=False, runaway=runs_off(dist, limit), by_limit=True
+        )
     if limit is not None:
         return _held_to_the_limit(model, search, params, limit)
     if search.falling or not search.verified:
