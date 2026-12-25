@@ -26,6 +26,11 @@ beta. Now:
   and its slope changes sign inside the bracket.
 - Every claim has to clear B by MARGIN a unit, far above the rounding of terms
   of size 50 or less; otherwise the answer is None.
+
+Second reading of the repair (25 December): the logs are taken from the
+youngest age, log1p((x - m) / m), as log(x) of ages close together for their
+size lost digits before any margin applied (a wrong "no" on seven failures at
+1.7e9), and a cell whose bound is nan is kept, not dropped.
 """
 import numpy as np
 from scipy.special import digamma, gammaln, polygamma
@@ -102,7 +107,11 @@ def D_of(y, w, beta):
 
 
 def _standard(x, n):
-    y = np.log(np.asarray(x, float))
+    # From the youngest age, so that each log keeps its digits relative to
+    # its own size: log(x) of ages close together for their size (Unix
+    # times) lost them before the margin applied (the second reading)
+    x = np.asarray(x, float)
+    y = np.log1p((x - x.min()) / x.min())
     w = np.ones(len(y)) if n is None else np.asarray(n, float)
     w = w / w.sum()
     y = y - (w * y).sum()
@@ -149,7 +158,7 @@ def decide(x, n=None, cells=200000, budget_cells=8192):
                 Dlo = np.where(lo > 0, D_of(v, w, np.where(lo > 0, lo, 1.0)) * (1 - D_ROUND), 1.0)
                 U = np.log(hi) + H_up(Dlo)
             U = np.where(lo > 0, np.minimum(U, near), near)
-            keep = U >= B - MARGIN
+            keep = ~(U < B - MARGIN)  # (a nan ceiling keeps its cell)
             lo, hi = lo[keep], hi[keep]
             if not len(lo):
                 continue
