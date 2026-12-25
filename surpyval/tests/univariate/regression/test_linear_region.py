@@ -615,7 +615,9 @@ def test_a_far_valley_whose_rate_goes_to_0_with_the_slope():
     # The likelihood's limit is a power law, reached slowly: with the levels
     # held below e^23, where a hazard and its window's used to lose their
     # digits apart, the least deviance far down was 2.14, and the lower end
-    # 38.3. It is 0.29853 (at 300 digits), for 0.7083 allowed: the end is 0
+    # 38.3. It is 0.29853 (at 300 digits) from a fit at 45.80770860, for
+    # 0.7083 allowed: the end is 0. (The fit has no maximum, and may stop
+    # elsewhere on its way: the likelihood itself is what is compared.)
     data, z, p = _drawn([2043, 77, 48])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -623,7 +625,8 @@ def test_a_far_valley_whose_rate_goes_to_0_with_the_slope():
     region = LinearRegion.of(lr.lr_search(model, reported=False))
     hat = float(np.log(np.ravel(model.qf(p, z))[0]))
     line = region.quantile(p, z, hat)
-    assert _least(region, line, -200.0) == pytest.approx(0.29853, abs=1e-4)
+    least = model.neg_ll() + _least(region, line, -200.0) / 2
+    assert least == pytest.approx(45.80770860 + 0.29853 / 2, abs=5e-5)
     found = model.quantile_cb(
         p, z[None], alpha_ci=0.2, bound="lower", method="lr"
     )
