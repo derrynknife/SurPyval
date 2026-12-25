@@ -93,20 +93,20 @@ Cells, one per case, bound function and target, and kind:
      - 13
      - 116
      - 27
-     - 97
+     - 112
      - 2
      - 8
-     - 1038
+     - 1053
    * - offered (no reference recorded)
      - 1305
      - 1310
      - 18
      - 1957
      - 1726
-     - 76
+     - 61
      - 16
      - 118
-     - 6526
+     - 6511
    * - offered (reference recorded)
      - 25
      - 20
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 39
 
-Gaps: 84 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 59 (by case, function, kind and alternative, of 549 distinct alternatives checked); offered with no reference recorded: 932 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 29 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 39 cells; disagreements with the registry: 31 cells; bound methods the registry does not declare: 310; not called: 1621 (case and method); for the maintainer's ruling: 6.
+Gaps: 84 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 59 (by case, function, kind and alternative, of 549 distinct alternatives checked); offered with no reference recorded: 919 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 29 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 39 cells; disagreements with the registry: 31 cells; bound methods the registry does not declare: 310; not called: 1621 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4997,12 +4997,12 @@ Bayesian
      - WeibullFrailty[bayes]
    * - BayesianJelinskiMoranda
      - cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - current_rate_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
@@ -5017,22 +5017,22 @@ Bayesian
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianJelinskiMoranda
      - remaining_faults_cri
-     - ●
+     - ●c
      - ·
      - JelinskiMoranda[bayes]
    * - BayesianLittlewoodVerrall
      - cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
      - current_rate_cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
@@ -5047,7 +5047,7 @@ Bayesian
      - LittlewoodVerrall[bayes]
    * - BayesianLittlewoodVerrall
      - quantile_cri
-     - ●
+     - ●c
      - ·
      - LittlewoodVerrall[bayes]
    * - BayesianMixtureCure
@@ -5132,12 +5132,12 @@ Bayesian
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
      - length_of_stay_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
      - occupancy_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiState[bayes]
    * - BayesianPanelMultiState
@@ -5152,12 +5152,12 @@ Bayesian
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
      - length_of_stay_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
      - occupancy_cri
-     - ●
+     - ●c
      - ·
      - ParametricPanelMultiStateRegression[bayes]
    * - BayesianPanelMultiStateRegression
@@ -5451,7 +5451,7 @@ Other
      - ·
      - ·
      - ·
-     - ●
+     - ●c
      - ·
      - DegradationAnalysis[bayes]
    * - BayesianDegradation
@@ -5495,7 +5495,7 @@ Other
      - ·
      - ·
      - ·
-     - ●
+     - ●c
      - ·
      - DegradationAnalysis[bayes]
    * - JointModel
@@ -5798,15 +5798,15 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - BayesianCompetingRisks: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCompetingRisksRegression: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianDegradation: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianDegradation: function_cri ``credible`` (1).
 - BayesianFrailty: function_cri ``credible`` (1).
-- BayesianJelinskiMoranda: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1); remaining_faults_cri ``credible`` (1).
-- BayesianLittlewoodVerrall: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianJelinskiMoranda: function_cri ``credible`` (1).
+- BayesianLittlewoodVerrall: function_cri ``credible`` (1).
 - BayesianMixtureCure: cure_cri ``credible`` (1); function_cri ``credible`` (2).
 - BayesianMultiState: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianMultiStateRegression: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
-- BayesianPanelMultiState: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1).
-- BayesianPanelMultiStateRegression: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1).
+- BayesianPanelMultiState: function_cri ``credible`` (1).
+- BayesianPanelMultiStateRegression: function_cri ``credible`` (1).
 - BayesianProportionalIntensity: function_cri ``credible`` (1).
 - BayesianRecurrence: function_cri ``credible`` (2).
 - BayesianRegression: cri ``credible`` (1); function_cri ``credible`` (5); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
