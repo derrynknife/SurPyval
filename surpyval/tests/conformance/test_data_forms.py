@@ -156,6 +156,7 @@ REWRITTEN = {
 
 _JOINT = (
     "WeibullJointAFT",
+    "WeibullJointAFT[causes]",
     *(
         f"WeibullJointPH{form}"
         for form in ("", "[slope]", "[cumulative]", "[value+slope]", "[lag]")

@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``480f537f014f``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -13,7 +13,7 @@ What this page does not cover
 
 How far to trust a bound offered here, what its warnings mean and how to check one are in :doc:`Trusting a Bound`.
 
-Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 93 of the cells listed below under that heading (67: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 24: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 330 parameters in 28 cells (the one that ran out was timed alone in 4). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
+Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the same call can finish under the limit elsewhere. A call still running at the limit was timed again alone, up to 300 s, except in 93 of the cells listed below under that heading (67: still running at the limit; 2: a bootstrap that ran out of time when it was called again with more replicates; 24: a ``param_cb`` stopped at the parameter that ran out of time). After a parameter whose call ran out of time the later ones were not called at all, not even alone: 360 parameters in 30 cells (the one that ran out was timed alone in 6). The references (r) are recorded by hand, in the script's ``REFERENCE_TESTS``, and are filled in as they are added: a cell with none says that none is recorded, not that none exists. The coverage studies (c) say themselves what they cover, and :doc:`Coverage Map` lists them by bound.
 
 Legend
 ------
@@ -98,15 +98,15 @@ Cells, one per case, bound function and target, and kind:
      - 8
      - 1145
    * - offered (no reference recorded)
-     - 1406
-     - 1370
+     - 1410
+     - 1372
      - 18
-     - 2111
-     - 1866
+     - 2115
+     - 1869
      - 76
      - 16
      - 118
-     - 6981
+     - 6994
    * - offered (reference recorded)
      - 25
      - 20
@@ -130,25 +130,25 @@ Cells, one per case, bound function and target, and kind:
    * - refused (not built)
      - 23
      - 79
-     - 1993
-     - 1924
+     - 1997
+     - 1928
      - 156
      - 0
      - 0
      - 0
-     - 4175
+     - 4183
    * - slow
      - 1
-     - 58
+     - 60
      - 0
      - 9
-     - 36
+     - 37
      - 0
      - 0
      - 0
-     - 104
+     - 107
 
-Gaps: 108 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 69 (by case, function, kind and alternative, of 730 distinct alternatives checked); offered with no reference recorded: 1115 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 37 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 104 cells; disagreements with the registry: 39 cells; bound methods the registry does not declare: 310; not called: 1626 (case and method); for the maintainer's ruling: 6.
+Gaps: 108 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 69 (by case, function, kind and alternative, of 730 distinct alternatives checked); offered with no reference recorded: 1115 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 37 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 107 cells; disagreements with the registry: 39 cells; bound methods the registry does not declare: 310; not called: 1627 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -6342,7 +6342,7 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointPH, WeibullJointPH[diagonal]
+     - WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[diagonal]
    * - JointModel
      - cb (sf, ff)
      - ●
@@ -6389,6 +6389,17 @@ Other
      - WeibullJointAFT, WeibullJointPH[diagonal]
    * - JointModel
      - param_cb
+     - ●
+     - ⧗
+     - ◌
+     - ●
+     - ◌
+     - ⧗
+     - ·
+     - ·
+     - WeibullJointAFT[causes], WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[spline]
+   * - JointModel
+     - param_cb
      - ●c
      - ⧗
      - ◌
@@ -6409,17 +6420,6 @@ Other
      - ·
      - ·
      - WeibullJointPH[causes], WeibullJointPH[markers+causes]
-   * - JointModel
-     - param_cb
-     - ●
-     - ⧗
-     - ◌
-     - ●
-     - ◌
-     - ⧗
-     - ·
-     - ·
-     - WeibullJointPH[cumulative], WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[spline]
    * - JointModel
      - param_cb
      - ●
@@ -6452,7 +6452,7 @@ Other
      - ●
      - ·
      - ·
-     - WeibullJointAFT, WeibullJointPH[diagonal], WeibullJointPH[lag]
+     - WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH[diagonal], WeibullJointPH[lag]
    * - JointModel
      - quantile_cb
      - ●c
@@ -6773,7 +6773,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - IntervalCoxPHModel: cb(on='Hf') ``bootstrap`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bootstrap`` (1).
 - JelinskiMorandaModel: current_rate_cb ``lr`` (1); current_rate_cb ``parametric_bootstrap`` (1); current_rate_cb ``wald`` (1); mtbf_cb ``lr`` (1); mtbf_cb ``parametric_bootstrap`` (1); mtbf_cb ``wald`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_sf_cb ``lr`` (1); next_failure_sf_cb ``parametric_bootstrap`` (1); next_failure_sf_cb ``wald`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1); remaining_faults_cb ``lr`` (1); remaining_faults_cb ``parametric_bootstrap`` (1); remaining_faults_cb ``wald`` (1).
 - JointFrailtyModel: cif_cb ``bca`` (1); cif_cb ``bootstrap`` (1); cif_cb ``lr`` (1); cif_cb ``wald`` (1); iif_cb ``bca`` (1); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mcf_cb ``bca`` (1); mcf_cb ``bootstrap`` (1); mcf_cb ``lr`` (1); param_cb ``bootstrap`` (1); sf_cb ``bca`` (1); sf_cb ``bootstrap`` (1); sf_cb ``lr`` (1).
-- JointModel: cb(on='ff') ``bca`` (4); cb(on='ff') ``bootstrap`` (10); cb(on='ff') ``lr`` (5); cb(on='ff') ``wald`` (12); cb(on='sf') ``bca`` (4); cb(on='sf') ``bootstrap`` (10); cb(on='sf') ``lr`` (3); cb(on='sf') ``wald`` (12); param_cb ``bca`` (4); param_cb ``bootstrap`` (10); param_cb ``wald`` (7); quantile_cb ``bca`` (4); quantile_cb ``bootstrap`` (10); quantile_cb ``wald`` (10).
+- JointModel: cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (11); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (13); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (11); cb(on='sf') ``lr`` (4); cb(on='sf') ``wald`` (13); param_cb ``bca`` (4); param_cb ``bootstrap`` (11); param_cb ``wald`` (8); quantile_cb ``bca`` (5); quantile_cb ``bootstrap`` (11); quantile_cb ``wald`` (11).
 - LandmarkCox: beta_cb ``bootstrap`` (1); beta_cb ``wald`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``wald`` (1).
 - LittlewoodVerrallModel: current_rate_cb ``parametric_bootstrap`` (1); mtbf_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``lr`` (1); next_failure_mean_cb ``parametric_bootstrap`` (1); next_failure_mean_cb ``wald`` (1); next_failure_qf_cb ``parametric_bootstrap`` (1); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (1); param_cb ``wald`` (1).
 - MixtureModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='df') ``bca`` (1); cb(on='df') ``bootstrap`` (1); cb(on='df') ``lr`` (1); cb(on='df') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='hf') ``bca`` (1); cb(on='hf') ``bootstrap`` (1); cb(on='hf') ``lr`` (1); cb(on='hf') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); cs_cb ``bca`` (1); cs_cb ``bootstrap`` (1); mean_cb ``bca`` (1); mean_cb ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1); param_cb ``wald`` (1); quantile_cb ``bca`` (1); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
@@ -6923,6 +6923,9 @@ Still running at the limit
 - WeibullJointAFT: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
 - WeibullJointAFT: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointAFT: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
+- WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 151 s
+- WeibullJointAFT[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time; alone: 91 s
+- WeibullJointAFT[causes]: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: did not finish in 300 s
 - WeibullJointPH: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH: ``model.quantile_cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr')``: still running after 60 s
 - WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
@@ -7497,7 +7500,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``release_time_cb`` (5 cases: CrowAMSAA, Duane, HPP, MusaOkumoto (+1 more)): needs the argument 'test_cost', which is not made
 - ``repair_test`` (10 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+6 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (67 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+63 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
-- ``summary`` (217 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+213 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
+- ``summary`` (218 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+214 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
 - ``table`` (2 cases: LandmarkCox, RelativeSurvival): left out of the conformance sweep (NOT_SWEPT): the dynamic prediction table: cb's bounds (swept) at each landmark and covariate profile
 - ``time_to_intensity_cb`` (2 cases: HPP, SplineNHPP): needs the argument 'target', which is not made
 - ``time_to_reliability_cb`` (2 cases: HPP, SplineNHPP): needs the argument 'target', which is not made
@@ -7524,6 +7527,11 @@ Calls still running at the limit during the collection that finished when called
 - RoystonParmarPH: rmst_cb ``lr``: 176 s, offered
 - RoystonParmarPO: rmst_cb ``lr``: 299 s, offered
 - SplineNHPP: next_failure_mean_cb ``lr``: 150 s, offered
+- WeibullJointAFT[causes]: cb(on='sf') ``lr``: 70 s, offered
+- WeibullJointAFT[causes]: cb(on='sf') ``bca``: 108 s, offered
+- WeibullJointAFT[causes]: cb(on='ff') ``lr``: 56 s, offered
+- WeibullJointAFT[causes]: cb(on='ff') ``bca``: 102 s, offered
+- WeibullJointAFT[causes]: quantile_cb ``bca``: 124 s, offered
 
 Bootstraps called again with more replicates
 --------------------------------------------
@@ -7653,8 +7661,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - JelinskiMorandaModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JelinskiMoranda)
 - JointFrailtyModel: 0 of 19 offered cells
   - JointFrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JointFrailty)
-- JointModel: 0 of 111 offered cells
-  - JointModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullJointAFT, WeibullJointPH, WeibullJointPH[causes], WeibullJointPH[cumulative] (+8 more))
+- JointModel: 0 of 124 offered cells
+  - JointModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullJointAFT, WeibullJointAFT[causes], WeibullJointPH, WeibullJointPH[causes] (+9 more))
 - LandmarkCox: 0 of 8 offered cells
   - LandmarkCox has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (LandmarkCox)
 - LittlewoodVerrallModel: 0 of 18 offered cells
