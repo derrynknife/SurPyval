@@ -805,6 +805,13 @@ well). The integrals use tanh-sinh quadrature, which stays accurate
 where a hazard is infinite at the start of an interval (a Weibull with a
 shape below 1).
 
+A joint likelihood can lack a maximum as any other can: where no unit with
+one value of a covariate made a move, that move's coefficient runs off to
+minus infinity. The fit then warns "No finite maximum", names the
+transition and the parameter, and records it in ``maximum``, which is about
+the joint likelihood itself and not the transitions' own fits that start
+its search.
+
 The model takes each move to be direct: in the interval the unit went
 from one state to the next with nothing in between. Where it might have
 passed through another state unseen (fallen ill and recovered between

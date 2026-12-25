@@ -14,7 +14,7 @@ covariance from the inverse of its Hessian there.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -134,6 +134,10 @@ class JointFit:
     #: The transitions (by position) whose hazard runs to 0: the
     #: likelihood is highest at that limit.
     run_off: tuple = ()
+    #: The Newton step left at the answer (:func:`fit`, with ``polish``),
+    #: each free parameter's on the unconstrained scale, for
+    #: :func:`flag_no_maximum`; not saved.
+    step: npt.NDArray | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -277,7 +281,7 @@ def fit(
     step = np.finfo(float).eps ** 0.25 * np.maximum(np.abs(theta), 1.0)
     H = numerical_hessian(f, theta, step)
     maximum = "verified"
-    cov_t = None
+    cov_t = newton = None
     try:
         eig = np.linalg.eigvalsh(0.5 * (H + H.T))
         if np.all(np.isfinite(H)) and eig.min() > 0:
@@ -290,6 +294,7 @@ def fit(
             e = np.zeros(theta.size)
             e[j] = step[j]
             g[j] = (f(theta + e) - f(theta - e)) / (2.0 * step[j])
+        newton = -(cov_t @ g) * unit
         trial = theta - cov_t @ g
         f_trial = f(trial)
         if f_trial < value:
@@ -318,4 +323,165 @@ def fit(
         neg_ll=value,
         k=pack.k,
         maximum=maximum,
+        step=newton,
     )
+
+
+#: How far a parameter is followed (:func:`_runs_off`): so many of its last
+#: Newton steps, and at least this part of its standard error, over which a
+#: likelihood with a maximum falls by 5e-7, more than ``_CHANGE``. No
+#: further: the integrals lose digits as a hazard steepens.
+_STEPS, _OF_SE = 8.0, 0.001
+#: What counts as a change of the negative log-likelihood there, relative to
+#: its size (at least 1): past the error of the likelihoods' integrals, about
+#: 1e-8 at a rate of 64 over an interval of 1.
+_CHANGE = 1e-7
+
+
+def flag_no_maximum(
+    joint: JointFit,
+    neg_ll: Callable[[list], float],
+    transitions: list,
+    what: str,
+    units: npt.NDArray | None = None,
+) -> JointFit:
+    """The joint fit, its ``maximum`` ``"no finite maximum"`` with a
+    warning that names the parameters, where the likelihood keeps rising
+    as some of them run off. ``neg_ll(models)`` is the likelihood it
+    maximised, ``transitions`` the transitions' names, and ``what`` and
+    ``units`` the fit's (:func:`fit`). The estimates and covariance stay as
+    they are, those of where the search stopped, as a transition's own
+    regression reports them.
+
+    The transitions' own fits, from which the search starts, judge
+    themselves, but on other data: a move known to lie between two times
+    is put half way between them. This judges the likelihood fitted.
+
+    On the way to a limit the Newton step does not shrink: along
+    ``C - A e^{-s t}`` it is ``1 / s`` wherever the search stopped, and
+    ``s t`` is a linear predictor that the exponential keeps below
+    ``LOG_MAX`` (``univariate.parametric.fitters.runaway``). So a
+    parameter whose step is a smaller part of its size has converged, and
+    costs nothing more. The others are followed (:func:`_runs_off`)."""
+    from surpyval.univariate.parametric.fitters.runaway import LOG_MAX
+    from surpyval.utils.no_maximum import warn_no_maximum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    if not np.isfinite(joint.neg_ll) or joint.neg_ll >= _BAD:
+        return joint
+    pack = Packer.of(joint.models)
+    theta = pack.to_search(pack.est)
+    size = np.maximum(np.abs(theta), 1.0 if units is None else units)
+    if joint.step is None:
+        # (no covariance: every parameter is asked about, further out)
+        step = np.copysign(size / 10.0, theta)
+        far = 2.0 * size
+    else:
+        step = joint.step
+        se = np.sqrt(np.diag(joint.cov))[pack.free] / np.abs(
+            pack.jacobian(theta)
+        )
+        far = np.maximum(_STEPS * np.abs(step), _OF_SE * se)
+    suspects = np.flatnonzero(np.abs(step) > size / LOG_MAX)
+
+    def f(t: npt.NDArray) -> float:
+        try:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                value = float(neg_ll(pack.rebuild(pack.from_search(t))))
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            return _BAD
+        return value if np.isfinite(value) else _BAD
+
+    off = [
+        int(j)
+        for j in suspects
+        if _runs_off(f, theta, int(j), step[j], far[j], size[j])
+    ]
+    if not off:
+        return joint
+    names, is_coefficient = [], []
+    for m, size_m, transition in zip(pack.models, pack.sizes, transitions):
+        k_dist = int(getattr(m, "k_dist", size_m))
+        for i, name in enumerate(list(m.covariance_names)[:size_m]):
+            names.append(f"{transition}: {name}")
+            is_coefficient.append(i >= k_dist)
+    place = np.flatnonzero(pack.free)[off]
+    listed = ", ".join(f"{names[i]} ({pack.est[i]:.4g})" for i in place)
+    one = len(off) == 1
+    separated = any(is_coefficient[i] for i in place)
+    warn_no_maximum(
+        f"{what[0].lower()}{what[1:]} found a likelihood that keeps "
+        f"increasing as {listed} run{'s' if one else ''} off without bound"
+        + (
+            " (a covariate separates the units that made the move from "
+            "those that did not, as one level with no moves does)"
+            if separated
+            else ", towards a limit of the family that none of its members "
+            "reaches"
+        ),
+        "The search stopped where the increase became too small to follow, "
+        f"and the value{'' if one else 's'} reported for "
+        f"{'it' if one else 'them'}, with the standard "
+        f"error{'' if one else 's'} and bounds, "
+        f"mean{'s' if one else ''} nothing",
+        (
+            "remove or coarsen the covariate"
+            if separated
+            else "use a simpler distribution for that transition (Exponential)"
+        ),
+    )
+    return replace(joint, maximum="no finite maximum")
+
+
+def _runs_off(
+    f: Callable[[npt.NDArray], float],
+    theta: npt.NDArray,
+    j: int,
+    step: float,
+    far: float,
+    size: float,
+) -> bool:
+    """Whether ``f`` has no minimum in component ``j``: followed from
+    ``theta`` the way ``step`` points, a step and then twice as far each
+    time to a distance ``far``, the others at their best values for it,
+    ``f`` never rises above where it was. At a minimum it rises, however
+    near the minimum the search stopped. A component that ``f`` does not
+    depend on back the other way either, as far as its ``size``, is not
+    determined rather than infinite, and does not count."""
+    from scipy.optimize import minimize
+
+    others = np.arange(theta.size) != j
+    at_fit = f(theta)
+    change = _CHANGE * max(abs(at_fit), 1.0)
+
+    def best(value: float, start: npt.NDArray) -> tuple[float, npt.NDArray]:
+        point = start.copy()
+        point[j] = value
+        if not np.any(others):
+            return f(point), point
+
+        def g(rest: npt.NDArray) -> float:
+            point[others] = rest
+            return f(point)
+
+        res = minimize(
+            g,
+            start[others],
+            method="BFGS",
+            jac="3-point",
+            options={"gtol": 1e-6},
+        )
+        point[others] = res.x
+        return float(res.fun), point
+
+    way = float(np.sign(step))
+    ahead = [abs(step) * 2.0**k for k in range(40)]
+    point = theta
+    for distance in [d for d in ahead if d < far] + [far]:
+        value, point = best(theta[j] + way * distance, point)
+        if value > at_fit + change:
+            return False
+    for distance in (4.0 * abs(step), 16.0 * abs(step), size):
+        if best(theta[j] - way * distance, theta)[0] > at_fit + change:
+            return True
+    return False

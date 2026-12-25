@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -402,8 +403,16 @@ class _ParametricMultiStateBase(SerialisableMixin):
             )
             given = lik
             start = _interval.midpoint_data(data, lik.succ)
-            models = cls._fit_transitions(start, Z, fitters, clock)
+            # (they start the search, on data that are not the data: what
+            # they say of their own maximum is held back, and the joint
+            # fit is judged itself)
+            with quiet_maximum_warnings():
+                models = cls._fit_transitions(start, Z, fitters, clock)
             starts = [models[k] for k in data.tm.transitions]
+            doubt = any(
+                getattr(m, "maximum", None) == "no finite maximum"
+                for m in starts
+            )
             units = _joint.coefficient_units(starts, Z)
             what = f"The fit of {cls.__name__} to interval-censored moves"
             if truncated:
@@ -440,11 +449,22 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 polish=True,
                 central=True,
                 units=units,
+                warn=False,
             )
             if truncated:
                 joint = _truncation.flag_boundary(
                     joint, data, cls._row_hazard(Z), _lows(fitters), lik.neg_ll
                 )
+            # (a right-truncated likelihood takes seconds to follow a
+            # parameter over: only where a transition's own fit ran off)
+            if joint.maximum != "no finite maximum" and (
+                doubt or not truncated
+            ):
+                joint = _joint.flag_no_maximum(
+                    joint, lik.neg_ll, data.tm.transition_names(), what, units
+                )
+            if joint.maximum == "unverified":
+                _joint.warn_not_definite(what)
             if cls._regression:
                 from surpyval.multistate import _ridge
 
