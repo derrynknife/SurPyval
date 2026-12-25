@@ -164,6 +164,50 @@ def test_it_agrees_with_a_brute_force_integral(model, moved):
         )
 
 
+def _level_cif(shapes, effects, u, x):
+    """The chances of failing by each of two modes of scale 1,000 from ``u``
+    by the ages ``x``, where the marker is level and only its level varies
+    (standard deviation 0.5): the trapezoid's in age, Gauss-Hermite's in the
+    level."""
+    z, w = np.polynomial.hermite_e.hermegauss(25)
+    s = np.linspace(u, max(x), 40001)[1:]
+    s, ds = np.concatenate([[u], s]), s[1] - s[0]
+    out, running = 0.0, 0.0
+    for z_i, w_i in zip(z, w / w.sum()):
+        rise = [np.exp(0.5 * effect * z_i) for effect in effects]
+        H = sum(r * (s / 1000.0) ** b for r, b in zip(rise, shapes))
+        with np.errstate(divide="ignore"):
+            each = np.stack(
+                [
+                    r * b / 1000.0 * (s / 1000.0) ** (b - 1) * np.exp(-H)
+                    for r, b in zip(rise, shapes)
+                ]
+            )
+        steps = (each[:, 1:] + each[:, :-1]) / 2 * ds
+        so_far = np.concatenate([np.zeros((2, 1)), np.cumsum(steps, 1)], 1)
+        out = out + w_i * np.stack([np.interp(x, s, f) for f in so_far])
+        running += w_i * np.exp(-H[0])
+    return out / running
+
+
+@pytest.mark.parametrize("shape", [1.5, 8.0, 20.0, 50.0, 150.0])
+@pytest.mark.parametrize("u, x", [(0.0, [900.0, 1500.0]), (500.0, [1200.0])])
+def test_the_split_between_the_modes_with_a_large_shape(model, shape, u, x):
+    # All the failures by such a mode come in a narrow peak, which the 15
+    # ages of a whole piece passed by: 0.14 for 0.33 at a shape of 50
+    values = dict.fromkeys(model.parameter_names, 0.0)
+    values.update({"a": model.marker_reference, "sd_a": 0.5, "sd_b": 1e-9})
+    values.update({"sd_noise": 0.3, "bearing: alpha": 1000.0})
+    values.update({"seal: alpha": 1000.0, "seal: beta": 1.5})
+    values.update({"bearing: beta": shape, "bearing: marker_effect": 0.8})
+    values["seal: marker_effect"] = 0.5
+    moved = model.with_params([values[n] for n in model.parameter_names])
+    prediction = moved.predict(given=u)
+    expected = _level_cif((shape, 1.5), (0.8, 0.5), u, x)
+    for mode, chances in zip(("bearing", "seal"), expected):
+        np.testing.assert_allclose(prediction.cif(x, mode), chances, atol=2e-6)
+
+
 def test_the_bounds_hold_the_estimate(model, pred):
     after = np.array([450.0, 600.0, 900.0, 1500.0])
     for mode in model.causes:
