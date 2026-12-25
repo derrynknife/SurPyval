@@ -2811,8 +2811,8 @@ baseline (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull
 baselines where they were checked against an independent search of the region.
 On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 21%
-short on ``NormalAH``, 7.3% on ``LogisticAH`` and 17% on ``LogNormalAH``,
-and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
+short on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on ``LogNormalAH`` and 23%
+on ``GammaAH``, and a 99% bound 4.5% off on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
 a competing-risks or multi-state model built on any but an Exponential,
 raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or
@@ -5482,7 +5482,9 @@ penalties AIC and BIC choose marked. The arguments after the fit are the
 fit's own (the data, ``tie_method``, ``strata``, ...); ``penalizers=`` gives
 the penalties instead of the default path, and ``penalty_factor=`` one
 factor per column (0 leaves a column unpenalised), as glmnet's
-``penalty.factor``. The chosen model is a penalised model like any other:
+``penalty.factor``. With no penalty on it, a covariate that separates the
+failures from the units still running has no best coefficient, and the fit is
+refused as it is without a penalty. The chosen model is a penalised model like any other:
 no standard errors or bounds (choosing the penalty from the same data is
 one more reason for that). Cross-validation is not offered.
 
@@ -5491,8 +5493,8 @@ column's penalty by one over the size of its unpenalised coefficient (Zou
 2006; Zhang and Lu 2007 for the Cox model), so a strong effect is shrunk
 less than a weak one and the lasso's bias on large coefficients falls.
 ``adaptive=`` also takes a penalised model (a ridge fit, for more
-covariates than the unpenalised fit takes) or an array of initial
-coefficients, and ``adaptive_power=`` the power of the weights (1 by
+covariates than the unpenalised fit takes, or where a covariate separates the
+data) or an array of initial coefficients, and ``adaptive_power=`` the power of the weights (1 by
 default). With ``standardise=True`` the weights are of the standardised
 coefficients, so the path does not depend on the covariates' units. It is
 glmnet's ``penalty.factor = 1 / abs(b * sd(x))`` (glmnet rescales the

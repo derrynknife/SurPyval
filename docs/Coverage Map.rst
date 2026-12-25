@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,407 of the 5,533 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,405 of the 5,531 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -21,14 +21,14 @@ Totals
      - No study yet
    * - Wald
      - 1635
-     - 498
+     - 499
      - 64
-     - 1073
+     - 1072
    * - Likelihood ratio
      - 1451
-     - 253
+     - 254
      - 22
-     - 1176
+     - 1175
    * - Exact
      - 58
      - 24
@@ -61,9 +61,9 @@ Totals
      - 4
    * - **All**
      - 6644
-     - 1004
+     - 1006
      - 107
-     - 5533
+     - 5531
 
 .. list-table::
    :header-rows: 1
@@ -75,9 +75,9 @@ Totals
      - No study yet
    * - parametric univariate
      - 2217
-     - 652
+     - 654
      - 21
-     - 1544
+     - 1542
    * - regression
      - 2646
      - 119
@@ -125,9 +125,9 @@ Totals
      - 139
    * - **All**
      - 6644
-     - 1004
+     - 1006
      - 107
-     - 5533
+     - 5531
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -256,8 +256,8 @@ Parametric univariate
      - 2 of 46
    * -
      - ``param_cb``
-     - 28 of 48
-     - 29 of 49
+     - 29 of 48
+     - 30 of 49
      - 10 of 13
      - 13 of 51
      - 5 of 51
@@ -1519,6 +1519,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_cox_npmle``
    - CoxPH[interval, causes]: ``param_cb`` (wald); with delayed entry
+
+``test_coverage_cured_share``
+   - PromotionTime(Weibull): ``param_cb`` (wald); everyone followed past every life; with a short follow-up it falls short, a known failure
+   - PromotionTime(Weibull): ``param_cb`` (lr)
 
 ``test_coverage_dabrowska``
    - Dabrowska: ``cb:sf`` (wald)

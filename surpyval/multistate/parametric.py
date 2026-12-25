@@ -2261,7 +2261,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2433,7 +2433,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3397,7 +3397,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3515,7 +3515,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """Pointwise confidence bounds on :meth:`length_of_stay`, as

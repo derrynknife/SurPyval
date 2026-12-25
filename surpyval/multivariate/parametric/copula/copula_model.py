@@ -703,7 +703,7 @@ class CopulaModel(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -777,7 +777,7 @@ class CopulaModel(
             ``"wald"`` (the default, ``None``), the covariance of the fit
             as above, or ``"bootstrap"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -844,7 +844,7 @@ class CopulaModel(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -885,7 +885,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -945,7 +945,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1052,7 +1052,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1105,7 +1105,7 @@ class CopulaModel(
             The delta method (the default), the profile likelihood, or the
             case bootstrap's percentile or BCa interval.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1342,7 +1342,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1376,7 +1376,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1409,7 +1409,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """

@@ -598,6 +598,40 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             )
         return self.distribution.from_params(list(values[0]))
 
+    def _parameter_at_draws(
+        self, name: str, draws: npt.NDArray, Z: Any
+    ) -> npt.NDArray:
+        """The distribution's parameter ``name`` at the one covariate row
+        ``Z`` for each row of ``draws`` (the parameters of a posterior's
+        draws), as ``with_params(draw)`` has it, all at once."""
+        from . import _links
+
+        rows = self._rows(Z)
+        if rows.shape[0] != 1:
+            raise ValueError(
+                f"Give one covariate row; got {rows.shape[0]}. Call it once "
+                "for each row."
+            )
+        draws = np.array(draws, dtype=float)
+        names = list(self.parameter_names)
+        held = [names.index(name) for name in self._held()]
+        draws[:, held] = np.asarray(self._eval_params(), dtype=float)[held]
+        i = list(self.distribution.parameter_names).index(name)
+        positions = self.covariate_positions
+        start = self.k_dist + sum(len(cols) for cols in positions[:i])
+        cols = np.asarray(positions[i], dtype=int)
+        shift = np.zeros(draws.shape[0])
+        for j, col in enumerate(cols):
+            shift = shift + rows[0, col] * draws[:, start + j]
+        if not cols.size:
+            return draws[:, i]
+        return np.asarray(
+            _links.move(
+                self.links[i], draws[:, i], self.model.signs[i] * shift
+            ),
+            dtype=float,
+        )
+
     def _link_value(self, name: str, rows: npt.NDArray, params: Any) -> Any:
         """Parameter ``name`` at each row, on its link's scale."""
         from . import _links
@@ -612,7 +646,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,

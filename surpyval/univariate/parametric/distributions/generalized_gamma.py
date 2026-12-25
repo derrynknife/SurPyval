@@ -392,6 +392,16 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         to c U^(sigma Q): for Q -> inf the power law F = (x/c)^(1/(sigma
         Q)) up to c, which ends at the largest observation, and for Q ->
         -inf its mirror, a support that starts at c."""
+        if offset:
+            # (whether or not Q, which that law has too, is told to run off
+            # with gamma: on some processors it is)
+            return (
+                "the data do not support an offset: as gamma runs to -inf "
+                f"the {self.name} approaches a log-gamma distribution of the "
+                "times themselves, which fits these data at least as well as "
+                f"any {self.name} the search reached: "
+                f"{_LogGamma.offset_advice}"
+            )
         if "Q" in runaway and values["Q"] > 0:
             return (
                 "as Q grows the GeneralizedGamma approaches a power law "
@@ -404,17 +414,19 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             return (
                 "as Q falls the GeneralizedGamma approaches a distribution "
                 "whose support starts at the smallest observation: the data "
-                "look bounded below; compare an offset fit (offset=True)"
-            )
-        if offset:
-            return (
-                "the data do not support an offset: as gamma runs to -inf "
-                f"the {self.name} approaches a log-gamma distribution of the "
-                "times themselves, which fits these data at least as well as "
-                f"any {self.name} the search reached: "
-                f"{_LogGamma.offset_advice}"
+                "look bounded below"
+                + (
+                    ""  # (the fit has an offset already)
+                    if values.get("gamma")
+                    else "; compare an offset fit (offset=True)"
+                )
             )
         return super()._runaway_advice(runaway, values, offset)
+
+    #: Along a line on which Q runs off with sigma Q held the likelihood can
+    #: be nearly level: a fit is taken all the way to its top
+    #: (``fitters.mle._to_the_top``).
+    _can_be_level = True
 
     #: How many times its own size (or 1) the standard error of Q is before
     #: a fit says that the data do not determine the parameters.
@@ -434,12 +446,11 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
 
         Data close to a power law put it there, most of all in intervals:
         Q can grow without end, with sigma Q held, and the likelihood
-        changes by less than 1e-5. The curvature along that line is then
-        the rounding of the other two's, whose derivatives are differences
-        of the incomplete gamma function. Of 53 verified fits to random
-        intervals of power laws the 40 whose standard error was below 10
-        times Q had it right to 0.13%, and from 60 times it was up to 43%
-        off. More digits would not help: there is no scale to give."""
+        changes by less than 1e-5. The standard errors are right there, as
+        the fit is taken all the way to the top (``_can_be_level``): on 48
+        such samples within 0.3% of those at the maximum found with 50
+        digits, where they were 0.1 to 244 times Q. They are of an estimate
+        that the data hardly choose."""
         if warn_if_below_a_limit(self, surv_data, results):
             return True
         self._warn_if_nearly_level(results)
@@ -471,11 +482,11 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             "The data do not determine the parameters of this "
             f"GeneralizedGamma: Q = {Q:.4g} {size}, and the likelihood is "
             "nearly level along a line on which mu, sigma and Q change "
-            "together. Their standard errors and Wald bounds mean little, "
-            "and can be wrong by a factor of two; use the bounds on a "
-            "function inside the range of the data (cb, quantile_cb), which "
-            "hardly depend on where on that line the fit is, or compare a "
-            "family with fewer parameters (surpyval.fit_best).",
+            "together. Their estimates and Wald bounds mean little; use the "
+            "bounds on a function inside the range of the data (cb, "
+            "quantile_cb), which hardly depend on where on that line the fit "
+            "is, or compare a family with fewer parameters "
+            "(surpyval.fit_best).",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
