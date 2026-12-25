@@ -11,7 +11,6 @@ here.
 import json
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from autograd import grad
@@ -22,6 +21,8 @@ from surpyval.tests.univariate.joint._few_items import few_items
 from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint.joint_ph import likelihood_parts
 from surpyval.utils.no_maximum import PASSED_CHECKS
+
+mp = pytest.importorskip("mpmath")
 
 SHAPES = (1e-4, 0.01, 0.1, 0.3, 0.6, 1.0, 3.0, 8.0, 20.0, 50.0, 200.0)
 #: The effect times the slope times the age.
