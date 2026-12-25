@@ -139,10 +139,19 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         try:
             norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
         except NoFiniteMaximumError:
-            # A start never refuses data that the fit it is for can be
-            # made to: three failures at 7 have a best mu where sigma is
-            # fixed. The mean of the logs, and a spread of 1 where they
-            # have none.
+            # A start never refuses data that the fit it is for can be made
+            # to: it has neither the windows nor the fixed parameter that
+            # can still leave them a maximum. The Normal's own start on the
+            # logs, or, where one failure time leaves that no spread, their
+            # mean and theirs (1 where they have none)
+            logs = SurpyvalData(np.log(x), c, n, group_and_sort=False)
+            with np.errstate(all="ignore"):
+                try:
+                    start = para.Normal._parameter_initialiser(logs)
+                except ValueError:
+                    start = np.full(2, np.nan)
+            if np.all(np.isfinite(start)) and start[1] > 0:
+                return start
             mu = np.average(np.log(x), weights=n)
             sigma = np.average((np.log(x) - mu) ** 2, weights=n) ** 0.5
             return np.array([mu, sigma if sigma > 0 else 1.0], dtype=float)

@@ -276,7 +276,7 @@ def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
     return Ranges(x, np.where(surv_data.c == 1, np.inf, x), weight)
 
 
-def _rounding(scale: str | None) -> float:
+def rounding_share(scale: str | None) -> float:
     """The share of the ages' size that is rounding, by the scale on
     which a family places its law."""
     return LAST_DIGITS if scale == "age" else ROUNDING
@@ -403,7 +403,7 @@ def flat_law(rows: Ranges) -> LimitLaw:
     )
 
 
-def _span(low: float, high: float, one: str) -> str:
+def range_in_words(low: float, high: float, one: str) -> str:
     """The times in (``low``, ``high``], or the whole numbers from
     ``low`` to ``high`` (``one`` is "time" or "value"), in words."""
     if not np.isfinite(high):
@@ -423,12 +423,14 @@ def _one_time(
     (:func:`meeting_time`), else ``None``; ``of`` says what the rows
     are."""
     spread = family.spread
-    met = meeting_time(rows, _rounding(family.scale))
+    met = meeting_time(rows, rounding_share(family.scale))
     if met is None:
         return None
     last, first = met
     if last < first:
-        span = _span(last, first, "value" if dist.discrete else "time")
+        span = range_in_words(
+            last, first, "value" if dist.discrete else "time"
+        )
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
         why = one_time_refusal(dist.name, span, spread, of)
@@ -715,7 +717,7 @@ def _limited_share_inspected(
                 "Provide units that failed",
             )
         )
-    step = _edge_laws.one_step(rows, _rounding(family.scale))
+    step = _edge_laws.one_step(rows, rounding_share(family.scale))
     if step is None:
         return Answer()
     at, by, able = step.age, step.by, step.able
@@ -750,7 +752,7 @@ def _limited_share_inspected(
         return Answer(
             refusal=one_time_refusal(
                 dist.name,
-                _span(step.after, at, "time"),
+                range_in_words(step.after, at, "time"),
                 family.spread,
                 _FAILED_OR_NEVER,
             )
@@ -803,7 +805,7 @@ def _position_fixed(
     if family.position == "mu" and family.scale == "log":
         with np.errstate(over="ignore"):
             age = float(np.exp(value))
-    rounding = _rounding(family.scale)
+    rounding = rounding_share(family.scale)
     near = rounding * abs(age)
     fixed = f"the fixed {family.position} = {value:g}"
     advice = f"Fix another value, or leave {family.position} free"
@@ -944,16 +946,26 @@ _POSITION_SPREAD = {
     "GumbelLEV_": _Family("age", "sigma", "mu", 1.0 - _SEV),
 }
 
+#: The families that can gather at one time or flatten
+_FAMILIES = {
+    **_POSITION_SPREAD,
+    "DiscreteWeibull_": _Family("log", "beta"),
+    "Gamma_": _GAMMA,
+    "Beta_": _BETA,
+    "Gompertz_": _Family(None, "shape"),
+}
+
+
+def spread_parameter(family: str) -> str:
+    """The parameter that sets the spread of ``family`` (its fitter's class,
+    by name), which a refusal says to fix."""
+    return _FAMILIES[family].spread
+
+
 _READERS: dict[str, _Reader] = {
     **{
         name: partial(_two_ways_out, family)
-        for name, family in {
-            **_POSITION_SPREAD,
-            "DiscreteWeibull_": _Family("log", "beta"),
-            "Gamma_": _GAMMA,
-            "Beta_": _BETA,
-            "Gompertz_": _Family(None, "shape"),
-        }.items()
+        for name, family in _FAMILIES.items()
     },
     "Exponential_": _moves_only,
     "Rayleigh_": _moves_only,
