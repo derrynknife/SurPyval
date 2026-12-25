@@ -419,7 +419,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         changes by less than 1e-5. The curvature along that line is then
         the rounding of the other two's, whose derivatives are differences
         of the incomplete gamma function. Of 53 verified fits to random
-        intervals of power laws the 41 whose standard error was below 10
+        intervals of power laws the 40 whose standard error was below 10
         times Q had it right to 0.13%, and from 60 times it was up to 43%
         off. More digits would not help: there is no scale to give."""
         cov = results.get("_covariance")
