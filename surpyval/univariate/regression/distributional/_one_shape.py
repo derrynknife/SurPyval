@@ -49,7 +49,7 @@ _MOST = 1000
 _NARROW = 1e-7
 #: A number this near the end of its range is taken there: beside it a step
 #: that the end cuts short goes nowhere.
-_AT_END = 1e-15
+_AT_END = 1e-12
 #: A multiplier has to be this much above 0, per unit.
 _CLEAR = 1e-6
 
@@ -237,6 +237,16 @@ class Problem:
             out[:, self.c :] = np.where(part < _AT_END, 0.0, part)
         return out
 
+    def _room(self, x: npt.NDArray, step: npt.NDArray) -> npt.NDArray:
+        """How much of each ``step`` it takes until a number inside its range
+        meets the end: cut short there, the step still goes up, where one
+        with that number alone held back need not."""
+        some = slice(None, self.c) if self.mixture else slice(self.c, None)
+        x, step = x[:, some], step[:, some]
+        meets = (x < 0) & (step > 0) if self.mixture else (x > 0) & (step < 0)
+        safe = np.where(meets, step, 1.0)
+        return np.where(meets, -x / safe, np.inf).min(axis=1)
+
     def _step(
         self,
         x: npt.NDArray,
@@ -320,6 +330,7 @@ class Problem:
                     # (in logs: not further than e ** 3 at once)
                     limit = np.abs(step).max(axis=1)
                     part = np.minimum(1.0, 3.0 / np.maximum(limit, 1.0))
+                part = np.minimum(part, self._room(x, step))
                 todo = np.arange(len(busy))
                 for _ in range(40):
                     trial = self._within(
@@ -619,6 +630,10 @@ def prove(problem: Problem, b: float, ll: float) -> Found:
         if np.any(high - low < _NARROW * middle):
             return Found(None)
         low, high = np.r_[low, middle], np.r_[middle, high]
+    if not close:
+        # (the fit's own shape has a ceiling as high as the fit: not a
+        # likelihood of these data, then)
+        return Found(None)
     if not _off_the_edges(problem, np.array(close).reshape(-1, 2), ll):
         return Found(None)
     return Found(max(top - ll, 0.0))

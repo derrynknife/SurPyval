@@ -36,7 +36,7 @@ import numpy.typing as npt
 from autograd.scipy.special import gammaln
 
 from surpyval.univariate.parametric.fitters.concave import (
-    _SHAPE_ON_LOG,
+    SHAPE_ON_LOG,
     Coordinates,
     coordinates,
     family_of,
@@ -188,9 +188,9 @@ def _latency_coordinates(
             return None
         return _gamma_life(extra)
     if family == "LogLogistic_":
-        if not kinds_of_data(data, latency.support) <= _SHAPE_ON_LOG.data:
+        if not kinds_of_data(data, latency.support) <= SHAPE_ON_LOG.data:
             return None
-        return with_coefficients(_SHAPE_ON_LOG, 2, extra, True)
+        return with_coefficients(SHAPE_ON_LOG, 2, extra, True)
     return regression_coordinates(
         ACCELERATED_FAILURE_TIME, latency, data, extra, {}
     )
@@ -411,7 +411,7 @@ def _natural(
         if share is not None:
             at = np.log(_links.inverse(link, np.dot(share.rows, at)))
         head = [at + np.dot(first, A)]
-        if family == "LogNormal_":
+        if shape is not None and family == "LogNormal_":
             head += [np.array([0.5 / shape**2]), coefs / shape**2]
         else:
             head += [p[:s], np.exp(np.dot(rows, coefs))]

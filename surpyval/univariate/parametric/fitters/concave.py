@@ -78,7 +78,7 @@ def _both(first: Any, second: Any) -> Any:
 
 
 #: z = a + b log(x), with b the shape: Weibull and LogLogistic.
-_SHAPE_ON_LOG = Coordinates(
+SHAPE_ON_LOG = Coordinates(
     _ANY,
     (1,),
     lambda p: _both(-p[1] * np.log(p[0]), p[1]),
@@ -173,8 +173,8 @@ cox_lewis_coordinates = Coordinates(
 #: Each family's coordinates, by the name of its class, the first that
 #: takes the data being used.
 _FAMILIES: "dict[str, tuple[Coordinates, ...]]" = {
-    "Weibull_": (_SHAPE_ON_LOG, _WEIBULL_HAZARD),
-    "LogLogistic_": (_SHAPE_ON_LOG,),
+    "Weibull_": (SHAPE_ON_LOG, _WEIBULL_HAZARD),
+    "LogLogistic_": (SHAPE_ON_LOG,),
     "LogNormal_": (_LOCATION_SCALE, _NORMAL_NATURAL),
     "Normal_": (_LOCATION_SCALE, _NORMAL_NATURAL),
     "Logistic_": (_LOCATION_SCALE,),
