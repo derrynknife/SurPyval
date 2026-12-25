@@ -38,6 +38,7 @@ from surpyval.utils.event_history_data import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.model_data import RecurrentData, event_data
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -56,6 +57,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -161,6 +163,12 @@ def _variance(value: Any) -> Any:
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "MCF",
+    STEP_FUNCTION,
+    "Use the fit_bayes of an intensity model: CrowAMSAA.fit_bayes, say.",
+)
+@names_its_missing_bounds
 class NonParametricCounting(
     FitterRepr, RecurrentDataFrameMixin, SerialisableMixin
 ):

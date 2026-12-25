@@ -114,10 +114,7 @@ from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -133,6 +130,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -408,7 +406,7 @@ def _check_maximum(
     fit: _Fit, scale: npt.NDArray, kept: npt.NDArray, warn: bool = True
 ) -> str:
     """The model's ``maximum`` and, with ``warn``, one warning when it is
-    not ``"verified"``. A coefficient whose information (the baseline
+    not ``"not proven"``. A coefficient whose information (the baseline
     profiled out) has fallen below ``1e-4`` of ``scale`` is taken to have
     run away, as in ``ProportionalOdds``: the likelihood keeps rising as
     it grows. The threshold is looser than ``ProportionalOdds``'s
@@ -443,7 +441,7 @@ def _check_maximum(
                 "check the covariates for extreme values, or rescale them",
             )
         return "unverified"
-    return "verified"
+    return reached(True)
 
 
 # ---------------------------------------------------------------------------
@@ -470,6 +468,7 @@ def _nonzero_center(model: Any) -> list | None:
     return center.tolist() if np.any(center) else None
 
 
+@names_its_missing_bounds
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,

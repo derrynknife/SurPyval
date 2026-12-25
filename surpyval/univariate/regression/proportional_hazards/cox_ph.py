@@ -2048,7 +2048,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         L1 part is minimised exactly, not smoothed: each coefficient is
         the difference of two non-negative parts (L-BFGS-B), then polished
         by Newton steps on those not at 0, with the optimality conditions
-        of those at 0 checked; ``model.maximum`` is ``"verified"`` when
+        of those at 0 checked; ``model.maximum`` is ``"not proven"`` when
         they hold.
 
         A penalised model predicts like any Cox model (``sf``, ``hf``,

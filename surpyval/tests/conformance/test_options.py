@@ -176,6 +176,9 @@ NOT_SWEPT = {
     "the baseline; checked in regression/test_summary.py, #484)",
     "trend_test": "a hypothesis test: alpha_ci is the level its trend is "
     "concluded at (#481), not an interval's",
+    "infinite_count_test": "a hypothesis test: alpha_ci is the level its "
+    "verdict rejects at, and of the parameter's interval printed beside it, "
+    "which is param_cb's (swept)",
     "repair_test": "a hypothesis test: alpha_ci is the level its "
     "conclusion about the repair is drawn at, not an interval's",
     "cumulative_coefficients_cb": "intervals on the additive models' "

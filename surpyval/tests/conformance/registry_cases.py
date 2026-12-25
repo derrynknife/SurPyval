@@ -487,6 +487,14 @@ def _univariate():
                 exclude={
                     "units": "the outcomes are 0 and 1, not times",
                     "df_hf_sf": "only sf, ff and Hf are part of its model",
+                    **(
+                        {
+                            "between_counts": "an outcome, not a count: "
+                            "between 0 and 1 it is refused"
+                        }
+                        if name == "Bernoulli"
+                        else {}
+                    ),
                 },
             )
         )
@@ -830,6 +838,10 @@ def _competing_risks():
             paths={"fit_from_df": icr_from_df},
             continuous=False,
             rtol=1e-7,
+            exclude={
+                "between_counts": "steps at the data's own times, which are "
+                "not whole counts"
+            },
         )
     )
 

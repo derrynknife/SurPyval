@@ -52,6 +52,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -95,6 +96,7 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     return aliased
 
 
+@names_its_missing_bounds
 class ProportionalIntensityModel(
     ParameterBoundsMixin,
     TVCEvaluationMixin,
@@ -1182,7 +1184,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -1200,8 +1202,11 @@ class ProportionalIntensityModel(
         items: int, optional
             Number of items (or sequences) to simulate. Default is 1.
         tol: float, optional
-            Interarrival times below this value end a sequence early (a
-            possible asymptote). Default is 1e-8.
+            End a sequence at its first interarrival time below this value,
+            in the model's time unit. By default a sequence is ended early
+            only where its events pile up towards a time below T (a possible
+            asymptote): where 50 of them in a row have not moved the time at
+            all in double precision.
         max_events: int, optional
             Hard per-sequence event cap that guarantees termination.
             Default is 10000.
@@ -1218,9 +1223,10 @@ class ProportionalIntensityModel(
         --------
 
         A sequence is ended early at its last event, which is kept as an
-        observed event (no censoring row at ``T``), if an interarrival time
-        falls below ``tol`` or it reaches ``max_events`` before T. A warning
-        is raised in either case.
+        observed event (no censoring row at ``T``), if its events pile up
+        (or an interarrival time falls below ``tol``, where one is given) or
+        it reaches ``max_events`` before T. A warning is raised in either
+        case.
         """
         self._sim_Z = self._unit_covariates(Z)
         return super().time_terminated_simulation(
@@ -1258,7 +1264,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -1284,23 +1290,80 @@ class ProportionalIntensityModel(
         self,
         x: ArrayLike,
         Z: ArrayLike,
-        items: int = 1000,
+        items: "int | None" = None,
         random_state: "int | None" = None,
+        *,
+        method: "str | None" = None,
     ) -> Any:
         """
-        Estimate the mean cumulative function at ``x`` for covariates ``Z`` by
-        simulating ``items`` time-terminated sequences out to ``max(x)``.
+        The mean cumulative function (MCF): the expected number of events by
+        ``x`` of a unit with covariates ``Z``.
 
-        ``Z`` is one unit's covariate vector, so a missing (NaN) value in it
-        raises a ``ValueError``, as it does for the simulation methods,
-        instead of simulating every sequence to ``max_events``.
+        The events are a Poisson process, whose expected number is its
+        cumulative intensity, so it is :meth:`cif` at ``Z``, with nothing
+        simulated. Giving ``items`` or ``random_state`` asks for an average
+        over simulated histories instead, a check on the simulation.
+
+        Parameters
+        ----------
+
+        x : array_like
+            Times at which to evaluate the MCF.
+        Z : array_like
+            One unit's covariate vector. A missing (NaN) value in it raises
+            a ``ValueError``, as it does for the simulation methods.
+        items : int, optional
+            Number of histories to simulate, 1000 if not given.
+        random_state : int or numpy.random.Generator, optional
+            Seed for a reproducible simulation.
+        method : {"exact", "simulation"}, optional
+            If not given, ``"exact"`` unless ``items`` or ``random_state``
+            is given.
+
+        Returns
+        -------
+
+        numpy.ndarray
+            The MCF at each value of ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import CrowAMSAA, ProportionalIntensityNHPP
+        >>> x = [9, 14, 18, 20, 7, 12, 16, 19, 20, 5, 9, 13, 16, 18, 20]
+        >>> i = np.repeat([1, 2, 3], [4, 5, 6])
+        >>> c = np.isin(np.arange(15), [3, 8, 14]).astype(int)
+        >>> Z = (i == 3).astype(float).reshape(-1, 1)
+        >>> model = ProportionalIntensityNHPP.fit(
+        ...     x, Z, i=i, c=c, baseline=CrowAMSAA
+        ... )
+        >>> model.mcf([10, 20], [1.0]).round(4)
+        array([1.2614, 5.    ])
         """
-        self._sim_Z = self._unit_covariates(Z)
+        Z_unit = self._unit_covariates(Z)
+        simulating = items is not None or random_state is not None
+        if method is not None:
+            check_option("method", method, ("exact", "simulation"))
+            if method == "exact" and simulating:
+                raise ValueError(
+                    "method='exact' simulates nothing, so it takes no items "
+                    "or random_state: leave them out, or use "
+                    "method='simulation'."
+                )
+            simulating = method == "simulation"
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if x.size == 0:
-            # Nothing to simulate to (the horizon is the largest time).
             return np.empty(0)
+        if not simulating:
+            flat = x.ravel()
+            return self.cif(flat, np.tile(Z_unit, (flat.size, 1))).reshape(
+                x.shape
+            )
+        self._sim_Z = Z_unit
         np_model = self.time_terminated_simulation(
-            float(x.max()), Z, items=items, random_state=random_state
+            float(x.max()),
+            Z,
+            items=1000 if items is None else items,
+            random_state=random_state,
         )
         return np_model.mcf(x)

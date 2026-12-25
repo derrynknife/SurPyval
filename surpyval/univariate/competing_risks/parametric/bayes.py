@@ -57,6 +57,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind every credible interval of a combination.
 DRAWS = 4000
@@ -98,6 +99,7 @@ def _shape(values: npt.NDArray, levels: list[float], shape: tuple) -> Any:
     return np.stack(out, axis=-1) if len(out) == 2 else out[0]
 
 
+@names_its_missing_bounds
 class BayesianCompetingRisks(SerialisableMixin):
     """
     A Bayesian parametric competing-risks model

@@ -335,7 +335,7 @@ def _model(which):
 )
 def test_an_intensity_no_rate_is_too_large_for(which, name, alpha_ci, bound):
     model = _model(which)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     reference = _Reference(model)
     k = [f"{a} -> {b}" for a, b in MOVES].index(name)
     crit = _critical(alpha_ci, bound)
@@ -736,7 +736,7 @@ def test_a_probability_past_a_nearer_extreme(state, t, side, dev, inside):
     # point (log intensities, coefficients) this file's own likelihood
     # puts in the region, and its own probability there is further out.
     model = _regression_of_25()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     crit = _critical(0.01, "two-sided")
     inside = np.array(inside)
     assert _covariate_deviance(model, inside) < crit
@@ -917,7 +917,7 @@ def test_a_plain_fits_lr_bounds_warn_once_a_call():
     # region has 0.3147, with no warning.
     probability = "a state occupation probability"
     model = _exchange_of_16()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ask = dict(method="lr", alpha_ci=0.01)
     _one_warning(
         lambda: model.cb([2.0, 4.0], "ill", **ask), probability, "Compare it"

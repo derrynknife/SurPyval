@@ -75,7 +75,7 @@ def test_a_lag_agrees_with_jm_on_the_pbc_trial(name):
             path_covariates=[],
             **extra,
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == list(reference["params"])
     se = dict(zip(model.parameter_names, model.standard_errors()))
     for parameter, estimate in zip(model.parameter_names, model.params):

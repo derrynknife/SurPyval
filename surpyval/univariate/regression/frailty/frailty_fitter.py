@@ -80,7 +80,12 @@ from .._fit_skeleton import (
     origin_entry,
     require_finite_fit,
 )
-from .._no_maximum import baseline_start, refusal_wanted, refuse_separated
+from .._no_maximum import (
+    FRAILTY,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
+)
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
 from ..regression_data import FrameDesign, regression_times
@@ -954,7 +959,9 @@ class FrailtyFitter(FitterRepr):
             alone = SurpyvalData(
                 rows.x, c, w, rows.truncation(), group_and_sort=True
             )
-            base = baseline_start(self.dist, alone, refuse).params
+            base = baseline_start(
+                self.dist, alone, refuse, words=FRAILTY
+            ).params
             init_nat = np.concatenate(
                 [np.asarray(base, float), np.zeros(n_beta), [0.5]]
             )

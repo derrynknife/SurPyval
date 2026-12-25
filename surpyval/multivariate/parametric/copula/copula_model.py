@@ -45,6 +45,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _bootstrap
 from ._inference import (
@@ -85,6 +86,7 @@ _BOOT = "method='bootstrap'"
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
 
 
+@names_its_missing_bounds
 class CopulaModel(
     ParameterBoundsMixin, SerialisableMixin, MultivariateDistribution
 ):

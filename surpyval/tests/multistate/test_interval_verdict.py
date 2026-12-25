@@ -238,7 +238,7 @@ ORDINARY = [
 @pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal], ids=["W", "LN"])
 def test_an_ordinary_sample_is_verified_in_silence(dist, clock):
     maximum, *_, said = _outcome(_three(ORDINARY, dist, clock)[1])
-    assert maximum == "verified" and said == 0
+    assert maximum == "not proven" and said == 0
 
 
 @pytest.mark.parametrize("clock", ["forward", "reset"])
@@ -267,7 +267,7 @@ def test_a_known_time_that_one_spell_rules_out_is_not_refused():
     """The unit ill after 4 had not died by then."""
     units = ORDINARY[:5] + [("dead", 2), ("dead", 2), ("alive", 2)]
     maximum, *_ = _outcome(_three(units)[1])
-    assert maximum == "verified"
+    assert maximum == "not proven"
 
 
 @pytest.mark.parametrize("clock", ["forward", "reset"])
@@ -346,7 +346,7 @@ def test_the_data_are_not_refused_for_what_starts_the_search():
         ("dead", 4),
     ]
     maximum, params, *_ = _outcome(_three(units)[1])
-    assert maximum == "verified" and np.all(np.isfinite(params))
+    assert maximum == "not proven" and np.all(np.isfinite(params))
 
 
 def test_a_transition_apart_is_its_own_fit():
@@ -366,7 +366,7 @@ def test_a_transition_apart_is_its_own_fit():
     alone = sp.Weibull.fit(x=x, c=[2, 2, 0, 2, 1, 1])
     at = [n.startswith("up -> down") for n in both.covariance_names]
     at = np.array(at)
-    assert both.maximum == "verified"
+    assert both.maximum == "not proven"
     assert_allclose(both.params[at], alone.params, rtol=1e-12)
     assert_allclose(both.params[~at], tied.params, rtol=1e-6)
     assert_allclose(both.neg_ll(), tied.neg_ll() + alone.neg_ll(), rtol=1e-9)
@@ -376,7 +376,7 @@ def test_a_transition_apart_is_its_own_fit():
     assert np.all(cov[np.ix_(at, ~at)] == 0)
     restored = ParametricMultiState.from_dict(both.to_dict())
     assert_allclose(restored.covariance(), cov)
-    assert restored.maximum == "verified"
+    assert restored.maximum == "not proven"
 
 
 def _regression(name):
@@ -433,6 +433,6 @@ def test_a_search_that_did_not_verify_its_maximum_is_taken_up(
     maximum, params, neg_ll, said = _outcome(moves)
     assert len(stopped) == 1
     assert np.all(np.abs(stopped[0] / plain.params - 1) > 0.019)
-    assert maximum == "verified" and said == 0
+    assert maximum == "not proven" and said == 0
     assert_allclose(params, plain.params, rtol=1e-3)
     assert neg_ll <= plain.neg_ll() + 1e-6

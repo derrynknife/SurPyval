@@ -347,9 +347,11 @@ covariates is not the average of the items' curves. ``plot_bounds`` and
 
     fleet.plot()
 
-The model can also simulate items with given covariates. ``mcf(x, Z)`` estimates
-the MCF by simulation (which, for these Poisson models, reproduces ``cif`` up
-to simulation noise), and ``time_terminated_simulation(T, Z, items)``,
+``mcf(x, Z)`` is the expected number of events of one item, which for these
+Poisson models is ``cif`` itself. The model can also simulate items with given
+covariates. With ``items`` or ``random_state``, ``mcf`` averages over simulated
+items instead, a check on the simulation, and
+``time_terminated_simulation(T, Z, items)``,
 ``count_terminated_simulation(events, Z, items)`` and their ``..._data``
 versions work as for the models without covariates. Their ``Z`` is one item's
 covariate vector, so a missing (``nan``) value in it raises a ``ValueError``
@@ -917,7 +919,7 @@ A model fitted this way is an ordinary proportional-intensity model. The
 fixed-covariate predictions (``cif``, ``iif``, ``inv_cif``, ``cif_cb``,
 ``iif_cb``) answer for an item held at one covariate setting for its whole
 life; ``summary``, ``standard_errors``, ``param_cb``, ``covariance``,
-``aic`` and ``bic`` work as before; simulation and ``mcf`` simulate an item
+``aic`` and ``bic`` work as before; simulation and ``mcf`` are of an item
 at one fixed covariate vector; and ``to_dict`` / ``from_dict`` keep every
 prediction, the ones along a schedule included.
 

@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
 from .release_time import ReleaseTimeMixin
@@ -83,6 +84,7 @@ def refuse_crow(where: str, method: Any) -> None:
         )
 
 
+@names_its_missing_bounds
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,
@@ -140,6 +142,9 @@ class ParametricRecurrenceModel(
     #: parameters, ``"unknown"`` for one restored from a dict saved
     #: without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (0 for a closed form); otherwise ``None``.
+    maximum_gap: "float | None" = None
 
     # -- serialisation -----------------------------------------------------
 

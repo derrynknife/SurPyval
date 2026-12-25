@@ -48,6 +48,12 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._no_maximum import (
+    COVARIATES,
+    Words,
+    baseline_start,
+    refusal_wanted,
+)
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws
 from .mixture_cure import _follow_up
@@ -169,7 +175,18 @@ class PromotionTimeDistribution:
         # Some units never fail, whatever theta (exp(-theta) > 0)
         return float("inf")
 
-    def _fit_from_surpyval_data(self, data: Any) -> Any:
+    def _latency_start(
+        self, data: Any, held: dict | None, words: Words
+    ) -> Any:
+        """The latency fitted as if every unit could fail, or a guess at
+        it. (``held`` and ``words``: see ``baseline_start``.)"""
+        return baseline_start(
+            self.latency, data, refusal_wanted(), held, words, cured=True
+        )
+
+    def _fit_from_surpyval_data(
+        self, data: Any, held: dict | None = None, words: Words = COVARIATES
+    ) -> Any:
         """The start of the search: the latency and cure fraction of the
         mixture-cure (limited-failure) fit without covariates, the cure
         fraction ``1 - lfp_p`` read as ``exp(-theta)``."""
@@ -181,11 +198,11 @@ class PromotionTimeDistribution:
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
             except Exception:
-                fitted = self.latency._fit_from_surpyval_data(data)
+                fitted = self._latency_start(data, held, words)
                 params = [float(v) for v in fitted.params]
                 p = 0.5
         if not onp.all(onp.isfinite(params)) or not onp.isfinite(p):
-            fitted = self.latency._fit_from_surpyval_data(data)
+            fitted = self._latency_start(data, held, words)
             params, p = [float(v) for v in fitted.params], 0.5
         theta = -onp.log1p(-min(max(p, 0.02), 0.98))
 

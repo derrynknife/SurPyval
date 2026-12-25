@@ -103,6 +103,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _fmt
@@ -819,7 +820,7 @@ def _validate(model: Any) -> None:
             "of censored times around it; there is no shape to test."
         )
     if getattr(dist, "discrete", False):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not check a discrete distribution ({}): its "
             "goodness-of-fit tests and probability plot are for continuous "
             "times, not counts. Compare discrete distributions fitted to "
@@ -828,7 +829,7 @@ def _validate(model: Any) -> None:
             "model.sf with KaplanMeier.fit of the same data.".format(name)
         )
     if not isinstance(dist, OptimisedFitMixin):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not check a {} model: its goodness-of-fit "
             "tests refit the distribution to each bootstrap resample with "
             "the shared optimiser, which the {} fitter does not have. "

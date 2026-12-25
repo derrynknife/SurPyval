@@ -430,7 +430,7 @@ def _fit(name):
 @pytest.mark.parametrize("name", sorted(SIMULATED))
 def test_recovers_a_fleet_simulated_from_each_link(name):
     model = _fit(name)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = dict(
         a=3.0,
         b=1.0,
