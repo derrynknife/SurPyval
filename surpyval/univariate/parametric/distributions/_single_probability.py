@@ -26,6 +26,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     reject_structural_params,
 )
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
@@ -105,6 +106,11 @@ class SingleProbabilityMixin:
         return (U <= p).astype(int)
 
     @takes_unit
+    @refuses_surpyval_data_with(
+        "The fit of an event's probability takes arrays, not a SurpyvalData, "
+        "whose x is a time: give x the outcomes (0 or 1) and n how many "
+        "times each was seen."
+    )
     def fit(
         self, x: npt.ArrayLike, n: npt.NDArray | None = None
     ) -> Parametric:

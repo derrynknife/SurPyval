@@ -18,7 +18,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.autograd_gamma_compat import betainccln, betaincln
 from surpyval.utils.saddle_point import log_binomial_mass
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
+from surpyval.utils.who_takes import who_takes
 
 from ..parametric import Parametric
 from ._discrete_tails import refine_quantile
@@ -506,6 +508,10 @@ class Binomial_(DiscreteParametricFitter):
         )
 
     @takes_unit
+    @refuses_surpyval_data_with(
+        "Binomial.fit takes arrays, not a SurpyvalData, whose x is a time: "
+        "give x the events in each row's trials, n_trials and n."
+    )
     def fit(
         self,
         x: npt.ArrayLike,
@@ -592,6 +598,13 @@ class Binomial_(DiscreteParametricFitter):
         if x_arr.dtype.kind in "OUS":
             # (text was a TypeError from the whole-number check)
             x_arr = numeric_array(x_arr, "x")
+        if x_arr.ndim != 1:
+            raise ValueError(
+                "'x' must be the number of events in each row's trials, one "
+                f"per row; got shape {x_arr.shape}. A pair [left, right] is "
+                "an interval (c = 2), which a count of events has none of. "
+                + who_takes("inspected")
+            )
         if x_arr.shape[0] == 0:
             # As every fit says it (it gave p = nan with numpy's warning)
             raise ValueError(
@@ -612,7 +625,8 @@ class Binomial_(DiscreteParametricFitter):
 
         if c is not None and (np.atleast_1d(np.asarray(c)) != 0).any():
             raise ValueError(
-                "Binomial distribution does not support censored data"
+                "Binomial distribution does not support censored data (c): "
+                "it counts events in trials. " + who_takes("c")
             )
 
         if n is None:

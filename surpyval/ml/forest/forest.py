@@ -49,7 +49,10 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils.dataframe import RegressionDataFrameMixin
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import flatten_query
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import (
+    SurpyvalData,
+    refuses_surpyval_data_with,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -287,6 +290,11 @@ class RandomSurvivalForest(
 
     @classmethod
     @takes_unit
+    @refuses_surpyval_data_with(
+        "RandomSurvivalForest.fit takes arrays, not a SurpyvalData: pass "
+        "x=data.x, Z=data.Z, c=data.c, n=data.n and t=data.t (and "
+        "e=data.e where it holds causes)."
+    )
     def fit(
         cls,
         x: ArrayLike | None = None,

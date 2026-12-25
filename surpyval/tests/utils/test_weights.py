@@ -117,7 +117,7 @@ def test_frames_carry_the_weights():
     a = sp.Weibull.fit_from_df(df, x_col="t", w_col="w")
     b = sp.Weibull.fit([1, 2, 3], w=[0.5, 2.0, 1.5])
     assert_allclose(a.params, b.params)
-    with pytest.raises(ValueError, match="takes no `w`"):
+    with pytest.raises(ValueError, match=r"not take weights \(w_col\)"):
         sp.Bernoulli.fit_from_df(df, x_col="t", w_col="w")
 
 

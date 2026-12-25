@@ -133,6 +133,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.who_takes import who_takes
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that
@@ -993,7 +994,7 @@ class EquivalenceFitter:
                 raise ValueError(
                     f"Rows {rows} are right truncated (a finite tr, or a "
                     "finite upper bound in t): the two-clock fit takes late "
-                    "entry only. Leave the upper bounds at inf."
+                    "entry only. On one clock, " + who_takes("tr")
                 )
         try:
             size = len(np.atleast_1d(np.asarray(x, dtype=float)))

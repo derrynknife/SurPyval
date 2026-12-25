@@ -51,6 +51,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.who_takes import refuses_other_letters
 
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws
@@ -325,6 +326,7 @@ class MixtureCureFitter(DistributionalFitter):
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
 
+    @refuses_other_letters()
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -432,6 +434,7 @@ class MixtureCureFitter(DistributionalFitter):
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

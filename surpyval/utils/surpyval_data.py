@@ -31,6 +31,7 @@ from surpyval.utils.warnings import (
     warn_masked,
     warn_suspension_types,
 )
+from surpyval.utils.who_takes import kind_of, who_takes
 
 
 class SurpyvalData(MeasurementsMixin, ReshapeMixin):
@@ -3560,7 +3561,7 @@ def accepts_surpyval_data(method: F) -> F:
         lost += _fill_histories(data, names, state, filled)
         filled.update(markers)
         if lost:
-            raise ValueError(lost_message(lost, "e" in names))
+            raise ValueError(lost_message(lost, "e" in names, kind_of(names)))
         bound.arguments.update(filled)
         return with_data_unit(
             named_fit(
@@ -3693,6 +3694,16 @@ _WITHOUT_PARTS = {
 }
 
 
+# What a fit cannot take, and the form of data (``who_takes``) that says
+# which models do.
+_TAKEN_BY_FORM = {
+    "censoring": "c",
+    "counts": "n",
+    "left truncation": "tl",
+    "right truncation": "tr",
+}
+
+
 # What a fit cannot take that is not a thing the data holds but a shape of
 # it, each said in a clause of its own.
 _OWN_CLAUSE = {
@@ -3703,10 +3714,13 @@ _OWN_CLAUSE = {
 }
 
 
-def lost_message(lost: list, takes_event_types: bool) -> str:
+def lost_message(
+    lost: list, takes_event_types: bool, kind: str = "lifetime"
+) -> str:
     """The refusal of ``fit(data)`` for data holding what the fit has no
     argument for, ``lost``, naming the call that fits without it and the
-    model that takes it (#933)."""
+    model that takes it (#933). ``kind`` is the fit's kind of model
+    (:func:`~surpyval.utils.who_takes.kind_of`)."""
     own = [p for p in lost if p in _OWN_CLAUSE or p.startswith("takes ")]
     what = " or ".join(
         part.split(" (")[0] for part in lost if part not in own
@@ -3740,6 +3754,9 @@ def lost_message(lost: list, takes_event_types: bool) -> str:
                 else ""
             )
         )
+    for part, form in _TAKEN_BY_FORM.items():
+        if part in lost:
+            takes.append(who_takes(form, kind).removesuffix("."))
     if "weights" in lost:
         takes.append(
             "weights w are taken by KaplanMeier, NelsonAalen, "

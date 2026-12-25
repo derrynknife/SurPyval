@@ -86,6 +86,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
+from surpyval.utils.who_takes import refuses_other_letters
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -1316,6 +1317,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

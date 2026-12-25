@@ -22,6 +22,7 @@ from surpyval.utils.validation import (
     all_in_unit_interval,
     warn_outside_unit_interval,
 )
+from surpyval.utils.who_takes import refuses_other_letters
 
 # The estimation machinery lives in ``optimised_fit`` and ``_fit_inputs``;
 # its public names are importable from here as they always were.
@@ -1886,6 +1887,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         self._check_params(params)
         return model
 
+    @refuses_other_letters()
     def fit_bayes(
         self,
         x: Any = None,
@@ -1993,6 +1995,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             importance=importance,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

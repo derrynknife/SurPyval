@@ -35,6 +35,8 @@ from surpyval.utils import is_missing_event, refuse_time_values
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.recurrent_data import takes_terminal_column
 from surpyval.utils.units import takes_unit
+from surpyval.utils.weights import refuse_unsupported_weights
+from surpyval.utils.who_takes import MEANING, kind_of, who_takes
 
 
 class fitter_method:
@@ -253,10 +255,19 @@ def call_fit(
     takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
     for key in arrays:
         if params and not takes_any and key not in params:
+            if key == "w":
+                raise refuse_unsupported_weights(
+                    fitter, method, arg_names.get(key, key)
+                )
             raise ValueError(
                 f"{_fitter_name(fitter)}.{method} takes no `{key}`, so "
                 f"{method}_from_df cannot use the column given as "
-                f"`{arg_names.get(key, key)}`"
+                f"`{arg_names.get(key, key)}`. "
+                + (
+                    who_takes(key, kind_of(params.keys()))
+                    if key in MEANING
+                    else ""
+                )
             )
     for key in fit_options:
         if key in arrays:

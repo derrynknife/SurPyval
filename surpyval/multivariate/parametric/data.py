@@ -52,6 +52,14 @@ def check_axes(model: str, data: Any, n_axes: int, meaning: str) -> None:
         )
 
 
+#: The refusal of a pair of times where one is read.
+_ONE_TIME = (
+    "{} holds one time for each row and series, an array of shape (rows, "
+    "series); got shape {}. Give an interval by its ends, xl and xr, with "
+    "c = 2 for that row and series."
+)
+
+
 class MultivariateSurpyvalData:
     """Normalise and hold row-aligned multivariate survival data.
 
@@ -311,6 +319,8 @@ class MultivariateSurpyvalData:
                 for xi in x:
                     refuse_time_values(xi, name)
             series = [np.asarray(xi, dtype=float) for xi in x]
+            if name is not None and any(xi.ndim > 1 for xi in series):
+                raise ValueError(_ONE_TIME.format(name, np.shape(x)))
             lengths = [len(np.atleast_1d(xi)) for xi in series]
             if len(set(lengths)) > 1:
                 # numpy's "all the input array dimensions ... must match"
@@ -324,6 +334,8 @@ class MultivariateSurpyvalData:
             x = numeric_array(x, "x")
             if x.ndim == 1:
                 x = x.reshape(-1, 1)
+            if x.ndim > 2 and name is not None:
+                raise ValueError(_ONE_TIME.format(name, x.shape))
         return x
 
     def dimension(self, d: int | str) -> tuple:

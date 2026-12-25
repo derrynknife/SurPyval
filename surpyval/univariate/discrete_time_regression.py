@@ -66,12 +66,14 @@ from surpyval.univariate.binomial_regression import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.who_takes import refuses_other_letters
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -1925,6 +1927,11 @@ class DiscreteTimeRegression_:
             "on the hazard per count"
         )
 
+    @refuses_other_letters()
+    @refuses_surpyval_data_with(
+        "DiscreteTimeRegression.fit takes arrays, not a SurpyvalData: pass "
+        "x=data.x, Z=data.Z, c=data.c, n=data.n and tl=data.tl."
+    )
     def fit(
         self,
         x: npt.ArrayLike,
@@ -2047,6 +2054,7 @@ class DiscreteTimeRegression_:
             link, baseline, params, x_, c_, n_, tl_, Zarr, names
         )
 
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: pd.DataFrame,
@@ -2087,7 +2095,7 @@ class DiscreteTimeRegression_:
         if w_col is not None:
             from surpyval.utils.weights import refuse_unsupported_weights
 
-            raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
+            raise refuse_unsupported_weights(self, "fit", "w_col")
         df = require_frame(df)
         for name, col in (
             ("x_col", x_col),

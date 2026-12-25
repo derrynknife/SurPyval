@@ -191,6 +191,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.who_takes import who_takes
 
 from .._aliasing import (
     aliased_bound,
@@ -1272,7 +1273,7 @@ class RankAFT_(FitterRepr):
             n,
             censoring=(
                 "RankAFT supports only observed (c=0) and right-censored "
-                "(c=1) data."
+                "(c=1) data. " + who_takes("inspected", "regression")
             ),
         )
         order = canonical_rows(x_a, c_a, n_a, tl_a, Z_a)

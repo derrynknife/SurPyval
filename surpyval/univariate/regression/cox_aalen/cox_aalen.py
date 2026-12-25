@@ -229,7 +229,7 @@ def _validate(
             "The Cox-Aalen model supports only observed (c=0) and "
             "right-censored (c=1) data; for left or interval censored data "
             "fit CoxPH (whose full-likelihood route takes them) or a "
-            "parametric regression."
+            "parametric regression such as WeibullPH."
         ),
         truncation=(
             "The Cox-Aalen model takes left truncation (delayed entry) "

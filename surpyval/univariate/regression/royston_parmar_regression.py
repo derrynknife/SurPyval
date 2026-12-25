@@ -61,6 +61,7 @@ from surpyval.utils.linalg import fixed_order_dot
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.who_takes import refuses_other_letters
 
 from ._aliasing import dataframe_covariates
 from .parametric_regression_model import ParametricRegressionModel
@@ -459,6 +460,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             x, Z, c=c, n=n, t=t, init=init, fixed=fixed, center=center, w=w
         )
 
+    @refuses_other_letters()
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -572,6 +574,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

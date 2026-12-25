@@ -2313,8 +2313,8 @@ def _check_data(
         raise ValueError(
             "A vine copula does not take truncated data (t): its "
             "likelihood divides by the vine's mass over the window, which "
-            "is not computed. A copula of two series takes truncation: "
-            "fit the series in pairs."
+            "is not computed. A copula of two series, such as Clayton or "
+            "Frank, takes truncation: fit the series in pairs."
         )
     if order is None:
         return

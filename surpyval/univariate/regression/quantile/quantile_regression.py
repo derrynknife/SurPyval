@@ -84,6 +84,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.who_takes import who_takes
 
 from .._aliasing import (
     aliased_columns,
@@ -1206,7 +1207,8 @@ class QuantileRegression_(FitterRepr):
             n,
             censoring=(
                 "QuantileRegression supports only observed (c=0) and "
-                "right-censored (c=1) data."
+                "right-censored (c=1) data. "
+                + who_takes("inspected", "regression")
             ),
         )
         if np.any(~np.isfinite(x_a)) or np.any(x_a <= 0):

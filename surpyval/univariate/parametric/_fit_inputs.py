@@ -247,12 +247,15 @@ def _check_mps_data(surv_data: SurpyvalData) -> None:
 
     if (surv_data.tl[0] != surv_data.tl).any():
         raise ValueError(
-            "Left truncated value can only be single number when using MPS"
+            "Left truncated value can only be single number when using MPS: "
+            "one tl for every row. Use how='MLE', which takes one per row."
         )
 
     if (surv_data.tr[0] != surv_data.tr).any():
         raise ValueError(
-            "Right truncated value can only be single number when using " "MPS"
+            "Right truncated value can only be single number when using "
+            "MPS: one tr for every row. Use how='MLE', which takes one per "
+            "row."
         )
 
 
@@ -841,11 +844,17 @@ class FitInputsMixin:
             raise ValueError(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = "Mean square error doesn't yet support truncation"
-            raise NotImplementedError(detail)
+            detail = (
+                "Mean square error doesn't yet support truncation (t, tl, "
+                "tr). Use how='MLE', which does."
+            )
+            raise ValueError(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
-            detail = "Method of moments doesn't support truncation"
+            detail = (
+                "Method of moments doesn't support truncation (t, tl, tr). "
+                "Use how='MLE', which does."
+            )
             raise ValueError(detail)
 
         if (lfp or zi) and (how != "MLE"):
@@ -907,7 +916,10 @@ class FitInputsMixin:
             )
 
         if surpyval.utils.check_no_censoring(surv_data.c) and (how == "MOM"):
-            raise ValueError("Method of moments doesn't support censoring")
+            raise ValueError(
+                "Method of moments doesn't support censoring (c). Use "
+                "how='MLE', which does."
+            )
 
         if (
             (surpyval.utils.no_left_or_int(surv_data.c))
@@ -916,7 +928,8 @@ class FitInputsMixin:
         ):
             detail = (
                 "Probability plotting estimation with left or "
-                "interval censoring only works with Turnbull heuristic"
+                "interval censoring (c = -1 or 2) only works with Turnbull "
+                "heuristic: heuristic='Turnbull', or use how='MLE'"
             )
             raise ValueError(detail)
 

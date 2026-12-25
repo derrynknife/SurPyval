@@ -48,9 +48,13 @@ from surpyval.utils import check_covariate_rows, finite_covariate_mask
 from surpyval.utils.dataframe import RegressionDataFrameMixin
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import check_paired_rows, flatten_query
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import (
+    SurpyvalData,
+    refuses_surpyval_data_with,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
+from surpyval.utils.who_takes import who_takes
 
 Random = np.random.Generator | np.random.RandomState
 
@@ -233,7 +237,8 @@ def parse_causes(
     if np.isfinite(np.asarray(data.t[:, 1], dtype=float)).any():
         raise ValueError(
             f"A {model} grown with causes (e) does not take right truncation "
-            "(tr), as the competing-risks estimates do not: leave it out."
+            "(tr), as the competing-risks estimates do not. "
+            + who_takes("tr", "causes-regression")
         )
     failed = c == 0
     masked = int(sum(v is None for v in e[failed]))
@@ -475,6 +480,11 @@ class SurvivalTree(
 
     @classmethod
     @takes_unit
+    @refuses_surpyval_data_with(
+        "SurvivalTree.fit takes arrays, not a SurpyvalData: pass x=data.x, "
+        "Z=data.Z, c=data.c, n=data.n and t=data.t (and e=data.e where it "
+        "holds causes)."
+    )
     def fit(
         cls,
         x: ArrayLike | None = None,
