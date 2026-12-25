@@ -101,7 +101,10 @@ sample, and 0.03 of it by ``"log-log"``.
 **What it costs.** The two-sided interval of ``"mixed"`` is 1.16 times as
 wide as that of ``"log-log"`` on average (over the 117 ages where both cover
 93% or more), and at most ages it holds the truth more often than it says: a
-95% interval held it in 97.1% of samples. Where a unit lies well inside the
+95% interval held it in 97.1% of samples. It is most cautious where few have
+failed: of 90% intervals for one of two arms, 200 units in all, 96.8% held the
+truth at the age by which 5% of the arm have failed (93.5% by ``"log-log"``),
+and 91.0% at its median life (89%). Where a unit lies well inside the
 data, or in an arm of its own, ``"log-log"`` keeps its 95% with a narrower
 interval, and is one word away.
 
