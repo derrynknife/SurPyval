@@ -643,6 +643,15 @@ def _poisson_summary(
     return tuple(np.where(mean > 0, e, 0.0) for e in ends)  # type: ignore
 
 
+def _warn_beyond(model: Any, latest: np.ndarray) -> None:
+    """What a forecast to the ages ``latest`` rests on, where the model's
+    process has something to say of it (``SplineNHPP``). (The total over
+    causes has no one process, and the constant rate nothing to say.)"""
+    warn = getattr(getattr(model, "dist", None), "_warn_beyond", None)
+    if warn is not None:
+        warn(latest)
+
+
 def _intensity_forecast(
     model: Any,
     age: Any,
@@ -702,9 +711,7 @@ def _intensity_forecast(
         Z_arr = np.asarray(Z, dtype=float)
         Z_arr = Z_arr.reshape(1, -1) if Z_arr.ndim < 2 else Z_arr
         args = (np.broadcast_to(Z_arr, (k, Z_arr.shape[1])),)
-    # (the total over the causes has no one process)
-    if hasattr(model, "dist"):
-        model.dist._warn_beyond(np.minimum(age_arr + h[-1], end_limit))
+    _warn_beyond(model, np.minimum(age_arr + h[-1], end_limit))
     start = np.asarray(model.cif(age_arr, *args), dtype=float)
     mean = np.empty((k, h.size))
     for j, hj in enumerate(h):
@@ -889,9 +896,7 @@ def _frailty_forecast(
         Z_arr = Z_arr.reshape(1, -1) if Z_arr.ndim < 2 else Z_arr
         kwargs["Z"] = np.broadcast_to(Z_arr, (k, Z_arr.shape[1]))
     # Each unit's cumulative intensity ahead, at frailty 1
-    # (the total over the causes has no one process)
-    if hasattr(model, "dist"):
-        model.dist._warn_beyond(np.minimum(age_arr + h[-1], end_limit))
+    _warn_beyond(model, np.minimum(age_arr + h[-1], end_limit))
     start = np.asarray(model.cif(age_arr, **kwargs), dtype=float)
     at_one = np.empty((k, h.size))
     for j, hj in enumerate(h):
