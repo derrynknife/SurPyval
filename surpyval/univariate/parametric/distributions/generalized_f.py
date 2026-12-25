@@ -1148,10 +1148,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
             v = z + mpmath.log(s1) - mpmath.log(s2)
             # s1 v - (s1 + s2) log(1 + e^v), which is -s2 v at a huge v
-            if v > 0 and mp_beyond(v):
-                powers = -s2 * v
+            if mp_beyond(v):
+                powers = -s2 * v if v > 0 else s1 * v
             else:
-                powers = s1 * v - (s1 + s2) * mpmath.log1p(mp_exp(v))
+                powers = s1 * v - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
             value = (
                 mpmath.log(delta)
                 - mpmath.log(sigma)
