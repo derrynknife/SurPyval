@@ -17,7 +17,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import minimize
-from scipy.stats import chi2
+from scipy.stats import chi2, gamma
 
 import surpyval as sp
 
@@ -159,3 +159,69 @@ def test_a_level_below_the_first_hump_stops_there():
         assert searches._lr_offset_cap == pytest.approx(118.89, abs=0.05)
     with searches._at_level(1.0):
         assert searches._lr_offset_cap == pytest.approx(119.5, abs=1e-6)
+
+
+#: Lives past 0.17 whose fit has a shape below 1 already: from there it is
+#: downhill to the corner, but for a rise of 0.70
+PAST_THE_CORNER = [
+    *[0.182, 0.1933, 0.1937, 0.2032, 0.2153, 0.231, 0.2327, 0.2338, 0.2405],
+    *[0.253, 0.2548, 0.2559, 0.271, 0.2829, 0.2942, 0.2959, 0.3041, 0.3266],
+    *[0.3415, 0.352, 0.3851, 0.3859, 0.389, 0.3951, 0.4483, 0.4576, 0.482],
+    *[0.4981, 0.4991, 0.518, 0.5242, 0.5272, 0.5398, 0.5554, 0.5578, 0.5672],
+    *[0.5749, 0.593, 0.606, 0.6216, 0.6237, 0.6308, 0.6359, 0.6467, 0.7236],
+    *[0.7593, 0.8596, 0.8704, 0.8754, 0.9085, 0.9198, 0.9708, 1.0328, 1.0367],
+    *[1.0551, 1.0817, 1.0836, 1.1106, 1.1223, 1.1253, 1.1516, 1.1582, 1.204],
+    *[1.2269, 1.2421, 1.3339, 1.3412, 1.3712, 1.422, 1.548, 1.6292, 1.7049],
+    *[1.7141, 1.812, 1.836, 1.8379, 2.0796, 2.2174, 2.2355, 2.2395, 2.3406],
+    *[2.3733, 2.3843, 2.4687, 2.571, 2.6885, 2.699, 3.0885, 3.2628],
+]
+
+
+def _gamma_deviance(model, offset):
+    """The least deviance of a Gamma of the lives past 0.17 at ``offset``."""
+    x = np.array(PAST_THE_CORNER) - offset
+    entry = max(0.17 - offset, 0.0)
+
+    def nll(u):
+        shape, rate = np.exp(u)
+        log_f = gamma.logpdf(x, shape, scale=1 / rate)
+        return -(log_f - gamma.logsf(entry, shape, scale=1 / rate)).sum()
+
+    found = [
+        minimize(nll, np.log([shape, 1.0]), method="Nelder-Mead").fun
+        for shape in (0.5, 1.0, 1.5)
+    ]
+    return 2 * (min(found) - model.neg_ll())
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.01])
+def test_a_fit_that_is_downhill_to_the_corner(alpha_ci):
+    # Every search near the first failure is refused, as better than the fit,
+    # and that was read as a wall no level gets over
+    model = _fit(dict(x=PAST_THE_CORNER, tl=0.17), "Gamma")
+    way = [_gamma_deviance(model, g) for g in np.linspace(0.14, 0.18, 9)]
+    crit = chi2.ppf(1 - alpha_ci, 1)
+    assert max(way) < 0.71 < crit and way[-1] < 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        # (it was 0.17329 at 99%, and 0.17323 at 80% in 0.34)
+        ends = model.param_cb("gamma", alpha_ci=alpha_ci, method="lr")
+    assert ends[1] == 0.182
+    # Its upper bound was 0.5817 at 80%, in silence, and there is none
+    with pytest.warns(RuntimeWarning, match="the likelihood is unbounded"):
+        found = model.cb([0.9], on="sf", alpha_ci=alpha_ci, method="lr")
+    assert np.isnan(found).all()
+
+
+def test_a_shape_below_1_with_no_rise_on_the_way():
+    # Every offset past the fit's is a better one, so every level's region
+    # goes there
+    x = _weibull(100, 100, 60, 0.9)
+    data = dict(x=x[x > 105.0], tl=105.0)
+    model = _fit(data)
+    alpha, beta = model.params
+    way = [_neg_ll(data, g, alpha, beta) for g in (104.9, 105.1, 105.19)]
+    assert beta < 1 and max(way) < model.neg_ll() + 0.01
+    searches = model._lr_extended()
+    assert searches._lr_offset_pass()[0] == 0.0
+    assert all(searches._lr_corner(chi2.ppf(q, 1)) for q in (0.8, 0.99))

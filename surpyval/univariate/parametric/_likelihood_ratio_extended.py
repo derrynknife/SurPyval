@@ -1181,7 +1181,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         each from the ones before, until the deviance has fallen to half
         its highest, at a gap below the range of the data (further out, on
         the ridge of a fit that ran off, it is level but for noise), and is
-        on the way to the corner (``_lr_above_the_corner``), or no double
+        on the way to the corner (``_lr_unguarded``), or no double
         lies between. Each highest point before such a fall is refined, and
         kept (``_lr_offset_humps``). Where the doubles end first, the profile
         goes on rising to the height that ``_lr_finite_at_origin`` finds.
@@ -1257,20 +1257,30 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             near = float(onp.exp(step))
             if near < 4.0 * float(onp.spacing(abs(hi))):
                 last = hump()
-                above = self._lr_above_the_corner(steps[-1], path)
-                if above is not None:
-                    top = 2.0 * (self._lr_finite_at_origin(above) - nll_hat)
+                own = self._lr_unguarded(steps[-1], path)
+                if own is not None and own[2]:
+                    top = 2.0 * (self._lr_finite_at_origin(own[0]) - nll_hat)
                     if last is None or top > last[0]:
                         last = top, hi - float(onp.exp(steps[-1]))
                 break
             dev = deviance(step)
+            if dev == onp.inf:
+                # Refused from every start: no fit there, or each of them
+                # better than the reported one, on the way to the corner
+                own = self._lr_unguarded(step, path)
+                if own is not None:
+                    dev = 2.0 * (own[1] - nll_hat)
             if onp.isnan(dev):
                 return None
             steps.append(step)
             devs.append(dev)
             if near < spread and dev < 0.5 * max(devs[first:]):
                 last = hump()
-                if self._lr_above_the_corner(step, path) is None:
+                own = self._lr_unguarded(step, path)
+                if own is None or not own[2]:
+                    if own is not None and last is None and not humps:
+                        # Down to the corner from the estimate itself
+                        last = 0.0, hi - near
                     break
                 # (not on the way down to the corner: it rises again)
                 if last is not None:
@@ -1281,21 +1291,21 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self.__dict__["_lr_offset_humps"] = humps
         return max(humps) if humps else None
 
-    def _lr_above_the_corner(
+    def _lr_unguarded(
         self, log_gap: float, path: _LRPath
-    ) -> npt.NDArray | None:
+    ) -> tuple[npt.NDArray, float, bool] | None:
         """The best fit with the offset ``exp(log_gap)`` below the first
-        failure, where the density at the origin of its shape is 0 and the
-        likelihood is not yet on the way up to the corner, where it is
-        unbounded; ``None`` where it is, or for a family that is not known
-        here (``_FINITE_AT_ORIGIN``) or whose shape is held.
+        failure, by the model's own likelihood, with no guard above the
+        fit's; its negative log-likelihood; and whether the density at the
+        origin of its shape is 0: the likelihood is then not yet on the way
+        up to the corner, where it is unbounded. ``None`` for a family not
+        known here (``_FINITE_AT_ORIGIN``) or whose shape is held.
 
         A deviance that falls again on the way to the first failure need not
         be that way up: with lives entered late it has a hump next to the
-        entry time (1.28 on 190 lives, and 5.7 further on). The likelihood
-        is the model's own here, with no guard above the fit's."""
+        entry time (1.28 on 190 lives, and 5.7 further on)."""
         entry = _FINITE_AT_ORIGIN.get(self.dist.name)
-        if entry is None or not path.u:
+        if entry is None:
             return None
         k, value = entry
         j, shape = cast(int, self._gamma_idx), self._core_idx[k]
@@ -1308,7 +1318,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             return None
         coords, _ = self._lr_coords()
         phi = onp.array(self.params, dtype=float)
-        phi[free] = [coords[i].from_u(u) for i, u in zip(free, path.u[-1])]
+        if path.u:
+            last = zip(free, path.u[-1], strict=True)
+            phi[free] = [coords[i].from_u(u) for i, u in last]
         phi[j] = float(self._bounds[j][1]) - float(onp.exp(log_gap))
         found = []
         for times in (1.0, 0.8):
@@ -1316,9 +1328,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if times < 1.0:
                 start[shape] = times * value(*phi[self._core_idx])
             found.append(self._lr_solved_from(start, free))
-        best = min(found, key=lambda one: one[1])[0]
+        best, nll = min(found, key=lambda one: one[1])
         above = best[shape] > value(*best[self._core_idx])
-        return best if above else None
+        return best, nll, bool(above)
 
     def _lr_solved_from(
         self,
@@ -2647,11 +2659,25 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         them (``_corner_side``), and the deviance there is noise
         (``_lr_walk``'s *Resolution*); the walk had got within the corner
         gap of ``_lr_corner`` before it, which is where the offset's
-        interval ends."""
-        if not (onp.isnan(value) and idx == self._gamma_idx and direction > 0):
+        interval ends. And wherever it ends short of there at a level whose
+        region is known to reach the corner (``_lr_offset_pass``): a wall
+        that it took for a crossing, at 80% and not at 95%, or on one
+        processor and not on the next."""
+        if idx != self._gamma_idx or not direction > 0:
             return value
         hi = self._bounds[idx][1]
         key = self._lr_key(idx, crit, direction)
+        between = self._lr_offset_pass()
+        if between is not None and crit >= between[0] and value < hi:
+            nll = self._lr_unguarded(float(onp.log(hi - value)), _LRPath())
+            if nll is not None and nll[1] < self._lr_reference_nll():
+                self.__dict__.setdefault("_lr_above", {})[key] = float(value)
+            for kept in ("_lr_unresolved", "_lr_open"):
+                self.__dict__.get(kept, {}).pop(key, None)
+            self.__dict__["_lr_sides"][key] = float(hi)
+            return float(hi)
+        if not onp.isnan(value):
+            return value
         unresolved = self.__dict__.get("_lr_unresolved", {})
         beyond = unresolved.get(key)
         if hi is None or beyond is None:
