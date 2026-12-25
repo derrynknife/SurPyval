@@ -789,7 +789,9 @@ v0.36 (unreleased)
 - **A regression in which laws of different spreads fit equally well is refused** with
   "No single best fit": all that is known of each group is the share that failed in one
   stretch, or by one age. Give the shape or spread (``fixed=``), or look at units at more
-  than one age. This holds for the proportional hazards, accelerated failure time,
+  than one age. For a distributional regression, give those parameters no covariates
+  (``covariates=``) as well; for a cure or zero-inflated one, give every parameter of the
+  law of the lives. This holds for the proportional hazards, accelerated failure time,
   proportional odds, additive hazards, accelerated life, distributional and
   Royston-Parmar regressions. Some of them said that the likelihood "keeps increasing" at
   a value it had reached (``NormalAFT``, ``GammaPH``), and others returned one of the many
@@ -912,6 +914,8 @@ v0.36 (unreleased)
   the fit could stop 3 to 93 short in the log-likelihood, with "No finite maximum" or
   "unverified". Where rounding of such numbers is as large as what is claimed the fit says
   ``"not proven"``, and where it costs more than 0.001, ``"unverified"``.
+- **``fit_anyway()`` fits regressions on units all looked at at one age.** The baseline
+  that the search starts from was refused, with the refusals turned off.
 
 v0.35 (24 December 2026)
 ------------------------
