@@ -1,5 +1,5 @@
 Changelog
-==
+=========
 v0.36 (unreleased)
 ------------------
 
@@ -11,6 +11,7 @@ v0.36 (unreleased)
   linear algebra waited for each other. It now takes about 1 ms a step, busy or
   not. Critical values move by less than 1e-12.
 
+=========
 v0.35 (24 December 2026)
 ------------------------
 
