@@ -483,7 +483,7 @@ def test_the_far_shapes_of_two_lives():
 def test_a_share_that_meets_its_end_on_the_way():
     """Two lives a factor of e^9 apart: a step that took a share past 1 sent
     the search for the rest back and forth, and the proof gave up after 9
-    seconds."""
+    seconds. The second life is best without a cured share."""
     y = [-9.4758, -9.2939, -0.5024, -9.4223, 0.2443, 0.5598, -9.2870]
     y = np.array([*y, -0.0561, -9.4072, -9.6418, 0.4763])
     n = [1.84, 0.88, 2.99, 1.31, 1.66, 27.6, 2.83, 1.18, 21.3, 1.82, 29.4]
@@ -492,9 +492,11 @@ def test_a_share_that_meets_its_end_on_the_way():
     problem = _one_shape.Problem(
         y, np.array(n), failed, np.eye(2)[life], life, True
     )
-    b = 5.4878
+    shapes = np.geomspace(0.35, 23, 60)
+    assert np.all(np.isfinite(problem.at_shapes(shapes).value))
+    assert _one_shape.no_maximum(problem).tolist() == [False, True]
+    b = 5.4875941
     ll = float(problem.at_shapes([b]).value[0])
-    found = _one_shape.prove(problem, b, ll)
-    assert found.gap is not None and found.gap < 1e-6
-    # nor does a number that is not a likelihood of these data prove a thing
-    assert _one_shape.prove(problem, b, ll + 1).gap is None
+    assert _one_shape.prove(problem, b, ll).gap is None
+    # nor is a number that no parameters reach proven to be the highest
+    assert _one_shape.prove(problem, b, ll + 1e-3).gap is None
