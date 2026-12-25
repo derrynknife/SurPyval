@@ -620,7 +620,7 @@ def _refuse_runoff(
             )
         else:
             mine = (cause == k) | ((cause < 0) & (b < last))
-            stop = np.where((b == last) & ~shared, last - 1, b)
+            stop = b if shared else np.where(b == last, last - 1, b)
             at = np.flatnonzero(mine & (stop >= a))
             other = np.flatnonzero((cause >= 0) & (cause != k))
             # (the last atom at which that cause can strike)
