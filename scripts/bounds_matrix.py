@@ -250,8 +250,10 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         x = T._query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        # (a copula regression's covariates are one set a series)
+        for name in ("stratum", "Z", "Z_dependence"):
+            if name in case.call_kwargs:
+                kw.setdefault(name, case.call_kwargs[name])
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
