@@ -16,6 +16,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 with warnings.catch_warnings():
     # (the deprecated names)
@@ -107,7 +108,7 @@ def test_the_refusal_names_a_fit_that_gives_the_model(factory):
     x = np.minimum(x, 7.0)
     rows = np.column_stack([np.where(c == 0, x - 1, x), x])
     model = quietly(make(sp.Weibull).fit, rows, Z, np.where(c == 0, 2, 1))
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
 
     def neg_ll(params):
         S = [make(sp.Weibull).sf(t, Z, *params) for t in (x - 1, x)]

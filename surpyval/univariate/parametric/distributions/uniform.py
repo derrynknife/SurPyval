@@ -13,6 +13,8 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
+
 
 def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
     """The hazard, ``1 / (b - x)`` on ``[a, b]``, without the rounding of
@@ -502,10 +504,15 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         if m == 0:
             return 1
         else:
-            out = np.zeros(m + 1)
-            for i in range(m + 1):
-                out[i] = a**i * b ** (m - i)
-            return np.sum(out) / (m + 1)
+            # over the larger end, whose power is put back last: a sum of
+            # powers that overflow with opposite signs is no number
+            scale = np.maximum(np.abs(a), np.abs(b))
+            c, d = a / scale, b / scale
+            out = sum(c**i * d ** (m - i) for i in range(m + 1))
+            return power_product(out / (m + 1), (scale, m))
+
+    def _var(self, a: Any, b: Any) -> Any:
+        return power_product(1.0 / 12.0, (b - a, 2))
 
     def entropy(self, a: Boxable, b: Boxable) -> Boxable:
         r"""
@@ -730,9 +737,9 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
 
     def _mom(self, x: npt.NDArray) -> tuple[float, float]:
         mu_1 = np.mean(x)
-        mu_2 = np.mean(x**2)
-
-        d = np.sqrt(3 * (mu_2 - mu_1**2))
+        # (from the distances to the mean, whose digits a sample far from 0
+        # would lose in its second moment)
+        d = np.sqrt(3 * np.var(x))
         a = mu_1 - d
         b = mu_1 + d
         return a, b

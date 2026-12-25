@@ -4123,9 +4123,8 @@ def test_option_convention(key):
             for o, m, ps in sigs
         ]
         # CoxPH.fit_bayes's (and fit_bayes_from_df's) "method" chooses
-        # the engine ("auto", "grid" or "laplace"), not the ties: the
-        # Bayesian Cox fit takes Breslow's ties only, as its docstring
-        # and the docs say, and refuses tie_method.
+        # the engine ("auto", "grid" or "laplace"), not the ties, which
+        # are its tie_method.
         sigs = [
             (
                 (o, m, [p for p in ps if p.name != "method"])

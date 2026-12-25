@@ -229,7 +229,7 @@ def test_fit_does_not_warn_at_an_interior_maximum():
         warnings.simplefilter("always")
         model = GeneralizedF.fit(x, c=c)
     assert not [w for w in caught if "maximum" in str(w.message)]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     y = np.median(np.log(x))
     ll_limit = _best_asymmetric_laplace_ll(
         x, c, [[model.params[0], 0.0, 0.0], [y, 0.5, 1.0], [y, 1.0, 0.0]]
@@ -315,7 +315,7 @@ def test_bootstrap_refits_skip_the_limit_check():
         warnings.simplefilter("ignore")
         with estimates_only():
             model = GeneralizedF.fit(x, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     calls = []
     original = GeneralizedF._ridge_limits
 

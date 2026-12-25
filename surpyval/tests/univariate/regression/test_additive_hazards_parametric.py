@@ -288,10 +288,12 @@ def test_additive_hazards_warns_on_the_support_boundary():
     Z = np.random.binomial(1, 0.5, 300).reshape(-1, 1).astype(float)
     x = Weibull.random(300, 10, 2) * np.exp(1.5 * Z[:, 0])
     with pytest.warns(
-        UserWarning,
-        match="boundary of the model's support.*may have stopped short of it",
-    ):
+        UserWarning, match="boundary of the model's support"
+    ) as said:
         model = WeibullAH.fit(x, Z)
+    # It is the maximum on that boundary (#2190), so nothing says that it
+    # may be short of it
+    assert not any("stopped short" in str(w.message) for w in said)
     assert model.maximum == "unverified"
     H = np.ravel(model.model.Hf(x, Z, *model.params))
     assert H.min() >= 0 and H.min() < 1e-6

@@ -53,7 +53,8 @@ Cox regression
 --------------
 
 ``CoxPH.fit_bayes``: a piecewise-constant baseline hazard with gamma
-priors on its heights, which integrate out in closed form; see "Cox
+priors on its heights, which integrate out in closed form, with Efron's
+ties (the default) or Breslow's; see "Cox
 regression: a prior on a hazard ratio, no baseline family" in
 :doc:`Bayesian Fitting with SurPyval`, and :mod:`surpyval.bayes.cox` for
 the construction.

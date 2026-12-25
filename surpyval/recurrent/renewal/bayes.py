@@ -695,6 +695,9 @@ class SimulatedCount(CountDistribution):
     that shape followed by their own, and ``interval`` a last ``[lower,
     upper]`` axis.
 
+    The probabilities are the shares of the simulated futures, so a count
+    larger than any simulated has probability 0.
+
     Attributes
     ----------
     duration : float or numpy.ndarray
@@ -1291,7 +1294,8 @@ class BayesianRenewal(BayesianResult):
 
         (``count`` on a renewal model fitted by maximum likelihood is over
         the first ``duration`` of one *new* unit, at the fitted
-        parameters: :meth:`RenewalModel.count`.)
+        parameters: :meth:`RenewalModel.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`.)
 
         Parameters
         ----------

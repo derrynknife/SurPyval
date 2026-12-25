@@ -262,11 +262,13 @@ def test_left_and_right_censored_rows_with_overlap_are_identifiable():
     c = [1, 1, -1, 1]
     model = surpyval.Normal.fit(x, c)
     assert model.maximum == "verified"
-    # Without the overlap it is still refused, as is an exact value.
-    with pytest.raises(ValueError):
-        surpyval.Normal.fit([1.0, 2.0, 3.0, 4.0], [1, 1, 1, -1])
-    with pytest.raises(ValueError):
-        surpyval.Normal.fit([1.0, 2.0, 3.0, 4.0], [1, 0, 1, 1])
+    # An exact failure below a right censored value too: no one failure
+    # time explains both.
+    model = surpyval.Normal.fit(x, [1, 0, 1, 1])
+    assert model.maximum == "verified"
+    # Without the overlap it is still refused.
+    with pytest.raises(ValueError, match="has no maximum"):
+        surpyval.Normal.fit(x, [1, 1, 1, -1])
 
 
 # ---------------------------------------------------------- up-and-down

@@ -66,6 +66,7 @@ from surpyval._bootstrap import (
     refuse_past_half,
 )
 from surpyval._likelihood_ratio.check import bound_as_asked
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.utils.warnings import caller_stacklevel
 
 #: Why one system has no bootstrap bound, and what to use (D2).
@@ -444,7 +445,8 @@ def resampling(
             drawn.Z = np.asarray(data.Z)[rows]
             drawn.covariate_names = data.covariate_names
         if not clustered:
-            return refit(drawn)
+            with run_offs_kept():
+                return refit(drawn)
         copy = np.concatenate(
             [np.full(rows_of[k].size, j) for j, k in enumerate(resample.drawn)]
         )
@@ -612,7 +614,11 @@ def simulation(
             out.Z = np.asarray(Z, dtype=float)
         return out
 
-    return Simulation(simulate, refit)
+    def refit_simulated(drawn: Any) -> Any:
+        with run_offs_kept():
+            return refit(drawn)
+
+    return Simulation(simulate, refit_simulated)
 
 
 def parametric_cb(

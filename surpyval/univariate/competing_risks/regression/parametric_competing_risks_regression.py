@@ -101,7 +101,11 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum, estimates_only
+from surpyval.utils.no_maximum import (
+    combined_maximum,
+    estimates_only,
+    refused_in,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1596,7 +1600,7 @@ class ParametricCompetingRisksRegression(
             # other cause, like a censoring, is right-censored for it.
             c_k = np.where(label_mask(e, k) & (c == 0), 0, 1)
             extra = {} if tl is None else {"tl": tl}
-            with collect_aliased() as aliased:
+            with collect_aliased() as aliased, refused_in(f"cause {k!r}"):
                 models[k] = fitters[k].fit(
                     x, Z, c=c_k, n=n, init=inits[k], **extra
                 )

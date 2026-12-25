@@ -46,8 +46,9 @@ Special cases
 - ``P -> 0`` is the generalised gamma with the same ``mu``, ``sigma`` and
   ``Q`` (a limit: ``P`` must be positive). On data the generalised gamma
   describes, the likelihood is highest at that edge: the fit stops near
-  ``P = 0`` and warns that it has not reached a verified maximum. Fit
-  ``GeneralizedGamma`` there, and compare the two by likelihood ratio.
+  ``P = 0`` and warns "No finite maximum", also with another parameter held
+  (``fixed=``). Fit ``GeneralizedGamma`` there, with the same parameters
+  held, and compare the two by likelihood ratio.
 - ``Q = 0, P = 1`` is the log-logistic with scale :math:`e^{\mu}` and
   shape :math:`\sqrt 2/\sigma`.
 

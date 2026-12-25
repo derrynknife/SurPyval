@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class PowerExponential_(LifeModel):
@@ -76,6 +79,9 @@ class PowerExponential_(LifeModel):
         Z = np.atleast_2d(Z)
         terms = np.stack([1.0 / Z[:, 0], np.log(Z[:, 1])], axis=1)
         return terms, ("a", "n"), True
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("a", "inverse"), ("n", "log")))
 
 
 PowerExponential = PowerExponential_()

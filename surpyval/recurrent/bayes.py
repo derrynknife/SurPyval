@@ -292,8 +292,37 @@ class RecurrenceTarget(Target):
             out = _pieces_log_lik(self.baseline, self._pieces, theta, self._Z)
         return np.where(np.isnan(out), -np.inf, out)
 
-    def estimates(self) -> npt.NDArray:
+    def start(self) -> npt.NDArray | None:
+        """The maximum-likelihood estimates; where the likelihood has no
+        maximum, a constant rate through the data's events (as the fit's
+        own search starts); ``None`` where there are no events."""
+        if self.mle is not None:
+            return self.reached()
+        begin = getattr(self.fitter, "_default_start", None)
+        if begin is None or not self.n_events() > 0:
+            return None
+        q, r, d = self.data.to_xrd()
+        with np.errstate(all="ignore"):
+            return np.asarray(begin(self.data, q, np.cumsum(d / r)), float)
+
+    def reached(self) -> npt.NDArray:
+        """The parameters that the maximum-likelihood fit's search ended
+        at."""
         return np.asarray(self.mle.params, dtype=float)
+
+    def estimates(self) -> npt.NDArray:
+        """The maximum-likelihood estimates; ``nan`` where the likelihood
+        has no maximum, and the fit is where its search stopped: no
+        estimate to compare a prior with, and only a place to start."""
+        found = self.reached()
+        if self.maximum() == "no finite maximum":
+            return np.full(found.shape, np.nan)
+        return found
+
+    def mle_interval(self, name: str, alpha_ci: float) -> tuple | None:
+        if self.maximum() == "no finite maximum":
+            return None
+        return super().mle_interval(name, alpha_ci)
 
     # -- units: one system --------------------
     def _units(self) -> tuple[list, list]:
@@ -427,7 +456,10 @@ class RecurrenceTarget(Target):
             # an earlier phase's data may carry them
             return
         events = self.n_events()
-        if events < len(improper) or self.mle is None:
+        # (with no maximum-likelihood fit the likelihood runs off to an
+        # edge of the parameters: some prior has to hold it)
+        all_flat = set(improper) == set(bound.free_names)
+        if events < len(improper) or (self.mle is None and all_flat):
             raise ValueError(
                 f"{', '.join(improper)} "
                 f"{'has' if len(improper) == 1 else 'have'} no prior "
@@ -638,6 +670,13 @@ class CountPrediction(CountDistribution):
     ``pmf(k)``, ``cdf(k)`` and ``quantile(p)`` that shape followed by the
     shape of ``k`` or ``p``, and ``interval`` a last ``[lower, upper]``
     axis.
+
+    The probabilities are tabulated to 12 standard deviations past the
+    largest mean in the posterior. The tail beyond is taken as 0 (``cdf`` is
+    1 there) and not spread over the rest. It is below 1e-9 but for the
+    closed form of an ``HPP`` with very few events over a period thousands
+    of times longer than its data, where it can reach 1e-4: a quantile
+    closer to 1 than that is too low.
 
     Attributes
     ----------
@@ -1012,7 +1051,8 @@ class BayesianRecurrence(BayesianResult):
         The predictive distribution of the number of events in a period:
         how many failures to expect next, with the uncertainty in the
         parameters included (so it is wider than a Poisson count at the
-        fitted values).
+        fitted values). A forecast of a fleet over calendar periods is
+        :func:`surpyval.forecast`.
 
         Parameters
         ----------
@@ -1091,35 +1131,61 @@ class BayesianRecurrence(BayesianResult):
         return self._refuse_cb("param_cb", "param_cri(name)")
 
 
+def _as_read(
+    x: Any,
+    i: Any,
+    c: Any,
+    n: Any,
+    t: Any,
+    tl: Any,
+    tr: Any,
+    windows: Any = None,
+    e: Any = None,
+) -> EventHistoryData | None:
+    """The data as the fit reads them, or ``None`` where it cannot."""
+    from surpyval.utils.recurrent_utils import handle_xicn
+
+    try:
+        x = as_event_history(x, "fit_bayes")
+        if isinstance(x, EventHistoryData):
+            return x
+        return handle_xicn(
+            x,
+            i,
+            c,
+            n,
+            t=t,
+            tl=tl,
+            tr=tr,
+            e=e,
+            as_recurrent_data=True,
+            windows=windows,
+        )
+    except (ValueError, TypeError):
+        return None
+
+
 def zero_event_data(
     x: Any, i: Any, c: Any, n: Any, t: Any, tl: Any, tr: Any, windows: Any
 ) -> EventHistoryData | None:
-    """The data as the fit reads them, where they have no events (the
-    maximum-likelihood fit refuses those, and a Bayesian fit with proper
-    priors does not need it); ``None`` for anything else."""
-    from surpyval.utils.recurrent_utils import handle_xicn
+    """The data as the fit reads them, where a power law
+    (``CrowAMSAA``) has no maximum-likelihood fit to them because they have
+    no events, or because its likelihood has no maximum on them
+    (``power_law_edge``): a Bayesian fit with proper priors does not need
+    it. ``None`` for anything else."""
+    from surpyval.recurrent.parametric._no_best_fit import power_law_edge
 
-    if isinstance(x, EventHistoryData):
-        data = x
-    else:
-        try:
-            data = handle_xicn(
-                x,
-                i,
-                c,
-                n,
-                t=t,
-                tl=tl,
-                tr=tr,
-                as_recurrent_data=True,
-                windows=windows,
-            )
-        except (ValueError, TypeError):
-            return None
-    cc = np.asarray(data.c)
-    if np.any((cc != 1) & (np.asarray(data.n) > 0)):
+    data = _as_read(x, i, c, n, t, tl, tr, windows)
+    if data is None:
         return None
-    return data
+    cc = np.asarray(data.c)
+    if not np.any((cc != 1) & (np.asarray(data.n) > 0)):
+        return data
+    try:
+        edge = power_law_edge(data.split_for_nhpp_likelihood())
+    except ValueError:
+        return None
+    return None if edge is None else data
 
 
 def fit(
@@ -1140,7 +1206,10 @@ def fit(
 ) -> BayesianRecurrence:
     """The Bayesian fit of a recurrent-event process; see the fitters'
     ``fit_bayes``."""
-    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.no_maximum import (
+        NoFiniteMaximumError,
+        quiet_maximum_warnings,
+    )
     from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
     mle = None
@@ -1152,7 +1221,13 @@ def fit(
                 )
         data = event_data(mle)
     except ValueError as e:
-        data = zero_event_data(x, i, c, n, t, tl, tr, windows)
+        # A fit refused because the likelihood has no maximum (no events
+        # among them) is not needed: the priors may determine what the data
+        # do not (``RecurrenceTarget.check_flat``)
+        if isinstance(e, NoFiniteMaximumError):
+            data = _as_read(x, i, c, n, t, tl, tr, windows)
+        else:
+            data = zero_event_data(x, i, c, n, t, tl, tr, windows)
         if data is None:
             raise ValueError(
                 "fit_bayes starts from the maximum-likelihood fit, which "
@@ -1239,7 +1314,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         s = data.split_for_nhpp_likelihood()
         return s, _covariate_pieces(s, np.atleast_2d(np.asarray(data.Z)))
 
-    def estimates(self) -> npt.NDArray:
+    def reached(self) -> npt.NDArray:
         return np.asarray(self.mle._mle, dtype=float)
 
     def with_params(self, theta: npt.NDArray) -> Any:
@@ -1517,7 +1592,9 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     ) -> CountPrediction:
         """The predictive distribution of the number of events in a
         period for ``systems`` systems with covariates ``Z``, or in each
-        of an array of periods (see :meth:`BayesianRecurrence.count`)."""
+        of an array of periods (see :meth:`BayesianRecurrence.count`).
+        ``Z`` is one covariate set: call once for each. A forecast of a
+        fleet over calendar periods is :func:`surpyval.forecast`."""
         first, last, units = read_periods(
             start, end, duration, self.end, systems
         )
@@ -1609,8 +1686,10 @@ class BayesianCauseSpecific(SerialisableMixin):
         Each cause's Bayesian fit.
     event_types : list
         The causes.
-    mle : CauseSpecificNHPP
-        The maximum-likelihood fit to the same data.
+    mle : CauseSpecificNHPP or None
+        The maximum-likelihood fit to the same data; ``None`` where some
+        cause's likelihood has no maximum on its events (the ``mle`` of
+        each of ``models`` is then its own, or ``None``).
     end : float
         The latest time observed.
 
@@ -1787,7 +1866,8 @@ class BayesianCauseSpecific(SerialisableMixin):
         """The predictive distribution of the number of events of cause
         ``event`` in a period, or of any cause (``event=None``), or in
         each of an array of periods; see
-        :meth:`BayesianRecurrence.count`."""
+        :meth:`BayesianRecurrence.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`."""
         if event is not None:
             return self._cause(event).count(
                 start, end, duration=duration, systems=systems
@@ -1877,18 +1957,29 @@ def fit_cause_specific(
     ``CauseSpecificNHPP.fit_bayes``."""
     from collections.abc import Mapping
 
-    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.no_maximum import (
+        NoFiniteMaximumError,
+        quiet_maximum_warnings,
+    )
 
     kwargs = {} if dist is None else {"dist": dist}
+    # (a cause on whose events the likelihood has no maximum has no fit:
+    # its priors may determine what its events do not)
+    mle: Any = None
     try:
         with quiet_maximum_warnings(), np.errstate(all="ignore"):
             mle = cls.fit(x, i=i, c=c, n=n, e=e, tl=tl, tr=tr, **kwargs)
+        parts = {k: (m.dist, event_data(m), m) for k, m in mle.models.items()}
+    except NoFiniteMaximumError:
+        data = _as_read(x, i, c, n, None, tl, tr, e=e)
+        with quiet_maximum_warnings(), np.errstate(all="ignore"):
+            parts = cls._parts_by_cause(data, **kwargs)
     except ValueError as err:
         raise ValueError(
             "fit_bayes starts from the maximum-likelihood fit, which "
             f"refuses these data: {err}"
         ) from None
-    causes = list(mle.event_types)
+    causes = list(parts)
     by_cause = (
         isinstance(priors, Mapping)
         and len(priors) > 0
@@ -1905,9 +1996,8 @@ def fit_cause_specific(
     models = {}
     for cause in causes:
         own = priors.get(cause) if by_cause else priors
-        fitted = mle.models[cause]
         models[cause] = fit_target(
-            RecurrenceTarget(fitted.dist, event_data(fitted), fitted),
+            RecurrenceTarget(*parts[cause]),
             own,
             method=method,
             importance=importance,

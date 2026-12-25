@@ -97,6 +97,10 @@ def _starve_ladder(monkeypatch):
     # and the baseline's profile walk (#710), which re-optimises with its
     # own Newton steps and would otherwise rescue the starved search
     monkeypatch.setattr(_fit_skeleton, "walk_profile", lambda *a, **k: None)
+    # and the proof of the maximum, whose Newton steps would as well
+    monkeypatch.setattr(
+        _fit_skeleton, "prove_verdict", lambda fun, verdict, *a: verdict
+    )
 
 
 _CASES = {
@@ -153,6 +157,8 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
         mle, "preconditioned_bfgs", lost(mle.preconditioned_bfgs)
     )
     monkeypatch.setattr(mle, "is_local_minimum", lambda *a, **k: False)
+    # (a proof of the maximum needs no search: withheld)
+    monkeypatch.setattr(mle, "_concave_in", lambda model: None)
     x = sp.Weibull.random(30, 10, 2, random_state=0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

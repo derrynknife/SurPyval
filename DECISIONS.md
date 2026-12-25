@@ -26,6 +26,318 @@ Design decisions made while working on the open issues, with the reason for each
 | `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open |
 | Tests that ran on the old defaults name them (`n_boot=200`, `99`), so they compute what they did. `test_sampling_defaults.py` holds the defaults. | proposed | The suite would take several times as long for the same checks. | done |
 
+### An additive hazards fit on the edge of its support (25 Dec 2026, #2190)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An additive hazards fit on the edge of its support climbs along it to the maximum. | maintainer | The estimate is then the maximum likelihood estimate, in any unit of time. Known: estimates move, and are no nearer the truth (#2188). | done |
+| The climb's answer is taken only where the first and second order conditions of a constrained maximum hold, read in the parameters themselves; else the fit stays where its first steps stopped, and says it may be short. | proposed | On a likelihood with no highest point the climb can run off, and a rate of 0 is an infinite log. | done |
+
+### A `Beta4` whose support runs off (25 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A `Beta4` is compared with its gamma limits only when unverified, or with an end more than one data range away. Its parameters move only when it is over 0.005 short in log-likelihood. | proposed | The nearest verified fit found short was at 4.6 ranges. | done |
+| The member reported next to a limit has a shape of max(1e4, 100 n, min(100 k, 1e5)), k being the gamma's shape. | proposed | Further out made bounds about three times slower, nearer gave a short one. | done |
+| A member next to a limit, a gamma limit or a search's own answer is not compared where rounding in the probabilities of windows and intervals could move its log-likelihood by more than 1e-6 over the sample. A search's answer is then judged by the integral of its density over each row's times. | proposed | Such a probability is a difference of two values of `F`, which share nearly all their digits where the law is far wider than the window: a member said 106.133 for 79.333 and replaced a fit at 84.453. On 44 samples in windows every value is now right to 1e-6 by 40 digits, and none is below the former fit. | done |
+| On truncated data too, the likelihood-ratio searches of a `Beta4` stay on the estimate's side of the ridge before an observation. | principle | The rule for the other data (#1872): the connected piece that holds the estimate. | done |
+
+### `RankAFT` and `CoxAalen` with no best coefficient (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `RankAFT` refuses exactly when some combination of the covariates is lowest at every failure among all the units. | proposed | The smoothed loss that the fit minimises falls for ever exactly then, and has one lowest point otherwise. | done |
+| `CoxAalen` refuses on separation only where the additive covariates divide the units into groups; elsewhere it searches, and warns if a coefficient runs off. | proposed | The equations are then a stratified Cox score; with other additive covariates a finite root can exist. | done |
+
+### Probability plots and moments (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A user's probability plot needs as many distinct plotted times as parameters, an offset counted; starting points keep the unit-slope fallback. | proposed | Otherwise a parameter is made up. | done |
+| A method of moments fit warns above a squared, scaled mismatch of 1e-6 (was 1e-2). | proposed | Matched fits end near 1e-12, and the rest are not moment estimates. | done |
+
+### The equal precision band's critical value (25 Dec 2026, #2281)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| 64 basis functions over every range, in place of 160. | proposed | Within 2e-13 of 260 over 2,040 random points, which is rounding, and within 2.1e-14 of the exact series at 36. | done |
+| The generalised eigenproblem is reduced by a Cholesky factor and a general solve, and solved with `driver="ev"`. | proposed | OpenBLAS threads scipy's generalised `eigh` at any size tried; with 64 functions it still took 280 ms on a busy machine, for 0.86 ms this way. No new dependency and no global thread setting. | done |
+
+### `GeneralizedF` with a parameter held, and a level `GeneralizedGamma` (25 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A family can ask to be compared with its limit when parameters are held (`_limit_takes_fixed`); only `GeneralizedF` does. | proposed | Its limit can be fitted with the same parameters held. | done |
+| A nearly level `GeneralizedGamma` warns at the fit. Not chosen: more digits in the Hessian. | proposed | The parameters mean nothing there. | done |
+
+### The limit of an offset GeneralizedGamma (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The limit of an offset GeneralizedGamma is a private family (`_LogGamma`), not a public model. The GeneralizedF is compared with the same law, a part of its own wider limit. | proposed | It is the GeneralizedGamma of `exp((x - m) / s)`, which the warning says. | done |
+| The limit is fitted from one start, the Normal. | proposed | 70 of 70 samples with a maximum gave the same one as three starts, at a third of the cost. A sample whose likelihood is higher still at a cut-off power law is not found by three starts either. | done |
+
+### An offset `LogLogistic` past the Logistic (25 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An offset `LogLogistic` over 10 ranges below truncated data is compared with the exponential law past the Logistic. Not chosen: a change in `mle.offset_limit`. | proposed | The Logistic it tends to runs off too, so there is no limit fit to compare with; the other way would alter the search. | done |
+
+### Likelihood-ratio bounds of an `ExponentialAH` (25 Dec 2026, #1884)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of an additive hazards model on the Exponential baseline are read from the extremes of its convex region, by a barrier method; the searches stay for data truncated on the right. | proposed | The model is linear in its parameters, so each bound has one answer; the searches could stop at the first limit of the support. | done |
+| The region of a `WeibullAH` or `AH(Gompertz)` whose likelihood has no highest point is the one of the general rule: the connected piece that holds the estimate (11 Dec 2026), measured from the reported fit. Not built yet. | coordinator | The rule that `ExpoWeibull`'s local maxima already follow. | open |
+| A bound of an additive hazards model at a covariate row ends at the edge of its function's range, on every function and by every method. | principle | Principle 18. The support is kept at the observations, so parameters the data allow can make no distribution at another row. | done |
+
+### Rounding along a covariate path (25 Dec 2026, #2256)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Along a path, an additive hazard's quadrature error below 1e-10 of the model's own hazard is taken for rounding after four more halvings. | proposed | The hazard can come to 0 with the covariate, where a relative target cannot be met. Other families are read as before. | done |
+
+### Hypoexponential far past its life (25 Dec 2026, #2269)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the entries of the scaled matrix exponential could pass the largest double, they are taken over a bound on their growth, and only there. Past rate * time = 1e20 the time is held at that. | proposed | The entries grow as the time to the number of slow stages. Returning the limits past the range of `exp`, as the issue suggests, would be wrong with many stages: at 100 stages and rate * time = 800 the survival is still about e^-497. | done |
+| `hf` with repeated or close rates is the ratio of the density's and the survival's sums, not the exponential of a difference of logs. | proposed | The difference has the rounding of rate * time. | done |
+
+### Likelihood-ratio bounds of `AH(Rayleigh)` (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| They are offered. Refused: right-truncated data, and models built on such a fit. | proposed | The region is convex in (1/sigma^2, beta), so each bound is found in it directly. With right truncation the likelihood is not concave. | done |
+| A bound that is not found is `nan` with a warning; the shared search is not asked. | proposed | It could return a short bound in silence. | done |
+
+### Likelihood-ratio bounds of `WeibullAH` and `AH(Gompertz)` (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| They are offered, over the piece of the region that holds the estimate (the rule of 11 Dec 2026): the unbroken range of shapes about the estimate's, found by first crossing. | proposed | At a held shape the region is convex, so each shape's extremes are found directly. | done |
+| Where the range of shapes has no end, the bound is the function's limit. | proposed | A finite figure would be short of the region. | done |
+| Refused: right-truncated data, and models built on such a fit. Not found: `nan` with a warning. | proposed | With right truncation the likelihood is not concave. | done |
+| A limit is used only where the slices lead to it. Otherwise the bound is `nan` with a warning. | proposed | A group that outlived every other at one age has a coefficient that runs off with the shape, which the limit does not have. | done |
+
+### Additive hazards likelihoods with no highest point (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The check claims a ridge only by a direction of the coefficients it has found, with the proof in `additive_hazards/_ridge.py`. | proposed | Its conditions are sufficient, not necessary: a likelihood can have no highest point and the check not see it. | done |
+
+### The ends of a life's window in an additive hazards fit (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The hazard is kept from below 0 where a life was seen: at a failure, a last sighting and an inspection. Where its window opens or closes (0, `tl`, `tr`) only the cumulative hazard is. | maintainer | Nothing was seen there, and one statement should give one fit however it is written. | done |
+
+### Efron's ties for `CoxPH.fit_bayes` (#1644, 25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A time with `m` tied failures has `m` sub-heights, one failure each, with risk sums `S_R - (l/m) S_D`; a prior `Gamma(a, b)` on the interval's height is `Gamma(a/m, b)` on each. | maintainer | Closed form; under flat priors on the heights it is Efron's partial likelihood. | done |
+| Efron's is the default `tie_method`. The signature's default is `None`: Efron's, or neither with `breakpoints`. Replaces Breslow's (10 Dec 2026). | proposed | One tie default for every Cox fit (principle 15). | done |
+| An explicit `tie_method` with `breakpoints=` is refused. | proposed | That likelihood has no ties to handle (principle 2). | done |
+| Such a fit on tied data is saved as schema 8. | proposed | A 0.35 reader would use Breslow's ties without a word. | done |
+| The study `test_cox_bayes_ties.py`: 500 replicates, seed 14900 + r, `check_coverage` for each method. | maintainer | Simulation-based calibration cannot test Efron's: no model generates data with that likelihood. | done: Efron 0.954, Breslow 0.948; median bias -0.0009 and -0.0294 |
+| `log_evidence` takes an interval with `m` tied failures as `m` equal steps (a constant `m log m`). | proposed | With a firm prior it gives the likelihood of a known hazard, as Breslow's does. | done |
+
+### A failure at the end of its own window (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Families whose likelihood such a failure leaves without an upper limit refuse the data before the search. | maintainer | Data proven to have no maximum are refused. | done |
+| A tie between what is gained and lost is settled in exact arithmetic, up to 1,000 units; beyond that the fit runs. | proposed | Whole-number ages give exact ties, and rounding would decide them. | done |
+| Not covered: zero inflation, a fixed parameter, and regressions on these families. | gap | Each changes the argument or belongs elsewhere. | gap |
+
+### A `GeneralizedGamma` below a law cut off at one end (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A verified fit below the best such law is a "local maximum". It is not refused, and not "no finite maximum". | proposed | The peak is a real one, and its estimates describe the data near it; as for the `ExpoWeibull`. | done |
+| Not compared: truncated rows, `lfp`, `zi`, a hazard ratio, fixed parameters. | proposed | The law's likelihood is not concave with windows; the others are not worked out. | open |
+
+### The search of a growth model (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A growth search that does no better than the model's limit, and every Musa-Okumoto and least-squares fit, is checked against a grid of shapes. | proposed | The search ran past peaks that are proven to exist. | done |
+| Gap: `InflectionS` has two shapes, and a least-squares fit can still miss its closest curve. | proposed | 1 of 129 samples was 0.28 above a dense grid. | open |
+
+### Growth data with no best fit (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Growth data proven to have no best fit are refused before the search, by a test for each method. | maintainer | A returned fit was wherever the search stopped. | done |
+| Musa-Okumoto is fitted and compared with its limits. | proposed | An early mean time proves a maximum only if some system is watched from 0, and a late one proves nothing. | done |
+| A bootstrap's refits that run off are kept where they stopped, and counted. | proposed | Left out, they narrow the interval. | done |
+| Counts over intervals and right-truncated data are not judged by these tests. | proposed | The proofs here are for exact times. | open |
+
+### Proportional intensity on data with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Refused only on a direction proven in exact arithmetic, or on the slope at a power law's edge. | proposed | A refusal needs a proof. | done |
+| Counts over intervals are refused only on a proof. Any other fit must beat its model's limits by more than 1e-6 of log-likelihood, or it is "no finite maximum". | proposed | There is no proof for the rest. | done |
+| The failures' mean time is a proof with exact times, and with counts only where all systems were watched over the same time. | proposed | With unequal watches it refused counts that have a best fit. | done |
+| A Bayesian fit may start where such a search stopped, but that is not an estimate and is not compared with the prior. | proposed | It means nothing there. | done |
+
+### "No finite maximum" of a Gompertz and a GeneralizedF (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A member as likely as a limit is kept over a search that ended with a parameter falling to 0. | principle (13) | The claim is that no member is as likely as the limit; one that is shows it false. | done |
+| A right-truncated Gompertz is searched from the exponential too, only where every failure's window ends. | proposed | Elsewhere there is no such limit, and those fits keep their bits and their time. | done |
+| A GeneralizedF whose GeneralizedGamma start has abs(Q) > 100 on the imputed copy starts from the one fitted to the real data. The imputation itself stays. | proposed | Every family starts from that copy; changing it would move the last digits of every left censored fit. Of 200 samples, those that ran off had abs(Q) above 800. | done |
+| The GeneralizedF names its P-to-infinity limit only where the GeneralizedGamma is no better. | proposed | The limit named must be as likely as the best one known. | done |
+| Its search for that limit starts from the fit's mu alone. | gap | On small samples it can miss a better one; the likelihood-ratio bounds use it too. | gap |
+
+### The memory of a joint prediction (#2266, 25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| What the ages of one call share is still decided for all of them; only the evaluation is done a few at a time. | proposed | Asking in blocks, as the issue proposes, moved a steep model's log hazard by up to 1.1e-5. | done |
+
+### Moments at extreme parameters (25 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mean`, `moment` and `entropy` are evaluated with the numbers as given, and again with numpy's only where a Python number overflows. | proposed | Converting every number first changed what ordinary calls return: `Poisson.mean(3.0)` gave `np.float64(3.0)`. | done |
+| A product whose factors leave the doubles is taken in logs, and only then. | proposed | Ordinary values keep their digits. | done |
+| Normal, Logistic and Gumbel moments are summed in closed form, a Gumbel's by quadrature where the sizes of its terms pass 100 times their sum. | proposed | scipy's Gumbel moments of a high order are integrated and were 2e-6 off at order 20; the Logistic took a nested derivative for each order. | done |
+
+### Least-squares fits with several valleys (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A least-squares fit looks over its family beside the search: a 12 by 12 grid of laws and those through each two of 12 points, gone down from the 16 lowest that differ. It searches again only from a point below the first search's. | proposed | Sizes by a study on 1,000 samples, checked on fresh ones: one search from the best of the grid left a tenth or more of the misses. Ordinary fits stay the same to the last digit. | done |
+| Where a least-squares fit turns into another family (an offset falling without bound, an `ExpoWeibull`'s `mu` growing), it warns and names that family. It is not refused. | proposed | There is no best fit, and it was returned in silence. | done |
+
+### Interval-censored moves (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A transition with a likelihood of its own is fitted by its own fit; only transitions tied together by an unseen time are searched jointly. | proposed | A verdict or refusal then has one source. | done |
+| One time that explains a tied transition is refused only with a move at a known time that proves that the likelihood has no limit; otherwise it is not called verified, though on few units the answer is often right. | proposed | It is not proven. | done |
+| Data made up to start a search never refuse a fit. | proposed | They are not the user's. | done |
+
+### An offset fit with two peaks (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An offset fit on left-truncated data is searched again from a member on the other side of an entry time where the likelihood has a higher peak there (`fitters._offset_peaks`). A verified fit stays where only the family's limit is higher. | proposed | The search stopped at either peak: the lower for 9 of 528 random fits and 75 of 377 to evenly spaced lives. Bounds about the lower one took the higher for the unbounded corner. Not chosen: measuring the bounds from the higher peak and leaving the fit, as the estimate would stay wrong. | done |
+
+### Bounds of offset and limited-share models (#2043, 25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The height of the way to an offset's corner is the highest of the profile's humps, and where the doubles end first, the deviance of the best fit whose density at the first failure is finite. | proposed | The first fall can be a low hump beside the entry time. | done |
+| A side of an offset model's parameter is looked past once more, over the place and spread of the lives. It can only move out. | proposed | The walk stays on one of two fits that are about as good. | done |
+| Where an Exponential's likelihood parts into that of its zeros and that of its lives, or does not have the limited share at all, the bounds come from its region. | proposed | They are exact there. | done |
+
+### Data with no maximum are refused on a proof, one sample (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Data proven to leave a univariate likelihood without a maximum are refused before the search, also where a fit warned and returned a model. | maintainer | The reported parameters meant nothing. | done |
+| Refuse only on a proof. Where the data do not settle it the fit runs, and is "no finite maximum" unless its log-likelihood is above the simpler law's by more than 1e-9 of its size (`limit_to_beat`). | proposed | A fit above every limit proves a maximum. | done |
+| The count of distinct failures no longer decides for the families and options in `_maximum_exists.py`. MPS, MSE, MOM, two options at once and the other families keep it. | proposed | It refused data with a maximum and passed data with none. | done |
+| Ages closer than 1e-12 of their size are the same; for a law placed freely along the ages (Normal, Logistic, Gumbel, GumbelLEV, any offset) only the last digits held are rounding. | proposed | Nanoseconds since 1970 a millisecond apart differ by 6e-13 of their size. | done |
+| A fit made inside a bootstrap or `fit_best` is not refused where the data run to a proper simpler law: it is made and counted. | proposed | Left out, 4 of 300 resamples moved a B10 lower bound from 0.054 to 0.135. | done |
+| A Poisson of counts that are all 0 and a Geometric of values that are all 1 are fitted, warned about and never "verified". | proposed; for the maintainer to confirm | The exact interval for no events is right, and refusing would narrow bootstrap bounds. | open |
+| A least-squares fit is never refused: it is searched once more, then warned about. | proposed | That nothing beats the limit is not proven for least squares. | done |
+
+### Data with no maximum, one option (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| One option at a time (`lfp`, `zi`, `offset`, `fixed`) is decided from the data. Two at once keep the count of distinct failures. | proposed | There is no proof for two at once. | done |
+| A limited failure population with no exact failure is held to the best law whose units fail at one age or never, any part of them just before it. It is refused only where no law of any kind is above that one. | proposed | Every limit of the family is such a law, and a member cannot tie with it on three ages or more. | done |
+| With `lfp=True` and no exact failure, units seen at one age or two are refused as having no single best answer. | proposed | A whole curve of shares and shapes gives the same chance of failure at two ages. | done |
+| Such a fit also starts from the fit without a limited share. | proposed | From the other starts the search could run past a maximum at a share of 1. | done |
+
+### What "verified" means: a proven maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| "Verified" is a claim about every parameter value: no log-likelihood is more than 1e-6 above the fit's. | maintainer (24 Dec 2026) | A zero gradient and a curve that bends down are true at any peak, and on some flat stretches with none. | done |
+| Where the log-likelihood is concave in some coordinates it is proven by a ceiling: `d + 1` tangent planes about the fit. Within 1e-6, absolute, whatever the sample size. | proposed | Each estimate is then within 0.0014 standard errors. | done |
+| The planes are placed by slopes alone. | proposed | A difference of two log-likelihoods has their rounding, 1e-4 at 1e12 units; the slopes have not. | done |
+| On the listed models and data, a fit with no proof is `"unverified"`, with a warning, whatever its gradient. | proposed | A maximum can be proven there whenever there is one. | done |
+| A fit ends as refused, proven, or not proven. `"not proven"` is the default for one that passes its checks (`utils.no_maximum.reached`). | maintainer (24 Dec 2026) | A new model cannot claim a proof by accident. | done |
+| The word brings no warning and no printout line. Code asks for `PASSED_CHECKS` where it asked for `"verified"`. | proposed | The fit is as good as it was. | done |
+| An offset or mixture fit whose likelihood has no highest point is a `"local maximum"`: said in the printout, with no warning, and used as any fit that passed its checks. | maintainer (24 Dec 2026) for the word | It is no fault of the data. An offset fit below its family's limit has a better answer to offer, and warns. | done |
+| A mixture's parameter is undetermined where the likelihood is as high, to 1e-6, with it at a tenth and at a thousandth of its value, or at 10 and 1,000 times. | proposed | The curvature cannot tell: it is positive by rounding. | done |
+| A share that the likelihood is level in stays where the search put it. | proposed | Neither end is better. | done |
+| A bootstrap's refits that pass the checks are not proven. | proposed | Only their estimates are used, and the proof would add a third to their time. | done |
+| The maintainer's rule for data proven to have no maximum is to refuse them, also where a fit used to warn and return a model. | maintainer (24 Dec 2026) | A model that is not the best answer looks like one. | done |
+
+### Regressions with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A parametric regression whose data are proven to have no maximum is refused before the search. It warned and returned the model. | maintainer | No parameter value is the best one. | done, but for the accelerated life, joint, excess hazard and time-varying AFT fits |
+| The proof is a direction that lowers no row's likelihood and raises one, tried on every row in exact arithmetic. Numbers are read as the decimals typed. | proposed | A linear programme alone is right to nine digits. | done |
+| Bootstrap, Bayesian and `coverage_check` refits are fitted, not refused. | proposed | They count such samples; refusing would drop them. | done |
+
+### Regression data with no maximum, the other models (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The refusal before the search covers accelerated life, joint, excess hazard and `fit_tvc` fits where the regressions' proof carries over. | maintainer (rule), proposed (scope) | A direction that never lowers the likelihood is a proof there too. | done |
+| Not covered: a life that is itself a sum of terms and must stay above 0, life models of the user's own, joint models with late entry or right truncation, an excess hazard that the population's rate explains. | proposed | A direction proves nothing there. These warn as before. | done |
+| Repeated fits (bootstrap, cross-validation, simulated test plans) keep such data at their limit. | proposed | Leaving them out would shift the results. | done |
+
+### Bounds on a quantile of a truncated regression (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The quantile and shape bounds of truncated PH, PO and log-time AFT regressions with a location-scale baseline are looked at in the coordinates of `regression/_linear_region.py` before the shared searches. An end that the searches had right is theirs to the last bit; a side seen to have no end is not searched for; where the look cannot tell the end but went past the bound, the bound has the "found a point further out" warning. | proposed | The region's valleys are straight there and keep their digits; the shared search is unchanged. | done |
+| The longer time (up to 10 s for a `LogNormalPH`) is accepted. | proposed | The bound was wrong in silence without it. | done |
+
+### Data with no maximum, truncated (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The rule for one sample holds for truncated data: refused only on a proof from the rows and their windows. | proposed | A count of distinct failures refused data with a maximum and passed data with none. | done |
+| Where the rows prove neither, a fit is held to the best of three limits: all at one age, the same chance at every age, a power law. | proposed | Every family of location and scale, or its log, tends to these three. | done |
+
+### Truncated mixtures (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| In a truncated mixture a life that no component explains, in a window whose own log-probability is within 1% of the floor or below, counts as the floor alone. | proposed | A floor on one and none on the other made a probability above 1. A floor on the window too would make the ratio 1 and the likelihood perfect. | done |
+| A truncated mixture is not climbed from more starts. | proposed | More starts gave a higher peak on 41 of 360 random fits, for about 60% more time, but 33 of the 41 ended further from the mixture the lives came from. | done |
+
+### Two peaks in a truncated likelihood (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A truncated fit that ends on a peak looks for a higher one with a short look (1 to 3 ms), not a proof. | proposed | A proof took as long as the fit or several times longer, and 1 of 8,336 fits was on a lower peak. The look cures the three known, and 24 of 29 made harder. | done |
+
+### The search of a truncated fit with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Newton-CG is skipped once a stage has ended, unverified, below the worked-out limit law. Accepted cost: a fit without a maximum may be reported up to about 0.06 further from its law. | proposed | It crawled along the nearly level direction there. On 6,666 random fits no verdict changed, and from far starts all 207 peaks were still found. | done |
+
+### Variances (#2043, 25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Each family with a closed form gives its own variance, privately (`_var`); there is no new public method on the distributions. | proposed | `model.var()` is the public one. | done |
+| A family without one keeps the moments' difference down to a variance of 1e-3 of the second moment, and below that integrates about the median. | proposed | Ordinary answers do not move. | done |
+
+## 2026-12-24
+
+### A regression's windows far out (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
+| A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
+| The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
 ### Calculated in place of sampled (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -48,8 +360,6 @@ Design decisions made while working on the open issues, with the reason for each
 | The derivatives follow the time at which the intensity reaches 0. | principle | The gradient does not see it move (the intensity is 0 there); the second derivatives, and so the Wald bounds, do. | done |
 | Where the plain fit of the baseline leaves one of the usual starts of `rho` (0.1, 0.5, 0.9) no intensity at some failure, `ARI.fit` starts that `rho` from two other baselines: the units' first failures alone, and one of nearly constant intensity. Where it leaves none of them one, it starts from smaller values too. | proposed | The plain fit takes repairs for a falling baseline. Under a strong repair of a slowly rising one it ruled out the true `rho`: 11 of 90 simulated fits ended at `rho` near 0, up to 15.7 lower in log-likelihood and "verified"; none of 89 do now. With a falling baseline and `m = inf`, 56 of 60 fits found no start at all. Data that had all three starts keep them. | done |
 | A simulated sequence is ended early only where its events pile up: 50 events in a row that do not move the time in double precision. `tol=` is `None` by default, and a value ends a sequence at the first gap below it, as before. | principle | Principle 6: the fixed 1e-8 made the answer depend on the unit (12% of the systems ended early in one case, and an `mcf` 1% low). One short gap says nothing where the hazard is infinite at 0; 50 in a row do. Seeded results change only where a sequence had a gap below 1e-8. | done |
-
-## 2026-12-24
 
 ### The expected count under imperfect repair (24 Dec 2026)
 
@@ -196,7 +506,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A parametric PH, AFT or PO fit to truncated data that ends at a verified maximum is searched again from three starts, and where one ends higher by more than 0.01 it warns "A local maximum", with the `init=` it was found at; `maximum` is `"local maximum"`. The estimates stay. | the issue; proposed (the details) | The other peak often describes the data only inside the window they were seen in (a survival of 3e-13 for 0.51), so it is for the user to choose. | done |
 | The starts are 8 standard errors each way along the flattest direction of the likelihood at the fit, and the coefficients turned round and trebled. | proposed | Of 21 starts tried on 221 random truncated fits and on the cases known, these find the most for their cost. They find 8 of the 12 known: following each parameter's profile finds others, at 3 to 4 times the cost of the fit. | done |
 | Only where the standard error in the flattest direction is above 0.5 (of a log), and not for a refit whose warnings are held back. | proposed | Every second peak found was on such a fit, and a well determined fit, or a bootstrap, then costs what it did. | done |
-| The search reads the likelihood with the probability of a two-ended window taken in logs from the survival side (`in_logs`). The fit's own likelihood is left as it is. | coordinator (from the review) | The fit's is a difference of two values of `ff`, floored where that is 0 to rounding. The search went to such places and found 1,580 where the likelihood is 251 lower: with both `tl` and `tr` most warnings were false. | done |
+| The search reads the likelihood with the probability of a two-ended window taken in logs from the survival side (`in_logs`). The fit's own likelihood is left as it is. | coordinator (from the review) | The fit's is a difference of two values of `ff`, floored where that is 0 to rounding. The search went to such places and found 1,580 where the likelihood is 251 lower: with both `tl` and `tr` most warnings were false. | superseded in part (24 Dec 2026): the fit takes them so too |
 | `diagnose()` takes a fit at a local maximum, and refits its candidates without the second search, as a competing risks regression's bootstrap does. | coordinator (from the review) | It ran on these fits before, and they are what they were. | done |
 
 ### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)

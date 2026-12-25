@@ -114,6 +114,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -362,7 +363,7 @@ def zero_variance_test(model: Any) -> dict:
             )
             return out
     out["loglik"], out["loglik_null"] = loglik, null
-    if maximum != "verified" or not np.isfinite(null):
+    if maximum not in PASSED_CHECKS or not np.isfinite(null):
         out["reason"] = (
             "the fit without frailty is not a verified maximum "
             "({})".format(maximum)
@@ -953,7 +954,7 @@ def _refit(ctx: Context, dist: Any, family: str) -> dict:
             "status": "failed",
             "reason": text[0][:100] if text else type(error).__name__,
         }
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if fitted.maximum not in PASSED_CHECKS or not np.isfinite(aic):
         return {
             "aic": aic,
             "status": "set aside",
@@ -1168,7 +1169,7 @@ def _validate(model: Any) -> None:
             "means nothing at no maximum. Drop or merge the covariate that "
             "separates the events, or fix theta, and refit."
         )
-    if maximum != "verified":
+    if maximum not in PASSED_CHECKS:
         raise ValueError(
             "diagnose() needs a fit that reached a verified maximum, and "
             "this one did not (model.maximum is {!r}, as the fit warned): "

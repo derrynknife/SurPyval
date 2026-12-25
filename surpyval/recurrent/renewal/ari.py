@@ -11,6 +11,7 @@ from autograd.tracer import getval, isbox
 from numpy.typing import ArrayLike
 
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
+from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
 from surpyval.recurrent.renewal.renewal_model import (
     discount_weight_derivatives,
 )
@@ -902,9 +903,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         distribution, so this differs from the other repair fitters.)
         """
         try:
-            base_params = np.asarray(
-                baseline._fit_from_recurrent_data(data).params, dtype=float
-            )
+            base_params = start_from_baseline(data, baseline)
             if not np.all(np.isfinite(base_params)):
                 raise ValueError
         except Exception:

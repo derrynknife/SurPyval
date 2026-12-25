@@ -22,10 +22,16 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from surpyval.univariate.regression._no_maximum import (
+    NO_PENALTY,
+    refusal_wanted,
+    refuse_separated,
+)
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import PASSED_CHECKS, warn_unverified
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.readings_entry import markers_by_row, takes_joint_readings
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -2080,6 +2086,65 @@ def _with_placed_path(fitter: JointPHFitter, records: list) -> JointPHFitter:
     return out
 
 
+def _refuse_no_maximum(
+    arrays: JointArrays,
+    Z: npt.NDArray,
+    names: list[str],
+    causes: list | None,
+) -> None:
+    """Refuse items whose hazard covariates ``Z`` separate those that
+    failed from those still running (``regression/_no_maximum.py``): by
+    failure mode, where there are ``causes``.
+
+    Given its path, an item lives longer as its linear predictor falls,
+    whatever the path is, and the readings do not depend on it. So a
+    direction that leaves every item that failed at a known age still, and
+    moves none still running up, never lowers the integral over the paths
+    either. That does not carry over to an item that entered late, or known
+    of only because it failed: its likelihood is a ratio of two such
+    integrals. Nothing is said of data with one."""
+    if np.any(arrays.L > 0) or np.any(np.isfinite(arrays.Rt)):
+        return
+    exact, between = arrays.d > 0, np.isfinite(arrays.U)
+    for k, cause in enumerate([None] if causes is None else causes):
+        if causes is None:
+            still, ranges = exact, between
+        else:
+            # A failure of unknown mode may be of this one, and one between
+            # two ages is as likely as its mode's hazard is high
+            still = (exact | between) & np.isin(arrays.e, (k, -1))
+            ranges = np.zeros(len(still), dtype=bool)
+        refuse_separated(
+            rows_of(
+                np.where(ranges & (arrays.T <= 0), 0.0, 1.0),
+                np.where(still, 1.0, np.where(ranges, 2.0, np.inf)),
+                Z,
+                arrays.w,
+            ),
+            True,
+            [n if cause is None else f"{cause}: {n}" for n in names],
+            NO_PENALTY,
+        )
+
+
+def _refuse_shared_names(
+    names: list, path_names: list[str], every: list[str]
+) -> None:
+    """Refuse covariates ``names`` that would share a name with another of
+    the model's parameters, ``every``, on their own or as a shift of one of
+    the path's parameters ``path_names``."""
+    clash = sorted({a for a in names if every.count(a) > 1})
+    clash += sorted(
+        {a for a in names for b in path_names if every.count(f"{b}_{a}") > 1}
+        - set(clash)
+    )
+    if clash:
+        raise ValueError(
+            f"Covariates named {clash!r} would share a parameter's name in "
+            "the joint model; rename them."
+        )
+
+
 def _fit(
     fitter: JointPHFitter,
     records: list,
@@ -2125,16 +2190,7 @@ def _fit(
         shared,
         fitter.markers,
     )
-    clash = sorted({a for a in names if every.count(a) > 1})
-    clash += sorted(
-        {a for a in names for b in path_names if every.count(f"{b}_{a}") > 1}
-        - set(clash)
-    )
-    if clash:
-        raise ValueError(
-            f"Covariates named {clash!r} would share a parameter's name in "
-            "the joint model; rename them."
-        )
+    _refuse_shared_names(names, path_names, every)
     channels = None
     if several:
         from ._multi import joined, marker_centres
@@ -2226,6 +2282,16 @@ def _fit(
         **cause_layout,
         n_markers=len(markers) if several else 1,
     )
+    if refusal_wanted():
+        # (one that the failure modes have in common is left where it is)
+        moving = [
+            j
+            for j in np.flatnonzero(layout.hazard)
+            if kept_names[j] not in shared
+        ]
+        _refuse_no_maximum(
+            arrays, Z[:, moving], [kept_names[j] for j in moving], cause_names
+        )
     path: Any
     if several:
         path = MarkerPaths(
@@ -2290,7 +2356,7 @@ def _fit(
                 model, arrays, (u, value, cov_u, maximum), kept_warnings
             )
         )
-        if maximum == "verified":
+        if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
                 maximum = _certified_off_the_edges(
@@ -2582,7 +2648,7 @@ def _at_a_spread_of_zero(
     if not model.layout.q:
         return None
     at_zero = _spreads_at_zero(model, arrays, u)
-    if not at_zero and maximum != "verified":
+    if not at_zero and maximum not in PASSED_CHECKS:
         # a search stalled on its way to 0 stops short of it
         at_zero = _spreads_not_told_from_zero(model, arrays, u, value)
     if not at_zero:
@@ -2980,7 +3046,7 @@ def _at_a_correlation_edge(
         return None
     moved, k, j = pair
     if not moved < _NO_SPREAD:
-        if maximum == "verified":
+        if maximum in PASSED_CHECKS:
             return None
         # a search stalled on its way to the edge stops short of it
         L = np.asarray(theta["L"], dtype=float)

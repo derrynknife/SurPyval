@@ -279,6 +279,45 @@ within the precision that thirty motors allow of the true 2.0 and 2.7.
 
     assert np.isclose(duane.aic(), fleet.aic(), atol=0.01)
 
+A group in which nothing happened
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If no item of some group had an event, no rate ratio is the best: the
+smaller it is, the better it fits, without end. The same goes for any mix of
+the covariates that separates the events from the time watched without one,
+and for a baseline whose shape runs off once the covariates are allowed for
+(every event at the very end of its group's record, say). Such data are
+refused before the search, naming the covariates:
+
+.. jupyter-execute::
+
+    quiet = dict(x=[4, 7, 10, 10, 10, 10], i=[1, 1, 1, 2, 3, 4],
+                 c=[0, 0, 1, 1, 1, 1], Z=[[1.0]] * 4 + [[0.0]] * 2)
+    try:
+        ProportionalIntensityHPP.fit(**quiet)
+    except ValueError as err:
+        print(err)
+
+A prior on the coefficient says how large an effect can reasonably be, and
+gives an answer:
+
+.. jupyter-execute::
+
+    import surpyval
+
+    model = ProportionalIntensityHPP.fit_bayes(
+        **quiet, priors={"coef_0": surpyval.prior.between(-2, 2)})
+    print("rate ratio, 95% interval:",
+          np.exp(model.param_cri("coef_0")).round(1))
+
+With exact event times this is decided for the ``HPP``, ``CrowAMSAA``,
+``Duane`` and ``CoxLewis`` baselines, and with counts over intervals for the
+``HPP``. For others a refusal says that the covariates run off, and data that
+are not refused can still have no maximum. Right-truncated data are left to
+the fit. For covariates that change over time (below) each stretch of one
+value counts as time watched, so a value that was only ever held while
+nothing happened is refused too.
+
 Prediction and simulation
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 

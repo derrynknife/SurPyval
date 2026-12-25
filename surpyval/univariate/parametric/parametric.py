@@ -4,7 +4,6 @@ import warnings
 from collections import namedtuple
 from collections.abc import Callable
 from copy import copy, deepcopy
-from math import comb
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -57,6 +56,8 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
+    gap_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
@@ -87,6 +88,7 @@ from surpyval.utils.warnings import (
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
+from ._moments import shifted_moment
 from .probability_plotting import (
     adjust_heuristic,
     check_heuristic,
@@ -717,6 +719,12 @@ _MAXIMUM_NOTES = {
         "local -- a simpler model that the family tends to fits these data "
         "better (see the warning raised by fit)"
     ),
+    "no highest point": (
+        "local. With an offset the likelihood has no"
+        "\n                      highest point. These are the sensible "
+        "estimates,"
+        "\n                      and nothing is wrong with your data."
+    ),
     "unverified": (
         "unverified -- not shown to be a maximum of the likelihood; "
         "check the fit (see the warning raised by fit)"
@@ -726,6 +734,13 @@ _MAXIMUM_NOTES = {
         "the values are where the search stopped"
     ),
 }
+
+#: Added where maximum product of spacings, whose objective has a highest
+#: point with an offset, can be fitted instead (Cheng & Amin 1983).
+_MPS_HAS_ONE = (
+    ' how="MPS"'
+    "\n                      has a highest point, where the data allow it."
+)
 
 # A fitted limited-failure proportion this close to 1 is at its bound: the
 # printout says so, and what to do (principle 22).
@@ -828,17 +843,24 @@ class Parametric(
         whether its log-likelihood, ``aic``, ``bic`` and ``aic_c`` and its
         standard errors mean what they say (principles 12 and 13):
 
-        - ``"verified"``: a maximum-likelihood fit whose answer is
-          verifiably a maximum (a zero gradient and a positive-definite
-          Hessian), or exact (a closed form);
+        - ``"verified"``: a maximum-likelihood fit proven to be the
+          maximum over every parameter value (``maximum_gap`` is the most
+          it can be short by), or exact (a closed form);
+        - ``"not proven"``: a maximum-likelihood fit that passes every
+          check made at it (a zero gradient and a positive-definite
+          Hessian), as any peak does. SurPyval has no proof, for this
+          model and these data, that no other parameter values fit
+          better. Nothing is wrong with the fit, and it warns of nothing;
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
-          data, and the fit warned so (an additive hazards regression
-          reports it where the likelihood is unbounded);
+          data, and the fit warned so; or the likelihood has no highest
+          point, as with an offset on most families, for a mixture and
+          for some additive hazards regressions, where the peak found is
+          the usual estimate and the printout says so;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
-          reach a verified maximum; the parameters are the best point it
-          found, and the fit warned so;
+          end at a point that passes those checks; the parameters are the
+          best point it found, and the fit warned so;
         - ``"no finite maximum"``: a maximum-likelihood fit to data on
           which the likelihood has no finite maximum (a parameter runs
           off to a limit of its range); the fit warned "No finite
@@ -851,7 +873,18 @@ class Parametric(
           dictionary saved before the attribute existed.
 
         :func:`~surpyval.fit_best.fit_best` ranks a candidate by its criterion
-        only when this is ``"verified"``, unless nothing else fitted.
+        only when this is ``"verified"`` or ``"not proven"``, or is
+        ``"local maximum"`` for want of a highest point, unless nothing
+        else fitted.
+    maximum_gap : float or None
+        The most that the log-likelihood of any other parameter values can
+        be above the fit's, where that is proven: at most 1e-6, which puts
+        each estimate within 0.0014 standard errors of the best one, and 0
+        for an exact answer. ``None`` where there is no proof: for a family
+        or data whose log-likelihood is not known to be concave, for data
+        with no maximum, and for a fit by another method. "Proof of the
+        maximum" in the user guide's chapter on parametric estimation says
+        which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -878,8 +911,8 @@ class Parametric(
     array([20.881,  2.931])
     >>> model.sf([10, 20]).round(4)
     array([0.8909, 0.4143])
-    >>> model.maximum
-    'verified'
+    >>> model.maximum, model.maximum_gap < 1e-6
+    ('verified', True)
 
     A model built from parameters has the same functions. With a limited
     failure population, one unit in ten never fails, so the mean life is
@@ -897,6 +930,12 @@ class Parametric(
     # their types; the bare annotations do not create the attributes, so
     # the ``hasattr``/``getattr`` guards throughout still behave.
     params: npt.NDArray
+    # The most the log-likelihood can be below its maximum, where that is
+    # proven (documented under Attributes above)
+    maximum_gap: "float | None" = None
+    #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
+    #: no upper limit, whatever the data (``fitters.no_ceiling``)
+    _no_highest_point: bool = False
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
     #: (1 without ``lfp=True``). It was ``p`` before v0.23 (#608).
@@ -1147,6 +1186,8 @@ class Parametric(
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
+        out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
         # "no_maximum" existed says so only through "maximum"
@@ -1291,6 +1332,10 @@ class Parametric(
         # Informational: a reader that predates it ignores it and restores
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
+        out.update(gap_entry(self.maximum_gap))
+        out.update(
+            {"no_highest_point": True} if self._no_highest_point else {}
+        )
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
         info = getattr(self, "fitting_info", None) or {}
@@ -2400,8 +2445,12 @@ class Parametric(
                 f"\nFitted by           : {self.method}"
             )
             maximum = getattr(self, "maximum", None)
+            if self._no_highest_point:
+                maximum = "no highest point"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
+            if self._no_highest_point and not (self.lfp or self.zi):
+                out += _MPS_HAS_ONE
             data_line = self._data_repr()
             if data_line:
                 out += f"\nData                : {data_line}"
@@ -4432,8 +4481,7 @@ class Parametric(
             # A fraction 1 - p never fails: Var(T) is infinite (#404).
             return np.inf
         m1 = self.dist._moment(1, *self.params)
-        m2 = self.dist._moment(2, *self.params)
-        base_var = m2 - m1**2
+        base_var = self.dist._var(*self.params)
         q = self.lfp_p - self.f0
         if q == 1:
             return base_var
@@ -4498,9 +4546,7 @@ class Parametric(
         base = [1.0] + [
             float(self.dist.moment(k, *self.params)) for k in range(1, n + 1)
         ]
-        shifted = sum(
-            comb(n, k) * self.gamma ** (n - k) * base[k] for k in range(n + 1)
-        )
+        shifted = shifted_moment(self.gamma, base)
         # The zero-inflated mass f0 sits at 0 and contributes nothing to a
         # moment about zero, so the continuous part carries (p - f0) (#256).
         return float((self.lfp_p - self.f0) * shifted)
@@ -5062,7 +5108,9 @@ class Parametric(
         cb : numpy array or scalar
             The ``[lower, upper]`` interval, or the one bound asked for.
             With a limited failure population (``p < 1``) the mean is
-            infinite, and so are its bounds. The mean of a heavy-tailed
+            infinite, and so are its bounds; with ``p`` estimated at 1 the
+            upper bound is, as the data allow a smaller one. The mean of a
+            heavy-tailed
             life can be infinite too (``LogLogistic`` with a shape of at
             most 1), where the data may still allow a finite one:
             ``"lr"`` and the bootstraps then give the lower bound, and the
@@ -5134,7 +5182,7 @@ class Parametric(
         # The mass f0 at 0 of a zero-inflated model is below any offset
         scale = self._summary_scale(zero_floor=bool(self.zi))
         out = self._summary_wald(value, var, scale, alpha_ci, bound, "mean")
-        return out[0]
+        return self._mean_with_a_share_at_1(out, alpha_ci, bound)[0]
 
     @keeps_query_shape
     def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -5269,7 +5317,8 @@ class Parametric(
             The bound(s), shaped as ``x``; a two-sided bound adds a last
             ``[lower, upper]`` axis. Where the mean residual life is
             infinite (a limited failure population) or ``nan``, so are its
-            bounds; where it is infinite for a heavy tail, they are as
+            bounds; where it is infinite for a heavy tail, or the share
+            that can ever fail is estimated at 1, they are as
             :meth:`mean_cb`'s.
 
         Examples
@@ -5352,11 +5401,36 @@ class Parametric(
                 with np.errstate(all="ignore"):
                     jac = central_jacobian(mrl_of, ctx.phi_hat)
                     var = np.einsum("ij,jk,ik->i", jac, ctx.cov, jac)
-                found = self._summary_wald(
-                    value[ok], var, log_scale, alpha_ci, bound, "mrl"
+                found = self._mean_with_a_share_at_1(
+                    self._summary_wald(
+                        value[ok], var, log_scale, alpha_ci, bound, "mrl"
+                    ),
+                    alpha_ci,
+                    bound,
                 )
             out[ok] = np.reshape(found, (int(ok.sum()), -1))
         return out if bound == "two-sided" else out[:, 0]
+
+    def _mean_with_a_share_at_1(
+        self, out: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The Wald bounds ``out`` on a mean, their upper end infinite where
+        the share that can ever fail is estimated at 1. The mean is
+        infinite at any smaller share, and the data allow some, which the
+        delta method cannot show: it would take the share for known. The
+        lower end is the one at a share of 1, as by likelihood ratio
+        (``_lr_summary``)."""
+        from surpyval._likelihood_ratio.search import signed_side
+
+        if not self.lfp or self.lfp_p != 1:
+            return out
+        side = signed_side(alpha_ci, bound)[1]
+        if side == "lower":
+            return out
+        out = np.array(out, dtype=float)
+        # (one row a value, of both ends or of the one asked for)
+        out[(..., 1) if side == "two-sided" else ...] = np.inf
+        return out
 
     def _warn_infinite_mean(self, what: str) -> None:
         """Say that the Wald bounds on a mean that is infinite at the
@@ -6481,6 +6555,10 @@ class Parametric(
             with onp.errstate(all="ignore"):
                 u = onp.log(v) - onp.log1p(-v)
                 half = z(1 - tail) * onp.sqrt(ctx.cov[i, i]) / (v * (1 - v))
+                if v in (0, 1):
+                    # (exactly at its bound there is no slope to go by, and
+                    # the interval is every share, as it is just beside it)
+                    u, half = 0.0, onp.inf
                 # (the quantile's upper bound goes with the share's lower
                 # limit, and its lower bound with the upper)
                 if bound != "lower":

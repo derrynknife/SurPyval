@@ -32,6 +32,7 @@ from surpyval.univariate.regression._fit_skeleton import (
     centred_copy,
     natural_information,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 FAMILIES = [
     name
@@ -323,7 +324,8 @@ def test_a_runaway_keeps_no_hessian():
     # Its covariance is as before (the estimate is infinite anyway).
     d = reg_data()
     d["Z"][:, 0] = d["c"] == 1
-    model = _fit(lambda: sp.WeibullPH.fit(**d))
+    with fit_anyway():
+        model = _fit(lambda: sp.WeibullPH.fit(**d))
     assert model._information is None
 
 

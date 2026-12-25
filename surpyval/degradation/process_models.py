@@ -79,6 +79,7 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -1669,7 +1670,7 @@ class FirstPassageProcessModel(
         if self._covariance is None:
             if self.maximum == "no finite maximum":
                 why = "its likelihood has no finite maximum"
-            elif self.maximum in ("verified", "unverified"):
+            elif self.maximum in (*PASSED_CHECKS, "unverified"):
                 why = (
                     "the observed information at the fit could not be "
                     "evaluated or inverted"

@@ -54,6 +54,7 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -921,7 +922,9 @@ def _fit(
                 "variances with variance=",
             )
     sol = engine.solve(psi, beta0)
-    if (engine.not_converged and not sol.converged) and maximum == "verified":
+    if (
+        engine.not_converged and not sol.converged
+    ) and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The mixed-effects Cox fit",
@@ -2145,7 +2148,7 @@ def lognormal_cox_frailty(
         if curvature > 0:
             theta_var = float(theta_hat**2 / curvature)
         engine.solve(psi, beta0)
-    if not sol.converged and maximum == "verified":
+    if not sol.converged and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The log-normal Cox frailty fit",

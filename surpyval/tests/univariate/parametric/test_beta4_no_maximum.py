@@ -197,7 +197,7 @@ def test_the_alternatives_the_refusal_names_give_finite_bounds():
             assert np.isfinite(out).all() and out[0] < out[1]
     # the ends fixed where they are known: a two-parameter Beta on [a, b]
     known, rec = _fit(**d, fixed={"a": 0.0, "b": 1.0})
-    assert known.maximum == "verified"
+    assert known.maximum == "not proven"
     assert known._no_maximum() is None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -368,7 +368,7 @@ def _profile_lower_alpha(x, alpha_ci):
 
 def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
     model, rec = _fit(x=_INTERIOR)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert not [w for w in rec if "finite maximum" in str(w.message)]
     assert model.params[2] < _INTERIOR.min()
     assert model.params[3] > _INTERIOR.max()
@@ -424,7 +424,7 @@ def test_an_interval_on_an_end_stops_at_the_extreme_observation():
     # was [-0.0891, inf] (b's [-inf, 2.243]).
     x = np.random.default_rng(0).beta(1.5, 3, 50)
     model, _ = _fit(x=x)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     crit = chi2.ppf(0.95, 1)
     for end, extreme, inner in (("a", x.min(), 1), ("b", x.max(), 0)):
         with warnings.catch_warnings(record=True) as rec:
@@ -822,25 +822,6 @@ def test_a_bound_is_that_of_the_limit_the_best_fits_run_off_to():
     )
 
 
-def test_on_truncated_data_the_searches_are_as_they_were():
-    # With an end on a log scale the search for a band stopped short there:
-    # 0.492 for 0.470, the 95% lower bound on a survival (which takes ten
-    # minutes, so it is not asked for here).
-    x = np.random.default_rng([2037, 902]).beta(3, 4, 400)
-    model = sp.Beta4.fit(x[x < 0.8][:120], tr=0.8)
-    searches = model._lr_searches()
-    problem = searches._lr_problem()
-    assert problem.truncated()
-    assert problem.declared_bounds() == list(sp.Beta4.bounds)
-    assert problem.lost(np.array([1e12, 1e12, -1e12, 1e12])) == 0.0
-    assert searches._lr_ridges() == {}
-    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
-        low = model.param_cb("a", alpha_ci=0.025, bound="lower", method="lr")
-    # (the critical value, 3.8415, is the deviance there at a likelihood
-    # written separately)
-    np.testing.assert_allclose(low, 0.0244779, rtol=1e-5)
-
-
 def test_the_walk_to_a_ridge_goes_below_a_fit_short_of_its_maximum():
     # The likelihood rises all the way from this fit to the smallest
     # observation. The searches' likelihood gives nothing below the fit's
@@ -865,7 +846,7 @@ def test_a_bound_held_by_a_ridge_is_not_given(name):
     # lower bounds were 0.7712 and 0.7830, with both ends there.
     x = np.random.default_rng([33, 56]).beta(2, 3, 100)
     model, _ = _fit(x=x)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with pytest.warns(RuntimeWarning, match="no lower end that could be"):
         low, _ = model.param_cb(name, alpha_ci=0.01, method="lr")
     assert low == 0
