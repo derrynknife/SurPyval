@@ -2121,6 +2121,70 @@ global generator, so ``np.random.seed`` reproduces it):
     assert np.allclose(demo.phi([[0.0], [1.0]]), [1, np.exp(demo.params[2])])
     assert sim_Z.ravel().tolist() == [0.0] * 5 + [1.0] * 5
 
+A discrete baseline: lives in whole counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Lives counted in cycles, landings or shifts can take a discrete baseline:
+``PH`` and ``PO`` accept ``DiscreteWeibull``, ``Geometric``,
+``NegativeBinomial``, ``BetaGeometric``, ``Poisson`` and
+``Discretize(distribution)``. A failure at count :math:`k` then has the
+probability
+
+.. math::
+
+   P(T = k \mid Z) = S(k - 1 \mid Z) - S(k \mid Z),
+   \qquad S(k \mid Z) = S_0(k)^{e^{\beta'Z}} \text{ for PH},
+
+and ``df`` is that probability, ``hf`` the chance of failing at a count
+having survived the ones before it, ``qf`` the first count by which the
+fraction ``p`` has failed, and ``random`` draws whole counts.
+
+.. jupyter-execute::
+
+    from surpyval import PH, DiscreteWeibull
+
+    rng = np.random.default_rng(1)
+    hot = rng.integers(0, 2, 300)
+    # S(k | Z) = 0.9 ** (exp(0.6 Z) k ** 1.4)
+    H = -np.log(rng.random(300)) * np.exp(-0.6 * hot)
+    cycles = np.ceil((H / -np.log(0.9)) ** (1 / 1.4))
+
+    counts = PH(DiscreteWeibull).fit(cycles, Z=hot)
+    print('q, beta, coef_0:', counts.params.round(3))
+    print('P(T = 1..4 | hot):', counts.df([1, 2, 3, 4], Z=[1]).round(3))
+    print('median life, hot:', counts.qf(0.5, Z=[1]),
+          'cycles, 95% bounds', counts.quantile_cb(0.5, Z=[1]))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(counts.params, [0.919, 1.494, 0.615], atol=2e-3)
+    assert np.isclose(counts.df(np.arange(1, 200), Z=[1]).sum(), 1.0)
+
+It is the *cumulative* hazard that :math:`e^{\beta'Z}` multiplies: the
+probability of failing at a count, :math:`1 - (1 - h_0(k))^{e^{\beta'Z}}`,
+cannot be multiplied and stay below 1. So ``PH(DiscreteWeibull)`` is
+``WeibullPH`` fitted with each failure at count :math:`k` as the interval
+:math:`(k - 1, k]`, and ``PH(Geometric)`` is ``DiscreteTimeRegression`` with
+``baseline="constant"``; use :doc:`Discrete-Time Hazard Regression` for a
+baseline left free. As their likelihoods are those of the continuous
+regressions, these two are proven to be at their maximum
+(``counts.maximum`` is ``"verified"``) on the same data; the other discrete
+baselines, and ``PO``, are ``"not proven"``. A group in which nothing failed is
+refused with any of them.
+
+``Poisson`` counts from 0, so a row of ``fit_tvc`` that enters at 0 has
+survived count 0 (a warning says so); give ``xl=-1`` to one that could have
+failed at it. The rest count from 1.
+
+The data must be whole numbers, and so must the times at which a covariate
+changes in ``fit_tvc`` and the ``_tvc`` predictions. Every bound (Wald,
+``"lr"``, ``"bootstrap"``) is available; those on ``qf`` are the counts at
+which the bounds on ``ff`` reach ``p``. The other families (AFT, additive
+hazards, shared frailty) refuse a discrete baseline, as do ``fit_bayes``,
+``diagnose``, ``mean_tvc`` and ``qf_tvc``, each saying what to use instead.
+
 A custom covariate function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -2657,7 +2721,9 @@ best fit". Look at units of a group at more than one age, or give the law's shap
 or spread (``fixed={"beta": 2}``): with it held the fit goes through.
 
 The frailty, distributional, cure and zero-inflated regressions refuse a group
-that separates in the same way, where no unit's window is truncated. So do the
+that separates in the same way, where no unit's window is truncated (the frailty
+models with late entry too, but see :ref:`how the units entered
+<frailty-entry>`). So do the
 joint models, the excess hazard model and the accelerated failure time fits with
 time-varying covariates. Where the check can't tell, the fit runs and warns "No
 finite maximum" if its search runs off. A
@@ -2811,8 +2877,8 @@ baseline (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull
 baselines where they were checked against an independent search of the region.
 On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 21%
-short on ``NormalAH``, 7.3% on ``LogisticAH`` and 17% on ``LogNormalAH``,
-and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
+short on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on ``LogNormalAH`` and 23%
+on ``GammaAH``, and a 99% bound 4.5% off on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
 a competing-risks or multi-state model built on any but an Exponential,
 raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or
@@ -4808,8 +4874,9 @@ Omit ``Z`` entirely for a pure random-effects survival model (grouped data, no
 covariates). ``Frailty(dist)`` takes any baseline distribution
 (``WeibullFrailty``, ``ExponentialFrailty``, ``LogNormalFrailty`` and
 ``GammaFrailty`` are pre-built, each with a Gamma frailty -- the name is the
-baseline's), on observed and right-censored data, and at least two groups are
-required. When the data show
+baseline's), and at least two groups are required. Units that you started to
+watch late, and failures found at inspections, are taken too
+(:ref:`see below <frailty-entry>`). When the data show
 little between-group variation the estimate of ``theta`` goes to its boundary
 at zero, and the frailty fit then coincides with the ordinary ``WeibullPH`` fit
 (the same baseline, coefficients and likelihood). The frailty model has the
@@ -4864,6 +4931,80 @@ of its integrated likelihood in ``theta``.
     assert np.array_equal(no_frailty.param_cb('theta'), [0, np.inf])
     _lo, _hi = no_frailty.param_cb('theta', method='lr')
     assert _lo == 0 and 0 < _hi < np.inf
+
+.. _frailty-entry:
+
+**Units watched from a later age, and failures found at inspections.** Give
+the age at which you started to watch each unit as ``tl``. Units that reach
+that age are the hardier ones, and what they say of the groups depends on how
+they came to be in your data. Your data can't show that, so you have to say it:
+
+- ``entry_selects="units"``: every site is in your data, however many of its
+  units had already failed, and each row is one of the units still alive.
+- ``entry_selects="groups"`` (the default): a group is in your data only
+  because all of its units were still alive, as with pairs of twins who both had
+  to be alive to enrol.
+
+A fit under the wrong one is far off, and nothing warns you. Here every site is
+in the data, and the true values are 20, 1.8, 0.8 and 0.6:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(11)
+    late_site = np.repeat(np.arange(150), 5)
+    late_u = rng.gamma(1 / 0.6, 0.6, 150)[late_site]
+    late_z = rng.normal(size=750)
+    since = rng.uniform(0, 15, 750)              # age when you started to watch
+    late_H = (since / 20) ** 1.8 + rng.exponential(size=750) / (
+        late_u * np.exp(0.8 * late_z))
+    age = 20 * late_H ** (1 / 1.8)               # so each was alive at `since`
+
+    by_entry = {
+        how: WeibullFrailty.fit(age, Z=late_z, groups=late_site, tl=since,
+                                entry_selects=how)
+        for how in ('units', 'groups')
+    }
+    for how, fit in by_entry.items():
+        print('%-6s' % how, dict(zip(fit.parameter_names,
+                                     fit.params.round(2).tolist())))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _truth = np.array([20, 1.8, 0.8, 0.6])
+    _off = {k: np.abs(m.params - _truth) / m.standard_errors()
+            for k, m in by_entry.items()}
+    assert _off['units'].max() < 2 < 4 < _off['groups'].max(), _off
+    assert by_entry['groups'].params[0] < 15 < by_entry['units'].params[0]
+
+A failure found at an inspection is a row ``[last seen running, found failed]``,
+as in every regression, or ``c=-1`` for one found failed at the first
+inspection. Suppose the same units had been looked at every 5 hours:
+
+.. jupyter-execute::
+
+    seen = since + 5 * np.floor((age - since) / 5)
+    inspected = WeibullFrailty.fit(
+        np.column_stack([seen, seen + 5]), Z=late_z, groups=late_site,
+        tl=since, entry_selects='units')
+    print(inspected.params.round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _off = np.abs(inspected.params - _truth) / inspected.standard_errors()
+    assert _off.max() < 2, _off
+
+These rows need a gamma, log-normal or inverse Gaussian frailty. The positive
+stable one takes late entry, but not failures found at inspections.
+
+A covariate that separates the failures from the units still running is refused,
+as in every regression, with one exception. Where the groups were selected
+(``"groups"``), a larger coefficient also makes it less likely that a group with
+such a late unit was in your data at all, so the likelihood can have a highest
+point after all. Such a fit runs, and warns if its search runs off.
 
 **A Cox baseline.** ``CoxFrailty`` is the same shared gamma frailty with the
 baseline hazard left unspecified, as in ``CoxPH`` -- the semi-parametric
@@ -5482,66 +5623,19 @@ penalties AIC and BIC choose marked. The arguments after the fit are the
 fit's own (the data, ``tie_method``, ``strata``, ...); ``penalizers=`` gives
 the penalties instead of the default path, and ``penalty_factor=`` one
 factor per column (0 leaves a column unpenalised), as glmnet's
-``penalty.factor``. The chosen model is a penalised model like any other:
+``penalty.factor``. With no penalty on it, a covariate that separates the
+failures from the units still running has no best coefficient, and the fit is
+refused as it is without a penalty. The chosen model is a penalised model like any other:
 no standard errors or bounds (choosing the penalty from the same data is
 one more reason for that). Cross-validation is not offered.
-
-**Keeping or dropping a category as a whole.** A category with several
-levels, such as a supplier or a grade, enters as one column per level but
-one. The lasso penalises each column by itself, so it can keep one supplier
-and drop another, and which one it drops depends on the level left out as
-the reference. ``groups=`` penalises such columns together (the group
-lasso, Yuan and Lin 2006): all of a group's coefficients are 0 or none is.
-
-.. jupyter-execute::
-
-    import pandas as pd
-
-    rng = np.random.default_rng(4)
-    parts = pd.DataFrame({
-        "supplier": rng.choice(["A", "B", "C", "D"], 300),
-        "colour": rng.choice(["red", "blue", "grey"], 300),
-        "load": rng.normal(size=300),
-    })
-    worse = parts["supplier"].map({"A": 0.0, "B": 0.8, "C": 0.7, "D": 0.1})
-    parts["life"] = rng.exponential(np.exp(-(worse + 0.5 * parts["load"])))
-    path = penalty_path(
-        CoxPH.fit_from_df, parts, x_col="life",
-        formula="supplier + colour + load", groups="terms",
-    )
-    best = path.best("bic")
-    pd.Series(best.params, index=best.feature_names).round(3)
-
-.. jupyter-execute::
-    :hide-code:
-    :hide-output:
-
-    _kept = pd.Series(best.params, index=best.feature_names) != 0
-    assert _kept.filter(like="supplier").sum() == 3 and _kept["load"]
-    assert not _kept.filter(like="colour").any()
-
-``groups="terms"`` makes a group of each term of the formula. ``groups`` is
-also a dict of columns, or of terms, by name
-(``{"supplier": ["supplier_B", "supplier_C"]}``), or one label per column; a
-column in no group is on its own, or with its term where there is a formula.
-Every ``fit_from_df`` takes the penalty its ``fit`` takes. A group's penalty grows with the square
-root of its number of columns, so that a category is not favoured for
-having many levels, and a group of one column has the lasso's. The size of a
-group is measured by its effect on the linear predictor, so the reference
-level makes no difference (with ``standardise=True``, the default, and for a
-model whose fit without a penalty does not depend on it either). It is
-taken by ``CoxPH``, the parametric PH, AFT and PO fits and
-``RoystonParmarPH`` / ``RoystonParmarPO``, with one penalty as well as on a
-path, and without an ``l1_ratio``: a mix with a ridge or lasso penalty is
-not built.
 
 **The adaptive lasso.** ``penalty_path(..., adaptive=True)`` multiplies each
 column's penalty by one over the size of its unpenalised coefficient (Zou
 2006; Zhang and Lu 2007 for the Cox model), so a strong effect is shrunk
 less than a weak one and the lasso's bias on large coefficients falls.
 ``adaptive=`` also takes a penalised model (a ridge fit, for more
-covariates than the unpenalised fit takes) or an array of initial
-coefficients, and ``adaptive_power=`` the power of the weights (1 by
+covariates than the unpenalised fit takes, or where a covariate separates the
+data) or an array of initial coefficients, and ``adaptive_power=`` the power of the weights (1 by
 default). With ``standardise=True`` the weights are of the standardised
 coefficients, so the path does not depend on the covariates' units. It is
 glmnet's ``penalty.factor = 1 / abs(b * sd(x))`` (glmnet rescales the
@@ -5561,6 +5655,97 @@ labels, not the path).
 
     assert np.all(adaptive.coefficients[0] == 0)
     assert adaptive.best('bic').maximum == 'not proven'
+
+**Groups of columns: a categorical covariate in or out as one.** A
+categorical covariate of ``k`` levels is ``k - 1`` dummy columns, and the
+lasso takes them one by one: it can keep one level of a site and drop the
+others, and which it keeps depends on the level chosen as the reference.
+``penalty_groups=`` names the columns that belong together, and a group's
+coefficients are then all 0 or, in general, none of them is (the group
+lasso, Yuan and Lin 2006). The penalty is
+
+.. math::
+
+    \sum_g \lambda_g \left( \frac{1 - a}{2} \lVert\gamma_g\rVert^2
+    + a \sqrt{p_g} \, \lVert\gamma_g\rVert \right),
+
+with :math:`p_g` the number of columns in the group and
+:math:`\lVert\gamma_g\rVert` the length of its coefficients. Give one label
+per column (``None`` for a column on its own), or a dict of each group's name
+to its columns, by position or, with a DataFrame, by name; the columns left
+out are on their own. A group of one column is penalised as without groups.
+Without an ``l1_ratio`` it is the group lasso (``l1_ratio=1``, :math:`a` in the
+formula); one between 0 and 1 adds the ridge part.
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(3)
+    site = pd.Categorical(rng.choice(list('ABCD'), 400))
+    shift = pd.Categorical(rng.choice(['day', 'late', 'night'], 400))
+    load = rng.normal(size=400)
+    effect = np.array([0.0, 0.9, -0.6, 0.4])[site.codes]
+    t_site = rng.exponential(np.exp(-effect))
+
+    sites = pd.DataFrame({'site': site, 'shift': shift, 'load': load})
+    Z_site = pd.get_dummies(sites, drop_first=True, dtype=float)
+    groups = {'site': ['site_B', 'site_C', 'site_D'],
+              'shift': ['shift_late', 'shift_night']}
+    grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, penalty_groups=groups)
+    pd.Series(grouped.params, index=Z_site.columns).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = pd.Series(grouped.params, index=Z_site.columns)
+    assert (_b[groups['site']] != 0).all(), _b
+    assert (_b[groups['shift']] == 0).all() and _b['load'] == 0, _b
+
+With a formula each term can be a group, whose columns you then need not know:
+``penalty_groups='terms'``. (A dict may name terms too, and the columns it
+leaves out go with their term.) Every ``fit_from_df`` takes the penalty that
+its ``fit`` takes.
+
+.. jupyter-execute::
+
+    by_term = CoxPH.fit_from_df(
+        sites.assign(life=t_site), x_col='life',
+        formula='site + shift + load', penalizer=0.1, penalty_groups='terms')
+    pd.Series(by_term.params, index=by_term.feature_names).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(by_term.params, grouped.params, atol=1e-6)
+
+*What the length is.* There are two ways to standardise a group and they give
+different answers. With ``standardise=True`` the length is the standard
+deviation, over the units, of what the group adds to the linear predictor,
+:math:`\operatorname{sd}(Z_g \beta_g)`: the group's columns are
+orthonormalised, not only each divided by its own standard deviation (Simon
+and Tibshirani 2012). The fit then does not depend on the reference level, or
+on any other coding of the group, wherever the unpenalised fit does not (a
+``WeibullPO`` fit does: its baseline cannot take up a constant factor on the
+odds); for one column it is the usual standardisation. The columns of a group must be linearly independent (leave
+out the reference level's dummy), and the fit refuses, naming the column,
+where they are not. ``standardise=False`` takes the length of the
+coefficients as they are; for the other kind, divide the columns by their
+standard deviations first and use that. ``model.penalty.group_norms`` holds
+the lengths, 0 for a group left out.
+
+``penalty_groups`` works on ``CoxPH`` and the parametric proportional hazards,
+AFT and proportional odds families (Royston-Parmar's included): ``fit``,
+``fit_tvc`` and ``fit_tvc_timeline``, with weights and, for Cox, strata. Other
+penalised models refuse it by name. ``penalty_path(CoxPH.fit, ...,
+penalty_groups=groups)`` follows the groups down the path (its table counts the
+``nonzero_groups``), and with ``adaptive=True`` divides each group's penalty by
+the length of its unpenalised coefficients. In a group lasso a group kept
+counts between 1 and :math:`p_g` effective degrees of freedom, because the
+penalty also shrinks it.
+As with any penalty there are no standard errors, and
+``stability_selection``, whose bound counts single columns, does not take
+groups.
 
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised

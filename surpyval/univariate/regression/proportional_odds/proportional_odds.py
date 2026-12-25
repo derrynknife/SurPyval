@@ -138,6 +138,7 @@ from .._fit_skeleton import (
     baseline_at_origin_error,
     covariate_center,
 )
+from .._no_maximum import PENALISE_IT
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -155,7 +156,6 @@ from ..life_at import (
 )
 from ..proportional_hazards.cox_separation import (
     LEAVE_OUT,
-    PENALISE_IT,
     refuse_if_separated,
     unpenalised,
 )

@@ -1213,7 +1213,7 @@ worth knowing what they are, because they explain the warnings you may see.
        :hide-code:
        :hide-output:
 
-       assert model.maximum == 'not proven'
+       assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
    Rows that prove that there is none are refused: one time explains them all;
@@ -1331,7 +1331,9 @@ as for ten.
    * - Weibull, Gumbel, Gompertz
      - Failures and right censored rows, with or without left truncation
    * - Normal, LogNormal
-     - Failures, truncated on either side
+     - Failures, truncated on either side; or failures and right censored
+       rows, with left truncation (by the one peak, below, and not with
+       zeros)
    * - Gamma, Beta
      - Failures
    * - With zeros (``zi=True``): any of the above
@@ -1349,8 +1351,32 @@ as for ten.
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
        ``GumbelPH``
      - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``LogisticPO``
+   * - ``PH(Geometric)``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``,
+       ``PH(DiscreteWeibull)``
      - Any censoring
+   * - ``GammaAFT``
+     - Failures
+   * - ``Distributional``, with covariates on the parameter that sets the life
+       and no other: of a Weibull, Exponential, LogNormal, LogLogistic, Normal,
+       Logistic, Gumbel or GumbelLEV
+     - Any censoring; for a Weibull, Exponential or Gumbel also failures and
+       right censored rows with left truncation
+   * - ``Distributional`` of a Gamma, with covariates on ``beta`` alone
+     - Failures
+   * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or
+       Exponential, with covariates on ``theta``
+     - Failures and right censored rows; with left truncation too, but for
+       the Weibull
+   * - ``WeibullMixtureCure``, and that of a LogNormal, Gamma or Exponential,
+       with covariates that only name groups
+     - Failures and right censored rows
+   * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or
+       Exponential, with covariates on ``f0`` and the life
+     - Any censoring that leaves it said which units failed at 0
+   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
+     - Any that they take
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
@@ -1372,15 +1398,31 @@ as for ten.
      - Any censoring, with or without left truncation, unless the baseline
        is estimated at 0
 
+A Normal or LogNormal fitted to failures and running units, of which some were
+first watched at a late age, has a log-likelihood that is not known to be
+concave. But it has *one peak* at most: for each :math:`\sigma` there is one best
+:math:`\mu`, and along these the log-likelihood can only turn from rising to
+falling, once. So a point where the slope is zero is the maximum, and the proof
+is that there is one beside the fit. On a small circle around it (in standard
+errors) the slope points inwards all round, by more than all rounding, which it
+cannot do without being zero somewhere inside. Where the ages span less than a
+thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
+
+For the cure regressions the coordinates are the latency's natural parameters
+and one number that takes in the share: a unit still running then adds the log
+of one less an integral of an exponential, which is concave. A Weibull has them
+at each shape, and the shapes are covered by ceilings over ranges of them.
+
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
-which the table begins). An exact formula, such as the Normal's on complete
-data, is its own proof, and its ``maximum_gap`` is 0. So are, among the other
-models, a ``CrowAMSAA`` fit to exact failures seen from age 0, a constant rate
-that changes at a given time, ``JelinskiMoranda``'s best whole number of faults,
-and a ``WienerProcess`` without stresses. A model fitted a cause (or a
-transition) at a time is proven where each of those fits is, and its
-``maximum_gap`` is the sum of theirs.
+which the table begins; never by the one peak, nor for the regressions with a
+share or a ``Distributional``, nor for the rate of a ``GammaAFT``). An exact
+formula, such as the Normal's on complete data, is its own proof, and its
+``maximum_gap`` is 0. So are, among the other models, a ``CrowAMSAA`` fit to
+exact failures seen from age 0, a constant rate that changes at a given time,
+``JelinskiMoranda``'s best whole number of faults, and a ``WienerProcess``
+without stresses. A model fitted a cause (or a transition) at a time is proven
+where each of those fits is, and its ``maximum_gap`` is the sum of theirs.
 
 **Zeros and a limited share.** With one of these the log-likelihood need not be
 concave, and it can have two peaks. The proof is another one.

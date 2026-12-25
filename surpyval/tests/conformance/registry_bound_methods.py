@@ -28,6 +28,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cif_cb": ("bootstrap",),
         "total_cif_cb": ("bootstrap",),
     },
+    "CauseSpecificFrailty": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "total_cif_cb": ("bootstrap", "bca"),
+        "total_iif_cb": ("lr", "bootstrap", "bca"),
+        "correlation_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "CompetingRisks": {
         "cb": ("bootstrap",),
         "rmtl": ("bootstrap",),
@@ -39,6 +47,23 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap", "bca"),
         "spearman_rho_cb": ("bootstrap", "bca"),
+    },
+    "CopulaRegressionModel": {
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
+    },
+    "CompetingRisksFrailty": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "DiscreteTimeCompetingRisksModel": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "DiscreteTimeMultiState": {
+        "cb": ("bca",),
+        "length_of_stay_cb": ("bca",),
+        "param_cb": ("bca",),
+        "probability_of_reaching_cb": ("bca",),
     },
     "DiscreteTimeRegressionModel": {
         "cb": ("bca",),
@@ -71,6 +96,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "ExcessHazard": {
         "cb": ("bca",),
         "param_cb": ("bca",),
+    },
+    "GhoshLinModel": {
+        "mcf_cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RecurrentCoxFrailtyModel": {
+        "cif_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
     },
     "RecurrentCoxModel": {
         "cif_cb": ("bootstrap",),
@@ -162,6 +195,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "time_to_intensity_cb",
             "time_to_reliability_cb",
             "release_time_cb",
+            # the time to the next failure
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
         )
     },
     # One campaign: the parametric bootstrap (#1730), campaigns simulated
@@ -173,12 +209,16 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "remaining_faults_cb",
             "current_rate_cb",
             "mtbf_cb",
+            "next_failure_mean_cb",
         )
     },
     "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
     "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    "RenewalRegressionModel": {
+        "param_cb": ("bootstrap", "bca", "parametric_bootstrap")
+    },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).
@@ -211,6 +251,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     # The likelihood ratio on the functions, and the bootstrap over the
     # clusters (units) on them and the parameters (#1634).
     "SharedFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    "NestedFrailtyModel": {
         "cif_cb": ("lr", "bootstrap", "bca"),
         "iif_cb": ("lr", "bootstrap", "bca"),
         "mcf_cb": ("lr", "bootstrap", "bca"),

@@ -87,6 +87,27 @@ class Proof(NamedTuple):
         return self.short_by is not None and self.short_by <= PROVEN_WITHIN
 
 
+def not_below_rounding(gap: float, size: float) -> float:
+    """``gap``, or what rounding hides in the log-likelihood if that is
+    more: the last place of its ``size``, its value or the number of its
+    terms, whichever is known and the larger.
+
+    The ceiling is worked out from the slopes, and comes out as small as
+    1e-25. The log-likelihood is computed to about 1e-16 of its size, so
+    that no one could see such a difference, and the slopes' own rounding,
+    of which a proof takes no account, can cost more. It is never raised
+    above :data:`PROVEN_WITHIN`: the proof stands whatever the size.
+
+    Examples
+    --------
+    >>> from surpyval.utils.maximum_proof import not_below_rounding
+    >>> not_below_rounding(1e-25, -1024.0), not_below_rounding(1e-9, 3.0)
+    (2.2737367544323206e-13, 1e-09)
+    """
+    least = float(np.finfo(float).eps) * max(1.0, abs(size))
+    return max(gap, min(least, PROVEN_WITHIN))
+
+
 def _corners(d: int) -> npt.NDArray:
     """``d + 1`` directions in ``d`` dimensions, evenly spread, each of
     length 1 (the corners of a regular simplex)."""
@@ -281,7 +302,7 @@ def prove(
         if S is not None:
             best = ceiling(slope, at, S, inside, g)
             if best is not None and best <= PROVEN_WITHIN:
-                return Proof(at, best, False)
+                return Proof(at, not_below_rounding(best, value), False)
         for step in range(NEWTON_STEPS + 1):
             S = inverse_root(information(at))
             if S is None:
@@ -298,6 +319,8 @@ def prove(
                 break
             at, value, g = moved
             best = None
+        if best is not None:
+            best = not_below_rounding(best, value)
     return Proof(at, best, at is not start)
 
 
@@ -333,7 +356,7 @@ def concave_state(
         gap = None if S is None else ceiling(slope, at, S, lambda t: True)
     if gap is None or gap > PROVEN_WITHIN:
         return reached(True), None
-    return reached(True, proven=True), gap
+    return reached(True, proven=True), not_below_rounding(gap, 1.0)
 
 
 def _newton_step(
@@ -463,5 +486,7 @@ def log_sum_exp_shortfall(
     if y < 1e-3:
         # The closed form loses its digits: its series, 1 + y/3 + y^2/6 +
         # y^3/10 + ..., with 1/5 for the 1/6 to cover the terms left out
-        return 0.5 * length**2 * (1.0 + y / 3.0 + y**2 / 5.0)
-    return (y + (1.0 - y) * float(np.log1p(-y))) / R**2
+        gap = 0.5 * length**2 * (1.0 + y / 3.0 + y**2 / 5.0)
+    else:
+        gap = (y + (1.0 - y) * float(np.log1p(-y))) / R**2
+    return not_below_rounding(gap, terms)

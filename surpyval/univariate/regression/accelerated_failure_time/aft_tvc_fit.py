@@ -39,7 +39,7 @@ information (#555), not a finite-difference Hessian of
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 import autograd.numpy as np
@@ -253,7 +253,10 @@ from .._fit_skeleton import (  # noqa: E402
     say_verdict,
 )
 from .._no_maximum import (  # noqa: E402
+    COVARIATES,
     PENALISED,
+    UNPENALISED,
+    Words,
     baseline_start,
     refusal_wanted,
     refuse_separated,
@@ -339,6 +342,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the accelerated failure time model to start-stop
@@ -362,7 +366,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         i, xl, xr, c, Z, n : array_like
             As for :meth:`fit_tvc` (each subject's rows tile its follow-up
             from 0).
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for ``fit_penalised``.
         w : None
             Weights are refused: :meth:`fit_tvc` takes none either.
@@ -412,6 +416,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             l1_ratio,
             standardise,
             tol,
+            penalty_groups,
         )
         mark_tvc_fit(model, start_stop_rows(ident, tl, x, c_a, Z_a, n_a))
         return model
@@ -434,6 +439,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -445,7 +451,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for :meth:`fit_tvc_penalised`.
 
         Returns
@@ -468,6 +474,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             standardise=standardise,
             tol=tol,
             w=w,
+            penalty_groups=penalty_groups,
         )
 
     @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
@@ -516,8 +523,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ``formula`` and its encoding) are recorded on the model, so it
         predicts from a DataFrame with the same design. ``fixed`` and
         ``center`` are as for :meth:`fit_tvc`.
-        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
-        penalty, as for :meth:`fit_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -558,8 +565,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         the ``formula`` and its encoding). ``fixed`` and ``center`` are as
         for :meth:`fit_tvc`. The timeline is the same data as its
         start-stop rows, so the fit is that of :meth:`fit_tvc_from_df`.
-        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
-        penalty, as for :meth:`fit_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
 
         Examples
         --------
@@ -611,6 +618,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         l1_ratio: Any,
         standardise: Any,
         tol: float,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """The penalised fit of :meth:`fit_tvc_penalised` on the rows
         ``handle_tvc`` checked."""
@@ -621,6 +629,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         from surpyval.utils.no_maximum import warn_unverified
 
         from .._penalised import PenalisedObjective, penalised_fit
+        from ..proportional_hazards.cox_separation import unpenalised
         from ..tvc_fit import subject_units
         from .aft_fitter import AFTTVCFitter
 
@@ -647,6 +656,10 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         init_data = SurpyvalData(
             grp["exit"], grp["term_c"], None, None, group_and_sort=False
         )
+        if refusal_wanted():
+            free = set(unpenalised(penalizer, p))
+            held = {key for key, j in phi_param_map.items() if j not in free}
+            self._refuse_no_maximum(grp, Z, held, phi_param_map, UNPENALISED)
         with numpy.errstate(all="ignore"):
             ps = baseline_start(
                 self.dist, init_data, refusal_wanted(), words=PENALISED
@@ -687,6 +700,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
                 l1_ratio,
                 standardise,
                 tol,
+                penalty_groups,
             )
         res, scale = fit.result, fit.penalty.scale
         params = numpy.array(inv_trans(const(res.x)), dtype=float)
@@ -732,7 +746,12 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         return model
 
     def _refuse_no_maximum(
-        self, grp: dict, Z: npt.NDArray, fixed: dict, pmap: dict
+        self,
+        grp: dict,
+        Z: npt.NDArray,
+        fixed: Collection[str],
+        pmap: dict,
+        words: Words = COVARIATES,
     ) -> None:
         """Refuse subjects whose covariates ``Z`` separate those that failed
         from those still running (``regression/_no_maximum.py``).
@@ -765,6 +784,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             ),
             constant,
             [names[j] for j in free],
+            words,
         )
 
     def _fit_tvc_arrays(

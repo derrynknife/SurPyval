@@ -94,7 +94,7 @@ def covariate_columns(
         if Z_arr.ndim == 2 and Z_arr.shape[0] > 0:
             quiet = tuple(np.flatnonzero(np.all(Z_arr == 0, axis=0)))
     token = _COLUMNS.set((None if names is None else list(names), quiet))
-    terms = _TERMS.set(_formula_terms(names, model_spec))
+    terms = _TERMS.set(formula_terms(names, model_spec))
     try:
         yield
     finally:
@@ -102,7 +102,7 @@ def covariate_columns(
         _COLUMNS.reset(token)
 
 
-def _formula_terms(
+def formula_terms(
     names: "list[str] | None", model_spec: Any
 ) -> "dict[str, list[str]] | None":
     """The columns each term of a formula has among ``names`` (a category's

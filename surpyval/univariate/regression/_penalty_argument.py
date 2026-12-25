@@ -28,11 +28,6 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from typing import Any, TypeVar
 
-from surpyval.univariate.regression._aliasing import fit_columns, fit_terms
-from surpyval.univariate.regression._group_penalty import (
-    group_labels,
-    grouped_columns,
-)
 from surpyval.utils.removed_names import RemovedName, removed_message
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 
@@ -53,13 +48,13 @@ _FROM_DF_DOC = """
             for :meth:`fit`; a ``penalizer`` with one value per column
             follows the order of the design's columns. Refused by a model
             whose ``fit`` takes no penalty.
-        groups : dict, array_like or "terms", optional
+        penalty_groups : dict, array_like or "terms", optional
             Columns penalised together (the group lasso), for a model whose
             ``fit`` has that penalty: ``{label: [columns]}`` by name. With
             a ``formula`` a term (``"C(supplier)"``) stands for all its
             columns, and the columns not named are grouped by their term, a
             category's together; ``"terms"`` groups every column so. Only
-            with ``penalizer``, and without ``l1_ratio``.
+            with ``penalizer``.
 """
 
 _DOC = """
@@ -84,17 +79,27 @@ _DOC = """
 """
 
 _GROUPS_DOC = """
-        groups : array_like or dict, optional
-            Columns of ``Z`` that are penalised together, so that all of a
-            group's coefficients are kept or all are 0 (the group lasso,
-            Yuan and Lin 2006): the columns of one categorical
-            covariate, say. One label per column (the same label, the same
-            group), or a dict ``{label: [its columns]}`` by name for a
-            DataFrame, the columns it does not name each on their own.
-            With ``standardise=True`` the fit does not depend on which
-            level of a category is the reference, where the unpenalised fit
-            does not. Give every level but one. Only with ``penalizer``,
-            and without ``l1_ratio``.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter the model or leave it together (the
+            group lasso), such as the dummy columns of one categorical
+            covariate: one label per column of ``Z`` (``None`` for a column
+            on its own), or a dict of each group's name to its columns, by
+            position or, with a DataFrame ``Z``, by name (columns left out
+            are on their own; ``fit_from_df`` with a ``formula`` takes the
+            names of its terms too). The lasso's part of the penalty is then
+            :math:`\\lambda a \\sum_g \\sqrt{{p_g}} \\lVert\\gamma_g\\rVert`,
+            with :math:`p_g` the columns of the group and
+            :math:`\\lVert\\gamma_g\\rVert` the length of its coefficients.
+            With ``standardise=True`` that length is the standard deviation
+            of what the group adds to the linear predictor
+            (:math:`\\operatorname{{sd}}(Z_g \\beta_g)`: the group is
+            orthonormalised, not only each column scaled), so the fit does
+            not depend on the reference level where the unpenalised one does
+            not; with ``False`` it is that of
+            the coefficients as they are. A group of one column is the
+            lasso. Needs a ``penalizer``. Without an ``l1_ratio`` it is the
+            group lasso alone (``l1_ratio=1``); one between 0 and 1 adds a
+            ridge part.
 """
 
 _FIRTH_DOC = """
@@ -139,37 +144,11 @@ def _indented(text: str, margin: int) -> str:
     return "\n".join(" " * margin + v if v.strip() else "" for v in lines)
 
 
-def _check_grouped(where: str, penalised: bool, l1_ratio: Any) -> None:
-    """Refuse ``groups`` without a penalty, or with an ``l1_ratio``."""
-    if not penalised:
-        raise ValueError(
-            f"{where}: groups are columns penalised together, which needs a "
-            "penalizer: give penalizer=... (0.1, say), or leave groups out."
-        )
-    if _given(l1_ratio, _PENALTY["l1_ratio"]):
-        raise ValueError(
-            f"{where}: l1_ratio cannot be given with groups: they have the "
-            "group lasso's penalty, which keeps or drops a group as a whole; "
-            "a mix of it with a ridge or lasso penalty is not built. Leave "
-            "l1_ratio out, or groups for a lasso on each column."
-        )
-
-
-def _refuse_groups(where: str) -> ValueError:
-    """The refusal of ``groups`` by a fit that has no group penalty."""
-    return ValueError(
-        f"{where}: groups (columns penalised together) are taken "
-        "by CoxPH and the parametric PH, AFT, PO and "
-        "Royston-Parmar fits; this fit penalises each column by "
-        "itself. Leave groups out."
-    )
-
-
 def penalty_from_df(fit_from_df: F) -> F:
     """
     Decorate a ``fit_from_df`` (or ``fit_tvc_from_df``,
     ``fit_tvc_timeline_from_df``) so that it takes its ``fit``'s penalty:
-    ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups``.
+    ``penalizer``, ``l1_ratio``, ``standardise`` and ``penalty_groups``.
 
     They are handed to the ``fit`` it calls (:data:`_FROM_DF`), which knows
     the names of the design's columns and terms by then; the refusals are
@@ -181,12 +160,18 @@ def penalty_from_df(fit_from_df: F) -> F:
     """
     signature = inspect.signature(fit_from_df)
     fit_name = fit_from_df.__name__.removesuffix("_from_df")
-    defaults = {**_PENALTY, "groups": None}
+    defaults = {**_PENALTY, "penalty_groups": None}
 
     @functools.wraps(fit_from_df)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         given = {k: kwargs.pop(k) for k in defaults if k in kwargs}
-        given = {k: v for k, v in given.items() if _given(v, defaults[k])}
+        grouped = given.get("penalty_groups") is not None
+        given = {
+            k: v
+            for k, v in given.items()
+            # (an l1_ratio of 0 beside groups is asked for)
+            if _given(v, defaults[k]) or (grouped and k == "l1_ratio")
+        }
         if not given:
             return fit_from_df(*args, **kwargs)
         where = f"{_owner_name(args[0])}.{fit_from_df.__name__}"
@@ -199,8 +184,8 @@ def penalty_from_df(fit_from_df: F) -> F:
                 + " out, or fit a model that takes one (CoxPH, or a "
                 "parametric PH, AFT or PO model)."
             )
-        if "groups" in given and not getattr(fit, "_groups", False):
-            raise _refuse_groups(where)
+        if grouped:
+            _check_groups_taken(where, getattr(fit, "_groups", False), True)
         token = _FROM_DF.set(given)
         try:
             return fit_from_df(*args, **kwargs)
@@ -244,8 +229,8 @@ def penalty_argument(
         The twin's old public name, for the documentation; ``twin``
         without its underscore by default.
     groups : bool, optional
-        Whether the fit takes ``groups``, columns penalised together
-        (:mod:`._group_penalty`).
+        Whether the twin takes ``penalty_groups``; where it does not, giving
+        one is refused by name.
 
     Notes
     -----
@@ -286,16 +271,17 @@ def penalty_argument(
                     )
                 finally:
                     _FROM_DF.reset(token)
+            if kwargs.get("penalty_groups") is not None:
+                # (alone they ask for the group lasso; a ridge part is given)
+                kwargs.setdefault("l1_ratio", 1.0)
             penalty = {k: kwargs.pop(k, v) for k, v in _PENALTY.items()}
             use_firth = bool(kwargs.pop("firth", False)) if firth else False
+            penalty_groups = kwargs.pop("penalty_groups", None)
             penalised = penalty["penalizer"] is not None
             where = f"{_owner_name(owner)}.{fit.__name__}"
-            together = kwargs.pop("groups", None) if groups else None
-            if not groups and "groups" in kwargs and "groups" not in names:
-                raise _refuse_groups(where)
-            if together is not None:
-                _check_grouped(where, penalised, penalty["l1_ratio"])
-                penalty["l1_ratio"] = 1.0
+            if penalty_groups is not None:
+                _check_groups_taken(where, groups, penalised)
+                penalty["penalty_groups"] = penalty_groups
             if not penalised:
                 for k in ("l1_ratio", "standardise"):
                     if _given(penalty[k], _PENALTY[k]):
@@ -354,16 +340,7 @@ def penalty_argument(
                 # (Firth's intervals; here is where the user's call comes)
                 level = call.get("alpha_ci", 0.05)
                 warn_past_tested(level, "lr", instead=ask_for_99_percent)
-            if together is None:
-                return getattr(owner, target)(**call)
-            columns = getattr(call.get("Z"), "columns", None)
-            labels = (
-                group_labels(together, columns)
-                if columns is not None
-                else group_labels(together, fit_columns(), fit_terms())
-            )
-            with grouped_columns(labels):
-                return getattr(owner, target)(**call)
+            return getattr(owner, target)(**call)
 
         params = list(signature.parameters.values())
         keyword = inspect.Parameter.KEYWORD_ONLY
@@ -375,19 +352,41 @@ def penalty_argument(
             if k not in signature.parameters
         ]
         if groups:
-            added.append(inspect.Parameter("groups", keyword, default=None))
+            added.append(
+                inspect.Parameter("penalty_groups", keyword, default=None)
+            )
         if firth:
             added.append(inspect.Parameter("firth", keyword, default=False))
         # keyword-only parameters come after the positional ones
         new_signature = signature.replace(parameters=kept + added + tail)
         wrapper.__signature__ = new_signature  # type: ignore[attr-defined]
+        doc = _DOC.format(twin=old_name)
+        doc += _GROUPS_DOC.format() if groups else ""
         wrapper._groups = groups  # type: ignore[attr-defined]
-        doc = _DOC.format(twin=old_name) + (_GROUPS_DOC if groups else "")
         doc += _FIRTH_DOC if firth else ""
         wrapper.__doc__ = _with_parameters(fit.__doc__, doc)
         return wrapper  # type: ignore[return-value]
 
     return decorate
+
+
+def _check_groups_taken(where: str, taken: bool, penalised: bool) -> None:
+    """Refuse ``penalty_groups`` where the fit does not take it, or without
+    a ``penalizer``."""
+    from ._group_penalty import CARRIED_BY
+
+    if not taken:
+        raise ValueError(
+            f"{where} does not take penalty_groups: the group penalty is not "
+            f"built for this model. {CARRIED_BY}. Here, leave penalty_groups "
+            "out: penalizer and l1_ratio penalise each column on its own."
+        )
+    if not penalised:
+        raise ValueError(
+            f"{where}: penalty_groups sets the penalty, which needs a "
+            "penalizer: give penalizer=... (0.1, say), or leave "
+            "penalty_groups out."
+        )
 
 
 def _named(signature: inspect.Signature, args: tuple, kwargs: dict) -> dict:

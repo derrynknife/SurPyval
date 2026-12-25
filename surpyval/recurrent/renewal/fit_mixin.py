@@ -73,13 +73,16 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
     fitter_kind = "imperfect repair fitter"
 
     @staticmethod
-    def _warn_if_memoryless(dist: Any, restoration_name: str) -> None:
+    def _warn_if_memoryless(
+        dist: Any, restoration_name: str, process: str = "HPP"
+    ) -> None:
         """Warn that the restoration parameter cannot be estimated with a
         memoryless (Exponential) life (#665). A virtual-age model's repair
         acts through the age it leaves, and an Exponential's hazard does
         not depend on age, so the likelihood is the same for every value:
         that of a homogeneous Poisson process. The fit reported q = 17
-        with an interval from 6e-86 to 5e87, in silence."""
+        with an interval from 6e-86 to 5e87, in silence. ``process`` is
+        the model of that Poisson process to fit instead."""
         if getattr(dist, "name", None) != "Exponential":
             return
         import warnings
@@ -92,9 +95,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             "makes no difference, and the likelihood is the same for "
             "every {name} (that of a homogeneous Poisson process). The "
             "reported {name}, its standard error and its bounds are "
-            "meaningless; fit the HPP (surpyval.recurrent.HPP) instead, or "
-            "use a life whose hazard changes with age (such as "
-            "Weibull).".format(name=restoration_name),
+            "meaningless; fit the {process} (surpyval.recurrent.{process}) "
+            "instead, or use a life whose hazard changes with age (such "
+            "as Weibull).".format(name=restoration_name, process=process),
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -515,7 +518,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 life,
                 name,
                 float(model.restoration),
-                life,
+                getattr(model, "_life_kind", life),
                 name,
                 what,
             ),

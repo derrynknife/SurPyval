@@ -72,7 +72,8 @@ def test_the_difference_and_its_se_match_mcfdiff(name):
 @pytest.mark.parametrize("name", CASES)
 def test_the_pseudo_score_tests_match_mcfdiff_test(name, variance):
     expected = reference(SOURCE, name)["values"][variance]
-    result = mcf_diff(*_models(name), test_variance=variance)
+    # (the published test, which reda's is)
+    result = mcf_diff(*_models(name), test_variance=variance, method="chi2")
     for row, weight in enumerate(("constant", "linear")):
         test = result.tests[weight]
         assert_allclose(test["score"], expected["statistic"][row], rtol=TOL)

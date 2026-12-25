@@ -115,19 +115,21 @@ def test_groups_by_name_and_by_term(fitter, df):
         df[COLUMNS].to_numpy(),
         c=df["c"].to_numpy(),
         penalizer=0.03,
-        groups=[0, 1, 2, 2],
+        penalty_groups=[0, 1, 2, 2],
     )
     named = fitter.fit_from_df(
-        df, Z_cols=COLUMNS, groups={"site": SITES}, **kw
+        df, Z_cols=COLUMNS, penalty_groups={"site": SITES}, **kw
     )
     np.testing.assert_array_equal(_coefs(named), _coefs(by_hand))
     # (the formula's columns are the same numbers in the same order)
     for groups in ("terms", {}, {"where": ["site"]}, {"where": "site"}):
         terms = fitter.fit_from_df(
-            df, formula="age + dose + site", groups=groups, **kw
+            df, formula="age + dose + site", penalty_groups=groups, **kw
         )
         np.testing.assert_array_equal(_coefs(terms), _coefs(by_hand))
-        assert len(set(terms.penalty.groups)) == 3
+        labels = terms.penalty.groups
+        assert labels[:2] == (None, None) and labels[2] == labels[3]
+        assert labels[2] is not None
 
 
 def test_a_group_of_several_terms(df):
@@ -137,10 +139,10 @@ def test_a_group_of_several_terms(df):
         c_col="c",
         formula="age + dose + C(site)",
         penalizer=0.03,
-        groups={"both": ["age", "C(site)"]},
+        penalty_groups={"both": ["age", "C(site)"]},
     )
     a, d, b, c = model.penalty.groups
-    assert a == b == c and a != d
+    assert a == b == c == "both" and d is None
 
 
 def test_the_other_columns_of_a_term_stay_together(df):
@@ -151,7 +153,7 @@ def test_the_other_columns_of_a_term_stay_together(df):
         c_col="c",
         formula="age + dose + age:site + site",
         penalizer=0.03,
-        groups={"mine": ["age", "dose"]},
+        penalty_groups={"mine": ["age", "dose"]},
     )
     names = model.feature_names
     labels = dict(zip(names, model.penalty.groups, strict=True))
@@ -162,13 +164,54 @@ def test_the_other_columns_of_a_term_stay_together(df):
     assert len(set(labels.values())) == 3
 
 
+def test_a_ridge_part_beside_the_groups(df):
+    kw = {"penalizer": 0.05, "l1_ratio": 0.5}
+    ours = CoxPH.fit_from_df(
+        df,
+        x_col="t",
+        c_col="c",
+        formula="age + dose + site",
+        penalty_groups="terms",
+        **kw,
+    )
+    theirs = CoxPH.fit(
+        df["t"], df[COLUMNS], c=df["c"], penalty_groups={"s": SITES}, **kw
+    )
+    np.testing.assert_array_equal(_coefs(ours), _coefs(theirs))
+    assert ours.penalty.l1_ratio == 0.5
+
+
+def test_the_adaptive_path_of_a_formula(df):
+    kw = {"x_col": "t", "c_col": "c", "formula": "age + dose + site"}
+    direct = penalty_path(
+        CoxPH.fit,
+        df["t"],
+        df[COLUMNS],
+        c=df["c"],
+        penalty_groups={"s": SITES},
+        adaptive=True,
+        n_penalties=5,
+    )
+    start = CoxPH.fit_from_df(df, penalizer=0, penalty_groups="terms", **kw)
+    for adaptive in (True, start):
+        path = penalty_path(
+            CoxPH.fit_from_df,
+            df,
+            penalty_groups="terms",
+            adaptive=adaptive,
+            n_penalties=5,
+            **kw,
+        )
+        np.testing.assert_array_equal(path.coefficients, direct.coefficients)
+
+
 def test_a_path(df):
     kw = {"x_col": "t", "c_col": "c"}
     grouped = penalty_path(
         CoxPH.fit_from_df,
         df,
         formula="age + dose + site",
-        groups="terms",
+        penalty_groups="terms",
         n_penalties=6,
         **kw,
     )
@@ -177,7 +220,7 @@ def test_a_path(df):
         df["t"],
         df[COLUMNS],
         c=df["c"],
-        groups=[0, 1, 2, 2],
+        penalty_groups=[0, 1, 2, 2],
         n_penalties=6,
     )
     np.testing.assert_array_equal(grouped.coefficients, direct.coefficients)
@@ -222,17 +265,17 @@ def test_time_varying_rows_take_the_penalty(fitter, df):
     )
     kw = {"penalizer": 0.03, "formula": "age + dose + site"}
     model = fitter.fit_tvc_from_df(
-        rows, "id", "a", "b", "c", groups="terms", **kw
+        rows, "id", "a", "b", "c", penalty_groups="terms", **kw
     )
     direct = fitter.fit_tvc(
         *(rows[k].to_numpy() for k in ("id", "a", "b", "c")),
         rows[COLUMNS].to_numpy(),
         penalizer=0.03,
-        groups=[0, 1, 2, 2],
+        penalty_groups=[0, 1, 2, 2],
     )
     np.testing.assert_array_equal(_coefs(model), _coefs(direct))
     timeline = fitter.fit_tvc_timeline_from_df(
-        line, "id", "x", None, "c", groups="terms", **kw
+        line, "id", "x", None, "c", penalty_groups="terms", **kw
     )
     # (its rows come in another order, and are summed in it)
     np.testing.assert_allclose(_coefs(timeline), _coefs(direct), atol=1e-7)
@@ -242,7 +285,12 @@ def test_a_default_penalty_changes_nothing(df):
     kw = {"x_col": "t", "Z_cols": COLUMNS, "c_col": "c"}
     plain = CoxPH.fit_from_df(df, **kw)
     same = CoxPH.fit_from_df(
-        df, penalizer=None, l1_ratio=0, standardise=True, groups=None, **kw
+        df,
+        penalizer=None,
+        l1_ratio=0,
+        standardise=True,
+        penalty_groups=None,
+        **kw,
     )
     np.testing.assert_array_equal(plain.params, same.params)
     # and a penalised fit leaves nothing behind for the next
@@ -254,29 +302,31 @@ def test_it_refuses_what_fit_refuses(df):
     kw = {"x_col": "t", "Z_cols": COLUMNS, "c_col": "c"}
     groups = {"site": SITES}
     with pytest.raises(ValueError, match="needs a penalizer"):
-        CoxPH.fit_from_df(df, groups=groups, **kw)
+        CoxPH.fit_from_df(df, penalty_groups=groups, **kw)
     with pytest.raises(ValueError, match="needs a penalizer"):
         CoxPH.fit_from_df(df, l1_ratio=1, **kw)
-    with pytest.raises(ValueError, match="l1_ratio cannot be given"):
-        CoxPH.fit_from_df(df, groups=groups, **LASSO, **kw)
+    with pytest.raises(ValueError, match="no effect with l1_ratio=0"):
+        CoxPH.fit_from_df(
+            df, penalty_groups=groups, penalizer=0.1, l1_ratio=0, **kw
+        )
     with pytest.raises(ValueError, match="needs? .*formula|this fit has none"):
-        CoxPH.fit_from_df(df, groups="terms", penalizer=0.1, **kw)
+        CoxPH.fit_from_df(df, penalty_groups="terms", penalizer=0.1, **kw)
     with pytest.raises(ValueError, match="nor a term of the formula"):
         CoxPH.fit_from_df(
             df,
             x_col="t",
             formula="age + site",
             penalizer=0.1,
-            groups={"g": ["sites"]},
+            penalty_groups={"g": ["sites"]},
         )
     for other, options in (
         (sp.AdditiveHazards, {}),
         (sp.WeibullFrailty, {"group_col": "group"}),
         (sp.WeibullDistributional, {}),
     ):
-        with pytest.raises(ValueError, match="Leave groups out"):
+        with pytest.raises(ValueError, match="does not take penalty_groups"):
             other.fit_from_df(
-                df, penalizer=0.1, groups=groups, **options, **kw
+                df, penalizer=0.1, penalty_groups=groups, **options, **kw
             )
     with pytest.raises(ValueError, match="fitted without a penalty"):
         sp.WeibullAH.fit_from_df(df, penalizer=0.1, **kw)

@@ -117,7 +117,16 @@ in several pieces where the hazard is steep over an item's life (a shape
 above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
-is ``"unverified"``.
+is ``"unverified"``. (From a shape of about 200 on this can fail: two
+splits can miss the hazard near the end of a life together, agree, and give a
+log-likelihood far too high. Failure ages all within a thousandth of each other
+lead a search there. Every such fit seen was ``"unverified"``; do not use its
+estimates.) That is the integral over age. The grid over the path
+parameters is looked at too, against one of two points fewer a parameter,
+but only a change of more than 0.1 in an item's log-likelihood turns a
+search away. So the log-likelihood of a fit that passes its checks can be
+further off than 1e-6: of 321 such fits of 8 to 13 items, 14 were, two of
+them by more than 0.001 and the furthest by 0.02.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a

@@ -158,15 +158,16 @@ so on.
    * - Multi-state models
      - Units that move between several states (healthy, ill, dead;
        working, degraded, failed): Aalen-Johansen transition and state
-       occupation probabilities with delayed entry, and a Cox model of
-       each transition with the probabilities it predicts.
+       occupation probabilities with delayed entry, a Cox model of
+       each transition with the probabilities it predicts, and a
+       discrete-time model for states recorded on every count.
      - :doc:`Multi-State Models`
    * - Recurrent events
      - Events that happen again and again to the same unit (a repairable
        item that keeps failing, a patient with repeated admissions): the
        mean cumulative
        function, homogeneous and non-homogeneous Poisson processes
-       (Crow-AMSAA, Duane, Cox-Lewis), software reliability growth
+       (Crow-AMSAA, Duane, Cox-Lewis, a spline), software reliability growth
        (Goel-Okumoto, the S-shaped models, Musa-Okumoto), imperfect repair (Kijima, G1, ARA,
        ARI), trend tests, proportional-intensity regression (parametric,
        and the Andersen-Gill, Prentice-Williams-Peterson and

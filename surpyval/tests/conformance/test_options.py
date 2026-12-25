@@ -82,6 +82,14 @@ from surpyval.tests.conformance.shared import (
 SIDES = ("two-sided", "lower", "upper")
 
 # Public methods taking a level or bound= that are not swept, and why.
+_NEXT_FAILURE = (
+    "with arguments that are not the case's times, declared and swept "
+    "where the case's fixture has a finite answer (registry_cases.py, "
+    "_NEXT_FAILURE), and here left out of the cases whose "
+    "fixture's time is infinite (a finite number of failures left); "
+    "checked against the bound it inverts, closed forms and the HPP's "
+    "exact bounds in recurrent/test_next_failure_bounds.py"
+)
 _GROWTH_ANSWERS = (
     "with arguments that are not the case's times, declared and swept "
     "where the case's fixture has the answer (registry_cases.py, "
@@ -124,6 +132,15 @@ NOT_SWEPT = {
     "tests/bayes/test_renewal_bayes.py",
     "next_failure_sf_cb": "the reliability over a mission from each unit's "
     "age, " + _GROWTH_ANSWERS,
+    "next_failure": "the next failure's answers in one call, as plain "
+    "data (a dictionary for each unit), whose bounds are those of "
+    "next_failure_qf_cb, next_failure_mean_cb and next_failure_sf_cb (or "
+    "Jelinski-Moranda's mtbf_cb), checked against them in "
+    "recurrent/test_next_failure_bounds.py",
+    "next_failure_qf_cb": "a quantile of the time to each unit's next "
+    "failure from its age, " + _NEXT_FAILURE,
+    "next_failure_mean_cb": "the mean time to each unit's next failure from "
+    "its age, " + _NEXT_FAILURE,
     "expected_events_cb": "the events expected in a stretch of time (two "
     "arguments, its ends), " + _GROWTH_ANSWERS,
     "time_to_intensity_cb": "the testing time to a target intensity, "
@@ -414,6 +431,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         if "stratum" in case.call_kwargs:
             # a stratified model's curve is one stratum's
             kw.setdefault("stratum", case.call_kwargs["stratum"])
+        if case.interface == "bivariate":
+            # (a copula regression's covariates)
+            kw.update(case.call_kwargs)
         args = [x if k is None else x[k]]
         if case.interface in WITH_COVARIATES:
             if case.z_style != "paired":
@@ -444,7 +464,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
-        elif spec.method == "next_failure_sf_cb":
+        elif spec.method in _AT_AGES and args:
             # (one unit's age a call: its row)
             rows.append(np.asarray(out, float)[0])
         elif side != "two-sided" and np.size(out) == 1:
@@ -453,6 +473,10 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         else:
             rows.append(out)
     return np.asarray(rows, float)
+
+
+#: The bounds of the next failure, at each unit's age: one row a unit
+_AT_AGES = ("next_failure_sf_cb", "next_failure_qf_cb", "next_failure_mean_cb")
 
 
 def bounds(
@@ -675,15 +699,20 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            out.append(getattr(model, spec.method.removesuffix("_cb"))())
+            # (at the dependence's covariates, where it follows some)
+            at = {k: v for k, v in spec.kwargs.items() if k == "Z_dependence"}
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(**at))
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
-        elif spec.method == "next_failure_sf_cb":
-            # (one unit's age a call: its row)
-            out.append(model.next_failure_sf(*args)[0])
+        elif spec.method in _AT_AGES:
+            # (one unit's age a call: its row; Jelinski-Moranda's mean
+            # has no age, and is a number)
+            point = getattr(model, spec.method.removesuffix("_cb"))
+            out.append(np.ravel(point(*args))[0])
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (
+            "correlation_cb",
             "expected_events_cb",
             "time_to_intensity_cb",
             "time_to_reliability_cb",
@@ -3733,8 +3762,11 @@ def _check_model(case, model):
         return
     if case.interface == "bivariate":
         X = case.x[:5]  # each coordinate rises along these
-        check_valid("cdf", np.asarray(model.cdf(X), float), (0.0, 1.0, 1))
-        check_valid("sf", np.asarray(model.sf(X), float), (0.0, 1.0, -1))
+        at = case.call_kwargs
+        cdf = np.asarray(model.cdf(X, **at), float)
+        check_valid("cdf", cdf, (0.0, 1.0, 1))
+        sf = np.asarray(model.sf(X, **at), float)
+        check_valid("sf", sf, (0.0, 1.0, -1))
         return
     rules = COUNTING_RULES if case.interface.startswith("counting") else RULES
     rows = [None] if case.Z is None else list(case.Z)
@@ -3970,6 +4002,7 @@ def _how(sigs):
         "VineFitter": "IFM",
         "CompetingRisks": "Nelson-Aalen",
         "PanelCountRegression": "pseudo",
+        "CauseSpecificPanelCountRegression": "pseudo",
     }
     return [
         f"{o}.{m}(how={p.default!r})"
@@ -4007,6 +4040,8 @@ CONVENTIONS = {
                 "CompetingRisks": "cif",
                 # its regression counterpart, likewise
                 "ParametricCompetingRisksRegression": "cif",
+                "DiscreteTimeCompetingRisksModel": "cif",
+                "CompetingRisksFrailty": "cif",
                 # and the Fine-Gray model, a regression on one cause's
                 # cumulative incidence
                 "FineGrayModel": "cif",

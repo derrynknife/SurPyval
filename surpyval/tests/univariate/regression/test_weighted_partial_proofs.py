@@ -150,7 +150,7 @@ def test_a_case_cohort_fit_is_proven(method, monkeypatch):
                     )
                 )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         # (it is pickled, not saved as a dict: a dict has no place for the
         # design)
         assert pickle.loads(pickle.dumps(model)).maximum_gap == (
@@ -175,7 +175,7 @@ def test_a_case_cohort_fit_without_a_maximum_is_not(method):
                 warnings.simplefilter("ignore")
                 model = _case_cohort(seed, method, separated)
         except ValueError as refused:
-            assert "the information is singular" in str(refused)
+            assert "level to rounding" in str(refused)
             continue
         assert model.maximum != "verified"
         assert model.maximum_gap is None
@@ -239,7 +239,7 @@ def test_a_fine_gray_fit_is_proven(name):
                             )
                         )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         kept = from_dict(model.to_dict())
         assert (kept.maximum, kept.maximum_gap) == (
             "verified",

@@ -184,8 +184,8 @@ was scrapped at its fourth failure, at 650 hours:
     pump_model = CrowAMSAA.fit(pumps)
     print(pump_model)
 
-Apart from the joint frailty model, none of the recurrent models models a
-terminal event, so a unit that ended for good (``a = 1``) is fitted as an
+Apart from ``JointFrailty``, ``TerminalMCF`` and ``GhoshLin``, none of the
+recurrent models models a terminal event, so a unit that ended for good (``a = 1``) is fitted as an
 event followed by the end of its observation: what the arrays give for a unit with no ``c = 1`` row. The
 model's ``notes`` say so, and say where ``a`` was read rather than given
 (an event on a unit's last row with no ``a`` is read as ``a = 1``). A unit
@@ -198,13 +198,15 @@ table and adds the same notes. Data without ``i``, in more than one state
 to use.
 
 The joint frailty model (``JointFrailty``, see :doc:`counting/joint_frailty`)
-does model the terminal event, so ``JointFrailty.fit(data)`` reads the event
+does model the terminal event, as do ``TerminalMCF`` (see
+:doc:`counting/terminal_mcf`) and ``GhoshLin`` (:doc:`counting/ghosh_lin`),
+so their ``fit(data)`` read the event
 with ``a = 1`` as the unit's terminal event and a ``c = 1`` row as the end of
 its record without one; where ``a`` was read rather than given, its notes say
 that the last event was taken as the terminal event, and to give ``a = 0`` on
 a last event that was an ordinary one. The panel-count models
-(``PanelCountMCF``, ``PanelCountRegression``) take counts found at
-inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
+(``PanelCountMCF``, ``PanelCountRegression`` and their ``CauseSpecific``
+forms) take counts found at inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
 ``fit_from_df``) and refuse a ``SurpyvalData`` in words.
 
 .. jupyter-execute::
@@ -457,6 +459,68 @@ non-parametric risk-set construction; SurPyval raises an error for these
 rather than return a wrong MCF. For such data use a parametric intensity
 model.
 
+Histories that end in a terminal event
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A machine is repaired until it is scrapped; a patient is readmitted until
+death. ``NonParametricCounting`` reads the end of every record as the end of
+watching, so it estimates how many events a unit *would* have if it could
+not be scrapped. To know how many events units *do* have, scrapped ones
+included, with no more after scrapping, use ``TerminalMCF``. It takes one
+more column, ``terminal``: 1 on the closing row (``c = 1``) of a unit the
+terminal event ended, 0 where watching simply stopped.
+
+Two hundred simulated machines, watched for up to 15 years, in which those
+that fail often are also scrapped sooner:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JointFrailty, NonParametricCounting, TerminalMCF
+
+    truth = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(20.0, 1.5), theta=0.5, alpha=1.0
+    )
+    machines = truth.random(200, end=15.0, random_state=1)
+    actual = TerminalMCF.fit(**machines)
+    unscrapped = NonParametricCounting.fit(
+        machines["x"], i=machines["i"], c=machines["c"]
+    )
+    print("repairs per machine by 15        :", actual.mcf(15).round(2))
+    print("95% bounds                       :", actual.mcf_cb(15).round(2))
+    print("the model they were drawn from   :", truth.mcf(15).round(2))
+    print("treating scrapping as censoring  :", unscrapped.mcf(15).round(2))
+    print("machines not yet scrapped at 15  :", actual.terminal_survival.sf(15).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = actual.mcf_cb(15)
+    assert _b.lower < truth.mcf(15) < _b.upper < unscrapped.mcf(15)
+
+Which to use:
+
+- **``TerminalMCF``** for what happens to units as they are: the repairs a
+  fleet will need, the admissions a group of patients will have. A low
+  curve can mean few events or early terminal events, so read it with
+  ``terminal_survival``, the Kaplan-Meier estimate of the terminal event.
+- **``NonParametricCounting``** where records end for reasons unrelated to
+  the unit (the end of the study, units sold), or where the question is the
+  rate of events of a unit kept in service and scrapping is independent of
+  it.
+- **``JointFrailty``** (:doc:`counting/joint_frailty`) to say *how* the
+  terminal event depends on the recurrences, to include covariates or to
+  look past the data, given a Weibull form for both. It takes the same
+  arrays.
+
+- **``GhoshLin``** (:doc:`counting/ghosh_lin`) for the effect of covariates
+  on the curve ``TerminalMCF`` estimates, with no form given to it: a worked
+  example is on :doc:`Recurrent Event Regression Modelling with SurPyval`.
+
+``mcf_cb``, ``set_support``, ``plot``, delayed entry ``tl`` and saving work as
+for ``NonParametricCounting``. ``mcf_diff`` compares two groups' curves, as
+in the next section.
+
 Comparing two groups' MCFs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -502,13 +566,16 @@ whether the same systems changed at an intervention.)
 
     assert abs(result.diff(10) - 2 / 3) < 1e-12
     assert result.p_value > 0.05 and result.tests["linear"]["p_value"] > 0.05
+    assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). The
-warnings say that three items are too few for either answer: the interval is
-too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
-line at zero. The difference stops at the end of the shorter follow-up
+and neither test finds a clear difference (p-values 0.39 and 0.38). Three
+pumps a site can be split into two groups of three in only 20 ways, too few
+for a permutation p-value below 0.1, so the tests are referred to Student's
+t, and a warning says so. The other warning says that three items are too
+few for the interval: it is too narrow. ``result.plot()`` draws the
+difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
 
@@ -530,19 +597,34 @@ over the times both groups are observed, up to the last such time
 :math:`\tau`. ``tests["constant"]`` uses :math:`w` as it is;
 ``tests["linear"]`` multiplies it by :math:`(\tau - t)/\tau`, giving early
 times more weight, which compares the average gap between the curves
-rather than the gap at the end. :math:`U^2 / \widehat{Var}(U)` is
-chi-squared with one degree of freedom when the groups' rates are the
-same. The robust variance of :math:`U` (the default) sums the square of
-each item's weighted deviations from its group's steps, so it allows for
-items differing in their rates; ``test_variance="poisson"`` assumes every
-item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+rather than the gap at the end. :math:`U` is divided by its robust
+standard error: each group's share of its variance is the jackknife one,
+the group's part of :math:`U` with each of its items left out in turn, so
+it allows for items differing in their rates. Its p-value is the share of
+the ways of splitting the items into groups of the same sizes (all of
+them up to 10,000, 999 at random past that, ``n_perm=``) whose statistic
+is at least as large as the observed one: a permutation test, which holds
+its level with few items. ``method="t"`` refers it to Student's t with
+Satterthwaite's degrees of freedom instead (with every item watched for
+the same time it is Welch's t test of the items' numbers of events), as
+the permutation test does where its splits are too few to reach the
+level. ``method="chi2"`` is the test as Cook, Lawless and Nadeau published
+it: :math:`U^2 / \widehat{Var}(U)` against chi-squared with one degree of
+freedom, with the Lawless-Nadeau robust variance (each item's weighted
+deviations from its group's steps, summed and squared), or, with
+``test_variance="poisson"``, a variance that assumes every item follows
+one Poisson process and is too small when they do not. The differences,
+their variances and the chi-squared tests match R's ``reda::mcfDiff`` and
+``reda::mcfDiff.test``.
 
-The robust variance is told from how the items of a group differ, so it
-takes a number of them. In simulations of groups that are the same, a 5%
-test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
-with 10 and 7% with 20. Below 10 items in either group a warning says so.
-It also says so where the items of a group do not differ at all, as in a
+The chi-squared test rests on large-sample theory, and with few items its
+variance is too small. In simulations of groups that are the same, a 5%
+chi-squared test rejected 14% to 21% of the time with 3 items per group, 9%
+to 14% with 5, 6% to 9% with 10 and 4.5% to 7% with 30; the permutation
+test 1.5% to 6% and the t test 1.5% to 7%, in each of 48 designs
+(``surpyval/tests/calibration/test_coverage_mcf_diff.py``). With
+``method="chi2"``, below 10 items in either group a warning says so. It
+also says so where the items of a group do not differ at all, as in a
 group without events: that group's share of the variance is then 0. Where
 the items of neither group differ (three machines with three failures each,
 against three with none) the whole variance is 0, which does not mean that
@@ -551,6 +633,38 @@ the difference is known exactly: the bounds and the p-value are NaN, and
 events at the same rate. The bounds of one group's own MCF, ``mcf_cb``, are
 NaN for the same reason at a time by which every item had had the same
 number of events, as they are for a single item.
+
+Where a terminal event ends some histories, pass two ``TerminalMCF`` fits.
+The null hypothesis is then that units of the two groups have the same mean
+number of events by every time of the common follow-up, those that the
+terminal event has ended included:
+
+.. jupyter-execute::
+
+    harsh = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
+    ).random(200, end=15.0, random_state=2)
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    print(result)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.p_value < 0.05
+
+Both groups were simulated with the same rate of repairs in service; in the
+second machines are scrapped sooner, and so are repaired fewer times. The
+groups can differ in the mean because their rates differ, because their
+terminal events do, or both, and the test does not say which: compare the
+groups' ``terminal_survival`` too. It also cannot see a difference in the
+rates that a difference in the terminal events hides in the mean. The
+weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
+units at risk over the chance of being without the terminal event, which is
+the number of units still followed whether or not it has happened to them;
+the variance adds each unit's influence through :math:`\hat S`, and there is
+no Poisson variance. For more than two groups, or groups and other
+covariates, use ``GhoshLin``.
 
 Trend tests before fitting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -816,6 +930,77 @@ check any long-range forecast against more than one plausible model.
 
     assert abs(ca.cif(50.0) - cl.cif(50.0)) < 0.5
     assert cl.cif(100.0) > 1.5 * ca.cif(100.0)
+
+A rate that falls and rises again
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each of these models can only rise or only fall. A machine often has early
+faults that thin out, a quiet middle life, and then wear. ``SplineNHPP`` lets
+the data give the shape: the log of the cumulative intensity is a restricted
+cubic spline in the log of time, with as many knots as you ask for between the
+first and the last failure. Six machines, each watched for 1,000 hours:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import SplineNHPP
+
+    x_b = [5, 21, 402, 811, 958, 1000, 12, 95, 733, 902, 1000,
+           2, 48, 640, 871, 989, 1000, 31, 150, 780, 940, 1000,
+           9, 60, 550, 850, 1000, 17, 270, 700, 925, 975, 1000]
+    i_b = [1] * 6 + [2] * 5 + [3] * 6 + [4] * 5 + [5] * 5 + [6] * 6
+    c_b = [int(t == 1000) for t in x_b]
+
+    spline = SplineNHPP(knots=2).fit(x_b, i_b, c_b)
+    power = CrowAMSAA.fit(x_b, i_b, c_b)
+    t = [10, 50, 200, 500, 900]
+    print("failures per 1,000 hours at", t)
+    print("  spline    :", (1000 * spline.iif(t)).round(1))
+    print("  power law :", (1000 * power.iif(t)).round(1))
+
+The spline's rate falls from about 37 to about 1 failure per 1,000 hours and
+rises again to about 5. The power law sees only the average of the two.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _r = 1000 * spline.iif([10, 200, 900])
+    assert _r.round(0).tolist() == [37.0, 1.0, 5.0], _r
+    _p = power.iif(t)
+    assert np.all(np.diff(_p) < 0) or np.all(np.diff(_p) > 0)
+
+With no interior knots ``SplineNHPP`` *is* the power law. How many to use is
+your choice; ``compare`` fits a few numbers and lists their AIC:
+
+.. jupyter-execute::
+
+    print(SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3)).round(1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _table = SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3))
+    assert _table["aic"][2] < _table["aic"][0] - 10
+    assert abs(_table["aic"][3] - _table["aic"][2]) < 2
+
+Two knots do much better than none, and a third adds little. Three
+cautions:
+
+- The bounds are given the knots, their number and their places. After
+  choosing the number from the same data they are somewhat too narrow.
+- Too many knots for the data can give a curve that falls in a gap between
+  failures, which a cumulative intensity cannot do. The fit then refuses and
+  asks for fewer.
+- Beyond the last failure the curve goes on as a power law, at the slope that
+  the last few failures happened to have. ``forecast`` and
+  ``expected_events`` warn when they go there; compare such a forecast with a
+  simpler model's.
+
+``SplineNHPP`` takes late entry, counts between inspections and ``frailty=``
+as the others do, and is a ``baseline=`` of ``ProportionalIntensityNHPP``. It
+has no ``fit_bayes``, no least squares and no ``time_to_intensity`` (a rate
+that falls and rises can pass a target twice), and says so when asked.
 
 Delayed entry and right truncation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1087,8 +1272,103 @@ from the same bootstrap (``standard_errors``, ``param_cb``, ``mcf_cb``).
 
     assert abs(clinic_model.params[0] - np.log(0.5)) < 0.35
 
-Least squares
-~~~~~~~~~~~~~
+**Counts split by failure mode.** Where each count says how many events
+were of each cause, ``CauseSpecificPanelCountMCF`` estimates every cause's
+mean cumulative function, and ``CauseSpecificPanelCountRegression`` fits
+the proportional means model to every cause, with its own baseline and
+coefficients. The data have one row per inspection *and cause*, with the
+cause in ``e``. Here 60 simulated pumps are inspected at their own times
+for seal and motor failures; one factor a pump makes its failures of both
+kinds more or less frequent, and harsh service (every other pump) triples
+the seal failures and does nothing to the motors:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import (
+        CauseSpecificPanelCountMCF, CauseSpecificPanelCountRegression
+    )
+
+    mode_rng = np.random.default_rng(5)
+    mode_rows = []
+    for pump in range(60):
+        harsh = pump % 2
+        factor = mode_rng.gamma(2.0, 0.5)
+        visits = np.sort(mode_rng.choice(np.arange(1, 25), 4, replace=False))
+        gaps = np.diff(np.r_[0, visits])
+        seal = mode_rng.poisson(factor * 0.05 * 3**harsh * gaps)
+        motor = mode_rng.poisson(factor * 0.06 * gaps)
+        for month, s, m in zip(visits, seal, motor):
+            mode_rows.append((pump, month, harsh, s, m))
+    checks = pd.DataFrame(
+        mode_rows, columns=["pump", "month", "harsh", "seal", "motor"]
+    )
+    # One row per inspection and cause
+    checks = checks.melt(
+        ["pump", "month", "harsh"], var_name="mode", value_name="found"
+    )
+    modes_mcf = CauseSpecificPanelCountMCF.fit_from_df(
+        checks, "month", "found", i_col="pump", e_col="mode"
+    )
+    print(modes_mcf)
+    print("seal, motor and total by month 20:",
+          modes_mcf.mcf(20, "seal").round(2),
+          modes_mcf.mcf(20, "motor").round(2),
+          modes_mcf.total_mcf(20).round(2))
+    print("95% bounds on the total:",
+          modes_mcf.total_mcf_cb(20, n_boot=300, random_state=1).round(2))
+
+    modes_reg = CauseSpecificPanelCountRegression.fit_from_df(
+        checks, "month", "harsh", "found", i_col="pump", e_col="mode"
+    )
+    table = modes_reg.coefficients(n_boot=300, random_state=1)
+    table.filter(like="exp(coef)").round(2)
+
+What to know about these two models:
+
+- **An inspection with no row for a cause is refused.** The count is most
+  likely 0, but it could be a row that was forgotten, which would lower
+  that cause's mean without a word. Give every inspection a row for every
+  cause (``n = 0`` where none was found), or, for an inspection that found
+  nothing at all, one row with ``n = 0`` and no cause. If the log lists
+  only what was found and every cause was looked for each time, say so
+  with ``unlisted="zero"``. A cause that was *not* looked for at an
+  inspection has an unknown count, not 0: fit ``PanelCountMCF`` to that
+  cause's own inspections.
+- **Events of unknown cause are refused.** Give them a label of their own,
+  such as ``"unknown"``: the total then counts them, and each named
+  cause's mean is of the events known to be its own.
+- **Each cause's estimate is the single-cause fit of its own counts**
+  (``models[cause]``), whether or not the causes are independent.
+- **The causes of one unit are correlated**, so the bounds on the total
+  (``total_mcf_cb``, ``total_cif_cb``) resample whole units with all their
+  causes, and a comparison of two causes should too: ``bootstrap`` returns
+  every cause's refit to each resample.
+- **The total is the sum of the causes' estimates.** Where all units are
+  inspected at the same times it is ``PanelCountMCF`` of the counts added
+  over the causes; otherwise the two can differ a little, as each fit makes
+  its own estimate non-decreasing.
+
+The ratio of the harsh effect on seals to that on motors, from the joint
+refits:
+
+.. jupyter-execute::
+
+    betas, _ = modes_reg.bootstrap(300, random_state=1)
+    motor, seal = 0, 1  # the order of modes_reg.event_types
+    ratio = np.exp(betas[:, seal, 0] - betas[:, motor, 0])
+    print(np.nanquantile(ratio, [0.025, 0.975]).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert modes_reg.event_types == ["motor", "seal"]
+    assert abs(modes_reg.models["seal"].params[0] - np.log(3)) < 0.6
+    assert abs(modes_reg.models["motor"].params[0]) < 0.6
+    assert np.nanquantile(ratio, 0.025) > 1
+
+Least squares, and models from parameters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
@@ -1273,8 +1553,24 @@ items, each from the end of its own observation (and, for a
 proportional-intensity model, with its own covariates). ``per_unit`` holds
 each unit's expected count (``unit_expected`` times ``n``, the units at each
 age), and ``probability`` its chance of at least one failure. Because counts
-are whole numbers the interval covers *at least* 90%. It treats the fitted
-parameters as exact, so with little data it is somewhat too narrow.
+are whole numbers the interval covers *at least* 90%.
+
+The interval carries the uncertainty of the fitted parameters as well as the
+count's: the expected count's logarithm is taken as normal about its estimate,
+with its delta-method standard error, and the count as Poisson given it.
+``uncertainty=None`` takes the parameters as exact, and gives the Poisson
+interval of the expected count. That one is too narrow with little data, and
+the more the further ahead: of the 90% intervals of a Crow-AMSAA fleet's
+failures one test length ahead (from 4 to 55 failures seen), it held 56% to
+59%, the default 94% to 95%.
+
+.. jupyter-execute::
+
+    known = surv.forecast(ca, age=[50, 50, 50, 50], horizon=[5, 10],
+                          alpha_ci=0.1, uncertainty=None)
+    print("by 60 hours, parameters taken as exact:", known.lower[-1], "to",
+          known.upper[-1], "; with their uncertainty:", fleet.lower[-1], "to",
+          fleet.upper[-1])
 
 .. jupyter-execute::
     :hide-code:
@@ -1284,11 +1580,15 @@ parameters as exact, so with little data it is somewhat too narrow.
 
     expected = float(ca.cif(60) - ca.cif(50))
     assert np.isclose(fleet.per_unit[0, -1], expected)
-    assert fleet.upper[-1] == poisson.ppf(0.95, 4 * expected)
-    _cover = poisson.cdf(fleet.upper[-1], 4 * expected) - poisson.cdf(
-        fleet.lower[-1] - 1, 4 * expected
+    assert np.allclose(fleet.expected, known.expected)
+    assert fleet.uncertainty == "fit"
+    assert known.upper[-1] == poisson.ppf(0.95, 4 * expected)
+    _cover = poisson.cdf(known.upper[-1], 4 * expected) - poisson.cdf(
+        known.lower[-1] - 1, 4 * expected
     )
     assert _cover >= 0.9, _cover
+    assert np.all(fleet.lower <= known.lower)
+    assert np.all(fleet.upper >= known.upper)
 
 Units that differ: a shared frailty
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1381,8 +1681,58 @@ cluster bootstrap's (``method="bootstrap"`` or ``"bca"``: the clusters
 resampled, each copy with a frailty of its own). The plain fits' residual diagnostics and
 ``diagnose()`` assume Poisson counts and are not offered on the frailty fit;
 compare the two fits with ``frailty_test()`` and ``aic()``. The forecast
-interval takes the fitted parameters as exact, as the Poisson one does. See
+interval of a gamma frailty carries the fitted parameters' uncertainty, as the
+Poisson one does (``uncertainty=None`` takes them as exact); a log-normal
+frailty's takes them as exact, with a warning that says so. See
 :doc:`counting/shared_frailty`.
+
+Where the units differ *and* so do the sites they stand on, one frailty is
+not enough: one per unit ignores that neighbours are alike, and one per site
+that they are not the same. ``nested=True`` gives each unit its own frailty
+within its site's. Here are fifteen pumps on five sites:
+
+.. jupyter-execute::
+
+    counts = np.array([1, 4, 0, 3, 9, 2, 12, 5, 21, 4, 1, 7, 26, 9, 15])
+    x_n = np.concatenate(
+        [np.r_[60 * (np.arange(n) + 0.5) / max(n, 1), 60] for n in counts]
+    )
+    i_n = np.repeat(np.arange(1, 16), counts + 1)
+    c_n = (x_n == 60).astype(int)
+    site = {pump: "ABCDE"[(pump - 1) // 3] for pump in range(1, 16)}
+
+    nested = CrowAMSAA.fit(
+        x_n, i_n, c_n, frailty="gamma", cluster=site, nested=True
+    )
+    print(nested)
+    print(nested.frailty_test().round(4).to_string())
+
+``theta_cluster`` is the variance between sites and ``theta_item`` that
+between the pumps of a site. ``frailty_test()`` tests each with the other
+estimated, and both together. ``frailties()`` predicts each pump's factor from
+its own history and its neighbours', and ``frailties(level="cluster")`` each
+site's. A pump with no failure yet is expected to fail more on a bad site than
+on a good one, and the forecast says so; ``units=`` picks the pumps to
+forecast, one site's for example:
+
+.. jupyter-execute::
+
+    print(nested.frailties(level="cluster").round(2))
+    print(nested.forecast(horizon=30, units=[1, 2, 3]))
+    for place in ("A", "E"):
+        ahead = nested.forecast(horizon=60, age=[0.0], cluster=[place])
+        print("a new pump on site", place, ":", ahead.expected.round(1),
+              "failures in 60 hours,", ahead.lower, "to", ahead.upper)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert nested.maximum == "not proven"
+    assert min(nested.theta_cluster, nested.theta_item) > 0.1
+
+The bounds are the shared frailty's; the bootstrap resamples whole sites with
+their pumps. See :doc:`counting/nested_frailty`.
 
 Inference and model checking
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1560,13 +1910,10 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity. Its ``mcf`` and ``plot`` solve an equation for the
-expected number of events where the next gap depends on the history through one
-number: the ``GeneralizedOneRenewal`` with ``q >= 0``, both Kijima types of the
-``GeneralizedRenewal``, and ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``.
-For ``ARA`` and ``ARI`` with any other memory, and where the expected number is
-infinite, they simulate many items from the fitted model, as they do for any
-of these models with ``method="simulation"``. Each simulated failure adds an
+cumulative intensity. Its ``mcf`` and ``plot`` calculate the expected number of
+events (:doc:`Recurrent Event Analysis` says how), and
+``method="simulation"`` averages many simulated items instead. Each simulated
+failure adds an
 exponential amount to the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
@@ -2012,10 +2359,39 @@ Will the expected number of events be infinite?
 
 With ``q < 0`` each gap is shorter than the one before by a constant factor, so
 infinitely many fit in a finite time and the expected number of events is
-infinite (:doc:`Recurrent Event Analysis` says exactly when). ``mcf`` then
-falls back to simulation, whose histories are cut short once their gaps are
-tiny, with a warning, and ``mcf(x, method="exact")`` refuses. Whether the data
-really say ``q < 0`` is what ``infinite_count_test`` answers:
+infinite (:doc:`Recurrent Event Analysis` says exactly when), however small the
+chance of that many. ``mcf`` then gives ``inf``, with a warning that says how
+likely it is. (A simulation is the one method that cannot say so: it has to cut
+each history short once its gaps are tiny, so its average is finite, and
+depends on where.) Everything else about the count is finite and is still
+calculated: ``count(x)`` gives the probability of each number, the median and
+limits, ``infinite``, the probability of infinitely many, and ``finite_mean``,
+the expected number without them, which is what ``plot`` draws. The
+limits of a ``forecast`` hold in the same way.
+
+Each unit's failures climb to an asymptote of its own. If the first life is 10
+and each gap is 20% shorter than the one before, the gaps are 10, 8, 6.4 and so
+on, which add up to 10 / 0.2 = 50 and no more. With a life that
+varies, the average asymptote is the average life over ``-q``, and
+``model.asymptote(p)`` is the time by which a share ``p`` of units have reached
+theirs. It answers for every repair model, and is ``inf`` where there is none:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import GeneralizedOneRenewal, GeneralizedRenewal
+
+    worse = GeneralizedOneRenewal.from_params([10, 2], -0.2)
+    print("average", round(worse.model.mean() / 0.2, 1))
+    print("90% of units", worse.asymptote([0.05, 0.95]).round(1))
+    # Kijima II with q above 1 has no formula; it is calculated
+    second = GeneralizedRenewal.from_params([10, 2], 1.5, "ii")
+    print("median, Kijima II", round(second.asymptote(), 1))
+
+The expected number over all units is infinite well before that: some units reach
+their asymptote early, and it takes only a few. ``model.infinite_from`` is the
+time from which it is: 0 here, as a Weibull life can be arbitrarily short.
+
+Whether the data really say ``q < 0`` is what ``infinite_count_test`` answers:
 
 .. jupyter-execute::
 
@@ -2045,9 +2421,24 @@ units after the last failure, it is 88% certain to have had infinitely many.
 That is a statement about the fitted model carried forward: real data always
 has a finite number of events. Read a "shrinking" verdict as "this trend cannot
 go on", and do not predict near the pile-up time. The probabilities from
-``count`` stay finite at any ``q`` and are the thing to use before it; its
-``infinite`` is the probability of infinitely many events, and its ``mean`` is
-``inf``.
+``count`` are the thing to use before it:
+
+.. jupyter-execute::
+
+    shrinking.count([4, 6])
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _by = shrinking.count([4, 6])
+    assert np.all(np.isinf(_by.mean)) and np.all(np.isfinite(_by.finite_mean))
+    assert 0 < _by.infinite[0] < 1e-9 and 0.003 < _by.infinite[1] < 0.007
+
+A Kijima II ``GeneralizedRenewal`` with ``q > 1`` can run away in the same way:
+each repair multiplies the age, and under a hazard that keeps rising (wear-out)
+the gaps shrink without end. Its ``mcf``, ``count`` and ``forecast`` do the
+same.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2277,28 +2668,44 @@ From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
 intensity then. :func:`surpyval.forecast` starts each item from its own state:
-``per_unit`` is each item's expected number of failures. The probability of
-each number is calculated too, and the interval is that of the sum over the
-fleet:
+``per_unit`` is each item's expected number of failures, calculated. The
+interval carries the uncertainty of the fitted parameters: it is read off
+10,000 simulated futures of each item, shared among 1000 sets of parameters
+drawn from the fit (``random_state`` seeds them). With ``uncertainty=None``
+the parameters are taken as known, and the probability of each number of
+failures is calculated, so the interval is that of the sum over the fleet,
+with nothing simulated:
 
 .. jupyter-execute::
 
     print("P(no failure in the next 5):", ara.next_failure_sf(5.0).round(3))
 
-    ahead = surv.forecast(ara, horizon=[5, 10])
+    ahead = surv.forecast(ara, horizon=[5, 10], random_state=1)
     print(ahead)
     print("expected failures in the next 10, each item:",
           ahead.per_unit[:, -1].round(2))
+    known = surv.forecast(ara, horizon=[5, 10], uncertainty=None)
+    print("in the next 10, parameters taken as known:", known.lower[-1], "to",
+          known.upper[-1])
 
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
-past which failures are not counted. The calculation takes about 0.1 to 2
-seconds an item. For a large fleet ``items=10000`` takes the variance and the
-intervals from that many simulated futures of each item instead, which is
-quicker (and is what happens where an item is expected to have more than 50
-failures). An item that entered observation late
-(``tl``) is as new at its entry (see above), and its times, and so its state,
-count from there.
+past which failures are not counted. The default takes a few seconds for tens
+of items and about half a minute for 500; ``items=1000, draws=100`` gives a
+rougher interval of the same kind in a fraction of that. The calculation with
+``uncertainty=None`` takes about 0.1 to 2 seconds an item, and
+``uncertainty=None, items=10000`` takes its variance and interval from that
+many simulated futures of each item instead, which is quicker for a large fleet
+(and is what happens where an item is expected to have more than 50 failures).
+An item that entered observation late (``tl``) is as new at its entry (see
+above), and its times, and so its state, count from there.
+Under a model whose expected number can be infinite (see above) the forecast's
+``expected`` is ``inf`` too, its interval is still that of the count, and
+``infinite`` and ``finite_expected`` give the chance of infinitely many
+failures and the expected number without them. By default that chance carries
+the uncertainty of the fit as well: it is the share of the futures, at
+parameters drawn from the fit, in which the failures pile up, so it can be
+above 0 where the fitted model itself has no asymptote.
 
 .. jupyter-execute::
     :hide-code:
@@ -2310,10 +2717,14 @@ count from there.
     assert np.allclose(ahead.expected, ahead.per_unit.sum(axis=0))
     assert np.all(ahead.lower <= ahead.expected)
     assert np.all(ahead.expected <= ahead.upper)
-    assert ahead.simulations is None
-    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3)
-    assert np.allclose(ahead.variance, _drawn.variance, rtol=0.05)
-    assert np.all(np.abs(ahead.upper - _drawn.upper) <= 1)
+    assert ahead.uncertainty == "fit"
+    assert np.allclose(ahead.expected, known.expected)
+    assert np.all(ahead.variance > known.variance)
+    assert known.simulations is None
+    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3,
+                           uncertainty=None)
+    assert np.allclose(known.variance, _drawn.variance, rtol=0.05)
+    assert np.all(np.abs(known.upper - _drawn.upper) <= 1)
 
 When the items are part of a larger simulation of your own -- repairs that
 take time, shared crews, planned maintenance, other components -- step them
@@ -2478,6 +2889,9 @@ an event row whose mark is missing counts towards no cause:
 
     assert np.allclose(model.mcf(4.5, "A") + model.mcf(4.5, "B"),
                        NonParametricCounting.fit(x, i, c).mcf(4.5))
+
+(When the event times are not known, only counts at inspections, use
+``CauseSpecificPanelCountMCF``: see `Counts at inspections (panel counts)`_.)
 
 (When the items also differ in covariates -- an environment, a duty, an
 overhaul state -- and a covariate may drive one failure mode and not
@@ -2743,12 +3157,13 @@ months:
         print(f"{mode:8s} next 12 months: expect {f.expected[-1]:.1f},"
               f" 90% prediction interval {f.lower[-1]:.0f} to {f.upper[-1]:.0f}")
 
-The modes' expected counts add up to the total's. The count of each mode is
-Poisson, and because the modes are independent so is the total, with the
-sum of their means; the interval is the Poisson one. As for a single
-process, the forecast treats the fitted parameters as exact, so with little
-data the interval is somewhat too narrow; ``total_cif_cb`` shows how
-uncertain the expected number itself is. ``surpyval.forecast(pumps, ...)``
+The modes' expected counts add up to the total's. Given its intensity the
+count of each mode is Poisson, and because the modes are independent so is
+the total, with the sum of their means. As for a single process the interval
+carries the uncertainty of the fitted parameters too, each mode's fitted
+apart (``uncertainty=None`` takes them as exact, and gives the Poisson
+interval, too narrow with little data); ``total_cif_cb`` shows how uncertain
+the expected number itself is. ``surpyval.forecast(pumps, ...)``
 is the same forecast of all modes, and ``age``, ``n`` and ``limit`` describe
 other units (a new pump is ``age=0``).
 

@@ -13,6 +13,11 @@ and answers two questions:
   at a higher rate than the other (the pseudo-score tests of Cook, Lawless
   and Nadeau 1996)?
 
+Two :class:`~surpyval.recurrent.TerminalMCF` estimates, whose histories a
+terminal event can end, are compared the same way: the mean number of
+events per unit with none after the terminal event, and variances from the
+units' influence on Ghosh and Lin's (2000) estimate.
+
 References
 ----------
 Lawless, J. F. and Nadeau, C. (1995), "Some simple robust methods for the
@@ -20,21 +25,28 @@ analysis of recurrent events", Technometrics 37, 158-168.
 Cook, R. J., Lawless, J. F. and Nadeau, C. (1996), "Robust tests for
 treatment comparisons based on recurrent event responses", Biometrics 52,
 557-571.
+Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of recurrent
+events and death", Biometrics 56, 554-562.
 """
 
 from __future__ import annotations
 
+import functools
 import warnings
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any
+from itertools import combinations
+from math import comb
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import chi2, norm
+from scipy.stats import t as student
 
 from surpyval import plotting
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.utils.model_data import event_data
+from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes, same_unit
 from surpyval.utils.validation import BOUNDS, check_option
@@ -48,6 +60,7 @@ if TYPE_CHECKING:
     from surpyval.utils.event_history_data import EventHistoryData
 
     from .mcf import NonParametricCounting
+    from .terminal_mcf import TerminalMCF
 
 #: The ``test_variance`` values of :func:`mcf_diff`.
 TEST_VARIANCES = ("robust", "poisson")
@@ -55,10 +68,21 @@ TEST_VARIANCES = ("robust", "poisson")
 #: The weights of the pseudo-score tests, in the order they are reported.
 TEST_WEIGHTS = ("constant", "linear")
 
-#: The fewest items per group whose robust variance goes without a warning.
-#: The variance has no small-sample correction: simulated with 1 or 4
-#: events per item (Poisson, and with an exponential frailty; the same end
-#: of observation for all, and staggered), the 5% tests reject a true null
+#: The names of the two groups' models, for the refusals.
+_NAMES = ("model_a", "model_b")
+
+#: The ``method`` values of :func:`mcf_diff`'s robust tests.
+TEST_METHODS = ("permutation", "t", "chi2")
+
+#: Every arrangement of the group labels is used up to this many; past
+#: it, ``n_perm`` random ones.
+EXACT_ARRANGEMENTS = 10_000
+
+#: The fewest items per group whose robust variance goes without a warning
+#: (the chi-squared test, ``method='chi2'``, and the pointwise bounds). The
+#: variance has no small-sample correction: simulated with 1 or 4 events
+#: per item (Poisson, and with an exponential frailty; the same end of
+#: observation for all, and staggered), the 5% tests reject a true null
 #: 15-21% of the time with 3 items per group, 9-14% with 5, 7-9% with 10
 #: and 6-8% with 20.
 FEW_ITEMS = 10
@@ -125,13 +149,18 @@ class MCFDiffResult:
     tests : dict
         One entry per weight, ``"constant"`` and ``"linear"``, each a dict
         of ``score`` (the weighted sum of the differences of the groups'
-        MCF increments), ``score_var`` (its variance), ``statistic`` (the
-        chi-squared statistic ``score**2 / score_var``, one degree of
-        freedom) and ``p_value``. The last two are NaN where the items of
-        each group do not differ, so that ``score_var`` is 0, and the
-        score is not 0.
+        MCF increments), ``score_var`` (its variance: the jackknife one
+        for the permutation and t references, the Lawless-Nadeau or
+        Poisson one for the chi-squared), ``statistic``
+        (``score**2 / score_var``), ``p_value`` and ``reference``
+        (``"permutation"``, ``"t"`` or ``"chi-squared"``); with the t
+        reference ``df``, its degrees of freedom, and with the permutation
+        one ``arrangements``, how many it compared, and ``exact``, whether
+        they were all of them. ``statistic`` and ``p_value`` are NaN where
+        the items of each group do not differ, so that ``score_var`` is
+        0, and the score is not 0.
     statistic : float
-        The constant-weight test's chi-squared statistic.
+        The constant-weight test's statistic, ``score**2 / score_var``.
     p_value : float
         The constant-weight test's p-value.
     tau : float
@@ -140,9 +169,14 @@ class MCFDiffResult:
     n_items : list of int
         The items in group a and in group b.
     n_events : list of int
-        The events in group a and in group b.
+        The (recurrent) events in group a and in group b.
+    n_terminal : list of int or None
+        The terminal events in group a and in group b, for the comparison
+        of two ``TerminalMCF``; ``None`` without a terminal event.
     unit : str or None
         The time unit of the models, when they have one.
+    method : str
+        The tests' ``method``: ``"permutation"``, ``"t"`` or ``"chi2"``.
 
     Examples
     --------
@@ -153,11 +187,11 @@ class MCFDiffResult:
     >>> b = NonParametricCounting.fit(
     ...     [6, 10, 3, 8, 10], i=[1, 1, 2, 2, 2], c=[0, 1, 0, 0, 1]
     ... )
-    >>> result = mcf_diff(a, b)
+    >>> result = mcf_diff(a, b, method="t")
     >>> result.diff([5, 10])
     array([1. , 0.5])
     >>> round(result.statistic, 4), round(result.p_value, 4)
-    (0.4, 0.5271)
+    (0.2, 0.7117)
     """
 
     x: npt.NDArray
@@ -173,6 +207,8 @@ class MCFDiffResult:
     n_items: list = field(default_factory=list)
     n_events: list = field(default_factory=list)
     unit: str | None = None
+    n_terminal: list | None = None
+    method: str = "chi2"
 
     @property
     def se(self) -> npt.NDArray:
@@ -295,9 +331,14 @@ class MCFDiffResult:
             text += ". "
         warnings.warn(
             text
-            + "Use more items per group, or, where every item of a group has "
-            "events at the same rate, fit a Poisson process (HPP or "
-            "CrowAMSAA) to each group that has events and read its cif_cb.",
+            + "Use more items per group"
+            + (
+                "."
+                if self.n_terminal is not None
+                else ", or, where every item of a group has events at the "
+                "same rate, fit a Poisson process (HPP or CrowAMSAA) "
+                "to each group that has events and read its cif_cb."
+            ),
             stacklevel=caller_stacklevel(),
         )
 
@@ -413,6 +454,11 @@ class MCFDiffResult:
                 "wrote (with 'result': 'MCFDiffResult')"
             )
         values = decode_non_finite(dict(result_dict))
+        # (a dict written before n_terminal was a field has none)
+        values.setdefault("n_terminal", None)
+        # (a result saved before the permutation and t references had the
+        # chi-squared one)
+        values.setdefault("method", "chi2")
         names = {f.name for f in fields(cls)}
         missing = sorted(names - set(values))
         if missing:
@@ -432,6 +478,10 @@ class MCFDiffResult:
             "Items            : {} in a, {} in b".format(*self.n_items),
             "Events           : {} in a, {} in b".format(*self.n_events),
         ]
+        if self.n_terminal is not None:
+            lines.append(
+                "Terminal events  : {} in a, {} in b".format(*self.n_terminal)
+            )
         if self.x.size:
             last = float(self.x[-1])
             lines.append(
@@ -442,21 +492,37 @@ class MCFDiffResult:
                     float(np.sqrt(self.var[-1])),
                 )
             )
-        lines.append(
-            "Test variance    : {}".format(
+        if self.method == "chi2":
+            robust = (
                 "robust (Lawless-Nadeau)"
-                if self.test_variance == "robust"
-                else "Poisson"
+                if self.n_terminal is None
+                else "robust (the units' influence)"
             )
-        )
+            variance = robust if self.test_variance == "robust" else "Poisson"
+        else:
+            variance = "robust (jackknife over the items)"
+        lines.append("Test variance    : " + variance)
         for weight in TEST_WEIGHTS:
             test = self.tests[weight]
-            lines.append(
-                "{:<17s}: chi-squared {:.4g} (1 DoF), p-value {:.4g}".format(
-                    weight.capitalize() + " weight",
-                    test["statistic"],
-                    test["p_value"],
+            reference = test.get("reference", "chi-squared")
+            if reference == "permutation":
+                how = "{} {} arrangements".format(
+                    "all" if test["exact"] else "",
+                    "{:,}".format(test["arrangements"]),
+                ).strip()
+                text = "statistic {:.4g}, p-value {:.4g} ({})".format(
+                    test["statistic"], test["p_value"], "permutation, " + how
                 )
+            elif reference == "t":
+                text = "t squared {:.4g} ({:.3g} DoF), p-value {:.4g}".format(
+                    test["statistic"], test["df"], test["p_value"]
+                )
+            else:
+                text = "chi-squared {:.4g} (1 DoF), p-value {:.4g}".format(
+                    test["statistic"], test["p_value"]
+                )
+            lines.append(
+                "{:<17s}: {}".format(weight.capitalize() + " weight", text)
             )
         return "\n".join(lines)
 
@@ -466,6 +532,7 @@ def _warn_of_the_tests(
     n_items: list,
     n_events: list,
     no_spread: list,
+    terminal: bool,
 ) -> None:
     """Warn where the robust tests have no answer (``missing`` names their
     weights) or their variance is not to be relied on."""
@@ -500,16 +567,45 @@ def _warn_of_the_tests(
     if not text:
         return
     advice = (
-        " Use test_variance='poisson' if every item of a group has events "
-        "at the same rate"
+        " Use more items per group"
+        if terminal
+        else " Use method='permutation' (the default), whose p-values hold "
+        "their level with few items, or test_variance='poisson' if every "
+        "item of a group has events at the same rate"
     )
-    if n_events[0] and n_events[1] and not missing:
+    if terminal and n_events[0] and n_events[1] and not missing:
         advice += (
             ", or, where all items were watched for the same time, compare "
             "their numbers of events by Welch's t test"
         )
-    advice += "; otherwise more items per group are needed"
     warnings.warn(text + advice + ".", stacklevel=caller_stacklevel())
+
+
+def _warn_of_the_references(
+    missing: list[str], said: str, n_items: list, n_events: list
+) -> None:
+    """Warn where the permutation or t test has no answer (``missing``
+    names its weights), or the permutations cannot reach ``alpha_ci``
+    (``said`` says why)."""
+    text = ""
+    if missing:
+        text = (
+            "The robust test has no answer with the {} weight (its p-value "
+            "is nan): the score is not 0 and its variance is, because the "
+            "items of each group do not differ ({} items and {} events in "
+            "group a, {} and {} in group b). More items per group are "
+            "needed.".format(
+                " and the ".join(missing),
+                n_items[0],
+                n_events[0],
+                n_items[1],
+                n_events[1],
+            )
+        )
+    if said:
+        text += (" " if text else "") + "The test's reference: " + said + "."
+    if text:
+        warnings.warn(text, stacklevel=caller_stacklevel())
 
 
 def _native(value: Any) -> Any:
@@ -546,9 +642,9 @@ def _group_data(model: Any, name: str) -> EventHistoryData:
         model, "mcf_hat"
     ):
         raise TypeError(
-            "'{}' must be a fitted NonParametricCounting estimate (the "
-            "result of NonParametricCounting.fit on one group's data); "
-            "got {!r}.".format(name, type(model).__name__)
+            "'{}' must be a fitted NonParametricCounting or TerminalMCF "
+            "estimate (the result of its fit on one group's data); got "
+            "{!r}.".format(name, type(model).__name__)
         )
     data = event_data(model)
     if data is None or model.var is None:
@@ -628,11 +724,473 @@ class _Group:
         return float(np.sum(per_cluster**2))
 
 
+class _Pool:
+    """Both groups' items (clusters) on one grid, for any assignment of
+    the items to the groups: the score and each group's jackknife
+    variance of its part of it, for the permutation and t references.
+
+    The jackknife leaves out one item of a group at a time, the weights
+    held: the change in the group's part of the score is the item's
+    residual with :math:`1 / (r - 1)` in place of the robust variance's
+    :math:`1 / r`, and the variance is :math:`(n - 1) / n` times the sum
+    of the squares of those changes about their mean. With every item
+    watched over the same time it is :math:`n / (n - 1)` times the robust
+    variance."""
+
+    def __init__(self, a: _Group, b: _Group) -> None:
+        self.grid = a.grid
+        J = self.grid.size
+        self.J = J
+        groups = (a, b)
+        offset = (0, a.n_clusters)
+        self.n = a.n_clusters + b.n_clusters
+        self.observed = np.r_[
+            np.ones(a.n_clusters, bool), np.zeros(b.n_clusters, bool)
+        ]
+        lo, hi, win, ev_col, ev_n, ev_cl = [], [], [], [], [], []
+        for g, k in zip(groups, offset):
+            lo.append(np.searchsorted(self.grid, g.entry, side="right"))
+            hi.append(np.searchsorted(self.grid, g.exit, side="right"))
+            win.append(g.cluster + k)
+            ev_col.append(g.ev_col)
+            ev_n.append(g.ev_n)
+            ev_cl.append(g.cluster[g.ev_item] + k)
+        self.lo = np.concatenate(lo)
+        self.hi = np.concatenate(hi)
+        self.win = np.concatenate(win)
+        self.ev_col = np.concatenate(ev_col).astype(np.intp)
+        self.ev_n = np.concatenate(ev_n)
+        self.ev_cl = np.concatenate(ev_cl)
+
+    def _at_risk(self, mask: npt.NDArray) -> npt.NDArray:
+        steps = np.bincount(self.lo[mask], minlength=self.J + 1) - np.bincount(
+            self.hi[mask], minlength=self.J + 1
+        )
+        return np.cumsum(steps)[: self.J]
+
+    def _jackknife(
+        self,
+        in_g: npt.NDArray,
+        w: npt.NDArray,
+        r: npt.NDArray,
+        dL: npt.NDArray,
+    ) -> float:
+        """The jackknife variance of one group's part of the score, the
+        group's items marked by ``in_g``."""
+        n = int(in_g.sum())
+        if n < 2:
+            return 0.0
+        c = np.where(r > 1, w / np.where(r > 1, r - 1, 1), 0.0)
+        cum = np.r_[0.0, np.cumsum(c * dL)]
+        win = in_g[self.win]
+        expected = np.bincount(
+            self.win[win],
+            cum[self.hi[win]] - cum[np.minimum(self.lo[win], self.hi[win])],
+            minlength=self.n,
+        )
+        ev = in_g[self.ev_cl]
+        observed = np.bincount(
+            self.ev_cl[ev],
+            self.ev_n[ev] * c[self.ev_col[ev]],
+            minlength=self.n,
+        )
+        change = (observed - expected)[in_g]
+        return float((n - 1) / n * np.sum((change - change.mean()) ** 2))
+
+    def tests(self, in_a: npt.NDArray) -> dict | None:
+        """For the items ``in_a`` in group a and the rest in b: per weight
+        the score, the groups' jackknife variances and their numbers of
+        items; ``None`` where the groups have no time in common."""
+        in_b = ~in_a
+        r_a = self._at_risk(in_a[self.win])
+        r_b = self._at_risk(in_b[self.win])
+        common = (r_a > 0) & (r_b > 0)
+        if not common.any():
+            return None
+        ev_a = in_a[self.ev_cl]
+        d_a = np.bincount(self.ev_col[ev_a], self.ev_n[ev_a], minlength=self.J)
+        d_b = np.bincount(
+            self.ev_col[~ev_a], self.ev_n[~ev_a], minlength=self.J
+        )
+        dL_a = np.where(r_a > 0, d_a / np.where(r_a > 0, r_a, 1), 0.0)
+        dL_b = np.where(r_b > 0, d_b / np.where(r_b > 0, r_b, 1), 0.0)
+        tau = float(self.grid[common].max())
+        w = np.where(common, r_a * r_b / np.where(common, r_a + r_b, 1), 0.0)
+        weights = {
+            "constant": w,
+            "linear": w * ((tau - self.grid) / tau if tau != 0 else 0.0),
+        }
+        n_a, n_b = int(in_a.sum()), int(in_b.sum())
+        out = {}
+        for name, ww in weights.items():
+            score = float(np.sum(ww * (dL_a - dL_b)))
+            raw = (
+                self._jackknife(in_a, ww, r_a, dL_a),
+                self._jackknife(in_b, ww, r_b, dL_b),
+            )
+            # (a sum of squares of rounding errors is 0)
+            totals = [float(np.sum(ww * dL)) for dL in (dL_a, dL_b)]
+            floor = 1e-20 * max(totals) ** 2
+            parts = tuple(0.0 if v <= floor else v for v in raw)
+            out[name] = (score, parts, (n_a, n_b), 1e-10 * max(totals))
+        return out
+
+    def _maps(self) -> tuple:
+        """Sparse maps (built once): each window's start and end on the
+        grid, each event's count at its time, and windows and events to
+        their items."""
+        if getattr(self, "_sparse", None) is None:
+            from scipy.sparse import csr_matrix
+
+            W, E, J, n = self.win.size, self.ev_col.size, self.J, self.n
+            rows = np.r_[np.arange(W), np.arange(W)]
+            steps = csr_matrix(
+                (
+                    np.r_[np.ones(W), -np.ones(W)],
+                    (rows, np.r_[self.lo, self.hi]),
+                ),
+                shape=(W, J + 1),
+            )
+            counts = csr_matrix(
+                (self.ev_n, (np.arange(E), self.ev_col)), shape=(E, J)
+            )
+            win_item = csr_matrix(
+                (np.ones(W), (np.arange(W), self.win)), shape=(W, n)
+            )
+            ev_item = csr_matrix(
+                (np.ones(E), (np.arange(E), self.ev_cl)), shape=(E, n)
+            )
+            self._sparse = (steps, counts, win_item, ev_item)
+        return self._sparse
+
+    def studentised(self, labels: npt.NDArray) -> dict:
+        """``|U| / sqrt(V_a + V_b)`` per weight for each row of ``labels``
+        (arrangements x items, 1 for group a), from the score and the
+        jackknife variances :meth:`tests` gives one at a time: infinite
+        where the variance is 0 and the score is not, 0 where the score is
+        and where the groups have no time in common."""
+        steps, counts, win_item, ev_item = self._maps()
+        L = np.asarray(labels, dtype=float)
+        grid = self.grid
+        lw, le = L[:, self.win], L[:, self.ev_cl]
+        r_all = np.cumsum(np.asarray(steps.sum(axis=0)).ravel())[: self.J]
+        d_all = np.asarray(counts.sum(axis=0)).ravel()
+        r_a = np.cumsum(np.asarray((steps.T @ lw.T).T), axis=1)[:, : self.J]
+        r_b = r_all - r_a
+        d_a = np.asarray((counts.T @ le.T).T)
+        d_b = d_all - d_a
+        dL_a = np.where(r_a > 0, d_a / np.where(r_a > 0, r_a, 1), 0.0)
+        dL_b = np.where(r_b > 0, d_b / np.where(r_b > 0, r_b, 1), 0.0)
+        common = (r_a > 0) & (r_b > 0)
+        tau = np.where(common, grid, -np.inf).max(axis=1)
+        none = ~np.isfinite(tau)
+        w = np.where(common, r_a * r_b / np.where(common, r_a + r_b, 1), 0.0)
+        safe = np.where((tau != 0) & ~none, tau, 1.0)[:, None]
+        linear = np.where(
+            (tau != 0)[:, None] & ~none[:, None], w * (safe - grid) / safe, 0.0
+        )
+        n_a = L.sum(axis=1)
+        out = {}
+        for name, ww in (("constant", w), ("linear", linear)):
+            score = np.sum(ww * (dL_a - dL_b), axis=1)
+            parts, totals = [], []
+            for M, r, dL, n in (
+                (L, r_a, dL_a, n_a),
+                (1.0 - L, r_b, dL_b, self.n - n_a),
+            ):
+                c = np.where(r > 1, ww / np.where(r > 1, r - 1, 1), 0.0)
+                cum = np.c_[np.zeros(len(L)), np.cumsum(c * dL, axis=1)]
+                lo = np.minimum(self.lo, self.hi)
+                expected = (cum[:, self.hi] - cum[:, lo]) * M[:, self.win]
+                observed = c[:, self.ev_col] * self.ev_n * M[:, self.ev_cl]
+                change = np.asarray((ev_item.T @ observed.T).T) - np.asarray(
+                    (win_item.T @ expected.T).T
+                )
+                k = np.maximum(n, 1)
+                mean = np.sum(M * change, axis=1) / k
+                var = np.where(
+                    n > 1,
+                    (n - 1)
+                    / k
+                    * np.sum(M * (change - mean[:, None]) ** 2, axis=1),
+                    0.0,
+                )
+                parts.append(var)
+                totals.append(np.sum(ww * dL, axis=1))
+            top = np.maximum(totals[0], totals[1])
+            floor = 1e-20 * top**2
+            var = np.where(parts[0] <= floor, 0.0, parts[0]) + np.where(
+                parts[1] <= floor, 0.0, parts[1]
+            )
+            tiny = 1e-10 * top
+            with np.errstate(divide="ignore", invalid="ignore"):
+                value = np.where(
+                    np.abs(score) <= tiny,
+                    0.0,
+                    np.where(var > 0, np.abs(score) / np.sqrt(var), np.inf),
+                )
+            out[name] = np.where(none, 0.0, value)
+        return out
+
+
+def _satterthwaite(parts: tuple, n: tuple) -> float:
+    """Satterthwaite's degrees of freedom of ``V_a + V_b``, each part on
+    ``n - 1`` of them."""
+    terms = [v**2 / (k - 1) for v, k in zip(parts, n) if v > 0 and k > 1]
+    return float(sum(parts) ** 2 / sum(terms)) if terms else np.nan
+
+
+def _t_test(score: float, parts: tuple, n: tuple, tiny: float) -> dict:
+    """The test against t with Satterthwaite's degrees of freedom."""
+    var = float(sum(parts))
+    out = {"score": score, "score_var": var}
+    if abs(score) <= tiny:
+        return {**out, "statistic": 0.0, "p_value": 1.0, "df": np.nan}
+    if var <= 0:
+        return {**out, "statistic": np.nan, "p_value": np.nan, "df": np.nan}
+    df = _satterthwaite(parts, n)
+    statistic = score**2 / var
+    p_value = float(2 * student.sf(np.sqrt(statistic), df))
+    return {**out, "statistic": statistic, "p_value": p_value, "df": df}
+
+
+#: The arrangements scored at once: about this many numbers a matrix.
+_CHUNK = 2_000_000
+
+
+def _arrangements(
+    observed: npt.NDArray, n_perm: int, rng: Any, chunk: int
+) -> tuple[Any, int, bool]:
+    """The assignments of the items to group a to compare the observed
+    one with, ``chunk`` rows (arrangements x items) at a time: all of them
+    where there are at most :data:`EXACT_ARRANGEMENTS`, else ``n_perm``
+    random ones."""
+    n, n_a = observed.size, int(observed.sum())
+    total = comb(n, n_a)
+    if total <= EXACT_ARRANGEMENTS:
+
+        def every() -> Any:
+            rows = []
+            for chosen in combinations(range(n), n_a):
+                row = np.zeros(n)
+                row[list(chosen)] = 1.0
+                rows.append(row)
+                if len(rows) == chunk:
+                    yield np.array(rows)
+                    rows = []
+            if rows:
+                yield np.array(rows)
+
+        return every(), total, True
+    gen = as_generator(rng)
+
+    def drawn() -> Any:
+        left = n_perm
+        while left:
+            k = min(chunk, left)
+            yield np.array(
+                [gen.permutation(observed) for _ in range(k)], dtype=float
+            )
+            left -= k
+
+    return drawn(), n_perm, False
+
+
+def _robust_tests(
+    a: _Group,
+    b: _Group,
+    method: str,
+    alpha_ci: float,
+    n_perm: int,
+    random_state: Any,
+) -> tuple[dict, list[str], str]:
+    """The tests of :func:`mcf_diff` by the permutation or the t
+    reference: the tests, the weights whose test has no answer, and what
+    to say of a permutation reference that cannot reach ``alpha_ci``."""
+    pool = _Pool(a, b)
+    observed = pool.tests(pool.observed)
+    assert observed is not None  # (the caller found a common time)
+    tests = {}
+    for name in TEST_WEIGHTS:
+        score, parts, n, tiny = observed[name]
+        tests[name] = _t_test(score, parts, n, tiny)
+        tests[name]["reference"] = "t"
+    missing = [n for n in TEST_WEIGHTS if np.isnan(tests[n]["p_value"])]
+    if method == "t":
+        return tests, missing, ""
+    width = max(pool.J + 1, pool.win.size, pool.ev_col.size, 1)
+    labels, total, exact = _arrangements(
+        pool.observed, n_perm, random_state, max(1, _CHUNK // width)
+    )
+    n_a = int(pool.observed.sum())
+    smallest = (
+        (2.0 if 2 * n_a == pool.n else 1.0) / total
+        if exact
+        else 1.0 / (total + 1)
+    )
+    if smallest > alpha_ci:
+        said = (
+            "the {} items can be split into groups of {} and {} in only {} "
+            "ways, so a permutation p-value cannot be below {:.3g}, above "
+            "alpha_ci = {:g}: the p-values are those of the t reference "
+            "(method='t') instead".format(
+                pool.n,
+                n_a,
+                pool.n - n_a,
+                comb(pool.n, n_a),
+                smallest,
+                alpha_ci,
+            )
+            if exact
+            else "{} random arrangements cannot give a p-value below "
+            "{:.3g}, above alpha_ci = {:g}: the p-values are those of the "
+            "t reference (method='t') instead; give n_perm of at least "
+            "{}".format(total, smallest, alpha_ci, int(np.ceil(1 / alpha_ci)))
+        )
+        return tests, missing, said
+    # (the observed arrangement scored as every other one is)
+    seen = pool.studentised(pool.observed[None, :].astype(float))
+    hits = dict.fromkeys(TEST_WEIGHTS, 0)
+    for rows in labels:
+        got = pool.studentised(rows)
+        for name in TEST_WEIGHTS:
+            if name not in missing:
+                hits[name] += int(
+                    np.sum(got[name] >= seen[name][0] * (1 - 1e-9))
+                )
+    for name in TEST_WEIGHTS:
+        test = tests[name]
+        test.pop("df")
+        test["reference"] = "permutation"
+        test["arrangements"] = total
+        test["exact"] = exact
+        if name in missing:
+            continue
+        test["p_value"] = (
+            hits[name] / total if exact else (hits[name] + 1) / (total + 1)
+        )
+    return tests, missing, ""
+
+
+class _Side(NamedTuple):
+    """What the comparison reads of one group, on the grid of both groups'
+    times: the units' weight there (those under observation), the steps
+    of its MCF, the function giving the variance of a weighted sum of
+    them, and the last time its MCF is known at."""
+
+    size: npt.NDArray
+    step: npt.NDArray
+    robust_var: Any
+    last: float
+    n_items: int
+    n_events: int
+
+
+def _plain_side(
+    model: Any, data: EventHistoryData, grid: npt.NDArray, keep: npt.NDArray
+) -> _Side:
+    """A ``NonParametricCounting``'s side, at the times ``keep`` of
+    ``grid``."""
+    group = _Group(data, grid[keep])
+    return _Side(
+        group.r,
+        group.dL,
+        group.robust_var,
+        float(model.x.max()),
+        group.n_clusters,
+        group.n_events,
+    )
+
+
+def _terminal_side(
+    model: TerminalMCF, grid: npt.NDArray, keep: npt.NDArray
+) -> _Side:
+    """A ``TerminalMCF``'s side, at the times ``keep`` of ``grid``.
+
+    Its size at ``t`` is ``Y(t) / S(t-)``: the units at risk, and with
+    them those that had the terminal event, each counted with the chance
+    that it would still have been under observation (without delayed entry
+    it is ``n G(t-)``, ``G`` the Kaplan-Meier of the ends of observation).
+    Once the terminal event has taken every unit the mean stays where it
+    is, so the group goes on being compared, at its size then."""
+    from .terminal_mcf import _estimate, _influence_blocks, _ratio
+
+    h = model._histories
+    assert h is not None  # (_terminal_group refused it otherwise)
+    s = _estimate(h)
+    own = np.searchsorted(h.grid, grid)
+    m = h.grid.size
+    # At risk at a time of the grid: entry < t <= end.
+    r = np.searchsorted(np.sort(h.entry), grid, side="left") - (
+        np.searchsorted(np.sort(h.grid[h.hi]), grid, side="left")
+    )
+    after = s.before * (1.0 - _ratio(s.ended, s.r))
+    before = np.r_[s.before, after[-1]][own]
+    alive = before > 0
+    size = np.where(alive, r / np.where(alive, before, 1.0), 0.0)
+    size = size[np.maximum.accumulate(np.where(alive, np.arange(r.size), 0))]
+    at = np.minimum(own, m - 1)
+    mine = h.grid[at] == grid
+    step = np.where(mine, np.diff(s.mcf, prepend=0.0)[at], 0.0)
+    on_own = mine & keep
+
+    def robust_var(w: npt.NDArray) -> float:
+        weight = np.zeros(m)
+        weight[at[on_own]] = w[on_own[keep]]
+        return float(
+            sum(
+                np.sum((np.diff(psi, axis=1, prepend=0.0) @ weight) ** 2)
+                for psi in _influence_blocks(h, s)
+            )
+        )
+
+    return _Side(
+        size[keep],
+        step[keep],
+        robust_var,
+        np.inf if after[-1] == 0 else float(h.grid[-1]),
+        h.n_units,
+        int(h.event_at.size),
+    )
+
+
+def _is_terminal(model_a: Any, model_b: Any) -> bool:
+    """Whether the two are ``TerminalMCF`` estimates; one of each kind is
+    refused, and so is one without its data."""
+    from .terminal_mcf import TerminalMCF
+
+    kinds = [isinstance(m, TerminalMCF) for m in (model_a, model_b)]
+    if not any(kinds):
+        return False
+    if not all(kinds):
+        raise TypeError(
+            "'model_a' and 'model_b' must be the same kind of estimate, "
+            "and one is a TerminalMCF and the other is not: the one counts "
+            "no events after a terminal event, the other treats it as the "
+            "end of observation, so their difference mixes the two. Fit "
+            "both groups with TerminalMCF.fit (terminal=0 on every row for "
+            "a group without terminal events)."
+        )
+    for name, model in zip(_NAMES, (model_a, model_b)):
+        if getattr(model, "_histories", None) is None:
+            raise ValueError(
+                f"'{name}' carries no per-item data (it was built by "
+                "from_dict), so the tests cannot be computed. Fit it with "
+                "TerminalMCF.fit(x, i=i, c=c, terminal=terminal) on that "
+                "group's data."
+            )
+    return True
+
+
 def mcf_diff(
-    model_a: NonParametricCounting,
-    model_b: NonParametricCounting,
+    model_a: NonParametricCounting | TerminalMCF,
+    model_b: NonParametricCounting | TerminalMCF,
     alpha_ci: float = 0.05,
     test_variance: str = "robust",
+    *,
+    method: str | None = None,
+    n_perm: int = 999,
+    random_state: Any = None,
 ) -> MCFDiffResult:
     r"""
     Compare the mean cumulative functions (MCFs) of two groups of items:
@@ -666,26 +1224,89 @@ def mcf_diff(
     :math:`w(t) (\tau - t)/\tau` with :math:`\tau` the last time both
     groups are observed, gives early times more say, which compares the
     average gap between the curves over the follow-up rather than the gap
-    at its end. :math:`U^2 / \widehat{Var}(U)` is chi-squared with one
-    degree of freedom when the groups' rates are the same. The robust
-    variance of :math:`U` sums, over the items of both groups, the square
-    of each item's weighted deviations from its group's increments; the
-    Poisson variance, :math:`\sum_j w_j^2 (d\hat M_a/r_a + d\hat M_b/r_b)`,
-    is right only when every item follows the same Poisson process.
+    at its end.
+
+    :math:`U` is studentised by its robust variance, the sum of the
+    groups' jackknife variances of their parts of it (each item of a group
+    left out in turn: it does not assume the items share one Poisson
+    process), and by default (``method="permutation"``) its p-value is
+    the share of the arrangements of the group labels over the items whose
+    studentised :math:`|U|` is at least the observed one: every
+    arrangement where there are at most 10,000, ``n_perm`` random ones
+    otherwise. That holds its level with few items. ``method="t"`` refers
+    it to Student's t with Satterthwaite's degrees of freedom,
+    :math:`(V_a + V_b)^2 / (V_a^2/(n_a - 1) + V_b^2/(n_b - 1))` (with
+    every item watched over the same time and the constant weight, it is
+    Welch's t test on the items' numbers of events). ``method="chi2"`` is
+    the test of Cook, Lawless and Nadeau as published: :math:`U^2 /
+    \widehat{Var}(U)` against chi-squared with one degree of freedom,
+    with the Lawless-Nadeau robust variance (each item's weighted
+    deviations from its group's increments, summed and squared), or, with
+    ``test_variance="poisson"``, the Poisson variance,
+    :math:`\sum_j w_j^2 (d\hat M_a/r_a + d\hat M_b/r_b)`, which is right
+    only when every item follows the same Poisson process.
+
+    **With a terminal event** (scrapping, death), fit one
+    :class:`TerminalMCF` per group and pass both. The curves are then the
+    mean numbers of events per unit with none after the terminal event,
+    :math:`\mu_a` and :math:`\mu_b` (Ghosh and Lin 2000), and the null
+    hypothesis of the tests is that they are the same function,
+
+    .. math::
+        H_0: \mu_a(t) = \mu_b(t) \quad \text{for all } t \le \tau.
+
+    It says nothing about the terminal event itself, nor about the rate of
+    events among the units still alive. Two groups can have the same mean
+    where one has more frequent events and earlier deaths, and different
+    means where units alive have events at the same rate; compare
+    ``terminal_survival`` too (:func:`surpyval.logrank`). The test is
+    aimed at one mean lying above the other: means that cross can give a
+    small :math:`U`. The weight is the one above, with
+    :math:`r(t) = Y(t) / \hat{S}(t-)` in place of the units under
+    observation: the :math:`Y` at risk, and with them the units that had
+    the terminal event, each counted with the chance that it would still
+    have been under observation. The reference is chi-squared
+    (``method="chi2"``), and the robust variance sums the squares of the
+    units' weighted influence, that through the terminal survival included.
+    Without terminal events the weight and the result are those of the two
+    ``NonParametricCounting`` estimates with ``method="chi2"``. Once the
+    terminal event has taken every unit of a group its mean is known from
+    then on, so the comparison goes on to the end of the other group's
+    follow-up. For more than two groups, or to allow for covariates, fit
+    :data:`GhoshLin` with the groups as covariates (each against one of
+    them; there is no single test of them all here).
 
     Parameters
     ----------
-    model_a : NonParametricCounting
-        Group a's MCF, fitted with ``NonParametricCounting.fit`` (it keeps
-        the per-item data the robust variance needs).
-    model_b : NonParametricCounting
+    model_a : NonParametricCounting or TerminalMCF
+        Group a's MCF, fitted with ``NonParametricCounting.fit`` or
+        ``TerminalMCF.fit`` (it keeps the per-item data the robust
+        variance needs).
+    model_b : NonParametricCounting or TerminalMCF
         Group b's MCF, fitted the same way.
     alpha_ci : float, optional
         The significance level of the tests and one minus the confidence
         level of the pointwise interval. Defaults to 0.05.
     test_variance : str, optional
         The variance of the test statistics: ``"robust"`` (the default)
-        or ``"poisson"``.
+        or ``"poisson"`` (whose test is the chi-squared one), which two
+        ``TerminalMCF`` refuse.
+    method : str, optional
+        The tests' reference: ``"permutation"`` (the default with the
+        robust variance), ``"t"`` or ``"chi2"`` (the default, and the only
+        one, with the Poisson variance and for two ``TerminalMCF``, whose
+        units no test here rearranges). Where the arrangements of the
+        labels are too few for a p-value as small as ``alpha_ci`` (two
+        groups of 3 have 20, so none is below 0.1), the permutation test
+        gives the t reference's p-values instead, with a warning that says
+        so. Keyword only.
+    n_perm : int, optional
+        The random arrangements of the group labels the permutation test
+        compares, where there are more than 10,000 in all (999 by
+        default; the p-value is then ``(1 + k) / (1 + n_perm)``, ``k``
+        of them at least as extreme). Keyword only.
+    random_state : int or numpy.random.Generator, optional
+        The seed of those random arrangements. Keyword only.
 
     Returns
     -------
@@ -696,7 +1317,8 @@ def mcf_diff(
     Raises
     ------
     TypeError
-        If a model is not a fitted ``NonParametricCounting``.
+        If a model is not a fitted ``NonParametricCounting`` or
+        ``TerminalMCF``, or one is of each kind.
     ValueError
         If a model has no per-item data (built by ``from_xrd``,
         ``from_dict`` or a simulation), ``test_variance`` is not one of its
@@ -705,8 +1327,9 @@ def mcf_diff(
 
     Examples
     --------
-    Two groups of two systems each, observed to t = 10 (so few that a
-    warning says the p-values are too small to rely on):
+    Two groups of two systems each, observed to t = 10 (so few that their
+    labels can be arranged in only 6 ways, too few for a permutation
+    p-value below 0.33: the t reference is asked for):
 
     >>> from surpyval.recurrent import NonParametricCounting, mcf_diff
     >>> a = NonParametricCounting.fit(
@@ -715,11 +1338,28 @@ def mcf_diff(
     >>> b = NonParametricCounting.fit(
     ...     [6, 10, 3, 8, 10], i=[1, 1, 2, 2, 2], c=[0, 1, 0, 0, 1]
     ... )
-    >>> result = mcf_diff(a, b)
+    >>> result = mcf_diff(a, b, method="t")
     >>> result.diff([3, 5, 10])
     array([0. , 1. , 0.5])
     >>> round(result.tests["linear"]["p_value"], 4)
-    0.294
+    0.5479
+
+    Pumps that are scrapped in the end, of two makes:
+
+    >>> from surpyval.recurrent import TerminalMCF
+    >>> a = TerminalMCF.fit(
+    ...     [2, 5, 6, 3, 8, 1, 4, 9], i=[1, 1, 1, 2, 2, 3, 3, 3],
+    ...     c=[0, 0, 1, 0, 1, 0, 0, 1], terminal={1: 1, 2: 0, 3: 1},
+    ... )
+    >>> b = TerminalMCF.fit(
+    ...     [7, 9, 3, 5, 8], i=[1, 1, 2, 3, 3], c=[0, 1, 1, 0, 1],
+    ...     terminal={1: 0, 2: 1, 3: 1},
+    ... )
+    >>> result = mcf_diff(a, b)
+    >>> result.diff([4, 8]).round(3)
+    array([1.333, 1.   ])
+    >>> round(result.p_value, 3)
+    0.009
 
     Notes
     -----
@@ -727,17 +1367,29 @@ def mcf_diff(
     end of the shorter follow-up; beyond it one MCF is not estimated, and
     ``diff`` is NaN there (R's ``reda::mcfDiff`` carries the shorter
     group's MCF at its last value instead). It agrees with
-    ``reda::mcfDiff`` and the tests with ``reda::mcfDiff.test`` (both
-    variances) to rounding on the times both estimate.
+    ``reda::mcfDiff``, and the tests with ``method="chi2"`` with
+    ``reda::mcfDiff.test`` (both variances), to rounding on the times both
+    estimate.
 
-    The robust tests rest on large-sample theory. With few items per group
-    they reject a true null more often than ``alpha_ci``: in simulations at
-    a 5% level about 19% of the time with 3 items per group, 12% with 5,
-    8% with 10, 7% with 20 and 5% with 80. Below 10 items in either group,
-    or where the items of a group do not differ (a group without events is
-    one such), a warning says so and what to use instead. Where neither
-    group's items differ the robust variance is 0 and the test has no
-    answer: its p-value is NaN. ``diff_cb`` does the same for the interval.
+    The chi-squared test rests on large-sample theory. With few items per
+    group it rejects a true null more often than ``alpha_ci``. In a study
+    of 48 designs (3, 5, 10 or 30 items a group; groups of the same size
+    and of one and two times it; every item watched to the end or group a
+    to a uniform time in its second half; Poisson events at about 4 or 1
+    an item, or with a gamma frailty of variance 2), 2000 data sets each,
+    the 5% chi-squared test rejected 14% to 21% of the time with 3 items a
+    group, 9% to 14% with 5, 6% to 9% with 10 and 4.5% to 7% with 30. The
+    permutation test rejected 1.5% to 6% in every design, and the t test
+    1.5% to 7%. At a rate ratio of 2 (5, 10 and 30 items a group) the
+    permutation test had more power than the t test in 18 of the 24
+    designs and weights, up to 6 points more with heavy frailty, the same
+    in 4, and up to 3.5 points less in 2
+    (``surpyval/tests/calibration/test_coverage_mcf_diff.py``). With the
+    chi2 reference, below 10 items in either group, or where the items of
+    a group do not differ (a group without events is one such), a warning
+    says so and what to use instead. Where neither group's items differ
+    the robust variance is 0 and the test has no answer: its p-value is
+    NaN. ``diff_cb`` does the same for the interval.
 
     References
     ----------
@@ -747,22 +1399,80 @@ def mcf_diff(
     Cook, R. J., Lawless, J. F. and Nadeau, C. (1996), "Robust tests for
     treatment comparisons based on recurrent event responses", Biometrics
     52, 557-571.
+
+    Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of recurrent
+    events and death", Biometrics 56, 554-562.
     """
     check_alpha_ci(alpha_ci)
     check_option("test_variance", test_variance, TEST_VARIANCES)
-    data_a = _group_data(model_a, "model_a")
-    data_b = _group_data(model_b, "model_b")
+    terminal = _is_terminal(model_a, model_b)
+    models: Any = (model_a, model_b)
+    if terminal and test_variance == "poisson":
+        raise ValueError(
+            "test_variance='poisson' is not defined for two TerminalMCF: "
+            "the number of events a unit has before its terminal event "
+            "is not a Poisson count, whatever the events do while it "
+            "lives. Use test_variance='robust' (the default)."
+        )
+    if method is None:
+        plain = test_variance == "robust" and not terminal
+        method = "permutation" if plain else "chi2"
+    check_option("method", method, TEST_METHODS)
+    if terminal and method != "chi2":
+        raise ValueError(
+            f"method={method!r} is not built for two TerminalMCF: every "
+            "arrangement of the units would need each group's terminal "
+            "survival again. Use method='chi2' (or leave method out), "
+            "which warns where the units are too few for it."
+        )
+    if test_variance == "poisson" and method != "chi2":
+        raise ValueError(
+            f"method={method!r} refers the score to its robust (jackknife) "
+            "variance; the Poisson variance's test is chi-squared. Use "
+            "test_variance='robust' with it, or method='chi2' (or leave "
+            "method out) with test_variance='poisson'."
+        )
+    if method == "permutation" and (
+        isinstance(n_perm, bool) or int(n_perm) != n_perm or n_perm < 1
+    ):
+        raise ValueError(
+            "n_perm, the random arrangements of the group labels where "
+            f"there are more than {EXACT_ARRANGEMENTS:,} in all, must be a "
+            f"whole number of at least 1 (999 by default); got {n_perm!r}"
+        )
+    data: list = []
+    if terminal:
+        origin = max(model.origin for model in models)
+        sides = [functools.partial(_terminal_side, m) for m in models]
+    else:
+        data = [_group_data(m, n) for m, n in zip(models, _NAMES)]
+        origin = max(model._origin() for model in models)
+        sides = [
+            functools.partial(_plain_side, m, d) for m, d in zip(models, data)
+        ]
+
+    # The tests: on the times both groups have items at risk.
+    grid = np.union1d(model_a.x, model_b.x)
+    a, b = (side(grid, np.ones(grid.size, dtype=bool)) for side in sides)
+    last = min(a.last, b.last)
+    if np.isinf(last):
+        # The terminal event took every unit of both groups
+        last = float(grid.max())
+    both = (a.size > 0) & (b.size > 0)
+    if not both.any():
+        raise ValueError(
+            "The two groups never have items under observation at the "
+            "same time, so their MCFs cannot be compared. Check that both "
+            "models use the same time scale (and origin)."
+        )
 
     # The difference: on every time of either group, from the later origin
     # to the end of the shorter follow-up.
-    origin = max(model_a._origin(), model_b._origin())
-    last = min(float(model_a.x.max()), float(model_b.x.max()))
-    x = np.union1d(model_a.x, model_b.x)
-    x = x[(x >= origin) & (x <= last)]
+    x = grid[(grid >= origin) & (grid <= last)]
     difference = _step(model_a.x, model_a.mcf_hat, x) - _step(
         model_b.x, model_b.mcf_hat, x
     )
-    # Both variances are there (_group_data refuses a model without).
+    # Both variances are there (a model without is refused above).
     var = _step(model_a.x, np.asarray(model_a.var), x) + _step(
         model_b.x, np.asarray(model_b.var), x
     )
@@ -773,21 +1483,41 @@ def mcf_diff(
     )
     var[without_spread(var, height)] = np.nan
 
-    # The tests: on the times both groups have items at risk.
-    grid = np.union1d(model_a.x, model_b.x)
-    a = _Group(data_a, grid)
-    b = _Group(data_b, grid)
-    both = (a.r > 0) & (b.r > 0)
-    if not both.any():
-        raise ValueError(
-            "The two groups never have items under observation at the "
-            "same time, so their MCFs cannot be compared. Check that both "
-            "models use the same time scale (and origin)."
+    n_items, n_events = [a.n_items, b.n_items], [a.n_events, b.n_events]
+    result = functools.partial(
+        _result,
+        models,
+        x=x,
+        difference=difference,
+        var=var,
+        origin=float(origin),
+        alpha_ci=float(alpha_ci),
+        test_variance=test_variance,
+        tau=float(grid[both].max()),
+        n_items=n_items,
+        n_events=n_events,
+        method=method,
+        n_terminal=(
+            [int(model._histories.delta.sum()) for model in models]
+            if terminal
+            else None
+        ),
+    )
+    if method != "chi2":
+        tests, missing, said = _robust_tests(
+            _Group(data[0], grid),
+            _Group(data[1], grid),
+            method,
+            alpha_ci,
+            int(n_perm),
+            random_state,
         )
+        _warn_of_the_references(missing, said, n_items, n_events)
+        return result(tests)
+    a, b = (side(grid, both) for side in sides)
     grid = grid[both]
-    a, b = _Group(data_a, grid), _Group(data_b, grid)
     tau = float(grid.max())
-    w_constant = a.r * b.r / (a.r + b.r)
+    w_constant = a.size * b.size / (a.size + b.size)
     weights = {
         "constant": w_constant,
         # tau = 0 (every common time at 0) leaves nothing to weight.
@@ -798,10 +1528,10 @@ def mcf_diff(
     no_spread = [False, False]
     for name in TEST_WEIGHTS:
         w = weights[name]
-        score = float(np.sum(w * (a.dL - b.dL)))
+        score = float(np.sum(w * (a.step - b.step)))
         if test_variance == "robust":
             # (a sum of squares of rounding errors is 0)
-            totals = [float(np.sum(w * side.dL)) for side in (a, b)]
+            totals = [float(np.sum(w * side.step)) for side in (a, b)]
             parts = [
                 0.0 if v <= 1e-20 * max(totals) ** 2 else v
                 for v in (a.robust_var(w), b.robust_var(w))
@@ -812,7 +1542,9 @@ def mcf_diff(
             if score_var == 0.0 and abs(score) > 1e-10 * max(totals):
                 missing.append(name)
         else:
-            score_var = float(np.sum(w**2 * (a.dL / a.r + b.dL / b.r)))
+            score_var = float(
+                np.sum(w**2 * (a.step / a.size + b.step / b.size))
+            )
         if name in missing:
             statistic, p_value = np.nan, np.nan
         elif score_var > 0:
@@ -828,24 +1560,21 @@ def mcf_diff(
             "statistic": float(statistic),
             "p_value": p_value,
         }
-    n_items = [len(set(a.cluster.tolist())), len(set(b.cluster.tolist()))]
-    n_events = [a.n_events, b.n_events]
+    for test in tests.values():
+        test["reference"] = "chi-squared"
     if test_variance == "robust":
-        _warn_of_the_tests(missing, n_items, n_events, no_spread)
-    unit_a = getattr(model_a, "unit", None)
-    unit_b = getattr(model_b, "unit", None)
+        _warn_of_the_tests(missing, n_items, n_events, no_spread, terminal)
+    return result(tests)
+
+
+def _result(models: Any, tests: dict, **parts: Any) -> MCFDiffResult:
+    """The result: the tests, the constant weight's as its own, and the
+    models' time unit where they share one."""
+    unit_a, unit_b = (getattr(model, "unit", None) for model in models)
     return MCFDiffResult(
-        x=x,
-        difference=difference,
-        var=var,
-        origin=float(origin),
-        alpha_ci=float(alpha_ci),
-        test_variance=test_variance,
         tests=tests,
         statistic=tests["constant"]["statistic"],
         p_value=tests["constant"]["p_value"],
-        tau=tau,
-        n_items=n_items,
-        n_events=n_events,
         unit=unit_a if same_unit(unit_a, unit_b) else None,
+        **parts,
     )

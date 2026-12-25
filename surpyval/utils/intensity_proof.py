@@ -158,7 +158,7 @@ def _prove(
         given[0] = np.log(given[0])
         still = [1, *(i + 1 for i in held)]
     else:
-        base = _PROCESSES.get((type(dist).__module__, type(dist).__name__))
+        base = _process_of(dist)
         given, still = params, held
         if not windows.known:
             return None
@@ -197,6 +197,53 @@ def _prove(
             values = np.r_[np.exp(values[0]), values[2:]]
     values[held] = params[held]
     return values, proof.short_by
+
+
+def held_by_the_model(
+    proven: ArrayLike, held: ArrayLike, value: float, before: float
+) -> bool:
+    """Whether a proof of the parameters ``proven`` is one of the model's:
+    ``held`` is what they are once through the scale that they were
+    searched on, ``value`` the model's own negative log-likelihood there,
+    and ``before`` where its search stopped.
+
+    A Duane process that rises late has a ``b`` below the smallest number
+    that a float holds, 1e-327 for a shape of 83 over 8,760 hours: its
+    maximum is known, and no parameters are at it.
+
+    Examples
+    --------
+    >>> from surpyval.utils.intensity_proof import held_by_the_model
+    >>> held_by_the_model([83.0, 0.0], [83.0, 1e-12], 1e300, 4.9)
+    False
+    >>> held_by_the_model([1.5, 2e-3], [1.5, 2e-3], 4.9, 4.9)
+    True
+    """
+    return bool(
+        value < 1e300
+        and value <= before + 1e-9 * max(abs(before), 1.0)
+        and np.allclose(held, proven, rtol=1e-11, atol=0.0)
+    )
+
+
+def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
+    """What :func:`~surpyval.utils.no_maximum.warn_unverified` says of a fit
+    of the process ``dist`` that is not proven, more than of any other: of a
+    Duane process whose best ``b`` no float holds (``beyond``;
+    :func:`held_by_the_model`), an age to the power of minus the shape."""
+    if not beyond or _process_of(dist) is not duane_coordinates:
+        return {}
+    return {
+        "reason": "its b, an age to the power of minus the shape, is too "
+        "small for a float where events come late in the time watched",
+        "advice": "fit CrowAMSAA instead, the same law with an age in the "
+        "place of b",
+    }
+
+
+def _process_of(dist: Any) -> "Coordinates | None":
+    """The coordinates of the process ``dist``, one of the package's own."""
+    return _PROCESSES.get((type(dist).__module__, type(dist).__name__))
 
 
 def _derivatives(

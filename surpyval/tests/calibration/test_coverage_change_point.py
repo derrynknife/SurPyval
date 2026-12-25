@@ -44,8 +44,12 @@ from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 MODULES = ("surpyval/recurrent/parametric/",)
 #: The bounds this study covers (_covers.py).
 COVERS = no_registered_bound(
-    "change_point_cb is a function of a fitted change point, not a bound "
-    "method of a registered model"
+    "change_point_cb, a function of its own: the time of change is no "
+    "parameter that the registry's bound methods take"
+)
+
+COVERS = no_registered_bound(
+    "change_point_cb, a function of a fit and no model's own bound"
 )
 
 SEED = 20261226

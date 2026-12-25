@@ -26,6 +26,7 @@ _TURNBULL = "Turnbull's fitting diagnostic (to_dict's documentation)"
 NOT_SAVED = {
     "BayesianCauseSpecific": {"mle": _MLE},
     "BayesianCompetingRisksRegression": {"mle": _MLE},
+    "BivariateTurnbullModel": {"iters": _SEARCH},
     "CaseCohortModel": {"res": "None: it has no search result"},
     "CauseSpecificMCF": {"x": _DATA, "r": _DATA},
     "CompetingRisksProportionalHazards": {
@@ -33,6 +34,7 @@ NOT_SAVED = {
         "results": _SEARCH,
     },
     "CopulaModel": {"data": _DATA},
+    "CopulaRegressionModel": {"data": _DATA, "Z": _DATA},
     "DistributionalRegressionModel": {"data": _DATA, "res": _SEARCH},
     "EquivalenceModel": {"data": _DATA},
     "FineGrayModel": {"res": _SEARCH},
@@ -62,6 +64,7 @@ NOT_SAVED = {
         "turnbull_estimator": 'saved, and read back as data["estimator"]',
     },
     "NonParametricCounting": {"d": _DATA, "r": _DATA},
+    "TerminalMCF": {"d": _DATA, "r": _DATA, "data": _DATA},
     "Parametric": {
         "data": _DATA,
         "surv_data": _DATA,
@@ -86,6 +89,7 @@ NOT_SAVED = {
         "bootstrap_indices": _DATA + " (the rows each tree drew)",
     },
     "RenewalModel": {"res": _SEARCH},
+    "RenewalRegressionModel": {"res": _SEARCH},
     "SemiParametricRegressionModel": {
         "tl": _DATA,
         "neg_ll_of": _SEARCH,

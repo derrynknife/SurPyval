@@ -692,6 +692,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         tr: npt.ArrayLike | None = None,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit with a ridge, lasso or elastic-net penalty on the covariate
@@ -706,7 +707,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         ----------
         x, Z, c, n, t, tl, tr : array_like
             As for :meth:`fit`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for ``WeibullPH.fit_penalised`` (weights ``w`` are
             refused).
 
@@ -745,6 +746,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             l1_ratio=l1_ratio,
             standardise=standardise,
             tol=tol,
+            penalty_groups=penalty_groups,
         )
 
 

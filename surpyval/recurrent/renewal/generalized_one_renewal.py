@@ -85,10 +85,10 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
     in a finite time, so the expected count itself is infinite (at every time
     after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
-    averages simulated histories, cut short once their gaps are tiny, and
-    ``infinite_count_test`` says how sure the data are that ``q < 0``. The
-    model can also simulate recurrence data, fitted to a
-    ``NonParametricCounting`` model.
+    gives ``inf`` with a warning, ``asymptote`` the time by which a unit's
+    gaps have shrunk to nothing, and ``infinite_count_test`` says how sure the
+    data are that ``q < 0``. The model can also simulate recurrence data,
+    fitted to a ``NonParametricCounting`` model.
 
     Examples
     --------
@@ -134,6 +134,9 @@ class GeneralizedOneRenewal(RenewalFitMixin):
         if state is not None:
             return GeneralizedOneRenewal._state_sampler(model, state)
         base_params = model.model.params
+        # (A life with a hazard ratio, an item's covariates', has a
+        # quantile function of its own.)
+        scaled_hazard = getattr(model.model, "hr", 1.0) != 1.0
         q = model.q
         j = np.zeros(n)
 
@@ -143,7 +146,11 @@ class GeneralizedOneRenewal(RenewalFitMixin):
             # factor.
             scale = (1.0 + q) ** j[idx]
             j[idx] += 1
-            base = model.model.dist.qf(u, *base_params)
+            base = (
+                model.model.qf(u)
+                if scaled_hazard
+                else model.model.dist.qf(u, *base_params)
+            )
             return scale * np.asarray(base, dtype=float)
 
         return step
