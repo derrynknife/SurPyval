@@ -492,6 +492,199 @@ def margin_bounds(margin: Any) -> list:
     return list(margin.dist.bounds)
 
 
+# -- the gradient ---------------------------------------------------------
+class _SeriesAtEach(SeriesAt):
+    """A :class:`Series` at several parameter vectors at once, ``each`` (a
+    row per vector): for the arrays of the data repeated once per vector,
+    ``prepare`` gives each copy's margin at its own vector. The rows are
+    taken in one call, each with its own distribution parameters and
+    ``Z beta``; a margin whose functions take no parameter for each row is
+    called once for each distinct set of the distribution's."""
+
+    def __init__(self, series: Series, each: npt.NDArray) -> None:
+        self.series = series
+        fitter, Z = series.fitter, series.Z
+        k_dist = each.shape[1] if Z is None else fitter.k_dist
+        self.copies = each.shape[0]
+        self._eta = None
+        if Z is not None:
+            # (a regression reads the covariates through ``Z beta`` alone,
+            # given here as one covariate of coefficient 1)
+            self._eta = (each[:, k_dist:] @ Z.T).reshape(-1, 1)
+        self._each = each[:, :k_dist]
+        self._by_row = True
+
+    def _on(
+        self, name: str, x: Any, rows: npt.NDArray, below: float = 0.0
+    ) -> npt.NDArray:
+        series = self.series
+        x = onp.asarray(x, dtype=float)[rows]
+        if x.size == 0:
+            return onp.empty(0)
+        dist = onp.repeat(self._each, rows.size // self.copies, axis=0)[rows]
+        before = x < series.lower
+        at = onp.where(before, series.lower + 1.0, x) if before.any() else x
+        fn = getattr(series.fitter, name)
+        eta = None if self._eta is None else self._eta[rows]
+
+        def call(own: Any, params: list) -> Any:
+            if eta is None:
+                return fn(at[own], *params)
+            return fn(at[own], eta[own], *params, 1.0)
+
+        out = onp.empty(x.shape)
+        with onp.errstate(all="ignore"):
+            if self._by_row:
+                try:
+                    out[:] = call(slice(None), list(dist.T))
+                except (TypeError, ValueError):
+                    self._by_row = False
+            if not self._by_row:
+                values, which = onp.unique(dist, axis=0, return_inverse=True)
+                which = onp.ravel(which)
+                for k, params in enumerate(values):
+                    own = which == k
+                    out[own] = call(own, list(params))
+        return onp.where(before, below, out)
+
+
+def _repeated_data(dimension: tuple, copies: int) -> tuple:
+    return tuple(onp.concatenate([v] * copies) for v in dimension)
+
+
+def neg_ll_gradient_of(
+    layout: RegressionLayout, data: Any, cov: npt.NDArray
+) -> Callable[[npt.NDArray], npt.NDArray] | None:
+    """The gradient of :func:`neg_ll_of`'s likelihood, by central
+    differences of every parameter taken together: the data are repeated
+    once for each of the two points of each difference and the likelihood
+    evaluated once over all of them, which costs about as much as one or
+    two evaluations. The steps are ``eps**(1/3)`` of each parameter's
+    standard error (from ``cov``), shortened near a bound. An entry that
+    cannot be taken is ``nan`` (the searches then take their own
+    differences).
+
+    ``None`` for a family it does not cover, or for margins whose batched
+    likelihood is not ``neg_ll_of``'s: a margin that reads its covariates
+    other than through ``Z beta``, or takes no parameter for each row."""
+    family = layout.copula.family
+    family = getattr(family, "base", family)
+    if not isinstance(family, _BY_ROW):
+        return None
+    weights = onp.asarray(data.n, dtype=float)
+    n = weights.size
+    dimensions = [data.dimension(d) for d in range(2)]
+    free = onp.flatnonzero(layout.estimated)
+    copies = 2 * free.size
+    if copies == 0:
+        return None
+    tiled = [_repeated_data(d, copies) for d in dimensions]
+    dependence = layout.copula
+    with onp.errstate(invalid="ignore"):
+        scale = onp.sqrt(onp.diag(cov))
+    unit = float(onp.finfo(float).eps ** (1.0 / 3.0))
+
+    def neg_ll_each(points: npt.NDArray) -> npt.NDArray:
+        """The negative log-likelihood at each row of ``points``."""
+        dims = [
+            _SeriesAtEach(s, points[:, sl]).prepare(*tiled[d])
+            for d, (s, sl) in enumerate(zip(layout.series, layout.slices))
+        ]
+        ll = _rows_loglik_each(dependence, points[:, : layout.n_cop], dims, n)
+        return -(ll.reshape(copies, n) @ weights)
+
+    def gradient(vector: npt.NDArray) -> npt.NDArray:
+        vector = onp.asarray(vector, dtype=float)
+        out = onp.zeros(vector.size)
+        if layout.build(vector) is None:
+            return onp.full(vector.size, onp.nan)
+        usable = onp.isfinite(scale) & (scale > 0)
+        step = unit * onp.where(
+            usable, scale, onp.maximum(onp.abs(vector), 1e-2)
+        )
+        for i, (low, high) in enumerate(layout.bounds):
+            gap = min(
+                vector[i] - low if low is not None else onp.inf,
+                high - vector[i] if high is not None else onp.inf,
+            )
+            if 0 < gap < 10 * step[i]:
+                step[i] = unit * gap
+        points = onp.tile(vector, (copies, 1))
+        for j, i in enumerate(free.tolist()):
+            points[2 * j, i] += step[i]
+            points[2 * j + 1, i] -= step[i]
+        with onp.errstate(all="ignore"):
+            try:
+                value = neg_ll_each(points)
+            except ValueError:
+                # (a formula that takes no parameter for each row there:
+                # the searches take their own differences)
+                return onp.full(vector.size, onp.nan)
+            width = points[0::2, free] - points[1::2, free]
+            out[free] = (value[0::2] - value[1::2]) / onp.diag(width)
+        out[free] = onp.where(onp.isfinite(out[free]), out[free], onp.nan)
+        return out
+
+    # The batched likelihood must be the likelihood, at points that move
+    # every parameter
+    near = onp.tile(layout.values, (copies, 1))
+    away = 1e-3 * (1.0 + onp.arange(copies))[:, None] / copies
+    move = away * onp.abs(layout.values[free]) + 1e-4
+    # (inwards, for a parameter at its upper bound)
+    top = onp.array(
+        [onp.inf if high is None else high for _, high in layout.bounds]
+    )[free]
+    near[:, free] += onp.where(layout.values[free] + move < top, move, -move)
+    f = neg_ll_of(layout, data)
+    try:
+        with onp.errstate(all="ignore"):
+            together = neg_ll_each(near)
+        alone = onp.array([f(v) for v in near])
+    except Exception:
+        return None
+    finite = onp.isfinite(alone)
+    if not (
+        finite.any()
+        and onp.array_equal(finite, onp.isfinite(together))
+        and onp.allclose(
+            together[finite], alone[finite], rtol=1e-10, atol=1e-10
+        )
+    ):
+        return None
+    return gradient
+
+
+def _rows_loglik_each(
+    dependence: Dependence, entries: npt.NDArray, dims: list, n: int
+) -> npt.NDArray:
+    """Each row's log-likelihood in each copy of the ``n`` rows, copy
+    ``k`` at the dependence's entries ``entries[k]``."""
+    each = [
+        onp.broadcast_to(dependence.theta(e), (n,))
+        for e in onp.asarray(entries, dtype=float)
+    ]
+    theta = onp.concatenate(each)
+    # (a copy with a parameter the family does not take has no value)
+    lost = onp.repeat([not dependence.inside(t) for t in each], n)
+    out = onp.full(theta.size, onp.nan)
+    truncated = dims[0]["has_trunc"] or dims[1]["has_trunc"]
+    codes = _by_value(3 * dims[0]["c"] + 11 * dims[1]["c"])
+    # One value at a time where the rows of a copy share it, as
+    # ``_rows_loglik`` takes it (near independence only that is taken), and
+    # for truncated rows, which take no parameter for each row
+    one = truncated or dependence.W is None
+    for rows in codes:
+        rows = rows[~lost[rows]]
+        # (no family takes two signs together)
+        keys = theta[rows] if one else onp.sign(theta[rows])
+        for part in _by_value(keys):
+            own = rows[part]
+            first, second = (_rows_of(d, own) for d in dims)
+            value = [theta[own[0]] if one else RowTheta.of(theta[own])]
+            out[own] = dependence.family._pair_loglik(value, first, second)
+    return out
+
+
 # -- the search ----------------------------------------------------------
 class Found(NamedTuple):
     """What a search reached: the parameter vector, the negative
