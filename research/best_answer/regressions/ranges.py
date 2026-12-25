@@ -4,9 +4,9 @@ A row is (s, e, l, x): it failed after s and by e (s = e: exactly then; e = inf:
 (-inf: from new; s = l: found failed by e, nothing else known). Scales, links and B are as in late.py; the argument is in README.md.
 """
 import numpy as np
-from scipy.optimize import linprog, lsq_linear, brentq
+from scipy.optimize import linprog, brentq
 from scipy.special import erfcx, log_ndtr
-from late import logS, _newton, R2, HL
+from late import logS, _newton, pulls, R2, HL
 np.seterr(all="ignore"); inf = np.inf
 
 class Rows:
@@ -18,11 +18,11 @@ class Rows:
         o.w = np.where(o.A & ~o.new, o.s-np.where(o.new, 0, o.l), 0.); o.E = np.where(o.J & np.isfinite(o.s), o.e-np.where(np.isfinite(o.s), o.s, 0), 0.)
     def unit(o):
         """The same rows with their ends on [0, 1], so that a margin means the same whatever the origin and the unit: (rows, margin, what to add to L).
-        margin: how far a sum of terms of the size 1 can be off, from the rounding of the ends as they came."""
+        margin: how far a sum of terms of the size 1 can be off, from the rounding of the ends as they came and from the shortest stretch."""
         v = np.concatenate([x[np.isfinite(x)] for x in (o.s, o.e, o.l)]); m, W = v.min(), v.max()-v.min()
         if not W > 0: return o, 1e-9, 0.
-        rough = getattr(o, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough
-        return Rows((o.s-m)/W, (o.e-m)/W, (o.l-m)/W, o.X, bool(o.F.any())), max(1e-10, 100*rough), -o.F.sum()*np.log(W)
+        rough = getattr(o, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough; w = np.r_[o.w[o.w > 0], o.E[o.E > 0]]; short = w.min()/W if len(w) else 1.
+        return Rows((o.s-m)/W, (o.e-m)/W, (o.l-m)/W, o.X, bool(o.F.any())), max(1e-10, 100*rough)+1e-15/short, -o.F.sum()*np.log(W)
 def of_ages(s, e, l, X, log, exact=True):
     """Rows from ages. log: y is the log age, taken as log(1 + (x - m)/m), m the least age above 0, which keeps the digits that a difference of logs loses."""
     s, e, l = (np.asarray(v, float) for v in (s, e, l)); v = np.concatenate([s, e, l]); v = v[np.isfinite(v) & ((v > 0) | (not log))]; m = v.min(); top = np.abs(v).max()
@@ -123,7 +123,7 @@ def flat_probit(D):
         # high: log r <= a r - 1 - log a, log(1 - e^-Er) <= a r + (its greatest excess over a r), any a > 0 at the rows P, 0 <= p <= w at R, p >= 0 at the units from new,
         # with sum_P (a - w) x = sum_R p x + sum over the units from new of (+p x running, -p x found failed)
         a = np.where(P, g+w, 0); p = np.where(R & (u > 0), w, 0.); need = X.T@(a-np.where(P, w, 0))-X.T@p
-        if z.any(): o = lsq_linear((X[z]*np.where(N1[z], -1, 1)[:, None]).T, need, bounds=(0, np.where(R[z], np.maximum(w[z], 1e-300), 1e30)), tol=1e-15); need = need-(X[z]*np.where(N1[z], -1, 1)[:, None]).T@o.x
+        if z.any(): Z = X[z]*np.where(N1[z], -1, 1)[:, None]; need = need-Z.T@pulls(Z, need, np.where(R[z], np.maximum(w[z], 1e-300), 1e30))
         W = -c[P]; st = W*(X[P]@np.linalg.lstsq((X[P].T*W)@X[P], -need, rcond=None)[0]); a[P] += st; left = np.abs(-need-X[P].T@st).max(); high = inf
         if (a[P] > 0).all() and left < 1e-9:
             x = np.log1p(E/np.where(J, a, 1)); high = np.where(F, -1-np.log(np.where(F, a, 1)), 0).sum()+np.where(J, l1m(np.where(J, x, 1))-a*x/np.where(J, E, 1), 0).sum()
@@ -133,14 +133,22 @@ def flat_probit(D):
     return out
 def cone(low, high, Xl, Xh, spread):
     """The directions (beta, delta) with beta low + x'delta <= 0 and beta high + x'delta >= 0, beta >= 0 (0 if not spread), at one well inside:
-    (beta, delta, which low rows are 0 on all of them, which high rows are). A row's margin counts up to 1; the rows that never get one are held."""
+    (beta, delta, which low rows are 0 on all of them, which high rows are). A row's margin counts up to 1; the rows that never get one are held.
+    The programme lets a row be broken by 1e-7 or so. So the direction is put back into the rows, its largest entry 1: where one is broken by more than 1e-12
+    the programme runs again with that row 1e5 times as strict. ValueError: still broken, or not to be told from the ages' own rounding."""
     v = np.concatenate([low, high]); m, sd = (v.mean(), v.std() or 1.) if len(v) else (0., 1.); X = np.vstack([Xl, Xh]); q = X.shape[1]; n = len(v); sg = np.r_[np.ones(len(low)), -np.ones(len(high))]
-    A = np.column_stack([sg*(v-m)/sd, sg[:, None]*X, np.eye(n), np.zeros(n)]); A = np.vstack([A, np.r_[-1., np.zeros(q+n), 1.]])     # margins t, and beta's own
-    r = linprog(np.r_[np.zeros(q+1), -np.ones(n+1)], A_ub=A, b_ub=np.zeros(n+1), bounds=[(0, 1e7 if spread else 0)]+[(-1e7, 1e7)]*q+[(0, 1)]*(n+1), method="highs")
-    if r.status != 0: raise ValueError("no answer from the programme")
-    t = r.x[q+1:]
+    sc = np.abs(X).max(0) if n else np.ones(q); sc = np.where(sc > 0, sc, 1); X = X/sc; row = np.column_stack([sg*(v-m)/sd, sg[:, None]*X]); strict = np.ones(n); rough = 4*2.3e-16*np.abs(v).max()/sd if n and spread else 0.
+    for _ in range(4):
+        A = np.column_stack([row*strict[:, None], np.eye(n), np.zeros(n)]); A = np.vstack([A, np.r_[-1., np.zeros(q+n), 1.]])     # margins t, and beta's own
+        r = linprog(np.r_[np.zeros(q+1), -np.ones(n+1)], A_ub=A, b_ub=np.zeros(n+1), bounds=[(0, 1e7 if spread else 0)]+[(-1e7, 1e7)]*q+[(0, 1)]*(n+1), method="highs")
+        if r.status != 0: raise ValueError("no answer from the programme")
+        t = r.x[q+1:]; w = r.x[:q+1]; size = np.abs(w).max(); over = row@w/size if size > 0 else np.zeros(n)
+        if not (over > 1e-12).any(): break
+        if over.max() <= rough: raise ValueError("not clear to within rounding")
+        strict = np.where(over > 1e-12, strict*1e5, strict)
+    else: raise ValueError("not clear to within rounding")
     if ((t > 1e-6) & (t < 1-1e-6)).any(): raise ValueError("not clear to within rounding")
-    b = r.x[0]/sd; d = r.x[1:q+1].copy(); d[0] -= r.x[0]*m/sd; held = t[:-1] < .5; return (b if t[-1] > .5 else 0.), d, held[:len(low)], held[len(low):]
+    b = r.x[0]/sd; d = r.x[1:q+1]/sc; d[0] -= r.x[0]*m/sd; held = t[:-1] < .5; return (b if t[-1] > .5 else 0.), d, held[:len(low)], held[len(low):]
 def late_cloglog(D):
     """Weibull where units from new were found failed and none of them runs: they become certain as b goes to 0, and B is the late rows' own.
     (low, high, k, rows, whole): whole = False where covariates separate some late rows, which become certain too; k is then at infinity."""
