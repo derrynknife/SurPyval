@@ -601,7 +601,11 @@ class PassageLaws(LinearPassage):
         self._never = np.clip(same[-self.side], 0.0, 1.0)
 
     def _line(self, on_a: Any, on_b: Any) -> tuple[Any, Any, Any]:
-        wa, wb = np.atleast_1d(on_a) * self.sd[0], on_b * self.sd[1]
+        # (only the weights' ratio and signs matter: a time near the largest
+        # float times a spread would pass it)
+        size = np.maximum(np.maximum(np.abs(on_a), np.abs(on_b)), 1.0)
+        wa = np.atleast_1d(on_a / size) * self.sd[0]
+        wb = (on_b / size) * self.sd[1]
         normal = np.stack(
             np.broadcast_arrays(wa + self._r * wb, self._left * wb)
         )

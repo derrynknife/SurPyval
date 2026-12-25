@@ -680,6 +680,10 @@ with its own ``schema``.
      - ``"model": "BayesianFrailty"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
+   * - ``BayesianDegradation``
+     - ``"model": "BayesianDegradation"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
    * - ``BayesianProcessModel``
      - ``"model": "BayesianProcessModel"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``

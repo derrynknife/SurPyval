@@ -140,6 +140,25 @@ the repair parameter (:func:`~surpyval.recurrent.renewal.bayes.sliced_grid`).
 
 .. autofunction:: surpyval.recurrent.renewal.bayes.sliced_grid
 
+Degradation paths
+-----------------
+
+A fleet of units, each on a line of its own; see "Degradation paths: a small
+fleet" in :doc:`Bayesian Fitting with SurPyval`.
+
+.. automethod:: surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes
+
+.. automethod:: surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes_from_df
+
+.. automodule:: surpyval.degradation.path_bayes
+   :no-members:
+
+.. autoclass:: surpyval.degradation.path_bayes.BayesianDegradation
+   :members:
+
+.. autoclass:: surpyval.degradation.path_bayes.DegradationPopulation
+   :members:
+
 Degradation processes
 ---------------------
 

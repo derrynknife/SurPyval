@@ -1431,6 +1431,91 @@ with truths piled against perfect repair for Kijima I and ARA, 0.875 for
 Kijima II and 0.95 for ARI, every parameter inside the rule; the full
 study, 300 a scenario, runs with the calibration studies).
 
+Degradation paths: a small fleet
+--------------------------------
+
+Five units are read every 100 hours to 1,000, and each one's wear follows a
+line of its own; a unit fails when its line reaches 450. How much do the
+lines vary from unit to unit? Five of them say only roughly, and every
+prediction rests on it. ``DegradationAnalysis.fit(...).predict_rul`` takes
+its estimate of that as known. ``DegradationAnalysis.fit_bayes`` averages
+over all that the readings and the priors allow:
+
+.. code-block:: python
+
+    import numpy as np
+    from surpyval.degradation import DegradationAnalysis
+
+    rng = np.random.default_rng(1)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 5)
+    i = np.repeat(np.arange(5), 10)
+    a = np.repeat(rng.normal(10.0, 3.0, 5), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 5), 10)
+    y = a + b * x + rng.normal(0, 3.0, x.size)
+
+    model = DegradationAnalysis.fit_bayes(x, y, i, threshold=450)
+    model.param_cri("sd_b")      # how the rates vary: 0.015 to 0.12
+    model.ff(1200)               # a new unit fails by 1,200 h: 0.091
+    model.quantile_cri(0.1)      # the fleet's B10: 928 to 1,368 h
+
+    # a unit that was not in the fleet, read twice
+    unit = model.predict_rul([100, 200], [42, 71])
+    unit.rul_interval            # 1,089 to 1,477 h left (95%)
+
+The fitted model's interval for the same unit is 1,106 to 1,404 hours: a
+quarter shorter, for want of what five units do not tell. The difference
+grows as the fleet shrinks and is gone with a few dozen units.
+
+The parameters are the fleet's mean line, ``a`` and ``b``; how the units
+vary about it, ``sd_a``, ``sd_b`` and ``corr_a_b``; and how the readings
+scatter about a unit's line, ``sd_noise``. ``sf``, ``ff`` and ``qf`` are for
+one new unit, all uncertainty included; ``cri`` and ``quantile_cri`` are for
+the fleet, the share of its units that has failed. There is no mean life: a
+rate drawn from a normal can be 0 or negative, and such a unit never fails.
+
+**A unit's own readings count for the fleet too.** A unit that is not in the
+fleet is one more unit, and with five that matters, so ``predict_rul`` lets
+its readings move what is known of the fleet, as if it had been in the fit.
+Two units asked for one after the other each see the fleet and their own
+readings, never each other's; to have them share, fit with both. A unit of
+the fleet is asked for by its label, ``predict_rul(unit=2)``, and is not
+counted twice.
+
+**The priors.** A parameter left out has a flat prior: ``a``, ``b``, the
+correlation and ``log sd_noise`` as elsewhere, and ``sd_a`` and ``sd_b`` on
+themselves, not on their logs. A spread's readings never rule out 0 (units
+that are all alike), and a prior flat on its log would put infinite mass
+there. With these it takes three units with readings at two times or more,
+and a reading to spare; with fewer the fit is refused, and says which
+parameter needs a prior. With three to five units the intervals are wide.
+Nothing is wrong: that is what so few units say. What helps is an earlier
+fleet, here at half its weight, for three new units read to 500 hours:
+
+.. code-block:: python
+
+    import surpyval as sp
+
+    earlier = sp.prior.from_model(model, weight=0.5)
+    new = DegradationAnalysis.fit_bayes(
+        x_new, y_new, i_new, threshold=450, priors=earlier)
+    new.quantile_cri(0.1)        # B10: 573 to 1,259 h; alone 38 to 1,304
+
+The earlier fleet's readings themselves are the prior, not a summary of
+them. Priors on ``a`` and ``b`` are normal (``prior.around``,
+``prior.between``), as the fleet's mean is integrated out in closed form;
+the others may be anything.
+
+**The paths.** ``linear``, ``logarithmic`` and ``lloyd-lipow``: linear in
+two parameters, so that a unit's likelihood and the time it crosses the
+threshold are both exact. The others are refused by name, and so are paths
+that depend on stress (``Z=``, ``links=``, ``acceleration=``).
+
+The posterior is exact to a stated error, in a few seconds. The four
+parameters that are not integrated out are summed on two lattices half a
+cell apart, refined until they agree; as a function of ``sd_a`` and
+``sd_b`` the posterior runs smoothly through 0, so a spread of 0 is a value
+like any other there, where a normal approximation would fail.
+
 Degradation processes: Wiener and gamma
 ---------------------------------------
 
@@ -1991,10 +2076,14 @@ what to use.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.
-   * - The degradation path models, ``DegradationAnalysis``,
-       ``DestructiveDegradation``
-     - Refuse (unit-level random effects, or two stages), naming
-       ``WienerProcess.fit_bayes`` and ``GammaProcess.fit_bayes``.
+   * - ``DegradationAnalysis``
+     - Exact, for the ``linear``, ``logarithmic`` and ``lloyd-lipow``
+       paths: the fleet's mean in closed form, the rest on a lattice of its
+       own. Takes three units with the default priors. The other paths, and
+       paths that depend on stress, are refused.
+   * - ``DestructiveDegradation`` and the path models themselves
+     - Refuse, naming ``WienerProcess.fit_bayes`` and
+       ``GammaProcess.fit_bayes``.
    * - The non-parametric estimators (``KaplanMeier``, ``Turnbull``,
        the mean cumulative functions, ``MultiState``,
        ``CompetingRisks``), trees and forests, the panel-count models,

@@ -425,6 +425,19 @@ def test_the_laws_at_many_points_are_the_law_at_each():
                 )
 
 
+@pytest.mark.parametrize("path", ["Linear", "Logarithmic", "LloydLipow"])
+def test_the_latest_times_pass_no_largest_number(path):
+    mean = np.array([[10.0, 10.0], [0.3, 0.3]])
+    cov = np.array([[9.0, 9.0], [0.0, 0.0], [0.01, 400.0]])
+    laws = fp.PassageLaws(path, mean, cov, 450.0, 1.0)
+    with np.errstate(over="raise", invalid="raise"):
+        late = laws.ff(np.array([1e-300, 1e300, 1.7e308]))
+        laws.quantile(0.4)
+    assert np.all(np.diff(late, axis=1) >= 0) and np.all(late <= 1)
+    if path == "Linear":
+        np.testing.assert_allclose(late[:, -1], 1 - laws.nevers)
+
+
 def test_new_units_and_the_fleet(five):
     t = np.array([[1000.0, 1400.0], [2000.0, np.nan]])
     ff = five.ff(t)

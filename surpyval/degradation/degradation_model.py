@@ -1153,6 +1153,11 @@ class DegradationModel(SerialisableMixin):
         the medians, intervals and probabilities are calculated from it.
         For the others they are those of ``n_samples`` Monte Carlo draws.
 
+        The population is taken as known, at its estimates. With few
+        units it is not, and the interval is too short:
+        ``DegradationAnalysis.fit_bayes`` gives one that averages over the
+        population too.
+
         Compared to :meth:`predict_failure_time`, this shrinks short
         or noisy trajectories toward the population instead of
         trusting the raw extrapolation, works from a single

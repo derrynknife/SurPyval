@@ -6,7 +6,7 @@ finite set of parameters, turned into a posterior in closed form, on a
 grid or by the Laplace approximation (:mod:`surpyval.bayes`). A family
 with no such likelihood (a baseline hazard that is a step at every
 failure, an estimating equation that is not a likelihood) has no
-``fit_bayes``, nor yet do the joint and degradation path models, whose
+``fit_bayes``, nor yet do the joint models, whose
 likelihoods integrate random effects for every unit. Random effects
 integrated out are not in themselves a reason: the parametric frailty
 regressions, whose frailties are integrated out as ``fit`` integrates

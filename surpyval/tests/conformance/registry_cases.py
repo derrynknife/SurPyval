@@ -4442,6 +4442,45 @@ def _bayes_panel():
     ]
 
 
+def _bayes_degradation():
+    """The Bayesian fit of a fleet of degradation paths, with its default
+    priors."""
+    path = "surpyval.degradation.path_bayes.BayesianDegradation"
+    fitter = dg.DegradationAnalysis
+    readings = {
+        "fit(measurements)": lambda d: fitter.fit_bayes(
+            _readings(d), threshold=150.0
+        )
+    }
+    return [
+        Case(
+            name="DegradationAnalysis[bayes]",
+            fitters=(path,),
+            model_class=path,
+            interface=UNIVARIATE,
+            data=path_data,
+            fit=lambda d: fitter.fit_bayes(
+                d["x"], d["y"], d["i"], threshold=150.0
+            ),
+            functions=("sf", "ff", "qf"),
+            x=X_PATH,
+            rows=("x", "y", "i"),
+            paths={
+                "fit_from_df": lambda d: fitter.fit_bayes_from_df(
+                    pd.DataFrame(d), threshold=150.0
+                ),
+                **readings,
+            },
+            exclude={
+                "counts": "degradation readings carry no counts",
+                "convergence": "not an optimiser: the lattice checks its own "
+                "accuracy and refuses when it cannot reach it",
+            },
+            rtol=1e-5,
+        )
+    ]
+
+
 def _bayes_software():
     """The software reliability models' Bayesian fits, on the
     maximum-likelihood cases' campaigns; the priors have no unit."""
@@ -5009,6 +5048,7 @@ CASES: list[Case] = (
     + _bayes_multistate()
     + _bayes_panel()
     + _bayes_software()
+    + _bayes_degradation()
     + _panel_count()
     + _relative()
     + _discrete_time()

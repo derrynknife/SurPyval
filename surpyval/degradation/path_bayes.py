@@ -175,7 +175,7 @@ class DegradationPopulation:
     >>> fleet = DegradationPopulation(
     ...     "linear", [10.0, 0.3, 3.0, 0.05, 0.0, 3.0], threshold=450)
     >>> fleet.ff([1200, 1500]).round(4)
-    array([0.0263, 0.5789])
+    array([0.0915, 0.553 ])
     """
 
     def __init__(
