@@ -1114,8 +1114,39 @@ def _at_corner(res: Any, judge: _Judge) -> bool:
 
 
 #: How much more likely (in log-likelihood) than the first success another
-#: point is for it to be the answer of a ladder with no verified rung.
+#: point on the way to a limit of the family is for it to be the answer of a
+#: ladder with no verified rung.
 _WORTH_LEAVING = 1e-3
+
+
+def _runs_to_a_limit(model: "Parametric", res: Any) -> bool:
+    """Whether a limit that the family declares (``dist._lr_limit_nlls``, the
+    GeneralizedF's) is as likely as ``res``, the best point that a ladder
+    found: there is no maximum to be short of then. No other family has one,
+    and theirs is not found out here: along the way from one point to a
+    better one the likelihood of narrow censored Gammas, which have a maximum,
+    can go on rising as that of a fit that runs off does.
+
+    A fit with an option or a parameter held, which the limit does not
+    follow, and a bootstrap's refit, of which only the estimates are used,
+    count as on the way there: the search for the limit takes longer than
+    such a fit."""
+    find = getattr(model.dist, "_lr_limit_nlls", None)
+    if find is None:
+        return False
+    if not _is_plain(model) or estimates_only_active():
+        return True
+    info, data = model.fitting_info, model.surv_data
+
+    def neg_ll(theta: npt.NDArray) -> float:
+        return float(model.dist._neg_ll_func(data, *theta, 0.0, 0.0, 1.0))
+
+    with np.errstate(all="ignore"), ignoring_warnings():
+        params = np.asarray(info["inv_trans"](info["const"](res.x)), float)
+        limits = find(neg_ll, params, data).values()
+    # (as the family's own warning compares the two)
+    margin = 1e-9 * max(abs(float(res.fun)), 1.0)
+    return bool(min(limits, default=np.inf) <= float(res.fun) + margin)
 
 
 def _where_none_verified(
@@ -1131,11 +1162,12 @@ def _where_none_verified(
     """The answer of a ladder in which no rung was verified, its method, and
     whether it is verified after all: the ``best`` point found, as a search
     can stop at the top and not show it, and a later one report success
-    short of it. The first success is kept where it is as likely to
-    ``_WORTH_LEAVING``. On the way to a limit of the family the best point is
-    the furthest out, for a gain of no account, and the likelihood is level
-    there: a GeneralizedF's at P = 1e-12, 5e-6 above one at 3e-5, from which
-    its likelihood-ratio searches ended short, at a deviance of 3.50 for 3.84.
+    short of it. On the way to a limit of the family (``_runs_to_a_limit``)
+    the first success is kept where it is as likely to ``_WORTH_LEAVING``. The
+    best point is the furthest out there, for a gain of no account, and the
+    likelihood is level: a GeneralizedF's at P = 1e-12, 5e-6 above one at
+    3e-5, from which its likelihood-ratio searches ended short, at a deviance
+    of 3.50 for 3.84.
 
     Not where an end of the support is a parameter, a Uniform's: its best
     value is on the data, where the derivatives that its Wald bounds are
@@ -1151,9 +1183,12 @@ def _where_none_verified(
     top = _verified_beside(fun, derivatives, result, args, floor, obj_scale)
     if top is not None:
         result = top
-    elif first_success is not None:
-        if first_success[0].fun <= result.fun + _WORTH_LEAVING:
-            return (*first_success, False)
+    elif (
+        first_success is not None
+        and first_success[0].fun <= result.fun + _WORTH_LEAVING
+        and _runs_to_a_limit(model, result)
+    ):
+        return (*first_success, False)
     # (no worse than a point that a search called a success)
     result.success = bool(result.success or first_success is not None)
     return result, method, top is not None
