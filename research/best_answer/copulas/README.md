@@ -318,7 +318,11 @@ An independent reader derived the argument again and found it right for the six
 families and for section 5. The program was not: the floor (nine false proofs
 in 970), the cancelling sums, the rounding next to a corner, ties made by the
 clip of the probabilities at 1e-10 or by rounding `1 - u`. All are repaired and
-in the tests. Section 7 was wrong and is written anew.
+in the tests. Section 7 was wrong and is written anew. The second reading found
+the floor's twin: a row with an interval is a difference of masses, and rounding
+(1e-17) stood in for a chance far smaller. Such rows are now the difference of
+the two smaller quadrants, in logs where it takes that. And a parameter that the
+proof moved without completing it now has to pass the package's checks itself.
 
 ## Worries for a reader
 

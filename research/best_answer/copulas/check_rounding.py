@@ -4,7 +4,7 @@ nearest side of the square, over the widths of its intervals, times ``1 + theta/
 Prints the largest share of the allowance used,
 which has to stay below 1.
 
-    python check_rounding.py FAMILY SEED COUNT
+    python check_rounding.py FAMILY SEED COUNT [intervals]
 """
 
 import sys
@@ -17,13 +17,15 @@ from surpyval.multivariate.parametric.copula import _proof
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 
 
-def main(name, seed, count):
+def main(name, seed, count, intervals=False):
     rng = np.random.default_rng(seed)
     F = getattr(smv, name)
     codes = [(0, 0), (0, 1), (0, -1), (1, 0), (0, 2), (2, 0)]
     codes += [(1, 1), (-1, -1), (-1, 1), (2, 1), (-1, 2), (2, 2)]
     if name == "Gaussian":
         codes = codes[:6]
+    if intervals:
+        codes = [c for c in codes if 2 in c]
     worst = {}
     for _ in range(count):
         near = 10 ** rng.uniform(-9, -0.4, 2)
@@ -68,4 +70,4 @@ def main(name, seed, count):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), len(sys.argv) > 4)
