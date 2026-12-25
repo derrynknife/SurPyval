@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``bce1560e9c8e``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``bce1560e9c8e``, ``c05c5db4751d``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -99,14 +99,14 @@ Cells, one per case, bound function and target, and kind:
      - 707
    * - offered (no reference recorded)
      - 1235
-     - 1144
+     - 1154
      - 18
      - 1729
      - 1506
      - 145
      - 16
      - 118
-     - 5911
+     - 5921
    * - offered (reference recorded)
      - 23
      - 20
@@ -129,14 +129,14 @@ Cells, one per case, bound function and target, and kind:
      - 646
    * - refused (not built)
      - 3
-     - 70
+     - 60
      - 1573
      - 1554
      - 143
      - 0
      - 0
      - 0
-     - 3343
+     - 3333
    * - slow
      - 0
      - 22
@@ -1855,7 +1855,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+31 more)
+     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
    * - ParametricRegressionModel
      - cb (sf, ff, Hf, hf, df)
      - ●
@@ -1865,7 +1865,7 @@ Regression
      - ◌
      - ●
      - ·
-     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH (+1 more)
+     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - ParametricRegressionModel
      - cs_cb
      - ●
@@ -1875,7 +1875,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+31 more)
+     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
    * - ParametricRegressionModel
      - cs_cb
      - ●
@@ -1885,7 +1885,7 @@ Regression
      - ◌
      - ●
      - ·
-     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH (+1 more)
+     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - ParametricRegressionModel
      - mean_cb
      - ●
@@ -1895,7 +1895,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+29 more)
+     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+30 more)
    * - ParametricRegressionModel
      - mean_cb
      - ●
@@ -1905,7 +1905,7 @@ Regression
      - ◌
      - ●
      - ·
-     - GammaAH, LogNormalAH, WeibullAH
+     - GammaAH, LogNormalAH
    * - ParametricRegressionModel
      - mean_cb
      - ●
@@ -1955,17 +1955,7 @@ Regression
      - ◌
      - ●
      - ·
-     - LogNormalAFT, WeibullAFT, WeibullPH, WeibullPO
-   * - ParametricRegressionModel
-     - param_cb
-     - ●c
-     - ◌
-     - ◌
-     - ●
-     - ◌
-     - ●
-     - ·
-     - WeibullAH
+     - LogNormalAFT, WeibullAFT, WeibullAH, WeibullPH, WeibullPO
    * - ParametricRegressionModel
      - quantile_cb
      - ●
@@ -1975,7 +1965,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+31 more)
+     - ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT (+32 more)
    * - ParametricRegressionModel
      - quantile_cb
      - ●
@@ -1985,7 +1975,7 @@ Regression
      - ◌
      - ●
      - ·
-     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH (+1 more)
+     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - ParametricRegressionModel
      - rmst (undeclared)
      - ·
@@ -2005,7 +1995,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAFT, ExponentialAH, ExponentialPO, GammaAFT, GammaPH (+30 more)
+     - ExponentialAFT, ExponentialAH, ExponentialPO, GammaAFT, GammaPH (+31 more)
    * - ParametricRegressionModel
      - rmst_cb
      - ●
@@ -2025,7 +2015,7 @@ Regression
      - ◌
      - ●
      - ·
-     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH (+1 more)
+     - GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH
    * - RoystonParmarModel
      - cb (sf, ff, Hf)
      - ●
@@ -4538,7 +4528,7 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **high**: MultiStateProportionalHazards, ``method='wald'`` on cb(on='occupancy'): a sandwich or information variance. Refused (not built). Cases: MultiStateProportionalHazards[reset].
 - **high**: PanelCountMCF, ``method='wald'`` on mcf_cb: a Greenwood-type variance. Refused (not built). Cases: PanelCountMCF.
 - **high**: PanelCountRegression, ``method='wald'`` on mcf_cb: a sandwich or information variance. Refused (not built). Cases: PanelCountRegression.
-- **high**: ParametricRegressionModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb: a likelihood to profile. Refused (not built). Cases: GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH, WeibullAH.
+- **high**: ParametricRegressionModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb: a likelihood to profile. Refused (not built). Cases: GammaAH, GumbelAH, LogNormalAH, LogisticAH, NormalAH.
 - **medium**: QuantileRegressionModel, ``method='wald'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: a sandwich or information variance. Refused (by design: the coefficients' asymptotic covariance involves the conditional density of the life at the quantile, and neither Peng and Huang (2008) nor Portnoy (2003) estim). Cases: QuantileRegression, QuantileRegression[portnoy].
 - **medium**: BivariateNonParametric, ``method='wald'`` on kendall_tau_cb: a Greenwood-type variance. Refused (by design: no closed-form variance exists for Kendall's tau of the Dabrowska estimate). Cases: Dabrowska, Dabrowska[lin-ying], Dabrowska[prentice-cai].
 - **medium**: CopulaModel, ``method='wald'`` on cb(on='sf'), cb(on='ff'): a likelihood with a Hessian: the delta method. Refused (by design: The Wald bound on the joint sf carries every margin's parameter covariance into a delta method, and a non-parametric margin is a step function with none. Use th; The Wald bound on the joint ff carries every margin's parameter covariance into a delta method, and a non-parametric margin is a step function with none. Use th). Cases: ClaytonCopula[margins=KaplanMeier].
@@ -4742,7 +4732,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES``: no
 - ParametricPanelMultiState: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
 - ParametricPanelMultiStateRegression: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``bootstrap`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``bootstrap`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
 - ParametricRecurrenceModel: cif_cb ``bca`` (11); cif_cb ``bootstrap`` (11); cif_cb ``exact`` (1); cif_cb ``lr`` (11); cif_cb ``parametric_bootstrap`` (11); cif_cb ``wald`` (7); expected_events_cb ``bca`` (11); expected_events_cb ``bootstrap`` (11); expected_events_cb ``lr`` (10); expected_events_cb ``parametric_bootstrap`` (11); expected_events_cb ``wald`` (11); iif_cb ``bca`` (11); iif_cb ``bootstrap`` (11); iif_cb ``exact`` (2); iif_cb ``lr`` (11); iif_cb ``parametric_bootstrap`` (11); iif_cb ``wald`` (7); mtbf_cb ``bca`` (11); mtbf_cb ``bootstrap`` (11); mtbf_cb ``exact`` (1); mtbf_cb ``lr`` (11); mtbf_cb ``parametric_bootstrap`` (11); mtbf_cb ``wald`` (11); next_failure_sf_cb ``bca`` (11); next_failure_sf_cb ``bootstrap`` (11); next_failure_sf_cb ``lr`` (10); next_failure_sf_cb ``parametric_bootstrap`` (11); next_failure_sf_cb ``wald`` (10); param_cb ``bca`` (11); param_cb ``bootstrap`` (10); param_cb ``lr`` (11); param_cb ``parametric_bootstrap`` (11); param_cb ``wald`` (6); release_time_cb ``bca`` (7); release_time_cb ``bootstrap`` (7); release_time_cb ``lr`` (7); release_time_cb ``parametric_bootstrap`` (7); release_time_cb ``wald`` (6); remaining_faults_cb ``bca`` (7); remaining_faults_cb ``bootstrap`` (7); remaining_faults_cb ``lr`` (7); remaining_faults_cb ``parametric_bootstrap`` (7); remaining_faults_cb ``wald`` (6); time_to_intensity_cb ``bca`` (10); time_to_intensity_cb ``bootstrap`` (10); time_to_intensity_cb ``lr`` (10); time_to_intensity_cb ``parametric_bootstrap`` (10); time_to_intensity_cb ``wald`` (9); time_to_reliability_cb ``bca`` (10); time_to_reliability_cb ``bootstrap`` (10); time_to_reliability_cb ``lr`` (10); time_to_reliability_cb ``parametric_bootstrap`` (10); time_to_reliability_cb ``wald`` (9).
-- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (36); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (36); cb(on='df') ``wald`` (42); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (36); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (36); cb(on='hf') ``wald`` (42); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (42); cb(on='sf') ``lr`` (36); cb(on='sf') ``wald`` (42); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (36); cs_cb ``wald`` (42); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (34); mean_cb ``wald`` (42); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (36); param_cb ``wald`` (37); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (36); quantile_cb ``wald`` (42); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (35); rmst_cb ``wald`` (42).
+- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (37); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (37); cb(on='df') ``wald`` (42); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (37); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (37); cb(on='hf') ``wald`` (42); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (42); cb(on='sf') ``lr`` (37); cb(on='sf') ``wald`` (42); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (37); cs_cb ``wald`` (42); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (35); mean_cb ``wald`` (42); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (37); param_cb ``wald`` (37); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (37); quantile_cb ``wald`` (42); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (36); rmst_cb ``wald`` (42).
 - ProportionalIntensityModel: cif_cb ``bca`` (2); cif_cb ``bootstrap`` (2); cif_cb ``lr`` (1); cif_cb ``parametric_bootstrap`` (2); cif_cb ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``parametric_bootstrap`` (2); iif_cb ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (2); param_cb ``wald`` (2).
 - ProportionalOddsModel: param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
 - QuantileRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (2); param_cb ``bootstrap`` (2); quantile_cb ``bootstrap`` (2).
@@ -5471,7 +5461,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - ParametricPanelMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiStateRegression)
 - ParametricRecurrenceModel: 0 of 506 offered cells
   - ParametricRecurrenceModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ChangePoint, CoxLewis, CrowAMSAA, Duane (+7 more))
-- ParametricRegressionModel: 479 of 1660 offered cells
+- ParametricRegressionModel: 479 of 1670 offered cells
   - coverage_check does not take cs_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (ExponentialAFT, ExponentialPH, GammaAFT, GammaPH (+11 more))
   - coverage_check does not take rmst_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (ExponentialAFT, ExponentialPH, GammaAFT, GammaPH (+11 more))
   - coverage_check does not take rmst yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (ExponentialAFT, ExponentialPH, GammaAFT, GammaPH (+11 more))
