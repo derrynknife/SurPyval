@@ -201,7 +201,10 @@ class ExactEventTime_(ParametricFitter):
             Counts, accepted for the common signature (they do not change
             the estimate).
         t : array like, optional
-            Truncation, accepted for the common signature and ignored.
+            Truncation, in the common signature; a finite bound is
+            refused. A unit watched from ``tl`` is a "not yet" check at
+            ``tl``, and one in the data because its event had happened by
+            ``tr`` an "already" check at ``tr``: give each as a row.
 
         Returns
         -------
@@ -224,9 +227,17 @@ class ExactEventTime_(ParametricFitter):
             )
 
         if 2 in c:
-            raise NotImplementedError(
-                "Exact failure time estimation not implemented for interval \
-                censored data"
+            raise ValueError(
+                "ExactEventTime does not take interval-censored rows "
+                "(c=2). Give an interval as its two checks: c=1 at its "
+                "left end (not yet) and c=-1 at its right end (already)."
+            )
+        if np.isfinite(t).any():
+            raise ValueError(
+                "ExactEventTime does not take truncation (t). Give each "
+                "bound as the check it is: c=1 at the left bound (the "
+                "event had not yet happened) and c=-1 at the right bound "
+                "(it already had)."
             )
 
         # The estimator needs both a right-censored bound (below T) and a

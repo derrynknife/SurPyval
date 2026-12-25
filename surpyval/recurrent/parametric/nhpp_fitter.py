@@ -153,6 +153,26 @@ def poisson_count_sums(
     return n.sum(), (n * np.log(delta)).sum(), gammaln(n + 1).sum()
 
 
+def _check_least_squares_data(data: EventHistoryData) -> None:
+    """Refuse what a least-squares fit to the MCF cannot use: right
+    truncation, a selection the MCF has no term for, and left-censored
+    counts, which it can only put at the end of their window. Both were
+    read as if they were not there."""
+    if np.isfinite(np.asarray(data.tr, dtype=float)).any():
+        raise ValueError(
+            "how='MSE' does not take right truncation (tr, or the right "
+            "column of t): it fits the non-parametric MCF, which cannot "
+            "account for items being in the data because they failed by "
+            "tr. Use how='MLE', which does."
+        )
+    if np.any(np.asarray(data.c) == -1):
+        raise ValueError(
+            "how='MSE' does not take left-censored counts (c = -1): it fits "
+            "the non-parametric MCF, which would place them at the end of "
+            "their window. Use how='MLE', which counts them over it."
+        )
+
+
 class NHPPFitter(BayesFitMixin, IntensityModel):
 
     #: The ``repr`` (#614)
@@ -348,6 +368,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         if frailty is not None or cluster is not None:
             return self._frailty_fit(data, how, init, frailty, cluster)
         validate_nhpp_data(data, self)
+        if how == "MSE":
+            _check_least_squares_data(data)
         self._check_identified(data, how)
         x_unqiue, r, d = data.to_xrd()
         mcf_hat = np.cumsum(d / r)
@@ -613,14 +635,17 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             ids (``np.unique(i)``; read per row when there are as many rows
             as items).
         tr: array_like or scalar, optional
-            Right truncation time of each item, given like ``tl``; the
-            observation window closes there, as a ``c=1`` row would close it.
+            Right truncation time of each item, given like ``tl``: the item
+            is in the data because it had failed by then, and its likelihood
+            is divided by the chance of that. It is not the end of the
+            item's observation, which is a ``c=1`` row.
         how: str, optional
             Specifies the fitting method to use, either 'MLE' for Maximum
             Likelihood Estimation or 'MSE' for Mean Square Error (least
             squares between the model's cumulative intensity and the
-            non-parametric MCF of the data). Default is 'MLE'; the MLE
-            search starts from the MSE fit.
+            non-parametric MCF of the data, which has no right truncation
+            or left-censored counts, so both are refused). Default is
+            'MLE'; the MLE search starts from the MSE fit.
         init: array_like, optional
             Initial parameters for optimization. The default start is
             tried too, and the better fit kept.

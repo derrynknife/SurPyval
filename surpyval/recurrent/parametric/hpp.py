@@ -414,8 +414,10 @@ class HPP(BayesFitMixin, CountingProcess):
             ids (``np.unique(i)``; read per row when there are as many rows
             as items).
         tr : array_like or scalar, optional
-            Right truncation time of each item, given like ``tl``; the
-            observation window closes there, as a ``c=1`` row would close it.
+            Right truncation time of each item, given like ``tl``: the item
+            is in the data because it had failed by then, and its likelihood
+            is divided by the chance of that. It is not the end of the
+            item's observation, which is a ``c=1`` row.
         init : array_like, optional
             Initial parameter estimates for the optimization.
         windows : dict, optional

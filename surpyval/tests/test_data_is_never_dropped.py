@@ -1,7 +1,9 @@
 """Data a fit was given and did not use, without a word (principle 1).
 
 Found by giving every registered model every letter of the data model
-(#1602, item 9).
+(#1602, item 9); ``conformance/test_data_forms.py`` keeps the rule for the
+registered fits. These are the drops themselves, and the ones the registry
+does not reach (an option of the fit, another entry point).
 """
 
 import numpy as np
@@ -9,9 +11,13 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+import surpyval.degradation as dg
+import surpyval.ml as ml
 import surpyval.multistate as ms
+import surpyval.recurrent as rc
 from surpyval import life_models
 from surpyval.bayes import log_likelihood_fn, prior
+from surpyval.multivariate import Clayton, Dabrowska
 from surpyval.pymc.likelihood import as_surpyval_data
 
 # Repeated failures of three units, each row a stretch of its unit's life
@@ -150,3 +156,122 @@ def test_a_regression_in_pymc_keeps_the_covariates_of_its_data():
     causes = sp.SurpyvalData(x, Z=Z, e=["a", "b", "a"])
     with pytest.raises(ValueError, match="^likelihood takes no event types"):
         as_surpyval_data("likelihood", causes, takes_covariates=True)
+
+
+INTENSITIES = [
+    rc.CrowAMSAA,
+    rc.Duane,
+    rc.CoxLewis,
+    rc.GoelOkumoto,
+    rc.CauseSpecificNHPP,
+]
+
+
+@pytest.mark.parametrize("fitter", INTENSITIES, ids=lambda f: str(f)[:20])
+def test_least_squares_does_not_take_right_truncation(fitter):
+    x = [3.0, 9, 20, 35, 12, 18, 30, 40]
+    i, c = [1] * 4 + [2] * 4, [0, 0, 0, 1] * 2
+    data = dict(x=x, i=i, c=c, how="MSE")
+    if fitter is rc.CauseSpecificNHPP:
+        data["e"] = ["a", "a", "a", None] * 2
+    fitter.fit(**data)
+    with pytest.raises(ValueError, match="right truncation"):
+        fitter.fit(**data, tr=41.0)
+
+
+def test_least_squares_names_the_method_that_takes_the_data():
+    x = [3.0, 9, 20, 35, 12, 18, 30, 40]
+    data = dict(x=x, i=[1] * 4 + [2] * 4)
+    c = np.array([0, 0, 0, 1] * 2)
+    t = np.column_stack([np.zeros(8), np.full(8, 41.0)])
+    with pytest.raises(ValueError, match="how='MLE'"):
+        rc.CrowAMSAA.fit(**data, c=c, t=t, how="MSE")
+    plain = rc.CrowAMSAA.fit(**data, c=c)
+    assert not np.allclose(
+        rc.CrowAMSAA.fit(**data, c=c, t=t).params, plain.params
+    )
+    # A count left censored at x was put at x, as an event there is
+    left = np.where(np.arange(8) % 4 == 0, -1, c)
+    with pytest.raises(ValueError, match="left-censored.*how='MLE'"):
+        rc.CrowAMSAA.fit(**data, c=left, how="MSE")
+    assert not np.allclose(
+        rc.CrowAMSAA.fit(**data, c=left).params, plain.params
+    )
+    # Late entry is in the MCF, and stays
+    rc.CrowAMSAA.fit(**data, c=c, tl=[2.0] * 4 + [11.0] * 4, how="MSE")
+
+
+def test_an_event_time_with_a_window():
+    # Not failed at 2, failed by 4, that unit watched from 3: the event is
+    # in (3, 4]. The window was ignored, and the answer 3.
+    fit = sp.ExactEventTime.fit
+    inf = np.inf
+    window = [[-inf, inf], [3.0, inf]]
+    with pytest.raises(ValueError, match=r"truncation \(t\).*c=1 at the left"):
+        fit([2, 4], c=[1, -1], t=window)
+    with pytest.raises(ValueError, match="truncation"):
+        fit(sp.SurpyvalData([2, 4], c=[1, -1], tl=[-inf, 3.0]))
+    # ... as the message says to write it
+    assert fit([2, 4, 3], c=[1, -1, 1]).params == 3.5
+    # No bound is no window
+    assert fit([2, 4], c=[1, -1], t=[[-inf, inf]] * 2).params == 3
+    with pytest.raises(ValueError, match="its two checks"):
+        fit([[2, 2], [3, 4]], c=[1, 2])
+
+
+def test_states_in_landmark_data():
+    # Stays in different states were pooled as if in one
+    x, c = [5.0, 8, 12, 15, 20, 7, 9, 14], [0, 0, 1, 0, 1, 0, 0, 1]
+    Z = [[0.0], [1.0]] * 4
+    data = sp.SurpyvalData(x, c=c, Z=Z, s=["ill", "well"] * 4)
+    for fit in (
+        lambda: sp.landmark(data, at=4.0, horizon=10.0),
+        lambda: sp.LandmarkCox.fit(data, at=4.0, horizon=10.0),
+    ):
+        with pytest.raises(ValueError, match="in one state.*MultiState"):
+            fit()
+    one = sp.SurpyvalData(x, c=c, Z=Z, s=["well"] * 8)
+    assert len(sp.landmark(one, at=4.0, horizon=10.0)) == 8
+    # A unit's stretches are still taken
+    stretches = sp.SurpyvalData(
+        x=[3.0, 9, 8], c=[1, 0, 0], tl=[0.0, 3, 0], i=[1, 1, 2],
+        Z=[[0.0], [1.0], [0.0]],
+    )  # fmt: skip
+    assert len(sp.landmark(stretches, at=4.0, horizon=10.0)) == 2
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda data: sp.Binomial.fit(data, n_trials=5),
+        sp.Bernoulli.fit,
+        sp.FixedEventProbability.fit,
+        sp.DiscreteTimeRegression.fit,
+        ml.SurvivalTree.fit,
+        ml.RandomSurvivalForest.fit,
+        Dabrowska.fit,
+        lambda data: dg.DestructiveDegradation.fit(data, [1.0], threshold=1),
+    ],
+)
+def test_a_fit_of_arrays_says_so(fit):
+    # numpy's "setting an array element with a sequence", or "Z is
+    # required" of data that held it
+    data = sp.SurpyvalData([1.0, 2, 3], c=[0, 0, 1], Z=[[0.0], [1.0], [2.0]])
+    with pytest.raises(TypeError, match="not a SurpyvalData"):
+        fit(data)
+
+
+def test_pairs_where_one_time_is_read():
+    # Two trials' counts, or an interval: read as four counts
+    with pytest.raises(ValueError, match="one per row.*Turnbull"):
+        sp.Binomial.fit([[1, 2], [2, 2]], n_trials=5)
+    pairs = np.ones((4, 2, 2)) * np.arange(1.0, 5)[:, None, None]
+    with pytest.raises(ValueError, match="by its ends, xl and xr"):
+        Clayton.fit(pairs)
+    with pytest.raises(ValueError, match="by its ends, xl and xr"):
+        Clayton.fit(pairs.tolist())
+    with pytest.raises(ValueError):
+        Clayton.fit([])
+    x, Z = [[3.0, 5.0], [6.0, 6.0]], [[0.0], [0.0]]
+    with pytest.raises(ValueError, match="ProportionalIntensityNHPP"):
+        rc.AndersenGill.fit(x, Z, [1, 1])
