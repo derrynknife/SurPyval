@@ -84,6 +84,7 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._discrete_time_engine import Design, Fit, Path, remembered
 
@@ -184,6 +185,7 @@ def _target(on: str, cause: int | None, link: str) -> _Target:
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeCompetingRisksModel(CountModelMixin):
     r"""A fitted discrete-time competing-risks regression: from
     :meth:`DiscreteTimeCompetingRisks.fit`, ``fit_from_df`` or

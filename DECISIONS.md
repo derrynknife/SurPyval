@@ -40,9 +40,10 @@ Design decisions made while working on the open issues, with the reason for each
 | A robust MCF variance of 0 after there have been events gives NaN bounds, and a NaN p-value in `mcf_diff` where the score is not 0. | proposed; for the maintainer to confirm | It is told from how the items differ; no spread is no information, not certainty. | done |
 | `mcf_diff` warns under 10 items in a group, for a group without events and for one whose items do not differ. | proposed; for the maintainer to confirm | Simulated size at 5%: 15-21% with 3 items, 9-14% with 5, 7-9% with 10. | done |
 | The robust variance keeps no small-sample correction; n/(n-1) with a t on Welch's degrees of freedom is the candidate. | proposed; for the maintainer to confirm | It holds the size at 1-6% in simulation, but changes released numbers and their match with reda. | open |
-| A weighted Cox fit whose risk set, with late entry, is below 1e-6 of the rows that have not left yet is "unverified", with a warning of its own. | proposed | The sum is rounding, and the proof read it: a fit 0.39 short said "verified". Until the sums are taken without subtraction. | done |
+| Risk-set sums with late entry are taken by additions only (`WindowSums`), never as "not left less not entered". | proposed | A bound on what a difference loses needs a threshold; a sum without differences needs none, and a proof can rest on it. It costs a tenth more time and up to 500 MB at a million rows. | done |
 | A joint model: from a thousand `alpha` past the item's age (`FROM`), where some items run for ever, the survival is taken from the late age that `sf(inf)` is, with each path's hazard from there integrated in log age; ages up to it keep the ordinary rule, to the last bit. | proposed | The points along the hazard are too few for so sharp an edge: up to 36% out, now 5e-4 at most on 122 random sets with two varying parameters. The step at the change is at most 9e-7 of the survival (5e-5, downward, for the slope link). | done |
 | A joint model's rule across three varying parameters stays (at late ages under 0.1% out at the median, 14% at worst); the warning catches 28 of 32 cases over 1% out. | proposed | 45 lines across would cure it, at 20 s an age. | gap |
+| Where Fisher scoring of a binomial or discrete-time regression does not converge, or converges to a point that is not proven, Newton's method searches again. A converged fit is replaced only by a proven one. | proposed; for the maintainer to confirm | Beside a million trials the expected information can be all but 0, and the scoring stops there; fits already at the maximum keep every digit. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
@@ -376,6 +377,14 @@ Design decisions made while working on the open issues, with the reason for each
 | The refusal before the search covers accelerated life, joint, excess hazard and `fit_tvc` fits where the regressions' proof carries over. | maintainer (rule), proposed (scope) | A direction that never lowers the likelihood is a proof there too. | done |
 | Not covered: a life that is itself a sum of terms and must stay above 0, life models of the user's own, joint models with late entry or right truncation, an excess hazard that the population's rate explains. | proposed | A direction proves nothing there. These warn as before. | done |
 | Repeated fits (bootstrap, cross-validation, simulated test plans) keep such data at their limit. | proposed | Leaving them out would shift the results. | done |
+
+### Likelihood-ratio bounds over several parts, one an additive fit on its edge (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where every cause is an `ExponentialAH`, the bound is a convex programme over every cause's parameters: the incidence rises with its own cause's hazard and falls with the others' sum, so its extremes are on the edge of the region between those two. | proposed | The likelihood is concave in all of them and the hazards are linear. Exact, and about 100 times faster than the walk. | done |
+| A mixed competing-risks model, or a multi-state one, with an additive part on the boundary of its support, or with its baseline estimated at 0, gives `nan` with the reason. | proposed | The walk from the estimate cannot leave that limit: 0.181 for 0.310. Off the boundary it was right on 24 of 26 random fits, and within 0.0013 with a "not confirmed" warning on the other two. | done |
+| The joint fit of a multi-state model gives no such warning. | proposed | Its transitions do not keep the data the check reads; said in the docs. | gap |
 
 ### Bounds on a quantile of a truncated regression (25 Dec 2026)
 

@@ -237,7 +237,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """Log of the density, with ``log f_0`` and ``log S_0`` the
         baseline's own where they are below the normal range
-        (``_log_far_out``)."""
+        (``_log_far_out``); of the chance of the count ``x`` with a
+        discrete baseline."""
         if is_discrete(self.dist):
             return self._log_mass(x, Z, *params)
         x, dist_params, phi = split_log_linear(self, x, Z, params)

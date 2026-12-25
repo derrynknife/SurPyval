@@ -58,7 +58,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
@@ -628,7 +628,8 @@ class NonParametricCounting(
         the warning where some are not known, and ``None`` where none is."""
         if self.var is None:
             return None
-        with ignoring_warnings(message=_FLAT):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", _FLAT)
             cb = np.asarray(self.mcf_cb(self.x, alpha_ci=alpha_ci))
         return None if np.isnan(cb).all() else cb
 

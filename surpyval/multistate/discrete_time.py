@@ -100,6 +100,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _CLOCKS = ("forward", "reset")
 # The chance of having been in a state on a count nothing is known of its
@@ -224,6 +225,7 @@ _TRANSITIONS = Codec(lambda tm: tm.to_dict(), TransitionMatrix.from_dict)
     "Use ParametricMultiStateRegression.fit_bayes on the counts as times, "
     "where a stay has many of them.",
 )
+@names_its_missing_bounds
 class DiscreteTimeMultiState(CountModelMixin):
     r"""A multi-state model on a clock that counts: on each count a unit
     in state ``a`` moves into a state ``b`` reachable from it, with a
@@ -1390,6 +1392,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         >>> model.cb(6, None, "dead", method="lr").round(4)
         array([0.1578, 0.8299])
         """
+        check_alpha_ci(alpha_ci)
         return self._bounds(
             "cb",
             "P",
@@ -1418,6 +1421,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         """Pointwise confidence bounds on :meth:`length_of_stay`; the
         arguments are those of :meth:`cb`, and the Wald bound is on the
         logit of the share of the ``x - s`` counts spent in the state."""
+        check_alpha_ci(alpha_ci)
         return self._bounds(
             "length_of_stay_cb",
             "los",
@@ -1463,6 +1467,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         ...     np.inf, None, "ill", method="lr").round(4)
         array([0.1072, 0.8928])
         """
+        check_alpha_ci(alpha_ci)
         return self._bounds(
             "probability_of_reaching_cb",
             "reach",
@@ -1487,7 +1492,6 @@ class DiscreteTimeMultiState(CountModelMixin):
         n_boot: Any,
         random_state: Any,
     ) -> Any:
-        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, name, method, CB_METHODS)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         warn_past_tested(alpha_ci, method, depth=1)

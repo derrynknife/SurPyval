@@ -701,6 +701,28 @@ v0.36 (unreleased)
   it.
 - Joint models with more than five varying parameters: an age far past every life gave
   numpy's error about a matrix. It is now 0, or a refusal that says what to do.
+- ``BinomialRegression`` and ``DiscreteTimeRegression`` with ``link="cloglog"`` or
+  ``"probit"``: where some rows have very many trials the search could stop far from the
+  maximum. With 100,000 failures in 100,000 and 0 in 3,000,000 at covariate 0, 0 in 3 at
+  1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
+  data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
+  and now fit. Fits that were at their maximum are unchanged.
+- **Likelihood-ratio bounds of a competing-risks regression with** ``ExponentialAH``
+  **causes, where nobody in a group failed of one of them.** ``cb(..., method="lr")`` on
+  the cumulative incidence stopped at or next to the estimate, after 20 to 60 seconds,
+  with at most a warning that it was not confirmed: an upper bound of 0.181 for 0.310, on
+  two groups of 15. Where the group is the one whose covariates are 0 it stopped in
+  "ValueError: with_params got parameters the model is not defined at". Where every cause
+  is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
+  for any covariates. Where one is mixed with another family, and in a multi-state model,
+  they are NaN, with a warning that says why and what to use.
+- **Weighted Cox, case-cohort and Fine-Gray fits with late entries of far larger risk.**
+  Where the units still to enter had hazards about 1e8 or more times those under
+  observation, ``CoxPH.fit(..., w=...)``, ``CoxPH.fit_case_cohort`` and
+  ``FineGray.fit(..., tl=...)`` summed the risk sets as a difference that was only
+  rounding. The fit stopped short of its maximum, by up to 4 in log-likelihood, or was
+  refused. Each risk set is now summed on its own. Other fits agree with the old ones to
+  15 digits.
 
 v0.35 (24 December 2026)
 ------------------------

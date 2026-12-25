@@ -311,9 +311,14 @@ class MCFDiffResult:
             text += ". "
         warnings.warn(
             text
-            + "Use more items per group, or, where every item of a group has "
-            "events at the same rate, fit a Poisson process (HPP or "
-            "CrowAMSAA) to each group that has events and read its cif_cb.",
+            + "Use more items per group"
+            + (
+                "."
+                if self.n_terminal is not None
+                else ", or, where every item of a group has events at the "
+                "same rate, fit a Poisson process (HPP or CrowAMSAA) "
+                "to each group that has events and read its cif_cb."
+            ),
             stacklevel=caller_stacklevel(),
         )
 
@@ -492,6 +497,7 @@ def _warn_of_the_tests(
     n_items: list,
     n_events: list,
     no_spread: list,
+    terminal: bool,
 ) -> None:
     """Warn where the robust tests have no answer (``missing`` names their
     weights) or their variance is not to be relied on."""
@@ -526,15 +532,18 @@ def _warn_of_the_tests(
     if not text:
         return
     advice = (
-        " Use test_variance='poisson' if every item of a group has events "
-        "at the same rate"
+        " Use more items per group"
+        if terminal
+        else " Use test_variance='poisson' if every item of a group has "
+        "events at the same rate"
     )
     if n_events[0] and n_events[1] and not missing:
         advice += (
             ", or, where all items were watched for the same time, compare "
             "their numbers of events by Welch's t test"
         )
-    advice += "; otherwise more items per group are needed"
+    if not terminal:
+        advice += "; otherwise more items per group are needed"
     warnings.warn(text + advice + ".", stacklevel=caller_stacklevel())
 
 
@@ -1034,10 +1043,9 @@ def mcf_diff(
             "statistic": float(statistic),
             "p_value": p_value,
         }
-    n_items = [a.n_items, b.n_items]
-    n_events = [a.n_events, b.n_events]
+    n_items, n_events = [a.n_items, b.n_items], [a.n_events, b.n_events]
     if test_variance == "robust":
-        _warn_of_the_tests(missing, n_items, n_events, no_spread)
+        _warn_of_the_tests(missing, n_items, n_events, no_spread, terminal)
     unit_a, unit_b = (getattr(model, "unit", None) for model in models)
     return MCFDiffResult(
         x=x,
