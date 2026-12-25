@@ -748,13 +748,14 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         The distribution of the number of events of a new unit in its
         first ``duration``, at the model's parameters.
 
-        Calculated to about 1e-6, for :class:`GeneralizedOneRenewal` at any
-        ``q`` and any lifetime distribution, and for the models whose next
-        gap depends on the times of the last few failures alone, with any
-        continuous lifetime or baseline: :class:`GeneralizedRenewal` with
-        Kijima I, :class:`ARA` and :class:`ARI` with a finite memory ``m``
-        (to about 2e-5 where that is 2 or more), and any of them with
-        perfect or minimal repair.
+        Calculated for :class:`GeneralizedOneRenewal` at any ``q`` and any
+        lifetime distribution, and for :class:`GeneralizedRenewal`,
+        :class:`ARA` and :class:`ARI` with any continuous lifetime or
+        baseline. The one refused is Kijima II with ``q > 1`` and a hazard
+        that rises as a power of the age or faster, whose failures can run
+        away to infinitely many. It is accurate to about 1e-6, or 2e-5 where
+        the next gap depends on more than the last failure: Kijima II, and
+        a memory ``m`` of 2 or more.
 
         This is over one **new** unit, from time 0, and the uncertainty in
         the fit is not in it. ``count`` on a Bayesian fit

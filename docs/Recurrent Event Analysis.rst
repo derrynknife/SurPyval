@@ -737,7 +737,16 @@ than a threshold, which is lowered until the count settles. The same points,
 kept apart by the number of the failure, give the probability of each count.
 They also give the rate at which failures come at the end of a cell, and how
 fast it changes, so a long list of times (a plot) is read off a smooth curve
-through the cells, checked in the middle of each.
+through the cells, checked in the middle of each. The probabilities of each
+count come the same way where the state is one number and the time (Kijima II,
+and ARA and ARI with :math:`m = \infty`): each point carries that number.
+
+A forecast uses the points for every repair, from each unit's own state (for G1
+each carries the stretch of its gap). They give the probability of each number
+of failures of a unit by each horizon, and, started from the points that stand
+for it at the end of one period, in the next. The units are independent, so the
+fleet's count has the distribution of their sum, which gives its variance and
+its prediction limits.
 
 The first three are refined until they change by no more than :math:`10^{-6}`
 (relative, above a count of 1), and the last until it changes by no more than
@@ -985,8 +994,8 @@ prediction interval of the fleet's count. For the renewal models the future
 count depends on the item's history, so there is no simple formula: each
 unit's state at the end of its history -- its virtual age now, or for ARI the
 intensity reduction in force -- gives the distribution of its next failure in
-closed form (``next_failure_sf``), and ``forecast`` simulates each unit's
-future from that state for the expected counts and their interval.
+closed form (``next_failure_sf``), and ``forecast`` calculates the expected
+counts and their interval from that state.
 
 Truncation and Delayed Entry
 ----------------------------

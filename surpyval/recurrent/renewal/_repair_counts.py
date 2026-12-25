@@ -1102,42 +1102,27 @@ def refusal(model: Any) -> str:
     return ""
 
 
-def _finite_memory(model: Any) -> bool:
-    """Whether the next gap depends on the last ``m >= 2`` failure times.
-    (Not where the repair is perfect or minimal.)"""
-    if model._family() not in ("ARA", "ARI"):
-        return False
-    return 1 < model.m < np.inf and 0.0 < float(model.rho) < 1.0
-
-
 def _by_memory(model: Any) -> bool:
-    """Whether the expected count needs those times: not where a failure has
-    no weight to speak of by the time it is forgotten, which is as good as
-    full memory."""
-    rest = 1.0 - float(getattr(model, "rho", 1.0))
-    return _finite_memory(model) and rest**model.m > 1e-9
+    """Whether the next gap depends on the last ``m >= 2`` failure times. (Not
+    where the repair is perfect or minimal, or where a failure has no weight
+    to speak of by the time it is forgotten: that is full memory.)"""
+    if model._family() not in ("ARA", "ARI") or not 1 < model.m < np.inf:
+        return False
+    rho = float(model.rho)
+    return 0.0 < rho < 1.0 and (1.0 - rho) ** model.m > 1e-9
 
 
 def tolerance(model: Any, chances: bool = False) -> float:
     """The change of the last refinement at which the model's expected count
     has settled, or the ``chances`` of each number."""
-    by_memory = _finite_memory(model) if chances else _by_memory(model)
-    return _memory_counts.TOL if by_memory else TOL
+    if chances:
+        one = _is_minimal(model) or _last_failure_solver(model, 1.0)
+        return TOL if one else _memory_counts.TOL
+    return _memory_counts.TOL if _by_memory(model) else TOL
 
 
-def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
-    """The solver of a model whose next gap depends on the last ``m``
-    failure times."""
-    rho = float(model.rho)
-    # (one whose weight is next to nothing is as good as forgotten)
-    m = int(min(model.m, max(np.ceil(-28.0 / np.log1p(-rho)), 1.0)))
-    if model._family() == "ARI":
-        cif, rate = _baseline_functions(model)
-        at = rate(np.r_[horizon * np.logspace(-12, 0, 200), 0.0][:-1])
-        falls = bool(np.any(np.diff(at) < -1e-12 * np.abs(at[1:])))
-        return _memory_counts.MemoryCount(
-            cif, rate, rho, m, ari=True, falls=falls
-        )
+def _lifetime(model: Any) -> tuple[Callable, Callable, tuple[float, float]]:
+    """The lifetime's cumulative hazard, its hazard rate and its support."""
     from .renewal_model import _lifetime_functions
 
     hazard, _ = _virtual_age_functions(model)
@@ -1148,13 +1133,31 @@ def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
             return np.asarray(both(t)[1], dtype=float)  # type: ignore
 
     ends = np.asarray(getattr(model.model, "support", (0.0, np.inf)))
-    return _memory_counts.MemoryCount(
-        hazard,
-        hazard_rate,
-        rho,
-        m,
-        ends=(max(float(ends[0]), 0.0), float(ends[1])),
-    )
+    return hazard, hazard_rate, (max(float(ends[0]), 0.0), float(ends[1]))
+
+
+def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
+    """The solver of a model whose next gap depends on the last ``m``
+    failure times, or on all of them through one number (``m = inf``).
+    Kijima's repairs are ARA's with ``rho = 1 - q``: type I with a memory of
+    1 and type II with full memory."""
+    if model._family() == "GeneralizedRenewal":
+        rho = 1.0 - float(model.q)
+        m = 1 if model.kijima_type == "i" else np.inf
+    else:
+        rho, m = float(model.rho), model.m
+        # (where a failure has next to no weight by the time it is forgotten)
+        if (1.0 - rho) ** m <= 1e-9:
+            m = np.inf
+    if model._family() == "ARI":
+        cif, rate = _baseline_functions(model)
+        at = rate(np.r_[horizon * np.logspace(-12, 0, 200), 0.0][:-1])
+        falls = bool(np.any(np.diff(at) < -1e-12 * np.abs(at[1:])))
+        return _memory_counts.MemoryCount(
+            cif, rate, rho, m, ari=True, falls=falls
+        )
+    hazard, hazard_rate, ends = _lifetime(model)
+    return _memory_counts.MemoryCount(hazard, hazard_rate, rho, m, ends=ends)
 
 
 def _expected_count(
@@ -1246,19 +1249,17 @@ def count_refusal(model: Any) -> str:
     """Why the probabilities of the model's number of events are not
     calculated, or an empty string if they are."""
     reason = refusal(model)
-    if reason:
-        return reason
     if (
-        _is_minimal(model)
-        or _finite_memory(model)
-        or _last_failure_solver(model, 1.0) is not None
+        not reason
+        and getattr(model, "kijima_type", None) == "ii"
+        and np.isfinite(infinite_from(model))
+        and not _is_minimal(model)
     ):
-        return ""
-    return (
-        "the probabilities of each number of events are calculated where "
-        "the next gap depends on the times of the last few failures alone: "
-        "Kijima I, a finite memory m, and perfect or minimal repair"
-    )
+        reason = (
+            "with Kijima II and q > 1 the failures of a unit can run away "
+            "to infinitely many in a finite time"
+        )
+    return reason
 
 
 def at_least(
@@ -1281,11 +1282,9 @@ def at_least(
         if top > 10_000_000:
             raise NotResolved
         return np.r_[poisson.sf(np.arange(-1, top), mean), 0.0], change
-    if _finite_memory(model):
-        return _at_least_by_memory(model, at, tol)
     solver = _last_failure_solver(model, x)
     if solver is None:
-        raise NoDirectCount(count_refusal(model))
+        return _at_least_by_memory(model, at, tol)
     expected = np.zeros(1)
 
     def solve(level: int) -> np.ndarray:
@@ -1315,7 +1314,8 @@ def at_least(
 def _at_least_by_memory(
     model: Any, at: np.ndarray, tol: float
 ) -> tuple[np.ndarray, float]:
-    """:func:`at_least` for a finite memory of two failures or more."""
+    """:func:`at_least` where the next gap depends on more than the last
+    failure's time."""
     solver = memory_solver(model, float(at[0]))
     most = 4096
 
