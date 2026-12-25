@@ -300,12 +300,13 @@ def test_hpp_per_mode_bounds_totals_and_forecast_by_hand():
     # The next 5 time units of the two items (each at 10): 2 * 5 * rate.
     mean = {k: float(2 * 5 * rate[k]) for k in events}
     assert mean == {"a": 2.5, "b": 1.5}
+    # (the Poisson intervals of the fitted means: the parameters as known)
     for k in events:
-        f = model.forecast(horizon=5.0, event=k)
+        f = model.forecast(horizon=5.0, event=k, uncertainty=None)
         assert f.expected == pytest.approx([mean[k]], rel=1e-12)
         assert f.lower[0] == _poisson_quantile(mean[k], 0.025)
         assert f.upper[0] == _poisson_quantile(mean[k], 0.975)
-    f = model.forecast(horizon=5.0)
+    f = model.forecast(horizon=5.0, uncertainty=None)
     assert f.expected == pytest.approx([4.0], rel=1e-12)
     assert (f.lower[0], f.upper[0]) == (1.0, 8.0)
     assert f.upper[0] == _poisson_quantile(4.0, 0.975)
@@ -587,10 +588,17 @@ def test_forecasts_of_the_modes_sum_to_the_total(three_modes):
     assert every.units.size == 30
     gained = model.total_cif(_T + np.array(horizon)) - model.total_cif(_T)
     assert np.allclose(every.expected, 30 * gained, rtol=1e-12)
-    # the Poisson interval of the total's mean
-    assert every.upper[0] == _poisson_quantile(every.expected[0], 0.95)
-    assert every.lower[0] == _poisson_quantile(every.expected[0], 0.05)
-    assert np.all(every.variance == every.expected)
+    # the Poisson interval of the total's mean, the parameters as known
+    known = model.forecast(horizon=horizon, alpha_ci=0.1, uncertainty=None)
+    assert np.array_equal(known.expected, every.expected)
+    assert known.upper[0] == _poisson_quantile(every.expected[0], 0.95)
+    assert known.lower[0] == _poisson_quantile(every.expected[0], 0.05)
+    assert np.all(known.variance == every.expected)
+    # by default the fit's uncertainty widens it
+    assert every.uncertainty == "fit"
+    assert np.all(every.variance > every.expected)
+    assert np.all(every.upper >= known.upper)
+    assert np.all(every.lower <= known.lower)
 
     # surpyval.forecast reads the model as its forecast method does
     same = surv.forecast(model, horizon=horizon, alpha_ci=0.1)
@@ -630,4 +638,4 @@ def test_mse_fit_refuses_bounds_saying_how_to_get_them():
             call()
     # the point values and the forecast need no likelihood
     assert float(model.total_iif(10.0)) > 0
-    assert model.forecast(horizon=5.0).expected[0] > 0
+    assert model.forecast(horizon=5.0, uncertainty=None).expected[0] > 0

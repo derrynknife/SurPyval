@@ -14,6 +14,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Numeric,
     OptimisedFitMixin,
     ParametricFitter,
+    log1mexp,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
@@ -148,7 +149,8 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         *law, theta = params
         H = self.Hf(x, *params)
         small = H < 1e-20
-        inside = np.log(-np.expm1(-np.where(small, 1.0, H)))
+        # (log1mexp: -expm1(-H) rounds to 1 where nearly everyone fails)
+        inside = log1mexp(np.where(small, 1.0, H))
         if not np.any(small):
             return inside
         return np.where(

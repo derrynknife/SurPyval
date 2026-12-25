@@ -5499,6 +5499,57 @@ refused as it is without a penalty. The chosen model is a penalised model like a
 no standard errors or bounds (choosing the penalty from the same data is
 one more reason for that). Cross-validation is not offered.
 
+**Keeping or dropping a category as a whole.** A category with several
+levels, such as a supplier or a grade, enters as one column per level but
+one. The lasso penalises each column by itself, so it can keep one supplier
+and drop another, and which one it drops depends on the level left out as
+the reference. ``groups=`` penalises such columns together (the group
+lasso, Yuan and Lin 2006): all of a group's coefficients are 0 or none is.
+
+.. jupyter-execute::
+
+    import pandas as pd
+
+    rng = np.random.default_rng(4)
+    parts = pd.DataFrame({
+        "supplier": rng.choice(["A", "B", "C", "D"], 300),
+        "colour": rng.choice(["red", "blue", "grey"], 300),
+        "load": rng.normal(size=300),
+    })
+    worse = parts["supplier"].map({"A": 0.0, "B": 0.8, "C": 0.7, "D": 0.1})
+    life = rng.exponential(np.exp(-(worse + 0.5 * parts["load"])))
+    columns = pd.get_dummies(
+        parts, columns=["supplier", "colour"], drop_first=True
+    ).astype(float)
+    together = {
+        "supplier": ["supplier_B", "supplier_C", "supplier_D"],
+        "colour": ["colour_grey", "colour_red"],
+    }
+    path = penalty_path(
+        CoxPH.fit, life, columns, groups=together
+    )
+    pd.Series(path.best("bic").params, index=columns.columns).round(3)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _kept = pd.Series(path.best("bic").params, index=columns.columns) != 0
+    assert _kept[["load"] + together["supplier"]].all()
+    assert not _kept[together["colour"]].any()
+
+``groups`` is one label per column, or a dict of columns by name as here;
+a column in no group is on its own. A group's penalty grows with the square
+root of its number of columns, so that a category is not favoured for
+having many levels, and a group of one column has the lasso's. The size of a
+group is measured by its effect on the linear predictor, so the reference
+level makes no difference (with ``standardise=True``, the default, and for a
+model whose fit without a penalty does not depend on it either). It is
+taken by ``CoxPH``, the parametric PH, AFT and PO fits and
+``RoystonParmarPH`` / ``RoystonParmarPO``, with one penalty as well as on a
+path, and without an ``l1_ratio``: a mix with a ridge or lasso penalty is
+not built.
+
 **The adaptive lasso.** ``penalty_path(..., adaptive=True)`` multiplies each
 column's penalty by one over the size of its unpenalised coefficient (Zou
 2006; Zhang and Lu 2007 for the Cox model), so a strong effect is shrunk
@@ -5533,8 +5584,18 @@ strongest (Fan, Feng and Wu 2010), by default ``floor(n / (4 log n))`` as
 R's ``SIS``; a penalised fit then chooses among them. ``utility=
 "correlation"`` ranks by the absolute correlation of each covariate with
 the time, censored or not, which is what R ``SIS`` 1.5 does for a Cox
-model; the likelihood, the paper's choice, is the default. The iterated
-screening (ISIS) is not offered.
+model; the likelihood, the paper's choice, is the default.
+
+One pass misses a covariate that matters only together with another, such as
+two correlated ones with opposite effects. ``iterate=True`` (iterated
+screening, ISIS; Fan, Samworth and Wu 2009) alternates screening with a
+penalised fit: keep the strongest two thirds of ``d``, drop those a lasso
+sets to 0, then rank every other covariate by what it adds to the ones left,
+and so on until ``d`` are kept or the set repeats. The papers and R's ``SIS``
+use the SCAD penalty, which SurPyval does not have; it uses the lasso,
+elastic net or adaptive lasso (``adaptive=True``), chosen by BIC or AIC, so
+the kept set can differ from ``SIS``'s. Each round fits every covariate
+again. ``iterations`` shows what joined and left in each.
 
 .. jupyter-execute::
 
@@ -5560,8 +5621,11 @@ expected number of noise covariates in it is at most ``pfer``: give two of
 ``q``, ``cutoff`` and ``pfer`` and the third follows. The halves are drawn
 as complementary pairs, a half and the other half, with Shah and
 Samworth's (2013) bound under unimodality by default (50 pairs, as R's
-``stabs``); ``sampling="halves"`` and ``assumption="none"`` give
-Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
+``stabs``). ``assumption="r-concave"`` gives their bound under a stronger
+assumption on how a noise covariate's selection frequency is spread; it is
+often several times tighter, so more covariates per half (``q``) or a lower
+cutoff keep within the same ``pfer``. ``sampling="halves"`` and
+``assumption="none"`` give Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
 
 .. jupyter-execute::
 

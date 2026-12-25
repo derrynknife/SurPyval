@@ -43,9 +43,10 @@ In plain words
   sampled risk set.
 - **Absolute risks.** A case-cohort sample knows the sampling fraction
   (the subcohort's size against the cohort's), so it can estimate the
-  baseline hazard, and ``sf``, ``Hf`` and the other curves are given. A
-  nested case-control sample records nothing about how many were at risk,
-  so it has no baseline: its curves refuse and say so.
+  baseline hazard, and ``sf``, ``Hf`` and the other curves are given, with
+  bounds. A nested case-control sample does not say how many of the
+  cohort were at risk at each event. Tell it (``at_risk``), and it gives
+  the curves and their bounds too; without it they refuse and say so.
 
 A case-cohort fit
 -----------------
@@ -109,6 +110,49 @@ Delayed entry (``tl``) is taken by every method. Each estimator's
 estimating equation and variance, with its source, is in the API
 reference of :func:`~surpyval.univariate.regression.proportional_hazards.case_cohort.fit_case_cohort`.
 
+Bounds on a case-cohort curve
+-----------------------------
+
+``cb`` gives pointwise Wald bounds on ``sf``, ``ff`` and ``Hf``, as for
+``CoxPH.fit``. Continuing the example, the chance of no event by time 5
+for a unit with ``z = 1``:
+
+.. code:: python
+
+    model.sf(5.0, [1.0]).round(3), model.cb(5.0, [1.0]).round(3)
+    # (np.float64(0.809), array([0.775, 0.838]))
+
+They are wider than the whole cohort's would be, because the subcohort
+is a sample. Another subcohort would have given other coefficients, and
+also other risk sets, so another baseline. The variance counts both and
+how they go together: for each member it works out how far the curve would
+move if that member stood for a little more of the cohort, and adds up the
+squares, about their mean, times the share of the cohort that was not
+sampled. When the whole cohort is sampled nothing is added and the bounds
+are ``CoxPH.fit``'s (with Breslow ties, as the baseline here is always
+Breslow's). With delayed entry a member counts only while it is at risk.
+The estimators and the coefficients' variances are the published ones;
+this variance of the curve is SurPyval's own derivation. The formula is in
+the reference of
+:class:`~surpyval.univariate.regression.proportional_hazards.case_cohort.CaseCohortModel`.
+
+- **Late in the study** the last cases may die when no other member of
+  the subcohort is left. Nobody then stands for the units that were not
+  sampled, and the variance cannot be estimated: the bounds are ``nan``
+  from that death on, with a warning that says from when. For Borgan's
+  methods this is so as soon as every sampled member of one stratum has
+  left.
+- **How well they hold.** In simulations of small studies (a cohort of
+  800, a subcohort of 120, about 145 cases) 95% intervals held the average
+  estimate 93 to 97% of the time, with delayed entry and heavy ties too.
+  Borgan I at covariates far from the mean was the exception, 92.2 to
+  94.2%.
+  Against the true curve, in 1000 cohorts of 1000 with delayed entry and
+  ties, Prentice, Lin-Ying, Borgan II and nested case-control bounds held
+  it 94.2 to 96.4% of the time at two times and two covariate rows.
+- ``method="bootstrap"`` is refused: a resample of the cohort needs the
+  units that were never sampled.
+
 What a case-cohort fit refuses
 ------------------------------
 
@@ -116,9 +160,8 @@ The estimators maximise a *pseudo*-likelihood, whose value is not the
 likelihood of the data. So ``log_likelihood``, ``aic()``, ``bic()`` and
 ``likelihood_ratio_test()`` refuse; compare models by the Wald tests of
 ``summary()``. The residuals and ``diagnose()`` refuse too (the sample's
-rows are not the cohort's units), as do pointwise bounds on the curves
-(``cb``), whose variance under the sampling is not built here. Each
-refusal says why and what to use instead.
+rows are not the cohort's units). Each refusal says why and what to use
+instead.
 
 The baseline is Breslow's, with each risk set weighted by the inverse of
 each member's chance of being sampled: a subcohort member counts as the
@@ -130,7 +173,8 @@ A nested case-control fit
 -------------------------
 
 The data are one row per sampled unit: its covariates, ``case`` (True for
-the case) and ``sets``, its matched set. No times are needed.
+the case) and ``sets``, its matched set. No times are needed for the
+hazard ratios.
 
 .. code:: python
 
@@ -145,6 +189,57 @@ about the hazard ratios and is left out, with a warning. The conditional
 likelihood is a true likelihood, so ``log_likelihood``,
 ``likelihood_ratio_test()`` and the information criteria are given.
 
+Absolute risks from a nested case-control sample
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Give each set's event time ``x`` and how many of the whole cohort were
+``at_risk`` then, the case included (the same value in every row of the
+set). This is usually known: it needs only the cohort's entry and exit
+times, not its covariates.
+
+.. code:: python
+
+    model = CoxPH.fit_nested_case_control(
+        Z, case, sets, x=event_time, at_risk=number_at_risk
+    )
+    model.sf(5.0, z), model.cb(5.0, z)
+
+A set of :math:`m` units drawn from :math:`n` at risk is weighted up by
+:math:`n / m`, and its case adds one over the weighted risk sum to the
+baseline (Borgan, Goldstein and Langholz 1995; Langholz and Borgan 1997).
+The controls are drawn afresh at each event, so the bounds need no extra
+term for the sampling. The coefficients do not change.
+
+- **Every case of the cohort must be in the sample**, and the controls
+  must be a random draw from everyone at risk, matched on nothing but
+  time. Neither can be seen in the data, and the baseline is wrong
+  without it. Controls matched on a group usually show as different
+  ``at_risk`` values at one time, which are refused.
+- **A case with no control** says nothing about the hazard ratios, but
+  counts in the baseline.
+- **Several cases in one set** (tied event times). The published estimator
+  has one case a set. With several, weighting the whole set by
+  :math:`n / m` counts the cases as if each stood for others, and made the
+  curve 11 to 13% too low in simulations with heavy ties and two controls
+  a case. SurPyval's own extension is used instead: for each case, the
+  others in the set stand for themselves, and the case with the controls
+  is weighted up to the rest of the risk set. With one case a set it is
+  the published estimator, and with everyone at risk in the set it is
+  Breslow's. It was within 1.5% of the whole cohort's curve in the same
+  simulations. The bounds allow for what the cases of a set share: the
+  same controls, and that both the curve and the hazard ratio turn on
+  which of the set's units are the cases. With 6 to 7 cases a set, 95%
+  bounds held the true curve 93 to 96% of the time with two controls a
+  case and 92 to 95% with two controls a set. With a single control a set
+  they are too wide (96 to 99%).
+
+Saving a model
+--------------
+
+Both kinds of fit save and load like any other (``to_dict``,
+``to_json``). The data are not stored, but what the bounds need is, so a
+restored model gives the same curves and the same ``cb``.
+
 Checked against
 ---------------
 
@@ -157,9 +252,20 @@ the same cohort, exact and Breslow. With the whole cohort taken as the
 subcohort every estimator is the ordinary ``CoxPH.fit``. The script is
 ``scripts/reference/reference_r_case_cohort.R``.
 
+The bounds of the case-cohort curves are checked against ``CoxPH.fit``'s
+own where the whole cohort is sampled (to 1e-10), and against their
+definition written out unit by unit on a small sample with delayed entry
+and ties, each unit's influence taken by a numerical derivative. The
+nested case-control baseline is checked in the same two ways.
+
 References
 ----------
 
+- Borgan, Ø., Goldstein, L. and Langholz, B. (1995). Methods for the
+  analysis of sampled cohort data in the Cox proportional hazards model.
+  *Annals of Statistics* 23, 1749-1778.
+- Langholz, B. and Borgan, Ø. (1997). Estimation of absolute risk from
+  nested case-control data. *Biometrics* 53, 767-774.
 - Prentice, R. L. (1986). A case-cohort design for epidemiologic cohort
   studies and disease prevention trials. *Biometrika* 73, 1-11.
 - Self, S. G. and Prentice, R. L. (1988). Asymptotic distribution
