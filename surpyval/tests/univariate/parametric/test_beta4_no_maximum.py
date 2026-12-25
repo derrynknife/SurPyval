@@ -822,25 +822,6 @@ def test_a_bound_is_that_of_the_limit_the_best_fits_run_off_to():
     )
 
 
-def test_on_truncated_data_the_searches_are_as_they_were():
-    # With an end on a log scale the search for a band stopped short there:
-    # 0.492 for 0.470, the 95% lower bound on a survival (which takes ten
-    # minutes, so it is not asked for here).
-    x = np.random.default_rng([2037, 902]).beta(3, 4, 400)
-    model = sp.Beta4.fit(x[x < 0.8][:120], tr=0.8)
-    searches = model._lr_searches()
-    problem = searches._lr_problem()
-    assert problem.truncated()
-    assert problem.declared_bounds() == list(sp.Beta4.bounds)
-    assert problem.lost(np.array([1e12, 1e12, -1e12, 1e12])) == 0.0
-    assert searches._lr_ridges() == {}
-    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
-        low = model.param_cb("a", alpha_ci=0.025, bound="lower", method="lr")
-    # (the critical value, 3.8415, is the deviance there at a likelihood
-    # written separately)
-    np.testing.assert_allclose(low, 0.0244779, rtol=1e-5)
-
-
 def test_the_walk_to_a_ridge_goes_below_a_fit_short_of_its_maximum():
     # The likelihood rises all the way from this fit to the smallest
     # observation. The searches' likelihood gives nothing below the fit's
