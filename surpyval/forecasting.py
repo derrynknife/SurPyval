@@ -979,65 +979,118 @@ def _frailty_forecast(
     )
 
 
-def _nested_count_summary(
-    clusters: list,
+def _nested_moments(
+    p: npt.NDArray, shape: npt.NDArray, scale: npt.NDArray
+) -> tuple[float, float]:
+    """The mean and the variance of the count of one cluster's units: ``p``
+    the probabilities of the values of its frailty, and the units' ``(shape,
+    scale)`` given it (a row per unit, a column per value), the count of one
+    being Poisson with a gamma mean of that shape and scale (or, with an
+    infinite shape, Poisson with the mean ``scale``)."""
+    gamma = np.isfinite(shape)
+    each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
+    given = each.sum(axis=0)
+    spread = np.where(gamma, each * scale, 0.0).sum(axis=0)
+    mean = float(p @ given)
+    return mean, float(p @ (given + spread + (given - mean) ** 2))
+
+
+def _nested_ends(
+    model: Any,
+    rows: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    ahead: npt.NDArray,
+    mean: float,
+    variance: float,
     level: tuple[float, float],
-) -> tuple[float, float, float, float]:
-    """The mean, variance and equal-tailed interval of a count that is a sum
-    over ``clusters``, independent of each other: for each, the values of its
-    frailty ``v`` and their probabilities, and its units' ``(shape, scale)``
-    given ``v`` (a row per unit, a column per value), the count of one being
-    Poisson with a gamma mean of that shape and scale (or, with an infinite
-    shape, Poisson with the mean ``scale``).
+) -> tuple[float, float]:
+    """The equal-tailed interval of the count of items whose cumulative
+    intensities ahead are ``ahead``; ``rows`` are their events so far, their
+    cumulative intensities until now and their clusters, coded from 0 (an item
+    not forecast has its history there and 0 ahead).
 
     The distribution comes from its generating function on the unit circle,
-    where the sum over units is a product and the frailty a mean: exact but
-    for rounding once the circle has more points than the count can reach."""
-    mean = variance = 0.0
-    for p, shape, scale in clusters:
-        gamma = np.isfinite(shape)
-        each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
-        given = each.sum(axis=0)
-        spread = np.where(gamma, each * scale, 0.0).sum(axis=0)
-        m = float(p @ given)
-        mean += m
-        variance += float(p @ (given + spread + (given - m) ** 2))
+    a product over the clusters: exact but for rounding once the circle has
+    more points than the count can reach."""
+    from scipy.interpolate import make_interp_spline
+
+    from surpyval.recurrent.nested_frailty import log_complex_moments
+
     if not (np.isfinite(mean) and np.isfinite(variance)):
-        return mean, variance, np.nan, np.nan
+        return np.nan, np.nan
     if mean == 0:
-        return 0.0, 0.0, 0.0, 0.0
+        return 0.0, 0.0
+    n, A, group = rows
+    thetas = model.theta_cluster, model.theta_item
+    clusters = int(group.max()) + 1
+
+    def log_moment(c: npt.NDArray) -> npt.NDArray:
+        at = np.arange(c.size)
+        each = log_complex_moments(
+            np.tile(n, c.size),
+            (A + np.outer(c, ahead)).reshape(-1),
+            (group + clusters * at[:, None]).reshape(-1),
+            clusters * c.size,
+            *thetas,
+        )
+        return each.reshape(c.size, clusters).sum(axis=1)
+
+    base = log_moment(np.zeros(1, dtype=complex))[0]
+    block = max(1, 4096 // n.size)
+
+    def log_g(angle: npt.NDArray) -> npt.NDArray:
+        """The log of the generating function at ``e^{-i angle}``, for
+        increasing angles, on one branch; ``-inf`` where the function is
+        below ``e^-36``."""
+        out = np.full(angle.size, -np.inf, dtype=complex)
+        for start in range(0, angle.size, block):
+            turn = angle[start : start + block]
+            c = 2.0 * np.sin(turn / 2) ** 2 + 1j * np.sin(turn)
+            out[start : start + block] = log_moment(c) - base
+            # (its size with ``c`` real bounds all that is further round)
+            if (log_moment(c[-1:].real + 0j)[0] - base).real < -36.0:
+                break
+        return out
+
+    def on_circle(size: int) -> npt.NDArray:
+        """The generating function at half the points of a circle of
+        ``size`` (the other half is its mirror image). Its log is smooth in
+        the log of the angle, so on a large circle it is interpolated."""
+        angle = 2.0 * np.pi * np.arange(1, size // 2 + 1) / size
+        if size <= 2048:
+            log = log_g(angle)
+        else:
+            top = np.log(np.pi)
+            knots = np.linspace(
+                np.log(angle[0]),
+                top,
+                2 + int(64 * (top - np.log(angle[0]))),
+            )
+            values = log_g(np.exp(knots))
+            seen = np.isfinite(values.real)
+            s, values = knots[seen], values[seen]
+            inside = angle <= np.exp(s[-1]) * (1 + 1e-12)
+            log = np.full(angle.size, -np.inf, dtype=complex)
+            log[inside] = make_interp_spline(s, values, k=5)(
+                np.log(angle[inside])
+            )
+        out = np.ones(size // 2 + 1, dtype=complex)
+        out[1:] = np.exp(np.where(np.isfinite(log.real), log, -800.0))
+        return out
+
     size = 64
     while size < mean + 12.0 * np.sqrt(variance) + 30:
         size *= 2
     before = None
     while True:
-        # (half the circle: the other half is its mirror image)
-        total = np.zeros(size // 2 + 1, dtype=complex)
-        for start in range(0, total.size, 64):
-            turn = np.arange(start, min(start + 64, total.size)) / size
-            z = np.exp(-2j * np.pi * turn)
-            part, most = np.ones(z.size, dtype=complex), 1.0
-            for p, shape, scale in clusters:
-                log_g = np.zeros((z.size, p.size), dtype=complex)
-                for a, b in zip(shape, scale):
-                    if np.isfinite(a).all():
-                        log_g -= a * np.log1p(np.outer(1.0 - z, b))
-                    else:
-                        log_g -= np.outer(1.0 - z, b)
-                part *= np.exp(log_g) @ p
-                most *= float(np.exp(log_g[-1].real) @ p)
-            total[start : start + z.size] = part
-            # (``most`` bounds the size of all that is further round)
-            if most < 1e-18:
-                break
-        pmf = np.fft.irfft(total, size)
+        pmf = np.fft.irfft(on_circle(size), size)
         cdf = np.cumsum(np.clip(pmf, 0.0, None))
-        ends = [
-            float(np.searchsorted(cdf, q - 1e-12, side="left")) for q in level
-        ]
+        ends = (
+            float(np.searchsorted(cdf, level[0] - 1e-9, side="left")),
+            float(np.searchsorted(cdf, level[1] - 1e-9, side="left")),
+        )
         # A circle too small folds the upper tail back onto small counts
         if ends == before or size > 2**24:
-            return mean, variance, ends[0], ends[1]
+            return ends
         before = ends
         size *= 2
 
@@ -1115,17 +1168,48 @@ def _nested_forecast(
         parts.append((rows, p_g, shape, scale))
     level = (alpha_ci / 2, 1 - alpha_ci / 2)
 
-    def summaries(ahead: npt.NDArray) -> list:
-        return [
-            _nested_count_summary(
-                [
-                    (p_g, shape, scale * ahead[rows, j][:, None])
-                    for rows, p_g, shape, scale in parts
-                ],
-                level,
+    # The histories of the clusters' items, then the units: an item that is
+    # forecast is its own row, a new one a row without a history
+    position = {fitted[k]: g for g, k in enumerate(names) if k in fitted}
+    old = np.flatnonzero(np.isin(group, list(position)))
+    row_of = {j: at for at, j in enumerate(old.tolist())}
+    if items is None:
+        extra = len(labels)
+        at_row = old.size + np.arange(extra)
+        of_new = of_unit
+    else:
+        extra = 0
+        at_row = np.array([row_of[place[item]] for item in items], dtype=int)
+        of_new = np.zeros(0, dtype=int)
+    rows_all = (
+        np.r_[n_all[old], np.zeros(extra)],
+        np.r_[A_all[old], np.zeros(extra)],
+        np.r_[
+            np.array([position[g] for g in group[old].tolist()], dtype=int),
+            of_new,
+        ],
+    )
+
+    def summaries(per_unit: npt.NDArray) -> list:
+        out = []
+        for j in range(h.size):
+            each = [
+                _nested_moments(p_g, shape, scale * per_unit[rows, j][:, None])
+                for rows, p_g, shape, scale in parts
+            ]
+            mean, variance = (float(sum(m)) for m in zip(*each))
+            ahead = np.zeros(old.size + extra)
+            ahead[at_row] = per_unit[:, j]
+            out.append(
+                (
+                    mean,
+                    variance,
+                    *_nested_ends(
+                        model, rows_all, ahead, mean, variance, level
+                    ),
+                )
             )
-            for j in range(h.size)
-        ]
+        return out
 
     expected = np.empty(at_one.shape)
     none = np.empty(at_one.shape)

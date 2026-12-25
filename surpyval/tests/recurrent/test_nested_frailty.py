@@ -136,6 +136,30 @@ def test_clusters_against_high_precision():
             assert got == pytest.approx(want, rel=1e-11, abs=1e-11)
 
 
+def _even_log_moment(n, A, theta_c, theta_i):
+    """One cluster's by an even rule over all of the integrand."""
+    n, A = np.asarray(n, float), np.asarray(A, float)
+    low = -80 - np.log1p(theta_i * A.max()) - 60 / (n.sum() + 1 / theta_c)
+    w = np.arange(low, np.log1p(theta_c * (60 + 12 * n.sum())) + 3, 1 / 60)
+    rows = _gamma_log_density(w, theta_c) + n.sum() * w
+    rows -= np.sum(
+        (n + 1 / theta_i)[:, None]
+        * np.log1p(theta_i * A[:, None] * np.exp(w)),
+        axis=0,
+    )
+    out = rows.max() + np.log(np.sum(np.exp(rows - rows.max())) / 60)
+    return out + sum(np.log1p(theta_i * np.arange(int(m))).sum() for m in n)
+
+
+@pytest.mark.parametrize("thetas", [(10.0, 1000.0), (1000.0, 10.0), (0.5, 3)])
+@pytest.mark.parametrize("n", [[10, 10], [0, 3]])
+def test_few_events_against_huge_exposures(n, thetas):
+    # The integrand is flat for long before it falls (a second reader's case)
+    A = [1e6, 3e7]
+    got = nested_log_moment(n, A, [0, 0], *thetas)[0]
+    assert got == pytest.approx(_even_log_moment(n, A, *thetas), abs=1e-7)
+
+
 @pytest.mark.parametrize("theta", [1e-7, 0.02, 0.6, 5.0, 300.0])
 def test_one_variance_at_zero_is_a_shared_frailty(theta):
     n, A = np.array([3, 0, 14, 1]), np.array([2.0, 0.4, 9.0, 6.0])
@@ -478,6 +502,55 @@ def test_the_forecast_against_simulation(fleet, model):
     for got, q in ((ahead.lower[1], 0.025), (ahead.upper[1], 0.975)):
         assert abs(got - np.quantile(total, q)) <= 1 + 0.03 * sd
     assert ahead.per_unit[:, 1].sum() == pytest.approx(ahead.expected[1])
+
+
+def _with_variances(model, theta_c, theta_i):
+    other = pickle.loads(pickle.dumps(model))
+    other.params = np.r_[model.params[:2], theta_c, theta_i]
+    return other
+
+
+def _horizon_of(model, expected):
+    """The age by which a new item has ``expected`` failures."""
+    alpha, beta = model.params[:2]
+    return alpha * expected ** (1 / beta)
+
+
+@pytest.mark.parametrize("theta", [0.05, 0.59, 1.75, 6.0])
+@pytest.mark.parametrize("expected", [30, 300, 3000, 30_000])
+def test_a_long_forecast_is_the_negative_binomial(model, theta, expected):
+    # (one variance at 0: a second reader found the ends up to 7% out)
+    ends = stats.nbinom.ppf(
+        [0.025, 0.975], 1 / theta, 1 / (1 + theta * expected)
+    )
+    for pair in ((theta, 0.0), (0.0, theta)):
+        other = _with_variances(model, *pair)
+        ahead = other.forecast(_horizon_of(other, expected), age=[0.0])
+        assert ahead.lower[0] == pytest.approx(ends[0], abs=1)
+        assert ahead.upper[0] == pytest.approx(ends[1], abs=1)
+
+
+@pytest.mark.parametrize("pair", [(0.6, 1e-5), (0.6, 0.02), (1.75, 1.0)])
+@pytest.mark.parametrize("expected", [100, 10_000])
+def test_a_long_forecast_with_both_variances(model, pair, expected):
+    other = _with_variances(model, *pair)
+    ahead = other.forecast(_horizon_of(other, expected), age=[0.0])
+    # given v the count is negative binomial; v on a fine grid
+    w = np.linspace(-40, 5, 90_001)
+    p = np.exp(_gamma_log_density(w, pair[0]))
+    p, k = p / p.sum(), 1 / pair[1]
+    chance = k / (k + np.exp(w) * expected)
+    for end, q in ((ahead.lower[0], 0.025), (ahead.upper[0], 0.975)):
+        assert p @ stats.nbinom.cdf(end, k, chance) >= q - 1e-6
+        assert p @ stats.nbinom.cdf(end - 1, k, chance) < q + 1e-6
+
+
+def test_item_intervals_do_not_jump_as_theta_item_goes_to_zero(model):
+    at_zero = _with_variances(model, 0.5, 0.0).frailties()
+    for theta in (1e-8, 1e-6, 1e-5):
+        near = _with_variances(model, 0.5, theta).frailties()
+        for side in ("lower 95%", "upper 95%"):
+            np.testing.assert_allclose(near[side], at_zero[side], rtol=2e-3)
 
 
 def test_forecasts_by_cluster_and_of_new_items(fleet, model):
