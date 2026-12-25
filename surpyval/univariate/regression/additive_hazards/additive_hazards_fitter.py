@@ -112,6 +112,7 @@ from .._fit_skeleton import (
     _gradient,
     assemble_regression_model,
     below_floats,
+    finished_answer,
     free_baseline,
     free_coefficients,
     free_parameters,
@@ -1202,6 +1203,10 @@ class AdditiveHazardsFitter(
                     n_obs,
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
+                )
+            if converged:
+                res, converged = finished_answer(
+                    true_neg_ll, res, n_obs, floor
                 )
             gap, settled, denied = None, False, False
             if not estimates_only_active():

@@ -2765,6 +2765,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
     @classmethod
     @takes_unit
     @other_name("s", "state")
+    @multistate_data
+    @accepts_surpyval_data
     def fit_bayes(
         cls,
         x: npt.ArrayLike,

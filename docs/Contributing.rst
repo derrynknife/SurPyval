@@ -207,6 +207,15 @@ through each property that applies to it:
   nothing but its registration; an input that is valid for it goes in
   that module's ``EXEMPT`` with the reason, and a refusal it does not
   make yet in ``KNOWN``;
+- that every form of data is used or refused with the way out
+  (``test_data_forms.py``, principle 1): the fixture given each letter of
+  the data model and each censoring code it does not hold. A fit that has
+  no argument for a letter refuses it by itself, naming the models in the
+  table ``surpyval/utils/ways_out.py`` for its kind of model; a refusal
+  you write (a censoring code your likelihood has no term for) takes its
+  way out from the same table, ``who_takes("inspected", "regression")``.
+  Where the same model is the right answer the case goes in ``SAME``, and
+  where no model takes the data in ``NO_MODEL``, with the reason;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike

@@ -1978,6 +1978,12 @@ The band is pointwise 95%. ``prio``'s line rises steadily, while
 falls only after (to -0.015 by week 52): older prisoners were arrested
 less often, but mainly in the second half of the year.
 
+The fit goes on for as long as the units at risk can tell the covariates
+apart. Once every unit of one arm has left, for example, nothing is left to
+estimate the arm's effect from: the fit stops there and warns,
+``stopped_at`` is the time, and predictions after it are ``nan``. When that
+is does not depend on the units, the origin or the coding of the covariates.
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -2542,6 +2548,25 @@ cannot separate the PO description from the PH/AFT one.
     :hide-output:
 
     assert np.all(np.sign(model.params[2:]) == -np.sign(ph_fit.params[2:]))
+
+The origin of a covariate matters with any baseline but those two. A Weibull
+baseline at :math:`Z = 0` is no Weibull at another :math:`Z`, so on a calendar
+year or a temperature in kelvin the baseline fitted lies at the year 0, or at 0 K,
+far from every life in the data. The likelihood can then have a peak near where
+the search starts that shows next to no effect of the covariate, and a higher one
+far away. SurPyval searches from both; where the higher one cannot be reached in
+floating point the fit is ``"unverified"`` and says to use ``center=True``, which
+has the baseline at the covariate means (``model.center``). That is the better
+model for such a covariate as a rule. The same goes for a PH fit whose baseline
+is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
+
+A PO model with a baseline on the whole line (Normal, Gumbel, Logistic) has the
+same trouble where the rows were seen in a window (``tl=``, ``tr=``): fitted
+without the covariates, where the search starts, such a baseline can lie far below
+every life in the data. Where that search reaches no maximum, SurPyval searches
+from the baseline fitted without the windows. Where it reaches one, and there is
+a higher one that way, the fit stays, and warns of ``"A local maximum"`` with the
+``init=`` of the higher one.
 
 The fading effect is easiest to see on data simulated from a PO model. Below,
 a log-logistic baseline has its survival odds multiplied by :math:`e^{1}` for

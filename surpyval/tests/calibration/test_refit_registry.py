@@ -2545,6 +2545,10 @@ EXCLUDED: dict[str, str] = {
     "fleet simulated with two modes is in "
     "univariate/joint/test_joint_causes.py, and the parameters' bias and "
     "coverage in calibration/test_coverage_joint_causes.py",
+    "WeibullJointAFT[causes]": "a lifetime with marker readings along it "
+    "and a failure mode, which a model draw does not give: recovery of "
+    "fleets simulated with two modes, each ageing at a rate of its own, is "
+    "in univariate/joint/test_joint_aft_causes.py",
     "JelinskiMoranda": "one test campaign a fit, with no simulator on the "
     "model, and a campaign that shows no growth has no finite estimate of "
     "N (the fit refuses it), which the plans count as a failed refit: "

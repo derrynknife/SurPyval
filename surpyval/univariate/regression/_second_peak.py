@@ -38,7 +38,7 @@ _BACK = 0.5
 #: model can still be fitted from.
 _REACH = 20.0
 #: How much higher in log-likelihood a peak must be to be told of.
-_HIGHER = 0.01
+HIGHER = 0.01
 
 
 def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
@@ -98,7 +98,7 @@ def higher_peak(
     logs: tuple[int, ...],
 ) -> tuple[npt.NDArray, float] | None:
     """A point where the negative log-likelihood ``fun`` is lower, by more
-    than ``_HIGHER``, than at its verified minimum ``x``, and by how much;
+    than ``HIGHER``, than at its verified minimum ``x``, and by how much;
     ``None`` where none is found. ``hess`` is its Hessian there. ``coefs``
     are the positions of the coefficients in ``x``, each with its
     covariate's standard deviation, and ``logs`` those of the parameters
@@ -162,7 +162,7 @@ def higher_peak(
             raise _Ended
         if np.max(np.abs(scale @ z)) > _REACH and reached:
             raise _Ended
-        if value < f_x - _HIGHER:
+        if value < f_x - HIGHER:
             reached[:] = [(np.array(z), f_x - value)]
 
     best = None

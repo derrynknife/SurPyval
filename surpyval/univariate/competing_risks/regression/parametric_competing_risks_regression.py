@@ -1979,6 +1979,7 @@ class ParametricCompetingRisksRegression(
 
     @classmethod
     @takes_unit
+    @accepts_surpyval_data
     def fit_bayes(
         cls,
         x: npt.ArrayLike,

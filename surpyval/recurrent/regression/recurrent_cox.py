@@ -77,7 +77,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"
@@ -103,6 +103,12 @@ _CURVE = {
 
 def _vector(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
     out = np.asarray(values)
+    if name == "x" and out.ndim == 2 and out.shape[1] == 2:
+        raise ValueError(
+            "`x` holds pairs [left, right], events counted in an interval "
+            "(c = 2), for which a partial likelihood has no term. "
+            + who_takes("inspected", "recurrent-regression")
+        )
     if out.ndim != 1:
         raise ValueError(
             f"`{name}` must be one-dimensional, one value per row; got an "
@@ -119,11 +125,10 @@ def _vector(values: Any, name: str, nrow: int | None = None) -> npt.NDArray:
 def numeric_column(
     values: Any, name: str, nrow: int | None = None
 ) -> npt.NDArray:
+    given = _vector(values, name, nrow)
     try:
-        out = np.asarray(_vector(values, name, nrow), dtype=float)
-    except (TypeError, ValueError) as error:
-        if "one" in str(error) and "`" in str(error):
-            raise
+        out = np.asarray(given, dtype=float)
+    except (TypeError, ValueError):
         raise ValueError(f"`{name}` must be numbers (times).") from None
     if not np.all(np.isfinite(out)):
         raise ValueError(

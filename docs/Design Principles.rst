@@ -38,11 +38,25 @@ Inputs
    model takes the letters it can use and refuses the rest, naming the
    model that takes them; it never drops part of the data silently.
 
-   *Partly checked.* The property tests generate data in every form (mixed
-   censoring, ties, counts, truncation, tiny samples) for the univariate,
-   regression and recurrent fitters, and the reference tests check the
-   conventions against R; the other families are checked through their
-   conformance fixtures only. ``conformance/test_fit_paths.py`` checks that
+   *Checked* by ``conformance/test_data_forms.py``, for every registered
+   model: its fixture is refitted with each letter and each censoring code it
+   does not hold, one at a time (a row right, left or interval censored, the
+   interval as a pair and as ``xl`` and ``xr``, which every fit that takes one
+   takes both ways, counts, ``tl``, ``tr``, ``t``, weights, event types, unit
+   ids, states, terminal flags, covariates, and the hazard ratio ``hr`` and
+   the threshold ``offset`` where a fit has them). The fit must use it, giving
+   another model than without it, or raise a ``ValueError`` that names the
+   letter and a model that takes it, which the check makes sure that it does.
+   ``fit(data)`` and ``fit_from_df`` are given the same and must do as ``fit``
+   does. Where the same model is the right answer, or no model takes the data,
+   the case is listed with its reason. Which model takes what is one table,
+   ``surpyval/utils/ways_out.py``, that every refusal reads. Not checked: the
+   letters under the options of a fit (``how="MPS"``) and by the other ways of
+   fitting (``fit_tvc``, a formula). The property tests generate data in every
+   form (mixed censoring, ties, counts, truncation, tiny
+   samples) for the univariate, regression and recurrent fitters, and the
+   reference tests check the conventions against R.
+   ``conformance/test_fit_paths.py`` checks that
    every registered model's ``fit(data)`` gives the fit of its arrays, and
    ``utils/test_exact_or_range.py``, ``utils/test_terminal_flag.py``,
    ``utils/test_surpyval_data_states.py`` and ``utils/test_measurements.py``
@@ -333,9 +347,15 @@ Estimation
     log-likelihood, ``h`` the curvature per observation in the same
     scaled units, so a point that passes is within ``n * gtol^2 /
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
-    a weakly identified parameter. That is all that passing the checks
-    says, to that tolerance and not to the last digit of the parameters
-    (#1702), and on its own it is called ``"not proven"``.
+    a weakly identified parameter. A parametric regression is held to a
+    figure in log-likelihood as well, the same for any number of rows: Newton's
+    method takes its answer on to the maximum, and it passes only where what
+    that method says is left to gain is at most 1e-6, or the rounding of the
+    log-likelihood where that is more, as it is from tens of millions of rows
+    (``gain_tol``, ``univariate/regression/_fit_skeleton.py``; *checked* by
+    ``univariate/regression/test_one_figure.py``). That is all that passing
+    the checks says, to that tolerance and not to the last digit of the
+    parameters (#1702), and on its own it is called ``"not proven"``.
 
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
