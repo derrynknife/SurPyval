@@ -5078,7 +5078,9 @@ class Parametric(
         cb : numpy array or scalar
             The ``[lower, upper]`` interval, or the one bound asked for.
             With a limited failure population (``p < 1``) the mean is
-            infinite, and so are its bounds. The mean of a heavy-tailed
+            infinite, and so are its bounds; with ``p`` estimated at 1 the
+            upper bound is, as the data allow a smaller one. The mean of a
+            heavy-tailed
             life can be infinite too (``LogLogistic`` with a shape of at
             most 1), where the data may still allow a finite one:
             ``"lr"`` and the bootstraps then give the lower bound, and the
@@ -5150,7 +5152,7 @@ class Parametric(
         # The mass f0 at 0 of a zero-inflated model is below any offset
         scale = self._summary_scale(zero_floor=bool(self.zi))
         out = self._summary_wald(value, var, scale, alpha_ci, bound, "mean")
-        return out[0]
+        return self._mean_with_a_share_at_1(out, alpha_ci, bound)[0]
 
     @keeps_query_shape
     def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -5285,7 +5287,8 @@ class Parametric(
             The bound(s), shaped as ``x``; a two-sided bound adds a last
             ``[lower, upper]`` axis. Where the mean residual life is
             infinite (a limited failure population) or ``nan``, so are its
-            bounds; where it is infinite for a heavy tail, they are as
+            bounds; where it is infinite for a heavy tail, or the share
+            that can ever fail is estimated at 1, they are as
             :meth:`mean_cb`'s.
 
         Examples
@@ -5368,11 +5371,33 @@ class Parametric(
                 with np.errstate(all="ignore"):
                     jac = central_jacobian(mrl_of, ctx.phi_hat)
                     var = np.einsum("ij,jk,ik->i", jac, ctx.cov, jac)
-                found = self._summary_wald(
-                    value[ok], var, log_scale, alpha_ci, bound, "mrl"
+                found = self._mean_with_a_share_at_1(
+                    self._summary_wald(
+                        value[ok], var, log_scale, alpha_ci, bound, "mrl"
+                    ),
+                    alpha_ci,
+                    bound,
                 )
             out[ok] = np.reshape(found, (int(ok.sum()), -1))
         return out if bound == "two-sided" else out[:, 0]
+
+    def _mean_with_a_share_at_1(
+        self, out: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The Wald bounds ``out`` on a mean, their upper end infinite where
+        the share that can ever fail is estimated at 1. The mean is
+        infinite at any smaller share, and the data allow some, which the
+        delta method cannot show: it would take the share for known. The
+        lower end is the one at a share of 1, as by likelihood ratio
+        (``_lr_summary``)."""
+        from surpyval._likelihood_ratio.search import signed_side
+
+        if not self.lfp or self.lfp_p != 1:
+            return out
+        out = np.array(out, dtype=float)
+        if signed_side(alpha_ci, bound)[1] != "lower":
+            out[..., -1] = np.inf
+        return out
 
     def _warn_infinite_mean(self, what: str) -> None:
         """Say that the Wald bounds on a mean that is infinite at the
@@ -6497,6 +6522,10 @@ class Parametric(
             with onp.errstate(all="ignore"):
                 u = onp.log(v) - onp.log1p(-v)
                 half = z(1 - tail) * onp.sqrt(ctx.cov[i, i]) / (v * (1 - v))
+                if v in (0, 1):
+                    # (exactly at its bound there is no slope to go by, and
+                    # the interval is every share, as it is just beside it)
+                    u, half = 0.0, onp.inf
                 # (the quantile's upper bound goes with the share's lower
                 # limit, and its lower bound with the upper)
                 if bound != "lower":
