@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import re
 from collections.abc import Callable, Collection, Iterable
 from inspect import getattr_static
 from typing import Any, NoReturn, TypeVar
@@ -1523,17 +1524,18 @@ def refuse_other_letters(
                 f"{taken[0]}=df[...]."
             )
         else:
-            if fit == "fit_bayes":
-                message += "By their fit: "
-            elif method.__name__ != fit and {"xl", "xr"} & set(letters):
+            if method.__name__ != fit and {"xl", "xr"} & set(letters):
                 message += "By fit, from arrays: "
-            message += _ways(
+            ways = _ways(
                 [letter for letter in letters if letter not in names]
                 or letters,
                 names,
                 # (a fitter whose arguments do not tell its kind says it)
                 getattr(owner, "_data_kind", None),
             )
+            message += ways
+            if fit == "fit_bayes" and re.search(r"\btakes?\b", ways):
+                message += " (By their fit: a fit_bayes may not.)"
         raise ValueError(message)
 
     return check

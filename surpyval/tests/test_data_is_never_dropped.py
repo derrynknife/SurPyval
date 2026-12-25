@@ -254,6 +254,10 @@ def test_states_in_landmark_data():
         ml.RandomSurvivalForest.fit,
         Dabrowska.fit,
         lambda data: dg.DestructiveDegradation.fit(data, [1.0], threshold=1),
+        ms.ParametricPanelMultiState.fit,
+        ms.ParametricPanelMultiState.fit_bayes,
+        ms.ParametricPanelMultiStateRegression.fit,
+        ms.ParametricPanelMultiStateRegression.fit_bayes,
     ],
 )
 def test_a_fit_of_arrays_says_so(fit):

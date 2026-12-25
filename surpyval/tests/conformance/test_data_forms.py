@@ -68,6 +68,7 @@ from surpyval.tests.conformance.registry import (
     fitted,
     predictions,
 )
+from surpyval.tests.conformance.registry_cases import _readings
 from surpyval.utils.data_formats import is_missing_event
 from surpyval.utils.ways_out import WHO_TAKES, public_name, who_takes
 
@@ -216,11 +217,7 @@ NO_MODEL: dict[tuple[str, str], str] = {
 }
 
 #: Forms a fit takes and fails another rule with.
-KNOWN: dict[tuple[str, str], str] = {
-    ("GeneralizedF", "offset"): (
-        "numpy's 'All-NaN slice' escapes the fit's covariance"
-    ),
-}
+KNOWN: dict[tuple[str, str], str] = {}
 
 #: Pairs of forms that are one form spelt twice (a fit of states has no
 #: ``c``: its pair is ``x,x``).
@@ -888,6 +885,15 @@ def _by_data(case, data):
     return case.fit({"x": sp.SurpyvalData(**held), **rest})
 
 
+def _by_readings(case, data):
+    """The fit of a fleet's readings held by a SurpyvalData, each unit's
+    life still running."""
+    m = _readings(data)
+    ones = np.ones(m.n_units)
+    life = sp.SurpyvalData(1e4 * ones, c=ones, i=m.ids, m=m)
+    return case.fit({"x": life, **_without(data, "x", "y", "i")})
+
+
 def _by_frame(case, data):
     """The fit from a DataFrame, a column per letter."""
     entry = case.fit.fitter.fit_from_df
@@ -982,10 +988,15 @@ def test_the_ways_in_agree(case):
 )
 def test_a_bayesian_fit_takes_the_data_as_fit_does(case):
     # A regression's fit_bayes(data) asked for the covariates the data held
-    got = _try(functools.partial(_by_data, case), case.data())
+    fit = functools.partial(_by_data, case)
+    if {"y", "i"} <= set(case.data()):
+        fit = functools.partial(_by_readings, case)
+    got = _try(fit, case.data())
     if isinstance(got, Exception):
-        assert case.name.startswith("CauseSpecific"), got
-        assert re.search("SurpyvalData", str(got)), got
+        # (a panel's states are those seen at its visits, which no
+        # SurpyvalData holds: test_a_fit_of_arrays_says_so)
+        assert case.name.startswith(("CauseSpecific", "ParametricPanel")), got
+        assert re.search("SurpyvalData|Data with states", str(got)), got
         return
     base = _numbers(case, fitted(case))
     assert _distance(_numbers(case, got), base) < 1e-4
