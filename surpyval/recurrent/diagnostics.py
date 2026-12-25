@@ -659,7 +659,7 @@ def renewal_resimulation(model: Any) -> Any:
         # model heading for infinitely many events before its close) or
         # that reaches the event cap cannot be observed to its close: the
         # bootstrap counts the replicate as failed.
-        if run.stalled or run.hit_max_events:
+        if run.stalled or run.hit_max_events or np.isfinite(run.lost_from):
             raise ValueError(
                 "simulated sequence did not reach its observation close"
             )

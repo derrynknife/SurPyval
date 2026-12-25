@@ -20,6 +20,7 @@ from surpyval.recurrent.renewal.renewal_model import (
     RenewalModel,
     conditional_gaps,
     event_positions,
+    hazard_gained,
     rows_by_position,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -70,9 +71,10 @@ def kijima_ii_from_prev_interarrival(
     time between the n-1th and nth event.
     """
     v = 0
-    return np.array(
-        [v := q * (v + x) for x in previous_interarrival_times]  # noqa
-    )
+    with np.errstate(over="ignore"):  # (an age past the largest number: inf)
+        return np.array(
+            [v := q * (v + x) for x in previous_interarrival_times]  # noqa
+        )
 
 
 #: Below this ratio of a gap to the virtual age it starts from, the
@@ -553,7 +555,8 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         return v + q * x
 
     def kijima_ii(self, v: float, x: float, q: float) -> float:
-        return q * (v + x)
+        with np.errstate(over="ignore"):  # (past the largest number: inf)
+            return q * (v + x)
 
     def _resolve_virtual_age_function(self, kijima_type: str) -> Callable:
         if kijima_type == "i":
@@ -631,16 +634,11 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         if model.kijima_type == "i":
             virtual_ages = q * _previous_in_item(data.x, data.i)
         else:
-            virtual_ages = KijimaIIVirtualAges(
-                _previous_in_item(interarrival, data.i), data.i
-            )(q)
-        x_new = interarrival + virtual_ages
-        # H(0) = 0 exactly, but some distributions take log(0) on the way.
-        with np.errstate(divide="ignore"):
-            return np.asarray(
-                model.model.Hf(x_new) - model.model.Hf(virtual_ages),
-                dtype=float,
-            )
+            with np.errstate(over="ignore"):
+                virtual_ages = KijimaIIVirtualAges(
+                    _previous_in_item(interarrival, data.i), data.i
+                )(q)
+        return hazard_gained(model.model, virtual_ages, interarrival)
 
     def _refit(self, model: Any, data: Any) -> Any:
         """Refit this model family on ``data`` with the same lifetime
