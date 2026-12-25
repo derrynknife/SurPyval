@@ -21,11 +21,13 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_warnings_quiet,
+    quiet_maximum_warnings,
     warn_no_maximum,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import ignoring_warnings
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
@@ -1265,7 +1267,7 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone.
+        from the failures alone and one from the fit without it.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1280,7 +1282,32 @@ class FitInputsMixin:
             failures = self._lfp_failures_start(surv_data, offset)
             if failures is not None:
                 starts.append(failures)
+            whole = None if offset else self._lfp_whole_start(surv_data)
+            if whole is not None:
+                starts.append(whole)
         return starts
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """
+        A limited-failure-population starting point where all of the units
+        can fail: the fit without the limited share, with ``p`` next to 1.
+        Only for data with no exact failure that are read for a maximum,
+        where the likelihood stays finite as the distribution flattens: the
+        search can go that way from the other starts, past a maximum that
+        is at ``p = 1``. ``None`` where that fit has no maximum.
+        """
+        if np.any(np.asarray(surv_data.c) == 0) or not covered(
+            self, surv_data, lfp=True
+        ):
+            return None
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                fit = self._fit_from_surpyval_data(surv_data, how="MLE")
+        except (ValueError, ArithmeticError):
+            return None
+        if fit.maximum == "no finite maximum":
+            return None
+        return np.append(np.asarray(fit.params, dtype=float), 0.999)
 
     def _lfp_failures_start(
         self, surv_data: SurpyvalData, offset: bool

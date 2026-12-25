@@ -94,6 +94,12 @@ rest of the argument as above:
 - A limited failure population (``lfp``), with an exact failure: test 1 on
   the units that failed. Those still running may never fail, and keep a
   probability of at least ``1 - p`` whatever the law does.
+- A limited failure population with none: every law that the family runs to
+  has its failures at one age (``_edge_laws.one_step``, with the proof). A
+  member above the best of them proves a maximum, and there surely is one
+  where each gives some row no chance. That no law of any kind is above it
+  proves that there is none. On one or two ages a whole curve of shapes and
+  shares fits equally well.
 - Zero inflation (``zi``), with an exact failure above 0: test 1 without
   the rows whose range reaches down to 0 (the zeros, left censored rows
   and intervals from 0), which keep a probability of at least ``f0``.
@@ -137,6 +143,7 @@ import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
+    few_ages_refusal,
     flat_law_refusal,
     one_age_refusal,
     one_time_refusal,
@@ -678,16 +685,84 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
 # -- one option ---------------------------------------------------------------
 
 
+_FAILED_OR_NEVER = (
+    "every unit that failed (with lfp=True those still running may never fail)"
+)
+
+
 def _limited_share(family: _Family, dist: Any, rows: Ranges) -> Answer:
     failed = np.isfinite(rows.end)
     gathers = _one_time(
         dist,
         Ranges(*(v[failed] for v in rows)),
         family,
-        "every unit that failed (with lfp=True those still running may "
-        "never fail)",
+        _FAILED_OR_NEVER,
     )
     return gathers or Answer()
+
+
+def _limited_share_inspected(
+    family: _Family, dist: Any, rows: Ranges
+) -> Answer:
+    """A limited share with no exact failure, where every law that the
+    family runs to has one step (``_edge_laws.one_step``)."""
+    if not np.any(np.isfinite(rows.end)):
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                "one under which no unit ever fails",
+                "no observation shows a failure",
+                "Provide units that failed",
+            )
+        )
+    step = _edge_laws.one_step(rows, _rounding(family.scale))
+    if step is None:
+        return Answer()
+    at, by, able = step.age, step.by, step.able
+    # Where every failure comes by the one age, all of it can come at any
+    # time after the last age below
+    anywhere = by == able
+    if not anywhere:
+        what = (
+            f"one whose failures all come at {at:g} ({by:.3g} of the units "
+            f"just before it, and {able:.3g} in all)"
+        )
+    elif np.isneginf(step.after):
+        what = f"the same chance of failure, {by:.3g}, at every age"
+    else:
+        some = "every unit" if able == 1.0 else f"a share {able:.3g}"
+        what = (
+            f"one under which {some} fails at one time in "
+            f"({step.after:g}, {at:g}]"
+        )
+    limit = LimitLaw(
+        step.log_likelihood,
+        what,
+        "provide exact failure times or narrower intervals, or fit without "
+        "`lfp=True`",
+    )
+    if not step.unbeaten:
+        return Answer(limit=limit)
+    if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
+        # The family reaches it, for as many shapes as there are
+        return Answer(refusal=few_ages_refusal(dist.name, step.ages))
+    if anywhere and np.isfinite(step.after):
+        return Answer(
+            refusal=one_time_refusal(
+                dist.name,
+                _span(step.after, at, "time"),
+                family.spread,
+                _FAILED_OR_NEVER,
+            )
+        )
+    why = edge_law_refusal(
+        dist.name,
+        what,
+        "no distribution of any kind is more likely",
+        "Provide exact failure times or narrower intervals, or fit without "
+        "`lfp=True`",
+    )
+    return Answer(refusal=why, limit=limit)
 
 
 def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
@@ -931,7 +1006,8 @@ def _option_reader(
     if family is None:
         return None
     if lfp:
-        return partial(_limited_share, family) if np.any(exact) else None
+        reader = _limited_share if np.any(exact) else _limited_share_inspected
+        return partial(reader, family)
     if zi:
         failures = x[exact] if x.ndim == 1 else x[exact, 0]
         if family.scale != "log" or not np.any(failures > 0):

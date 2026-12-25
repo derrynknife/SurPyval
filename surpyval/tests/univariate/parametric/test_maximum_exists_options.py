@@ -12,7 +12,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric._edge_laws import _two_shares
 from surpyval.univariate.parametric._maximum_exists import (
+    Answer,
     limit_to_beat,
     read_data,
 )
@@ -93,7 +95,25 @@ def test_a_limited_share_agrees_with_a_direct_search(family):
         dict(lfp=True),
         lambda rows: search_with_a_share("lfp", family, rows),
     )
-    assert found == (8, 28, 0, 54)
+    assert found == (9, 81, 0, 0)
+
+
+def test_an_inspected_limited_share_agrees_with_a_direct_search():
+    # Three units with no exact failure, touching intervals among them
+    cases = [
+        rows
+        for rows in small_cases([1.0, 2.0, 4.0], 3)
+        if all(row[0] != "e" for row in rows)
+    ]
+    found = _check(
+        "Weibull",
+        cases,
+        dict(lfp=True),
+        lambda rows: search_with_a_share("lfp", "Weibull", rows),
+    )
+    # The ones left open: failed by 1 and by 4 and running at 2; failed by
+    # 1 and in (1, 4] and running at 2
+    assert found == (9, 154, 2, 0)
 
 
 @pytest.mark.parametrize("family", ["Weibull", "LogNormal", "LogLogistic"])
@@ -177,6 +197,124 @@ def test_a_fixed_spread_agrees_with_a_direct_search(family):
         ),
     )
     assert found == (72, 18, 0, 0)
+
+
+# -- a limited share, inspected -----------------------------------------------
+
+
+def test_the_shares_of_one_step_are_the_most_likely():
+    grid = np.linspace(0, 1, 201)
+    v, w = (grid[k] for k in np.triu_indices(grid.size))
+    with np.errstate(all="ignore"):
+        logs = [np.log(q) for q in (v, w - v, w, 1 - v, 1 - w)]
+    for units in itertools.product(
+        [1, 3], [0, 1, 2], [0, 1, 4], [0, 2], [0, 1, 5]
+    ):
+        by, able = _two_shares(*units)
+        assert 0 <= by <= able <= 1
+        found = sum(
+            n * np.log(q)
+            for n, q in zip(
+                units, (by, able - by, able, 1 - by, 1 - able), strict=True
+            )
+            if n
+        )
+        likelihood = sum(
+            n * log for n, log in zip(units, logs, strict=True) if n
+        )
+        assert found >= np.nanmax(likelihood) - 1e-12, units
+
+
+#: Units seen failed or running, and failed in (7, 10]
+_SEEN = dict(
+    x=[[8, 8], [2, 2], [7, 10], [4, 4]], c=[1, -1, 2, 1], n=[4, 1, 1, 1]
+)
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal, sp.LogLogistic])
+def test_an_inspected_share_that_is_all_of_the_units(dist):
+    # Refused for "3 free parameters but only 2 distinct values", though
+    # no law with its failures at one age explains both failures
+    data = sp.SurpyvalData(**_SEEN)
+    assert read_data(dist, data, lfp=True) == Answer()
+    model, caught = _fit(dist, **_SEEN, lfp=True)
+    everyone, _ = _fit(dist, **_SEEN)
+    assert model.maximum == "verified" and caught == []
+    assert model.lfp_p == pytest.approx(1, abs=1e-5)
+    assert model.params == pytest.approx(everyone.params, rel=1e-3)
+    assert model.log_likelihood == pytest.approx(
+        everyone.log_likelihood, abs=1e-6
+    )
+    if dist is sp.Weibull:
+        assert model.params == pytest.approx([27.031, 0.86667], rel=1e-3)
+        assert model.log_likelihood == pytest.approx(-6.444088, abs=1e-6)
+
+
+def test_an_inspected_share_below_one():
+    ages, failed = [5, 9, 12, 20], [1, 4, 5, 5]
+    data = dict(
+        x=ages * 2, c=[-1] * 4 + [1] * 4, n=failed + [10 - k for k in failed]
+    )
+    model, caught = _fit(sp.Weibull, **data, lfp=True)
+    assert model.maximum == "verified" and caught == []
+    assert model.lfp_p == pytest.approx(0.5, abs=0.02)
+    limit = limit_to_beat(sp.Weibull, sp.SurpyvalData(**data), lfp=True)
+    assert limit is not None and limit.beaten_by(model.log_likelihood)
+
+
+def test_a_fit_does_not_run_past_a_share_of_one_to_the_flat_law():
+    # From the other starts it stopped at the same chance at every age
+    x, c = [3, 10, 5], [-1, -1, 1]
+    model, caught = _fit(sp.LogNormal, x=x, c=c, lfp=True)
+    everyone, _ = _fit(sp.LogNormal, x=x, c=c)
+    assert model.maximum == "verified" and caught == []
+    assert model.log_likelihood == pytest.approx(
+        everyone.log_likelihood, abs=1e-6
+    )
+    # One time in both failures' ranges, and still no refusal: the law
+    # with a step gives 2/3 * 2/3 * 1/3
+    limit = limit_to_beat(sp.LogNormal, sp.SurpyvalData(x, c), lfp=True)
+    assert limit.log_likelihood == pytest.approx(np.log(4 / 27), rel=1e-12)
+    assert "same chance of failure, 0.667, at every age" in limit.what
+
+
+@pytest.mark.parametrize(
+    "data, says",
+    [
+        (
+            # Two units found failed at 6, and intervals that touch at 3
+            dict(xl=[0, 0, 2, 3], xr=[6, 6, 3, 5]),
+            r"failures all come at 3 \(0.5 of the units just before it",
+        ),
+        (
+            dict(x=[5, 9, 12] * 2, c=[-1] * 3 + [1] * 3),
+            "same chance of failure, 0.5, at every age.*of any kind",
+        ),
+        (
+            dict(x=[2, 8, 10, 12], c=[1, -1, -1, 1]),
+            r"time in \(2, 8\]\) is consistent with every unit that failed",
+        ),
+        (
+            dict(x=[5, 5], c=[-1, 1]),
+            "no single best answer.*only seen at one age.*third age",
+        ),
+        (
+            dict(x=[5, 5, 9, 9], c=[-1, 1, -1, 1], n=[1, 3, 2, 1]),
+            "no single best answer.*only seen at two ages.*third age",
+        ),
+    ],
+)
+def test_an_inspected_share_with_no_maximum(data, says):
+    for dist in (sp.Weibull, sp.LogNormal, sp.LogLogistic):
+        with pytest.raises(NoFiniteMaximumError, match=says):
+            dist.fit(**data, lfp=True)
+
+
+def test_a_refit_of_an_inspected_share_ends_at_the_limit():
+    data = dict(x=[5, 9, 12] * 2, c=[-1] * 3 + [1] * 3)
+    with quiet_maximum_warnings():
+        model = sp.Weibull.fit(**data, lfp=True)
+    assert model.maximum == "no finite maximum"
 
 
 # -- known answers ------------------------------------------------------------
@@ -366,7 +504,7 @@ def test_a_law_placed_along_the_ages_does_not_depend_on_where_they_lie(
     if "mu" in options.get("fixed", {}):
         moved["fixed"] = {"mu": now + unit * options["fixed"]["mu"]}
     said = []
-    rows = [(x, c) for x in (1.0, 2.0, 3.0, 5.0) for c in (0, 1)]
+    rows = [(x, c) for x in (1.0, 2.0, 3.0, 5.0) for c in (-1, 0, 1)]
     for case in itertools.combinations_with_replacement(rows, 3):
         x, c = (np.array(v) for v in zip(*case, strict=True))
         near = read_data(dist, sp.SurpyvalData(x, c), **options)
@@ -409,6 +547,4 @@ def test_truncated_rows_and_rows_with_no_failure_are_not_read():
     for options in (dict(lfp=True), dict(fixed={"beta": 2.0})):
         assert read_data(sp.Weibull, truncated, **options) is None
     assert read_data(sp.Exponential, truncated, offset=True) is None
-    # An exact failure is what proves a limited share's maximum
-    assert read_data(sp.Weibull, inspected, lfp=True) is None
     assert read_data(sp.Exponential, inspected, offset=True) is None
