@@ -420,7 +420,7 @@ def test_a_variance_at_zero_is_todays_model(counts, zero, message):
     )
     level = "item" if zero[0] else "cluster"
     if not all(zero):
-        mine, theirs = got.frailties(level=level), shared.frailties()
+        mine, theirs = got.frailties(of=level), shared.frailties()
         for name in ("events", "expected", "frailty"):
             np.testing.assert_allclose(mine[name], theirs[name], rtol=1e-9)
         for side in ("lower 95%", "upper 95%"):
@@ -454,7 +454,7 @@ def test_clusters_without_an_event():
     rows, site = _counts([0, 0, 0, 0, 14, 11, 2, 0, 1]), None
     site = {j: j // 3 for j in range(9)}
     got = _nested(rows, site)
-    sites = got.frailties(level="cluster")
+    sites = got.frailties(of="cluster")
     assert sites["events"].tolist() == [0, 25, 3]
     assert sites["frailty"][0] < sites["frailty"][2] < sites["frailty"][1]
 
@@ -462,7 +462,7 @@ def test_clusters_without_an_event():
 # -- what the frailties are ---------------------------------------------------
 def test_frailties_against_quadrature(model):
     items = model.frailties()
-    sites = model.frailties(level="cluster")
+    sites = model.frailties(of="cluster")
     a, b = model.theta_cluster, model.theta_item
     label = sites.index[0]
     own = items[items["cluster"] == label]
@@ -863,7 +863,7 @@ def test_round_trips(model):
             )
         for level in ("item", "cluster"):
             pd.testing.assert_frame_equal(
-                again.frailties(level=level), model.frailties(level=level)
+                again.frailties(of=level), model.frailties(of=level)
             )
         kw = {"age": [50.0, 5.0], "cluster": ["site 3", "elsewhere"]}
         kw["uncertainty"] = None

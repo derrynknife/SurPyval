@@ -1006,7 +1006,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
         k = 1.0 / self.theta_item
         return n + k, exposure + k
 
-    def frailties(self, alpha_ci: float = 0.05, level: str = "item") -> Any:
+    def frailties(self, alpha_ci: float = 0.05, of: str = "item") -> Any:
         """
         The predicted frailties given the histories (empirical Bayes), with
         equal-tailed intervals of their distributions: of each item, what
@@ -1022,7 +1022,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
         ----------
         alpha_ci : float, optional
             The intervals' total tail probability. Default 0.05.
-        level : {'item', 'cluster'}, optional
+        of : {'item', 'cluster'}, optional
             Which frailties. Default ``'item'``.
 
         Returns
@@ -1050,7 +1050,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
         >>> model = CrowAMSAA.fit(
         ...     x, i, c, frailty="gamma", cluster=site, nested=True
         ... )
-        >>> sites = model.frailties(level="cluster")
+        >>> sites = model.frailties(of="cluster")
         >>> sites["events"].tolist()
         [3.0, 29.0, 4.0]
         >>> bool(sites["frailty"]["B"] > 1 > sites["frailty"]["A"])
@@ -1059,7 +1059,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
         import pandas as pd
 
         check_alpha_ci(alpha_ci)
-        check_option("level", level, LEVELS)
+        check_option("of", of, LEVELS)
         if self.item_ids is None:
             raise ValueError(
                 "This model holds no items (it was restored from a "
@@ -1072,7 +1072,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
         group, size = self._of_cluster, len(labels)
         ends = (alpha_ci / 2, 1 - alpha_ci / 2)
         v, p = self._known(n, A, group, size)
-        if level == "cluster":
+        if of == "cluster":
             events = np.bincount(group, n, size)
             exposure = np.bincount(group, A, size)
             columns: dict = {

@@ -1710,14 +1710,14 @@ within its site's. Here are fifteen pumps on five sites:
 ``theta_cluster`` is the variance between sites and ``theta_item`` that
 between the pumps of a site. ``frailty_test()`` tests each with the other
 estimated, and both together. ``frailties()`` predicts each pump's factor from
-its own history and its neighbours', and ``frailties(level="cluster")`` each
+its own history and its neighbours', and ``frailties(of="cluster")`` each
 site's. A pump with no failure yet is expected to fail more on a bad site than
 on a good one, and the forecast says so; ``units=`` picks the pumps to
 forecast, one site's for example:
 
 .. jupyter-execute::
 
-    print(nested.frailties(level="cluster").round(2))
+    print(nested.frailties(of="cluster").round(2))
     print(nested.forecast(horizon=30, units=[1, 2, 3]))
     for place in ("A", "E"):
         ahead = nested.forecast(horizon=60, age=[0.0], cluster=[place])

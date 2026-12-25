@@ -146,7 +146,7 @@ def _one(r):
             )
         ]
         item = model.frailties().iloc[0]
-        site = model.frailties(level="cluster").iloc[0]
+        site = model.frailties(of="cluster").iloc[0]
     known = [
         (row["lower 95%"], row["upper 95%"], truth)
         for row, truth in ((item, u), (site, v))
