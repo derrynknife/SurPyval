@@ -1523,18 +1523,23 @@ def _held_to_the_limit(
     more likely is not the maximum: the search goes on from a member that is,
     where a look for one finds it, and else the parameters run off. One that
     is more likely shows that there is a maximum, and where the search has
-    not verified it, or did so where the likelihood is nearly level, it goes
-    on too."""
+    not verified it, it goes on too.
+
+    A verified one can be the lower of two peaks, which windows make possible
+    (a LogNormal on seven units was, at -3.199 where the other has -3.179):
+    the search goes on from a member that is more likely than it, where a
+    look finds one. (A short look, of 1 to 3 ms up to 1,000 rows, but where
+    the likelihood is nearly level.)"""
     dist, data = model.dist, model.surv_data
     settled = limit.log_likelihood == -np.inf
-    if settled and search.verified and not search.level:
-        return search
     value = likelihood_at(dist, data, params)
     if settled or limit.beaten_by(value):
         if not limits_bound(dist, data):
             return search
         if search.verified:
-            start = member_above(dist, data, value) if search.level else None
+            if not np.isfinite(value):
+                return search
+            start = member_above(dist, data, value, limit, climb=search.level)
             return (
                 search if start is None else search._replace(off_bound=start)
             )
