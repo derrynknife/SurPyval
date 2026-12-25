@@ -657,5 +657,7 @@ one: `L` is concave in `(u, v)`.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
 - `rate_at_zero.py`, `dual_at_zero.py`: section 2c. `dual_bound.md`, `dual_bound.py`: the dual
   bound on its own, its proof, rounding and certified check.
+- `near_normal_q.md`, `near_normal_q.py`, `near_normal_check.py`, `near_normal_study.py`,
+  `near_normal_sound.py`: the ceiling next to the Normal, in Prentice's Q (a prototype).
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
   in high precision.
