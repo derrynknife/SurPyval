@@ -428,3 +428,38 @@ def test_a_gaussian_box_is_one_integral():
         0.999087,
     )
     assert np.isfinite(far[0]) and -900 < far[0] < -600
+
+
+@pytest.mark.parametrize("name", ["Clayton", "Gumbel", "Joe", "Frank"])
+def test_random_windows_against_their_exact_mass(name):
+    """Windows anywhere in the square, at a dependence from weak to strong."""
+    family = {f.name: f for f in FAMILIES}[name]
+    r = np.random.default_rng(19)
+    for _ in range(40):
+        theta = float(1 + 10 ** r.uniform(-1, 2.3))
+        a, c = r.uniform(0.02, 0.9, 2)
+        b, d = a + (0.98 - a) * r.uniform(), c + (0.98 - c) * r.uniform()
+        dims = [
+            {"ul": np.array([lo]), "ur": np.array([hi])}
+            for lo, hi in ((a, b), (c, d))
+        ]
+        known = np.ones(1, dtype=bool)
+        got = float(family._trunc_logmass([theta], *dims, known)[0])
+        with mp.workdps(1200):
+            u0, u1, v0, v1, t = (mp.mpf(float(p)) for p in (a, b, c, d, theta))
+            mass = cdf(name, u1, v1, t) - cdf(name, u0, v1, t)
+            mass -= cdf(name, u1, v0, t) - cdf(name, u0, v0, t)
+            want = float(mp.log(mass))
+        assert known[0]
+        # (the plain difference, above 1e-6, is off by about 1e-16 of 1)
+        assert got == pytest.approx(want, rel=1e-9, abs=1e-8)
+
+
+def test_a_window_whose_mass_is_not_known_is_said_not_to_be():
+    """The Student-t has no form of its quadrants in logs."""
+    window = {"ul": np.array([0.1]), "ur": np.array([0.2])}
+    other = {"ul": np.array([0.7]), "ur": np.array([0.9])}
+    for params, sure in (([0.5, 5.0], True), ([1 - 1e-9, 1e6], False)):
+        known = np.ones(1, dtype=bool)
+        StudentT._trunc_logmass(params, window, other, known)
+        assert bool(known[0]) is sure
