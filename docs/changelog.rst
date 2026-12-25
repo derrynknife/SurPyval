@@ -747,6 +747,16 @@ v0.36 (unreleased)
   likelihood-ratio bounds and the Bayesian fits' credible intervals of functions now
   have a simulation study of their coverage. :doc:`Coverage` says where the Wald
   bound on a density is too narrow (#1602).
+- **Repair models refuse data that show nothing of a repair.** ``GeneralizedRenewal``,
+  ``GeneralizedOneRenewal``, ``ARA`` and ``ARI`` refuse data in which no item was
+  watched after a failure (``NoFiniteMaximumError``). The repair parameter they
+  reported there was the one the search started from. ``fit_bayes`` still takes such
+  data.
+- ``frailty=`` on ``ProportionalIntensityNHPP``, and ``JointFrailty``, refuse data in
+  which a group of items has no event of a kind, as the fits without a frailty do. The
+  likelihood keeps rising as the group's coefficient runs off, and the fit reported a
+  coefficient such as -57. Where units entered late this is not proven of
+  ``JointFrailty``'s terminal part, and it warns.
 
 v0.35 (24 December 2026)
 ------------------------
