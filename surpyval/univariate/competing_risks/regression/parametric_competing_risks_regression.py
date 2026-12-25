@@ -1152,7 +1152,7 @@ class ParametricCompetingRisksRegression(
             return restore(np.full((t.size, *width), np.nan))
         if method == "lr" and constant is not None:
             return restore(
-                constant.bounds(t, rows, event, on, alpha_ci, bound)
+                constant._bounds(t, rows, event, on, alpha_ci, bound)
             )
         if method == "lr":
             return restore(
