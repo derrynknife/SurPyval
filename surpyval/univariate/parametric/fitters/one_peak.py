@@ -131,17 +131,16 @@ def _rows(dist: Any, data: Any) -> "_Rows | None":
     kinds = kinds_of_data(data, dist.support)
     if not {"exact"} <= kinds <= {"exact", "right", "entry"}:
         return None
-    x, c, n = (np.asarray(v) for v in (data.x, data.c, data.n))
-    tl = np.asarray(data.tl, dtype=float)
-    x, n = x.astype(float), n.astype(float)
-    if np.any((c == 0) & (x <= tl)):
+    x, c, tl = (np.asarray(v, dtype=float) for v in (data.x, data.c, data.tl))
+    if x.ndim != 1 or np.any((c == 0) & (x <= tl)):
         return None
-    with np.errstate(divide="ignore"):
-        y, start = (
-            (np.log(x), np.log(tl)) if family == "LogNormal_" else (x, tl)
-        )
+    # The rows as the likelihood sums them, their counts times their weights
+    failed, running, start = data.x_o, data.x_r, data.tl_unique
+    if family == "LogNormal_":
+        with np.errstate(divide="ignore"):
+            failed, running, start = map(np.log, (failed, running, start))
     late = np.isfinite(start)
-    every = np.r_[y, start[late]]
+    every = np.r_[failed, running, start[late]]
     if not np.all(np.isfinite(every)):
         return None
     low, high = float(every.min()), float(every.max())
@@ -153,12 +152,12 @@ def _rows(dist: Any, data: Any) -> "_Rows | None":
         return (v - centre) / width
 
     return _Rows(
-        scaled(y[c == 0]),
-        n[c == 0],
-        scaled(y[c == 1]),
-        n[c == 1],
+        scaled(failed),
+        np.asarray(data.n_o, dtype=float),
+        scaled(running),
+        np.asarray(data.n_r, dtype=float),
         scaled(start[late]),
-        n[late],
+        np.asarray(data.n_t_unique, dtype=float)[late],
         centre,
         width,
     )

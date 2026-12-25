@@ -86,6 +86,28 @@ def _in_full(y, c, start, logs):
     ]
 
 
+def _is_the_maximum(model, rows, scale=1.0):
+    """The profile rises a thousandth of ``b`` before the fit and falls a
+    thousandth after it, so that the maximum is between, and the
+    log-likelihood there is not above the fit's by more than claimed (times
+    ``scale``: a weighted fit's claim is of its weights scaled to add up to
+    the units)."""
+    assert model.maximum == "verified"
+    assert 0 < model.maximum_gap <= 1e-6
+    mu, sigma = (mp.mpf(float(p)) for p in model.params)
+    b, c0 = 1 / sigma, -mu / sigma
+    fitted = _slope(b, c0, rows)[0]
+    ends = [b * mp.mpf("0.999"), b * mp.mpf("1.001")]
+    slopes = [_slope(at, _best_c(at, c0, rows), rows)[1][0] for at in ends]
+    assert slopes[0] > 0 > slopes[1]
+    for _ in range(90):
+        middle = (ends[0] + ends[1]) / 2
+        there = _best_c(middle, c0, rows)
+        value, slope, _ = _slope(middle, there, rows)
+        ends[0 if slope[0] > 0 else 1] = middle
+    assert 0 <= value - fitted <= scale * model.maximum_gap
+
+
 @pytest.mark.parametrize("seed", range(8))
 @pytest.mark.parametrize("dist", [Normal, LogNormal], ids=lambda d: d.name)
 def test_a_fit_with_late_starts_is_proven(dist, seed):
@@ -96,24 +118,23 @@ def test_a_fit_with_late_starts_is_proven(dist, seed):
     if logs:
         y, start = np.exp(y), np.exp(start)
     model = dist.fit(y, c, tl=start)
-    assert model.maximum == "verified"
-    assert 0 < model.maximum_gap <= 1e-6
     with mp.workdps(50):
-        rows = _in_full(y, c, start, logs)
-        mu, sigma = (mp.mpf(float(p)) for p in model.params)
-        b, c0 = 1 / sigma, -mu / sigma
-        fitted = _slope(b, c0, rows)[0]
-        # The profile's slope on either side, a thousandth of b away: its
-        # one zero, and so the maximum, is between them
-        ends = [b * mp.mpf("0.999"), b * mp.mpf("1.001")]
-        slopes = [_slope(at, _best_c(at, c0, rows), rows)[1][0] for at in ends]
-        assert slopes[0] > 0 > slopes[1]
-        for _ in range(90):
-            middle = (ends[0] + ends[1]) / 2
-            there = _best_c(middle, c0, rows)
-            value, slope, _ = _slope(middle, there, rows)
-            ends[0 if slope[0] > 0 else 1] = middle
-        assert 0 <= value - fitted <= model.maximum_gap
+        _is_the_maximum(model, _in_full(y, c, start, logs))
+
+
+@pytest.mark.filterwarnings("ignore:.*effective sample size")
+@pytest.mark.parametrize("given", ["n", "w"])
+def test_counts_and_weights_are_the_likelihoods(given):
+    """The proof read the counts and not the weights, and took a weighted
+    fit to the maximum of the unweighted likelihood."""
+    y, c, start = _watched(1, 12)
+    times = np.random.default_rng(1).integers(1, 5, y.size)
+    model = Normal.fit(y, c, tl=start, **{given: times})
+    rows = np.repeat(np.arange(y.size), times)
+    scale = times.mean() if given == "w" else 1.0
+    with mp.workdps(50):
+        in_full = _in_full(y[rows], c[rows], start[rows], False)
+        _is_the_maximum(model, in_full, scale)
 
 
 def test_without_the_proof_the_fit_is_only_checked(monkeypatch):

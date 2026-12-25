@@ -1886,6 +1886,9 @@ def _prove_by_one_peak(
     if proven[0].tolist() != values.tolist():
         res.x = np.asarray(info["transform"](proven[0]), dtype=float)
         res.fun = float(fun(res.x, *_PLAIN))
+        if res.fun > search.res.fun + 1e-9 * max(abs(search.res.fun), 1.0):
+            # (it is not of this likelihood)
+            return search, None
     res.success = True
     return _Search(res, search.optimizer, True), proven[1]
 

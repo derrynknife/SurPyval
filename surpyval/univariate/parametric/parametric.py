@@ -881,11 +881,14 @@ class Parametric(
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
         each estimate within 0.0014 standard errors of the best one, and 0
-        for an exact answer. ``None`` where there is no proof: for a family
-        or data whose log-likelihood is not known to be concave, for data
-        with no maximum, and for a fit by another method. "Proof of the
-        maximum" in the user guide's chapter on parametric estimation says
-        which fits are proven, and how.
+        for an exact answer. For a fit with weights it is of the
+        log-likelihood with them scaled to add up to the number of units,
+        so that it does not depend on their scale (``log_likelihood`` has
+        them as given). ``None`` where there is no proof: for a family or
+        data whose log-likelihood is not known to be concave or to have one
+        peak at most, for data with no maximum, and for a fit by another
+        method. "Proof of the maximum" in the user guide's chapter on
+        parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
