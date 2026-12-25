@@ -18,7 +18,6 @@ import surpyval.degradation.degradation_analysis as da_module
 from surpyval.univariate.parametric import parametric_fitter
 from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.utils import refits
-from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.refits import warm_starts
 
 
@@ -106,7 +105,7 @@ def test_a_warm_start_is_searched_once(monkeypatch):
     with warm_starts():
         warm = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 1
-    assert warm.maximum in PASSED_CHECKS
+    assert warm.maximum == "not proven"
     np.testing.assert_allclose(warm.params, cold.params, rtol=1e-6)
 
 

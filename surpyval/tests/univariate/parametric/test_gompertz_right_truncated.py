@@ -123,7 +123,7 @@ def test_the_limit_with_a_falling_density_is_the_exponential():
 
 def test_the_maximum_is_found():
     model, x, tr, said = _fit(LOST)
-    assert model.maximum == "not proven" and not said
+    assert model.maximum in PASSED_CHECKS and not said
     # (the best answer of 40 random starts, evaluated at 30 digits)
     assert_allclose(model.neg_ll(), 32.525927404908, atol=1e-9)
     assert_allclose(
@@ -181,7 +181,7 @@ def test_a_failure_in_a_window_without_end_leaves_the_fit_as_it_was():
     x, tr = (np.array(LOST[k]) for k in ("x", "tr"))
     tr[3] = np.inf
     model = Gompertz.fit(x=x, tr=tr)
-    assert model.maximum == "not proven"
+    assert model.maximum in PASSED_CHECKS
     assert Gompertz._alternative_base_starts(model.surv_data, False) == []
     # (a unit still running in one has a chance of 1 there, so the limit
     # stands)
