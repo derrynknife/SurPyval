@@ -38,11 +38,10 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
         In words: each repair leaves a system somewhere between as good as
         new and as bad as old, and the repair parameter says where (under G1
         it says how much longer or shorter each time between failures is than
-        the one before). A few
-        failures a system leave it poorly determined, and often the data
-        are consistent with one end of its range (the maximum-likelihood
-        estimate is then on that end, with no standard error). The
-        posterior says how much belief lies near each end
+        the one before). A few failures a system leave it poorly determined,
+        and often the data are consistent with one end of its range (the
+        maximum-likelihood estimate is then on that end, with no standard
+        error). The posterior says how much belief lies near each end
         (:meth:`~surpyval.recurrent.renewal.bayes.BayesianRenewal.repair_mass`),
         and gives each unit's next failure and the failures to expect in
         the next period, with the uncertainty in the parameters included.
@@ -120,6 +119,31 @@ class RenewalBayesMixin(RecurrentBayesDataFrameMixin):
         >>> mass = model.repair_mass(within=0.1)
         >>> bool(0 < mass["perfect repair (as good as new)"] < 1)
         True
+
+        The same systems as a G1 process. This prior, like the default one,
+        lets the times between failures shrink (``q < 0``), and infinitely
+        many of them then fit in a finite time. While the posterior gives
+        that any chance at all, the expected number of failures (``mcf``) is
+        infinite, so read the number itself: the probability of each, the
+        median and the limits, and the expected number without the infinite
+        ones.
+
+        >>> from surpyval import prior
+        >>> from surpyval.recurrent import GeneralizedOneRenewal
+        >>> grow = {"q": prior.uniform(-0.5, 2)}
+        >>> model = GeneralizedOneRenewal.fit_bayes(x, i, c=c, priors=grow)
+        >>> new = model.count(60, age=[0.0], random_state=1)
+        >>> float(new.quantile(0.5)), new.interval()
+        (4.0, (4.0, 5.0))
+        >>> round(new.finite_mean, 1)
+        4.3
+
+        A prior with no ``q`` below 0 makes the expected number finite:
+
+        >>> grow = {"q": prior.uniform(0, 2)}
+        >>> model = GeneralizedOneRenewal.fit_bayes(x, i, c=c, priors=grow)
+        >>> model.mcf([30, 60]).round(1)
+        array([3.1, 4.3])
         """
         from surpyval.recurrent.renewal.bayes import fit
 
