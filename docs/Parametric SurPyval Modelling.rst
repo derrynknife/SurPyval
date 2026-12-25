@@ -275,7 +275,7 @@ that converged (see :doc:`Parametric Estimation`), whether a maximum
 likelihood fit reached the maximum of its likelihood (``maximum``:
 ``'verified'`` where that is proven, ``'not proven'`` where the fit passes every
 check and SurPyval has no proof that no other parameter values fit better, or
-``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last three
+``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last two
 with a warning; see
 :class:`~surpyval.univariate.parametric.parametric.Parametric`), the support,
 and, for a maximum likelihood fit, the parameter covariance ``covariance()``
@@ -1436,7 +1436,8 @@ only when named in ``include``), and any fit that did not pass the checks of a
 maximum -- one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
 ``'unverified'`` (it warns "No finite maximum", "A local maximum", or that its
 search did not reach a verified maximum; ``fit_best`` holds that warning back
-and gives its own). Without
+and gives its own). A fit that is ``'local maximum'`` only because its
+likelihood has no highest point, as a mixture's, is ranked as usual. Without
 that rule a Uniform "won" on 50 draws from a Weibull, and a
 Beta4 with no maximum at all on the seven values 1 to 7.
 
@@ -1657,6 +1658,8 @@ The mixture's AIC is lower by about 42, decisive evidence for two populations, a
     assert np.allclose(restored.sf([5, 10]), wmm.sf([5, 10]))
 
 This makes SurPyval a truly powerful package for your survival analysis. Two cautions. A mixture has many parameters, so it needs a good amount of data: SurPyval refuses a fit with fewer than :math:`m(k + 1)` units. And the EM finds *a* maximum, which depends on where it starts. SurPyval starts twice and keeps the better answer (a verified maximum before one that is not). The first start sorts the data, cuts its distinct values into :math:`m` consecutive blocks and fits one component to each, with equal weights. The second cuts only the failures, by count, into :math:`m` blocks, gives every survivor to the last component and weights each component by its share of the units: the usual reliability shape of a few early (infant-mortality) failures plus wear-out, which on field data with many survivors the first start can miss. With poorly separated components, still check that the answer makes sense.
+
+With any failure recorded at an exact age, a mixture's likelihood has no highest point: one component can shrink onto a single failure, where its density grows without end. The fit is the peak away from those spikes, which is the usual estimate, and ``model.maximum`` is ``'local maximum'``. The printout says so, nothing warns, and nothing is wrong with your data. (A mixture of Exponentials or Rayleighs cannot do this, and on grouped or inspection data no mixture can: those say ``'not proven'``.)
 
 
 Limited Failure Population

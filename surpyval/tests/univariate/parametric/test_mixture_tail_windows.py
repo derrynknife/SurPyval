@@ -326,7 +326,7 @@ def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
     # One start alone ended "verified" at a maximum 1.2183 lower.
     x, tl = _left_truncated_weibulls()
     fit = sp.MixtureModel.fit(x, tl=tl, dist=sp.Weibull, m=2)
-    assert fit.maximum == "not proven"
+    assert fit.maximum == "local maximum"
     assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
 
 

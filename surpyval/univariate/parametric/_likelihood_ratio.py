@@ -41,7 +41,7 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -1498,7 +1498,7 @@ class LikelihoodRatioMixin:
             if found is None:
                 continue
             ends[k], within = found
-            if self.maximum in PASSED_CHECKS:
+            if state_of_checks(self) in PASSED_CHECKS:
                 self._warn_apart(name, within, alpha_ci, bound)
         return ends
 
@@ -1556,7 +1556,7 @@ class LikelihoodRatioMixin:
         lives = np.asarray(data.x) != 0
         c = np.asarray(data.c)
         if (
-            self.maximum not in PASSED_CHECKS
+            state_of_checks(self) not in PASSED_CHECKS
             or np.ndim(data.x) != 1
             or not np.isin(c, (0, 1)).all()
             or np.isfinite(np.asarray(data.t, dtype=float)).any()
@@ -1646,7 +1646,7 @@ class LikelihoodRatioMixin:
                     ends[i, k] = far
                 else:
                     apart.append((i, near, far))
-        if apart and self.maximum in PASSED_CHECKS:
+        if apart and state_of_checks(self) in PASSED_CHECKS:
             self._warn_second_range(apart, what, alpha_ci, bound)
         return wider
 
@@ -1804,11 +1804,12 @@ class LikelihoodRatioMixin:
             says = getattr(self.dist, "_lr_ran_off", None)
             return how, None if says is None else says(self.params)
         fits_better = "a limit of the family fits better"
-        if self.maximum == "local maximum":
+        local = state_of_checks(self) == "local maximum"
+        if local:
             fits_better += " (see the fit's warning)"
         fits_better += ", and the "
         if self._lr_extended() is not None:
-            if self.maximum != "local maximum":
+            if not local:
                 return how, None
             return f"too wide, or {how}", (
                 f"{fits_better}bound is measured and searched from the fit"

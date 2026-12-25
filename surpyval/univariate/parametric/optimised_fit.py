@@ -17,8 +17,10 @@ import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    estimates_only_active,
     maximum_warnings_quiet,
     reached,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -34,12 +36,13 @@ from surpyval.utils.warnings import caller_stacklevel
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import mle, offset_limit_fits
+from .fitters.mle import better_offset_limit, mle, offset_limit_fits
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
+from .fitters.no_ceiling import offset_has_no_ceiling
 from .parametric import Parametric
 
 
@@ -1075,7 +1078,10 @@ turnbull_estimator, hr
             seeks
             and not fixed
             and maximum in PASSED_CHECKS
-            and self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
+            and (
+                self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
+                or self._warn_if_below_offset_limit(model, results)
+            )
         ):
             maximum = "local maximum"
         # Where the likelihood is concave a maximum can be proven, so an
@@ -1085,6 +1091,15 @@ turnbull_estimator, hr
         maximum, reason = (
             ("unverified", _UNPROVEN) if denied else (maximum, reason)
         )
+        # With an offset the likelihood can have no highest point, whatever
+        # the data: the peak found is the estimate, and a local maximum
+        model._no_highest_point = (
+            how == "MLE"
+            and bool(offset)
+            and maximum in PASSED_CHECKS
+            and offset_has_no_ceiling(self, surv_data, fixed, zi)
+        )
+        maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         if unverified:
@@ -1264,6 +1279,33 @@ turnbull_estimator, hr
         its members reaches, has a higher likelihood. By default a family
         has no such limit (see ``ExpoWeibull``)."""
         return False
+
+    def _warn_if_below_offset_limit(self, model: Any, results: dict) -> bool:
+        """Warn, and return ``True``, when a fit with an offset stopped at a
+        peak that is lower than the law its family tends to as the offset
+        runs to minus infinity (``_offset_limit_family``): on lives past a
+        window's start, a LogLogistic's beside the first failure was up to
+        1.2 below the Logistic, and said "verified". (A bootstrap's refits
+        are not asked: their estimates are used whatever they reached.)"""
+        if not model.offset or estimates_only_active():
+            return False
+        limit = better_offset_limit(model, results["_neg_ll"])
+        if limit is None:
+            return False
+        name = limit.dist.name
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher in its limit as the "
+            f"offset runs to minus infinity, a {name}, which no {self.name} "
+            f"reaches (log-likelihood {-limit._neg_ll:.7g} against "
+            f"{-results['_neg_ll']:.7g})",
+            "The standard errors and the Wald bounds describe the "
+            "likelihood around the reported parameters only, and a "
+            "likelihood-ratio bound can leave out values that the limit "
+            "allows",
+            f"compare the fit with that of surpyval.{name}, or fit without "
+            "the offset",
+        )
+        return True
 
     def _at_unbounded_edge(
         self, surv_data: SurpyvalData, values: dict

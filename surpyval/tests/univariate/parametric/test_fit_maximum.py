@@ -225,7 +225,7 @@ def test_584_a_rung_that_failed_on_a_slope_is_not_a_runaway():
     x = np.array(d["x"], dtype=float)
     x[0] = -1.0
     model, rec = _caught(case.fit, {**d, "x": x})
-    assert model.maximum == "not proven"
+    assert model.maximum == "local maximum"
     assert -model._neg_ll == pytest.approx(-41.5995068, abs=1e-6)
     assert not [w for w in rec if "finite maximum" in str(w.message)]
 

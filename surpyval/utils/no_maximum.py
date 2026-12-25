@@ -46,9 +46,11 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   be higher elsewhere: the sensible, interior estimate, but not the
 #:   highest point of the likelihood, which has none. It is unbounded for an
 #:   additive hazards model whose baseline can concentrate at the last
-#:   failure, which its printout says; a limit of the family fits better
-#:   than an ExpoWeibull that has stopped below its power law, which the fit
-#:   warns of (:func:`warn_local_maximum`).
+#:   failure, for an offset that can close on the first failure, and for a
+#:   mixture with a component that can shrink onto one failure, which the
+#:   printout says; a limit of the family fits better than an ExpoWeibull
+#:   that has stopped below its power law, which the fit warns of
+#:   (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
 #:   checks, and the fit warned so (:func:`warn_unverified`).
 #: - ``"no finite maximum"``: the likelihood has none on these data, and
@@ -94,6 +96,30 @@ def reached(passed: bool, proven: bool = False) -> str:
     if proven:
         return "verified"
     return "not proven" if passed else "unverified"
+
+
+def state_of_checks(model: object) -> str:
+    """The ``maximum`` of a fitted ``model``, for code that asks what it is
+    worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
+    whose likelihood has no upper limit whatever the data (an offset, a
+    mixture; ``model._no_highest_point``). Its answer is the usual
+    estimate, it passed every check, and it warned of nothing, so it is
+    used as any fit that did is. Any other ``"local maximum"`` is one that
+    a better fit is known beside, and stays.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.no_maximum import state_of_checks
+    >>> x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0, 15.64]
+    >>> model = surv.Weibull.fit(x, offset=True)
+    >>> model.maximum, state_of_checks(model)
+    ('local maximum', 'not proven')
+    """
+    state = str(getattr(model, "maximum", "unknown"))
+    if state == "local maximum" and getattr(model, "_no_highest_point", False):
+        return "not proven"
+    return state
 
 
 def combined_maximum(states: Iterable[str]) -> str:

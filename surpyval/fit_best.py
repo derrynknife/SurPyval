@@ -35,7 +35,11 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OutsideSupportError,
 )
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    quiet_maximum_warnings,
+    state_of_checks,
+)
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
@@ -518,7 +522,7 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
             )
         n_fitted += 1
         labels[id(temp_model)] = name
-        maximum = temp_model.maximum
+        maximum = state_of_checks(temp_model)
         why = ""
         if maximum == "no finite maximum":
             why = "its likelihood has no finite maximum"

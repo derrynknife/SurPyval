@@ -294,12 +294,17 @@ it:
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
        (proven), ``"not proven"`` (it passed the checks made at the fit),
-       ``"local maximum"`` (an additive hazards fit whose likelihood has no
-       highest point, or an ``ExpoWeibull`` that a limit of its family fits
-       better than), ``"unverified"``, ``"no finite maximum"`` or
+       ``"local maximum"`` (an additive hazards fit, a fit with an offset or
+       a mixture whose likelihood has no highest point, or an
+       ``ExpoWeibull`` that a limit of its family fits better than),
+       ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
        ``"not proven"``.
+   * - ``no_highest_point``
+     - ``True`` where the fit is a ``"local maximum"`` because its
+       likelihood, with an offset or as a mixture's, has no highest point.
+       Left out otherwise.
    * - ``maximum_gap``
      - The most the fitted log-likelihood can be below its maximum, where
        that is proven. Left out where it is not.
