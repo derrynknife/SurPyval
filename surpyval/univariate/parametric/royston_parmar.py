@@ -42,6 +42,9 @@ right-truncation. Right-censored contribute ``log S``, left-censored
 each observation's contribution by ``S(t_l) - S(t_r)``.
 """
 
+import contextlib
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -241,6 +244,81 @@ def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     return lowest, where
 
 
+def falls(
+    knots: np.ndarray, gamma: np.ndarray
+) -> tuple[float, float, str] | None:
+    """Whether the spline's coefficients ``gamma`` are no survival
+    distribution, by its lowest slope in log time (:func:`_lowest_slope`,
+    exact): ``(slope, time, what the cumulative hazard does there)``, or
+    ``None`` where they are one. The spline must not fall anywhere, and must
+    rise beyond both boundary knots. The one rule of ``with_params`` and of
+    the fits; covariates that shift the spline leave its slope."""
+    lowest, where = _lowest_slope(knots, gamma)
+    at_end = where in (knots[0], knots[-1])
+    if lowest < 0 or (at_end and lowest <= 0):
+        does = "decrease" if lowest < 0 else "stop rising"
+        return lowest, float(np.exp(where)), does
+    return None
+
+
+class FallingCurveError(ValueError):
+    """A spline fit whose best coefficients are no survival distribution:
+    ``neg_ll`` is their negative log-likelihood."""
+
+    neg_ll: float = np.nan
+
+
+_FALLING_ALLOWED: ContextVar[bool] = ContextVar(
+    "surpyval_falling_spline_allowed", default=False
+)
+
+
+@contextlib.contextmanager
+def falling_curve_allowed() -> Iterator[None]:
+    """Inside, a spline fit whose best coefficients are no survival
+    distribution is returned, its ``maximum`` ``"unverified"``, instead of
+    refused: for a caller that only starts a search of its own from it (a
+    regression, a Bayesian fit)."""
+    token = _FALLING_ALLOWED.set(True)
+    try:
+        yield
+    finally:
+        _FALLING_ALLOWED.reset(token)
+
+
+def refuse_falling(
+    knots: np.ndarray, gamma: np.ndarray, neg_ll: float, given: bool | None
+) -> bool:
+    """Refuse a fit at ``gamma`` where it is no survival distribution
+    (:func:`falls`), advising a smaller ``df``, or other ``knots`` where
+    they were ``given``. Inside :func:`falling_curve_allowed` nothing is
+    refused: returns whether it falls."""
+    found = falls(knots, gamma)
+    if found is None:
+        return False
+    if _FALLING_ALLOWED.get():
+        return True
+    slope, time, does = found
+    fewer = (
+        "Give fewer or other knots, further from that time"
+        if given
+        else "Fit with a smaller df (df=1 has no internal knot and cannot "
+        "fall)"
+    )
+    # (the first 120 characters are the same for every such fit, so that a
+    # bootstrap counts its refits refused for this as one cause)
+    error = FallingCurveError(
+        "The spline that fits these data best is not a survival "
+        "distribution: its survival curve would rise with time in places. "
+        f"Its cumulative hazard would {does} at time {time:.4g} (the "
+        f"spline's slope in log time is {slope:.3g} there): the likelihood "
+        "holds the curve up at the failures only, not between them. The "
+        f"spline has more knots than the data support. {fewer}."
+    )
+    error.neg_ll = float(neg_ll)
+    raise error
+
+
 @names_its_missing_bounds
 class RoystonParmarModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
@@ -415,9 +493,8 @@ class RoystonParmarModel(
                 f"'params' must be finite; got {values.tolist()}."
             )
         knots = np.array(self.knots, dtype=float)
-        lowest, where = _lowest_slope(knots, values)
-        at_end = where in (knots[0], knots[-1])
-        if lowest < 0 or (at_end and lowest <= 0):
+        found = falls(knots, values)
+        if found is not None:
             raise ValueError(
                 "These coefficients are not a survival distribution: the "
                 "spline's slope in log time is {:.3g} at time {:.4g} (it "
@@ -425,11 +502,7 @@ class RoystonParmarModel(
                 "knots), so the cumulative hazard would {} there. Leave "
                 "this draw out (and count it); if many draws are left out, "
                 "the spline has more knots than the data support: fit with "
-                "a smaller df.".format(
-                    lowest,
-                    float(np.exp(where)),
-                    "decrease" if lowest < 0 else "stop rising",
-                )
+                "a smaller df.".format(*found)
             )
         out = type(self)()
         out.scale = self.scale
@@ -962,6 +1035,48 @@ def spline_objective(data: Any, knots: npt.NDArray, scale: str) -> Any:
     )
 
 
+def _best_rising(
+    neg_ll: Callable[[npt.NDArray], Any], knots: npt.NDArray, gamma: Any
+) -> Any:
+    """The best point found by a search that keeps to the coefficients that
+    are survival distributions, for a fit whose search ended at ``gamma``,
+    which is none: from the model with no internal knot, and from the last
+    such point on the way from it to ``gamma``. Where it is at least as
+    good as ``gamma`` that search had stopped short."""
+
+    def kept(g: npt.NDArray) -> float:
+        if falls(knots, g) is not None:
+            return np.inf
+        value = float(neg_ll(g))
+        return value if np.isfinite(value) else np.inf
+
+    def search(start: npt.NDArray) -> Any:
+        found = minimize(
+            kept,
+            start,
+            method="Nelder-Mead",
+            options={"maxiter": 20000, "xatol": 1e-9, "fatol": 1e-9},
+        )
+        polish = minimize(neg_ll, found.x, method="BFGS")
+        better = np.isfinite(polish.fun) and polish.fun <= found.fun
+        return polish if better and falls(knots, polish.x) is None else found
+
+    line = minimize(
+        lambda two: kept(np.r_[two, np.zeros(knots.size - 2)]),
+        [0.0, 1.0],
+        method="Nelder-Mead",
+        options={"maxiter": 20000, "xatol": 1e-9, "fatol": 1e-9},
+    )
+    straight = np.r_[line.x, np.zeros(knots.size - 2)]
+    share = 1.0
+    while share > 1e-6 and not np.isfinite(
+        kept(straight + share * (gamma - straight))
+    ):
+        share *= 0.9
+    starts = [straight, straight + share * (gamma - straight)]
+    return min((search(s) for s in starts), key=lambda r: r.fun)
+
+
 class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
     """Fitter for :class:`RoystonParmarModel`. Use the singleton
     :data:`RoystonParmar`.
@@ -1037,6 +1152,16 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             boundary knots), overriding the quantile-based default. They
             are sorted (the spline parameters follow the sorted knots) and
             must be finite and distinct.
+
+        Raises
+        ------
+        ValueError
+            Among the refusals of the data: where the coefficients that
+            fit best are not a survival distribution. The likelihood holds
+            the spline's slope above 0 at the failures only, so with many
+            knots for few failures the best curve can fall between them,
+            and the survival would rise with time there. The message says
+            when; fit with a smaller ``df``, or other ``knots``.
         """
         check_option("scale", scale, SCALES)
 
@@ -1089,6 +1214,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             event_times = np.concatenate([x_il, x_ir, x_l])
             event_times = event_times[np.isfinite(event_times)]
 
+        given = knots is not None
         if knots is None:
             n_internal = max(int(df) - 1, 0)
             n_distinct = np.unique(event_times).size
@@ -1137,6 +1263,14 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                 "(check truncation bounds and df)."
             )
         gamma = res.x
+        if falls(knots, gamma) is not None and not _FALLING_ALLOWED.get():
+            # Is it the best point that falls, or a search that stopped
+            # short of one that does not?
+            with np.errstate(all="ignore"):
+                rising = _best_rising(neg_ll, knots, gamma)
+            if rising.fun <= res.fun:
+                res, gamma = rising, rising.x
+        falling = refuse_falling(knots, gamma, float(res.fun), given)
 
         covariance = None
         n_obs = float(n_o.sum() + n_r.sum() + n_l.sum() + n_i.sum())
@@ -1180,7 +1314,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         model.n_events = int(round(float(n_o.sum())))
         model._neg_ll = float(res.fun)
         model._ic_n = ic_sample_size(data.c, data.n)
-        model.maximum = reached(verified)
+        model.maximum = reached(verified and not falling)
         model._objective = neg_ll
         # The data, for the likelihood-ratio and bootstrap bounds (not
         # saved by to_dict)
