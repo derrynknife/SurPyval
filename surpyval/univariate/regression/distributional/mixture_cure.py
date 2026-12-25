@@ -43,6 +43,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
+from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -275,6 +276,12 @@ class MixtureCureFitter(DistributionalFitter):
 
     fitter_kind = "mixture-cure regression fitter"
     name_suffix = ""
+
+    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
+        # The share that can fail: a unit that did is one of it
+        if name != INCIDENCE:
+            return None
+        return ~onp.asarray(data.mask_r, dtype=bool)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:

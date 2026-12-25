@@ -377,6 +377,30 @@ class NoFiniteMaximumError(ValueError):
     """
 
 
+@contextlib.contextmanager
+def refused_in(part: str) -> Iterator[None]:
+    """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
+    maximum, in the refusal of that part's fit.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import (
+    ...     NoFiniteMaximumError,
+    ...     refused_in,
+    ... )
+    >>> try:
+    ...     with refused_in("cause 'b'"):
+    ...         raise NoFiniteMaximumError("no unit failed")
+    ... except NoFiniteMaximumError as error:
+    ...     print(error)
+    In the fit of cause 'b': no unit failed
+    """
+    try:
+        yield
+    except NoFiniteMaximumError as error:
+        raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+
+
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, or fail for a reason other than the data, before the bounds
 #: warn: a few in a thousand are expected of small samples. A refit with

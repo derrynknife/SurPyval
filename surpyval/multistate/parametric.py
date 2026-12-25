@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_maximum import refused_in
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -671,15 +672,16 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 )
                 tl = np.where(data.tl[rows] <= low, -np.inf, data.tl[rows])
                 extra = {"tl": tl} if np.any(np.isfinite(tl)) else {}
-            models[pair] = cls._fit_one(
-                fitters[h],
-                x_fit[rows],
-                Z[rows],
-                c,
-                data.n[rows],
-                extra,
-                found,
-            )
+            with refused_in(f"the transition {pair!r}"):
+                models[pair] = cls._fit_one(
+                    fitters[h],
+                    x_fit[rows],
+                    Z[rows],
+                    c,
+                    data.n[rows],
+                    extra,
+                    found,
+                )
         cls._warn_found(found)
         return models
 

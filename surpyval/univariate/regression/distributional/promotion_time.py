@@ -277,6 +277,8 @@ class PromotionTimeCureFitter(DistributionalFitter):
     fitter_kind = "promotion-time cure fitter"
     name_suffix = ""
 
+    _shortens = (THETA,)
+
     @staticmethod
     def _check_distribution(distribution: Any) -> None:
         if not isinstance(distribution, PromotionTimeDistribution):

@@ -508,6 +508,14 @@ class ZeroInflatedFitter(DistributionalFitter):
             covariates = {INCIDENCE: list(range(p)), life: list(range(p))}
         return super()._resolve_covariates(covariates, p, names)
 
+    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
+        # The share that fails at 0: a unit that did, or had by some age
+        if name != INCIDENCE:
+            return None
+        more = onp.asarray(data.mask_l, dtype=bool).copy()
+        more[data.mask_o] = data.x_o == 0
+        return more
+
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the
         survival is ``1 - f0`` and the distribution function ``f0`` (the

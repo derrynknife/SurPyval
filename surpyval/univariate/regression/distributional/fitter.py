@@ -82,6 +82,13 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import log_window, regression_neg_ll, support_start
+from .._no_maximum import (
+    baseline_start,
+    read_rows,
+    refusal_wanted,
+    refuse_separated,
+    refuse_separated_share,
+)
 from .._robust import note_source_rows
 from ..kinds import DISTRIBUTIONAL
 from ..regression_data import (
@@ -217,6 +224,51 @@ class DistributionalFitter(
     #: The check a distribution passes to be taken; a subclass with its
     #: own distributions replaces it.
     _check_distribution = staticmethod(_check_distribution)
+
+    def _refuse_no_maximum(
+        self, data: SurpyvalData, held: dict, names: list[str]
+    ) -> None:
+        """Refuse data proven to have no maximum before the search
+        (``regression/_no_maximum.py``): the covariates of a parameter that
+        makes every life longer or shorter separate the failures from the
+        units still running, or those of a share of the units do. ``held``
+        are the parameters and coefficients (of ``names``) not searched."""
+        dist = getattr(self.dist, "latency", self.dist)
+        # (the lives are not in order of a generalised family's Q)
+        effect = set(_links.EFFECT.get(canonical_name(dist) or "", {})) - {"Q"}
+        Z = onp.asarray(data.Z, dtype=float)
+        counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
+        start = 0
+        for name, cols in zip(self.parameter_names, self._require_positions()):
+            called = names[start : start + cols.size]
+            start += cols.size
+            free = [j for j, coef in enumerate(called) if coef not in held]
+            if not free:
+                continue
+            Zf = Z[:, cols[free]]
+            called = [called[j] for j in free]
+            rows = read_rows(data, Zf, dist.support)
+            if rows.windows:
+                return
+            more = self._likelier(name, data)
+            if more is None:
+                # (a failure at 0 says nothing of the units that work)
+                rows = rows.kept(~rows.exact | (rows.low > dist.support[0]))
+                if name in effect or name in self._shortens:
+                    refuse_separated(rows, name not in held, called)
+            elif name not in held:
+                refuse_separated_share(more[counted], Zf[counted], called)
+
+    #: The parameters beside the latency's a rise of which makes every life
+    #: shorter (longer) while a failure at a known age can fall.
+    _shortens: tuple[str, ...] = ()
+
+    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
+        """Which rows are the likelier the larger the share of the units
+        ``name`` is, whatever the other parameters, the likelihood of the
+        others falling with it; ``None`` where ``name`` is no such
+        share."""
+        return None
 
     def _say_verdict(self, verdict: Any, values: dict) -> None:
         """The one warning of a search that did not end at a verified
@@ -659,6 +711,10 @@ class DistributionalFitter(
         )
         held = {**fixed, **{coef_names[j]: 0.0 for j in aliased}}
 
+        refuse = refusal_wanted()
+        if refuse:
+            bound._refuse_no_maximum(data, held, coef_names)
+
         center_vec = covariate_center(Z_data, data.n) if p else np.zeros(0)
         fixed_intercept = any(
             name in fixed and positions[k].size
@@ -683,7 +739,10 @@ class DistributionalFitter(
         def default_init() -> npt.NDArray:
             # The model warns of few effective units itself, once.
             with few_effective_said_later():
-                base = self.dist._fit_from_surpyval_data(data).params
+                if hasattr(self.dist, "latency"):
+                    base = self.dist._fit_from_surpyval_data(data).params
+                else:
+                    base = baseline_start(self.dist, data, refuse).params
             return space.start(base)
 
         user_init = init is not None and len(np.atleast_1d(init)) > 0
