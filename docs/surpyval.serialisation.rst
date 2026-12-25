@@ -586,7 +586,7 @@ with its own ``schema``.
    * - ``InducedFailureDistribution``
      - ``"model": "InducedFailureDistribution"``
      - ``samples``, ``threshold``, ``path_name``
-     - ``stress``
+     - ``stress``, ``law`` (what the exact distribution is built from, where there is one: the path, the mean and covariance of its parameters, the threshold and the side it is crossed from), ``rate`` (how fast the clock asked for runs, where not 1)
    * - ``WienerProcessModel``
      - ``"model": "WienerProcessModel"``
      - ``mu``, ``sigma``, ``threshold``, ``y0``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``
