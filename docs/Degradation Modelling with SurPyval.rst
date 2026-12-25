@@ -1060,6 +1060,14 @@ resamples whole units and reruns the whole pipeline:
     model.cb(np.array([500.0, 600.0]), on='sf', method='bootstrap',
              n_boot=100, random_state=0)
 
+``quantile_cb`` gives the bounds of the life's quantiles, such as the B10
+life, by the same two methods: the times at which the survival's two-stage
+bound is ``1 - p``.
+
+.. jupyter-execute::
+
+    print("B10 life:", model.qf(0.1).round(0), model.quantile_cb(0.1).round(0))
+
 Both methods take ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
 total tail probability: a two-sided band has ``alpha_ci / 2`` in each tail, so
 the default is a 95 % band) and ``bound`` (``"two-sided"``, ``"lower"`` or ``"upper"``). The bounds describe

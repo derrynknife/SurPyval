@@ -1578,7 +1578,8 @@ stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
 and Labopin 2012). A penalised fit refuses it and names the bootstrap.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
-use the bootstrap.
+use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
+error (the default) or the same bootstrap.
 
 The Wald bounds at the same times:
 

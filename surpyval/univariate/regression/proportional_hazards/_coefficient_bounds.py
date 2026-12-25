@@ -24,6 +24,7 @@ infinity in a resample is taken there.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -107,8 +108,83 @@ def refit_coefficients(fit: Any) -> npt.NDArray:
     params = np.asarray(fit.params, dtype=float)
     if getattr(fit, "maximum", None) != "no finite maximum":
         return params
-    se = np.asarray(fit._se, dtype=float)
+    se = np.asarray(
+        fit._se if hasattr(fit, "_se") else fit.standard_errors(), dtype=float
+    )
     return at_limit(params, np.flatnonzero(np.isnan(se) & ~np.isnan(params)))
+
+
+def pseudo_likelihood_bound(
+    model: Any,
+    name: str,
+    alpha_ci: float,
+    bound: str,
+    method: str,
+    n_boot: Any,
+    random_state: Any,
+    resampling: Callable[[], Any],
+) -> npt.NDArray:
+    """The Wald, ``"bootstrap"`` or ``"bca"`` bound(s) on the coefficient
+    ``name`` of a model whose estimating equations are no likelihood's
+    score (Fine and Gray's weighted risk sets, or the events of one item
+    taken together), from its robust covariance or the refits of the case
+    bootstrap ``resampling()``, kept on it."""
+    from surpyval.univariate._refit_bounds import RefitBounds
+    from surpyval.utils.linalg import wald_bound_on_support
+
+    from .._aliasing import aliased_bound
+
+    names = list(model.parameter_names)
+    if name not in names:
+        raise ValueError(
+            f"Unknown parameter {name!r}; expected one of {names}"
+        )
+    column = names.index(name)
+    params = np.asarray(model.params, dtype=float)
+    point = np.nan_to_num(params)
+
+    def refits() -> RefitBounds:
+        kept = model.__dict__.get("_coefficient_refits")
+        if kept is None or kept.point != point.tobytes():
+            kept = model._coefficient_refits = RefitBounds(
+                resampling,
+                point,
+                g=refit_coefficients,
+                alternative="method='wald'",
+            )
+        return kept
+
+    def check() -> None:
+        if method == "wald":
+            model.covariance()
+        else:
+            refits().check(n_boot, random_state)
+
+    aliased = aliased_bound(model, name, bound, check)
+    if aliased is not None:
+        return aliased
+    if method == "wald":
+        return wald_bound_on_support(
+            float(params[column]),
+            float(np.asarray(model.standard_errors())[column]) ** 2,
+            None,
+            None,
+            alpha_ci,
+            bound,
+            name=name,
+            advice="method='bootstrap' does not need it",
+        )
+    return resampled_bound(
+        model,
+        column,
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        refits(),
+        "method='wald'",
+    )
 
 
 def resampled_bound(
@@ -119,13 +195,15 @@ def resampled_bound(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    rb: Any = None,
+    use: str = "method='lr'",
 ) -> npt.NDArray:
     """The ``kind`` (``"bootstrap"`` or ``"bca"``) bound(s) on coefficient
-    ``column``, from the refits kept on the model."""
+    ``column``, from the refits kept on the model (``rb``, a Cox model's
+    :func:`case_bootstrap`); ``use`` is the bound that needs none."""
     from ._cox_bootstrap import warn_unestimated
 
-    use = "method='lr'"
-    rb = case_bootstrap(model)
+    rb = case_bootstrap(model) if rb is None else rb
     fits = rb.refits(n_boot, random_state)
     fits.warn(
         advice="treat the bounds as rough, and compare them with "

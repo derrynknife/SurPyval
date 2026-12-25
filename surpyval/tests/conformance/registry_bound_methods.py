@@ -35,6 +35,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "CoxAalenModel": {
         "cb": ("bootstrap",),
         "param_cb": ("bootstrap",),
+        "quantile_cb": ("bootstrap",),
     },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap", "bca"),
@@ -71,6 +72,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "JointModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "ExcessHazard": {
         "cb": ("bca",),
@@ -78,6 +80,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "RecurrentCoxModel": {
         "cif_cb": ("bootstrap",),
+        "param_cb": ("bootstrap", "bca"),
     },
     "RelativeSurvival": {
         "cb": ("bootstrap",),
@@ -118,6 +121,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "quantile_cb": ("bootstrap", "bca"),
         }
         for model in ("GammaProcessModel", "WienerProcessModel")
+    },
+    "DegradationModel": {
+        "quantile_cb": ("bca",),
+    },
+    "FineGrayModel": {
+        "param_cb": ("bootstrap", "bca"),
     },
     "DestructiveDegradationModel": {
         "mean_cb": ("bootstrap", "bca"),

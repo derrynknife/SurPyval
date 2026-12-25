@@ -6734,6 +6734,7 @@ def _bounds(case):
                 kwargs={"n_boot": 40, "random_state": 0},
                 wald=False,
             ),
+            _PARAM_CB,
         ),
         "FineGray": (
             Bound(
@@ -6742,6 +6743,7 @@ def _bounds(case):
                 kwargs={"n_boot": 40, "random_state": 0},
                 wald=False,
             ),
+            _PARAM_CB,
             Bound(
                 "cb",
                 on=("cif", "sf"),
@@ -6759,6 +6761,7 @@ def _bounds(case):
                     kwargs={"n_boot": 40, "random_state": 0},
                     wald=False,
                 ),
+                _PARAM_CB,
                 Bound(
                     "cb",
                     on=("cif", "sf"),
@@ -6777,6 +6780,7 @@ def _bounds(case):
                 kwargs={"n_boot": 40, "random_state": 0},
                 wald=False,
             ),
+            _PARAM_CB,
             Bound(
                 "cb",
                 on=("cif", "sf"),
@@ -7118,7 +7122,11 @@ def _bounds(case):
             )
             for scale in ("log-log", "log", "plain")
         )
-        + (Bound("param_cb", kind="coef"),),
+        + (
+            # (an end past the data is open: nan)
+            Bound("quantile_cb", point="qf", wald=False, nan_ok=True),
+            Bound("param_cb", kind="coef"),
+        ),
         # The Cox model's predicted curves: R's survfit conf.types
         "SemiParametricRegressionModel": tuple(
             Bound(
@@ -7154,7 +7162,8 @@ def _bounds(case):
                 label=f"cif_cb[{bound_type}]",
             )
             for bound_type in ("log", "plain")
-        ),
+        )
+        + (_PARAM_CB,),
         # Each cause's own model's bounds, and the totals over the causes
         # (the causes' delta-method variances added, on the log scale).
         "CauseSpecificNHPP": (
@@ -7274,6 +7283,9 @@ def _bounds(case):
             Bound("cb", on=("cif",), per_cause=True, label="cb[cif]"),
             Bound("cb", on=_ON_SURVIVAL, label="cb[all-cause]"),
             Bound("cb", on=_ON_SURVIVAL, per_cause=True, label="cb[net]"),
+            *_first_failure_bounds(
+                case.Z if cls == "ParametricCompetingRisksRegression" else None
+            ),
         ) + (
             # Each cause's restricted mean time lost to two horizons
             # (a logit interval on rmtl / tau, inside (0, tau)).
@@ -7293,9 +7305,6 @@ def _bounds(case):
         # (#1633); BCa is declared in registry_bound_methods.
         lr = dict(kwargs={"method": "lr"}, wald=False, rtol=1e-3, slow=True)
         boot = dict(
-            *_first_failure_bounds(
-                case.Z if cls == "ParametricCompetingRisksRegression" else None
-            ),
             kwargs={"method": "bootstrap", **_BOOT}, wald=False, slow=True
         )
         return (
@@ -7594,6 +7603,21 @@ def _bounds(case):
                 slow=True,
                 label="cb[bca]",
             ),
+            # The quantiles, where the survival's own bound is 1 - p, and by
+            # the refits' own.
+            Bound("quantile_cb", point="qf", rtol=1e-6),
+            Bound(
+                "quantile_cb",
+                point="qf",
+                kwargs={
+                    "method": "bootstrap",
+                    "n_boot": 10,
+                    "random_state": 1,
+                },
+                wald=False,
+                slow=True,
+                label="quantile_cb[bootstrap]",
+            ),
             Bound(
                 "predict_rul",
                 kind="rul",
@@ -7614,6 +7638,16 @@ def _bounds(case):
                 "cb",
                 on=("sf", "ff"),
                 kwargs=dict(case.call_kwargs or JOINT_ITEM),
+            ),
+            # The age at which the survival's own bound is 1 - p.
+            Bound(
+                "quantile_cb",
+                point="qf",
+                query=(0.1, 0.5),
+                kwargs=dict(case.call_kwargs or JOINT_ITEM),
+                rtol=1e-6,
+                nan_ok=True,
+                slow=True,
             ),
             Bound("param_cb", kind="param"),
         )

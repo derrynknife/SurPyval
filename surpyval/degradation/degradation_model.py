@@ -19,6 +19,7 @@ import numpy.typing as npt
 from scipy.integrate import quad
 
 from surpyval import plotting
+from surpyval._function_bounds import within_one
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -30,8 +31,9 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
 from surpyval.utils.linalg import psd_precision, psd_root
+from surpyval.utils.quantile_bounds import inverted_curve
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
@@ -2137,26 +2139,7 @@ class DegradationModel(SerialisableMixin):
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        refuse_analytic("DegradationModel.cb", method)
-        method = check_bound_method(
-            self,
-            "cb",
-            method,
-            ("wald", "bootstrap", "bca"),
-            lr=(
-                "the life model is fitted to pseudo failure times, a "
-                "two-stage estimator with no joint likelihood to profile "
-                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
-                "analysis); a likelihood-ratio "
-                "bound of the life fit alone treats them as observed and is "
-                "too narrow",
-                "method='bootstrap', which reruns both stages, or the "
-                "default Wald bound with its two-stage correction; for a "
-                "path linear in its parameters fitted without stress, "
-                "induced_cb bounds the failure probability induced by the "
-                "path model by likelihood ratio",
-            ),
-        )
+        method = self._bound_kind("cb", method)
         if self._is_clock:
             self._clock(Z)  # validates the stress
             Z = self._covariates(Z)
@@ -2175,6 +2158,158 @@ class DegradationModel(SerialisableMixin):
             Z=Z,
             kind=method,
         )
+
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The kind of bound asked of the bound method ``name``; the
+        likelihood ratio is refused, with the reason."""
+        refuse_analytic(f"DegradationModel.{name}", method)
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("wald", "bootstrap", "bca"),
+            lr=(
+                "the life model is fitted to pseudo failure times, a "
+                "two-stage estimator with no joint likelihood to profile "
+                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
+                "analysis); a likelihood-ratio "
+                "bound of the life fit alone treats them as observed and is "
+                "too narrow",
+                "method='bootstrap', which reruns both stages, or the "
+                "default Wald bound with its two-stage correction; for a "
+                "path linear in its parameters fitted without stress, "
+                "induced_cb bounds the failure probability induced by the "
+                "path model by likelihood ratio",
+            ),
+        )
+
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: int | None = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantiles :meth:`qf` of the life (the B10
+        life at ``p=0.1``), which carry the error of both stages, as
+        :meth:`cb` does.
+
+        ``method="wald"`` (the default) reads them from :meth:`cb`'s
+        two-stage bounds on the survival function: the times at which the
+        bound on it is ``1 - p``. An upper end is ``inf`` where that bound
+        never falls so far. ``method="bootstrap"`` and ``"bca"`` are the
+        percentile and BCa intervals of the quantiles of the refits, both
+        stages rerun on each resample of the units.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, whose times are the ends of the support, and, with a
+            warning, outside them.
+        Z : array like, optional
+            The stress, as for :meth:`qf`: one row for every ``p``, or a
+            row for each.
+        alpha_ci, bound, method, n_boot, random_state
+            As for :meth:`cb`.
+
+        Returns
+        -------
+        numpy array
+            The bounds, one for each ``p``, with ``[lower, upper]`` on a
+            last axis for a two-sided bound.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile([0.0, 100.0, 200.0, 300.0], 12)
+        >>> unit = np.repeat(np.arange(12), 4)
+        >>> start, rate = rng.normal(5, 1, 12), rng.normal(0.1, 0.02, 12)
+        >>> y = start[unit] + rate[unit] * x
+        >>> model = DegradationAnalysis.fit(
+        ...     x, y + rng.normal(0, 0.5, 48), unit, threshold=60.0
+        ... )
+        >>> model.qf([0.1, 0.5]).round(0)
+        array([467., 565.])
+        >>> model.quantile_cb([0.1, 0.5]).round(0)
+        array([[369., 514.],
+               [512., 599.]])
+        """
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("quantile_cb", method)
+        if self._is_clock:
+            self._clock(Z)  # validates the stress
+            Z = self._covariates(Z)
+        else:
+            Z = self._predict_Z(Z)
+        shape = np.shape(p)
+        u = within_one(p)
+        rows = [Z]
+        if self.is_accelerated and not self._is_clock:
+            rows = list(np.atleast_2d(np.asarray(Z, dtype=float)))
+            check_paired_rows(u.size, len(rows), grid=False, at="probability")
+        if len(rows) > 1 and u.size == 1:
+            u, shape = np.repeat(u, len(rows)), (len(rows),)
+        if method != "wald":
+            out = np.full(
+                u.shape + ((2,) if bound == "two-sided" else ()), np.nan
+            )
+            ok = np.isfinite(u)
+            if ok.any():
+                paired = Z if len(rows) == 1 else np.asarray(rows)[ok]
+                out[ok] = bootstrap_cb(
+                    self,
+                    u[ok],
+                    "qf",
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                    Z=paired,
+                    kind=method,
+                )
+            return out.reshape(shape + out.shape[1:])[()]
+        life = self.life_model
+        dist = life.dist if isinstance(life, Parametric) else life.distribution
+        start = float(dist.support[0]) + float(
+            getattr(life, "gamma", 0.0) or 0.0
+        )
+        ends = []
+        for k in range(len(rows)):
+            row = rows[k]
+            some = u if len(rows) == 1 else u[k : k + 1]
+            at = (some,) if row is None else (some, row)
+            middle = np.ravel(self.qf(*at))
+            half = float(np.ravel(self.qf(0.5, *at[1:]))[0])
+
+            def sf_bound(
+                t: float, side: str, level: float, row: Any = row
+            ) -> float:
+                return float(
+                    np.ravel(analytic_cb(self, t, "sf", level, side, Z=row))[0]
+                )
+
+            typical = half - start if np.isfinite(start) else abs(half)
+            ends.append(
+                inverted_curve(
+                    sf_bound,
+                    middle,
+                    some,
+                    start,
+                    typical if np.isfinite(typical) and typical > 0 else 1.0,
+                    alpha_ci,
+                    bound,
+                )
+            )
+        found = np.concatenate(out)
+        return found.reshape(shape + found.shape[1:])[()]
 
     def plot(self, ax: Any = None) -> Any:
         """

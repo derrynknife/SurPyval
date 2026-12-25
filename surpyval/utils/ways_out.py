@@ -278,10 +278,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, event, on='cif')",
         ),
     },
-    "CoxAalenModel": {
-        "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb", "cs_cb"),
-    },
+    "CoxAalenModel": _curves("WeibullPH", "mean_cb", "cs_cb"),
     "AalenAdditiveModel": {
         "param_cb": (
             "its coefficients are functions of time",
@@ -341,8 +338,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         "variances"
     ),
     "JointModel": {
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z) for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5, Z) for the median life"),
     },
     # -- competing risks --------------------------------------------------
     "CompetingRisks": {
@@ -381,7 +377,6 @@ MISSING: dict[str, dict[str, Entry]] = {
         },
     },
     "FineGrayModel": {
-        "param_cb": _COEFFICIENTS,
         "cif_cb": ("the bound of the incidence is cb", "cb(x, Z)"),
         **{
             name: (
@@ -445,10 +440,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_recurrent("mcf_cb(x)"),
     },
     "PanelCountRegression": _recurrent("mcf_cb(x, Z)"),
-    "RecurrentCoxModel": {
-        "param_cb": _COEFFICIENTS,
-        **_recurrent("cif_cb(x, Z)"),
-    },
+    "RecurrentCoxModel": _recurrent("cif_cb(x, Z)"),
     "CauseSpecificAndersenGill": {
         "param_cb": _COEFFICIENTS,
         **_recurrent("cif_cb(x, Z, event)"),
@@ -503,8 +495,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             "bounds of its parameters alone would be too narrow",
             "cb(x), which carries the error of both stages",
         ),
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5) for the median life"),
     },
     "InducedFailureDistribution": {
         name: (

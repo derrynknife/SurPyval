@@ -146,6 +146,11 @@ from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.quantile_bounds import (
+    interval_of_quantiles,
+    inverted_bounds,
+    quantiles_of_draws,
+)
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -1397,6 +1402,103 @@ class CoxAalenModel(
 
     # -- the bootstrap ----------------------------------------------------
 
+    @keeps_query_shape
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        bound_type: str = "log-log",
+        method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantile :meth:`qf` at covariates ``Z``:
+        the time by which a fraction ``p`` of such units has failed.
+
+        ``method="wald"`` (the default) reads them from the pointwise
+        bounds of the survival curve, as Brookmeyer and Crowley (1982) do
+        for the Kaplan-Meier: the times at which the interval of
+        :meth:`cb` (on its ``bound_type``) holds ``1 - p``.
+        ``method="bootstrap"`` is the percentile interval of the refits'
+        own quantiles. An end that the data do not reach, as censoring can
+        leave the upper one, is ``nan``: the interval is open there.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities of failure.
+        Z : array like or DataFrame
+            The covariates: one row for every ``p``, or a row for each.
+        alpha_ci, bound, bound_type, method, n_boot, random_state
+            As for :meth:`cb`.
+
+        Returns
+        -------
+        numpy array
+            The bounds, in the shape of ``p``, with ``[lower, upper]`` on a
+            last axis for a two-sided bound.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import CoxAalen
+        >>> rng = np.random.default_rng(1)
+        >>> group = np.tile([0.0, 1.0], 100)
+        >>> age = rng.normal(0, 1, 200)
+        >>> rate = (0.5 + 0.5 * group) * np.exp(0.4 * age)
+        >>> x = rng.exponential(size=200) / rate
+        >>> model = CoxAalen.fit(
+        ...     x, np.column_stack([group, age]), additive=[0]
+        ... )
+        >>> model.qf(0.5, [[0, 0], [1, 0]]).round(2)
+        array([1.16, 0.57])
+        >>> model.quantile_cb(0.5, [[0, 0], [1, 0]]).round(2)
+        array([[0.79, 1.46],
+               [0.42, 0.7 ]])
+        """
+        check_option("bound", bound, BOUNDS)
+        check_option("bound_type", bound_type, _BOUND_TYPES)
+        method = self._check_method("quantile_cb", method)
+        check_alpha_ci(alpha_ci)
+        width = int(self.additive.size + self.multiplicative.size)
+        Zp = prepare_Z(Z, self.feature_names, self._model_spec)
+        check_covariate_width(Zp, self._all_names)
+        rows = np.asarray(covariate_rows(Zp, width), dtype=float)
+        u, rows, _ = paired_probabilities(p, rows)
+        uniq, which = unique_rows(rows)
+        if method == "bootstrap":
+            # (every row's curve from one set of refits)
+            size = self.x.size
+            curves = self._bootstrap_curves(
+                np.tile(self.x, uniq.shape[0]),
+                np.repeat(uniq, size, axis=0),
+                "sf",
+                n_boot,
+                random_state,
+            ).reshape(-1, uniq.shape[0], size)
+            draws = np.full((curves.shape[0], u.size), np.nan)
+            for k in range(uniq.shape[0]):
+                at = which == k
+                draws[:, at] = quantiles_of_draws(self.x, curves[:, k], u[at])
+            return interval_of_quantiles(
+                draws, u, alpha_ci, bound, "method='wald'"
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
+
+        def sf_bound(k: int, side: str, level: float) -> npt.NDArray:
+            return self.cb(
+                self.x,
+                uniq[k],
+                alpha_ci=level,
+                bound=side,
+                bound_type=bound_type,
+            )
+
+        return inverted_bounds(sf_bound, self.x, u, which, alpha_ci, bound)
+
     def _check_method(self, name: str, method: Any) -> str:
         """The ``method`` of ``cb`` and ``param_cb``: ``'wald'``, or
         ``'bootstrap'`` where the model holds its data."""
@@ -1498,8 +1600,6 @@ class CoxAalenModel(
         random_state: Any,
     ) -> npt.NDArray:
         """``cb(method='bootstrap')`` (see :meth:`cb`)."""
-        assert self._fit_data is not None
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()
@@ -1513,20 +1613,9 @@ class CoxAalenModel(
             shape = t.shape
         rows = np.broadcast_to(rows, (t.size, width))
         # Past the model's last time the curve holds its value there.
+        assert self._fit_data is not None
         q = np.minimum(t, float(np.max(self._fit_data[0])))
-        draws = curve_draws(
-            self._resampling(),
-            q,
-            rows != 0,
-            on,
-            n_boot,
-            random_state,
-            lambda fit: fit._cumulative_hazard(q, rows)[0],
-            lambda fit: np.isin(np.arange(width), fit.aliased),
-            lambda fit: float(np.max(fit._fit_data[0])),
-            self._all_names,
-            np.isin(np.arange(width), self.aliased),
-        )
+        draws = self._bootstrap_curves(q, rows, on, n_boot, random_state)
         estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
         out = percentile_interval(
             draws,
@@ -1538,6 +1627,33 @@ class CoxAalenModel(
             alternative="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
+
+    def _bootstrap_curves(
+        self,
+        t: npt.NDArray,
+        rows: npt.NDArray,
+        on: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The refits' ``on`` at each time of ``t``, paired with the
+        covariate ``rows``, a refit a row: ``nan`` past its own last time
+        and where it could not estimate a coefficient that the row uses."""
+        assert self._fit_data is not None
+        width = rows.shape[1]
+        return curve_draws(
+            self._resampling(),
+            t,
+            rows != 0,
+            on,
+            check_n_boot(200 if n_boot is None else n_boot),
+            random_state,
+            lambda fit: fit._cumulative_hazard(t, rows)[0],
+            lambda fit: np.isin(np.arange(width), fit.aliased),
+            lambda fit: float(np.max(fit._fit_data[0])),
+            self._all_names,
+            np.isin(np.arange(width), self.aliased),
+        )
 
     # -- concordance ------------------------------------------------------
 
