@@ -267,6 +267,10 @@ class FitInputsMixin:
         discrete: bool
         supports_mpp: bool
 
+        def _fit_from_surpyval_data(
+            self, surv_data: SurpyvalData, how: str = "MLE"
+        ) -> Parametric: ...
+
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
