@@ -2220,6 +2220,23 @@ def _refuse_shared_names(
         )
 
 
+def _say_no_predictions(names: list, estimated: npt.NDArray) -> None:
+    """Warn that a fit's predictions mean nothing, where one of its
+    parameters ``names`` is reported as infinite: a shape close to 0 takes
+    ``alpha`` past the range of a double, at a likelihood that is finite."""
+    past = [n for n, v in zip(names, estimated) if not np.isfinite(v)]
+    if not past:
+        return
+    warnings.warn(
+        f"The joint fit's {', '.join(past)} is past the largest number there "
+        "is (inf), as its shape has run close to 0. Do not use its "
+        "predictions: they are nan, or a survival of 1 at every age. The data "
+        "say too little of how the hazard changes with age. Fit fewer "
+        "covariates, or collect data on more failures.",
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def _say_no_covariance(maximum: str) -> None:
     """Warn that a fit has no standard errors, unless what it says of its
     ``maximum`` has said so."""
@@ -2525,6 +2542,7 @@ def _fit(
             estimated,
             covariance,
         )
+    _say_no_predictions(kept_names, estimated)
     where = [full_names.index(name) for name in kept_names]
     params = np.full(len(full_names), np.nan)
     params[where] = estimated
