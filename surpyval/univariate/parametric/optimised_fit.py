@@ -953,6 +953,18 @@ turnbull_estimator, hr
 
             for start in starts:
                 results = self._better_fit(model, results, *from_start(start))
+            # (a member the family knows to be above the fit)
+            above = (
+                None
+                if how != "MLE" or proven
+                else self._start_above_fit(
+                    surv_data, results, (offset, zi, lfp, fixed)
+                )
+            )
+            if above is not None:
+                with ignoring_warnings():
+                    found = from_start(above)
+                results = self._better_fit(model, results, *found)
             results = self._searched_again(model, results, fixed, from_start)
         else:
             model.fitting_info = fitting_info

@@ -515,6 +515,50 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([onp.log(alpha), 1.0 / beta, 1.0])]
 
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """On failures at known ages, the member that the proof of whether
+        there is a maximum found (``_generalized_gamma_maximum``), where it
+        is more likely than the fit. On ages close together for their size
+        the searches from the LogNormal and the Weibull can stop below it:
+        seven failures near 1.7e9 ended at -13.1236, against -12.9015 at
+        the member (the second reading)."""
+        offset, zi, lfp, fixed = options
+        if offset or zi or lfp or fixed or surv_data.weighted:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            decide,
+        )
+        from surpyval.univariate.parametric._maximum_exists import (
+            failure_ranges,
+        )
+
+        rows = failure_ranges(self, surv_data)
+        if (
+            onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
+            or not len(rows.start)
+            or not onp.all(rows.start == rows.end)
+            or len(rows.start) != len(surv_data.x)
+            or onp.ptp(rows.start) == 0
+        ):
+            return None
+        found = decide(rows.start, rows.weight)
+        if found.exists is False or found.member is None:
+            return None
+        member = onp.array(found.member, dtype=float)
+        with onp.errstate(all="ignore"):
+            value = float(
+                onp.sum(rows.weight * self.log_df(rows.start, *member))
+            )
+        fit = -float(results.get("_neg_ll", onp.inf))
+        if not (value > fit + 1e-9 * max(1.0, abs(value))):
+            return None
+        return member
+
     @staticmethod
     def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
         """The standardised log time ``(ln x - mu) / sigma`` and ``x``
@@ -985,6 +1029,14 @@ class _LogGamma_(GeneralizedGamma_):
         self.support = (-np.inf, np.inf)
 
     def _offset_limit_family(self) -> Any:
+        return None
+
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
         return None
 
     def _warn_if_below_a_limit(

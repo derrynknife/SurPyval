@@ -1259,6 +1259,18 @@ class FitInputsMixin:
         ``_parameter_initialiser`` by default."""
         return self._parameter_initialiser(data)
 
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """A start for the distribution's own parameters that the family
+        knows to be more likely than the maximum-likelihood fit
+        ``results`` (``_neg_ll``), searched from once more; ``None`` by
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        return None
+
     def _alternative_base_starts(
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
