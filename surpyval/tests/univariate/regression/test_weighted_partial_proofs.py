@@ -9,7 +9,6 @@ digits, over risk sets written out term by term.
 import pickle
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -18,6 +17,8 @@ from surpyval.serialisation import from_dict
 from surpyval.univariate.competing_risks.regression import fine_gray
 from surpyval.univariate.regression.proportional_hazards import case_cohort
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+
+mp = pytest.importorskip("mpmath")
 
 METHODS = (
     "prentice",

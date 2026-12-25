@@ -5,7 +5,6 @@ proportional, is at the maximum of its likelihood
 import warnings
 
 import autograd.numpy as anp
-import mpmath as mp
 import numpy as np
 import pytest
 from autograd import grad, hessian
@@ -29,6 +28,8 @@ from surpyval.utils.intensity_proof import (
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
+
+mp = pytest.importorskip("mpmath")
 
 PROCESSES = {"CrowAMSAA": CrowAMSAA, "Duane": Duane, "CoxLewis": CoxLewis}
 

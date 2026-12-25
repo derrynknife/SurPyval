@@ -9,7 +9,6 @@ fixed before the first run.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.special import erfcx, log_ndtr
@@ -24,6 +23,8 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 from surpyval.utils.windowed_maximum_proof import windowed_proof
+
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 LINKS = ["cloglog", "probit"]
