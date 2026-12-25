@@ -4,6 +4,7 @@ likelihood written here from the formulas."""
 
 import warnings
 
+import mpmath as mp
 import numpy as np
 import pytest
 from scipy import special
@@ -335,6 +336,76 @@ def test_a_ceiling_is_above_every_member_in_its_triangle(law, zeros):
             assert use.sum() > 10
             slack = 1e-9 * (1 + np.abs(value[use]))
             assert np.all(top.highest[use] >= value[use] - slack)
+
+
+def _exact_slopes(law, low, high, a, b):
+    """The slopes in ``a`` and ``b`` of the log of the chance of an
+    interval of ``y``, in 400 digits."""
+    with mp.workdps(400):
+        a, b, low, high = (mp.mpf(float(v)) for v in (a, b, low, high))
+
+        def tails(z):
+            if law == "normal":
+                return mp.ncdf(z), mp.ncdf(-z), mp.npdf(z)
+            if law == "logistic":
+                F, S = 1 / (1 + mp.exp(-z)), 1 / (1 + mp.exp(z))
+                return F, S, F * S
+            w = mp.exp(z if law == "smallest" else -z)
+            one, other = -mp.expm1(-w), mp.exp(-w)
+            return (
+                *((one, other) if law == "smallest" else (other, one)),
+                w * other,
+            )
+
+        (F1, S1, g1), (F2, S2, g2) = tails(a + b * low), tails(a + b * high)
+        mass = F2 - F1 if a + b * (low + high) / 2 < 0 else S1 - S2
+        return float((g2 - g1) / mass), float((g2 * high - g1 * low) / mass)
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_an_interval_far_out_keeps_the_slope_of_its_chance(law):
+    """The density over the chance was the exponential of a difference of
+    logs, ``z - e^z + e^z``: nothing is left of ``z`` beyond 37, and the
+    slope was 1 in the place of ``e^z``."""
+    one = proof._LAWS[law]
+    none = np.zeros(0)
+    for low, high in ((0.5, 0.8), (0.1, 0.1001), (-0.4, 1.0)):
+        rows = proof._Rows(
+            *(one, proof._LAWS[one.mirror], *(6 * (none,))),
+            *(np.array([low]), np.array([high]), np.ones(1)),
+            *(none, none, 0.0, np.eye(2)),
+        )
+        for b in (1.0, 5.0):
+            for middle in (-120, -45, -38, -20, -3, 3, 20, 38, 45, 120):
+                a = middle - b * 0.5 * (low + high)
+                with np.errstate(all="ignore"):
+                    found = rows.failures(np.array([[a, b]]))[1][0]
+                wanted = _exact_slopes(law, low, high, a, b)
+                assert found == pytest.approx(wanted, rel=1e-9, abs=1e-9)
+
+
+def test_no_triangle_passes_on_a_slope_that_was_lost(monkeypatch):
+    """Six failed units and 68,184 still running: the first triangle has
+    the fit as a corner, and its ceiling came out at -7.7e17, so the fit
+    passed for proven."""
+    ends = np.array([[200.7] * 2, [0.597, 0.7834], [1.35] * 2])
+    x = np.r_[ends, [[1.607] * 2, [15.5] * 2]]
+    c, n = [-1, 2, 0, 1, 1], [2, 1, 3, 34092, 34092]
+    ceilings, seen = proof._ceilings, []
+
+    def watched(rows, corners, log_G, *rest):
+        out = ceilings(rows, corners, log_G, *rest)
+        phi = np.repeat(out.phi, 3)
+        with np.errstate(all="ignore"):
+            there = rows.value(corners.reshape(-1, 2), phi).reshape(-1, 3)
+        there = np.max(np.where(np.isfinite(there), there, -np.inf), axis=1)
+        seen.append(np.min(out.highest - there + 1e-9 * np.abs(there)))
+        return out
+
+    monkeypatch.setattr(proof, "_ceilings", watched)
+    model = quiet_fit(surv.GumbelLEV, x, c=c, n=n, lfp=True)
+    assert model.maximum in ("verified", "not proven")
+    assert len(seen) > 0 and np.nanmin(seen) >= 0
 
 
 def test_the_best_share_solves_its_equation():
