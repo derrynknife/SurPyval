@@ -69,6 +69,7 @@ from surpyval.utils.ways_out import refuses_other_letters
 from surpyval.utils.weights import as_weighted, few_effective_said_later
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     dataframe_covariates,
@@ -847,7 +848,17 @@ class DistributionalFitter(
         # Each coefficient's column, and its parameter
         column_of = np.concatenate([np.asarray(c, int) for c in positions])
         aliased = _alias(
-            Z_data, data.n, positions, coef_names, fixed, column_of
+            Z_data,
+            data.n,
+            positions,
+            coef_names,
+            fixed,
+            column_of,
+            # (with center=True a value is held at the covariates' means,
+            # about which a constant column is one of zeros)
+            np.array(
+                [n in fixed and not center for n in self.parameter_names]
+            ),
         )
         held = {**fixed, **{coef_names[j]: 0.0 for j in aliased}}
 
@@ -1821,16 +1832,18 @@ def _alias(
     coef_names: list[str],
     fixed: dict,
     column_of: npt.NDArray,
+    held: npt.NDArray,
 ) -> list[int]:
     """The coefficients (their numbers) the data cannot determine, each
-    parameter's columns checked on their own (every parameter has an
-    intercept), with one warning naming their columns of ``Z``."""
+    parameter's columns checked on their own, with one warning naming their
+    columns of ``Z``. A parameter is its own intercept, but for those
+    ``held`` at a value at covariates of 0, which take in no constant."""
     if Z.shape[0] == 0:
         return []
     n = np.asarray(n, dtype=float).reshape(-1)
     out: list[int] = []
     start = 0
-    for cols in positions:
+    for k, cols in enumerate(positions):
         numbers = np.arange(start, start + cols.size)
         start += cols.size
         free = np.array(
@@ -1839,15 +1852,20 @@ def _alias(
         if free.size == 0:
             continue
         Zf = Z[:, column_of[free]]
-        constant = constant_columns(Zf)
-        Zc = Zf - covariate_center(Zf, n)
+        if held[k]:
+            constant, Zc = np.all(Zf == 0, axis=0), Zf
+        else:
+            constant = constant_columns(Zf)
+            Zc = Zf - covariate_center(Zf, n)
         gram = Zc.T @ (n[:, None] * Zc)
-        out += free[aliased_columns(gram, Zf, constant)].tolist()
+        rows = Rows(Zf, intercept=not held[k])
+        out += free[aliased_columns(gram, rows, constant)].tolist()
     if out:
         warn_aliased(
             sorted({int(column_of[j]) for j in out}),
-            "they are constant (each parameter has its own intercept) or a "
-            "linear combination of the other columns on the same parameter",
+            "they are constant (each parameter that is not fixed has its own "
+            "intercept) or a linear combination of the other columns on the "
+            "same parameter",
         )
     return sorted(out)
 
