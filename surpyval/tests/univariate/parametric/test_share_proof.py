@@ -1,0 +1,478 @@
+"""Fits with a limited share (``lfp=True``) and with zeros (``zi=True``)
+that are proven to be the maximum (``fitters.share_proof``), against a
+likelihood written here from the formulas."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy import special
+from scipy.optimize import minimize
+
+import surpyval as surv
+from surpyval.univariate.parametric._maximum_exists import read_data
+from surpyval.univariate.parametric.fitters import share_proof as proof
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+LAWS = ("normal", "logistic", "smallest", "largest")
+MIRROR = {"smallest": "largest", "largest": "smallest"}
+
+
+def quiet_fit(dist, *args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(*args, **kwargs)
+
+
+def cdf(law, z):
+    if law == "normal":
+        return special.ndtr(z)
+    if law == "logistic":
+        return special.expit(z)
+    if law == "smallest":
+        return -np.expm1(-np.exp(z))
+    return np.exp(-np.exp(-z))
+
+
+def density(law, z):
+    if law == "normal":
+        return np.exp(-0.5 * z * z) / np.sqrt(2 * np.pi)
+    if law == "logistic":
+        return special.expit(z) * special.expit(-z)
+    return (
+        np.exp(z - np.exp(z)) if law == "smallest" else np.exp(-z - np.exp(-z))
+    )
+
+
+def log_likelihood(law, rows, a, b, p, f0=0.0):
+    """Of rows ``(kind, y, y2, n)`` with ``F = f0 + (1 - f0) p G(a + b y)``;
+    ``a``, ``b`` and the shares can be arrays."""
+    out = 0.0
+    with np.errstate(all="ignore"):
+        for kind, y, y2, n in rows:
+            G = cdf(law, a + b * y)
+            if kind == "exact":
+                term = (1 - f0) * p * b * density(law, a + b * y)
+            elif kind == "running":
+                term = (1 - f0) * (1 - p * G)
+            elif kind == "by":
+                term = f0 + (1 - f0) * p * G
+            elif kind == "between":
+                term = (1 - f0) * p * (cdf(law, a + b * y2) - G)
+            else:
+                term = f0
+            out = out + n * np.log(term)
+    return out
+
+
+def sample(rng, kinds, zeros=0):
+    rows = [("exact", rng.uniform(-1, 1), 0.0, 2)]
+    rows.append(("running", rng.uniform(-1, 1.2), 0.0, 3))
+    for kind in rng.choice(kinds, 7):
+        y, y2 = np.sort(rng.uniform(-1.2, 1.2, 2))
+        rows.append((str(kind), y, y2, int(rng.integers(1, 6))))
+    return rows + ([("zero", 0.0, 0.0, zeros)] if zeros else [])
+
+
+def as_data(rows, logs):
+    """The rows as ``fit`` takes them."""
+    x, c, n = [], [], []
+    for kind, y, y2, count in rows:
+        low, high = (y, y2 if kind == "between" else y)
+        ends = np.exp([low, high]) if logs else [low, high]
+        x.append([0.0, 0.0] if kind == "zero" else list(ends))
+        c.append({"running": 1, "by": -1, "between": 2}.get(kind, 0))
+        n.append(count)
+    return dict(x=np.array(x), c=np.array(c), n=np.array(n))
+
+
+def on_z(name, params):
+    """``a`` and ``b`` of ``z = a + b y``."""
+    first, second = params
+    if name in ("Weibull", "LogLogistic"):
+        return -second * np.log(first), second
+    return -first / second, 1.0 / second
+
+
+# -- a proven fit is the highest that a search finds ---------------------------
+
+ALL = ("exact", "running", "by", "between")
+CASES = [
+    (name, law, mode, kinds)
+    for name, law in (
+        ("Weibull", "smallest"),
+        ("LogNormal", "normal"),
+        ("LogLogistic", "logistic"),
+        ("Gumbel", "smallest"),
+        ("Normal", "normal"),
+        ("Logistic", "logistic"),
+        ("GumbelLEV", "largest"),
+    )
+    for mode, kinds in (
+        ("lfp", ("exact", "running")),
+        ("lfp", ALL),
+        ("zi", ALL),
+        ("both", ("exact", "running", "between")),
+    )
+    if mode == "lfp" or name in ("Weibull", "LogNormal", "LogLogistic")
+]
+
+
+@pytest.mark.parametrize("name, law, mode, kinds", CASES)
+def test_a_proven_fit_is_the_best_a_search_finds(name, law, mode, kinds):
+    rng = np.random.default_rng(
+        [2026, 12, CASES.index((name, law, mode, kinds))]
+    )
+    rows = sample(rng, kinds, zeros=0 if mode == "lfp" else 4)
+    logs = name in ("Weibull", "LogNormal", "LogLogistic")
+    model = quiet_fit(
+        getattr(surv, name),
+        **as_data(rows, logs),
+        lfp=mode != "zi",
+        zi=mode != "lfp",
+    )
+    assert model.maximum == "verified"
+    assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+    a, b = on_z(name, model.params)
+    q = (model.lfp_p - model.f0) / (1 - model.f0) if mode != "zi" else 1.0
+    top = log_likelihood(law, rows, a, b, q, model.f0)
+
+    n = 20_000
+    B = np.exp(rng.normal(0.7, 1.2, n))
+    A = -B * rng.uniform(-2.5, 2.5, n)
+    P = np.where(rng.random(n) < 0.2, 1.0, rng.random(n))
+    Z = rng.random(n)
+    P, Z = (P if mode != "zi" else 1.0), (Z if mode != "lfp" else 0.0)
+    found = log_likelihood(law, rows, A, B, P, Z)
+    best = int(np.nanargmax(np.where(np.isfinite(found), found, -np.inf)))
+
+    def negative(v):
+        value = log_likelihood(
+            law,
+            rows,
+            v[0],
+            np.exp(v[1]),
+            special.expit(v[2]) if mode != "zi" else 1.0,
+            special.expit(v[3]) if mode != "lfp" else 0.0,
+        )
+        return -value if np.isfinite(value) else 1e300
+
+    start = [A[best], np.log(B[best]), 1.0, 0.0]
+    climbed = minimize(
+        negative,
+        start,
+        method="Nelder-Mead",
+        options=dict(maxiter=4000, xatol=1e-9, fatol=1e-12),
+    )
+    assert -climbed.fun <= top + PROVEN_WITHIN
+    assert np.nanmax(found[np.isfinite(found)]) <= top + PROVEN_WITHIN
+
+
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("Exponential", (0.1,)),
+        ("Rayleigh", (8.0,)),
+        ("Gamma", (4.0, 0.4)),
+        ("InverseGaussian", (10.0, 30.0)),
+    ],
+)
+@pytest.mark.parametrize("zeros", [0, 5])
+def test_exponential_families_are_proven(name, params, zeros):
+    dist = getattr(surv, name)
+    x = np.asarray(dist.qf(np.linspace(0.02, 0.98, 40), *params))
+    x[::4] = 1e3
+    c = (x > 14).astype(int)
+    x = np.concatenate([np.minimum(x, 14), np.zeros(zeros)])
+    c = np.concatenate([c, np.zeros(zeros, int)])
+    model = quiet_fit(dist, x, c=c, lfp=True, zi=zeros > 0)
+    assert model.maximum == "verified"
+    if zeros:
+        assert model.f0 == pytest.approx(5 / 45, abs=1e-6)
+    # The likelihood as the package has it, at many others
+    rng = np.random.default_rng([48, zeros])
+    best = -model.neg_ll()
+    for _ in range(300):
+        near = model.params * np.exp(rng.normal(0, 0.4, dist.k))
+        f0 = rng.uniform(0, 0.4) if zeros else 0.0
+        p = rng.uniform(f0 + 0.01, 1)
+        other = -dist._neg_ll_func(model.surv_data, *near, 0.0, f0, p)
+        assert other <= best + PROVEN_WITHIN
+
+
+def test_a_share_of_one_is_the_fit_without_a_share():
+    """Every failure comes after the running units: nothing says that some
+    units may never fail."""
+    x, c = [2, 3, 5, 6, 8, 9], [1, 1, 0, 0, 0, 0]
+    for dist in (surv.Weibull, surv.LogNormal, surv.Logistic):
+        limited = quiet_fit(dist, x, c=c, lfp=True)
+        plain = quiet_fit(dist, x, c=c)
+        assert limited.maximum == "verified" and limited.lfp_p == 1
+        assert limited.neg_ll() == pytest.approx(plain.neg_ll(), abs=1e-7)
+
+
+# -- two peaks ----------------------------------------------------------------
+
+
+def test_the_lower_of_two_peaks_is_given_up_for_the_higher():
+    # Failed at 4, by 1, after 0 and by 3: a peak with no zeros (shape
+    # 0.8945) and a lower one with a third of them (shape 4.2986)
+    data = surv.SurpyvalData(xl=[4, -np.inf, 1e-9], xr=[4, 1, 3])
+    model = quiet_fit(
+        surv.Weibull, xl=[4, -np.inf, 1e-9], xr=[4, 1, 3], zi=True
+    )
+    assert model.maximum == "verified" and model.f0 == 0
+
+    def negative(v):
+        value = surv.Weibull._neg_ll_func(
+            data, *np.exp(v[:2]), 0.0, special.expit(v[2]), 1.0
+        )
+        return float(value) if np.isfinite(value) else 1e300
+
+    lower = minimize(
+        negative,
+        [np.log(3.2), np.log(4.3), -0.7],
+        method="Nelder-Mead",
+        options=dict(maxiter=4000, xatol=1e-10, fatol=1e-13),
+    )
+    assert np.exp(lower.x[1]) == pytest.approx(4.2986, abs=1e-2)
+    assert lower.fun > model.neg_ll() + 0.07
+    at = (np.exp(lower.x[:2]), 1.0, float(special.expit(lower.x[2])))
+    found = proof.prove_shares(surv.Weibull, data, at, (False, True))
+    assert found.higher and found.short_by is None
+    better = surv.Weibull._neg_ll_func(data, *found.params, 0.0, found.f0, 1.0)
+    assert better < lower.fun
+
+
+# -- the parts of the proof ------------------------------------------------
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_the_laws_have_the_shapes_the_proof_needs(law):
+    one = proof._LAWS[law]
+    z = np.linspace(-12, 6, 400)
+    if law == "largest":
+        z = -z
+        z = np.sort(z)
+    np.testing.assert_allclose(np.exp(one.log_G(z)), cdf(law, z), rtol=1e-9)
+    np.testing.assert_allclose(
+        np.exp(one.log_g(z)), density(law, z), rtol=1e-9
+    )
+    hazard, excess = one.hazard(z), one.excess(z)
+    size = 1e-9
+    assert np.all(np.diff(hazard) <= size) and np.all(np.diff(excess) >= -size)
+    np.testing.assert_allclose(
+        hazard, density(law, z) / cdf(law, z), rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        excess, hazard - one.rho(z), rtol=1e-6, atol=1e-12
+    )
+    bend = one.kappa(z, z)[0]
+    assert np.all(hazard * excess <= bend * (1 + 1e-6))
+    low, high = z[:-7], z[7:]
+    least, most = one.kappa(low, high)
+    for k in range(8):
+        between = one.kappa(z[k : k + len(low)], z[k : k + len(low)])[0]
+        assert np.all(between >= least - 1e-12)
+        assert np.all(between <= most + 1e-12)
+    # the mirror image
+    other = proof._LAWS[one.mirror]
+    np.testing.assert_allclose(
+        np.exp(other.log_G(-z)), 1 - cdf(law, z), rtol=1e-6, atol=1e-12
+    )
+
+
+def _packed(law, rows, zeros):
+    """The rows for ``_ceilings``, as the package packs them."""
+    names = {
+        "normal": "Normal_",
+        "logistic": "Logistic_",
+        "smallest": "Gumbel_",
+        "largest": "GumbelLEV_",
+    }
+    if zeros:
+        names = {**names, "normal": "LogNormal_", "smallest": "Weibull_"}
+        names["logistic"] = "LogLogistic_"
+    data = surv.SurpyvalData(**as_data(rows, zeros))
+    return proof._rows_of(names[law], data, (0.0, 1.0), zeros)
+
+
+@pytest.mark.parametrize("zeros", [False, True])
+@pytest.mark.parametrize("law", LAWS)
+def test_a_ceiling_is_above_every_member_in_its_triangle(law, zeros):
+    if law == "largest" and zeros:
+        pytest.skip("GumbelLEV takes no zeros")
+    rng = np.random.default_rng([4, LAWS.index(law), zeros])
+    sign = -1.0 if zeros else 1.0
+    for _ in range(8):
+        rows = sample(rng, ALL, zeros=3 if zeros else 0)
+        packed = _packed(law, rows, zeros)
+        k = 60
+        middle = np.stack(
+            [rng.normal(0, 1.5, k), np.exp(rng.normal(0.3, 0.8, k))], axis=1
+        )
+        size = 10 ** rng.uniform(-3, 0.5, k)
+        corners = middle[:, None] + size[:, None, None] * rng.normal(
+            size=(k, 3, 2)
+        )
+        corners[:, :, 1] = np.maximum(corners[:, :, 1], 0.0)
+        with np.errstate(all="ignore"):
+            log_G = np.stack(
+                [packed.log_cdf(corners[:, i]) for i in range(3)], axis=1
+            )
+            top = proof._ceilings(packed, corners, log_G)
+        for _ in range(20):
+            w = rng.dirichlet([0.6, 0.6, 0.6], k)
+            t = np.einsum("ki,kij->kj", w, corners)
+            share = np.exp(np.minimum(top.phi * rng.uniform(0.3, 2, k), 0.0))
+            p, f0 = (1.0, 1.0 - share) if zeros else (share, 0.0)
+            value = log_likelihood(law, rows, sign * t[:, 0], t[:, 1], p, f0)
+            use = np.isfinite(value) & np.isfinite(top.highest)
+            assert use.sum() > 10
+            slack = 1e-9 * (1 + np.abs(value[use]))
+            assert np.all(top.highest[use] >= value[use] - slack)
+
+
+def test_the_best_share_solves_its_equation():
+    rng = np.random.default_rng(6)
+    for sure in (0.0, 3.0):
+        rows = proof._ONLY_RUNNING._replace(
+            never=np.zeros(5), n_never=np.arange(1.0, 6.0), sure=sure
+        )
+        log_G = -(10.0 ** rng.uniform(-6, 2.5, (200, 5)))
+        phi = rows.best_share(log_G, 7.0)
+        odds = rows.odds_of(phi, log_G)
+        assert np.all(phi <= 0) and np.all(odds <= 7.0 * (1 + 1e-13))
+        inside = phi < 0
+        assert inside.any()
+        np.testing.assert_allclose(odds[inside], 7.0, rtol=1e-9)
+
+
+# -- zeros split off ----------------------------------------------------------
+
+
+def test_a_unit_that_entered_late_says_nothing_of_the_zeros():
+    x = np.array([0, 0, 3, 5, 8, 9, 6, 7.0])
+    c = np.array([0, 0, 0, 0, 0, 1, 0, 0])
+    tl = np.array([-np.inf] * 6 + [2.0, 4.0])
+    model = quiet_fit(surv.Weibull, x, c=c, tl=tl, zi=True)
+    rest = quiet_fit(surv.Weibull, x[2:], c=c[2:], tl=tl[2:])
+    assert model.maximum == rest.maximum == "verified"
+    # Two of the six that were seen from the start
+    assert model.f0 == pytest.approx(2 / 6, abs=1e-6)
+    assert model.params == pytest.approx(rest.params, rel=1e-5)
+    of_zeros = 2 * np.log(1 / 3) + 4 * np.log(2 / 3)
+    assert model.neg_ll() == pytest.approx(rest.neg_ll() - of_zeros, abs=1e-6)
+
+
+def test_a_fixed_parameter_is_no_hindrance_to_the_zeros_alone():
+    x = [0, 0, 3, 5, 8, 9.0]
+    for fixed in ({"beta": 2.0}, {"f0": 0.4}):
+        model = quiet_fit(surv.Weibull, x, zi=True, fixed=fixed)
+        assert model.maximum in ("verified", "not proven")
+        assert np.isfinite(model.neg_ll())
+
+
+# -- what is not proven -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dist, data, options",
+    [
+        # Late entry with a limited share
+        (surv.Weibull, dict(tl=1.0), dict(lfp=True)),
+        # A window that ends, with zeros or a share
+        (surv.LogNormal, dict(tr=60.0), dict(lfp=True)),
+        # A family with no ceiling known
+        (surv.Gompertz, {}, dict(lfp=True)),
+        # A parameter held
+        (surv.Weibull, {}, dict(lfp=True, fixed={"beta": 2.0})),
+    ],
+)
+def test_the_rest_is_not_proven(dist, data, options):
+    x = [3, 4, 6, 7, 9, 12, 30, 30, 31]
+    c = [0, 0, 0, 0, 0, 0, 1, 1, 1]
+    model = quiet_fit(dist, x, c=c, **data, **options)
+    assert model.maximum != "verified" and model.maximum_gap is None
+
+
+# -- when there is a maximum --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dist, data, options, says",
+    [
+        (surv.Gamma, dict(x=[5, 5, 9], c=[0, 0, 1]), {}, "time .5."),
+        (surv.Gompertz, dict(x=[5, 5, 9], c=[0, 0, 1]), {}, "time .5."),
+        (
+            surv.Exponential,
+            dict(x=[5, 9, 5, 9], c=[-1, -1, 1, 1], n=[5, 3, 5, 7]),
+            {},
+            "same chance of failure, 0.4, at every age",
+        ),
+        (
+            surv.Rayleigh,
+            dict(x=[5, 5], c=[-1, 1], n=[2, 3]),
+            {},
+            "no single best answer.*second age",
+        ),
+        (
+            surv.Exponential,
+            dict(x=[5, 9], c=[1, 1]),
+            {},
+            "Cannot have only right censored data",
+        ),
+        (
+            surv.Weibull,
+            dict(x=[0, 5, 5, 9], c=[0, 0, 0, 1]),
+            dict(zi=True),
+            "time .5. is consistent with every unit that failed",
+        ),
+    ],
+)
+def test_a_limited_share_with_no_maximum_is_refused(dist, data, options, says):
+    with pytest.raises(NoFiniteMaximumError, match=says):
+        dist.fit(**data, lfp=True, **options)
+
+
+@pytest.mark.parametrize(
+    "dist, data, says",
+    [
+        (surv.Gompertz, dict(x=[0, 5, 5, 4], c=[0, 0, 0, 1]), "time .5."),
+        (surv.Exponential, dict(x=[0, 5, 6], c=[0, 1, 1]), "known to have"),
+        (
+            surv.InverseGaussian,
+            dict(x=[0, 5, 6, 60, 70], c=[0, 0, 0, 1, 1]),
+            "infinite mean",
+        ),
+    ],
+)
+def test_zeros_do_not_hide_that_there_is_no_maximum(dist, data, says):
+    with pytest.raises(NoFiniteMaximumError, match=says):
+        dist.fit(**data, zi=True)
+
+
+def test_a_limit_to_beat_counts_the_zeros():
+    """An InverseGaussian with intervals: its infinite mean is a limit to
+    beat, in the likelihood of every row."""
+    xl, xr = [5, 6, 60, 70, 7], [5, 6, np.inf, np.inf, 9]
+    plain = surv.SurpyvalData(xl=xl, xr=xr)
+    zeros = surv.SurpyvalData(xl=[0, 0, *xl], xr=[0, 0, *xr])
+    alone = read_data(surv.InverseGaussian, plain).limit
+    both = read_data(surv.InverseGaussian, zeros, zi=True).limit
+    share = 2 * np.log(2 / 7) + 5 * np.log(5 / 7)
+    assert both.what == alone.what
+    assert both.log_likelihood == pytest.approx(alone.log_likelihood + share)
+
+
+def test_an_exponential_share_is_read_from_the_youngest_age():
+    # Fewer failed at the youngest age than over all: there is a maximum
+    data = dict(x=[5, 9, 5, 9], c=[-1, -1, 1, 1], n=[2, 6, 8, 4])
+    assert (
+        read_data(surv.Exponential, surv.SurpyvalData(**data), lfp=True).limit
+        is None
+    )
+    model = quiet_fit(surv.Exponential, **data, lfp=True)
+    flat = 8 * np.log(8 / 20) + 12 * np.log(12 / 20)
+    assert -model.neg_ll() > flat + 0.1

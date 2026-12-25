@@ -42,6 +42,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.share_proof import split_zeros, zero_share
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -1281,7 +1282,9 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone and one from the fit without it.
+        from the failures alone and one from the fit without it. With zeros
+        too, where they split off the likelihood, the start from the
+        failures is that of the other units, and ``f0`` the zeros' share.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1299,6 +1302,14 @@ class FitInputsMixin:
             whole = None if offset else self._lfp_whole_start(surv_data)
             if whole is not None:
                 starts.append(whole)
+        split = split_zeros(surv_data) if lfp and zi and not offset else None
+        if split is not None:
+            failures = self._lfp_failures_start(split.rest, False)
+            if failures is not None:
+                f0 = zero_share(split, 0.0)[0]
+                f0 = float(np.clip(f0, 1e-3, 0.999))
+                p = f0 + (1.0 - f0) * failures[-1]
+                starts.append(np.array([*failures[:-1], p, f0]))
         return starts
 
     def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
