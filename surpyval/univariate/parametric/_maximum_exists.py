@@ -93,14 +93,7 @@ rows ask of the law, with the rest of the argument as above:
 
 - A limited failure population (``lfp``), with an exact failure: test 1 on
   the units that failed. Those still running may never fail, and keep a
-  probability of at least ``1 - p`` whatever the law does. Where the test
-  passes there is a maximum: the likelihood is at most that of the units
-  that failed, which falls to 0 on every other way out. So for the first
-  seven families, the Gamma, the Beta and the Gompertz.
-- An Exponential or a Rayleigh with a limited share: some unit must have
-  failed, and not every row allow a failure at 0. An exact failure or an
-  interval then settles it. On left and right censored rows the one way out
-  is the same chance at every age, as for the Gompertz without a share.
+  probability of at least ``1 - p`` whatever the law does.
 - A limited failure population with none: every law that the family runs to
   has its failures at one age (``_edge_laws.one_step``, with the proof). A
   member above the best of them proves a maximum, and there surely is one
@@ -781,30 +774,6 @@ def _limited_share_inspected(
     return Answer(refusal=why, limit=limit)
 
 
-def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
-    """The Exponential and the Rayleigh with a limited share."""
-    beyond = _bounded_on_one_side(dist, rows)
-    if beyond is not None:
-        return beyond
-    if not rows.one_sided or fewest_first(rows):
-        return Answer()
-    if not is_flat(rows):
-        return Answer(limit=flat_law(rows))
-    ages = np.where(np.isneginf(rows.start), rows.end, rows.start)
-    if np.ptp(ages) <= ROUNDING * np.max(np.abs(ages)):
-        # Every rate that is high enough, with a share of its own
-        return Answer(refusal=few_ages_refusal(dist.name, 1, "a second"))
-    limit = flat_law(rows)
-    why = edge_law_refusal(
-        dist.name,
-        limit.what,
-        _FLAT,
-        "Provide exact failure times or intervals, or fit without "
-        "`lfp=True`",
-    )
-    return Answer(refusal=why, limit=limit)
-
-
 def _with_zeros(
     split: Split, reader: _Reader, dist: Any, rows: Ranges
 ) -> Answer:
@@ -1001,18 +970,13 @@ _POSITION_SPREAD = {
     "GumbelLEV_": _Family("age", "sigma", "mu", 1.0 - _SEV),
 }
 
-#: Three more that can only gather at one time, or flatten
-_GATHER_OR_FLATTEN = {
-    "Gamma_": _GAMMA,
-    "Beta_": _BETA,
-    "Gompertz_": _Family(None, "shape"),
-}
-
 #: The families that can gather at one time or flatten
 _FAMILIES = {
     **_POSITION_SPREAD,
     "DiscreteWeibull_": _Family("log", "beta"),
-    **_GATHER_OR_FLATTEN,
+    "Gamma_": _GAMMA,
+    "Beta_": _BETA,
+    "Gompertz_": _Family(None, "shape"),
 }
 
 
@@ -1060,13 +1024,12 @@ _NO_HAZARD_RATIO = {
 def _share_reader(name: str, exact: bool) -> _Reader | None:
     """How a fit with a limited share is read, by whether some failure is
     exact."""
-    if name in ("Exponential_", "Rayleigh_"):
-        return _limited_share_of_one_parameter
     family = _POSITION_SPREAD.get(name)
-    if exact:
-        family = family or _GATHER_OR_FLATTEN.get(name)
-        return partial(_limited_share, family) if family else None
-    return partial(_limited_share_inspected, family) if family else None
+    if family is None:
+        return None
+    return partial(
+        _limited_share if exact else _limited_share_inspected, family
+    )
 
 
 def _split_reader(

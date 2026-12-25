@@ -1799,8 +1799,7 @@ def _prove_with_shares(
     """:func:`_prove` for a fit with a limited share, zeros or both
     (``fitters.share_proof``): ``search``, how far its answer can be below
     the maximum (``None`` where there is no proof) and the positions of the
-    shares on an end of their range. Where the proof comes upon parameters
-    that fit better, the search is to go on from them (``off_bound``)."""
+    shares on an end of their range."""
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
     if (
@@ -1828,7 +1827,7 @@ def _prove_with_shares(
         {i: v for i, v in _held_values(model).items() if i < k},
         bool(model.zi) and names["f0"] in info["fixed_idx"],
     )
-    if proof.short_by is None and not proof.higher:
+    if proof.short_by is None:
         return search, None, on_an_end
     found = values.copy()
     found[:k] = proof.params
@@ -1836,12 +1835,6 @@ def _prove_with_shares(
         found[names["lfp_p"]] = proof.p
     if model.zi:
         found[names["f0"]] = proof.f0
-    if proof.higher:
-        # (a share on its end is where a search cannot leave it)
-        for name, end in (("lfp_p", 1.0), ("f0", 0.0)):
-            if name in names and found[names[name]] == end:
-                found[names[name]] = abs(end - 1e-3)
-        return search._replace(off_bound=found), None, on_an_end
     res = OptimizeResult(search.res)
     if proof.moved:
         with np.errstate(all="ignore"):
