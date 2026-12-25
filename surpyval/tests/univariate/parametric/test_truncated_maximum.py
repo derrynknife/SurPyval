@@ -17,6 +17,7 @@ from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
+from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -1225,3 +1226,94 @@ def test_a_bootstrap_counts_the_truncated_resamples_that_run_to_a_law():
     assert 0 <= low < model.sf(6.0) < high <= 1
     text = " ".join(str(w.message) for w in caught)
     assert "with no finite maximum, kept at the estimate they reach" in text
+
+
+#: Samples with two peaks: the family, the data, the peak that the search
+#: from the data ends on, the higher one, and the log-likelihood of each
+TWO_PEAKS = {
+    "a law seen through windows": (
+        "LogNormal",
+        {
+            "x": [[5, 5], [1, 1], [1, 1], [1, 2]],
+            "c": [1, 0, 1, 2],
+            "n": [1, 1, 3, 2],
+            "tl": [4, 0, 0, 1],
+            "tr": [INF, 5, INF, 4],
+        },
+        ([0.38911, 0.50139], -3.19931),
+        ([14.95294, 5.96163], -3.17875),
+    ),
+    "rows that settle that there is a maximum": (
+        "Gumbel",
+        {
+            "x": [[2, 2], [6, 9], [1, 3], [4, 9], [6, 6], [2, 2]],
+            "c": [0, 2, 2, 2, 0, 1],
+            "n": [1, 3, 1, 3, 3, 3],
+            "tl": [-INF, 3, -INF, -INF, 3, 1],
+            "tr": [3, INF, 3, 9, 7, 7],
+        },
+        ([7.74052, 0.76321], -4.31743),
+        ([6.17305, 0.24960], -3.53508),
+    ),
+    "rows that do not": (
+        "Gumbel",
+        {
+            "x": [2, 3, 5, 3],
+            "c": [-1, 1, -1, 0],
+            "n": [1, 3, 1, 3],
+            "tl": [0, 1, 2, 2],
+            "tr": [9, 9, INF, 4],
+        },
+        ([3.14128, 0.37870], -5.22295),
+        ([3.61370, 1.91264], -5.03050),
+    ),
+}
+
+
+@pytest.mark.parametrize("case", TWO_PEAKS)
+def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
+    """Each was verified on the lower one."""
+    name, data, low, high = TWO_PEAKS[case]
+    dist = getattr(sp, name)
+    model, said = fitted(name, **data)
+    assert model.maximum == "verified" and not said
+    assert -model.neg_ll() == pytest.approx(high[1], abs=1e-5)
+    np.testing.assert_allclose(model.params, high[0], atol=2e-4)
+    # Both are peaks: the likelihood is lower all round each
+    for params, value in (low, high):
+        place, spread = params
+        at = tm.likelihood_at(dist, model.surv_data, params)
+        assert at == pytest.approx(value, abs=1e-5)
+        for turn in np.linspace(0, 2 * np.pi, 13):
+            beside = [
+                place + 0.05 * spread * np.cos(turn),
+                spread * np.exp(0.05 * np.sin(turn)),
+            ]
+            assert tm.likelihood_at(dist, model.surv_data, beside) < at
+
+
+def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
+    rng = np.random.default_rng(20261225)
+    lives = 100 * rng.weibull(2, 90)
+    entry = rng.uniform(0, 80, 90)
+    seen = lives > entry
+    x, tl = lives[seen][:30], entry[seen][:30]
+    data = {"x": np.minimum(x, 120), "c": (x > 120).astype(int), "tl": tl}
+    asked = []
+
+    def look(*args, **options):
+        asked.append((args, options, tm.member_above(*args, **options)))
+        return asked[-1][-1]
+
+    monkeypatch.setattr(mle, "member_above", look)
+    model, said = fitted("Weibull", **data)
+    assert model.maximum == "verified" and not said
+    # Asked once, with the fit's own log-likelihood, and without the climb
+    (_, _, value, _), options, found = asked[0]
+    assert len(asked) == 1 and found is None and options == {"climb": False}
+    assert value == pytest.approx(-model.neg_ll(), rel=1e-12)
+    monkeypatch.setattr(mle, "member_above", lambda *args, **options: None)
+    before, _ = fitted("Weibull", **data)
+    assert model.params.tolist() == before.params.tolist()
+    assert model.neg_ll() == before.neg_ll()
+    assert model.covariance().tolist() == before.covariance().tolist()

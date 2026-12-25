@@ -992,6 +992,17 @@ worth knowing what they are, because they explain the warnings you may see.
    takes the likelihood from formulas that hold far out, where a difference
    of two survival probabilities is rounding.
 
+   Windows can also leave a likelihood with two peaks, and a search ends on
+   one of them, which can be the lower. So after a search of truncated data
+   that ends on a peak, for the same families, SurPyval looks at some 200
+   other members, by the data and on the way to the best of the three laws.
+   Where one is more likely than the peak, the search goes on from there: a
+   LogNormal on seven units ended at a log-likelihood of -3.199, and now goes
+   on to -3.179. The look takes 1 to 3 ms up to 1,000 rows. It is not made
+   for a fit with an offset, ``zi``, ``lfp``, a fixed parameter or a known
+   hazard ratio. Nor is it a proof: what the fit gives is the highest peak
+   found, above every simpler law, not proven to be the highest.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without

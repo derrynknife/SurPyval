@@ -1089,20 +1089,32 @@ def _on_the_way(law: str, limit: Limit, age: float, steps: int) -> tuple:
 
 
 def member_above(
-    dist: Any, data: Any, value: float = -np.inf
+    dist: Any,
+    data: Any,
+    value: float = -np.inf,
+    limit: Limit | None = None,
+    climb: bool = True,
 ) -> npt.NDArray | None:
     """The ``params`` of a member of ``dist``, a location-scale family, more
     likely on truncated ``data`` than every law that the family tends to, and
     than a log-likelihood of ``value``, if a look on the way to the best of
     those laws and by the data finds one: the likelihood then has a maximum,
     at least as high. ``None`` where none was found, which proves nothing,
-    and for any other distribution."""
+    and for any other distribution. ``limit`` is :func:`best_limit`, where it
+    is known.
+
+    With ``climb`` the best member seen is followed uphill where it is not
+    above them itself. That is nearly all of the time that a look takes which
+    finds nothing: 17 ms on 100 rows, against 1.5. Asked with the lower of
+    the two peaks of 29 samples, the look found the way to the higher in 24
+    without it, and in 27 with it."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
         return None
     law, logs = _FAMILIES[behind][:2]
-    limit = number_to_beat(rows, logs)
+    if limit is None:
+        limit = number_to_beat(rows, logs)
     scaled, _, middle, wide, _ = _scaled(rows, logs)
     if not wide > 0 or limit.log_likelihood == np.inf:
         return None
@@ -1135,6 +1147,8 @@ def member_above(
     k = int(np.argmax(found))
     first = (slope[k], level[k])
     if not beaten(float(found[k])):
+        if not climb:
+            return None
         # (a grid can miss the top of a peak that is just above the limit)
         if value == -np.inf:
             k = int(np.argmax(found[:3]))
