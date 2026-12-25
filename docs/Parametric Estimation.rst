@@ -1351,6 +1351,9 @@ as for ten.
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
        ``MultiStateProportionalHazards``)
      - Any that they take
+   * - ``FineGray``, with strata, late entry and weights, and
+       ``CoxPH.fit_case_cohort`` with any of its methods
+     - Any that they take
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and

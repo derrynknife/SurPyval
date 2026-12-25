@@ -363,10 +363,18 @@ def _refuse_separated(rows: dict, delta: float) -> None:
     )
 
 
-def _solve(lik: WeightedCox, p: int, tol: float, what: str) -> tuple:
-    """``(beta, information, its inverse, converged)``."""
-    beta, converged, iters = newton(lik, p, tol)
-    _, _, info = lik.derivatives(beta)
+def _solve(lik: WeightedCox, tol: float, what: str) -> tuple:
+    """``(beta, information, its inverse, converged, gap)``: ``gap`` the
+    most that the log-likelihood can be below its maximum, where that is
+    proven, and ``None`` where it is not
+    (:meth:`~surpyval.univariate.regression.proportional_hazards._weighted_cox.WeightedCox.prove`).
+    """  # noqa: E501
+    beta, converged, iters = newton(lik, lik.Z.shape[1], tol)
+    _, score, info = lik.derivatives(beta)
+    gap = None
+    if np.all(np.isfinite(beta)):
+        beta, _, info, gap = lik.prove(beta, score, info)
+        converged = bool(converged) or gap is not None
     if not converged or not np.all(np.isfinite(beta)):
         warn_unverified(
             what,
@@ -382,7 +390,7 @@ def _solve(lik: WeightedCox, p: int, tol: float, what: str) -> tuple:
             "is constant or a combination of the others in the sample. "
             "Drop it and fit again."
         ) from None
-    return beta, info, bread, bool(converged)
+    return beta, info, bread, bool(converged), gap
 
 
 def _phase_two_borgan(
@@ -590,7 +598,7 @@ def fit_case_cohort(
     if method in ("self-prentice", "prentice"):
         sp_rows = _rows(s, "self-prentice")
         sp = _likelihood(sp_rows, mean, tie_method)
-        beta_sp, _, V, converged = _solve(sp, p, tol, what)
+        beta_sp, _, V, converged, gap = _solve(sp, tol, what)
         dfbeta = sp.score_residuals(beta_sp) @ V
         sub_rows = sp_rows["at_risk"]
         alpha = s.n_sub[0] / s.N[0]
@@ -600,11 +608,11 @@ def fit_case_cohort(
         beta = beta_sp
         if method == "prentice":
             p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
-            beta, _, _, converged = _solve(p_lik, p, tol, what)
+            beta, _, _, converged, gap = _solve(p_lik, tol, what)
     elif method == "lin-ying":
         rows = _rows(s, "lin-ying")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         dfbeta = lik.score_residuals(beta) @ V
         non_case = rows["at_risk"]
         D0 = dfbeta[non_case] - dfbeta[non_case].mean(axis=0)
@@ -618,14 +626,14 @@ def fit_case_cohort(
     elif method == "barlow":
         rows = _rows(s, "barlow")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         cov = robust_covariance(lik, beta, V, rows["unit"])
         naive = V
     else:  # the Borgan estimators
         kind = "self-prentice" if method == "borgan-i" else "lin-ying"
         rows = _rows(s, "borgan-i" if method == "borgan-i" else "borgan-ii")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged = _solve(lik, p, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what)
         resid = lik.score_residuals(beta)
         if kind == "self-prentice":
             sampled = s.n_sub
@@ -671,7 +679,8 @@ def fit_case_cohort(
     from scipy.stats import norm
 
     model.p_values = 2 * norm.sf(np.abs(model.beta / se))
-    model.maximum = reached(converged)
+    model.maximum = reached(converged, proven=gap is not None)
+    model.maximum_gap = gap
     model.center = np.zeros(p)
     model._fit_center = mean
     model.x = times
