@@ -43,14 +43,14 @@ from surpyval.univariate.trial_newton import (
     trial_curvature,
     trial_score,
 )
+from surpyval.univariate.trials_maximum import PROVEN_WITHIN
 
 __all__: list[str] = []
 
 #: The search stops where the squared Newton decrement is below this.
 _DECREMENT = 1e-20
-#: An answer is at a maximum where twice the rise that the next Newton step
-#: promises is below this.
-_ARRIVED = 1e-9
+#: The parts of half a count a coefficient that the starts add to the rows.
+_SHARES = (1.0, 1e-2, 1e-4, 1e-6)
 #: How far along each axis, in standard errors, a higher maximum is looked
 #: for, and the most times that it is looked for from a new one.
 _AXIS_STEPS = (-3.0, 3.0)
@@ -150,22 +150,35 @@ class FirthTrials(NamedTuple):
         self,
         at: npt.NDArray | None = None,
         along: npt.NDArray | None = None,
-    ) -> npt.NDArray:
-        """The start that :meth:`maximise` can always have: the maximum of the
-        likelihood, without the penalty, of the rows with half a failure and
-        half a survival a coefficient more, shared evenly among them. (The
-        penalty is worth as much under the logit link, in shares ``h_i``.)
-        That likelihood is concave with a finite maximum, whatever the
-        failures."""
+    ) -> list[npt.NDArray]:
+        """Starts for :meth:`maximise`: the maxima of the likelihood, without
+        the penalty, of the rows with a little added to their failures and to
+        their survivals, which is concave with a finite maximum whatever the
+        failures. First half a count a coefficient, shared evenly (what the
+        penalty is worth under the logit link, in the shares ``h_i / 2``),
+        then less and less of it (:data:`_SHARES`): where the covariates
+        separate the failures these go out along the way that the likelihood
+        rises, on which the maximum of the penalised one can be far."""
         from surpyval.univariate.binomial_regression import fit_glm
 
         n, k = self.X.shape
-        share = k / n
         X = self.X if along is None else self.X @ along
         offset = None if at is None else self.X @ at
-        return fit_glm(
-            self.y + share / 2.0, self.m + share, X, self.link, offset
-        )[0]
+        starts: list[npt.NDArray] = []
+        for part in _SHARES:
+            share = part * k / n
+            b = fit_glm(
+                self.y + share / 2.0,
+                self.m + share,
+                X,
+                self.link,
+                offset,
+                start=starts[-1] if starts else None,
+            )[0]
+            if not np.all(np.isfinite(b)):
+                break
+            starts.append(b)
+        return starts or [np.zeros(X.shape[1])]
 
     def maximise(
         self,
@@ -199,13 +212,16 @@ class FirthTrials(NamedTuple):
         )
 
     def is_maximum(self, b: npt.NDArray) -> bool:
-        """Whether ``b`` is a maximum: its next Newton step promises next to
-        no rise, and every direction from it leads down."""
+        """Whether ``b`` is a maximum: its next Newton step promises no more of
+        a rise than :data:`~surpyval.univariate.trials_maximum.PROVEN_WITHIN`,
+        as for a maximum-likelihood fit, and every direction from it leads
+        down."""
         with np.errstate(all="ignore"):
             gradient, minus, _ = self.slopes(b)
-            return _positive(minus) and bool(
-                gradient @ np.linalg.solve(minus, gradient) < _ARRIVED
-            )
+            if not _positive(minus):
+                return False
+            rise = 0.5 * float(gradient @ np.linalg.solve(minus, gradient))
+            return bool(rise <= PROVEN_WITHIN)
 
     def highest(
         self,
@@ -230,6 +246,9 @@ class FirthTrials(NamedTuple):
             if not (u.size and _positive(info)):
                 break
             size, axes = np.linalg.eigh(info)
+            if not size[0] > 0:
+                # (singular but for its rounding: there are no such axes)
+                break
             out = axes / np.sqrt(size)
             found = max(
                 (
@@ -252,7 +271,7 @@ class FirthTrials(NamedTuple):
         """The highest maximum found from :meth:`evened` and ``starts``, and
         whether the search for it converged. ``wide`` looks for others
         beside it too (:meth:`highest`)."""
-        every = (self.evened(), *starts)
+        every = (*self.evened(), *starts)
         if wide:
             b, _, converged = self.highest(every)
         else:
@@ -267,7 +286,7 @@ class FirthTrials(NamedTuple):
     ) -> tuple[npt.NDArray, float]:
         """The highest value found over ``at + along @ u``, with its ``u``: a
         point of the profile."""
-        u, top, _ = self.highest((start, self.evened(at, along)), at, along)
+        u, top, _ = self.highest((start, *self.evened(at, along)), at, along)
         return u, top
 
 
