@@ -1117,11 +1117,15 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     between two. The times within the cut-off need not be one stretch: a
     second, weaker candidate for the change widens the bounds to take it
     in. ``model.change_point`` has the ``candidates`` and their
-    ``log_likelihood`` to look at.
+    ``log_likelihood`` to look at. For ``CrowAMSAA``, ``Duane`` and
+    ``MusaOkumoto`` a bound can, now and then, leave out times inside the
+    stretch next to it where the likelihood is as high.
 
     With many failures the interval holds the true time at least as often
     as its level says, whatever the size of the change and the base model.
-    In samples it was measured on 1,000 simulated histories of each design:
+    (Where the data barely show the change that argument does not hold; the
+    interval is then very wide, and still held the true time.) In
+    samples it was measured on 1,000 simulated histories of each design:
 
     - a constant rate that changes once, by a factor of 1.5 to 3, with
       about 40 failures or 300: in 96% to 98% at 95%, and 93% to 95% at 90%;
@@ -1187,7 +1191,7 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
 
 
 def change_point_test(
-    model: Any, n_boot: int = 99, random_state: Any = None
+    model: Any, n_boot: int = 999, random_state: Any = None
 ) -> dict:
     """
     A test of "no change" against a change at an unknown time.
@@ -1211,8 +1215,8 @@ def change_point_test(
     model : ParametricRecurrenceModel
         A fit of ``ChangePoint(base).fit(x)`` (``tau`` estimated).
     n_boot : int, optional
-        The simulated data sets. Default 99, so the p-value is a
-        multiple of 0.01. Each takes as long as the fit did.
+        The simulated data sets. Default 999, so the p-value is a
+        multiple of 0.001. Each takes as long as the fit did.
     random_state : int or numpy.random.Generator, optional
         The seed, for a reproducible p-value.
 
