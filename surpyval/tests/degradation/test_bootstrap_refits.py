@@ -105,7 +105,7 @@ def test_a_warm_start_is_searched_once(monkeypatch):
     with warm_starts():
         warm = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 1
-    assert warm.maximum == "verified"
+    assert warm.maximum == "not proven"
     np.testing.assert_allclose(warm.params, cold.params, rtol=1e-6)
 
 
