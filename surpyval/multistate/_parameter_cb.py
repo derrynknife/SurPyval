@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._bootstrap import check_refits
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -111,6 +112,7 @@ class TransitionParameterBounds:
                 _bounds.likelihood_region(self)
             elif method != "wald":
                 _bounds.check_rows(self, method)
+                check_refits(n_boot, random_state)
 
         aliased = aliased_bound(self, name, bound, check)
         if aliased is not None:

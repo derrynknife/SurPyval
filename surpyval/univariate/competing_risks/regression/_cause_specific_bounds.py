@@ -38,6 +38,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.warnings import ignoring_warnings
 
 _PARAMETER = ("wald", "lr", "bootstrap", "bca")
 
@@ -187,7 +188,8 @@ class CauseSpecificBoundsMixin(CurveHooks):
             gone = {"lr": why, "bootstrap": why, "bca": why}
         method = check_bound_method(self, "param_cb", method, kinds, **gone)
         warn_past_tested(alpha_ci, method)
-        if method != "wald":
+
+        def of_the_cause() -> npt.NDArray:
             cause = list(self.event_idx_map)[k // np.shape(self.betas)[1]]
             own = self.models[cause]
             return own.param_cb(
@@ -198,10 +200,22 @@ class CauseSpecificBoundsMixin(CurveHooks):
                 n_boot=n_boot,
                 random_state=random_state,
             )
-        variance = np.diag(np.asarray(self.covariance(), dtype=float))
-        aliased = aliased_bound(self, name, bound)
+
+        def check() -> None:
+            # (an aliased coefficient is the cause's own model's too: what
+            # it refuses is refused, and what it says is said by this one)
+            if method == "wald":
+                self.covariance()
+            else:
+                with ignoring_warnings():
+                    of_the_cause()
+
+        aliased = aliased_bound(self, name, bound, check)
         if aliased is not None:
             return aliased
+        if method != "wald":
+            return of_the_cause()
+        variance = np.diag(np.asarray(self.covariance(), dtype=float))
         return wald_bound_on_support(
             float(self.params[k]),
             float(variance[k]),
