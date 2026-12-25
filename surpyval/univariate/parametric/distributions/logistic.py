@@ -5,6 +5,7 @@ import numpy.typing as npt
 from autograd.scipy.special import beta as abeta
 from autograd.scipy.special import expit
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -75,9 +76,9 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
-        return np.asarray(
-            self._fit_from_surpyval_data(data, how="MPP").params, dtype=float
-        )
+        with starting_point():
+            start = self._fit_from_surpyval_data(data, how="MPP").params
+        return np.asarray(start, dtype=float)
 
     def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

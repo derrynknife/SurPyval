@@ -17,6 +17,7 @@ from surpyval import (
     Rayleigh,
     Weibull,
 )
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.utils.surpyval_data import SurpyvalData
 
 DISTS = [
@@ -702,11 +703,16 @@ def test_one_parameter_distributions_fit_tied_data():
     )
 
 
-def test_probability_plotting_survives_a_degenerate_regression():
-    # MPP is exempt from the degeneracy check: it is a regression, not a
-    # likelihood maximisation, and it is how several distributions seed
-    # themselves. It must return finite parameters rather than nan.
-    model = Weibull.fit(np.array([10.0, 10.0, 10.0]), how="MPP")
+def test_a_degenerate_probability_plot_is_only_a_starting_point():
+    # A probability plot of one failure time has no slope, and is how
+    # several distributions seed themselves. As a start it must give finite
+    # parameters rather than nan; as the user's own fit it is refused, as
+    # the shape of 1 it returned was made up.
+    tied = np.array([10.0, 10.0, 10.0])
+    with pytest.raises(ValueError, match="probability plot cannot fit"):
+        Weibull.fit(tied, how="MPP")
+    with starting_point():
+        model = Weibull.fit(tied, how="MPP")
     assert np.isfinite(np.asarray(model.params, dtype=float)).all()
 
 
