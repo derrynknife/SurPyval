@@ -17,7 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from .._moments import power_product
+from .._moments import gamma_variance, power_product
 from .._residual_life import upper_gamma_scaled
 from ._stable import (
     log1mexp,
@@ -421,6 +421,9 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         return power_product(
             gamma_func(k), (alpha, m), log_factor=lambda: gammaln(k)
         )
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return gamma_variance(alpha, 1.0 / beta)
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

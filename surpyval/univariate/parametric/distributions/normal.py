@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
@@ -18,7 +20,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils import normal as norm
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from .._moments import normal_standard, symmetric_moment
+from .._moments import normal_standard, power_product, symmetric_moment
 from ._stable import normal_hazard
 
 
@@ -404,6 +406,9 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         np.float64(25.0)
         """
         return symmetric_moment(m, mu, sigma, normal_standard)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return power_product(1.0, (sigma, 2)) + 0.0 * mu
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

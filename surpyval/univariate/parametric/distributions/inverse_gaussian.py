@@ -690,6 +690,9 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
             )
         return total
 
+    def _var(self, mu: Any, lam: Any) -> Any:
+        return power_product(1.0, (mu, 3), (lam, -1))
+
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)
 

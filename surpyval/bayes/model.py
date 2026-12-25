@@ -1409,6 +1409,28 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             )
         return m
 
+    def _component_var(self) -> npt.NDArray:
+        """The variance of the base distribution at each point, by its own
+        formula (not from the moments, whose difference loses the digits of
+        a small spread beside a large mean)."""
+        th = self._theta()
+        dp = [
+            np.asarray(th[n], dtype=float) for n in self.dist.parameter_names
+        ]
+        try:
+            with np.errstate(all="ignore"):
+                v = np.asarray(self.dist._var(*dp), dtype=float)
+            if v.shape != dp[0].shape:
+                raise ValueError
+        except (ValueError, TypeError):
+            v = np.array(
+                [
+                    float(self.dist._var(*[a[i] for a in dp]))
+                    for i in range(len(dp[0]))
+                ]
+            )
+        return v
+
     def moment(self, n: int) -> float:
         """The ``n``-th raw moment of a new unit's life (no offset,
         limited-failure or zero-inflated form)."""
@@ -1451,15 +1473,17 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not np.isfinite(m1):
             return float("inf")
         if not (self.offset or self.lfp or self.zi):
-            # (a second moment that does not exist is nan in some families)
-            m2 = self._component_moment(2)
-            lost = float(self.posterior.weights[~np.isfinite(m2)].sum())
+            w = self.posterior.weights
+            each, means = self._component_var(), self._component_moment(1)
+            ok = np.isfinite(each) & np.isfinite(means)
+            lost = float(w[~ok].sum())
             if lost > 1e-12:
                 return self._infinite_variance(
                     f"the posterior gives probability {lost:.3g} to "
                     "parameters whose variance is infinite"
                 )
-            return float(float(self.posterior.weights @ m2) - m1**2)
+            # The mean of the variances and the variance of the means
+            return float(w[ok] @ (each[ok] + (means[ok] - m1) ** 2))
         # Each point's life is B (gamma + Y): B is 1 but for the mass f0
         # at 0, Y the base distribution. Its variance is
         # (1 - f0) var(Y) + f0 (1 - f0) (gamma + E[Y])^2 and its mean
@@ -1471,7 +1495,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         f0 = th.get("f0", np.zeros(N))
         ey = self._component_moment(1)
         with np.errstate(all="ignore"):
-            vy = self._component_moment(2) - ey**2
+            vy = self._component_var()
             means = (1 - f0) * (gamma + ey)
             v = (1 - f0) * vy + f0 * (1 - f0) * (gamma + ey) ** 2
         w = self.posterior.weights

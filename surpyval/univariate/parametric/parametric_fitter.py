@@ -30,7 +30,7 @@ from ._fit_inputs import (  # noqa: F401
     OutsideSupportError,
     normalise_how,
 )
-from ._moments import shifted_moment
+from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
@@ -1646,6 +1646,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             return x**n * self.df(x, *params)
 
         return quad(fun, *self.support)[0]
+
+    def _var(self, *params: Any) -> Any:
+        """The variance: a family's own closed form, or here
+        :func:`._moments.central_variance`."""
+        return central_variance(self, params)
 
     def _set_support(self, model: Any, offset: bool) -> Any:
         """Resolve and assign the fitted model's support interval.

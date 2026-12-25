@@ -285,6 +285,14 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
             )
         )
 
+    def _var(self, a: Any, b: Any) -> Any:
+        # infinite where the second moment is
+        with np.errstate(all="ignore"):
+            each = a / (a - 1.0) * (b / (a - 1.0))
+            out = each * ((a + b - 1.0) / (a - 2.0))
+        out = np.where(a > 2.0, out, np.inf)
+        return out[()] if isinstance(out, np.ndarray) else out
+
     def _mom(self, x: npt.NDArray) -> tuple[float, float]:
         r"""Method-of-moments estimate, solved in closed form.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from math import factorial
 from typing import Any
 
 import autograd.numpy as np
@@ -495,6 +496,24 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         out = power_product(angle / sine, (alpha, m))
         out = np.where(exists, out, np.inf)
         return out[()] if isinstance(out, onp.ndarray) else out
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        # With b = pi / beta: b (sin b - b cos b) / (sin(b)^2 cos b) scales
+        # squared; infinite, as the second moment is, for a shape up to 2
+        exists = onp.asarray(beta) > 2.0
+        shape = onp.where(exists, beta, 4.0)
+        b = onp.pi / shape
+        small = b < 0.5
+        bs = onp.where(small, b, 0.0)
+        series: Any = 0.0
+        for n in range(8, 0, -1):
+            c = (-1.0) ** (n + 1) * 2 * n / factorial(2 * n + 1)
+            series = series * bs * bs + c
+        rest = onp.where(small, series * bs**3, onp.sin(b) - b * onp.cos(b))
+        # (cos b from the nearer end, exact where the shape is next to 2)
+        cosine = onp.sin(onp.pi * (shape - 2.0) / (2.0 * shape))
+        out = power_product(b * rest / onp.sin(b) ** 2 / cosine, (alpha, 2))
+        return onp.where(exists, out, onp.inf)[()]
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

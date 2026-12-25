@@ -396,6 +396,9 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
             log_factor=lambda: m / 2 * np.log(2.0) + gammaln(k),
         )
 
+    def _var(self, sigma: Any) -> Any:
+        return power_product(2.0 - np.pi / 2.0, (sigma, 2))
+
     def entropy(self, sigma: Boxable) -> Boxable:
         r"""
         Differential entropy of the Rayleigh distribution,

@@ -1091,6 +1091,11 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             total = total + comb(m, k) * a ** (m - k) * scale**k * u_moment
         return power_product(total, (size, m))
 
+    def _var(self, alpha: Any, beta: Any, a: Any, b: Any) -> Any:
+        total = alpha + beta
+        standard = (alpha / total) * (beta / total) / (total + 1.0)
+        return power_product(standard, (b - a, 2))
+
     def entropy(
         self, alpha: Boxable, beta: Boxable, a: Boxable, b: Boxable
     ) -> Boxable:
