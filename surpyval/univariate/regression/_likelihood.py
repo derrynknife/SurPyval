@@ -24,6 +24,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
+    ParametricFitter,
     log1mexp,
     unboxed,
 )
@@ -33,6 +34,8 @@ from surpyval.utils.surpyval_data import SurpyvalData
 # Smallest positive float; used to floor probability masses so that
 # ``log`` stays finite for impossible (zero-width) intervals.
 _TINY = np.finfo(float).tiny
+
+_EPS = float(np.finfo(float).eps)
 
 #: The log of the smallest number there is, 4.9e-324: a log below it was not
 #: taken of a double.
@@ -62,7 +65,11 @@ def _window_forms(
     tail = lower > 0.5
     narrow = ~tail & (window < FEW_DIGITS * upper)
     narrow &= upper > _TINY / FEW_DIGITS
-    small = ~(tail | narrow) & (window < _TINY)
+    # (an ``F(low)`` below the normal range has few digits, or is 0 where
+    # its own function gave up, at 5e-311 say: nothing to one of 1e-290, and
+    # as much as all of one of 1e-308)
+    lost = (lower < _TINY) & (upper < _TINY / _EPS)
+    small = ~(tail | narrow) & ((window < _TINY) | lost)
     return tail, small, narrow
 
 
@@ -192,6 +199,16 @@ def _across(
     return rate(middle, rows) * width
 
 
+def _reversed_hazard(functions: Functions) -> AtRows:
+    """``f / F`` far down the lower tail: from the logs of both that the
+    distribution has of its own there, where it has them."""
+    try:
+        log_df, log_ff = functions("log_df_far"), functions("log_ff_far")
+    except (AttributeError, KeyError):
+        log_df, log_ff = functions("log_df"), _deep_log_ff(functions)
+    return lambda x, rows: np.exp(log_df(x, rows) - log_ff(x, rows))
+
+
 def _log_lower_window(
     low: npt.NDArray,
     high: npt.NDArray,
@@ -201,15 +218,13 @@ def _log_lower_window(
 ) -> Boxable:
     """:func:`log_window` for windows too far down the lower tail for
     ``F``."""
-    log_ff = functions("log_ff")
+    log_ff = _deep_log_ff(functions)
 
     def has_log(x: npt.NDArray, of: npt.NDArray) -> npt.NDArray:
         with onp.errstate(divide="ignore", invalid="ignore"):
             return onp.isfinite(unboxed(log_ff(x, of)))
 
-    def reversed_hazard(x: npt.NDArray, of: npt.NDArray) -> Boxable:
-        return np.exp(functions("log_df")(x, of) - log_ff(x, of))
-
+    reversed_hazard = _reversed_hazard(functions)
     floor = onp.full(rows.shape, onp.log(_TINY))
     have = has_log(high, rows)
     if not have.any():
@@ -230,6 +245,59 @@ def _log_lower_window(
     return at_high + np.where(both, inside, 0.0)
 
 
+#: A model's functions far down the lower tail, and the distribution's own
+#: that each is from.
+OWN_FORMS = {"log_ff_far": "log_ff", "log_df_far": "log_df"}
+
+
+def has_own(dist: Any, name: str) -> bool:
+    """Whether ``dist`` has a ``log_ff`` or ``log_df`` (``name``) of its own,
+    which keeps its digits where ``F`` or the density underflows, and not
+    the log of it."""
+    own = getattr(type(dist), name, None)
+    return own is not None and own is not getattr(ParametricFitter, name)
+
+
+def _has_far(functions: Functions) -> bool:
+    """Whether the model has ``log F`` where ``F`` underflows, from its
+    distribution (``log_ff_far``)."""
+    try:
+        functions("log_ff_far")
+    except (AttributeError, KeyError):
+        return False
+    return True
+
+
+def _deep_log_ff(functions: Functions) -> AtRows:
+    """``log F``, with the model's ``log_ff_far`` where it has one and ``F``
+    is below the normal range: its own ``log_ff``, a log taken of ``F``, has
+    few digits there or is -inf.
+
+    A window whose probability was still known to the distribution, e^-1791
+    say, stood at the floor, a constant 708. The row then had no slope, so
+    that a search could end where it was the most unlikely, and the proof of
+    a maximum took that constant for the likelihood."""
+    log_ff = functions("log_ff")
+    if not _has_far(functions):
+        return log_ff
+    far = functions("log_ff_far")
+
+    def value(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            plain = log_ff(x, rows)
+        # (a nan is not one of these, and stays a nan)
+        deep = unboxed(plain) <= onp.log(_TINY)
+        if not deep.any():
+            return plain
+        # (each evaluated only at its own rows, for autograd's sake)
+        out = _put(far(x[deep], rows[deep]), deep, onp.zeros(rows.shape))
+        if deep.all():
+            return out
+        return _put(log_ff(x[~deep], rows[~deep]), ~deep, out)
+
+    return value
+
+
 def log_window_error(
     low: npt.NDArray,
     high: npt.NDArray,
@@ -246,7 +314,8 @@ def log_window_error(
     every = onp.arange(low.shape[0])
 
     def at(name: str, x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
-        return onp.asarray(functions(name)(x[rows], rows), dtype=float)
+        by = _deep_log_ff(functions) if name == "log_ff" else functions(name)
+        return onp.asarray(by(x[rows], rows), dtype=float)
 
     def of_logs(
         higher: npt.NDArray, lower: npt.NDArray, by_rate: Any
@@ -288,8 +357,22 @@ def log_window_error(
             steps = onp.finfo(float).smallest_subnormal / upper[rows]
             steps = onp.where(upper[rows] < _TINY, steps, 0.0)
             steps[~onp.isfinite(above) | (above < _LOG_LEAST)] = 0.0
+            if _has_far(functions):
+                # (nor is it taken of ``F`` there)
+                steps[:] = 0.0
             gap = onp.minimum(above - below, 1.0)
             out[rows] += steps * (1.0 + 1.0 / gap)
+            # (where the lower end's ``F`` was lost it can be anything below
+            # the normal range)
+            narrow = inside & _few(above - below, above)
+            if narrow.any():
+                # (a hazard that is lost gives the window no probability)
+                at_ends = rows[narrow]
+                rate = _reversed_hazard(functions)(high[at_ends], at_ends)
+                sure = onp.isfinite(rate) & (onp.asarray(rate) > 0)
+                out[at_ends[~sure]] = onp.inf
+            lost = inside & ~(below > -onp.inf)
+            out[rows] += onp.where(lost, _TINY / upper[rows], 0.0)
     return onp.where(onp.isnan(out), onp.inf, out)
 
 
@@ -317,6 +400,8 @@ def _at_rows(
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
     def named(name: str) -> AtRows:
+        if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
+            raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 
@@ -342,6 +427,15 @@ def model_log_window_error(
         return off
     fits = in_range(low, Z, *params) & in_range(high, Z, *params)
     return onp.where(fits, off, onp.inf)
+
+
+def model_log_ff(
+    model: Any, x: npt.NDArray, Z: npt.NDArray, *params: Boxable
+) -> Boxable:
+    """``log F`` of a regression ``model`` at ``x``, one age for each row of
+    ``Z``, however far down the lower tail (:func:`_deep_log_ff`)."""
+    log_ff = _deep_log_ff(_at_rows(model, Z, params))
+    return log_ff(x, onp.arange(onp.shape(x)[0]))
 
 
 def support_start(model: Any) -> float:
@@ -420,7 +514,7 @@ def truncation_log_mass(
         log_mass = np.where(left, log_left, log_mass)
     right = ~lo_finite & hi_finite  # (-inf, tr)
     if right.any():
-        log_right = model.log_ff(stand_in(tr, right), Z, *params)
+        log_right = model_log_ff(model, stand_in(tr, right), Z, *params)
         log_mass = np.where(right, log_right, log_mass)
     return log_mass
 
@@ -432,10 +526,11 @@ def tail_is_known(
     an age range (interval- and left-censored rows, and truncation
     windows) is known at ``params`` to within ``within``. It is not far
     down the lower tail of a regression whose ``log_ff`` is the log of
-    ``ff``: below 2.2e-308 that has few digits, and where it is 0 the row
-    stands at a floor, whose slope is 0 and which is no likelihood
-    (:func:`log_window`). What is read from the likelihood's slopes there
-    proves nothing.
+    ``ff``, where the distribution's own does not take over
+    (:func:`_deep_log_ff`): below 2.2e-308 that has few digits, and where it
+    is 0 the row stands at a floor, whose slope is 0 and which is no
+    likelihood (:func:`log_window`). What is read from the likelihood's
+    slopes there proves nothing.
 
     Examples
     --------
@@ -448,10 +543,11 @@ def tail_is_known(
     >>> tail_is_known(fit.model, fit.data, 1e-6, *fit.params)
     True
 
-    With a shape of 200 the first unit had a chance of 1e-540:
+    With a shape of 200 the first unit had a chance of 1e-540, which a
+    Weibull still has the log of:
 
     >>> tail_is_known(fit.model, fit.data, 1e-6, 1000.0, 200.0, 0.0)
-    False
+    True
     """
     for low, high, Z in (
         (data.x_il, data.x_ir, data.Z_i),
@@ -468,9 +564,13 @@ def tail_is_known(
         ends = ~onp.isfinite(low) & onp.isfinite(high)
         if ends.any():
             p = onp.asarray(model.ff(high[ends], Z[ends], *params))
-            log_p = onp.asarray(model.log_ff(high[ends], Z[ends], *params))
+            log_p = onp.asarray(
+                model_log_ff(model, high[ends], Z[ends], *params)
+            )
             # (a log below any float's was not taken of ``ff``)
             by_log = onp.isfinite(log_p) & (log_p < _LOG_LEAST)
+            if _has_far(_at_rows(model, Z, params)):
+                by_log = onp.isfinite(log_p)
             steps = onp.finfo(float).smallest_subnormal
             if not onp.all((p >= _TINY) | by_log | (steps <= within * p)):
                 return False
@@ -503,7 +603,8 @@ def regression_neg_ll(
         ll = ll + (data.n_r * model.log_sf(data.x_r, data.Z_r, *params)).sum()
 
     if data.x_l.size > 0:
-        ll = ll + (data.n_l * model.log_ff(data.x_l, data.Z_l, *params)).sum()
+        found = model_log_ff(model, data.x_l, data.Z_l, *params)
+        ll = ll + (data.n_l * found).sum()
 
     if data.x_il.size > 0:
         # Interval censoring: P(xl < X < xr | Z) = F(xr) - F(xl).

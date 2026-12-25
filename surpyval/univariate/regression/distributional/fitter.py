@@ -78,6 +78,8 @@ from .._fit_skeleton import (
     LOG_MAX,
     MirroredDistributionAttrs,
     SearchVerdict,
+    at_known_tail,
+    below_floats,
     canonical_order,
     centred_copy,
     check_baseline_support,
@@ -98,6 +100,8 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import (
+    OWN_FORMS,
+    has_own,
     log_window,
     log_window_error,
     regression_neg_ll,
@@ -128,6 +132,7 @@ from ..regression_data import (
     truncation_window,
 )
 from . import _concave, _links, _one_shape
+from ._few_looks import fit_at_the_shares
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -675,6 +680,10 @@ class DistributionalFitter(
         given = at[: len(dist.parameter_names)]
 
         def named(name: str) -> Any:
+            if name in OWN_FORMS:
+                if not has_own(dist, OWN_FORMS[name]):
+                    raise AttributeError(name)
+                name = OWN_FORMS[name]
             fn = getattr(dist, name)
             return lambda x, rows: fn(x, *[p[rows] for p in given])
 
@@ -937,6 +946,7 @@ class DistributionalFitter(
         require_finite_fit(float(res.fun))
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
+        verdict = at_known_tail(verdict, bound, data_c, params_c)
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -1209,11 +1219,13 @@ class DistributionalFitter(
             None,
         )
         model.penalty = fit.penalty
-        model.maximum = reached(res.verified)
-        if not res.verified:
+        reason = below_floats(bound, data, params)
+        passed = res.verified and reason is None
+        model.maximum = reached(passed)
+        if not passed:
             from surpyval.utils.no_maximum import warn_unverified
 
-            warn_unverified("The penalised fit")
+            warn_unverified("The penalised fit", reason)
         return model
 
     def fit_from_df(
@@ -2003,29 +2015,28 @@ def _settle(
     was not used for the user's own.
 
     First whether the fit is one of many with the highest likelihood there is
-    (``unless_level``): there is then no single one to prove. If not, the
-    proof, else other starts, and what the data rule out. A search from
-    another start can end on a level too, so that is asked again of an answer
-    that is a new one."""
+    (``unless_level``): there is then no single one to prove. Of units each
+    looked at once, a search that ran off can have missed a fit that reaches
+    it (``._few_looks``). If not, the proof, else other starts, and what the
+    data rule out. A search from another start can end on a level too, so
+    that is asked again of an answer that is a new one."""
     data, centred, Z = rows
     words = SHARED_OUT if hasattr(bound.dist, "latency") else DISTRIBUTION
 
     def level(verdict: Any) -> Any:
         return unless_level(fun, verdict, data, bound.dist, words)
 
-    asked = level(verdict)
-    if asked is not verdict:
-        return asked, None
-    if verdict.derivatives is not None and not estimates_only_active():
-        short = shares_reached(data, bound.dist, fun, verdict.res.x)
-        if short is not None:
-            # As likely as any law can make them: nothing runs off
-            return (
-                SearchVerdict(
-                    verdict.res, "verified", verdict.derivatives, [], (), short
-                ),
-                None,
-            )
+    found = _of_few_looks(bound, fun, verdict, data, level)
+    if found is None and not estimates_only_active():
+        x = fit_at_the_shares(bound, centred, space)
+        if x is not None:
+            res = optimise_ph(fun, x, quiet=True)
+            derivatives = search_derivatives(fun, res.x)
+            other = SearchVerdict(res, reached(True), derivatives, [])
+            # (reached, though more is not known of it)
+            found = _of_few_looks(bound, fun, other, data, level) or other
+    if found is not None:
+        return found, None
     verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
     if verdict.gap is None:
         before = verdict.res
@@ -2041,6 +2052,30 @@ def _settle(
     return (
         _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse),
         higher,
+    )
+
+
+def _of_few_looks(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    data: SurpyvalData,
+    level: Any,
+) -> Any:
+    """``verdict`` of units each looked at once, where its fit gives every
+    look the share that had failed: one of many such fits (``level``), or as
+    likely as any law can make them, with nothing that runs off. ``None``
+    where neither is known."""
+    asked = level(verdict)
+    if asked is not verdict:
+        return asked
+    if verdict.derivatives is None or estimates_only_active():
+        return None
+    short = shares_reached(data, bound.dist, fun, verdict.res.x)
+    if short is None:
+        return None
+    return SearchVerdict(
+        verdict.res, "verified", verdict.derivatives, [], (), short
     )
 
 

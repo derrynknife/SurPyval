@@ -53,6 +53,28 @@ v0.36 (unreleased)
   period off the same simulated futures, so a shorter one is not, to the digit,
   what it gives alone at the same seed. A call for one period gives exactly
   what it did.
+- **A life that ages faster the longer since its last service.**
+  ``ServiceAgeing(dist)`` (ready-made as ``WeibullServiceAgeing``,
+  ``LogNormalServiceAgeing``, ``LogLogisticServiceAgeing``,
+  ``GammaServiceAgeing`` and ``ExponentialServiceAgeing``) is for things that
+  a service slows down but doesn't make new: a greased bearing, an oil
+  change, fresh water for cut flowers. ``fit`` takes each item's age and its
+  service times, and learns how fast the item ages as time passes since a
+  service, ``exp(b s)`` or ``1 + (s / theta)^p``, together with the life.
+  ``fit_timeline`` reads a log with a row per service. The model gives the life
+  under a planned interval (``at_interval``) or services at given ages
+  (``with_services``), and how much longer things last at one interval than at
+  another (``interval_effect``), with Wald, likelihood-ratio, bootstrap and BCa
+  bounds. Where nothing was serviced the data can't show the rate and the fit
+  refuses. Where the servicing was too much alike it warns, and
+  ``rate_share`` says how much of the answer comes from the servicing and not
+  from the assumed distribution. ``rate_score_test`` asks whether the time since
+  a service matters with no distribution assumed. See :doc:`Service Intervals`.
+- **Covariates in the two-clock fits.** ``WeibullEquivalence.fit`` (and every
+  ``Equivalence``) takes ``Z``, and ``fit_from_df`` takes ``Z_cols`` or a
+  ``formula``. A covariate speeds both clocks up alike, as in an accelerated
+  failure time model. Every prediction and bound of such a model takes ``Z``.
+  Fits without covariates give what they gave.
 
 **Changed.**
 
@@ -1051,7 +1073,7 @@ v0.36 (unreleased)
   (``HPP``) the exact interval. Parameters or refits that never reach the quantile count as
   infinite: an upper bound of ``inf`` says the data allow it.
 - ``next_failure(...)``: these answers in one call, as plain data (a dictionary a unit),
-  with 90% one-sided bounds on the cautious side by default.
+  with their bounds; ``bound="lower"`` gives the cautious side of each.
 - ``forecast(..., uncertainty="fit")``: prediction ranges that carry the fitted parameters'
   uncertainty as well as the count's, for each period and to each horizon, with the
   distribution of the total (``pmf``). They are calculated for the Poisson processes and a
@@ -1063,6 +1085,8 @@ v0.36 (unreleased)
 - **Log-logistic proportional odds and accelerated failure time fits with the shape held**
   (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
   shape lets fail. They gave a scale such as 1e-28, at times with no warning.
+- The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
+  that a square overflows (1e-152 and the like); it is right there now.
 - **Limited-failure fits** (``lfp=True``) **where fewer than 1 in 10 million units would
   still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
   to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
@@ -1092,10 +1116,12 @@ v0.36 (unreleased)
   run off.
 - Cure regressions no longer refuse data in which a unit that entered late was found
   failed, as if one failure age explained them.
-- Cure and zero-inflated regressions of units each looked at once, at few ages: a fit that
-  reaches the shares that failed is ``"verified"`` where it has as many parameters as there
-  are looks, and refused with "No single best fit" where it has more. Regressions of groups
-  looked at at several ages are refused so too, where they have parameters to spare.
+- Cure, zero-inflated and distributional regressions of units each looked at once, at few
+  ages: a fit that reaches the shares that failed is found even where the search runs off,
+  and is ``"verified"`` where it has as many parameters as there are looks, and refused with
+  "No single best fit" where it has more. Such fits warned of a likelihood that keeps
+  increasing. Regressions of groups looked at at several ages are refused so too, where they
+  have parameters to spare.
 - ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
   regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
   be the highest point of the likelihood.
@@ -1105,7 +1131,8 @@ v0.36 (unreleased)
   ratio is cured too.
 - **Joint models with failure modes:** the chance of failing by each mode was wrong where a
   mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
-  chance of failing at all was right.
+  chance of failing at all was right. Where a mode's shape is above 4, ``cif`` and its
+  bounds now take about ten times as long.
 - **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
   too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
   of an item's life. The integral over age is now split on both sides of it, at no cost in
@@ -1130,6 +1157,24 @@ v0.36 (unreleased)
   later have far larger hazards.
 - ``CoxLewis`` fits whose events come late in a long watch (a growth of more than e^700 over
   it) reach their maximum; their curve was ``nan``.
+- **More fits are proven to be the maximum of their likelihood**: most accelerated life
+  models, the Royston-Parmar splines (``RoystonParmar``, ``RoystonParmarPH``,
+  ``RoystonParmarPO``), ``ExponentialAH`` and ``GammaAFT`` on exact failures (with the shape
+  fixed, any censoring). ``model.maximum`` is then ``"verified"`` and ``model.maximum_gap``
+  is at most 0.000001. "Proof of the maximum" in the chapter on parametric estimation lists
+  the models and data. A fit of one of these on data where a proof is possible, but was not
+  found, is now ``"unverified"``, with a warning.
+- ``RoystonParmar``, its regressions and ``ExponentialAH`` refuse
+  (``NoFiniteMaximumError``) data proven to have no maximum: failures that one age explains,
+  and for ``ExponentialAH`` a group in which every unit was found failed and none is known
+  to have been running at any age. The error says what to do.
+- ``ExponentialAH`` on right-truncated data says so where its best baseline rate is 0, and
+  suggests ``center=True``.
+- A regression with a unit whose chance of failing in its range is below the smallest
+  floating-point number could stop far below the maximum and still pass its checks: an
+  accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
+  a chance is now taken from the distribution's own logarithm. Where that is not known the
+  fit says ``"unverified"``.
 
 v0.35 (24 December 2026)
 ------------------------

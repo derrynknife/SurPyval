@@ -76,6 +76,7 @@ surpyval.ExponentialMixtureCure
 surpyval.ExponentialPH
 surpyval.ExponentialPO
 surpyval.ExponentialPromotionTimeCure
+surpyval.ExponentialServiceAgeing
 surpyval.ExponentialZeroInflated
 surpyval.FineGray
 surpyval.FixedEventProbability
@@ -95,6 +96,7 @@ surpyval.GammaPH
 surpyval.GammaPO
 surpyval.GammaProcess
 surpyval.GammaPromotionTimeCure
+surpyval.GammaServiceAgeing
 surpyval.GammaZeroInflated
 surpyval.Gauss
 surpyval.GeneralizedF
@@ -138,6 +140,7 @@ surpyval.LogLogisticDistributional
 surpyval.LogLogisticEquivalence
 surpyval.LogLogisticMixtureCure
 surpyval.LogLogisticPromotionTimeCure
+surpyval.LogLogisticServiceAgeing
 surpyval.LogLogisticZeroInflated
 surpyval.LogNormal
 surpyval.LogNormalAFT
@@ -149,6 +152,7 @@ surpyval.LogNormalMixtureCure
 surpyval.LogNormalPH
 surpyval.LogNormalPO
 surpyval.LogNormalPromotionTimeCure
+surpyval.LogNormalServiceAgeing
 surpyval.LogNormalZeroInflated
 surpyval.LogRankResult
 surpyval.Logistic
@@ -231,6 +235,10 @@ surpyval.RoystonParmarRegression
 surpyval.Screening
 surpyval.SecondaryClock
 surpyval.SemiParametricRegressionModel
+surpyval.ServiceAgeing
+surpyval.ServiceAgeingFitter
+surpyval.ServiceAgeingModel
+surpyval.ServicedLife
 surpyval.StabilitySelection
 surpyval.StepSchedule
 surpyval.StepValuedError
@@ -252,6 +260,7 @@ surpyval.WeibullMixtureCure
 surpyval.WeibullPH
 surpyval.WeibullPO
 surpyval.WeibullPromotionTimeCure
+surpyval.WeibullServiceAgeing
 surpyval.WeibullZeroInflated
 surpyval.WienerProcess
 surpyval.YamadaDelayedS

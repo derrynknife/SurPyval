@@ -1354,7 +1354,25 @@ as for ten.
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``
      - Any censoring
    * - ``GammaAFT``
-     - Failures
+     - Failures; with the shape ``fixed``, any censoring
+   * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model
+       whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and
+       of a Gumbel with one of those two
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``AcceleratedLife`` of a LogNormal with a life model whose log life is a
+       sum, and of a Normal with ``Linear`` or ``GeneralLinear``
+     - Any censoring; or failures, truncated on either side
+   * - ``AcceleratedLife`` of a Logistic with ``Linear`` or ``GeneralLinear``
+     - Any censoring
+   * - ``AcceleratedLife`` of a Gamma with a life model whose log life is a sum
+     - Failures; with the shape ``fixed``, any censoring
+   * - ``AcceleratedLife`` of any of these with any other life model, at as many
+       different stresses as it has parameters
+     - As above
+   * - ``RoystonParmar`` on any scale, ``RoystonParmarPH``,
+       ``RoystonParmarPO``, where the fitted spline rises everywhere
+     - Any censoring; on the hazard scale with ``df=1`` (a Weibull), also
+       failures and right censored rows with left truncation
    * - ``Distributional``, with covariates on the parameter that sets the life
        and no other: of a Weibull, Exponential, LogNormal, LogLogistic, Normal,
        Logistic, Gumbel or GumbelLEV
@@ -1392,6 +1410,8 @@ as for ten.
        support (``model.held_at``)
      - Any censoring, with or without left truncation, unless the baseline
        is estimated at 0
+   * - ``ExponentialAH``, where the rate and every row's hazard are above 0
+     - Any censoring and truncation
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be

@@ -749,6 +749,7 @@ _NO_INTERVAL = {
     "mle_interval",
     "_BandWarnings.give",
     "RefitBounds.interval",
+    "_Region.bounds",  # (ServiceAgeingModel.cb and param_cb check it)
     "ConfidenceBounds.wrap",
     "MixtureModel.plot",
 }

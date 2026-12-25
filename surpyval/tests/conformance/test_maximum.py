@@ -1636,40 +1636,85 @@ def _search_joint(model, data):
 
 def _search_equivalence(model, data):
     """The equivalent-scale likelihood (with the clock-rate Jacobian) at
-    the model's parameters, in the logs of the positive ones and of k; a
-    k fitted at 0 is held out, and the likelihood must fall as k moves
-    off it."""
+    the model's parameters, in the logs of the positive ones and of k, and
+    the covariates' coefficients; a k fitted at 0 is held out, and the
+    likelihood must fall as k moves off it."""
     if data is None:
         return None
     from surpyval.univariate.equivalence import _Data, _log_lik
 
-    d = _Data(data["x"], data["x2"], data.get("c"), data.get("n"))
+    d = _Data(
+        data["x"],
+        data["x2"],
+        data.get("c"),
+        data.get("n"),
+        Z=data.get("Z"),
+    )
     dist = model.dist
+    at = len(dist.parameter_names)
     positive = [b[0] == 0 for b in dist.bounds]
-    theta0 = np.asarray(model.params[:-1], dtype=float)
-    k0 = float(model.params[-1])
+    k0 = float(model.k)
+    beta = np.asarray(model.params, dtype=float)[at + 1 :]
 
-    def natural(u):
+    def fun(u):
         theta = [
             anp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)
         ]
-        k = u[-1] if k0 == 0 else anp.exp(u[-1])
-        return theta, k
-
-    def fun(u):
-        theta, k = natural(u)
-        return -_log_lik(dist, d, theta, k)
+        k = u[at] if k0 == 0 else anp.exp(u[at])
+        return -_log_lik(dist, d, theta, k, u[at + 1 :])
 
     u = np.r_[
-        [np.log(t) if pos else t for t, pos in zip(theta0, positive)],
+        [np.log(t) if pos else t for t, pos in zip(model.params, positive)],
         0.0 if k0 == 0 else np.log(k0),
+        beta,
     ]
     held = ()
     if k0 == 0:
-        held = (u.size - 1,)
-        step = 1e-6 * np.median(d.h[d.h > 0]) / np.median(d.s[d.s > 0])
-        assert fun(u + np.r_[np.zeros(u.size - 1), step]) >= fun(u)
-    return [Search(fun, u, d.size, held=held)]
+        held = (at,)
+        step = np.zeros(u.size)
+        step[at] = 1e-6 * np.median(d.h[d.h > 0]) / np.median(d.s[d.s > 0])
+        assert fun(u + step) >= fun(u)
+    # (a coefficient in one over its covariate's units)
+    floor = np.r_[np.ones(at + 1), 1.0 / np.std(d.Z, axis=0)]
+    return [Search(fun, u, d.size, held=held, floor=floor)]
+
+
+def _search_service_ageing(model, data):
+    """The likelihood of a life that ages with the time since a service, in
+    the logs of its positive parameters and ``b`` times the typical time
+    since a service; a parameter held in the fit is out of it."""
+    if data is None:
+        return None
+    from surpyval.univariate._service_data import ServiceData, log_lik
+    from surpyval.univariate._service_rate import to_core
+
+    d = ServiceData(
+        data["x"], list(data["services"]), data.get("c"), data.get("n")
+    )
+    params = np.asarray(model.params, dtype=float)
+    positive = [lo == 0 for lo, _ in model._parameter_bounds()]
+    k = len(model.dist.parameter_names)
+    held = [q in model.fixed for q in model.parameter_names]
+    at = np.array(
+        [
+            np.log(v) if pos else v * d.ref if j >= k else v
+            for j, (v, pos) in enumerate(zip(params, positive))
+        ]
+    )[~np.array(held)]
+
+    def fun(u):
+        rest = iter(range(len(u)))
+        natural = []
+        for j, pos in enumerate(positive):
+            if held[j]:
+                natural.append(params[j])
+                continue
+            v = u[next(rest)]
+            natural.append(anp.exp(v) if pos else v / d.ref if j >= k else v)
+        core = to_core(model.rate_shape, natural[k:], d.ref)
+        return -log_lik(model.dist, d, natural[:k], model.rate_shape, core)
+
+    return [Search(fun, at, d.size)]
 
 
 def _search_excess_hazard(model, data):
@@ -1696,6 +1741,7 @@ def _search_gaps(model):
 
 SEARCHES: dict[str, Callable] = {
     "EquivalenceModel": _search_equivalence,
+    "ServiceAgeingModel": _search_service_ageing,
     "ExcessHazard": _search_excess_hazard,
     "JointModel": _search_joint,
     "Parametric": _search_parametric,

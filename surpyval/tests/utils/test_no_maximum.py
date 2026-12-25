@@ -67,6 +67,12 @@ def _starve_al(monkeypatch):
         return res, False
 
     monkeypatch.setattr(parameter_substitution, "verify_or_polish", unverified)
+    # and the proof of the maximum, which would rescue it
+    monkeypatch.setattr(
+        parameter_substitution,
+        "prove_verdict",
+        lambda fun, verdict, *a: verdict,
+    )
 
 
 def _starve_ah(monkeypatch):

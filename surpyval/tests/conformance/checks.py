@@ -78,6 +78,11 @@ def _ages_scaled(value, k):
         return {age * k: reading for age, reading in value.items()}
     if np.ndim(value) and len(value) and isinstance(value[0], Mapping):
         return [_ages_scaled(v, k) for v in value]
+    if getattr(value, "dtype", None) == object:
+        # a list of ages per row (an item's service times)
+        out = np.empty(len(value), dtype=object)
+        out[:] = [np.asarray(ages, dtype=float) * k for ages in value]
+        return out
     return np.asarray(value, dtype=float) * k
 
 

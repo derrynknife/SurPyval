@@ -21,6 +21,7 @@ from scipy.special import (
 from surpyval import GeneralizedF, SurpyvalData
 from surpyval.univariate.parametric import _likelihood_ratio
 from surpyval.univariate.parametric.distributions import _laplace_limit
+from surpyval.univariate.parametric.distributions._gamma_edge import GammaEdge
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 
 INF = np.inf
@@ -349,6 +350,25 @@ def test_the_edge_at_p_of_0_is_followed_far_from_its_best_law(
     assert found == pytest.approx(ends, abs=1e-4)
     for end in found:
         assert 2 * (least(end) - best) == pytest.approx(CRIT, abs=2e-3)
+
+
+def test_a_law_more_likely_than_the_best_is_not_in_the_region():
+    """The searches went to a sigma of 1e-152, where the density had lost its
+    digits, and the lower bound of the survival at 5.18 was 2.2e-308."""
+    x = np.array(ON_A_CUT_OFF)
+    data = SurpyvalData(x, np.repeat([-1, 0], [5, 9]))
+    neg_ll = _own_likelihood(data)
+    gamma = GeneralizedF._gg_fit(data)
+    lost = np.array([-19.35, np.log(1.03e-152), -2933.6])
+    edge = GammaEdge(neg_ll, gamma.params, gamma._neg_ll + CRIT / 2)
+    assert edge._room(lost) < 0
+
+    # Whatever a likelihood says out there
+    def says_too_much(theta):
+        return -3060.0 if theta[1] < 1e-100 else neg_ll(theta)
+
+    edge = GammaEdge(says_too_much, gamma.params, gamma._neg_ll + CRIT / 2)
+    assert edge._room(lost) < 0 < edge._room(edge.at)
 
 
 def test_a_bound_is_taken_out_to_what_it_joins():
