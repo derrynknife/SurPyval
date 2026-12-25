@@ -26,6 +26,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
 #: no product of three of them, and of a shape, leaves it.
 _FAR = 1e70
 
+#: The scale up to which, and one over it down to which, that is done.
+_LARGEST = 1e300
+
 #: The law of the log of the age, by the distribution's name: its name and
 #: its location and scale from the distribution's parameters.
 OF_THE_LOG: dict[str, tuple[str, Any]] = {
@@ -57,6 +60,22 @@ def _is_far(*factors: Any) -> bool:
     return False
 
 
+def takes_logs(dist: Any, dist_params: Any) -> bool:
+    """Whether :func:`by_the_log_age` has a law for ``dist``, at a scale that
+    is well inside the range of a double.
+
+    Past ``_LARGEST`` it is left to the distribution, whose answer there is
+    that nothing is known: a bound on the scale can end past the largest
+    double, and a likelihood that is known up to that would say it has no
+    end at all."""
+    if dist.name not in OF_THE_LOG:
+        return False
+    if dist.name not in _SCALE:
+        return True
+    scale = unboxed(_SCALE[dist.name](dist_params))
+    return bool(1.0 / _LARGEST < scale < _LARGEST)
+
+
 def by_the_log_age(
     dist: Any, x: Any, phi: Boxable, log_phi: Any, dist_params: Any
 ) -> tuple[Any, Any, tuple] | None:
@@ -67,8 +86,7 @@ def by_the_log_age(
     size, or ``dist`` has no such law. ``log_phi`` is called for the log of
     ``phi``. Ages of 0 and ``inf`` are left to the distribution
     (``None``)."""
-    found = OF_THE_LOG.get(dist.name)
-    if found is None:
+    if not takes_logs(dist, dist_params):
         return None
     inside = x[(x > 0) & onp.isfinite(x)]
     scale = _SCALE[dist.name](dist_params) if dist.name in _SCALE else 1.0
@@ -76,7 +94,7 @@ def by_the_log_age(
         return None
     import surpyval
 
-    name, of = found
+    name, of = OF_THE_LOG[dist.name]
     location, spread = of(*dist_params)
     return getattr(surpyval, name), onp.log(x), (location - log_phi(), spread)
 
