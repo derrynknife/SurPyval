@@ -1,6 +1,6 @@
 # Regressions on truncated data
 
-What to build from this, and what not yet: `guide.md`.
+What to build from this, and what to leave out: `guide.md`.
 
 ## Part 1: units that joined late (exact failures and running units)
 
@@ -1109,10 +1109,13 @@ largest entry 1. Where one is broken by more than 1e-12 the programme runs again
 that condition 100,000 times as strict. If that doesn't clear it, the function says that
 it can't tell. Parts 2, 4 and 6 use the same function (`cone()` in `ranges.py`). In the
 package its exact arithmetic does this better.
+It still takes a gap of 1e-12 of the width, and at times one of 1e-11, for a mix (from the second reader, on 1,500 samples decided in
+rational arithmetic).
 
 ## Part 6: windows that end, Weibull and Gumbel, exact failures
 
-**Status:** a written argument, not yet read by anyone else. It covers WeibullAFT,
+**Status:** a written argument. A second reader redid it, tested the program with code of their own, and
+found it right, but for one order of steps in the code, put right below. It covers WeibullAFT,
 WeibullPH and GumbelPH (`y` the log age, for Gumbel the age) with any covariates.
 Failures are known exactly, each in a window `(l, r]` that may be open at either end.
 Running units have no end (`r` infinite). A unit still running in a window that
@@ -1200,7 +1203,7 @@ So there are
 it whose window has no end, nothing is left, and there's a maximum. (`b = 0` needs a unit from
 new to run and to have `-`, so a facet.) With no window that ends, that's part 1's rule.
 
-**When the data decide.** Take a pattern's best `(b, c0)` and its ray `rho`. At `c0 + t
+**When the data decide.** Take a pattern's best `(b, c0)`, if that `c0` is finite, and its ray `rho`. At `c0 + t
 rho` a `-` unit adds to its limit
 
     exp(x'c0 + log b + t x'rho) [I(l, r)/2 - I(l, y)]      failed      (running: -I(l, y))
@@ -1295,6 +1298,12 @@ The floor and the ceiling were at most 9e-6 apart (1e-7 unless 40,000 boxes ran 
 search far out came no higher than 2e-5 above the ceiling (it stops at `b` = 1e-5, not
 at 0), and no lower than 5e-6 below the floor.
 
+**A mix has to be looked for first** (from the second reader). `groups()` said "maximum, no way out" of two units that failed
+at the same age, which have a mix. The tests looked for a mix beforehand, so they couldn't show it. Now `groups()` decides that
+itself, by comparing the ages as they are given: with a `k` for each group there's a mix exactly if some group has no failure
+inside its window, or if in every group no unit is older than the youngest such failure. It agrees with the linear programme on
+all the samples here and in part 7.
+
 **Faults of the scripts found on the way.** The seeds that showed them were kept and run again, with
 fresh ones beside them. None gave a wrong verdict.
 
@@ -1307,7 +1316,8 @@ fresh ones beside them. None gave a wrong verdict.
 
 ## Part 7: windows that end, Weibull and Gumbel, any rows with an exact failure among them
 
-**Status:** a written argument, not yet read by anyone else. The models are those of part 6. A
+**Status:** a written argument. A second reader derived every step again before looking at the code, tested
+the program against one of their own, and found no fault. The models are those of part 6. A
 unit failed after `s` and by `e`, and would only be known of if it failed after `l` and by `r`.
 
 - `e = s`: an exact failure. There has to be at least one.
@@ -1391,7 +1401,8 @@ The strips of `b` are settled as in part 6: by `D < 0`, by a ceiling of `M`, or 
   If a unit from new was found failed by `e` in a window without an end, it needs a hazard, and that costs the others. With
   `d = |D| exp(-b e)` the best the two can do is `-log(1 + d b) - d b log(1 + 1/(d b))`, at most `d b log(d b)`. In a window that
   ends at `r` it's at most `-b` times the least, over `y >= 0`, of `d y + R y/(exp(y) - 1)`, with `d = |D| exp(-q r)`, `R = (r - e) exp(-q (r - e))` and `y` the
-  hazard up to `r`.
+  hazard up to `r`. (Both have `q` in place of `b` because the ages are on [0, 1]: with `e >= 0` and `b <= q`, `exp(-b e)` is at
+  least `exp(-q e)`.)
 
 ### Checks
 
@@ -1414,7 +1425,13 @@ Nothing disagreed. The open one has two units from new in one group, one found f
 - The likelihood of the search agrees with mpmath to 7e-15. `check_bounds.py` tries the inequalities of steps 2 and 5, and the two
   for units from new, at random points in 30 to 50 digits: all hold. In step 2 the most seen was 0.44, against 3/2.
 
-The median time was 0.1 seconds or less for most, the longest 19.
+The second reader compared 1,565 decided samples of 2 to 8 rows with their own version of the theorem: the same answer in
+all, and one more left open next to `b = 0`.
+
+The median time was 0.1 seconds or less for most, the longest 19. But of the second reader's 2,900 samples three took much longer:
+one 73 seconds, and two had no answer after two minutes. One of these has a failure at 19 and one between 3 and 24 (known of
+only by 25) in one group, and one between 27 and 40 (by 41) and one between 46 and 69 (by 69) in another, all watched from the
+start. Anyone who uses this needs a limit on the work, and "it can't tell" beyond it.
 
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.

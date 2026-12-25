@@ -4,6 +4,8 @@ Working notes. Only a share `p` of the units can ever fail: `F(x) = p F0(x)`,
 `p` in `(0, 1]`; `p = 1` is the plain family, and a member. No windows here (late
 entry: section 7). With zeros as well, `zeros.md` section 4 leaves this problem.
 
+*Read by a second reader (sections 1 to 5, at fb555389, and the code at 7f1154d2): they hold, with the tie in section 2 put right since. Section 6 read after that: its numbers hold (the table's Weibull rows at 30%, 50% and 90%, and four cells of the second table worked out again), and the sentence on `p = 1` is put right.*
+
 ## 1. Setting
 
 `y` is the age or its log, `z = a + b y`, `b > 0`, and `z` has the distribution
@@ -71,9 +73,11 @@ there is a maximum: that row goes to minus infinity as `lam` goes to 0 or to
 infinity, and (2) does the rest. With units found failed by an age and running
 units only, the one finite way out is `lam` to infinity: the same chance `p` at
 every age, `B = V`, its binomial value. A member near it differs first at the
-youngest age, by `-p e^(-lam x1)`; so `L` rises from it exactly when the share found
-failed at the youngest age is below the share over all ages, and then there is a
-maximum. If the data are flat (`is_flat` in the package) no law of any kind is above `V`.
+youngest age, by `-p e^(-lam x1)`; so `L` rises from it if the share found
+failed at the youngest age is below the share over all ages, and then there is a maximum, and it falls if that share is above. *In a tie* it can still rise, by smaller
+terms: the next age whose share differs decides if it is below twice the youngest, else a term in `e^(-2 lam x1)` (the second reader's correction; they found 64 samples with a tie
+and a maximum). If the data are flat (`is_flat` in the package) no law of any kind is above `V`. The package takes "yes" from the first, "no" from the last, and else holds the fit
+to `V`. Such a maximum can be next to nothing: found failed 1 by 6 and 4 by 7, running 3 at 6, 2 at 7 and 7 at 8, it is 5e-9 above `V`, and the fit says "no finite maximum".
 
 **Gamma and Beta.** The density of `y` (the log of the age; `log(x/(1 - x))`) is log-concave, `exp(k z - e^z)` and the like, so
 the claim of `larger_families/README.md` section 1 is theirs too: where `C` stays above a level, some of the laws tend to a proper
@@ -271,9 +275,14 @@ As in the package's other proofs: exact up to the rounding of the terms.
   found the first version wrong here*: `exp(log g - log m)` is `exp(z - e^z + e^z)` for the smallest-value law, nothing is left of `z` beyond 37, the tangent plane
   came out flat and far too low, and the triangle passed whatever was in it (GumbelLEV: 2 found failed by 200.7, 1 failed in (0.597, 0.7834], 3 at 1.35, 34,092
   running at 1.607 and as many at 15.5). No wrong answer is known to have come of it. `check_far.py` looks there.
+- *Odds of a chance of 1 are plus infinity.* The second reader found `-inf` in the code (`-expm1(0.0)` is `-0.0`): triangles were then taken for ones in the set (6)
+  and dropped without a ceiling. Here it did give wrong answers: 3 of 1,350 fits of theirs were called verified at `p = 1` with a higher peak below it (Weibull: 3 found failed
+  by 6.68, 1 failed at 4.57, 2 at 4.99, 63 running at 5.97, 114 at 1.7: -21.264 at `p = 1`, -19.380 at `p` = 0.087). My checks had not seen it, as they searched for higher members on data with
+  few running units; `check_dropped.py` looks at what is dropped.
+- *A ceiling may be 2.5e-7 above the fit*, and what it is above goes into the fit's gap. On the ridge of section 6 `L` is level to 1e-9, where no ceiling of a triangle can be below the fit.
 - *The smallest eigenvalue in 4c*, with the diagonal scaled to 1, has to be above 1e-6.
-- *The polygon* is made 1e-6 larger, for the rounding of its corners (two sides within 1e-9 of parallel have theirs left out, which cuts off less than that),
-  and corners below `b = 0` are then moved up to it. That can lose a sliver at `b = 0`, where `C` is minus infinity.
+- *The polygon*: each tangent plane is taken 1e-6 lower, for the rounding of the corners (two sides within 1e-9 of parallel have theirs left out, which cuts off less than that). `b = 0` is kept
+  exact.
 
 ## 5b. Checks (they can show an error, and prove nothing)
 
@@ -290,7 +299,12 @@ As in the package's other proofs: exact up to the rounding of the terms.
   points above theirs.
 - `check_zero_slopes.py`: the zeros' proof takes its slopes from the package's likelihood, within 0.001 standard errors of the fit: 789 of them, off by at
   most 1.1e-11 a unit.
-- After the repair: `check_ceilings.py` seeds 1000 to 1119 and `check_verdicts.py` seeds 5000 to 5059 again, and 6000 to 6079, 6100 to 6179 and 6200 to 6279 new: 275 verified,
+- `check_dropped.py`: package fits with few failures, up to 100,000 running units and ages spread widely; every triangle dropped without a ceiling is held against the odds worked out from own.py, and against the
+  fit at random points. Seeds 50000 to 50199, 50300 to 50499 and 50600 to 50799 after the repair: 9,072 triangles, none wrongly dropped (before it, 21 in 16 of the first 200 fits). On the last code, seeds 50000 to 50149
+  and 50800 to 50949: 3,358, none.
+- On the last code too: `check_verdicts.py` seeds 5000 to 5059, 6300 to 6359 and 40000 to 40059 (many running units), 161 verified, 18 refused, 1 not proven; `check_lines.py` 9000 to 9059, 60 verified; `check_far.py` 20000 to 20079 and
+  `check_ceilings.py` 1000 to 1119. Nothing above a verified fit.
+- After the first repair: `check_ceilings.py` seeds 1000 to 1119 and `check_verdicts.py` seeds 5000 to 5059 again, and 6000 to 6079, 6100 to 6179 and 6200 to 6279 new: 275 verified,
   24 refused, 1 not proven, none contradicted. Half of the proofs by triangles take 60 or fewer, one in a hundred 400 to 1,100.
 - The refusals: the package's tests run every small sample of one or two rows on three ages against a separate search.
 
@@ -327,8 +341,10 @@ infinite, `L` changes by about `r l^2/96`: with 30 failures and `l = 0.36` (30% 
 | 90% | Weibull | 342 | 51 | 35 | 31 |
 | 95% | Weibull | 133 | 28 | 21 | 19 |
 
-*Is the maximum at `p = 1`?* It is where the best `l` of the ages below `T`, taken alone, is below
-`-log(1 - r/N)`: (4) with one `T`. As the error of `l` is that large, `p = 1` comes up often though the truth is well below 1, and a `p`
+*Is the maximum at `p = 1`?* Take the ages below `T` alone. If their best `l` is above `-log(1 - r/N)`, the best `p` is below 1. If it is below, the best `p` is
+usually 1, but not always: the likelihood of those ages can have two peaks in `l`, and the lower one can lie above the threshold. (The second reader's example: `T` = 100, 1 failure at 12.5, 25 at 88.8, 10
+running at 100. Alone, `l` to 0 is best. With `p = 1` the best is -119.676; at `p` = 0.739 it is -119.449, which is what the package finds and proves. About 1 in 1,000 random samples has two such peaks.) For the families of
+claim C there is one peak, and (4) decides. As the error of `l` is that large, `p = 1` comes up often though the truth is well below 1, and a `p`
 well below 1 comes up where the truth is 1. `how_often_one.py`, 200 samples a cell, Weibull of shape 2, every one of the 2,400 fits proven:
 
 | Susceptible failed by `T` | True `p` | Best `p` is 1, with about 30 failures | with about 100 | Middle 80% of the best `p`: 30 | 100 |
@@ -354,4 +370,6 @@ and on such data it says next to nothing. A bound on `p` says so; the estimate d
 - *Gompertz, BirnbaumSaunders and the discrete families with `lfp`*; Gamma, Beta and InverseGaussian with `lfp` and rows other than exact and running, or with zeros and a row found failed by an age: a maximum may be known to exist, but no ceiling is.
 - *A share held at a value by the user.*
 - *More than about 3,000 different ages*, for the families without claim C: the triangles cost too much, and the package does not try.
-- *How many peaks a Weibull with a share can have.* Not needed here.
+- *A warning that is wrong*: Gumbel, ages 2.87, 3.79, 3.74, 2.07, 2.78, 4.4, `c` = 0, 0, 1, 1, -1, 1, `n` = 2, 4, 2985, 80914, 3, 56: "no finite maximum", though claim A gives one. The search stops where Newton's
+  method has no start.
+- *How many peaks a Weibull with a share can have*: at least two, even with one `T` (section 6). Whether more is open, and not needed here.

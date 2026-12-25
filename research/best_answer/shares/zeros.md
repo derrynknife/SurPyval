@@ -50,7 +50,7 @@ So the maximum over `(f0, theta)` is the maximum over each by itself:
 - `n0 = 0`, `m > 0`: it is 0, which is a member.
 - `n0 > 0`, `m = 0`: `L` rises all the way to `f0 = 1`, which is not a member:
   there is no maximum. (Every unit that isn't a zero entered late. Such data
-  say nothing against "every unit fails at 0". The package refuses them, unless `f0` is held.)
+  say nothing against "every unit fails at 0". The package refuses them, unless `f0` is held, or there is an offset: those fits it makes on purpose, for their likelihood-ratio bounds.)
 - `n0 = m = 0`: `f0` is not in `L` at all.
 
 In the first two cases:

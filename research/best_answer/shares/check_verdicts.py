@@ -2,7 +2,7 @@
 
 Each sample: 9,000 random members around the data and around the fit, the best ten climbed by Nelder-Mead; anything above the fit is worked out again in 60
 digits. "ABOVE" is a contradiction: a member more than the fit's maximum_gap above it. Refusals are checked for a member far above everything (claim B), and
-fits not called verified are listed by reason. Seeds 5000 on; every law by turns, with a share, with zeros, or with both (then no row found failed by an age)."""
+fits not called verified are listed by reason. Seeds 5000 on (with a third argument: many running units, seeds 40000 on); every law by turns, with a share, with zeros, or with both (then no row found failed by an age)."""
 import collections, sys, warnings
 import numpy as np
 from scipy.optimize import minimize
@@ -10,13 +10,15 @@ import surpyval as sp
 import own
 NAMES = {"normal": ("Normal", "LogNormal"), "logistic": ("Logistic", "LogLogistic"), "smallest": ("Gumbel", "Weibull"), "largest": ("GumbelLEV",)}
 warnings.simplefilter("ignore")
-def main(first, count):
+def main(first, count, heavy=False):
     tally = collections.Counter(); worst = np.inf; left = []
     for seed in range(first, first + count):
         rng = np.random.default_rng(seed); law = own.LAWS[seed % 4]; mode = ("lfp", "zi", "lfp", "both")[seed // 4 % 4]
         if law == "largest": mode = "lfp"
         logs = mode != "lfp" or bool(seed // 16 % 2) and law != "largest"; name = NAMES[law][int(logs)]
         rows = own.draw(rng, zeros=mode != "lfp", kinds=("exact", "run", "int") if mode == "both" else ("exact", "run") if rng.random() < .4 else ("exact", "run", "by", "int"))
+        # (few failures beside up to 100,000 running units, seen after some of them: two peaks, one with every unit able to fail, are common there)
+        if heavy: rows = [(k, y, y2, int(np.exp(rng.uniform(0, np.log(1e5)))) if k == "run" else min(n, 5)) for k, y, y2, n in rows]
         f = np.exp if logs else (lambda v: v)
         x = [[0, 0] if k == "zero" else [f(y), f(y2 if k == "int" else y)] for k, y, y2, n in rows]; c = [{"run": 1, "by": -1, "int": 2}.get(r[0], 0) for r in rows]; n = [r[3] for r in rows]
         d = getattr(sp, name); opts = dict(lfp=mode != "zi", zi=mode != "lfp")
@@ -42,4 +44,4 @@ def main(first, count):
             if over < -1e-10: print("ABOVE", seed, name, mode, sure - at, m.maximum_gap)
         elif best > at + 1e-4 and state == "not proven": print("  a member above a fit that is not proven", seed, name, mode, best - at)
     print("seeds %d to %d:" % (first, first + count - 1), dict(tally), "least margin %.2g" % worst); print("   not verified:", left[:25])
-if __name__ == "__main__": main(int(sys.argv[1]), int(sys.argv[2]))
+if __name__ == "__main__": main(int(sys.argv[1]), int(sys.argv[2]), len(sys.argv) > 3)

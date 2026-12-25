@@ -20,6 +20,21 @@ The logistic is its own mirror image. The mirror image of the smallest-value law
 is the largest-value one, so a GumbelLEV is mirrored to a Gumbel first, and the
 smallest-value law's lower tail is the largest-value law's upper one.
 
+## 0. Units that cancel (`cancelled`)
+
+A unit found failed in `R`, seen in `W`, has the share `P(R)/P(W)`. If another is found failed in `W`,
+seen in `V`, the two together have `P(R)/P(W) P(W)/P(V) = P(R)/P(V)`: one unit, found in `R`, seen in `V`.
+So where one unit's range is another's window they are put together first, as many times as there are of
+both, until there is no such pair. The likelihood is the same number at every member. It does more than
+save time: two ranges that touch, with other rows whose losses such a pair cancels to every order, leave
+nothing for the slopes at the edge to decide on, while what is left may be a case settled by section 1 of
+`normal.md` (`small` 42623: every row left has one window, so the best answer is reached, on a whole curve).
+About one in seven of the small and odd samples has such a pair.
+
+If the units left name one age only, `c`, the likelihood depends on `z` at `c` alone (`one_age`): with a failure at
+`c` there is no limit, as `a` grows with `z` held; with units on both sides the best share is reached, on a whole
+curve; with units on one side it is 1, and not reached.
+
 ## 1. The charts
 
 | Chart | Parameters | Where | Its edges |

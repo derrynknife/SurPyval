@@ -57,6 +57,15 @@ while time.time()-t0<float(sys.argv[2]):
             if f.column(a0,None if W.sym else 1.5,48):
                 for _ in range(5): held(law+"flat column",s.L(F(a0*u()+1e-9),F(rng.uniform(-9,9 if W.sym else 1.5))),flat)
             if not W.sym and f.corner(a0,1.5): h=a0*u()+1e-9; a=h*np.exp(-1.5)*u()+1e-12; held(law+"flat corner",s.L(F(a),(F(h)/F(a)).log()),flat)
+# units put together: the same likelihood
+t0=time.time()
+while time.time()-t0<float(sys.argv[2])/10:
+    k+=1; name,data=(odd,small)[k%2](k)
+    if name not in LAWS: continue
+    s,r=Data(name,**data),Data(name,*cancelled(name,**data))
+    if s.none or r.none or s.N==r.N: continue
+    y,z=([arb(v).log() if D.log else arb(v) for v in D.ages] for D in(s,r)); m,w=F(rng.normal()*2)+y[0],F(np.exp(rng.normal()))*(y[-1]-y[0]); seen["fewer units"]+=1
+    if not (s.L((y[-1]-y[0])/w,(y[0]-m)/w)+s.off-r.L((z[-1]-z[0])/w,(z[0]-m)/w)-r.off).contains(0): faults["fewer units"]+=1; print("FAULT fewer units",k,name)
 print({t:"%d, nearest %.1g"%(seen[t],closest.get(t,0)) for t in sorted(seen)},"faults",dict(faults))
 # false claims: a start that is not the best, a limit law said to be higher than it is
 C=Counter(); t0=time.time(); import certify_laws as laws

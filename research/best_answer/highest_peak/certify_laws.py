@@ -411,9 +411,23 @@ def from_law(s,kind,rate):
     x=min(((f((0.,-k*np.log(2.))),-k*np.log(2.)) for k in range(1,30)))[1]; q=minimize(f,(0.,x),method="Nelder-Mead",options=dict(maxfev=250,xatol=1e-9,fatol=1e-13,initial_simplex=[(0.,x),(.01,x),(0.,x+.3)])).x
     return -f(q),tuple(float(z) for z in at(rate*np.exp(q[0]),np.exp(min(q[1],-.1))))
 # ---- the whole half-plane ----------------------------------------------------------------------------------------------------------
+def cancelled(family,x,c,n,tl,tr):
+    """The same likelihood with fewer units: P(R)/P(W) times P(W)/P(V) is P(R)/P(V), so a unit whose range is another's window makes one with it."""
+    rows=base.cut(family,x,c,n,tl,tr)
+    whole=False
+    while True:
+        two=next(((i,j) for i in rows for j in rows if not i[4] and i[:2]==j[2:4]),None)
+        if two is None: break
+        i,j=two; m=min(rows[i],rows[j]); whole=True
+        for w in two:
+            rows[w]-=m
+            if not rows[w]: del rows[w]
+        w=j[:2]+i[2:4]+j[4:]; rows[w]=rows.get(w,0)+m
+    if not whole or not rows: return x,c,n,tl,tr
+    w=list(rows); return [[p,q] for p,q,_,_,_ in w],[0 if e else 2 for *_,e in w],[rows[v] for v in w],[v[2] for v in w],[v[3] for v in w]
 def certify(family,x,c,n,tl,tr,tol=1e-6,budget=200_000,at=None):
-    t0=time.perf_counter(); args=(family,x,c,n,tl,tr); s=Data(*args); info={}
-    if s.none: return "no information",None,info
+    t0=time.perf_counter(); args=(family,x,c,n,tl,tr) if at else (family,*cancelled(family,x,c,n,tl,tr)); s=Data(*args); info={}
+    if s.none: return base.one_age(base.cut(*args))
     P=problem(*args); m=s.mirrored()
     s.again=lambda:Data(*args); m.again=lambda:Data(*args).mirrored(); off=s.off
     if s.lev: s,m,P=m,s,P.mirrored()                                      # GumbelLEV: the mirror image is a Gumbel

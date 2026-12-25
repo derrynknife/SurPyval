@@ -378,7 +378,8 @@ nothing (+2e-12 here, and 1e-301 in `tiny_rise.py`). If it is an exact failure
 `L` falls, but by an amount that no cell can see at moderate `k`. Only an
 analytic bound settles it.
 
-**Not done.** The closed-form step for the smallest cells. The conjugates'
+**Done since** (`dual_bound.md`, "Case 1"): the closed-form step for the
+smallest cells, and cells uniform in `k` above it. **Not done.** The conjugates'
 bounds over a cell of shapes, for the uses beyond `k = 0`. The cut-off between
 rows, where the exponentially small sign has to be bounded analytically.
 
@@ -557,8 +558,33 @@ rests on the search over two shapes.
 
 ## 7. Open
 
+What is left, in no order (25 December 2026; the package branches named are
+the GeneralizedGamma refusal, "verified" and near-Normal ones):
+
+- **Windows for the four families of section 8** (Gamma, Beta,
+  InverseGaussian, ExpoWeibull with `tl`, `tr`).
+- **BirnbaumSaunders and the falling Gompertz** (end of section 8): the first
+  has an argument (`L` concave in `(u, v)`), the second needs one.
+- **A GeneralizedGamma refusal on censored data, built on case 1**
+  (`dual_bound.md`, "Case 1"): the closed form and the uniform cells, with a
+  ceiling over the other branch and over `k >= 0.46`.
+- **The ExpoWeibull's message, with `c1 > 0`** (section 8): a maximum exists,
+  far out (`mu` near `e^30` and beyond), where the fit now says "not
+  verified".
+- **The GeneralizedGamma's search on many ages close together for their
+  size**: on 100,000 and 200,000 ages near 1.7e9 with a relative spread of
+  1e-6 it stops 5e-5 and 1.3e-3 short of the top, "unverified" (the second
+  reading; `rng = np.random.default_rng(4); x = 1.7e9 * np.exp(rng.normal(size=100000) * 1e-6)`:
+  5.38e-5 below the top, the best `Q` 0.00964307 against the fit's 0.00964208).
+- **The proof's work at 300,000 distinct ages and more**: those fits end
+  "not proven" at the work limit (ages rounded into groups are proven up to
+  900,000 rows). The curvature bound of a Q-cell (`max z^2 sum w z^2`) and
+  the one-signed sum of `D` are where the time goes.
+
+Older points:
+
 - **The ceiling over the shape near the Normal, and faster near the peak**
-  (GeneralizedGamma, section 2b).
+  (GeneralizedGamma, section 2b): done, in `Q` (`near_normal_q.md`).
 - **A ceiling over the two shapes** (GeneralizedF), complete data first.
 - **Windows:** the points at the end of section 5, then a test.
 - **How far above `B` is worth calling a best answer.**
@@ -637,7 +663,54 @@ it never went above `B`.
 - *ExpoWeibull:* there is a best answer exactly when a member beats the higher
   of the Fréchet law and the cut-off law (and the flat law on units found
   failed or running). The fit has to look near `mu = e^30`, or use the sign of
-  the slope at the Fréchet law. That slope, in `1 / log mu`, isn't worked out.
+  the slope at the Fréchet law, which is worked out below.
+
+**The ExpoWeibull's slope at the Fréchet law** (`ew_slope.py`). Write
+`mu = e^lam`, `beta = b / lam`, `log alpha = y_c - lam log(lam) / b`, and
+`s = e^(beta (y - log alpha)) - lam`. Then:
+
+- `s = w + w^2 / (2 lam) + O(lam^-2)`, with `w = b (y - y_c)`;
+- `log F = mu log(1 - e^-s / mu) = -e^-s + O(1/mu)`;
+- `log(ds/dy) = log b + w / lam + O(lam^-2)`.
+
+So the ExpoWeibull is the Fréchet law (Gumbel-max in `w` on the log age),
+with its scale bent by `w^2 / (2 lam)`. Each row adds `c_row / lam` to the
+Fréchet's log likelihood:
+
+- an exact failure adds `h(w) = w + (e^-w - 1) w^2 / 2`;
+- a range `(a, b)` adds `[f(w_b) w_b^2 / 2 - f(w_a) w_a^2 / 2] / P`, with
+  `f` the Gumbel density in `w` and `P` the range's probability; an end at
+  0 or infinity adds nothing.
+
+By the envelope theorem the profile over `(alpha, beta)` at `mu` is
+
+    Lam(mu) = L_F + c1 / log mu + O(1 / log^2 mu),    c1 = sum of c_row at the Fréchet fit.
+
+So where the Fréchet law is the best limit:
+
+- `c1 > 0` means every large `mu` has members above it, and there is a best
+  answer;
+- `c1 < 0` means they come to it from below, and nothing is settled.
+
+In 50 digits along the path, `lam (L - L_F)` tends to `c1` on the six
+samples whose best limit is the Fréchet law:
+
+| seed | rows | c1 | at log mu = 30 | 100 | 1e3 | 1e4 | 1e5 |
+|---|---|---|---|---|---|---|---|
+| 2 | 6 | 0.280951 | 0.0988 | 0.2269 | 0.2756 | 0.2804 | 0.2809 |
+| 3 | 58 | 29.172854 | 27.75 | 28.74 | 29.13 | 29.169 | 29.1724 |
+| 7 | 8 | 1.846878 | 1.483 | 1.739 | 1.836 | 1.8458 | 1.84677 |
+| 8 | 12 | 15.814245 | 15.09 | 15.59 | 15.79 | 15.812 | 15.8140 |
+| 9 | 52 | -0.944016 | -3.82 | -1.79 | -1.03 | -0.952 | -0.9448 |
+| 10 | 6 | -0.078400 | -0.0845 | -0.0802 | -0.0786 | -0.07842 | -0.078401 |
+
+Four of the six have `c1 > 0`. These include samples 2 and 3 above, where a
+member beat `B` near `mu = e^30`. So for the ExpoWeibull a cheap test,
+"`c1 > 0` at the Fréchet fit, with the Fréchet the best limit", proves a
+best answer far out, where the package's search ends below the limit and
+says "not verified". It doesn't settle `c1 < 0`. The second-order term is
+large at moderate `mu`: sample 9 is -3.8 at `log mu = 30`, against
+`c1 = -0.94`.
 
 BirnbaumSaunders isn't log-concave on the log age for `alpha` above 2, and
 Gompertz with a falling hazard needs an argument of its own. The first has
@@ -657,6 +730,8 @@ one: `L` is concave in `(u, v)`.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
 - `rate_at_zero.py`, `dual_at_zero.py`: section 2c. `dual_bound.md`, `dual_bound.py`: the dual
   bound on its own, its proof, rounding and certified check.
+- `case1_closed.py`: case 1 of section 2c closed, every small shape (`dual_bound.md`).
+- `ew_slope.py`: the ExpoWeibull's slope at the Fréchet law, in `1 / log mu` (section 8).
 - `near_normal_q.md`, `near_normal_q.py`, `near_normal_check.py`, `near_normal_study.py`,
   `near_normal_sound.py`: the ceiling next to the Normal, in Prentice's Q (a prototype).
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
