@@ -375,7 +375,12 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         equal, is the supremum. It is checked before the generalised
         gamma edge, since where both are at least as likely as the fit
         this one is the better (an edge fit is within that margin of the
-        generalised gamma, and the limit above it)."""
+        generalised gamma, and the limit above it).
+
+        A search that ended far from the maximum can be below both limits.
+        So the generalised gamma is fitted before this limit is said to be
+        where the likelihood is highest, and is named instead where it is
+        the more likely: a fit 11 below it named this one, 1.4 below it."""
         if estimates_only_active():
             # a bootstrap's refit: the check changes only the warning and
             # ``maximum``, which it does not use, and costs more than the
@@ -409,6 +414,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         margin = 1e-9 * max(1.0, abs(limit_neg_ll))
         if neg_ll < limit_neg_ll - margin:
             return False
+        if self._warn_if_below_the_gg(surv_data, results, limit_neg_ll):
+            return True
         warn_no_maximum(
             "the GeneralizedF likelihood is highest in its limit as P runs "
             "to infinity and sigma falls to 0, where the log time is "
@@ -421,6 +428,44 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "the Wald standard errors and the Wald bounds are meaningless",
             "use the likelihood-ratio bounds (method='lr'), which allow "
             "for this limit",
+        )
+        return True
+
+    def _warn_if_below_the_gg(
+        self, surv_data: SurpyvalData, results: dict, other: float
+    ) -> bool:
+        """Warn when the family's limit as P falls to 0, the
+        GeneralizedGamma fitted to the data (with the zero inflation and
+        limited failure population of the fit's ``results``), is more
+        likely than its ``other`` limit, a negative log-likelihood that is
+        no higher than the fit's."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                limit = GeneralizedGamma._fit_from_surpyval_data(
+                    surv_data,
+                    how="MLE",
+                    zi=results.get("f0", 0.0) != 0,
+                    lfp=results.get("lfp_p", 1.0) != 1,
+                    hr=results.get("hr", 1.0),
+                )
+        except (ValueError, RuntimeError):
+            return False
+        best = float(limit._neg_ll)
+        if not best < other - 1e-9 * max(1.0, abs(other)):
+            return False
+        mu, sigma, Q = (float(v) for v in limit.params)
+        warn_no_maximum(
+            "the GeneralizedF likelihood is highest in its limit as P falls "
+            "to 0, which the GeneralizedGamma fit to the same data reaches "
+            f"(mu = {mu:.4g}, sigma = {sigma:.4g}, Q = {Q:.4g}; "
+            f"log-likelihood {-best:.10g} against "
+            f"{-results['_neg_ll']:.10g})",
+            "The search did not come near it, and the reported parameters, "
+            "standard errors and bounds are meaningless",
+            "fit surpyval.GeneralizedGamma instead, or give its estimates "
+            "with a small P as `init`",
         )
         return True
 
@@ -778,6 +823,46 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             sigma = float(onp.std(log_x)) if log_x.size > 1 else 1.0
             sigma, Q = (sigma if sigma > 0 else 1.0), 0.0
         return onp.array([mu, sigma, Q, 0.1])
+
+    #: Past this |Q| a generalised gamma is a law that begins or ends at
+    #: one time (a fit with a maximum has a Q of a few units).
+    _SPIKE_Q = 100.0
+
+    def _initial_guess(
+        self,
+        data: SurpyvalData,
+        offset: bool,
+        zi: bool,
+        lfp: bool,
+        heuristic: str,
+        how: str = "MLE",
+    ) -> npt.NDArray:
+        """The start of every family, from a copy of the data with each left
+        or interval censored row at one time and no truncation; but where
+        the generalised gamma ran off on that copy (``_SPIKE_Q``), from the
+        one fitted to the data as they are.
+
+        Rows below one detection limit all go to the limit on the copy, and
+        the generalised gamma runs off to a spike there. With 36 of 99 rows
+        so, the search started 359 below the best member's log-likelihood,
+        and ended 11 below it, on its way to a limit. On 200 random samples
+        of the kind it ran off on 173, and 168 of those fits ended lower
+        than from this start."""
+        init = super()._initial_guess(data, offset, zi, lfp, heuristic, how)
+        if offset or not abs(init[2]) > self._SPIKE_Q:
+            return init
+        x, c = onp.asarray(data.x, dtype=float), onp.asarray(data.c)
+        truncated = onp.any(data.tl > 0) or onp.any(onp.isfinite(data.tr))
+        if not truncated and not onp.any((c == -1) | (c == 2)):
+            # (the copy is the data)
+            return init
+        # (with zero inflation, the zeros are not this distribution's)
+        upper = x if x.ndim == 1 else x[:, 1]
+        try:
+            init[:4] = self._parameter_initialiser(data[upper > 0])
+        except (ValueError, RuntimeError, ArithmeticError):
+            pass
+        return init
 
     @staticmethod
     def _z(x: Numeric, mu: Boxable, sigma: Boxable, delta: Boxable) -> tuple:
