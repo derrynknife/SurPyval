@@ -19,9 +19,7 @@ from surpyval import CoxPH, FineGray
 from surpyval.univariate.regression.proportional_hazards._weighted_cox import (
     WeightedCox,
 )
-from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
-    WindowSums,
-)
+from surpyval.utils.window_sums import WindowSums
 
 mp = pytest.importorskip("mpmath")
 

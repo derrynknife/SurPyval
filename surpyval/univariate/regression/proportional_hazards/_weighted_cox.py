@@ -25,8 +25,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.warnings import caller_stacklevel
-
-from .cox_likelihood import WindowSums
+from surpyval.utils.window_sums import WindowSums
 
 #: The widest spread of the linear predictor over the rows at which the
 #: risks, taken over the largest, are all normal numbers with some to
