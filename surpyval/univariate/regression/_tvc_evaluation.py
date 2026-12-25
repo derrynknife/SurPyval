@@ -948,6 +948,7 @@ class TVCEvaluationMixin:
                 mesh,
                 self._tvc_rtol,
                 max_rounds=rounds,
+                rounding=self._tvc_rounding(theta),
             )
             if frozen is not None and "edges" not in frozen:
                 frozen["edges"] = res["edges"]
@@ -1248,7 +1249,11 @@ class TVCEvaluationMixin:
                     None,
                 )
             res = integrate_panels(
-                terms, mesh, self._tvc_rtol, max_rounds=rounds
+                terms,
+                mesh,
+                self._tvc_rtol,
+                max_rounds=rounds,
+                rounding=self._tvc_rounding(theta),
             )
             if frozen is not None and "below" not in frozen:
                 frozen["below"] = res["edges"]
@@ -1561,6 +1566,19 @@ class TVCEvaluationMixin:
             return exact, g, scale, flag, hidden
 
         return terms
+
+    def _tvc_rounding(self, theta: tuple | None = None) -> float:
+        """The error in an additive hazard that is rounding beside the
+        model's own hazard (``_ROUNDING_SHARE`` of one over the time the
+        baseline's cumulative hazard takes to grow by 1); 0 for the other
+        families, whose hazard does not come to 0 with the covariate."""
+        from .tvc_path import _ROUNDING_SHARE
+
+        if not self._is_additive():
+            return 0.0
+        params, _ = self._tvc_theta(theta)
+        none = np.zeros((1, len(params) - self.k_dist))
+        return _ROUNDING_SHARE / self._tvc_time_scale(0.0, none, params)
 
     def _tvc_hf_additive(
         self,
