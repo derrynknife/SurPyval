@@ -2585,12 +2585,11 @@ EXCLUDED: dict[str, str] = {
     "bands, the forecast interval and the size of the tests of no frailty",
     "ProportionalIntensityNHPP[frailty=gamma,nested]": "a fleet whose "
     "clusters and items each have a frailty, which a model draw does not "
-    "give (the model has no simulator). The process and the variances are "
-    "recovered without covariates by "
-    "calibration/test_coverage_nested_frailty.py; with covariates "
-    "recurrent/test_nested_frailty.py checks the likelihood against one "
-    "written out, and no test yet checks the recovery of the coefficients "
-    "from simulated fleets",
+    "give (the model has no simulator): recurrent/test_nested_frailty.py "
+    "simulates fleets from the definition and checks the recovery of every "
+    "parameter, the coefficient among them; the coverage of the bounds is "
+    "studied without covariates, in "
+    "calibration/test_coverage_nested_frailty.py",
     **dict.fromkeys(
         ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
         "groups which each have a frailty, which a model draw does not give "
