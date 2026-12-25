@@ -84,12 +84,12 @@ from scipy.optimize import linprog
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import (
     Model,
-    _exactly,
-    _independent,
-    _solve,
     direction_of,
+    exactly,
     fractions_of,
+    independent_rows,
     rows_of,
+    solve_exactly,
 )
 
 from .._aliasing import describe_columns, fit_columns
@@ -386,14 +386,14 @@ def _exact_combination(
     # In units near each column's spread, so that no part is lost
     unit = [Fraction(2) ** round(math.log2(s)) for s in scale[use]]
     guess = [
-        _exactly(v * float(u) / s).limit_denominator(10**9)
+        exactly(v * float(u) / s).limit_denominator(10**9)
         for v, u, s in zip(d, unit, scale[use])
     ]
     known: dict[float, Fraction] = {}
 
     def number(value: float) -> Fraction:
         if value not in known:
-            known[value] = _exactly(value)
+            known[value] = exactly(value)
         return known[value]
 
     exact = [
@@ -415,9 +415,9 @@ def _exact_combination(
     pairs = list(zip(rs.surv[near].tolist(), low[where[near]].tolist()))
     if tied_equal:
         pairs += list(zip(rs.dead.tolist(), low[rs.dead_at].tolist()))
-    held = [row for (row, *_) in _independent(apart(pairs))]
+    held = [row for (row, *_) in independent_rows(apart(pairs))]
     for _ in range(_MAX_ROUNDS):
-        found = _solve(held, [{} for _ in held], guess)
+        found = solve_exactly(held, [{} for _ in held], guess)
         if found is None:
             return None
         parts = [value.get(None, Fraction(0)) for value in found]
