@@ -150,12 +150,9 @@ def test_what_is_said_of_a_likelihood_with_a_corner_is_true(kind, share):
     assert placed.error <= lk.AGE_TOL
 
 
-@pytest.mark.parametrize("k, was", [(9, 4.99160), (86, 28.95086)])
-def test_a_fit_with_a_lag_has_a_likelihood_that_is_true(k, was):
-    # These passed their checks at log-likelihoods 0.06 and 0.1 too high
-    data = late_items(k)
-    model = sp.JointPH(sp.Weibull, lag=2.5).fit(**data)
-    assert model.maximum in PASSED_CHECKS
+def _with_own_hazards(model, data):
+    """The log-likelihood of a fit by its own nodes over the paths and by
+    cumulative hazards worked out here."""
     lik, arrays, u = likelihood_parts(model, **data)
     theta = lik.layout.unpack(u)
     at, _, placed = lk.settled_nodes(theta, lik, arrays, (None, None))
@@ -167,17 +164,30 @@ def test_a_fit_with_a_lag_has_a_likelihood_that_is_true(k, was):
         theta, at, arrays, placed[0], arrays.T, arrays.d, True, arrays.U
     )
     mended = terms + np.exp(got) - np.exp(own)
-    true = float(np.sum(logsumexp(mended, axis=1)))
+    return float(np.sum(logsumexp(mended, axis=1)))
+
+
+@pytest.mark.parametrize("k, was", [(9, 4.99160), (86, 28.95086)])
+def test_a_fit_with_a_lag_has_a_likelihood_that_is_true(k, was):
+    # These passed their checks at log-likelihoods 0.06 and 0.1 too high
+    data = late_items(k)
+    model = sp.JointPH(sp.Weibull, lag=2.5).fit(**data)
+    assert model.maximum in PASSED_CHECKS
+    true = _with_own_hazards(model, data)
     assert model.log_likelihood == pytest.approx(true, abs=1e-6)
     assert was - 0.15 < true < was - 0.04
 
 
 def test_a_fit_with_a_lag_does_not_run_off():
-    # It ended at a log-likelihood of 62,746 and an effect of 17,000
+    # It ended at a log-likelihood of 62,746 and an effect of 17,000, and then
+    # at 30.36 and an effect of 12,208
+    data = late_items(137)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.JointPH(sp.Weibull, lag=2.5).fit(**late_items(137))
-    assert model.log_likelihood < 40
+        model = sp.JointPH(sp.Weibull, lag=2.5).fit(**data)
+    assert model.log_likelihood == pytest.approx(41.497, abs=0.01)
+    true = _with_own_hazards(model, data)
+    assert model.log_likelihood == pytest.approx(true, abs=1e-6)
 
 
 @pytest.mark.parametrize("shapes, finer", _table())
