@@ -480,6 +480,35 @@ v0.36 (unreleased)
 - A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
   posterior point of next to no weight (1e-9 or less in all). Such points are
   left out; a period whose expected number of events is infinite is refused.
+- **Fitting an ARI model with a falling baseline gave the wrong answer** where
+  units were watched for long after their last failure. The repairs can take
+  all of a falling intensity off, and the unit then fails no more; the
+  likelihood went on counting an intensity below 0, which made a long spell
+  without a failure too likely. On 60 simulated data sets of 20 units each,
+  with ``rho = 0.2``, ``alpha = 5`` and ``beta = 0.5`` true, the fits averaged
+  0.72, 0.05 and 0.87; they now average 0.22, 5.03 and 0.50. **Fit such data
+  again**: estimates, bounds, ``fit_bayes`` and the goodness-of-fit residuals
+  all change. Fits with a rising or constant baseline, or with every unit
+  watched only to its last failure, do not.
+- **ARI.fit could miss a strong repair.** Where repairs take off most of a slowly
+  rising intensity, the failures thin out with time, and the fit could settle on
+  the opposite: a falling baseline with a ``rho`` near 0, reported as
+  ``"verified"`` though far less likely (11 of 90 simulated data sets). It now
+  searches from strong repairs in such data too. **Fit again** where ``rho`` came
+  out near 0 with a falling baseline.
+- ``ARI.fit`` of a falling baseline with a long memory mostly failed with "Could
+  not find a good solution": every starting value was one the data rule out. It
+  now starts from smaller repair efficiencies too.
+- **A simulation no longer depends on the unit of time.**
+  ``time_terminated_simulation`` (and ``_data``), and all that simulates with
+  them (``mcf``, ``forecast``, the bootstraps and goodness-of-fit tests of these
+  models), ended a sequence at the first gap below 1e-8, in whatever unit. Where
+  short gaps are common (a shape below 1) that ended systems early, 12% of them
+  in one case with the times in millions. A sequence is now ended only where its
+  events pile up, so that 50 in a row do not move the time at all in double
+  precision. **Seeded results change** where a sequence had a gap below 1e-8.
+  ``tol`` is now ``None`` by default; a value ends a sequence at the first gap
+  below it, as before.
 
 v0.35 (24 December 2026)
 ------------------------

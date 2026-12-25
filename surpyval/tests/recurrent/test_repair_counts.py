@@ -446,7 +446,6 @@ def falling(name, unit, m, rho=0.6):
     return ARI_.from_params(params, rho, m=m, baseline=baseline)
 
 
-@pytest.mark.filterwarnings("ignore:Some sequences produced a near-zero")
 @pytest.mark.parametrize("name", FALLING)
 @pytest.mark.parametrize("m", [1, 2, np.inf])
 def test_the_simulation_of_a_falling_baseline_has_no_unit(name, m):
@@ -456,12 +455,10 @@ def test_the_simulation_of_a_falling_baseline_has_no_unit(name, m):
         falling(name, u, m).mcf(x * u, items=2000, random_state=4)
         for u in (1.0, 0.05, 1e3)
     ]
-    # (a gap below 1e-8 of the unit ends a sequence: a few of 2000)
     np.testing.assert_allclose(counts[1], counts[0], rtol=3e-3)
     np.testing.assert_allclose(counts[2], counts[0], rtol=3e-3)
 
 
-@pytest.mark.filterwarnings("ignore:Some sequences produced a near-zero")
 @pytest.mark.parametrize("name", FALLING)
 @pytest.mark.parametrize("m", [1, np.inf])
 def test_the_plain_simulation_of_a_falling_baseline_agrees(name, m):

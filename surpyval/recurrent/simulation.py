@@ -14,11 +14,16 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes
 
 STALLED_WARNING = (
-    "Some sequences produced a near-zero interarrival time (< tol) before "
-    "reaching T: their events pile up towards a finite time (a possible "
-    "asymptote, such as a G1 process with q < 0), so they were ended early "
-    "at their last event."
+    "Some sequences came to near-zero interarrival times before reaching T: "
+    "their events pile up towards a finite time (a possible asymptote, such "
+    "as a G1 process with q < 0), so they were ended early at their last "
+    "event."
 )
+#: A sequence whose time has not moved, to a double's precision, over this
+#: many events in a row is piling up. One such gap says nothing: a lifetime
+#: whose hazard is infinite at 0 has them (a Weibull of shape 0.1, one gap
+#: in 40).
+_STANDSTILL = 50
 MAX_EVENTS_WARNING = (
     "Some sequences reached max_events ({}) before T; increase max_events or "
     "check the model parameters."
@@ -76,7 +81,7 @@ def simulate_sequences(
     rng: np.random.Generator,
     close: "np.ndarray | None" = None,
     count: "np.ndarray | None" = None,
-    tol: float = 1e-8,
+    tol: "float | None" = None,
     max_events: int = 10_000,
 ) -> SimulatedSequences:
     """
@@ -94,9 +99,12 @@ def simulate_sequences(
     * to a fixed time, ``close[k]`` finite: events are drawn until one falls
       after ``close[k]``, and the sequence ends with an end-of-observation
       row (``c = 1``) at ``close[k]``. It ends early, at its last event, if
-      an interarrival time falls below ``tol`` (the events are piling up
-      towards a finite time) or it reaches ``max_events``; ``stalled`` and
-      ``hit_max_events`` record that it happened.
+      its events are piling up towards a finite time or it reaches
+      ``max_events``; ``stalled`` and ``hit_max_events`` record that it
+      happened. The events are taken to be piling up once the last
+      ``_STANDSTILL`` of them have not moved the time at all in double
+      precision, which is the same in every time unit; or, with a ``tol``,
+      at the first interarrival time below it.
     * to a fixed number of events, ``close[k]`` infinite (or ``close`` not
       given): exactly ``count[k]`` events are drawn, all observed.
 
@@ -119,12 +127,14 @@ def simulate_sequences(
 
     running = np.zeros(items)
     n_events = np.zeros(items, dtype=int)
+    unmoved = np.zeros(items, dtype=int)
     active = np.flatnonzero(timed | (count_arr > 0))
     stalled = hit_max = False
     xs, ids, cs = [], [], []
     while active.size:
         gap = np.asarray(step(active, open_uniforms(rng, active.size)))
-        t = running[active] + gap
+        before = running[active]
+        t = before + gap
         running[active] = t
         n_events[active] += 1
         is_timed = timed[active]
@@ -137,7 +147,12 @@ def simulate_sequences(
                 "fixed time instead (time_terminated_simulation, or _data)."
             )
         past = is_timed & (t > close_arr[active])
-        stall = is_timed & ~past & (gap < tol)
+        if tol is None:
+            unmoved[active] = np.where(t == before, unmoved[active] + 1, 0)
+            piling_up = unmoved[active] >= _STANDSTILL
+        else:
+            piling_up = gap < tol
+        stall = is_timed & ~past & piling_up
         maxed = is_timed & ~past & ~stall & (n_events[active] >= max_events)
         counted = ~is_timed & (n_events[active] >= count_arr[active])
         xs.append(np.where(past, close_arr[active], t))
@@ -306,7 +321,7 @@ class RecurrenceSimulationMixin:
         self,
         T: float,
         items: int,
-        tol: float,
+        tol: "float | None",
         max_events: int,
         random_state: "int | None",
     ) -> dict:
@@ -395,7 +410,7 @@ class RecurrenceSimulationMixin:
         self,
         T: float,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -415,8 +430,10 @@ class RecurrenceSimulationMixin:
         items: int, optional
             Number of items (or sequences) to simulate. Default is 1.
         tol: float, optional
-            Interarrival times below this value end the sequence early.
-            Default is 1e-8.
+            End a sequence at its first interarrival time below this value,
+            in the model's time unit. By default a sequence is ended early
+            only where its events pile up (see
+            :meth:`time_terminated_simulation`).
         max_events: int, optional
             Hard per-sequence event cap that guarantees termination.
             Default is 10000.
@@ -488,7 +505,7 @@ class RecurrenceSimulationMixin:
         self,
         T: float,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -503,9 +520,11 @@ class RecurrenceSimulationMixin:
         items: int, optional
             Number of items (or sequences) to simulate. Default is 1.
         tol: float, optional
-            Interarrival times below this value end the sequence early; a tiny
-            increment indicates the cumulative time has stalled below T (a
-            possible asymptote). Default is 1e-8.
+            End a sequence at its first interarrival time below this value,
+            in the model's time unit. By default a sequence is ended early
+            only where its events pile up towards a time below T (a possible
+            asymptote): where 50 of them in a row have not moved the time at
+            all in double precision.
         max_events: int, optional
             Hard cap on the number of events simulated per sequence. This is
             the backstop that guarantees termination for sequences whose
@@ -524,9 +543,10 @@ class RecurrenceSimulationMixin:
         --------
 
         A sequence is ended early at its last event, which is kept as an
-        observed event (no censoring row at ``T``), if an interarrival time
-        falls below ``tol`` or it reaches ``max_events`` before T. A warning
-        is raised in either case.
+        observed event (no censoring row at ``T``), if its events pile up
+        (or an interarrival time falls below ``tol``, where one is given) or
+        it reaches ``max_events`` before T. A warning is raised in either
+        case.
         """
         xicn = self._simulate_time_xicn(
             T, items, tol, max_events, random_state

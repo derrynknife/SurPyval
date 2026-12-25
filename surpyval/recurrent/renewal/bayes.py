@@ -30,6 +30,7 @@ A unit, for WAIC and leave-one-out cross-validation, is one system.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -118,6 +119,7 @@ class RowsLogLik:
             prev, observed, failure_pos, in_force = _event_layout(data)
             self.x, self.prev, self.observed = x, prev, observed
             self.failure_pos, self.in_force = failure_pos, in_force
+            self.spells = np.flatnonzero(~observed & (in_force >= 0))
             longest = int(failure_pos.max()) + 1 if failure_pos.size else 0
             m = option
             self.span = longest if np.isinf(m) else min(int(m), longest)
@@ -217,15 +219,38 @@ class RowsLogLik:
                     reductions[:, idx] if reductions.shape[1] else 0.0,
                     0.0,
                 )
-                cif_x = np.asarray(base.cif(x[None, :], one, beta))
+                ends = self.ends(lambda t: base.iif(t, one, beta), active)
+                cif_x = np.asarray(base.cif(ends, one, beta))
                 cif_prev = np.asarray(base.cif(prev[None, :], one, beta))
                 cif_prev = np.where(prev[None, :] == 0, 0.0, cif_prev)
-                total = np.sum(cif_x - cif_prev - active * (x - prev), axis=1)
+                total = np.sum(
+                    cif_x - cif_prev - active * (ends - prev), axis=1
+                )
             else:
                 age = self.ages(r)
                 end = age + self.gap[None, :]
                 total = np.sum(end**beta - age**beta, axis=1)
         out: npt.NDArray = np.asarray(total, dtype=float)
+        return out
+
+    def ends(self, rate: Callable, active: npt.NDArray) -> npt.NDArray:
+        """The end of the exposure over each row, ``(N, rows)`` or, where
+        no intensity reaches 0, ``(1, rows)``: the row's time, or the time
+        at which ARI's intensity reaches 0 in a spell after the last
+        failure (``ari._active_until``)."""
+        x, prev, spells = self.x, self.prev, self.spells
+        level = active[:, spells]
+        past = np.asarray(rate(x[None, spells]), dtype=float) < level
+        if not np.any(past):
+            return x[None, :]
+        from surpyval.recurrent.renewal._repair_counts import last_active
+
+        start = np.broadcast_to(prev[None, spells], level.shape)
+        end = np.broadcast_to(x[None, spells], level.shape)
+        out = np.repeat(x[None, :], len(active), axis=0)
+        out[:, spells] = np.where(
+            past, last_active(rate, start, end, level, halvings=30), end
+        )
         return out
 
     def reductions(self, lam: npt.NDArray, rho: npt.NDArray) -> npt.NDArray:
@@ -260,11 +285,12 @@ class RowsLogLik:
             0.0,
         )
         intensity = lam - active[:, observed]
-        cif_x = np.asarray(base.cif(x[None, :], *cols), dtype=float)
+        ends = self.ends(lambda t: base.iif(t, *cols), active)
+        cif_x = np.asarray(base.cif(ends, *cols), dtype=float)
         cif_prev = np.asarray(base.cif(prev[None, :], *cols), dtype=float)
         cif_prev = np.where(prev[None, :] == 0, 0.0, cif_prev)
         delta = cif_x - cif_prev
-        ll = -np.sum(delta - active * (x - prev)[None, :], axis=1) + np.sum(
+        ll = -np.sum(delta - active * (ends - prev), axis=1) + np.sum(
             np.log(intensity), axis=1
         )
         out: npt.NDArray = np.where(np.all(intensity > 0, axis=1), ll, -np.inf)

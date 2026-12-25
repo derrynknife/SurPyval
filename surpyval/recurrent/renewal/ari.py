@@ -5,8 +5,9 @@ from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as anp
 import numpy as np
+from autograd import elementwise_grad
 from autograd.extend import defvjp, primitive
-from autograd.tracer import isbox
+from autograd.tracer import getval, isbox
 from numpy.typing import ArrayLike
 
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
@@ -32,6 +33,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.fitter import singleton_fitter
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
@@ -76,6 +78,9 @@ def ari_reduction(
     weights = (1.0 - rho) ** np.arange(upper)
     return rho * np.sum(weights * recent)
 
+
+#: The repair efficiencies every search starts from.
+_STARTS = np.array([0.1, 0.5, 0.9])
 
 #: Farther ahead than any failure is looked for.
 _FAR = 1e300
@@ -369,6 +374,39 @@ def _event_layout(data: Any) -> tuple:
     return prev, observed, failure_pos, in_force
 
 
+def _active_until(
+    rate: Callable,
+    start: np.ndarray,
+    end: np.ndarray,
+    reduction: np.ndarray,
+) -> np.ndarray:
+    """``end``, or the time in ``(start, end)`` at which the baseline
+    intensity ``rate`` falls to the ``reduction`` in force (``start`` if it
+    is below it throughout), for each spell without a failure.
+
+    The intensity is ``max(lambda_0(t) - R, 0)``: under a falling baseline
+    all of it can be taken off, and the unit then fails no more. Past that
+    time the compensator does not grow. Counting on would take the area
+    below 0 off it, and make a long spell without a failure more likely the
+    longer it lasted. Only a spell that ends without a failure can pass that
+    time: a failure needs an intensity above 0, and ARI takes no baseline
+    that rises again after it fell."""
+    from surpyval.recurrent.renewal._repair_counts import last_active
+
+    with np.errstate(all="ignore"):
+        past = np.asarray(rate(end), dtype=float) < reduction
+        if not np.any(past):
+            return end
+        return np.where(past, last_active(rate, start, end, reduction), end)
+
+
+def _plain(value: Any) -> Any:
+    """``value`` with every level of autograd's tracing taken off."""
+    while isbox(value):
+        value = getval(value)
+    return value
+
+
 @singleton_fitter
 class ARI(RenewalBayesMixin, RenewalFitMixin):
     """
@@ -384,7 +422,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
                     (1 - rho)^j lambda_0(T_{n-j})
 
     so each repair subtracts a fraction ``rho`` of (a memory-weighted sum of)
-    the past failure intensities. ``rho = 0`` recovers the plain NHPP defined
+    the past failure intensities. Where the baseline falls with time this can
+    reach 0; the intensity is then 0 from there on, and the unit fails no
+    more. ``rho = 0`` recovers the plain NHPP defined
     by the baseline intensity (minimal repair) and ``rho = 1`` removes the
     most intensity a repair can; it is not a renewal process (ARI has no
     repair as good as new). The fitted model prints ``rho`` with its
@@ -483,7 +523,8 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         Per-interval compensator increments (time-rescaling residuals) for a
         fitted ARI model: the integral of the reduced intensity over each
         interval, ``[Lambda_0(t) - Lambda_0(prev)] - R * (t - prev)``, where
-        ``R`` is the intensity reduction in force after the previous event.
+        ``R`` is the intensity reduction in force after the previous event
+        (up to the time the intensity reaches 0, where it does).
         Aligned with ``data`` rows; iid Exp(1) over the observed intervals
         under the fitted model.
         """
@@ -496,8 +537,13 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         reductions = _reduction_sequence(lam, failure_pos, rho, m)
         active = np.where(in_force >= 0, reductions[in_force], 0.0)
 
-        delta_cif = np.asarray(dist.cif(x) - dist.cif(prev), dtype=float)
-        return delta_cif - active * (x - prev)
+        until = x.copy()
+        spell = np.flatnonzero(~observed & (in_force >= 0))
+        until[spell] = _active_until(
+            dist.iif, prev[spell], x[spell], active[spell]
+        )
+        delta_cif = np.asarray(dist.cif(until) - dist.cif(prev), dtype=float)
+        return delta_cif - active * (until - prev)
 
     def _refit(self, model: Any, data: Any) -> Any:
         """Refit this model family on ``data`` with the same baseline
@@ -514,7 +560,6 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         ``m``."""
         x = np.asarray(data.x, dtype=float)
         prev, observed, failure_pos, in_force = _event_layout(data)
-        gap = x - prev
         x_failures = x[observed]
         reductions_at = _Reductions(failure_pos, m)
         # The cumulative intensity at the item starts is 0: left out of
@@ -523,6 +568,43 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         started = np.flatnonzero(prev != 0)
         from_zero = np.flatnonzero(prev == 0)
         restore = np.argsort(np.concatenate([from_zero, started]))
+        # The rows after a unit's last failure, over which the intensity can
+        # reach 0
+        spells = np.flatnonzero(~observed & (in_force >= 0))
+
+        def active_ends(baseline_params: Any, active: Any) -> np.ndarray:
+            ends = x.copy()
+            ends[spells] = _active_until(
+                lambda t: baseline.iif(t, *baseline_params),
+                prev[spells],
+                x[spells],
+                active[spells],
+            )
+            return ends
+
+        def traced_ends(baseline_params: Any, active: Any) -> Any:
+            # An end at which the intensity reaches 0 moves with the
+            # parameters. The gradient does not see that (the intensity is 0
+            # there), but the second derivatives do. A Newton step from the
+            # time found, its slope held, is the same time with its own
+            # derivative. (An intensity that steps down past 0, at a change
+            # point, does so at a time that is given: it does not move.)
+            values = [_plain(p) for p in baseline_params]
+            reduced = _plain(active)
+            ends = active_ends(values, reduced)
+            moving = np.flatnonzero((ends < x) & (ends > prev))
+            left = baseline.iif(ends[moving], *values) - reduced[moving]
+            moving = moving[left <= 1e-6 * reduced[moving]]
+            if not moving.size:
+                return ends
+            at = ends[moving]
+            slope = elementwise_grad(lambda t: baseline.iif(t, *values))(at)
+            step = (baseline.iif(at, *baseline_params) - active[moving]) / (
+                slope
+            )
+            place = np.full(x.size, moving.size)
+            place[moving] = np.arange(moving.size)
+            return ends - anp.concatenate([step, np.zeros(1)])[place]
 
         def negll_func(params: np.ndarray) -> float:
             rho = params[0]
@@ -547,6 +629,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
                 return np.inf
 
             if xp is anp:
+                ends = traced_ends(baseline_params, active)
                 cif_prev = anp.concatenate(
                     [
                         np.zeros(from_zero.size),
@@ -554,9 +637,11 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
                     ]
                 )[restore]
             else:
+                ends = active_ends(baseline_params, active)
                 cif_prev = baseline.cif(prev, *baseline_params)
-            delta_cif = baseline.cif(x, *baseline_params) - cif_prev
-            ll = -xp.sum(delta_cif - active * gap) + xp.sum(xp.log(intensity))
+            delta_cif = baseline.cif(ends, *baseline_params) - cif_prev
+            exposure = delta_cif - active * (ends - prev)
+            ll = -xp.sum(exposure) + xp.sum(xp.log(intensity))
             return -ll
 
         terms = intensity_derivatives(baseline)
@@ -581,7 +666,11 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
                 intensity = lam - active[observed]
                 if not np.all(intensity > 0):
                     return np.inf, np.zeros(len(params))
-                cif_x, cif_x_dp = terms.cif(x, baseline_params)
+                # (where the intensity reaches 0 before the end, its
+                # change with the parameters does not count: it is 0 there)
+                ends = active_ends(baseline_params, active)
+                gap = ends - prev
+                cif_x, cif_x_dp = terms.cif(ends, baseline_params)
                 cif_prev, cif_prev_dp = terms.cif(
                     prev_started, baseline_params
                 )
@@ -686,9 +775,12 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             (0, 1),
             "rho",
             baseline,
-            (0.1, 0.5, 0.9),
+            tuple(_STARTS),
             base_params0,
             init,
+            more_starts=lambda missing: self._more_starts(
+                data, baseline, neg_ll, base_params0, missing
+            ),
         )
         rho, *baseline_params = params
         out = self._make_model(baseline, baseline_params, rho, m)
@@ -703,6 +795,100 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             neg_ll.search_floor = built.search_floor  # type: ignore
         self._attach_inference(out, neg_ll, [rho, *baseline_params], res, data)
         return out
+
+    def _more_starts(
+        self,
+        data: Any,
+        baseline: Any,
+        neg_ll: Callable,
+        base_params: Any,
+        missing: list,
+    ) -> list:
+        """Further starts for the search, for the repair efficiencies
+        ``missing`` at which the plain fit of the baseline leaves some
+        failure no intensity.
+
+        The plain fit takes the repairs' effect for a fall of the baseline,
+        so under a strong repair it can fall where the baseline rises, and
+        rule out the very efficiencies the data come from: the search then
+        settles on a maximum next to no repair. Each missing efficiency is
+        started from two other baselines that leave it one: that fitted to
+        the units' first failures (until its first repair a unit follows
+        the baseline alone), and one of a nearly constant intensity, of
+        which a repair never takes all.
+
+        Where every efficiency is missing (a baseline that falls, with a
+        long memory above all), 0.1 is halved as well until it leaves one,
+        as a small enough efficiency always does."""
+        first = self._first_failure_params(data, baseline)
+        level = self._level_params(data, baseline)
+        starts = [
+            [rho, *params]
+            for rho in missing
+            for params in (first, level)
+            if params is not None and self._finite_at(neg_ll, [rho, *params])
+        ]
+        if len(missing) < _STARTS.size:
+            return starts
+        for params in (base_params, first):
+            if params is None:
+                continue
+            rho = _STARTS[0]
+            for _ in range(40):
+                rho *= 0.5
+                if self._finite_at(neg_ll, [rho, *params]):
+                    starts += [[rho, *params], [0.1 * rho, *params]]
+                    break
+        return starts
+
+    @staticmethod
+    def _level_params(data: Any, baseline: Any) -> "np.ndarray | None":
+        """The baseline fitted to the units' failures spread evenly over
+        the time each was watched, so with an intensity as near to constant
+        as it has, or ``None`` where it cannot be fitted."""
+        x, item = np.asarray(data.x, dtype=float), np.asarray(data.i)
+        seen = np.asarray(data.c) == 0
+        prev = _event_layout(data)[0]
+        even = x.copy()
+        for unit in np.unique(item):
+            rows = np.flatnonzero(item == unit)
+            begin, end, k = prev[rows[0]], x[rows[-1]], seen[rows].sum()
+            even[rows[seen[rows]]] = begin + (end - begin) * (
+                (np.arange(k) + 0.5) / max(k, 1)
+            )
+        try:
+            with quiet_maximum_warnings(), np.errstate(all="ignore"):
+                spread = handle_xicn(
+                    even, item, np.asarray(data.c), as_recurrent_data=True
+                )
+                params = np.asarray(
+                    baseline._fit_from_recurrent_data(spread).params,
+                    dtype=float,
+                )
+        except Exception:
+            return None
+        return params if np.all(np.isfinite(params)) else None
+
+    @staticmethod
+    def _first_failure_params(data: Any, baseline: Any) -> "np.ndarray | None":
+        """The baseline fitted to each unit's time to its first failure, or
+        ``None`` where it cannot be."""
+        x, item = np.asarray(data.x, dtype=float), np.asarray(data.i)
+        first = np.append(True, item[1:] != item[:-1])
+        try:
+            with quiet_maximum_warnings(), np.errstate(all="ignore"):
+                rows = handle_xicn(
+                    x[first],
+                    item[first],
+                    np.asarray(data.c)[first],
+                    as_recurrent_data=True,
+                )
+                params = np.asarray(
+                    baseline._fit_from_recurrent_data(rows).params, dtype=float
+                )
+        except Exception:
+            return None
+        return params if np.all(np.isfinite(params)) else None
 
     @staticmethod
     def _initial_baseline_params(data: Any, baseline: Any) -> np.ndarray:

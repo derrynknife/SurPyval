@@ -251,6 +251,54 @@ def test_simulate_sequences_close_and_count():
     assert not run.stalled and not run.hit_max_events
 
 
+@pytest.mark.parametrize("unit", [1e-9, 1e-3, 1e6])
+def test_a_simulation_has_no_unit(unit):
+    """A gap below a fixed 1e-8 ended a sequence: with the time in years
+    rather than seconds, other sequences."""
+
+    def simulate(u):
+        model = GeneralizedOneRenewal.from_params([10.0 * u, 0.4], 0.05)
+        return simulate_sequences(
+            model._new_batch_sampler(2000),
+            2000,
+            np.random.default_rng(1),
+            close=np.full(2000, 50.0 * u),
+        )
+
+    one, other = simulate(1.0), simulate(unit)
+    assert not one.stalled and not other.stalled
+    assert np.array_equal(one.c, other.c) and np.array_equal(one.i, other.i)
+    np.testing.assert_allclose(other.x, one.x * unit, rtol=1e-9)
+    # many gaps are below 1e-8, in either unit or in both
+    assert np.min(np.diff(one.x)[np.diff(one.i) == 0]) < 1e-8
+
+
+@pytest.mark.parametrize("unit", [1e-9, 1.0, 1e9])
+def test_events_that_pile_up_end_a_sequence_in_any_unit(unit):
+    model = GeneralizedOneRenewal.from_params([5.0 * unit, 1.5], -0.3)
+    run = simulate_sequences(
+        model._new_batch_sampler(20),
+        20,
+        np.random.default_rng(2),
+        close=np.full(20, 1e6 * unit),
+    )
+    assert run.stalled and not run.hit_max_events
+    assert np.all(run.c == 0)
+    # The time stands still from about the 100th event on (0.7**100 is
+    # 3e-16), and 50 such events end the sequence.
+    events = np.bincount(run.i)
+    assert np.all((events > 120) & (events < 200))
+
+
+def test_a_tol_ends_a_sequence_at_its_first_short_gap():
+    model = GeneralizedOneRenewal.from_params([10.0, 0.4], 0.05)
+    options = {"items": 500, "random_state": 1}
+    whole = model.time_terminated_simulation_data(50.0, **options)
+    with pytest.warns(UserWarning, match="ended early"):
+        cut = model.time_terminated_simulation_data(50.0, tol=1e-3, **options)
+    assert np.sum(whole.c == 1) == 500 > np.sum(cut.c == 1)
+
+
 def test_a_restored_renewal_model_simulates():
     # A model rebuilt from its dict gets its sampler back from its fitter.
     from surpyval.recurrent import RenewalModel
