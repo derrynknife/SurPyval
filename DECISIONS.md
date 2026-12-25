@@ -250,6 +250,9 @@ Design decisions made while working on the open issues, with the reason for each
 | Two-stage joint fits with failure modes: each mode by itself; what does not factor is refused. | the coordinating session; for the maintainer to confirm | Given the paths, the likelihood is a product over the modes only for those items. | done |
 | `shared=` is refused there. | the author of the fit; for the maintainer to confirm | A shared parameter ties the modes' fits together. | gap |
 | Newton steps finish the second stage, for every two-stage fit. | the author of the fit; for the maintainer to confirm | The search's stopping rule is per item, not per failure. | done |
+| Where an Aalen fit stops does not depend on a covariate's units, origin or coding, nor on the weights. | proposed; for the maintainer to confirm | Principle 6; the rank of `X'YX` as given does. | done |
+| A covariate within 10 times its range of 0 is used as given; one further away from its median, from where predictions are taken. | the coordinating session; for the maintainer to confirm | The first keep their digits as they are; the others had none left. | done |
+| `CoxAalen`'s Wald band is of the estimate, not of its running maximum. | proposed; for the maintainer to confirm | The band moved with a covariate's origin. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 

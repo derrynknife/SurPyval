@@ -1460,6 +1460,24 @@ v0.36 (unreleased)
   ``WeiLinWeissfeld``) lost every robust standard error, and with them the intervals and
   p-values of ``summary()``, where one covariate column could not be estimated (constant,
   or a combination of others). Only that column's are ``nan`` now, as documented.
+- **AalenAdditive and CoxAalen: fit again if a covariate is far from 0 or has very large or
+  small units.** With a date in days, a year beside its square, values such as 10,000 to
+  10,005, or sizes about 1e8 or 1e-8, ``AalenAdditive`` stopped at time 0, warned that the
+  units at risk "cannot separate the additive covariates", and predicted ``nan`` everywhere.
+  The warning was false. ``CoxAalen`` refused such an additive covariate, and with such a
+  multiplicative one its predictions could be ``nan`` with nothing said. Both now give the
+  fit that they give for the covariate in any other units.
+- **AalenAdditive: also fit again if you coded groups by z-scores.** Once every unit of one
+  group had left, the fit should have stopped. In 13 of 40 samples of 3,000 units it went
+  on, by 8 to hundreds of events, and the curves after that time have no meaning. Groups
+  coded 0 and 1 were right.
+- ``CoxAalen.cb``: the Wald band changes a little where the estimated cumulative hazard
+  falls. It depended there on the origin of the covariates.
+- ``CoxAalen``: the cumulative coefficients are those of a unit with covariates of 0. Where
+  these are so far from 0 that no float holds them, they are ``nan``, and a warning says what
+  to do.
+- ``CoxPH``: Schoenfeld residuals and the test of proportional hazards are right where units
+  that enter late have hazard ratios of e^16 and more.
 
 v0.35 (24 December 2026)
 ------------------------
