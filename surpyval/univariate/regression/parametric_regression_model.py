@@ -2193,7 +2193,7 @@ class ParametricRegressionModel(
         method: str | None = None,
         n_sim: int = 1000,
         design: Any = None,
-        n_boot: int = 1000,
+        n_boot: int = 200,
         bound_options: dict | None = None,
         random_state: Any = None,
     ) -> CoverageCheck:
@@ -2244,7 +2244,8 @@ class ParametricRegressionModel(
             Defaults to ``"sf"``.
         alpha_ci, bound, method, n_boot :
             The bound's own, passed to it; ``method=None`` is its
-            default.
+            default. ``n_boot`` is 200, not the bounds' 1000: there are
+            ``n_sim * n_boot`` refits.
         n_sim : int, optional
             The simulated data sets. Defaults to 1000.
         design : str, float or array like, optional

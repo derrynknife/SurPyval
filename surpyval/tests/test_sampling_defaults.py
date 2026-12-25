@@ -20,6 +20,10 @@ ROOT = Path(surpyval.__file__).parent
 OWN = {
     # The refits of each of its n_sim replicates: n_sim * n_boot in all.
     ("univariate/parametric/parametric.py", "coverage_check"): 200,
+    (
+        "univariate/regression/parametric_regression_model.py",
+        "coverage_check",
+    ): 200,
     # A count kept for a warning, 0 where there was no bootstrap.
     ("utils/no_maximum.py", "__init__"): 0,
 }
