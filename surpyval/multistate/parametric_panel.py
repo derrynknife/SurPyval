@@ -815,6 +815,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     @classmethod
     @takes_unit
     @refuses_misclassification
+    @refuses_surpyval_data
     def fit(
         cls,
         x: npt.ArrayLike,
