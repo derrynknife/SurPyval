@@ -317,6 +317,15 @@ v0.36 (unreleased)
 
 **Fixed.**
 
+- **Copulas: a pair far off the pattern of the others could be all but ignored by a
+  fit.** Each row's likelihood was kept at 1e-300 or above, so such a pair cost at most
+  690.78 in the log-likelihood, and the fit could stop at a false maximum and call it
+  verified: 300 nearly equal pairs and one odd one gave a ``Gaussian`` copula a
+  ``rho`` of 0.99992, where the best is 0.9775. The likelihood is now taken in logs
+  where it is too small for a float. Rows known to an interval, whose small
+  probabilities were lost in rounding, are corrected too. Where a probability is still
+  not known, the fit says that it is not verified, and why. **Fit again** where one pair
+  stands far from the rest. Other fits do not change.
 - A regression started far from the best parameters (``init=``) could stop where an
   interval- or left-censored row has a probability too small for floating point,
   hundreds of log-likelihood below the maximum, and say ``"verified"``. It now says
