@@ -56,6 +56,17 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- ``GeneralizedGamma`` **fits to failures at known ages are proven.** Where the data have
+  a maximum, the fit is now shown to be within 1e-6 of it over every parameter value, and
+  ``maximum`` is ``"verified"`` with ``maximum_gap`` the bound, where it said ``"not
+  proven"``. This is for failures alone: no censored or truncated rows, no weights, and no
+  fixed parameter, offset, ``zi``, ``lfp`` or hazard ratio. Fits to Weibull, LogNormal and
+  Normal ages were proven at every size tried up to 100,000 different ages. The proof
+  stops after a count of steps, not seconds, so the same data always get the same word;
+  with 300,000 different ages it runs out and the fit says ``"not proven"``, while ages
+  rounded into groups were proven up to 900,000 rows. A proven fit is not searched again
+  from the other starts, so fits of up to about 1,000 rows are faster; at 100,000 rows the
+  proof adds 0.1 to 0.3 s. Bootstrap and jackknife refits are not proven.
 - **``ChangePoint`` with** ``tau`` **left out finds the best time of the change.** It
   tried a change just after each failure and mostly missed one just before a failure,
   which is where a rate that rises changes. On random data about half of the fits were
@@ -658,6 +669,11 @@ v0.36 (unreleased)
 - A ``Gamma`` fitted to censored lives that hardly differ (by 3 in 10,000 and less)
   returned a point up to 0.8 less likely than one its own search had found, with a shape
   up to 40% off. A fit that cannot show its maximum now returns the best point it found.
+- ``GeneralizedGamma`` on failures close together for their size (Unix times, say) could
+  end below a better answer: seven failures near 1.7e9 ended at -13.1236, with a warning,
+  where the maximum is -12.9015. It now searches from the better one that the proof finds.
+- A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
+  fits that give its starting points, which could stand beside a verified fit.
 
 v0.35 (24 December 2026)
 ------------------------
