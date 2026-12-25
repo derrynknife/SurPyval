@@ -93,9 +93,9 @@ __all__ = ["NestedFrailtyModel", "nested_log_moment"]
 LEVELS = ("cluster", "item")
 #: The rule: nodes ``t + _BEND (1 - e^{-_SLOW t})`` widths from the peak,
 #: ``t`` this far apart. ``_ends`` says from where to where.
-#: On 6000 clusters drawn with variances from 1e-8 to 1000 and up to 1000
-#: events an item it was within 4e-10 of itself of a rule 8 times as fine and
-#: twice as long (within 2e-11 up to variances of 10; 5e-4 up to 1e6).
+#: On 2000 clusters drawn with variances from 1e-4 to 1000, exposures to 5e8
+#: and up to 1000 events an item it was within 5e-8 (the log-likelihood) of an
+#: even rule over the whole range.
 _STEP = 0.25
 _BEND, _SLOW = 0.05, 0.6
 #: A finer one, for the quantiles of a cluster's frailty
@@ -219,17 +219,29 @@ def _integrand(
 
 
 def _ends(
-    N: npt.NDArray, peak: npt.NDArray, width: npt.NDArray, theta_c: float
-) -> tuple[float, float]:
+    N: npt.NDArray,
+    peak: npt.NDArray,
+    width: npt.NDArray,
+    flat: npt.NDArray,
+    theta_c: float,
+) -> tuple[float, float, float]:
     """From where to where ``t`` runs, so that beyond them no cluster's
-    integrand is above ``e^-37`` of its peak: at least 8 widths each way.
-    To the left it falls in the end as ``e^{(N + 1/theta_cluster) w}``; to
-    the right it can be flat (few events, large variances) until ``e^w /
-    theta_cluster`` cuts it off."""
-    left = np.log(60.0 / (_BEND * width * (N + 1.0 / theta_c))) / _SLOW
+    integrand is above ``e^-37`` of its peak: at least 8 widths each way; and
+    how much the nodes bend (``_BEND`` or less).
+
+    To the left the integrand falls in the end as ``e^{(N + 1/theta_cluster)
+    w}``, but where an item's ``theta_item A`` is large it can be flat for
+    ``flat`` before that: the nodes stay evenly apart over it, and spread out
+    beyond. To the right it can be flat (few events, large variances) until
+    ``e^w / theta_cluster`` cuts it off."""
+    wide = width > 0.4
+    level = float(np.max(np.where(wide, flat / width, 0.0)))
+    bend = _BEND * np.exp(-_SLOW * level)
+    fall = np.where(wide, flat, 0.0) + 60.0 / (N + 1.0 / theta_c)
+    left = np.log(fall / (bend * width)) / _SLOW
     cut = np.log1p(theta_c * (40.0 + 10.0 * N)) - peak
-    right = np.where(width > 0.4, cut / width, 0.0)
-    return -max(8.0, float(left.max())), max(8.0, float(right.max()))
+    right = np.where(wide, cut / width, 0.0)
+    return -max(8.0, float(left.max())), max(8.0, float(right.max())), bend
 
 
 def _nodes(
@@ -244,12 +256,30 @@ def _nodes(
     """The nodes of each cluster's rule in ``w = log v`` and the logs of
     their weights."""
     peak, width = _peaks(n, A, group, size, theta_c, theta_i)
+    return _spread(n, A, group, size, theta_c, theta_i, peak, width, step)
+
+
+def _spread(
+    n: npt.NDArray,
+    A: npt.NDArray,
+    group: npt.NDArray,
+    size: int,
+    theta_c: float,
+    theta_i: float,
+    peak: npt.NDArray,
+    width: npt.NDArray,
+    step: float = _STEP,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`_nodes` about given peaks with given widths."""
     width = np.minimum(width, 1.0)
-    start, stop = _ends(np.bincount(group, n, size), peak, width, theta_c)
+    flat = np.zeros(size)
+    np.maximum.at(flat, group, np.log1p(theta_i * A * np.exp(peak[group])))
+    N = np.bincount(group, n, size)
+    start, stop, bend = _ends(N, peak, width, flat, theta_c)
     # (nodes at whole steps, so that a longer rule only adds to them)
     t = step * np.arange(np.floor(start / step), np.ceil(stop / step) + 1)
-    fall = _BEND * np.exp(-_SLOW * t)
-    w = peak[:, None] + width[:, None] * (t + _BEND - fall)
+    fall = bend * np.exp(-_SLOW * t)
+    w = peak[:, None] + width[:, None] * (t + bend - fall)
     return w, np.log(width)[:, None] + np.log(step * (1.0 + _SLOW * fall))
 
 
@@ -283,6 +313,103 @@ def _log_moments(
     w, log_weight = _nodes(n, getval(A), group, size, *at)
     rows = _integrand(n, A, group, size, theta_c, theta_i, w) + log_weight
     return _log_sum_exp(rows)
+
+
+def _saddles(
+    n: npt.NDArray,
+    A: npt.NDArray,
+    group: npt.NDArray,
+    size: int,
+    theta_c: float,
+    theta_i: float,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """Where the slope over ``w = log v`` of each cluster's integrand is 0,
+    for complex exposures ``A`` (real parts at least 0), and its width there:
+    Newton's method from the peak of the real integrand with the exposures'
+    sizes."""
+    N = np.bincount(group, weights=n, minlength=size)
+
+    def summed(values: npt.NDArray) -> npt.NDArray:
+        out = np.bincount(group, values.real, size).astype(complex)
+        out.imag = np.bincount(group, values.imag, size)
+        return out
+
+    def slopes(w: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        B = A * np.exp(w)[group]
+        share = 1.0 / (1.0 + theta_i * B)
+        pull = (1.0 + theta_i * n) * B * share
+        slope = N - summed(pull) - np.expm1(w) / theta_c
+        return slope, summed(pull * share) + np.exp(w) / theta_c
+
+    peak, _ = _peaks(n, np.abs(A), group, size, theta_c, theta_i)
+    turn = np.zeros(size)
+    np.maximum.at(turn, group, np.angle(A))
+    w = peak.astype(complex)
+    for _ in range(50):
+        slope, curve = slopes(w)
+        step = slope / curve
+        step = step / np.maximum(1.0, 2.0 * np.abs(step))
+        w = w + step
+        w.imag = np.clip(w.imag, -turn, 0.0)
+        if np.all(np.abs(step) ** 2 * np.abs(curve) < 1e-4):
+            break
+    width = 1.0 / np.sqrt(np.abs(slopes(w)[1]))
+    # Where the integrand is wide the line need not pass through the point
+    # itself, and half way between the exposures' turn and none both the
+    # items' part and the cluster's own fall fast along it
+    w.imag = np.where(width > 0.4, np.maximum(w.imag, -0.5 * turn), w.imag)
+    return w, width
+
+
+def log_complex_moments(
+    n: npt.NDArray,
+    A: npt.NDArray,
+    group: npt.NDArray,
+    size: int,
+    theta_c: float,
+    theta_i: float,
+) -> npt.NDArray:
+    """:func:`_log_moments` with complex exposures ``A``: with ``A + (1 - z)
+    a`` it is the generating function at ``z`` of the items' counts over
+    cumulative intensities ``a`` ahead (times the moment at ``A``).
+
+    Along the real line the integrand turns about as often as there are
+    events ahead. It is analytic in ``w = log v``, so the line can be moved
+    to pass through its saddle point, where it does not turn, and the rule
+    holds however many there are."""
+    if theta_i < THETA_ZERO:
+
+        def items(v: Any) -> Any:
+            return A.reshape(-1, 1) * v
+
+    else:
+
+        def items(v: Any) -> Any:
+            tail = np.log1p(theta_i * A.reshape(-1, 1) * v)
+            return (n[:, None] + 1.0 / theta_i) * tail
+
+    if theta_c < THETA_ZERO:
+        return -_rows_summed(items(np.ones((1, 1))), group, size)[:, 0]
+    at, width = _saddles(n, A, group, size, theta_c, theta_i)
+    w, log_weight = _spread(
+        n, np.abs(A), group, size, theta_c, theta_i, at.real, width
+    )
+    w = w + 1j * at.imag[:, None]
+    N = np.bincount(group, weights=n, minlength=size)
+    k = 1.0 / theta_c
+    rows = (
+        N[:, None] * w
+        - _rows_summed(items(np.exp(w)[group]), group, size)
+        + (w - np.expm1(w)) * k
+        + 0.5 * np.log(k)
+        - 0.5 * np.log(2 * np.pi)
+        - _stirling(k)
+        + log_weight
+    )
+    # Less the highest term whole, not only its size: what is left turns
+    # little, so the log is on one branch as ``A`` moves
+    top = rows[np.arange(size), rows.real.argmax(axis=1)]
+    return top + np.log(np.sum(np.exp(rows - top[:, None]), axis=1))
 
 
 def _item_steps(n: npt.NDArray) -> npt.NDArray:
@@ -561,10 +688,11 @@ def fit_nested_frailty(
 
     # The models with one variance at 0; these refuse what the data cannot
     # give, and name the aliased covariates
-    with warnings.catch_warnings():
-        # (that a variance is 0 is said once, below)
-        warnings.filterwarnings("ignore", "The frailty variance theta is")
-        warnings.filterwarnings("ignore", "The shared-frailty fit")
+    # (that a variance is 0 is said once, below)
+    with (
+        ignoring_warnings(message="The frailty variance theta is"),
+        ignoring_warnings(message="The shared-frailty fit"),
+    ):
         by_item = fit_shared_frailty(
             dist, data, "gamma", regression=regression
         )
@@ -964,7 +1092,7 @@ class NestedFrailtyModel(SharedFrailtyModel):
                 shape, rate = self._own(n[:, None], v_j * A[:, None])
                 within = np.sum(p_j * shape / rate, axis=1)
                 product = np.sum(p_j * v_j * shape / rate, axis=1)
-                bounds = _mixture_ends(v_j, p_j, shape[:, 0], rate, ends)
+                bounds = self._item_ends(n, A, group, size, ends)
             columns = {
                 "cluster": [labels[g] for g in group],
                 "events": n,
@@ -977,6 +1105,30 @@ class NestedFrailtyModel(SharedFrailtyModel):
         columns[f"lower {name}"] = bounds[:, 0]
         columns[f"upper {name}"] = bounds[:, 1]
         return pd.DataFrame(columns, index=index)
+
+    def _item_ends(
+        self,
+        n: npt.NDArray,
+        A: npt.NDArray,
+        group: npt.NDArray,
+        size: int,
+        probs: tuple[float, float],
+    ) -> npt.NDArray:
+        """Quantiles of each item's ``v w`` given the histories. Given ``v``
+        its spread (of the log) is ``1 / sqrt(shape)``, and the nodes of ``v``
+        have to be no further apart than that; one below the finest nodes
+        apart is widened to them, which moves an end's probability by about
+        1e-4 at most."""
+        step = _STEP
+        narrowest = float(1.0 / np.sqrt(n.max() + 1.0 / self.theta_item))
+        while step > _FINE and step > narrowest:
+            step /= 2
+        v, p = self._known(n, A, group, size, step)
+        shape, rate = self._own(n[:, None], v[group] * A[:, None])
+        wide = np.minimum(1.0, 1.0 / (step**2 * shape))
+        return _mixture_ends(
+            v[group], p[group], (shape * wide)[:, 0], rate * wide, probs
+        )
 
     def _cluster_ends(
         self,
@@ -1018,7 +1170,9 @@ class NestedFrailtyModel(SharedFrailtyModel):
         :math:`\\chi^2_1` (half the time) and :math:`\\chi^2_2`, whose
         weight is the angle between the two scores over :math:`2 \\pi`
         (their case 7), worked out from the exposures at the fit without
-        frailty.
+        frailty. Where neither variance is above 0 the first two p-values
+        are too large rather than too small: each test allows for the other
+        variance.
 
         Returns
         -------
@@ -1169,20 +1323,12 @@ class NestedFrailtyModel(SharedFrailtyModel):
         >>> bool(new[0].expected[0] > new[1].expected[0])
         True
         """
-        from surpyval.forecasting import (
-            _nested_forecast,
-            _resolve_uncertainty,
-            _warn_known,
-        )
+        from surpyval.forecasting import nested_forecast
 
         check_alpha_ci(alpha_ci)
-        carried, why = _resolve_uncertainty(self, "nested", uncertainty)
-        result = _nested_forecast(
-            self, age, horizon, Z, limit, alpha_ci, cluster, units, carried
+        return nested_forecast(
+            self, age, horizon, Z, limit, alpha_ci, cluster, units, uncertainty
         )
-        if why is not None:
-            _warn_known(why)
-        return result
 
     # -- saving and showing --------------------------------------------------
     def to_dict(self) -> dict:

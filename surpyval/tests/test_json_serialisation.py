@@ -652,6 +652,14 @@ def _build(name):
             (_frailty_fleet() == 60).astype(int),
             frailty="gamma",
         ),
+        "nested_frailty": lambda: CrowAMSAA.fit(
+            _frailty_fleet(),
+            np.repeat(np.arange(6), [2, 2, 3, 4, 9, 12]),
+            (_frailty_fleet() == 60).astype(int),
+            frailty="gamma",
+            cluster={k: k // 2 for k in range(6)},
+            nested=True,
+        ),
         "discrete_growth": lambda: LloydLipow.fit(
             [6, 5, 4, 3, 3, 2], [10, 10, 10, 10, 10, 10]
         ),
@@ -937,6 +945,7 @@ CASES = [
     "cause_specific_frailty",
     "joint_frailty",
     "shared_frailty",
+    "nested_frailty",
     "discrete_growth",
     "binomial_regression",
     "discrete_time_regression",

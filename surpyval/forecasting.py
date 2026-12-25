@@ -47,7 +47,7 @@ from surpyval.utils.ids import plain_ids
 from surpyval.utils.model_data import event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: The most simulated futures of a renewal model held at once: a fleet with
 #: more is simulated a group of units at a time.
@@ -698,7 +698,7 @@ def forecast(
         elif kind == "nested":
             if n is not None:
                 raise ValueError(_NO_N.format("a nested-frailty"))
-            result = _nested_forecast(
+            result = nested_forecast(
                 model,
                 age,
                 h,
@@ -1291,9 +1291,6 @@ _W_TAIL = 7.1
 #: Beyond this many operations (grid points x clusters x counts) a
 #: frailty mixture is refused, saying why (a few tens of seconds)
 _MIXTURE_WORK = 2e9
-#: How many points of its circle a nested count's generating function is
-#: taken at together (it stops where the rest is 0 to rounding)
-_TURNS = 32
 #: The pmf of the total runs to where what is left is below this
 _TAIL = 1e-12
 
@@ -1903,120 +1900,242 @@ def _power_of_two(size: float) -> int:
     return int(2 ** np.ceil(np.log2(max(size, 64.0))))
 
 
-def _nested_pmf(clusters: list, size: int, by: float = 1.0) -> npt.NDArray:
-    """The distribution on ``0 .. size - 1`` of
-    :func:`_nested_count_summary`'s count with every scale multiplied by
-    ``by``, from its generating function on the unit circle."""
-    # (half the circle: the other half is its mirror image)
-    total = np.zeros(size // 2 + 1, dtype=complex)
-    for start in range(0, total.size, _TURNS):
-        angle = np.arange(start, min(start + _TURNS, total.size)) / size
-        angle = 2.0 * np.pi * angle
-        # 1 - e^{-i angle}, by its parts
-        across, up = 2.0 * np.sin(0.5 * angle) ** 2, np.sin(angle)
-        part, most = np.ones(angle.size, dtype=complex), 1.0
-        for p, shape, scale in clusters:
-            size_of = np.zeros((angle.size, p.size))
-            turned = np.zeros((angle.size, p.size))
-            for a, b in zip(shape, by * scale):
-                x, y = np.outer(across, b), np.outer(up, b)
-                if np.isfinite(a).all():
-                    # (the logarithm of 1 + x + i y)
-                    size_of -= 0.5 * a * np.log1p(x * (2.0 + x) + y * y)
-                    turned -= a * np.arctan2(y, 1.0 + x)
-                else:
-                    size_of -= x
-                    turned -= y
-            size_of = np.exp(size_of)
-            part *= (size_of * np.cos(turned)) @ p + 1j * (
-                (size_of * np.sin(turned)) @ p
-            )
-            most *= float(size_of[-1] @ p)
-        total[start : start + angle.size] = part
-        # (``most`` bounds the size of all that is further round)
-        if most < 1e-18:
-            break
-    return np.clip(np.fft.irfft(total, size), 0.0, None)
+def _nested_moments(
+    p: npt.NDArray, shape: npt.NDArray, scale: npt.NDArray
+) -> tuple[float, float]:
+    """The mean and the variance of the count of one cluster's units: ``p``
+    the probabilities of the values of its frailty, and the units' ``(shape,
+    scale)`` given it (a row per unit, a column per value), the count of one
+    being Poisson with a gamma mean of that shape and scale (or, with an
+    infinite shape, Poisson with the mean ``scale``)."""
+    gamma = np.isfinite(shape)
+    each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
+    given = each.sum(axis=0)
+    spread = np.where(gamma, each * scale, 0.0).sum(axis=0)
+    mean = float(p @ given)
+    return mean, float(p @ (given + spread + (given - mean) ** 2))
 
 
-def _nested_count_summary(
-    clusters: list, level: tuple[float, float], se: float = 0.0
-) -> tuple[float, float, float, float, npt.NDArray]:
-    """The mean, variance, equal-tailed interval and distribution of a count
-    that is a sum over ``clusters``, independent of each other: for each, the
-    values of its frailty ``v`` and their probabilities, and its units'
-    ``(shape, scale)`` given ``v`` (a row per unit, a column per value), the
-    count of one being Poisson with a gamma mean of that shape and scale (or,
-    with an infinite shape, Poisson with the mean ``scale``). With ``se``
-    every scale is multiplied by a common :math:`W`, :math:`\\log W \\sim
-    N(0, ` ``se`` :math:`^2)`, for the fit's uncertainty; the mean is that
-    at :math:`W = 1`.
+def _chebyshev(n: int, low: float, high: float) -> npt.NDArray:
+    """``n`` Chebyshev points of ``low`` to ``high``."""
+    turn = np.cos(np.pi * (np.arange(n) + 0.5) / n)
+    return 0.5 * (low + high) + 0.5 * (high - low) * turn
+
+
+def _smooth_table(
+    f: Callable[[npt.NDArray], npt.NDArray],
+    sizes: tuple[float, float],
+    turns: tuple[float, float],
+) -> Callable[[npt.NDArray, npt.NDArray], npt.NDArray]:
+    """``f(c)`` of a complex ``c``, analytic but for ``c`` negative, read off
+    a polynomial in the log of the size of ``c`` and its angle, both within
+    the ranges given: a function of the two. It takes about a thousand
+    values of ``f``, however many are then read.
+
+    The nearest singularity is at an angle of pi, so the terms of each
+    Chebyshev series fall geometrically, at a rate its range sets, and as
+    many are taken as bring them below 1e-12 of the first."""
+    from numpy.polynomial import chebyshev
+
+    ends = (sizes, turns)
+    middle = [0.5 * (low + high) for low, high in ends]
+    half = [max(0.5 * (high - low), 1e-3) for low, high in ends]
+    # (how far the singularity is, in half ranges: beside one, past the end
+    # of the other)
+    past = (np.pi - middle[1]) / half[1]
+    rates = np.arcsinh((np.pi - turns[1]) / half[0]), np.arccosh(past)
+    n = [int(np.ceil(28.0 / rate)) + 4 for rate in rates]
+    at = [_chebyshev(k, m - h, m + h) for k, m, h in zip(n, middle, half)]
+    c = np.exp(np.add.outer(at[0], 1j * at[1]))
+    values = f(c.reshape(-1)).reshape(n)
+    # (the values as coefficients, by the discrete orthogonality)
+    for axis in (0, 1):
+        k = n[axis]
+        basis = chebyshev.chebvander(_chebyshev(k, -1.0, 1.0), k - 1) / k
+        basis[:, 1:] *= 2.0
+        values = np.moveaxis(np.tensordot(basis.T, values, (1, axis)), 0, axis)
+
+    def read(size: npt.NDArray, turn: npt.NDArray) -> npt.NDArray:
+        both = [
+            chebyshev.chebvander((v - m) / h, k - 1)
+            for v, m, h, k in zip((size, turn), middle, half, n)
+        ]
+        return np.sum((both[0] @ values) * both[1], axis=1)
+
+    return read
+
+
+def _nested_count(
+    model: Any,
+    rows: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    ahead: npt.NDArray,
+    mean: float,
+    variance: float,
+    level: tuple[float, float],
+    se: float = 0.0,
+) -> tuple[float, float, float, npt.NDArray]:
+    """The variance, equal-tailed interval and distribution of the count of
+    items whose cumulative intensities ahead are ``ahead``, of ``mean`` and
+    ``variance`` at known parameters; ``rows`` are their events so far, their
+    cumulative intensities until now and their clusters, coded from 0 (an item
+    not forecast has its history there and 0 ahead).
+
+    With ``se`` every intensity ahead is multiplied by a common :math:`W`,
+    :math:`\\log W \\sim N(0,` ``se`` :math:`^2)`, for the fit's uncertainty.
 
     The distribution comes from its generating function on the unit circle,
-    where the sum over units is a product and the frailty a mean: exact but
-    for rounding once the circle has more points than the count can reach."""
-    mean = spread = 0.0
-    for p, shape, scale in clusters:
-        gamma = np.isfinite(shape)
-        each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
-        given = each.sum(axis=0)
-        within = np.where(gamma, each * scale, 0.0).sum(axis=0)
-        m = float(p @ given)
-        mean += m
-        spread += float(p @ (within + (given - m) ** 2))
-    # (given W: the mean W m, the variance W m + W^2 spread)
-    known, s2 = mean + spread, se**2
-    variance = (
-        mean * np.exp(s2 / 2)
-        + spread * np.exp(2 * s2)
-        + mean**2 * np.exp(s2) * np.expm1(s2)
-    )
+    a product over the clusters: exact but for rounding once the circle has
+    more points than the count can reach."""
+    from scipy.interpolate import make_interp_spline
+
+    from surpyval.recurrent.nested_frailty import log_complex_moments
+
     if not (np.isfinite(mean) and np.isfinite(variance)):
-        return mean, variance, np.nan, np.nan, np.full(1, np.nan)
+        return variance, np.nan, np.nan, np.full(1, np.nan)
     if mean == 0:
-        return 0.0, 0.0, 0.0, 0.0, np.ones(1)
+        return 0.0, 0.0, 0.0, np.ones(1)
+    n, A, group = rows
+    thetas = model.theta_cluster, model.theta_item
+    clusters = int(group.max()) + 1
+
+    def log_moment(c: npt.NDArray) -> npt.NDArray:
+        at = np.arange(c.size)
+        each = log_complex_moments(
+            np.tile(n, c.size),
+            (A + np.outer(c, ahead)).reshape(-1),
+            (group + clusters * at[:, None]).reshape(-1),
+            clusters * c.size,
+            *thetas,
+        )
+        return each.reshape(c.size, clusters).sum(axis=1)
+
+    base = log_moment(np.zeros(1, dtype=complex))[0]
+    block = max(1, 4096 // n.size)
+
+    def direct(c: npt.NDArray) -> npt.NDArray:
+        """The log of the generating function where ``1 - z`` is ``c``."""
+        out = np.empty(c.size, dtype=complex)
+        for start in range(0, c.size, block):
+            out[start : start + block] = log_moment(c[start : start + block])
+        return out - base
+
+    # The function with ``c`` real bounds its size at any ``c`` of that real
+    # part: from ``gone`` on it is below e^-36
+    gone = 1.0
+    while gone < 1e300 and direct(np.array([gone + 0j]))[0].real > -36.0:
+        gone *= 2.0
+    low = 0.0
+    for _ in range(12):
+        half = 0.5 * (low + gone)
+        if direct(np.array([half + 0j]))[0].real > -36.0:
+            low = half
+        else:
+            gone = half
+    table: Any = None
+
+    def log_g(angle: npt.NDArray, by: float) -> npt.NDArray:
+        """The log of the generating function at ``e^{-i angle}``, with
+        every intensity ahead times ``by``, for increasing angles, on one
+        branch; ``-inf`` where the function is below ``e^-36``."""
+        out = np.full(angle.size, -np.inf, dtype=complex)
+        half = 0.5 * angle
+        # (1 - e^{-i angle}: its size, and its real part, half the square)
+        size = 2.0 * np.sin(half)
+        seen = 0.5 * by * size**2 < gone
+        size, half = size[seen], half[seen]
+        if table is None:
+            out[seen] = direct(by * size * np.exp(1j * (0.5 * np.pi - half)))
+        else:
+            out[seen] = table(np.log(by * size), 0.5 * np.pi - half)
+        return out
+
+    def counts(size: int, by: float) -> npt.NDArray:
+        """The distribution on ``0 .. size - 1`` with every intensity ahead
+        times ``by``, from the generating function at half the points of a
+        circle of ``size`` (the other half is its mirror image). Its log is
+        smooth in the log of the angle, so on a large circle it is
+        interpolated."""
+        angle = 2.0 * np.pi * np.arange(1, size // 2 + 1) / size
+        if size <= 2048:
+            log = log_g(angle, by)
+        else:
+            top = np.log(np.pi)
+            knots = np.linspace(
+                np.log(angle[0]),
+                top,
+                2 + int(64 * (top - np.log(angle[0]))),
+            )
+            values = log_g(np.exp(knots), by)
+            seen = np.isfinite(values.real)
+            s, values = knots[seen], values[seen]
+            inside = angle <= np.exp(s[-1]) * (1 + 1e-12)
+            log = np.full(angle.size, -np.inf, dtype=complex)
+            log[inside] = make_interp_spline(s, values, k=5)(
+                np.log(angle[inside])
+            )
+        out = np.ones(size // 2 + 1, dtype=complex)
+        out[1:] = np.exp(np.where(np.isfinite(log.real), log, -800.0))
+        return np.clip(np.fft.irfft(out, size), 0.0, None)
 
     def reach(by: float) -> float:
-        """How far the count goes at ``W = by``, by its mean and spread."""
+        """How far the count goes at ``W = by``, by its mean and spread:
+        given ``W`` its variance is ``W mean + W^2 (variance - mean)``."""
         here = by * mean
-        return here + 12.0 * float(np.sqrt(here + by**2 * spread)) + 30
+        spread = here + by**2 * (variance - mean)
+        return here + 12.0 * float(np.sqrt(spread)) + 30
 
-    def ends_of(pmf: npt.NDArray) -> list:
+    def ends(pmf: npt.NDArray) -> list:
         cdf = np.cumsum(pmf)
         return [
-            float(np.searchsorted(cdf, q - 1e-12, side="left")) for q in level
+            float(np.searchsorted(cdf, q - 1e-9, side="left")) for q in level
         ]
 
     size, before = _power_of_two(reach(1.0)), None
     while True:
-        pmf = _nested_pmf(clusters, size)
-        ends = ends_of(pmf)
+        pmf = counts(size, 1.0)
+        found = ends(pmf)
         # A circle too small folds the upper tail back onto small counts
-        if ends == before or size > 2**24:
+        if found == before or size > 2**24:
             break
-        before = ends
+        before = found
         size *= 2
     if se > 0:
         # Mixed over W, each value on a circle of its own (as much larger
         # than its reach as the one at W = 1 had to be)
-        step = min(_MIXTURE_STEP, 0.25 * np.sqrt(known) / mean / se)
+        spread = np.sqrt(variance) / mean
+        step = min(_MIXTURE_STEP, 0.5 * spread / se)
         w = np.arange(-_GRID_END, _GRID_END + 0.5 * step, step)
         weights = np.exp(-0.5 * w**2)
         weights /= weights.sum()
-        by = np.exp(se * w)
+        scales = np.exp(se * w)
         room = size / reach(1.0)
-        sizes = [_power_of_two(room * reach(v)) for v in by]
-        points = sum(shape.size for _, shape, _ in clusters)
-        work = float(points) * sum(sizes)
-        if work > _MIXTURE_WORK:
-            raise _too_much_work(work, se, np.sqrt(known) / mean)
+        sizes = [_power_of_two(room * reach(by)) for by in scales]
+        # (about ten operations, of 10 ns, to a point of a circle)
+        if 10.0 * sum(sizes) > _MIXTURE_WORK:
+            raise _too_much_work(10.0 * sum(sizes), se, spread)
+        # (every value of W reads the same function: tabulated once)
+        far = np.sqrt(np.minimum(4.0, 2.0 * gone / scales))
+        near = scales * 2.0 * np.sin(np.pi / np.array(sizes))
+        table = _smooth_table(
+            direct,
+            (float(np.log(near.min())), float(np.log((scales * far).max()))),
+            (float(np.arccos(0.5 * far.max())), 0.5 * np.pi),
+        )
         pmf = np.zeros(max(sizes))
-        for weight, v, own in zip(weights, by, sizes):
-            pmf[:own] += weight * _nested_pmf(clusters, own, v)
-        ends = ends_of(pmf)
-    last = np.flatnonzero(np.cumsum(pmf) < 1.0 - _TAIL)
+        for weight, by, own in zip(weights, scales, sizes):
+            pmf[:own] += weight * counts(own, by)
+        found = ends(pmf)
+        s2 = se**2
+        variance = (
+            mean * np.exp(s2 / 2)
+            + (variance - mean) * np.exp(2 * s2)
+            + mean**2 * np.exp(s2) * np.expm1(s2)
+        )
+    # (to where what is left is that the interval's ends allow for)
+    pmf = pmf / pmf.sum()
+    last = np.flatnonzero(np.cumsum(pmf) < 1.0 - 1e-9)
     pmf = pmf[: int(last[-1]) + 2 if last.size else 1]
-    return mean, variance, ends[0], ends[1], pmf
+    return variance, found[0], found[1], pmf
 
 
 def _nested_parts(
@@ -2105,7 +2224,7 @@ def _nested_log_mean_se(
     return _log_mean_se(log_mu, estimate, cov)
 
 
-def _nested_forecast(
+def nested_forecast(
     model: Any,
     age: Any,
     horizon: Any,
@@ -2118,8 +2237,10 @@ def _nested_forecast(
 ) -> Forecast:
     """:func:`forecast` for a Poisson process with a frailty of each unit
     within its cluster's: every failure counted, the counts mixed over what
-    is known of both."""
+    is known of both. ``chosen`` picks fitted items (their ids), without
+    ``age``."""
     h = _horizons(horizon)
+    uncertainty, known_why = _resolve_uncertainty(model, "nested", uncertainty)
     if chosen is not None and age is not None:
         raise ValueError(
             "units picks fitted items to forecast, so it goes without age; "
@@ -2157,18 +2278,43 @@ def _nested_forecast(
             _warn_known(str(error))
             uncertainty = None
 
-    def summaries(ahead: npt.NDArray, ses: npt.NDArray, first: int) -> list:
-        return [
-            _nested_count_summary(
-                [
-                    (p_g, shape, scale * ahead[rows, j][:, None])
-                    for rows, p_g, shape, scale in parts
-                ],
-                level,
-                float(ses[j]),
+    # The histories of the clusters' items, then the units: an item that is
+    # forecast is its own row, a new one a row without a history
+    known = {label: g for g, label in enumerate(model.cluster_ids or [])}
+    group = np.asarray(model._of_cluster, dtype=int)
+    position = {known[k]: g for g, k in enumerate(names) if k in known}
+    old = np.flatnonzero(np.isin(group, list(position)))
+    of_old = np.array([position[g] for g in group[old].tolist()], dtype=int)
+    if items is None:
+        extra = len(labels)
+        at_row = old.size + np.arange(extra)
+        of_new = of_unit
+    else:
+        extra = 0
+        row_of = {model.item_ids[j]: at for at, j in enumerate(old.tolist())}
+        at_row = np.array([row_of[item] for item in items], dtype=int)
+        of_new = np.zeros(0, dtype=int)
+    rows_all = (
+        np.r_[np.asarray(model.item_events)[old], np.zeros(extra)],
+        np.r_[np.asarray(model.item_exposure)[old], np.zeros(extra)],
+        np.r_[of_old, of_new],
+    )
+
+    def summaries(per_unit: npt.NDArray, ses: npt.NDArray, first: int) -> list:
+        out = []
+        for j in range(first, h.size):
+            each = [
+                _nested_moments(p_g, shape, scale * per_unit[rows, j][:, None])
+                for rows, p_g, shape, scale in parts
+            ]
+            mean, variance = (float(sum(m)) for m in zip(*each))
+            ahead = np.zeros(old.size + extra)
+            ahead[at_row] = per_unit[:, j]
+            count = _nested_count(
+                model, rows_all, ahead, mean, variance, level, float(ses[j])
             )
-            for j in range(first, h.size)
-        ]
+            out.append((mean, *count))
+        return out
 
     expected = np.empty(at_one.shape)
     none = np.empty(at_one.shape)
@@ -2193,6 +2339,8 @@ def _nested_forecast(
         uncertainty = None
         cum, per = both(np.zeros(2 * h.size))
     total = cum[-1][4]
+    if known_why is not None:
+        _warn_known(known_why)
     return Forecast(
         horizon=h,
         probability=1.0 - none,
@@ -2494,8 +2642,7 @@ def _simulated_counts_with_fit(
         ran_away = False
         for first in range(0, k, step):
             units = np.arange(first, min(first + step, k))
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with ignoring_warnings():
                 unit, replicate, ahead, stop = drawn._simulate_from_states(
                     own.take(units), until, size, rng, ends=True
                 )

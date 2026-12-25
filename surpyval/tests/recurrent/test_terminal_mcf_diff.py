@@ -86,11 +86,14 @@ def test_without_terminal_events_it_is_the_plain_comparison(kw):
     ours = mcf_diff(*(TerminalMCF.fit(**v) for v in d))
     for v in d:
         del v["terminal"]
-    plain = mcf_diff(*(NonParametricCounting.fit(**v) for v in d))
+    plain = mcf_diff(
+        *(NonParametricCounting.fit(**v) for v in d), method="chi2"
+    )
     assert_allclose(ours.x, plain.x)
     assert_allclose(ours.difference, plain.difference, atol=1e-12)
     assert_allclose(ours.var, plain.var, rtol=1e-9, atol=1e-15)
     for name, test in plain.tests.items():
+        assert ours.tests[name].pop("reference") == test.pop("reference")
         for key, value in test.items():
             assert_allclose(ours.tests[name][key], value, rtol=1e-9)
     assert plain.n_terminal is None and ours.n_terminal == [0, 0]
@@ -146,5 +149,8 @@ def test_refusals():
     a, b = (TerminalMCF.fit(**_histories(rng, 12)) for _ in range(2))
     with pytest.raises(ValueError, match="'poisson' is not defined.*robust"):
         mcf_diff(a, b, test_variance="poisson")
+    for method in ("permutation", "t"):
+        with pytest.raises(ValueError, match="is not built for two Terminal"):
+            mcf_diff(a, b, method=method)
     with pytest.raises(ValueError, match="'model_b' carries no per-item"):
         mcf_diff(a, TerminalMCF.from_dict(b.to_dict()))
