@@ -478,6 +478,16 @@ def _message(
             "without end. Give units watched from the start, or fix the "
             "law's shape or scale (fixed={...})."
         )
+    if why == "entered":
+        return (
+            f"{start}every unit found failed was watched from the start and "
+            "every unit still running entered late, so nothing tells how "
+            f"many last, and the likelihood keeps increasing as the {name} "
+            "law spreads out and most units fail before any entered. Give "
+            "units watched from the start that were still running at some "
+            "age (c=1), or failures among those that entered late, or fix "
+            "the law's shape or scale (fixed={...})."
+        )
     if why == "window":
         law = "an exponential of the age"
         if name not in _ON_THE_AGE:

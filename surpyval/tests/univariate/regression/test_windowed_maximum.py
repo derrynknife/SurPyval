@@ -142,10 +142,11 @@ def _profile(link, y, group, spreads):
 
 def _sample(rng, kind, groups):
     """Units of one kind: "exact" failures and running units that entered
-    late, with "ranges" too, "ranges alone", and exact failures in windows
-    that "end". In half of the samples the failures come soon after the
-    units entered and others run for long, or lie at both ends of their
-    windows: many of those have no maximum."""
+    late, with "ranges" too, "ranges alone", units found failed that were
+    all watched "from the start" and others still running, and exact failures
+    in windows that "end". In half of the samples the failures come soon
+    after the units entered and others run for long, or lie at both ends of
+    their windows: many of those have no maximum."""
     size = int(rng.integers(3 * groups, 5 * groups + 3))
     against, late = rng.random() < 0.5, rng.random() < 0.7
     rows = []
@@ -156,6 +157,7 @@ def _sample(rng, kind, groups):
             "exact": 0 if first else rng.choice([0, 0, 3]),
             "ranges": 0 if first else rng.integers(0, 4),
             "ranges alone": 1 if first else rng.integers(1, 4),
+            "from the start": 2 if first else rng.integers(2, 4),
             "end": 0,
         }[kind]
         tl, tr = max(a - rng.integers(1, 12), 1), INF
@@ -171,6 +173,11 @@ def _sample(rng, kind, groups):
             tl = a - rng.integers(1, 3)
         if not late and rng.random() < 0.3:
             tl = 0
+        if kind == "from the start":
+            if not against:
+                a, b = a // 2 + 3, rng.choice([a, b])
+            tl = max(a - rng.integers(1, 12), 1)
+            tl = 0 if how == 2 or rng.random() < 0.5 else tl
         s, e = [(a, a), (a, b), (tl, b), (a, INF)][how]
         rows.append((s, e, tl, tr))
     return np.array(rows, dtype=float).T, np.arange(size) % groups
@@ -203,6 +210,7 @@ KINDS = {
     "exact": ["probit"],
     "ranges": LINKS,
     "ranges alone": LINKS,
+    "from the start": LINKS,
     "end": ["probit"],
 }
 
@@ -213,36 +221,44 @@ KINDS = {
 )
 def test_the_answer_is_that_of_a_direct_search(kind, link, groups):
     rng = np.random.default_rng([91, len(kind), len(link), groups])
-    # (further out the LogNormal's own terms lose too many digits)
-    spreads = np.geomspace(1e-4 if link == "cloglog" else 1e-2, 3e2, 30)
+    # (further out the LogNormal's flat laws lose too many digits; those of
+    # units watched from the start have a place near the ages)
+    near = link == "cloglog" or kind == "from the start"
+    spreads = np.geomspace(1e-4 if near else 1e-2, 3e2, 30)
     said = {"none": 0, "maximum": 0, "to beat": 0, "not told": 0}
     for _ in range(40):
         (s, e, tl, tr), group = _sample(rng, kind, groups)
         proof = _answer(link, s, e, tl, tr, group[:, None][:, : groups - 1])
         word = _word(proof)
         said[word] += 1
+        if proof.why == "covariates":
+            # (a group's place runs off, at any spread)
+            continue
         with np.errstate(divide="ignore"):
             y = np.log(np.array([s, e, tl, tr]))
         found = _profile(link, y, group, spreads)
         # the likelihood of the ages, not of their logs
         found -= y[0][s == e].sum()
         flat, tight, best = found[0], found[-1], found.max()
+        # on to a law spread out for ever, along a parabola
+        limit = max(best, np.polyfit(spreads[:3], found[:3], 2)[-1])
         where = (kind, link, s, e, tl, tr, group, found)
         if word == "none":
             # nothing is above both ends (the exact failures' has none)
             assert best <= max(flat, tight) + 1e-6, where
-            if proof.why in ("late", "window"):
+            if proof.why in ("late", "window", "flat"):
                 assert flat >= best - 1e-9, where
-            else:
+            elif proof.why != "entered":
                 assert tight >= best - 1e-9, where
         elif word == "maximum":
             assert best > max(flat, tight), where
         elif word == "to beat":
-            assert -proof.to_beat <= best + 1e-3, where
+            assert -proof.to_beat <= limit + 1e-3, where
             assert -proof.to_beat >= max(flat, tight) - 1e-3, where
     # few are left open, and each answer is met
     assert said["not told"] <= 4
-    assert said["maximum"] >= 10
+    # (units looked at from the start seldom fail when old and last when young)
+    assert said["maximum"] >= (2 if kind == "from the start" else 10)
     # (with ranges and covariates little is told but the number to beat)
     assert said["none"] + (groups == 2) * said["to beat"] >= 3
 
@@ -274,6 +290,21 @@ KNOWN = {
     ),
     "ranges with an age in common": (
         [(1, 3, 1, INF), (2, 5, 1, INF), (2, INF, 1, INF)],
+        {"cloglog": "none", "probit": "none"},
+    ),
+    # looked at once from the start, and one that ran on after a late entry
+    "found failed when older": (
+        [(0, 5, 0, INF), (0, 20, 0, INF), (4, INF, 0, INF), (15, INF, 0, INF)]
+        + [(7, INF, 6, INF)],
+        {"cloglog": "maximum", "probit": "maximum"},
+    ),
+    "found failed when younger": (
+        [(0, 5, 0, INF), (0, 6, 0, INF), (14, INF, 0, INF), (15, INF, 0, INF)]
+        + [(17, INF, 6, INF)],
+        {"cloglog": "to beat", "probit": "to beat"},
+    ),
+    "found failed from the start, running from a late entry": (
+        [(0, 5, 0, INF), (0, 9, 0, INF), (14, INF, 4, INF), (15, INF, 6, INF)],
         {"cloglog": "none", "probit": "none"},
     ),
     # laws of any spread give (1, 2] the same chance
@@ -320,6 +351,7 @@ def test_the_number_to_beat():
         ("touch", "ranges that touch, the running unit watched for longer"),
         ("window", "failures spread over their windows"),
         ("end", "failures at the end of their windows"),
+        ("entered", "found failed from the start, running from a late entry"),
     ],
 )
 def test_the_reason_given(why, name):
@@ -414,6 +446,11 @@ REFUSED = [
             tr=[30, 30, 32, 40, 33, 34],
         ),
         "come nearest to one age",
+    ),
+    (
+        "WeibullPH",
+        dict(x=[5, 6, 20, 7, 5, 22], c=[-1, -1, 1] * 2, tl=[0, 0, 5, 0, 0, 6]),
+        "every unit found failed was watched from the start and every unit",
     ),
     (
         "WeibullPH",

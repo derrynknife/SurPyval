@@ -719,8 +719,6 @@ def _coin(seen: Seen, link: str) -> _Way | None:
     first = ~seen.late
     n, X = np.where(first, seen.n, 0.0), seen.X
     hits = np.where(seen.failed, n, 0.0)
-    if not hits.any() or not np.any(n - hits):
-        return None
     k, value, converged = fit_glm(hits[first], n[first], X[first], link)
     if not converged:
         return None
@@ -815,6 +813,12 @@ def windowed_proof(model: Model, rows: Rows) -> Proof | None:
         way = _ended(seen)
     elif exact.any():
         way = _flat(seen, link)
+    elif np.array_equal(seen.failed, ~seen.late) and not np.any(
+        seen.failed & seen.lived
+    ):
+        # as the law spreads out, those found failed from the start and those
+        # that entered late and still run all become certain
+        return Proof("entered")
     else:
         programme = _programme(model, rows, True)
         apart = _none_there(programme, _push(programme))
