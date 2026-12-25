@@ -231,6 +231,11 @@ Estimation
     compares it with every direction there can be on small samples), and
     so do the accelerated life models whose log life (or life) is a sum of
     terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    those fitted to units seen through windows under a Weibull, Gumbel,
+    LogNormal or Normal law also where the law can spread out without end
+    and it is proven that no law of the family is better
+    (``univariate/regression/test_windowed_maximum.py``, against a direct
+    search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
     separate the units, by the same check. The growth and

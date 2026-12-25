@@ -2329,10 +2329,10 @@ def with_the_answer(
     the data (``data._answer``, an
     :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
     there is a maximum, a search that ran off is "unverified", not "no
-    finite maximum"; and where a law spread out for ever is level with its
-    neighbours, a fit no higher than it is not a maximum: the likelihood is
-    concave, so that law is its highest point, and none of the family is
-    it."""
+    finite maximum"; and where the laws can run to one that none of the
+    family is, and the data do not settle whether one of the family is
+    better (``answer.to_beat``), a fit no higher than that limit is not a
+    maximum."""
     answer = getattr(data, "_answer", None)
     if answer is None:
         return verdict

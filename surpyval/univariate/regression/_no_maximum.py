@@ -54,7 +54,7 @@ _LINEAR = {
     (PROPORTIONAL_ODDS, "Logistic"): "logit",
     (PROPORTIONAL_ODDS, "LogLogistic"): "logit",
 }
-_ON_THE_AGE = ("Gumbel", "Logistic")
+_ON_THE_AGE = ("Gumbel", "Logistic", "Normal")
 
 #: The baselines that can gather around any one age, with a share of the
 #: units on each side of it that does not go to 0 as they do.
@@ -110,8 +110,8 @@ class Answer(NamedTuple):
     #: (``one_look_start``).
     looked_at_once: bool = False
     #: A negative log-likelihood that the fit has to be below: that of a law
-    #: spread out for ever, where the likelihood neither rises nor falls
-    #: from it to the digits there are.
+    #: that none of the family is, where the data do not settle whether one
+    #: of the family is better.
     to_beat: float | None = None
 
 
@@ -142,13 +142,16 @@ def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
     )
 
 
-def truncated_answer(
-    rows: Rows, model: Model, family: tuple[str, str]
-) -> bool | None:
-    """What a test made for units seen through windows says of the data:
-    ``True``, there is a maximum (nothing is then refused), ``False``,
-    there is none, or ``None``, it does not tell. There is none yet."""
-    return None
+def truncated_answer(rows: Rows, model: Model) -> Proof | None:
+    """What the tests made for units seen through windows prove of the data
+    (:func:`~surpyval.univariate.regression._windowed_maximum.windowed_proof`)
+    or ``None`` where they say no more than
+    :func:`~surpyval.utils.no_maximum_proof.prove`."""
+    if not rows.windows:
+        return None
+    from ._windowed_maximum import windowed_proof
+
+    return windowed_proof(model, rows)
 
 
 def _model_of(
@@ -232,12 +235,6 @@ def refuse_no_maximum(
     if not rows.exact.size:
         return Answer()
     model = _model_of(kind, name, fitter, fixed, rows)
-    if rows.windows:
-        answer = truncated_answer(rows, model, (kind, name))
-        if answer is not None:
-            if not answer:
-                raise NoFiniteMaximumError(_message([], name, rows, "law"))
-            return Answer()
     if (
         name in _GATHER
         and not any(key in fixed for key in fitter.param_map)
@@ -252,7 +249,7 @@ def refuse_no_maximum(
         # A longer life takes an age below 0 further down: no one direction
         # of ``z`` is right for every unit
         return Answer()
-    proof = prove(rows, model)
+    proof = truncated_answer(rows, model) or prove(rows, model)
     _refuse(proof, [names[j] for j in free], name, rows)
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
     return Answer(
@@ -333,7 +330,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
         concave=searched and (link is not None or name == "Exponential"),
         link=link,
     )
-    proof = prove(rows, model)
+    proof = truncated_answer(rows, model) or prove(rows, model)
     _refuse(proof, [form.terms[j][0] for j in free], name, rows, LIFE)
     return Answer(proof.exists, to_beat=proof.to_beat)
 
@@ -480,6 +477,34 @@ def _message(
             f"likelihood keeps increasing as the {name} law spreads out "
             "without end. Give units watched from the start, or fix the "
             "law's shape or scale (fixed={...})."
+        )
+    if why == "window":
+        law = "an exponential of the age"
+        if name not in _ON_THE_AGE:
+            law = "a power of the age"
+        return (
+            f"{start}inside the windows that the units were seen through (tl "
+            f"and tr) the failures are spread at least as widely as under "
+            f"{law}, once {words.them} are allowed for, so the "
+            f"likelihood keeps increasing as the {name} law spreads out and "
+            "moves away without end. Give units seen through wider windows, "
+            "or fix the law's shape or scale (fixed={...})."
+        )
+    if why == "end":
+        return (
+            f"{start}the failures lie where their windows (tl and tr) come "
+            f"nearest to one age, once {words.them} are allowed for, some at "
+            "the very end of a window, so the likelihood keeps increasing as "
+            f"the {name} law moves past them. Give failures inside their "
+            "windows, or fix the law's shape or scale (fixed={...})."
+        )
+    if why == "touch":
+        return (
+            f"{start}the ranges in which the units failed only touch at one "
+            f"age, so the likelihood keeps increasing as the {name} law "
+            "tightens about it without end. Give failures known more closely, "
+            "at different ages, or fix the law's shape or scale "
+            "(fixed={...})."
         )
     if why == "level":
         return (
