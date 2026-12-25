@@ -680,10 +680,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
             starts,
             neg_ll,
             what,
-            polish=True,
+            float(np.sum(data.n)),
             central=True,
             units=units,
-            warn=False,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
         )
@@ -716,7 +715,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
             elif joint.on_edge:
                 warn_on_edge(what, joint.models, names)
             elif joint.maximum == "unverified":
-                _joint.warn_not_definite(what, joint.step is not None)
+                _joint.warn_not_definite(
+                    what, joint.step is not None, edge is not None
+                )
         if edge is not None:
             for h, m in zip(together, joint.models):
                 every[h] = m
