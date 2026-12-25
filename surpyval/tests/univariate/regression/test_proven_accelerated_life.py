@@ -437,3 +437,72 @@ def test_a_life_model_of_the_users_own_is_not_proven():
     x, Z, c, _ = _power_sample()[0]
     m = AcceleratedLife(surv.Weibull, Mine()).fit(x, Z, c=c)
     assert m.maximum == "not proven"
+
+
+# -- an interval far down the lower tail --------------------------------------
+
+#: Tight failures at two stresses, and one unit found to have failed in an
+#: interval far before them.
+_TIGHT = (
+    "9.9949 11.4747 10.0028 11.4948 9.9918 11.4949 9.9962 11.489 9.989 "
+    "11.4891 10.004 11.4915 9.998 11.479 9.9989 11.4816 9.9953 11.4846 "
+    "9.9977 11.4872"
+)
+
+
+def _tight():
+    x = [[float(v)] * 2 for v in _TIGHT.split()] + [[4.84, 5.34]]
+    return np.array(x), np.array([1.0, 2.0] * 10 + [2.0]), [0] * 20 + [2]
+
+
+def test_a_row_far_down_the_tail_is_not_taken_at_the_floor():
+    """Its log-likelihood stood at log(2.2e-308) however unlikely the
+    parameters made it, and a peak 610 too low was "verified"."""
+    x, Z, c = _tight()
+    m = AcceleratedLife(surv.Weibull, life_models.Power).fit(x, Z, c=c)
+    assert m.maximum == "verified"
+    aft = surv.WeibullAFT.fit(x, np.log(Z), c=c)
+    assert m.neg_ll() == pytest.approx(aft.neg_ll(), abs=1e-6)
+    # where it stopped, the row alone is worth -1791.25
+    far = -m.model.neg_ll(m.data, 1.0, 2337.7331723, 9.9988965, 0.2005128)
+    assert far == pytest.approx(-1714.7434, abs=1e-2)
+
+
+@pytest.mark.parametrize(
+    "fitter, params",
+    [
+        ("WeibullPH", (10.0, 2338.0, -325.0)),
+        ("WeibullAFT", (10.0, 2338.0, -0.139)),
+        ("LogNormalAFT", (2.3026, 0.0005, -0.139)),
+        ("LogisticPO", (10.0, 0.004, 372.0)),
+        ("GumbelPH", (10.0, 0.004, -372.0)),
+    ],
+)
+def test_the_window_of_a_row_far_down_the_tail_is_known(fitter, params):
+    """In 40 digits, for each family that has a proof."""
+    from surpyval.univariate.regression._likelihood import model_log_window
+
+    f = getattr(surv, fitter)
+    low, high = 4.84, 5.34
+    a, b, g = (mp.mpf(v) for v in params)
+    with mp.workdps(60):
+
+        def share(t):
+            t = mp.mpf(t)
+            if fitter == "WeibullPH":
+                return -mp.expm1(-mp.exp(g) * (t / a) ** b)
+            if fitter == "WeibullAFT":
+                return -mp.expm1(-((mp.exp(g) * t / a) ** b))
+            if fitter == "LogNormalAFT":
+                return mp.ncdf((mp.log(t) + g - a) / b)
+            if fitter == "LogisticPO":
+                return 1 / (1 + mp.exp(g - (t - a) / b))
+            return -mp.expm1(-mp.exp(g + (t - a) / b))
+
+        with mp.workprec(20000):
+            true = float(mp.log(share(high) - share(low)))
+    assert true < -745
+    got = model_log_window(
+        f, np.array([low]), np.array([high]), np.ones((1, 1)), *params
+    )
+    assert got[0] == pytest.approx(true, rel=1e-9)

@@ -364,7 +364,7 @@ def test_a_coefficient_held_can_remove_the_ridge():
 
 
 def test_the_exponential_and_a_users_baseline_say_nothing():
-    assert _fit_with("Exponential").maximum == "not proven"
+    assert _fit_with("Exponential").maximum == "verified"
     own = sp.CustomDistribution(
         "Weibull",
         lambda x, a, b: (x / a) ** b,

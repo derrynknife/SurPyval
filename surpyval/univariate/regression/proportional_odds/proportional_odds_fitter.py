@@ -162,6 +162,13 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         F0 = self.ff_dist(x, *dist_params)
         return np.log(F0) - np.log(F0 + phi * S0)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers: there it is
+        ``F_0 / phi``, with the baseline's own ``log F_0``
+        (``_likelihood.log_window``)."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        return self.dist.log_ff(x, *dist_params) - np.log(phi)
+
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         f0 = self.df_dist(x, *dist_params)

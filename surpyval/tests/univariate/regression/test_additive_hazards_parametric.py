@@ -276,7 +276,10 @@ def test_additive_hazards_warns_on_positivity_boundary():
     c = np.r_[np.zeros(61), np.ones(30)]
     with pytest.warns(UserWarning, match="positivity boundary"):
         model = sp.ExponentialAH.fit(x, Z, c=c)
-    assert model.maximum == "unverified"
+    # It is the maximum all the same, and proven: one failure in the 1501
+    # units of time that the group was watched for
+    assert model.maximum == "verified"
+    assert model.params.sum() == pytest.approx(1 / 1501, rel=1e-3)
 
 
 def test_additive_hazards_warns_on_the_support_boundary():

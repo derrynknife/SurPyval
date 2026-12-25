@@ -201,7 +201,7 @@ def _log_lower_window(
 ) -> Boxable:
     """:func:`log_window` for windows too far down the lower tail for
     ``F``."""
-    log_ff = functions("log_ff")
+    log_ff = _deep_log_ff(functions)
 
     def has_log(x: npt.NDArray, of: npt.NDArray) -> npt.NDArray:
         with onp.errstate(divide="ignore", invalid="ignore"):
@@ -230,6 +230,37 @@ def _log_lower_window(
     return at_high + np.where(both, inside, 0.0)
 
 
+def _deep_log_ff(functions: Functions) -> AtRows:
+    """``log F``, with the model's ``log_ff_far`` where it has one and ``F``
+    is below the normal range: its own ``log_ff``, a log taken of ``F``, has
+    few digits there or is -inf.
+
+    A window whose probability was still known to the distribution, e^-1791
+    say, stood at the floor, a constant 708. The row then had no slope, so
+    that a search could end where it was the most unlikely, and the proof of
+    a maximum took that constant for the likelihood."""
+    log_ff = functions("log_ff")
+    try:
+        far = functions("log_ff_far")
+    except (AttributeError, KeyError):
+        return log_ff
+
+    def value(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            plain = unboxed(log_ff(x, rows))
+        # (a nan is not one of these, and stays a nan)
+        deep = plain <= onp.log(_TINY)
+        if not deep.any():
+            return log_ff(x, rows)
+        # (each evaluated only at its own rows, for autograd's sake)
+        out = _put(far(x[deep], rows[deep]), deep, onp.zeros(rows.shape))
+        if deep.all():
+            return out
+        return _put(log_ff(x[~deep], rows[~deep]), ~deep, out)
+
+    return value
+
+
 def log_window_error(
     low: npt.NDArray,
     high: npt.NDArray,
@@ -246,7 +277,8 @@ def log_window_error(
     every = onp.arange(low.shape[0])
 
     def at(name: str, x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
-        return onp.asarray(functions(name)(x[rows], rows), dtype=float)
+        by = _deep_log_ff(functions) if name == "log_ff" else functions(name)
+        return onp.asarray(by(x[rows], rows), dtype=float)
 
     def of_logs(
         higher: npt.NDArray, lower: npt.NDArray, by_rate: Any
@@ -340,6 +372,36 @@ def model_log_window_error(
         return off
     fits = in_range(low, Z, *params) & in_range(high, Z, *params)
     return onp.where(fits, off, onp.inf)
+
+
+#: The most that a window's log probability can be off by for a proof to read
+#: the likelihood's slopes from it.
+_KNOWN_TO = 1e-6
+
+
+def windows_known(model: Any, data: SurpyvalData, *params: float) -> bool:
+    """Whether the probability of every interval and two-sided window of
+    ``data`` is known at ``params``, none of them a floor (see
+    :func:`log_window`): the likelihood of a row at the floor is neither its
+    own nor concave, and nothing is proven of it."""
+    tl, tr = data.x_tl, data.x_tr
+    both = (
+        onp.isfinite(tl) & (tl > support_start(model)) & onp.isfinite(tr)
+        if tl.size
+        else onp.zeros(0, dtype=bool)
+    )
+    parts = [(data.x_il, data.x_ir, data.Z_i)] if data.x_il.size else []
+    if both.any():
+        parts.append((tl[both], tr[both], data.Z_t[both]))
+    return all(
+        bool(
+            onp.all(
+                model_log_window_error(model, low, high, Z, *params)
+                <= _KNOWN_TO
+            )
+        )
+        for low, high, Z in parts
+    )
 
 
 def support_start(model: Any) -> float:

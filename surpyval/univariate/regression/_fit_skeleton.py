@@ -78,6 +78,7 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
+from ._likelihood import windows_known
 from ._no_maximum import (
     Answer,
     baseline_start,
@@ -2003,6 +2004,25 @@ def judge_search(
     return SearchVerdict(res, reached(verified), derivatives, [])
 
 
+def _inside_and_known(known: Any, fitter: Any, data: SurpyvalData) -> Any:
+    """The convex set of ``known`` coordinates, less the points at which the
+    probability of a row's window is a floor (``windows_known``): from its
+    slopes nothing would be proven."""
+    if not data.x_il.size and not np.any(np.isfinite(data.x_tr)):
+        return known.positive
+
+    def inside(t: npt.NDArray) -> bool:
+        within = known.positive
+        if callable(within):
+            if not within(t):
+                return False
+        elif not all(t[i] > 0 for i in within):
+            return False
+        return windows_known(fitter, data, *known.back(t))
+
+    return inside
+
+
 def _log_linear_coordinates(
     kind: str,
     fitter: Any,
@@ -2067,7 +2087,7 @@ def prove_verdict(
                 pass
     proven = prove_in(
         lambda p: fitter.neg_ll(data, *p),
-        (known.to, known.back, known.positive),
+        (known.to, known.back, _inside_and_known(known, fitter, data)),
         flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
         params,
         covariance,

@@ -503,6 +503,11 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.hf_dist, x, Z, params)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers, the
+        distribution's own (``_likelihood.log_window``)."""
+        return self._at_rows(self.dist.log_ff, x, Z, params)
+
     # sf/ff/df and the log identities come from HazardIdentitiesMixin;
     # Hf and hf above already do the scalar/1-D stress coercion (#261),
     # so the identities need no preamble of their own.

@@ -1075,11 +1075,12 @@ class AdditiveHazardsFitter(
         # baseline plus a constant leaves the baseline's family (#463).
         init, bounds, pmap, transform, inv_trans, const, fixed = prep[:7]
         centring = prep[7]
+        bounded = False
         if family_of(self.dist) == "Exponential_" and refusal_wanted():
             Z_raw = np.asarray((centring.raw if centring else data).Z)
             names = sorted(pmap, key=pmap.__getitem__)
             cols = [j for j, name in enumerate(names) if name not in fixed]
-            refuse_unlimited_rate(
+            bounded = refuse_unlimited_rate(
                 data,
                 Z_raw[:, cols],
                 (centring.center if centring else np.zeros(len(names)))[cols],
@@ -1170,6 +1171,13 @@ class AdditiveHazardsFitter(
             verdict = judge_search(
                 true_neg_ll, res, coefs, init, n_obs, verified=converged
             )
+        if bounded and verdict.no_maximum:
+            # (the search stopped on the edge of the model: no coefficient
+            # that the data determine runs off)
+            verdict = verdict._replace(
+                maximum="unverified", runaway=[], baseline=()
+            )
+            converged = False
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if denied and maximum in PASSED_CHECKS:

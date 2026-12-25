@@ -439,7 +439,7 @@ def refuse_unlimited_rate(
     origin: npt.NDArray,
     constant: bool,
     names: list[str],
-) -> None:
+) -> bool:
     """Refuse data for which some constant hazards ``rate + beta'Z`` rise
     without limit (:class:`NoFiniteMaximumError`): an additive hazards
     model with a constant baseline, whose rate is the hazard at the
@@ -450,39 +450,38 @@ def refuse_unlimited_rate(
     that the unit had failed by an age, and falls to 0 where it gives an
     age at which the unit was still running, an exact failure's among them.
     So the direction looked for leaves the hazard of the second kind where
-    it is and lowers none of the first, nor the rate. Each hazard along it
-    is no lower than it was, so it stays inside the model, and each row's
-    likelihood is no lower: there is no maximum if one of the first kind
-    moves. This is as true in windows, as an Exponential's share of its
-    window below a point rises with its rate."""
+    it is and lowers no other: none of the first kind, nor that of a row
+    that says nothing (found failed by the end of its window), nor the rate.
+    Each hazard along it is no lower than it was, so it stays inside the
+    model, and each row's likelihood is no lower: there is no maximum if one
+    of the first kind moves. This is as true in windows, as an Exponential's
+    share of its window below a point rises with its rate.
+
+    Returns whether the hazards are proven not to run off: every direction
+    that stays in the model for ever then moves none of them, or takes the
+    likelihood of some row to 0."""
     rows = read_rows(data, Z, (0.0, np.inf))
     found = rows.has_high & ~rows.has_low
-    if not found.any():
-        return
-    # (the rate is one more hazard that may not fall)
-    size = len(rows.n)
-    rate = rows.kept(np.zeros(1, dtype=int))._replace(
-        low=np.zeros(1),
-        high=np.ones(1),
-        has_low=np.zeros(1, dtype=bool),
-        has_high=np.ones(1, dtype=bool),
-        opens=np.zeros(1),
-        closes=np.full(1, np.inf),
-        Z=np.asarray(origin, dtype=float).reshape(1, -1),
+    # The hazard of every row and the rate, as units found failed: none may
+    # fall. (A row in a window says no more than its kind does.)
+    size, held = len(rows.n), np.vstack([origin, np.unique(Z, axis=0)])
+    still = np.r_[rows.has_low, np.zeros(len(held), dtype=bool)]
+    every = rows_of(
+        np.where(still, 1.0, 0.0),
+        np.ones(size + len(held)),
+        np.vstack([rows.Z, held]),
     )
-    parts: list[Any] = [
-        np.concatenate([a, b]) if isinstance(a, np.ndarray) else a
-        for a, b in zip(rows, rate)
-    ]
-    every = Rows(*parts)
-    proof = prove(
-        every._replace(exact=every.has_low), Model(constant, spread=False)
-    )
+    proof = prove(every, Model(constant, spread=False, concave=True))
     if proof.along is None:
-        return
+        # (a failure at the very age its unit entered is fitted ever better
+        # by a rising hazard)
+        return proof.exists and not np.any(
+            rows.exact & (rows.low <= rows.opens)
+        )
     by = every.Z[:size] @ proof.along[2:] + proof.along[0]
     if np.any(by[found] > 1e-9 * np.max(np.abs(by))):
         _refuse(proof, names, "", rows, RATE)
+    return False
 
 
 def refuse_separated_share(

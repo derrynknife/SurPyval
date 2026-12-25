@@ -429,3 +429,39 @@ def test_late_entry_leaves_a_spline_a_peak_below_a_better_curve():
     for gamma in (peak, better):
         slope = spline(np.exp(np.linspace(-3, 2, 2001)), knots, gamma, np)[1]
         assert min(slope) > 0
+
+
+@pytest.mark.parametrize("scale", ["hazard", "odds", "normal"])
+def test_a_splines_windows_keep_their_digits_far_down_the_tail(scale):
+    """A difference of survivals next to 1 has none left."""
+    from surpyval.univariate.parametric.royston_parmar import spline_objective
+
+    x = np.array([[1.0, 1.1], [2.0, 2.0], [9.0, 9.5], [1.2, 1.2]])
+    c = np.array([2, -1, 2, 0])
+    data = surv.SurpyvalData(x, c)
+    knots = np.log([1.0, 3.0, 10.0])
+    for gamma in ([-45.0, 9.0, 0.3], [-8.0, 2.5, 0.1], [-32.0, 14.0, 0.02]):
+        rows = [
+            (mp.mpf(float(a)), mp.mpf(float(b)), k, [], mp.mpf(0))
+            for (a, b), k in zip(x, c)
+        ]
+        with mp.workdps(700):
+            true = -spline_likelihood(
+                scale,
+                [mp.mpf(float(k)) for k in knots],
+                rows,
+                [mp.mpf(g) for g in gamma],
+                [],
+            )
+        got = spline_objective(data, knots, scale)(np.array(gamma))
+        assert got == pytest.approx(float(true), rel=1e-10)
+
+
+def test_a_row_that_says_nothing_still_has_a_hazard():
+    """Found failed by the end of its own window: a direction that takes its
+    hazard below 0 leaves the model, and the data were refused for one."""
+    x = [5, 1.2, 5.1, 5.1, 1.6, 5.9, 6.7]
+    Z = [[0, 1], [3, 3], [3, 2], [0, 1], [2, 3], [1, 0], [2, 2]]
+    tr = [INF, 1.2, INF, INF, 1.6, INF, INF]
+    m = quiet(surv.ExponentialAH.fit, x, Z, c=[0, -1, -1, 0, -1, -1, 0], tr=tr)
+    assert np.all(m.params[0] + np.array(Z) @ m.params[1:] > -1e-9)

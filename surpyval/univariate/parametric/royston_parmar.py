@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as anp
 import numpy as np
-from autograd.scipy.stats import norm
+from autograd.tracer import getval
 from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
@@ -70,6 +70,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     prove_in,
     spline_coordinates,
 )
+from surpyval.univariate.parametric.parametric_fitter import log1mexp
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import (
@@ -174,6 +175,9 @@ def _scale_terms(eta: np.ndarray, scale: str) -> tuple[Any, ...]:
         log_1mS = eta + log_S  # log(e^eta / (1 + e^eta))
         return log_S, log_S + log_1mS
     if scale == "normal":
+        # (scipy.stats is not loaded until it is needed)
+        from autograd.scipy.stats import norm
+
         return norm.logsf(eta), norm.logpdf(eta)
     raise option_error("scale", scale, SCALES)
 
@@ -183,7 +187,43 @@ def _sf_from_eta(eta: np.ndarray, scale: str) -> Any:
         return anp.exp(-anp.exp(eta))
     if scale == "odds":
         return 1.0 / (1.0 + anp.exp(eta))
+    from autograd.scipy.stats import norm
+
     return norm.sf(eta)
+
+
+def _log_ff_from_eta(eta: np.ndarray, scale: str) -> Any:
+    """``log F``, to the digits of a double however small ``F`` is."""
+    if scale == "hazard":
+        # log(1 - e^-H) from H = e^eta, which is eta itself far down
+        far = eta < -40.0
+        return anp.where(far, eta, log1mexp(anp.exp(anp.where(far, 0, eta))))
+    if scale == "odds":
+        return -anp.logaddexp(0.0, -eta)
+    from autograd.scipy.stats import norm
+
+    return norm.logcdf(eta)
+
+
+def _log_between(low: np.ndarray, high: np.ndarray, scale: str) -> Any:
+    """``log(S(low) - S(high))`` of the linear predictors ``low`` below
+    ``high``, both finite, from the logs of the tail the two are in: their
+    difference loses its digits, and then is 0, where both are next to 1."""
+    down = np.asarray(_sf_from_eta(getval(low), scale)) > 0.5
+    # (each form only sees the rows it is for, for autograd's sake)
+    parts: Any = 0.0
+    for rows, log_of in (
+        (down, lambda eta: _log_ff_from_eta(eta, scale)),
+        (~down, lambda eta: _scale_terms(eta, scale)[0]),
+    ):
+        if rows.any():
+            ends = log_of(low[rows]), log_of(high[rows])
+            most, least = ends[::-1] if rows is down else ends
+            part = most + log1mexp(most - least)
+            place = np.zeros((rows.size, int(rows.sum())))
+            place[np.flatnonzero(rows), np.arange(part.size)] = 1.0
+            parts = parts + anp.dot(place, part)
+    return parts
 
 
 def _eta_of_probability(p: npt.NDArray, scale: str) -> npt.NDArray:
@@ -937,12 +977,9 @@ class _SplineNegLL:
             log_S_r, _ = _scale_terms(B_r @ g, scale)
             ll = ll + anp.sum(n_r * log_S_r)
         if B_l is not None:  # left-censored: log F = log(1 - S)
-            log_S_l, _ = _scale_terms(B_l @ g, scale)
-            ll = ll + anp.sum(n_l * anp.log1p(-anp.exp(log_S_l)))
+            ll = ll + anp.sum(n_l * _log_ff_from_eta(B_l @ g, scale))
         if B_il is not None:  # interval-censored: log(S(l) - S(r))
-            S_il = _sf_from_eta(B_il @ g, scale)
-            S_ir = _sf_from_eta(B_ir @ g, scale)
-            ll = ll + anp.sum(n_i * anp.log(S_il - S_ir))
+            ll = ll + anp.sum(n_i * _log_between(B_il @ g, B_ir @ g, scale))
         if x_tl.size:  # truncation: divide by P(entry <= T <= exit)
             S_tl = _sf_at(x_tl, knots, g, scale)
             S_tr = _sf_at(x_tr, knots, g, scale)
