@@ -101,6 +101,12 @@ v0.36 (unreleased)
   again**: estimates, bounds, ``fit_bayes`` and the goodness-of-fit residuals
   all change. Fits with a rising or constant baseline, or with every unit
   watched only to its last failure, do not.
+- **ARI.fit could miss a strong repair.** Where repairs take off most of a slowly
+  rising intensity, the failures thin out with time, and the fit could settle on
+  the opposite: a falling baseline with a ``rho`` near 0, reported as
+  ``"verified"`` though far less likely (11 of 90 simulated data sets). It now
+  searches from strong repairs in such data too. **Fit again** where ``rho`` came
+  out near 0 with a falling baseline.
 - ``ARI.fit`` of a falling baseline with a long memory mostly failed with "Could
   not find a good solution": every starting value was one the data rule out. It
   now starts from smaller repair efficiencies too.

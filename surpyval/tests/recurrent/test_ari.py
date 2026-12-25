@@ -594,3 +594,21 @@ def test_the_higher_of_two_maxima_under_a_falling_baseline():
     fit = ARI.fit(data, m=np.inf, baseline=CoxLewis)
     near = ARI.fit(data, m=np.inf, baseline=CoxLewis, init=[0.1, -0.3, -0.01])
     assert fit.neg_ll() <= near.neg_ll() + 1e-6
+
+
+@pytest.mark.parametrize("m, seed", [(1, 3), (2, 3), (1, 5)])
+def test_a_strong_repair_is_not_taken_for_a_falling_baseline(m, seed):
+    """Repairs that take off nearly all of a slowly rising intensity leave
+    failures that thin out with time. The plain fit of the baseline then
+    falls, which left ``rho = 0.5`` and ``0.9`` no intensity at some failure:
+    only 0.1 was searched from, and the fit was a baseline that falls with
+    next to no repair, up to 16 lower in log-likelihood, and "verified"."""
+    truth = [0.97, 50.0 / 40 ** (1 / 1.05), 1.05]
+    model = ARI.from_params(truth[1:], truth[0], m=m, baseline=CrowAMSAA)
+    data = model.time_terminated_simulation_data(
+        50.0, items=10, random_state=seed
+    )
+    fit = ARI.fit(data, m=m)
+    near = ARI.fit(data, m=m, init=truth)
+    assert fit.neg_ll() <= near.neg_ll() + 1e-6
+    assert fit.rho > 0.8

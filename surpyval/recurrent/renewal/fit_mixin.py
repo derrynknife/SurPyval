@@ -610,7 +610,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         dist_init_params: "np.ndarray | None",
         init: "ArrayLike | None",
         renewal_restoration: "float | None" = None,
-        more_starts: "Callable[[], list] | None" = None,
+        more_starts: "Callable[[list], list] | None" = None,
     ) -> tuple[Any, np.ndarray]:
         """
         The transform-space fitting spine shared by ``ARA``, ``ARI`` and
@@ -635,7 +635,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         other end and miss a perfect-repair maximum altogether.
 
         ``more_starts`` gives further starts, ``[restoration, *dist
-        params]``, for data at which none of the grid's is feasible.
+        params]``, for data at which some of the grid's are not feasible:
+        it is given their restoration values. Left out, the search would
+        not have looked at that end of the range at all.
 
         ``GeneralizedOneRenewal`` does not use this: its ``q`` has no
         repair bound to settle on, and it runs the same search itself
@@ -671,6 +673,11 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     renewal, dist_init_params
                 ):
                     inits.append([renewal_restoration, *renewal])
+            missing = [
+                x0[0] for x0 in inits if not self._finite_at(neg_ll, x0)
+            ]
+            if more_starts is not None and missing:
+                inits += more_starts(missing)
             if not any(self._finite_at(neg_ll, x0) for x0 in inits):
                 # None is feasible: each restoration start with its own
                 # lifetime (#777).
@@ -678,8 +685,6 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 if renewal_restoration is not None:
                     restorations += (renewal_restoration,)
                 inits += self._aged_starts(data, dist, neg_ll, restorations)
-                if more_starts is not None:
-                    inits += more_starts()
         if init is not None:
             init = np.atleast_1d(np.asarray(init, dtype=float))
             expected = 1 + len(dist.parameter_names)

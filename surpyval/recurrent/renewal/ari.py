@@ -78,8 +78,8 @@ def ari_reduction(
     return rho * np.sum(weights * recent)
 
 
-#: The least repair efficiency every search starts from.
-_SMALLEST_START = 0.1
+#: The repair efficiencies every search starts from.
+_STARTS = np.array([0.1, 0.5, 0.9])
 
 #: Farther ahead than any failure is looked for.
 _FAR = 1e300
@@ -774,11 +774,11 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             (0, 1),
             "rho",
             baseline,
-            (_SMALLEST_START, 0.5, 0.9),
+            tuple(_STARTS),
             base_params0,
             init,
-            more_starts=lambda: self._falling_starts(
-                data, baseline, neg_ll, base_params0
+            more_starts=lambda missing: self._more_starts(
+                data, baseline, neg_ll, base_params0, missing
             ),
         )
         rho, *baseline_params = params
@@ -795,32 +795,77 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         self._attach_inference(out, neg_ll, [rho, *baseline_params], res, data)
         return out
 
-    def _falling_starts(
-        self, data: Any, baseline: Any, neg_ll: Callable, base_params: Any
+    def _more_starts(
+        self,
+        data: Any,
+        baseline: Any,
+        neg_ll: Callable,
+        base_params: Any,
+        missing: list,
     ) -> list:
-        """Further starts for the search where the plain fit of the baseline
-        leaves none of the usual repair efficiencies a positive intensity at
-        every failure: a baseline that falls, with a long memory above all.
+        """Further starts for the search, for the repair efficiencies
+        ``missing`` at which the plain fit of the baseline leaves some
+        failure no intensity.
 
-        A small enough efficiency always leaves one, so 0.1 is halved until
-        it does, for the plain fit and for the baseline fitted to the units'
-        first failures. Until its first repair a unit follows the baseline
-        alone, while the plain fit takes the repairs' effect for a steeper
-        fall, and the search can settle on a lower maximum from it."""
-        starts = []
-        for params in (
-            base_params,
-            self._first_failure_params(data, baseline),
-        ):
+        The plain fit takes the repairs' effect for a fall of the baseline,
+        so under a strong repair it can fall where the baseline rises, and
+        rule out the very efficiencies the data come from: the search then
+        settles on a maximum next to no repair. Each missing efficiency is
+        started from two other baselines that leave it one: that fitted to
+        the units' first failures (until its first repair a unit follows
+        the baseline alone), and one of a nearly constant intensity, of
+        which a repair never takes all.
+
+        Where every efficiency is missing (a baseline that falls, with a
+        long memory above all), 0.1 is halved as well until it leaves one,
+        as a small enough efficiency always does."""
+        first = self._first_failure_params(data, baseline)
+        level = self._level_params(data, baseline)
+        starts = [
+            [rho, *params]
+            for rho in missing
+            for params in (first, level)
+            if params is not None and self._finite_at(neg_ll, [rho, *params])
+        ]
+        if len(missing) < _STARTS.size:
+            return starts
+        for params in (base_params, first):
             if params is None:
                 continue
-            rho = _SMALLEST_START
+            rho = _STARTS[0]
             for _ in range(40):
                 rho *= 0.5
                 if self._finite_at(neg_ll, [rho, *params]):
                     starts += [[rho, *params], [0.1 * rho, *params]]
                     break
         return starts
+
+    @staticmethod
+    def _level_params(data: Any, baseline: Any) -> "np.ndarray | None":
+        """The baseline fitted to the units' failures spread evenly over
+        the time each was watched, so with an intensity as near to constant
+        as it has, or ``None`` where it cannot be fitted."""
+        x, item = np.asarray(data.x, dtype=float), np.asarray(data.i)
+        seen = np.asarray(data.c) == 0
+        prev = _event_layout(data)[0]
+        even = x.copy()
+        for unit in np.unique(item):
+            rows = np.flatnonzero(item == unit)
+            begin, end, k = prev[rows[0]], x[rows[-1]], seen[rows].sum()
+            even[rows[seen[rows]]] = begin + (end - begin) * (
+                (np.arange(k) + 0.5) / max(k, 1)
+            )
+        try:
+            with quiet_maximum_warnings(), np.errstate(all="ignore"):
+                rows = handle_xicn(
+                    even, item, np.asarray(data.c), as_recurrent_data=True
+                )
+                params = np.asarray(
+                    baseline._fit_from_recurrent_data(rows).params, dtype=float
+                )
+        except Exception:
+            return None
+        return params if np.all(np.isfinite(params)) else None
 
     @staticmethod
     def _first_failure_params(data: Any, baseline: Any) -> "np.ndarray | None":
