@@ -280,25 +280,6 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
-- **The expected count of a G1 renewal model is calculated, not simulated**,
-  where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
-  gave a simulation of 1000 histories, different on every call; they now give
-  the expected count to about 1e-6 (relative, above 1), for any lifetime
-  distribution, with a warning if that is not reached. The change is within the
-  simulation's error (with 1000 histories, about 2% of a count near 1, and less
-  of a larger one). A call that gives ``items`` or ``random_state`` still
-  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
-  ``method="simulation"``. With ``q < 0`` nothing changes.
-- **The expected count under imperfect repair is calculated, not simulated**,
-  in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
-  Kijima types), and of ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``, for
-  any continuous lifetime distribution or baseline intensity, to about 1e-6
-  (relative, above 1), with a warning if that is not reached. A call that gives
-  ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
-  it gave. Where the expected count is infinite the default is still the
-  simulation, and ``method="exact"`` refuses and says why: Kijima II with
-  ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
-  that the repairs let the age reach.
 - **Fit again if you used either of these:** weights ``w`` in an accelerated-life fit
   with ``GeneralLinear`` or ``GeneralLogLinear``, or ``tr_col`` and ``reached`` in
   ``ParametricMultiStateRegression.fit_from_df``. Both were read and then not used,
