@@ -822,6 +822,12 @@ v0.36 (unreleased)
   weights and late entry, and ``CoxPH.fit_case_cohort`` with any of its methods are
   ``"verified"`` with a ``maximum_gap``, by the proof of ``CoxPH``. Estimates are
   unchanged. Penalised fits are ``"not proven"`` as before.
+- An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
+  maximum") where its own answer is fine, and a weighted fit with few effective units
+  gives that warning once, not twice.
+- ``concordance()`` of a regression fitted to ranges says how many rows are ranges and
+  what to score instead. It stopped with an error of numpy's, or said that the model does
+  not keep its data (``IntervalCoxPH``).
 
 v0.35 (24 December 2026)
 ------------------------
