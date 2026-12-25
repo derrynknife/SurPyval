@@ -5857,6 +5857,18 @@ def _nonparametric_bounds(case):
                 label="cs_cb[wald]",
             )
         )
+        # (and the empirical likelihood of the window, #1602)
+        out.append(
+            Bound(
+                "cs_cb",
+                kind="summary",
+                kwargs={"method": "lr"},
+                query=_window_query(case),
+                wald=False,
+                nan_ok=True,
+                label="cs_cb[lr]",
+            )
+        )
     out.append(
         Bound(
             "cs_cb",
