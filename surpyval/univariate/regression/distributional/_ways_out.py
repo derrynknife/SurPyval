@@ -52,6 +52,13 @@ _CLEAR = 1e-6
 _START = "No finite maximum: "
 
 
+def _ages_known(data: Any) -> bool:
+    """Whether every age is a number: the fit itself refuses one that is
+    infinite, naming it."""
+    ages = (data.x_o, data.x_r, data.x_l, data.x_il)
+    return all(onp.all(onp.isfinite(x)) for x in ages)
+
+
 # -- a latency that tightens without end --------------------------------------
 
 
@@ -70,6 +77,7 @@ def refuse_tightening(bound: Any, data: Any, held: dict, free: str) -> None:
         or any(value != 0 for name, value in held.items() if name not in names)
         or bound.links[life]
         != ("identity" if family == "LogNormal_" else "log")
+        or not _ages_known(data)
     ):
         return
     Z = onp.asarray(data.Z, dtype=float)
@@ -145,6 +153,7 @@ def refuse_steep(bound: Any, data: Any, held: dict) -> None:
         or bound.links[-1] != "log"
         or not kinds_of_data(data, bound.latency.support) <= {"exact", "right"}
         or not onp.any(data.mask_o)
+        or not _ages_known(data)
     ):
         return
     layout = layout_of(bound, onp.asarray(data.Z, dtype=float), held)
@@ -477,7 +486,8 @@ def refuse_latency(
     names = list(bound.parameter_names)
     coefs = bound._coefficient_names(None)
     life = 1 if family_of(latency) == "Gamma_" else 0
-    if bound.links[life] != _links.default_link(bound.bounds[life]):
+    default = _links.default_link(bound.bounds[life])
+    if bound.links[life] != default or not _ages_known(data):
         return
     at, columns, called = 0, [], []
     for i, cols in enumerate(bound._require_positions()):
