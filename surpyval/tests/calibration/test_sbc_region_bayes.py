@@ -34,6 +34,21 @@ repetitions each:
   covariate of 1; the rates as in ``panel-exponential``, the coefficients
   normal about 0 (sd 0.5). Laplace. Seed 1786300.
 
+Results of the first full run (25 Dec 2026), the 50% and 90% coverage of
+each parameter; every rule was met and no fit was refused:
+
+- ``jelinski-moranda``: ``N`` 0.517, 0.883; ``phi`` 0.517, 0.907.
+- ``littlewood-verrall``: ``alpha`` 0.493, 0.907; ``beta0`` 0.557, 0.943;
+  ``beta1`` 0.533, 0.883.
+- ``panel-exponential``: the rates 0.463, 0.873 and 0.440, 0.883. (All on
+  the low side by chance: the exact posterior of the same 300 data sets,
+  on a grid of the likelihood written out, covers 0.467, 0.883 and 0.437,
+  0.883, and that of 4,000 others 0.499, 0.903 and 0.498, 0.897.)
+- ``panel-weibull``: scales 0.487, 0.903 and 0.493, 0.897; shapes 0.560,
+  0.917 and 0.553, 0.917.
+- ``panel-regression``: rates 0.520, 0.917 and 0.463, 0.883; coefficients
+  0.470, 0.887 and 0.480, 0.880.
+
 The data are simulated from the models' definitions, not with the
 package's simulators.
 """
@@ -50,7 +65,11 @@ from surpyval.multistate import (
 )
 from surpyval.recurrent import JelinskiMoranda, LittlewoodVerrall
 from surpyval.tests.bayes import kit
-from surpyval.tests.calibration._montecarlo import smoke_reps
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -260,4 +279,16 @@ def test_sbc(name):
     truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
     result = kit.sbc(truth, simulate, fit, names, REPS, seed)
     print(f"\n{name}: {kit.describe_sbc(result)}")
+    if smoke_run():
+        # the intervals' coverage by the smoke rule; the PIT's uniformity
+        # is the full run's
+        refused = result["refused"]
+        assert len(refused) <= np.ceil(
+            rules.get("allow_refused", 0.0) * REPS
+        ), refused[:3]
+        for k, u in result["pit"].items():
+            for level in (0.5, 0.9):
+                hits = result["coverage"][k][level] * len(u)
+                check_rate(hits, len(u), level, f"{name} {k} {level:.0%}", 0.0)
+        return
     kit.check_sbc(result, **rules)
