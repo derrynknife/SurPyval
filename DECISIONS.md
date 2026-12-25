@@ -13,15 +13,6 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
-## 2026-12-24
-
-### A regression's windows far out (24 Dec 2026)
-
-| Decision | By | Reason | Status |
-|---|---|---|---|
-| The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
-| The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
-
 ## 2026-12-23
 
 ### A second `Beta4` case in the conformance suite (23 Dec 2026, #1945)
@@ -128,7 +119,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A parametric PH, AFT or PO fit to truncated data that ends at a verified maximum is searched again from three starts, and where one ends higher by more than 0.01 it warns "A local maximum", with the `init=` it was found at; `maximum` is `"local maximum"`. The estimates stay. | the issue; proposed (the details) | The other peak often describes the data only inside the window they were seen in (a survival of 3e-13 for 0.51), so it is for the user to choose. | done |
 | The starts are 8 standard errors each way along the flattest direction of the likelihood at the fit, and the coefficients turned round and trebled. | proposed | Of 21 starts tried on 221 random truncated fits and on the cases known, these find the most for their cost. They find 8 of the 12 known: following each parameter's profile finds others, at 3 to 4 times the cost of the fit. | done |
 | Only where the standard error in the flattest direction is above 0.5 (of a log), and not for a refit whose warnings are held back. | proposed | Every second peak found was on such a fit, and a well determined fit, or a bootstrap, then costs what it did. | done |
-| The search reads the likelihood with the probability of a two-ended window taken in logs from the survival side (`in_logs`). The fit's own likelihood is left as it is. | coordinator (from the review) | The fit's is a difference of two values of `ff`, floored where that is 0 to rounding. The search went to such places and found 1,580 where the likelihood is 251 lower: with both `tl` and `tr` most warnings were false. | superseded in part (24 Dec 2026): the fit takes them so too |
+| The search reads the likelihood with the probability of a two-ended window taken in logs from the survival side (`in_logs`). The fit's own likelihood is left as it is. | coordinator (from the review) | The fit's is a difference of two values of `ff`, floored where that is 0 to rounding. The search went to such places and found 1,580 where the likelihood is 251 lower: with both `tl` and `tr` most warnings were false. | done |
 | `diagnose()` takes a fit at a local maximum, and refits its candidates without the second search, as a competing risks regression's bootstrap does. | coordinator (from the review) | It ran on these fits before, and they are what they were. | done |
 
 ### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)

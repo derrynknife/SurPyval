@@ -1,27 +1,5 @@
 Changelog
 =========
-v0.36 (unreleased)
-------------------
-
-**Changed.**
-
-- **Regressions with interval-censored rows, or truncated on both sides, read
-  those rows accurately far out.** The likelihood took such a row as a
-  difference of two values of ``ff``. For a unit far past the others that
-  difference is 0 to rounding, and the row then counted for a constant: the fit
-  could be wrong and still say ``"verified"`` (an ``ExponentialPH`` rate 22% too
-  high, with one of 200 units at 44 times the others' mean life). Above the
-  median it now comes from the survival function. This covers the ``PH``,
-  ``AFT``, ``PO``, additive hazards, accelerated life and distributional
-  regressions, the cure and zero-inflated ones, and robust standard errors.
-  Other estimates move only in their last digits.
-- Those regressions with ``tl=0`` beside a ``tr``, or with inspections from 0,
-  and a shape below 1 said ``"unverified"``. They are now verified, and faster;
-  their standard errors were up to about 4% out.
-- Competing risks fitted to interval-censored data integrate a cause that is far
-  out in its tail accurately.
-
-=========
 v0.35 (24 December 2026)
 ------------------------
 
