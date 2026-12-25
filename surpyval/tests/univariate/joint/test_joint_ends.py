@@ -326,3 +326,23 @@ def test_no_small_shape_where_alpha_is_no_double_at_one():
     np.testing.assert_allclose(farther, [4 / 60, 2 / 60, 1 / 60])
     far = layout.pack({**theta, "log_alpha": 80.0})
     assert line.small_shapes(far) == []
+
+
+def test_a_bootstrap_does_not_look_for_the_limit(monkeypatch):
+    # A resample that runs off is kept as it is: minutes each, for nothing.
+    # (Of the first 20 resamples of these items 9 do not pass their checks)
+    model, _ = fitted(1)
+    looked = []
+
+    def steep(model, arrays, best, least):
+        looked.append(least)
+        return None, []
+
+    monkeypatch.setattr(joint_ph, "_towards_steep", steep)
+    ends = model.param_cb(
+        "beta", method="bootstrap", n_boot=20, random_state=0
+    )
+    assert np.all(np.isfinite(ends)) and ends[0] < ends[1]
+    assert not looked
+    fitted(19)
+    assert len(looked) == 1

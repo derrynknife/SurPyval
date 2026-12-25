@@ -2278,6 +2278,7 @@ def _fit(
     causes: tuple | None = None,
     shared: tuple = (),
     readings: Any = None,
+    steep_end: bool = True,
 ) -> JointModel:
     """The joint fit of ``records`` (``counts`` of each), by ``how``
     (:data:`HOWS`); ``parts`` is ``(shifts, hazard)``, which covariates
@@ -2287,7 +2288,9 @@ def _fit(
     and ``shared`` the survival parameters they have in common. With
     several markers, ``readings`` holds each record's readings by marker
     (``_multi.checked_readings``) and ``reference`` is ``{marker:
-    value}``."""
+    value}``. ``steep_end``: whether a fit that does not pass its checks
+    looks for the limit of steeper hazards (:func:`_towards_steep`), which
+    can take minutes."""
     several = fitter.markers is not None
     markers: list = list(fitter.markers or [])
     if several:
@@ -2470,7 +2473,11 @@ def _fit(
             )
         )
         (u, value, cov_u, maximum), kept_warnings = _towards_an_end(
-            fit_model, arrays, (u, value, cov_u, maximum), kept_warnings
+            fit_model,
+            arrays,
+            (u, value, cov_u, maximum),
+            kept_warnings,
+            steep_end,
         )
         (u, value, cov_u, maximum), kept_warnings = _with_an_alpha(
             fit_model, arrays, refs, (u, value, cov_u, maximum), kept_warnings
@@ -3553,7 +3560,11 @@ def _searched_straight(
 
 
 def _towards_an_end(
-    model: Model, arrays: JointArrays, answer: tuple, kept: list
+    model: Model,
+    arrays: JointArrays,
+    answer: tuple,
+    kept: list,
+    steep_end: bool = True,
 ) -> tuple:
     """The search's ``answer`` ``(u, value, cov_u, maximum)`` with its
     warnings ``kept``; where it has not passed the checks, once the ways to
@@ -3564,10 +3575,10 @@ def _towards_an_end(
     Where this ends at a maximum, or at a higher likelihood, that is the
     answer. Otherwise it is searched at a small shape
     (:func:`_towards_no_shape`), and at ever steeper hazards
-    (:func:`_towards_steep`). Where it rises to a limit above every point
-    that any of these searches met, the fit has no finite maximum as far as
-    can be told, and says so. (It is no proof: a search can miss a
-    maximum.)"""
+    (:func:`_towards_steep`, with ``steep_end``). Where it rises to a limit
+    above every point that any of these searches met, the fit has no finite
+    maximum as far as can be told, and says so. (It is no proof: a search can
+    miss a maximum.)"""
     if answer[3] in PASSED_CHECKS or not Straight.of(model.layout):
         return answer, kept
     line = Straight(model.layout)
@@ -3580,7 +3591,7 @@ def _towards_an_end(
             if answer[3] in PASSED_CHECKS:
                 return answer, kept
     ended = _towards_no_shape(model, arrays, best, least)
-    if ended is None:
+    if ended is None and steep_end:
         ended, higher = _towards_steep(model, arrays, best, least)
         starts = higher + starts
     if ended is not None:
