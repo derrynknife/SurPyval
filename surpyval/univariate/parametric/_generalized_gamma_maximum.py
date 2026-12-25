@@ -363,7 +363,7 @@ def _moments(
     if rest.any():
         t = np.multiply.outer(beta[rest], y)
         top = t.max(1)
-        small = top < 1
+        small = top < _SUMMED
         Dr = np.empty(len(top))
         mr = np.empty(len(top))
         vr = np.empty(len(top))
@@ -467,12 +467,18 @@ def _fit_value(
             slope = u
             head = -0.5 * float(np.log(2 * np.pi))
             curve = 1.0
+            own_h = 0.0
         else:
             k = 1 / Q**2
             t = Q * u
             terms = k * _phi(t)
             slope = np.expm1(t) / Q
             head = float(np.log(abs(Q)) + _h(np.array([k]))[0])
+            if k < 20:
+                # (h by k log k - k - log Gamma(k): a few eps of each)
+                own_h = 8 * eps * (k * abs(np.log(k)) + k + abs(gammaln(k)))
+            else:
+                own_h = 0.0
             curve = float(np.sum(w * np.exp(t))) * np.exp(abs(Q) * shift)
         scale = float(np.log(spread / sigma))
         value = scale + head - float(np.sum(w * terms))
@@ -485,6 +491,7 @@ def _fit_value(
             * eps
             * (abs(scale) + abs(head) + float(np.sum(w * np.abs(terms))))
             * np.log2(len(u) + 2)
+            + own_h
         )
     if not (np.isfinite(value) and np.isfinite(error)):
         return -np.inf, np.inf
@@ -519,8 +526,11 @@ def gap(
     ``fitters.mle``) it
     keeps the highest target for these ages on which it ran out of work, and
     does not try again for a fit no higher: with a lower target every cell
-    is harder to drop, so it would run out again. A higher fit, from another
-    start, is tried: the label does not depend on the order of the starts.
+    is harder to drop, so in practice it would run out again (not a
+    theorem: the first cells move with the target; of 1,440 that ran out in
+    the second reading, no lower fit was then proven). Withholding a proof
+    is safe either way. A higher fit, from another start, is tried: the
+    label does not depend on the order of the starts.
 
     The ceiling of :func:`decide`, aimed at the fit plus ``within``, with a
     second-order bound on each cell as well: on ``[b1, b2]``, the profile's

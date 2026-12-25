@@ -103,6 +103,32 @@ def test_ages_close_together_for_their_size_are_verified_in_silence():
     assert 0 < error < 1e-9
 
 
+@pytest.mark.parametrize("units", [10**4, 10**5, 10**6])
+def test_the_tilted_sums_keep_their_digits_with_an_age_far_out(units):
+    """As _D (the decision): one age sqrt(units) sd out and the rest
+    together, D and D' against 60 digits, from the rows and by the series."""
+    mp = pytest.importorskip("mpmath")
+    w = np.array([units - 1.0, 1.0]) / units
+    y = np.array([0.0, 1.0])
+    y = y - np.sum(w * y)
+    y = y / np.sqrt(np.sum(w * y * y))
+    series = maximum._power_moments(y, w)
+    betas = np.array([0.5, 1.0, 3.0]) / y.max()
+    for given in (None, series):
+        D, mean, _, _ = maximum._moments(y, w, betas, given)
+        with mp.workdps(60):
+            W = mp.fsum(mp.mpf(a) for a in w)
+            centre = mp.fsum(mp.mpf(a) * mp.mpf(b) for a, b in zip(w, y)) / W
+            for i, beta in enumerate(betas):
+                e = [mp.exp(mp.mpf(beta) * (mp.mpf(b) - centre)) for b in y]
+                S0 = mp.fsum(mp.mpf(a) * x for a, x in zip(w, e))
+                S1 = mp.fsum(
+                    mp.mpf(a) * mp.mpf(b) * x for a, b, x in zip(w, y, e)
+                )
+                assert abs((D[i] - mp.log(S0 / W)) / mp.log(S0 / W)) < 1e-14
+                assert abs(mean[i] - S1 / S0) < 1e-14
+
+
 def test_a_member_below_the_maximum_is_not_verified():
     """The LogNormal start and a member off the peak are not the maximum:
     a member above them is found, or the ceiling does not close."""
