@@ -42,6 +42,7 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.bayes.prior import NormalOnScale
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -57,6 +58,21 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/loglogistic.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_simulation_based_calibration",
+        "Weibull[bayes]",
+        ("param_cri", "quantile_cri:qf"),
+        "credible",
+    ),
+    covers(
+        "test_simulation_based_calibration_closed_form",
+        "Exponential[bayes]",
+        ("param_cri", "quantile_cri:qf"),
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

@@ -59,6 +59,7 @@ import numpy as np
 import pytest
 
 from surpyval import JointPH, Weibull
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -76,6 +77,16 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_model_with_a_weight_recovers_and_covers",
+        "WeibullJointPH[weight]",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's",
+    ),
 )
 
 UNITS = 200

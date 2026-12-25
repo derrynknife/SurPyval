@@ -29,6 +29,7 @@ from scipy.special import expit, logit
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -43,6 +44,12 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/normal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
     "surpyval/univariate/regression/distributional/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage", "WeibullMixtureCure[bayes]", "param_cri", "credible"
+    ),
 )
 
 pytestmark = pytest.mark.calibration

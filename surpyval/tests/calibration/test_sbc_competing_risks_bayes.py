@@ -31,6 +31,7 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -45,6 +46,15 @@ MODULES = (
     "surpyval/univariate/competing_risks/parametric/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_incidence_and_b10_intervals_hold_their_level",
+        "ParametricCompetingRisks[bayes]",
+        ("cri:cif", "quantile_cri:qf"),
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

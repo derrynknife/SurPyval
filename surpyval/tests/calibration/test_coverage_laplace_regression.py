@@ -57,6 +57,7 @@ import pytest
 from scipy import stats
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -79,6 +80,24 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_laplace_regression_coverage[{name}]",
+            f"{name}[bayes]",
+            "param_cri",
+            "credible",
+        )
+        for name in ("WeibullPH", "WeibullPO", "ExponentialAH")
+    ),
+    covers(
+        "test_additive_hazards_near_the_edge",
+        "ExponentialAH[bayes]",
+        "cri:sf",
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

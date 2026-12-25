@@ -37,6 +37,7 @@ import numpy as np
 
 from surpyval import JointPH, Weibull
 from surpyval.degradation import LinearPath
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -58,6 +59,16 @@ MODULES = (
     "surpyval/degradation/",
     "surpyval/univariate/joint/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_marker_causes_recovery_and_coverage",
+        "WeibullJointPH[markers+causes]",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's",
+    ),
 )
 
 UNITS = 250

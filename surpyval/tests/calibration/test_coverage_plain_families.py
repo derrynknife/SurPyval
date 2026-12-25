@@ -219,6 +219,7 @@ from scipy.integrate import quad
 from scipy.stats import binom
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     POOLED,
     Z_TOL,
@@ -1084,3 +1085,69 @@ def test_probability_models(name):
         cells.append(cell)
     _save(cells, f"{name}-probability")
     assert not bad, "\n".join(bad)
+
+
+#: The registry's bound of a target's label (the part before its ``@``).
+_SUMMARY_BOUND = {
+    "quantile": "quantile_cb:qf",
+    "mean": "mean_cb",
+    "cs": "cs_cb",
+    "rmst": "rmst_cb",
+    "mrl": "mrl_cb:mrl",
+}
+_TEST_OF = {
+    "wald": "test_wald_coverage",
+    "lr": "test_likelihood_ratio_coverage",
+    "bootstrap": "test_bootstrap_coverage",
+    "bca": "test_bca_coverage",
+}
+
+
+def study_covers(name, data, method, targets):
+    """What the study of ``name`` on ``data`` by ``method`` covers, from
+    its targets' labels: the plain case, and on complete data the
+    registry's complete one where it has it."""
+    bounds = []
+    for label in targets:
+        head = label.split("@")[0]
+        if head.startswith("param:"):
+            bound = "param_cb"
+        else:
+            bound = f"cb:{head}" if head in ON else _SUMMARY_BOUND[head]
+        if bound not in bounds:
+            bounds.append(bound)
+    complete = f"{name}[complete]"
+    cases = (name, complete) if data == "complete" else (name,)
+    return covers(
+        f"{_TEST_OF[method]}[{name}-{data}]",
+        tuple(c for c in cases if c == name or c in COMPLETE_CASES),
+        tuple(bounds),
+        method,
+        f"{data} data",
+    )
+
+
+#: The registry's cases of complete data.
+COMPLETE_CASES = (
+    "Exponential[complete]",
+    "Gumbel[complete]",
+    "LogNormal[complete]",
+    "Weibull[complete]",
+)
+
+#: The bounds this study covers (_covers.py), read from its own design.
+COVERS = (
+    *(
+        study_covers(*study, _targets(study[0], study[2]))
+        for study in _studies()
+    ),
+    *(
+        study_covers(*study, "bca", _targets(study[0], "bca"))
+        for study in BCA_STUDIES
+    ),
+    *(
+        covers(f"test_probability_models[{name}]", name, "param_cb", method)
+        for name in PROBABILITY
+        for method in PROBABILITY_METHODS
+    ),
+)

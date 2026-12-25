@@ -136,6 +136,11 @@ STUDIES = [
     if not (method == "bootstrap" and data in NO_BOOTSTRAP)
 ]
 
+#: The bounds this study covers (_covers.py), read from its own design.
+COVERS = tuple(
+    plain.study_covers(*study, _targets(*study)) for study in STUDIES
+)
+
 # Known shortfalls, as ``test_coverage_plain_families.SHORTFALL``.
 SHORTFALL: dict = {}
 
