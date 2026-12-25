@@ -37,7 +37,9 @@ parameter at a value is, where it is a linear equation in them.
 - *Poisson, any censoring*: at least ``k`` events is the ``k``-th arrival
   in time, and the logs of two arrival times have a log-concave density.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
-  linear in the coefficients too.
+  linear in the coefficients too. (Of a DiscreteWeibull and a Geometric,
+  proportional hazards: a failure on count ``k`` is one between ``k - 1``
+  and ``k`` of the Weibull and the Exponential regression.)
 """
 
 from collections.abc import Callable
@@ -320,6 +322,8 @@ _REGRESSIONS = {
     ("Proportional Hazard", "Weibull_"),
     ("Proportional Hazard", "Exponential_"),
     ("Proportional Hazard", "Gumbel_"),
+    ("Proportional Hazard", "DiscreteWeibull_"),
+    ("Proportional Hazard", "Geometric_"),
     ("Accelerated Failure Time", "Weibull_"),
     ("Accelerated Failure Time", "Exponential_"),
     ("Accelerated Failure Time", "LogNormal_"),
@@ -333,7 +337,23 @@ _LOG_RATE = Coordinates(
     lambda t: np.array([np.exp(t[0])]),
     {0: lambda v: ((1.0,), onp.log(v))},
 )
-_LOG_RATES = (_LOG_RATE, _LOG_RATE._replace(data=_WATCHED | _ENTRY))
+#: A Geometric in the log of the rate of the Exponential that its counts
+#: are the whole units of, to which a linear predictor adds as well.
+_LOG_COUNT_RATE = _LOG_RATE._replace(
+    to=lambda p: np.array([np.log(-np.log1p(-p[0]))]),
+    back=lambda t: np.array([-np.expm1(-np.exp(t[0]))]),
+    held={0: lambda v: ((1.0,), onp.log(-onp.log1p(-v)))},
+)
+#: The baselines of one parameter. With late entry a failure on count ``k``
+#: that entered after ``t`` is ``log(1 - exp(-r))`` less ``r (k - 1 - t)``
+#: at the rate ``r``: concave in ``log r`` too.
+_LOG_RATES = {
+    family: (each, each._replace(data=_WATCHED | _ENTRY))
+    for family, each in (
+        ("Exponential_", _LOG_RATE),
+        ("Geometric_", _LOG_COUNT_RATE),
+    )
+}
 
 
 def regression_coordinates(
@@ -347,9 +367,9 @@ def regression_coordinates(
     family = family_of(dist)
     if (kind, family) not in _REGRESSIONS:
         return None
-    known = _LOG_RATES if family == "Exponential_" else _FAMILIES[family]
+    known = _LOG_RATES.get(family) or _FAMILIES[family]
     kinds = kinds_of_data(data, dist.support)
-    k = 1 if family == "Exponential_" else 2
+    k = 1 if family in _LOG_RATES else 2
     on_baseline = {i for i in fixed if i < k}
     scaled = kind == "Accelerated Failure Time" and k == 2
     for each in known:

@@ -47,6 +47,14 @@ the profile likelihood (``"lr"``) or the case bootstrap
 (``"bootstrap"``, or ``"bca"`` for its bias-corrected and accelerated
 interval); ``param_cb`` bounds each parameter the same ways.
 
+**A fit that is the best one, or none.** The likelihood of these models has
+one peak at most. ``model.maximum`` is ``"verified"`` where the fit is proven
+to be at it, and ``model.maximum_gap`` is the most that it can be short by.
+Where a covariate separates the units, such as a level at which nothing
+failed, there is no peak: the coefficient would run to infinity. The fit
+then refuses the data with a ``NoFiniteMaximumError`` that names the
+covariate.
+
 The model
 ---------
 
@@ -76,6 +84,18 @@ for each link and baseline. The bounds on ``sf``, ``ff`` and ``Hf`` are
 bounds on :math:`\log H(k \mid z)` carried through each; the
 likelihood-ratio one maximises the likelihood with :math:`\log H` held, by
 sequential quadratic programming.
+
+Under each of the three links the log-likelihood is a concave function of the
+coefficients. So its slope and its curvature at the fit, with a limit on how
+fast the curvature can change nearby, say how high it can be anywhere: that is
+the proof behind ``"verified"``, and it takes no longer with a free baseline
+of hundreds of counts. (A count on which nothing failed is at the end of its
+range already, a hazard of exactly 0.) Data are refused only where a direction
+of the coefficients that never lowers the likelihood is found and checked on
+every row in exact arithmetic.
+
+The lives can also be given as one ``SurpyvalData``,
+``DiscreteTimeRegression.fit(data)``.
 
 An example
 ----------
@@ -352,7 +372,8 @@ cause on the row that ends at the failure, and ``cif_tvc``, ``sf_tvc`` and
 With one cause the model is ``DiscreteTimeRegression``; without covariates
 and with the free baseline it is the Aalen-Johansen estimate of
 ``CompetingRisks``. A cause with no failure at some level of a covariate
-has no finite estimate, and the fit refuses, naming the cause. On a count
+has no finite estimate, and the fit refuses, naming the covariate and the
+cause. On a count
 where every tyre at risk failed, and from more than one cause, the total
 hazard is 1 whatever the covariates, and the free baseline keeps only the
 difference between the causes there (``"wear - cut: alpha_12"``).
@@ -377,8 +398,14 @@ What it does not do
   :math:`q^{k^\beta}`) is not a binomial regression: it is
   ``PH(DiscreteWeibull)``, which also takes left- and interval-censored
   and truncated counts (:doc:`Regression Modelling with SurPyval`).
-- With separation (a covariate level with no failure) the fit refuses; a
-  penalised (Firth) fit is not built.
+- Data with separation (a covariate level with no failure) are refused; a
+  penalised (Firth) fit, which would give them a finite answer, is not built.
+- A covariate that is one number among all the units at risk on each count
+  cannot be told from a free baseline. Its coefficient is ``nan``, with a
+  warning; a constant or log baseline can estimate it.
+- ``DiscreteTimeCompetingRisks.fit`` takes a ``SurpyvalData`` of lives with
+  their causes, and not one whose covariates change over time: give those to
+  ``fit_tvc`` as rows.
 
 References
 ----------

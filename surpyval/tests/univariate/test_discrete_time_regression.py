@@ -287,8 +287,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure). (Fisher scoring stalled 4e-11 below the maximum of a fourth,
-    which was counted with them.)"""
+    failure). Of a fourth the search stalls 4e-11 below the maximum, which
+    the proof of it settles."""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -803,7 +803,7 @@ def test_covariates_that_overlap_by_a_hair_have_a_maximum(baseline):
     assert 5 < model.beta[0] < 40
     np.testing.assert_allclose(model.log_likelihood, -2 * np.log(2), atol=1e-4)
     for gap in (0.0, 1e-9):
-        with pytest.raises(ValueError, match="covariates separate the units"):
+        with pytest.raises(ValueError, match="separate the units"):
             DiscreteTimeRegression.fit(
                 x, [0, 1, 2 - gap, 2, 3, 4], c, baseline=baseline
             )

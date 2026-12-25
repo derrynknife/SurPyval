@@ -35,7 +35,7 @@ from surpyval.tests.multistate.test_panel_misclassification_covariates import (
     _quiet,
     _tiny,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 ILL = "ill: initial probability"
 OLD = "ill: initial: old"
@@ -203,7 +203,7 @@ def fitted(sample):
 def test_recovers_the_truth_of_simulated_data(fitted):
     """Every true value within 3.5 standard errors (fixed before the
     first run)."""
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     truth = [0.3, 0.05, 0.2, 0.25, 0.4, 0.1, 0.15, TRUE_P, TRUE_H]
     error = (fitted.params - truth) / fitted.standard_errors()
     assert np.all(np.abs(error) < 3.5), dict(
@@ -395,18 +395,27 @@ def test_a_coefficient_that_runs_off_is_no_finite_maximum(sample):
     few = few.assign(
         s=np.where(first & (few.old == 0), "sure", few.s.astype(object))
     )
-    with pytest.warns(
-        UserWarning,
-        match="No finite maximum(?s:.*)for some covariate values(?s:.*)"
-        "initial_covariates",
+    kw = dict(
+        intensity_covariates=[],
+        initial_covariates="old",
+        censored={"sure": ["healthy"]},
+    )
+    with pytest.raises(
+        NoFiniteMaximumError,
+        match="'old' on 'ill: initial' run to infinity(?s:.*)"
+        "out of 'initial_covariates'",
     ):
-        model = _fit(
-            few,
-            ["old"],
-            intensity_covariates=[],
-            initial_covariates="old",
-            censored={"sure": ["healthy"]},
-        )
+        _fit(few, ["old"], **kw)
+    # (as a bootstrap's resample is fitted)
+    with (
+        fit_anyway(),
+        pytest.warns(
+            UserWarning,
+            match="No finite maximum(?s:.*)for some covariate values(?s:.*)"
+            "initial_covariates",
+        ),
+    ):
+        model = _fit(few, ["old"], **kw)
     assert model.maximum == "no finite maximum"
     assert model.initial_state_probabilities([0])[1] < 1e-5
     with pytest.raises(ValueError, match="initial_covariates"):

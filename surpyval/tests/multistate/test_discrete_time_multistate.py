@@ -20,6 +20,7 @@ from surpyval.multistate import (
     MultiState,
     TransitionMatrix,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 STATES = ("w", "d", "f")
 TM = TransitionMatrix(
@@ -674,8 +675,8 @@ def test_a_separated_move_is_refused_by_name(data):
     out = (data["state"] == "d") & (data["e"] == "f") & (data["Z"][:, 0] < 1)
     e = np.where(out, None, data["e"])
     with pytest.raises(
-        ValueError,
-        match=r"out of state 'd'.*cause\(s\) 'f' run.*\.MultiState gives",
+        NoFiniteMaximumError,
+        match=r"out of state 'd'.*'z0' of cause 'f' run.*\.MultiState gives",
     ):
         DiscreteTimeMultiState.fit(**{**data, "e": e}, baseline="constant")
 
@@ -875,3 +876,39 @@ def test_it_is_saved_and_loaded(data, clock, baseline):
                     back.cb(3, [0.5], "d", from_state="w", **options),
                     model.cb(3, [0.5], "d", from_state="w", **options),
                 )
+
+
+# -- what the fit reached ----------------------------------------------------
+
+
+@pytest.mark.parametrize("clock", ["forward", "reset"])
+@pytest.mark.parametrize("baseline", ["free", "constant", "log"])
+def test_the_fit_is_proven_where_each_state_is(data, baseline, clock):
+    model = DiscreteTimeMultiState.fit(**data, baseline=baseline, clock=clock)
+    parts = list(model.models.values())
+    assert model.maximum == "verified"
+    assert all(part.maximum == "verified" for part in parts)
+    assert 0 <= model.maximum_gap < 1e-12
+    assert model.maximum_gap == pytest.approx(
+        sum(part.maximum_gap for part in parts)
+    )
+    assert surpyval.from_dict(model.to_dict()).maximum == "verified"
+    # one part short of it is the model short of it
+    parts[0].maximum = "not proven"
+    parts[0].maximum_gap = None
+    again = DiscreteTimeMultiState(
+        model._data,
+        model.Z,
+        model.covariate_names,
+        model.link,
+        baseline,
+        clock,
+        model._subs,
+    )
+    assert (again.maximum, again.maximum_gap) == ("not proven", None)
+
+
+def test_a_transition_never_made_has_no_maximum(data):
+    e = np.where(data["e"] == "f", None, data["e"])
+    with pytest.raises(NoFiniteMaximumError, match="have no events"):
+        DiscreteTimeMultiState.fit(**{**data, "e": e})

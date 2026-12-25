@@ -2390,9 +2390,9 @@
    "param_cb": "wald bca lr bootstrap"
   },
   "DiscreteTimeMultiState[free]": {
-   "cb:occupancy": "wald bca lr bootstrap",
-   "length_of_stay_cb:length_of_stay": "wald bca lr bootstrap",
-   "probability_of_reaching_cb:probability_of_reaching": "wald bca lr bootstrap",
+   "cb:occupancy": "bca lr",
+   "length_of_stay_cb:length_of_stay": "bca lr",
+   "probability_of_reaching_cb:probability_of_reaching": "bca lr",
    "param_cb": "wald bca lr bootstrap"
   },
   "DiscreteTimeMultiState[logit,log,reset]": {

@@ -971,8 +971,9 @@ def _renewal_forecast(
     random_state: Any,
 ) -> Forecast:
     """:func:`forecast` for a renewal model: the expected numbers
-    calculated from each unit's current state, and the rest from each unit
-    simulated forward from it."""
+    calculated from each unit's current state (a regression's are averages
+    of the simulated futures), and the rest from each unit simulated
+    forward from it."""
     regression = hasattr(model, "coeffs")
     if Z is not None and not regression:
         raise ValueError(

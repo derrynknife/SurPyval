@@ -319,6 +319,19 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z) for the survival to each period",
         ),
     },
+    "DiscreteTimeCompetingRisksModel": {
+        "quantile_cb": _quantile("x, Z"),
+        "mean_cb": (
+            "survival is modelled only over the counts observed, so the "
+            "data do not determine a mean life",
+            "cb(x, Z, on='sf') for the survival to each count",
+        ),
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "iif_cb": (
+            _not_built("the rate of an incidence"),
+            "cb(x, Z, event) for the incidence itself",
+        ),
+    },
     "ExcessHazard": {
         "quantile_cb": _quantile("x, Z"),
         "mean_cb": (_PATH, "cb(x, Z) for the net survival"),
@@ -427,6 +440,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, Z, state) for the time in a state"),
     },
+    "DiscreteTimeMultiState": _states(
+        "length_of_stay_cb(x, Z, state) for the counts spent in the state"
+    ),
     "_PanelMultiStateBase": _states("sojourn_cb(state)"),
     "PanelMultiStateRegression": _states("sojourn_cb(state, Z)"),
     # -- recurrent events -------------------------------------------------

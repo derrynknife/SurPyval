@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,471 of the 5,895 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,483 of the 5,889 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -21,9 +21,9 @@ Totals
      - No study yet
    * - Wald
      - 1736
-     - 516
+     - 519
      - 64
-     - 1156
+     - 1153
    * - Likelihood ratio
      - 1532
      - 255
@@ -36,9 +36,9 @@ Totals
      - 22
    * - Bootstrap
      - 1930
-     - 114
+     - 117
      - 4
-     - 1812
+     - 1809
    * - BCa
      - 1629
      - 27
@@ -61,9 +61,9 @@ Totals
      - 4
    * - **All**
      - 7030
-     - 1028
+     - 1034
      - 107
-     - 5895
+     - 5889
 
 .. list-table::
    :header-rows: 1
@@ -100,9 +100,9 @@ Totals
      - 831
    * - multistate / competing risks
      - 398
-     - 28
+     - 34
      - 6
-     - 364
+     - 358
    * - copulas / multivariate
      - 248
      - 40
@@ -125,9 +125,9 @@ Totals
      - 139
    * - **All**
      - 7030
-     - 1028
+     - 1034
      - 107
-     - 5895
+     - 5889
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -1133,15 +1133,15 @@ Multistate / competing risks
      - 0 of 2
    * - ``DiscreteTimeMultiState`` (3)
      - ``cb``: occupancy
+     - 1 of 3
      - 0 of 3
-     - 0 of 3
-     - 0 of 3
+     - 1 of 3
      - 0 of 3
    * -
      - ``length_of_stay_cb``: length_of_stay
+     - 1 of 3
      - 0 of 3
-     - 0 of 3
-     - 0 of 3
+     - 1 of 3
      - 0 of 3
    * -
      - ``param_cb``
@@ -1151,9 +1151,9 @@ Multistate / competing risks
      - 0 of 3
    * -
      - ``probability_of_reaching_cb``: probability_of_reaching
+     - 1 of 3
      - 0 of 3
-     - 0 of 3
-     - 0 of 3
+     - 1 of 3
      - 0 of 3
    * - ``FineGrayModel`` (4)
      - ``cb``: cif
@@ -1897,6 +1897,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_multistate_cox_reset``
    - MultiStateProportionalHazards[reset]: ``cb:occupancy`` (bootstrap)
+
+``test_coverage_multistate_discrete``
+   - DiscreteTimeMultiState[free]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay``, ``probability_of_reaching_cb:probability_of_reaching`` (wald)
+   - DiscreteTimeMultiState[free]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay``, ``probability_of_reaching_cb:probability_of_reaching`` (bootstrap)
 
 ``test_coverage_multistate_panel``
    - PanelMultiState: ``param_cb``, ``cb:occupancy``, ``sojourn_cb`` (wald)

@@ -28,6 +28,7 @@ competing_risks.regression._discrete_time_engine`.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -66,9 +67,15 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     fit_columns,
 )
+from surpyval.univariate.trials_maximum import state, warn_state
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import (
+    accepts_surpyval_data,
+    covariates_optional,
+)
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -77,6 +84,7 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._discrete_time_engine import Design, Fit, Path, remembered
 
@@ -177,6 +185,7 @@ def _target(on: str, cause: int | None, link: str) -> _Target:
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeCompetingRisksModel(CountModelMixin):
     r"""A fitted discrete-time competing-risks regression: from
     :meth:`DiscreteTimeCompetingRisks.fit`, ``fit_from_df`` or
@@ -221,8 +230,12 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         The columns of ``Z`` whose coefficient the data do not determine
         for some cause.
     maximum : str
-        ``"verified"``: the score is zero to its tolerance and the
-        likelihood is concave (a fit with no finite maximum is refused).
+        ``"verified"``: proven to be the maximum. (The likelihood is concave,
+        and data on which it has no finite maximum are refused.)
+        ``"not proven"`` where the rounding is too coarse for the proof.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, at most
+        0.000001; ``None`` where there is no proof.
     is_tvc : bool
         Whether the covariates change over the counts
         (:meth:`DiscreteTimeCompetingRisks.fit_tvc`).
@@ -324,13 +337,19 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         if baseline == "free":
             self.alpha = _alphas(d, self.params[self._place])[:, 1:]
         self._log_likelihood = d.log_likelihood(self._bs, link)
-        self.maximum = "verified"
-        _, info = d.fisher(self._bs, link)
+        score, info = d.fisher(self._bs, link)
         try:
             cov = np.linalg.inv(info)
         except np.linalg.LinAlgError:
             cov = np.full((d.size, d.size), np.nan)
         self._cov_s = cov
+        self.maximum_gap = d.shortfall(link, self._bs)
+        self.maximum = state(
+            self.maximum_gap,
+            score,
+            cov,
+            lambda: baseline == "log" and bool(d.separated().size),
+        )
 
     def _baseline_names(self, j: int) -> list[str]:
         d = self._design
@@ -1420,7 +1439,7 @@ def _no_weights(fitter: Any, w: Any, method: str, name: str = "w") -> None:
 def _refuse_forms(x: Any, c: Any, tr: Any) -> None:
     """Refuse the censoring and truncation this likelihood has no term
     for, naming what takes them."""
-    flags = np.zeros(1) if c is None else np.asarray(c, dtype=float)
+    flags = np.zeros(1) if c is None else numeric_array(c, "c")
     if numeric_array(x, "x").ndim == 2 or np.any((flags == -1) | (flags == 2)):
         raise ValueError(
             "Left- and interval-censored counts (c = -1 or 2, or a "
@@ -1440,6 +1459,28 @@ def _refuse_forms(x: Any, c: Any, tr: Any) -> None:
         )
 
 
+def _refuses_changing_covariates(fit: Callable) -> Callable:
+    """Refuse a ``SurpyvalData`` whose covariates change over time, which
+    has no argument of ``fit`` to go in: it would be read as a data set of
+    one cause."""
+
+    @functools.wraps(fit)
+    def wrapper(self: Any, x: Any = None, *args: Any, **kwargs: Any) -> Any:
+        if getattr(x, "time_varying_covariates", None) is not None:
+            raise ValueError(
+                "The SurpyvalData x has covariates that change over time, "
+                "which fit does not take. Give them to "
+                "DiscreteTimeCompetingRisks.fit_tvc as start-stop rows: "
+                "i, xl, xr, the cause e on the row that ends at each "
+                "failure, and Z."
+            )
+        if x is None:
+            return fit(self, *args, **kwargs)
+        return fit(self, x, *args, **kwargs)
+
+    return wrapper
+
+
 def _fitted(
     x: npt.NDArray,
     e: npt.NDArray,
@@ -1457,7 +1498,7 @@ def _fitted(
         raise ValueError("Every row has a count weight n of 0.")
     causes = ordered_labels(e)
     if not causes:
-        raise ValueError(
+        raise NoFiniteMaximumError(
             "The discrete-time competing-risks regression has no finite "
             "maximum: no unit failed, so every hazard estimate is 0. Bound "
             "the hazard of any cause per count instead with the exact "
@@ -1470,7 +1511,7 @@ def _fitted(
         cause[label_mask(e, own)] = j
     d = Design(x, cause, n, tl, Z, len(causes), baseline)
     if d.k.size == 0 and Z.shape[1]:
-        raise ValueError(
+        raise NoFiniteMaximumError(
             "On every count with a failure every unit at risk failed, from "
             "one cause, so the free baseline's hazard is 1 there whatever "
             "the covariates and the data say nothing of their effect. Fit "
@@ -1485,23 +1526,16 @@ def _fitted(
         )
     _warn_aliased(d, causes, Z.shape[1], names)
     bs, reached = d.maximise(link)
-    if reached == "no finite maximum":
-        ran = ", ".join(repr(causes[j]) for j in d.separated())
-        raise ValueError(
-            "The discrete-time competing-risks regression has no finite "
-            f"maximum: coefficients of cause(s) {ran} run to infinity, as "
-            "the covariates (or a constant or log baseline) separate those "
-            "failures from the other outcomes on the counts they shared. "
-            "Merge the covariate levels in which the cause has no failure "
-            "with others, leave the separating covariate out, or merge the "
-            "cause with another (surpyval.CompetingRisks gives the "
-            "incidences without covariates)."
-        )
     if reached != "verified":
+        moved = d.run_off()
+        if moved is not None:
+            raise NoFiniteMaximumError(_separated_by(moved, causes, names))
+    if reached == "unverified":
         raise ValueError(
             "The discrete-time competing-risks regression did not converge "
-            f"in {MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them."
+            f"in {MAX_ITER} Fisher scoring steps, nor by Newton's "
+            "method. Check the covariates for values far from the rest, "
+            "or rescale them."
         )
     b = d.T() @ bs
     params = []
@@ -1510,7 +1544,7 @@ def _fitted(
         beta = np.full(Z.shape[1], np.nan)
         beta[d.kept[j]] = own[d.q[j] :]
         params += [own[: d.q[j]], beta]
-    return DiscreteTimeCompetingRisksModel(
+    model = DiscreteTimeCompetingRisksModel(
         link,
         baseline,
         causes,
@@ -1522,6 +1556,42 @@ def _fitted(
         Z,
         names,
         i,
+    )
+    warn_state(model.maximum, "The discrete-time competing-risks regression")
+    return model
+
+
+def _separated_by(
+    moved: list[npt.NDArray], causes: list, names: list[str] | None
+) -> str:
+    """The refusal of data on which the coefficients of the columns
+    ``moved`` of ``Z``, cause by cause, run off."""
+    ran = []
+    for cause, own in zip(causes, moved):
+        called = [
+            repr(names[col] if names else f"coef_{col}")
+            for col in own[own >= 0].tolist()
+        ]
+        if np.any(own < 0):
+            called.append("'gamma' (the slope of its log baseline)")
+        if called:
+            ran.append(f"{', '.join(called)} of cause {cause!r}")
+    start = (
+        "The discrete-time competing-risks regression has no finite maximum: "
+    )
+    if not ran:
+        return (
+            f"{start}every unit failed on its first count at risk, so the "
+            "chance of surviving a count is estimated as 0. Use "
+            "baseline='free'."
+        )
+    return (
+        f"{start}the coefficient(s) {' and '.join(ran)} run to infinity, as "
+        "the covariates (or a log baseline) separate those failures from the "
+        "other outcomes on the counts they shared. Merge the covariate "
+        "levels in which the cause has no failure with others, leave the "
+        "separating covariate out, or merge the cause with another "
+        "(surpyval.CompetingRisks gives the incidences without covariates)."
     )
 
 
@@ -1602,6 +1672,10 @@ class DiscreteTimeCompetingRisks_:
             "covariates on the hazard of each cause per count"
         )
 
+    @dataframe_covariates
+    @_refuses_changing_covariates
+    @accepts_surpyval_data
+    @covariates_optional
     def fit(
         self,
         x: npt.ArrayLike,
@@ -1622,7 +1696,9 @@ class DiscreteTimeCompetingRisks_:
         ----------
         x : array like
             Each life's count: the count it failed on, or the last count it
-            survived. Whole numbers; a failure on count 1 or later.
+            survived. Whole numbers; a failure on count 1 or later. Or a
+            :class:`~surpyval.SurpyvalData` holding the lives and their
+            causes (and then the other data arguments are left out).
         Z : array like, DataFrame or None
             The covariates, one row per life (a 1-D array for one
             covariate), the same for every cause. A DataFrame's column
@@ -1657,10 +1733,11 @@ class DiscreteTimeCompetingRisks_:
 
         Raises
         ------
-        ValueError
-            When the likelihood has no finite maximum (no failures, or
-            covariates that separate a cause's failures from the other
-            outcomes), naming the causes and what to do.
+        NoFiniteMaximumError
+            (A ``ValueError``.) When it is proven that the likelihood has no
+            finite maximum (no failures, or covariates that separate a
+            cause's failures from the other outcomes), naming the
+            covariates, the causes and what to do.
 
         Notes
         -----
@@ -1697,6 +1774,7 @@ class DiscreteTimeCompetingRisks_:
         x_, c_, n_, tl_ = as_count_rows(x, flags, n, tl, None)
         e_ = check_c_and_e(c_, e_)
         Zarr, names = count_covariates(Z, x_.size)
+        names = names or fit_columns()
         keep = n_ > 0
         if Zarr.shape[1]:
             from surpyval.utils.covariates import finite_covariate_mask
@@ -1872,7 +1950,7 @@ class DiscreteTimeCompetingRisks_:
                 f"{np.size(flags)}."
             )
         e_ = check_c_and_e(flags, e_)
-        Zarr = np.asarray(Z, dtype=float)
+        Zarr = numeric_array(Z, "Z")
         if Zarr.ndim == 1:
             Zarr = Zarr[:, None]
         if Zarr.ndim != 2 or Zarr.shape[0] != e_.size:

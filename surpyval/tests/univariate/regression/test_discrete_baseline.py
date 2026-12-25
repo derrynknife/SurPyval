@@ -15,6 +15,7 @@ from scipy.special import expit, logit
 import surpyval as sp
 from surpyval.univariate.regression._count_life import first_reaching
 from surpyval.univariate.regression.life_at import LifeAtCovariates
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 Q, BETA, COEF = 0.6, 1.4, 0.6
 BASELINES = {
@@ -132,7 +133,8 @@ def test_ph_is_the_weibull_ph_on_intervals(weighted):
     m = sp.PH(sp.DiscreteWeibull).fit(**d)
     xi, ci = as_intervals(d["x"], d["c"])
     w = sp.WeibullPH.fit(**{**d, "x": xi, "c": ci})
-    assert m.maximum == w.maximum == "verified"
+    # (units seen through windows: neither is known to be concave)
+    assert m.maximum == w.maximum == "not proven"
     np.testing.assert_allclose(m.params, as_weibull(w.params), rtol=2e-5)
     assert m.neg_ll() == pytest.approx(w.neg_ll(), rel=1e-10)
     if not weighted:
@@ -246,7 +248,8 @@ def test_the_fit_maximises_the_likelihood_written_out(family, name, data):
             ll = np.log(np.where(c == 0, S(x - 1) - S(x), S(x))).sum()
         return -ll if np.isfinite(ll) else 1e10
 
-    assert m.maximum == "verified"
+    proven = family is sp.PH and name == "DiscreteWeibull"
+    assert m.maximum == ("verified" if proven else "not proven")
     assert m.neg_ll() == pytest.approx(neg_ll(m.params), rel=1e-10)
     best = minimize(
         neg_ll,
@@ -650,3 +653,68 @@ def test_several_causes_or_states_refuse_one():
             state=["working"] * 4,
             model=model,
         )
+
+
+# -- what is proven ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["DiscreteWeibull", "Geometric"])
+def test_ph_is_proven_as_the_continuous_regression_on_intervals(name, data):
+    """Without windows PH on these two is WeibullPH and ExponentialPH on
+    intervals, whose likelihoods are concave: both are proven, and at one
+    maximum. A unit of the Geometric that entered late keeps the proof."""
+    x, c, Z = data
+    twin = {"DiscreteWeibull": sp.WeibullPH, "Geometric": sp.ExponentialPH}
+    m = sp.PH(BASELINES[name][0]).fit(x, Z, c)
+    xi, ci = as_intervals(x, c)
+    w = twin[name].fit(xi, Z, ci)
+    assert m.maximum == w.maximum == "verified"
+    assert 0 <= m.maximum_gap <= 1e-6
+    assert m.neg_ll() == pytest.approx(w.neg_ll(), abs=2e-6)
+    if name == "Geometric":
+        late = sp.PH(sp.Geometric).fit(x + 2, Z, c, tl=np.full(x.size, 2.0))
+        assert late.maximum == "verified"
+        np.testing.assert_allclose(late.params, m.params, rtol=1e-3)
+
+
+@pytest.mark.parametrize("family", [sp.PH, sp.PO])
+@pytest.mark.parametrize("name", list(BASELINES))
+def test_a_group_with_no_failure_is_refused_by_name(family, name, data):
+    x, c, Z = data
+    c = np.where(Z[:, 0] == 1, 1, c)
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows without"):
+        family(BASELINES[name][0]).fit(x, Z, c)
+
+
+def test_failures_on_one_count_are_refused():
+    with pytest.raises(NoFiniteMaximumError, match="is on count 3, and no"):
+        sp.PH(sp.DiscreteWeibull).fit([3, 3, 3, 3], [0, 1, 0, 1], [0] * 4)
+
+
+def test_a_baseline_with_no_best_fit_alone_says_so():
+    """Lives whose hazard rises have no best BetaGeometric (its hazard
+    falls), with covariates or not: a warning, and no error of the starting
+    values."""
+    rng = np.random.default_rng(3)
+    z = rng.integers(0, 2, 200).astype(float)
+    x = np.ceil(8 * (rng.exponential(size=200) * np.exp(-0.5 * z)) ** 0.67)
+    c = (x > 12).astype(int)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        m = sp.PH(sp.BetaGeometric).fit(np.minimum(x, 12), z, c)
+    assert m.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("name", ["DiscreteWeibull", "Geometric"])
+def test_ph_does_not_depend_on_the_covariates_origin(name, data):
+    x, c, Z = data
+    dist = BASELINES[name][0]
+    m, far = (sp.PH(dist).fit(x, z, c) for z in (Z, Z + 5.0))
+    assert far.neg_ll() == pytest.approx(m.neg_ll(), abs=2e-6)
+    np.testing.assert_allclose(far.params[-1], m.params[-1], rtol=1e-3)
+    np.testing.assert_allclose(
+        far.sf([1, 3, 6], [[6.0]]), m.sf([1, 3, 6], [[1.0]]), rtol=1e-3
+    )
+    # a constant column is the baseline's own
+    with pytest.warns(UserWarning, match="aliased"):
+        alone = sp.PH(dist).fit(x, np.column_stack([Z, np.ones(x.size)]), c)
+    assert np.isnan(alone.params[-1])

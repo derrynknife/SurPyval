@@ -1349,8 +1349,12 @@ as for ten.
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
        ``GumbelPH``
      - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``LogisticPO``
+   * - ``PH(Geometric)``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
+   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
+     - Any that they take
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
