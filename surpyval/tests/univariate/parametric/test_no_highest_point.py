@@ -281,6 +281,21 @@ def test_the_state_and_its_line_are_saved():
         assert "has no highest point" in _printed(again)
 
 
+def test_a_file_without_the_key_still_loads():
+    # The key only says why the maximum is local, so a file needs no newer
+    # schema for it, and one without it loads to the same fit.
+    mixture = surv.MixtureModel.fit(MIXED, dist=surv.Weibull, m=2)
+    for model in (_offset_fit(), mixture):
+        saved = model.to_dict()
+        assert saved["schema"] == 1
+        without = {k: v for k, v in saved.items() if k != "no_highest_point"}
+        assert len(without) == len(saved) - 1
+        again = surv.from_dict(without)
+        assert again.maximum == "local maximum"
+        assert np.array_equal(again.params, model.params)
+        assert "has no highest point" not in _printed(again)
+
+
 def test_fit_best_chooses_a_mixture_as_it_did(monkeypatch):
     x = np.r_[
         3 * np.random.default_rng(5).weibull(3, 40),
