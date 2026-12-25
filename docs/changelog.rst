@@ -87,10 +87,31 @@ v0.36 (unreleased)
   splitting the items into the two groups (all of them up to 10,000, else
   ``n_perm=999`` at random, seeded by ``random_state``). Where those are too
   few to reach ``alpha_ci`` (3 items against 3 split 20 ways, none below 0.1)
-  it uses Student's t with Satterthwaite's degrees of freedom, with a warning;
-  ``method="t"`` asks for that. ``method="chi2"`` gives the earlier p-values,
+  it uses Student's t with Satterthwaite's degrees of freedom, which holds its
+  level too: the result's ``reference`` and the printout say so, with a warning
+  only where ``method="permutation"`` was written out; ``method="t"`` asks for
+  that. ``method="chi2"`` gives the earlier p-values,
   those of ``reda::mcfDiff.test``. ``test_variance="poisson"`` and the
-  difference and its interval do not change.
+  difference do not change.
+- **The intervals of** ``mcf_cb`` **(of** ``NonParametricCounting`` **and**
+  ``CauseSpecificMCF``**) and of** ``mcf_diff``**'s** ``diff_cb`` **change:
+  they are wider with few items.** Their variance is by default the jackknife
+  one (each item left out in turn), with Student's t on the items less one; for
+  ``diff_cb``, on Satterthwaite's degrees of freedom from each group's items
+  less one. In 36 designs of 3 to 30 items (2000 data sets each), a 95%
+  ``mcf_cb`` interval held 89 to 98% of the time with 5 items and 87 to 97%
+  with 10 (earlier 66 to 92% and 76 to 95%), and 92 to 96% with 30 (earlier 88
+  to 95%), there 6 to 15% wider in the median and with 5 items about twice.
+  With no difference, ``diff_cb`` held 0 91 to 99% of the time with 3 to 10
+  items a group (earlier 77 to 93%). ``variance="robust"`` gives the earlier
+  intervals, those of R's ``reda::mcf`` and ``reda::mcfDiff``, and
+  ``diff_cb``'s warning that they are too narrow with fewer than 10 items now
+  comes with it alone. Still short of 95%: ages where about a tenth of the
+  items are still watched (87 to 94% with 5 to 10 items) and a heavy frailty
+  (87 to 93% with 10); the intervals are pointwise. A model built by
+  ``from_xrd`` or a simulation, or saved before 0.36, keeps the earlier
+  interval; a model saved by 0.36 carries ``var_jackknife`` and ``n_items``,
+  which 0.35 drops when it loads it (it then gives the earlier interval).
 - **The prediction ranges of existing ``forecast`` calls on a repairable fleet
   change; the expected numbers do not.** The ranges carry the fit's uncertainty
   by default (``uncertainty="fit"``): Poisson processes with and without
