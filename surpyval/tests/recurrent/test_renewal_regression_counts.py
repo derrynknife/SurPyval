@@ -166,7 +166,8 @@ def test_the_ways_to_find_the_mcf():
     np.testing.assert_allclose(got[1], model.mcf(TIMES, [0.0, 0.0])[1])
 
 
-def test_forecast_is_calculated_for_each_units_covariates():
+def _fleet():
+    """Twenty items, half of them with a covariate, watched to 40."""
     rng = np.random.default_rng(3)
     x, z, i, c = [], [], [], []
     for k in range(20):
@@ -176,7 +177,11 @@ def test_forecast_is_calculated_for_each_units_covariates():
         c += [0] * times.size + [1]
         z += [float(k % 2)] * (times.size + 1)
         i += [k] * (times.size + 1)
-    model = KIJIMA.fit(x, z, i, c)
+    return KIJIMA.fit(x, z, i, c)
+
+
+def test_forecast_is_calculated_for_each_units_covariates():
+    model = _fleet()
     ahead = surpyval.forecast(model, horizon=[5.0, 15.0], random_state=1)
     assert not ahead.expected_simulated
     again = surpyval.forecast(model, horizon=[5.0, 15.0], random_state=2)
@@ -203,7 +208,9 @@ def test_a_forecasts_spread_is_that_of_each_units_covariates():
     model = ARA.from_params([10.0, 1.8], BETA, 0.0)
     now, ahead = np.array([8.0, 5.0, 12.0]), np.array([4.0, 9.0])
     Z = np.array([ROW, [0.0, 0.0], [-1.0, 0.5]])
-    found = surpyval.forecast(model, age=now, horizon=ahead, Z=Z)
+    found = surpyval.forecast(
+        model, age=now, horizon=ahead, Z=Z, uncertainty=None
+    )
     assert not found.expected_simulated and found.simulations is None
     H = ((now[:, None] + ahead) / 10) ** 1.8 - (now[:, None] / 10) ** 1.8
     mean = np.exp(Z @ BETA) @ H
@@ -229,6 +236,7 @@ def test_a_forecasts_spread_is_that_of_simulated_futures(model):
         "age": np.array([8.0, 5.0, 12.0]),
         "Z": np.array([ROW, [0.0, 0.0], [-1.0, 0.5]]),
         "horizon": [6.0, 20.0],
+        "uncertainty": None,
     }
     found = surpyval.forecast(model, **units)
     assert not found.expected_simulated and found.simulations is None
@@ -240,6 +248,45 @@ def test_a_forecasts_spread_is_that_of_simulated_futures(model):
     )
     assert np.all(np.abs(found.lower - drawn.lower) <= 1)
     assert np.all(np.abs(found.upper - drawn.upper) <= 1)
+
+
+def test_a_forecast_with_the_fits_uncertainty_takes_the_covariates():
+    """The variance over futures at parameters drawn from the fit is the
+    variance at known ones and, to first order, that of the expected number:
+    ``g'Cg`` with ``g`` its slopes in the parameters, by differences here,
+    each unit's ratio among them."""
+    model = _fleet()
+    # (many units: the fit's part grows as their number squared)
+    units = {"age": [2.0, 30.0, 12.0] * 30, "Z": [[0.0], [1.0], [1.0]] * 30}
+    with pytest.warns(UserWarning, match="on the edge of their range"):
+        found = surpyval.forecast(
+            model, horizon=15.0, items=20_000, random_state=4, **units
+        )
+    assert found.uncertainty == "fit"
+    known = surpyval.forecast(model, horizon=15.0, uncertainty=None, **units)
+    np.testing.assert_allclose(found.expected, known.expected)
+
+    names = list(model.covariance_names)
+    assert names == ["q", "alpha", "beta", "coef_0"]
+    at, cov = model._estimates(), model.covariance()
+    assert at[0] < 1e-6  # (q has no standard error there, and stays)
+
+    def expected(params):
+        one = model.with_params(params)
+        span = np.full((90, 1), 15.0)
+        return expected_ahead(one, one._states(**units), span).sum()
+
+    slopes = []
+    for j in (1, 2, 3):
+        step = 1e-3 * np.eye(4)[j]
+        slopes.append((expected(at + step) - expected(at - step)) / 2e-3)
+    slopes, cov = np.array(slopes), cov[1:, 1:]
+    of_the_fit = slopes @ cov @ slopes
+    assert of_the_fit > known.variance[0]
+    # (1000 draws of the parameters: 5 standard errors of a variance)
+    assert found.variance[0] == pytest.approx(
+        known.variance[0] + of_the_fit, rel=5 * np.sqrt(2 / 1000)
+    )
 
 
 def test_the_infinite_count_test_is_for_one_item():
