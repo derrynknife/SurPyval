@@ -926,7 +926,8 @@ class MixtureModel(
         # observation is not lost to underflow in any one of them. In
         # autograd's functions, so the polish can differentiate it (#506).
         with np.errstate(all="ignore"):
-            ll = np.sum(self.data.n * ag_logsumexp(log_r, axis=0))
+            rows = ag_logsumexp(log_r, axis=0)
+            ll = np.sum(self.data.n * rows)
             if self._truncated:
                 # log sum_i w_i P_i(window), the mixture's probability of
                 # each row's window, by log-sum-exp as the rows are
@@ -936,8 +937,32 @@ class MixtureModel(
                         for i in range(self.m)
                     ]
                 )
-                ll = ll - np.sum(self.data.n * ag_logsumexp(log_win, axis=0))
+                windows = ag_logsumexp(log_win, axis=0)
+                lost = self._windows_lost(getval(rows), getval(windows))
+                if lost.any():
+                    rows = np.where(lost, LOG_FLOOR, rows - windows)
+                    return -np.sum(self.data.n * rows)
+                ll = ll - np.sum(self.data.n * windows)
         return -ll
+
+    @staticmethod
+    def _windows_lost(rows: npt.NDArray, windows: npt.NDArray) -> npt.NDArray:
+        """The rows that no component explains, by their log-likelihoods
+        ``rows``, in a window that the mixture gives next to no probability
+        either, by its logs ``windows``.
+
+        Such a row's is the floor, ``LOG_FLOOR``, and not its own, while its
+        window's goes on falling: the difference is no probability. A life
+        in an interval came out more likely than the window it lies in, and
+        the search ran after it: of 360 random truncated mixtures five came
+        back with a log-likelihood of 0 to 7e23 at parameters like 1e17, one
+        of them after eight minutes. The row counts as the floor alone.
+
+        Only from where a window is within a hundredth of the floor: short
+        of it the difference is still a penalty (100 or more a unit), which
+        no search takes for an answer."""
+        unexplained = rows <= LOG_FLOOR * (1.0 - 1e-9)
+        return unexplained & (windows < 0.99 * LOG_FLOOR)
 
     def _Q(self, params: Any) -> Any:
         """EM M-step objective: the (negative) expected complete-data
