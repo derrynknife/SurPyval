@@ -22,6 +22,7 @@ from surpyval.univariate.competing_risks.parametric import (
 )
 from surpyval.univariate.regression._likelihood import (
     model_log_window,
+    model_log_window_error,
     regression_neg_ll,
     regression_row_ll,
 )
@@ -72,9 +73,10 @@ def _ends(name):
     return np.array([1e-8, 1e-3, 0.1, 1.0, 5.0, 12.0, 40.0, 200.0, 900.0])
 
 
-def _log_mass(kind, name, low, high, eta):
-    """The log probability of the window at 60 digits."""
-    F0S0, given = BASELINES[name]
+def _log_mass(kind, name, low, high, eta, given=None):
+    """The log probability of the window, by the digits set."""
+    F0S0, usual = BASELINES[name]
+    given = usual if given is None else given
     given = [mp.mpf(v) for v in given]
     phi = mp.exp(mp.mpf(eta))
 
@@ -107,6 +109,86 @@ def test_a_window_has_its_digits_in_both_tails(kind, name):
                     true = float(_log_mass(kind, name, a, b, BETA * z))
                     if np.isfinite(true):
                         assert abs(value - true) <= 1e-7 * max(1, abs(true))
+
+
+#: Laws so flat that a window of any width in time holds next to none of the
+#: units: ``F`` shares most or all of its digits at the two ends.
+FLAT = [
+    ("Weibull", (10.0, 1e-6)),
+    ("Weibull", (1e-150, 1e-17)),
+    ("Logistic", (10.0, 1e10)),
+    ("LogNormal", (2.0, 1e7)),
+    ("LogNormal", (5.6e12, 1.3e13)),
+    ("Normal", (10.0, 1e13)),
+    ("Gumbel", (10.0, 1e11)),
+]
+
+
+@pytest.mark.parametrize("name, given", FLAT)
+@pytest.mark.parametrize("kind", ["PH", "AFT", "PO"])
+def test_a_window_wide_in_time_that_holds_next_to_none(kind, name, given):
+    # It was the hazard at the middle time times the width (a sixth too
+    # little from t to 5 t), or, where the ends had no digit left between
+    # them, the smallest number there is
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    low = np.array([0.3, 2.0, 2.0, 7.0])
+    high = np.array([0.3 + 1e-9, 2.1, 10.0, 700.0])
+    with mp.workdps(200):
+        for eta in (-300.0, -3.0, 0.0, 3.0, 300.0):
+            if kind == "AFT" and name in WHOLE_LINE and abs(eta) > 3:
+                continue  # (wide in this law's own time too)
+            Z = np.full((low.size, 1), eta)
+            got = model_log_window(fitter, low, high, Z, *given, 1.0)
+            for a, b, value in zip(low, high, got):
+                true = float(_log_mass(kind, name, a, b, eta, given))
+                assert value == pytest.approx(true, rel=1e-6, abs=1e-6)
+
+
+def test_a_flat_law_far_out_has_the_likelihood_of_its_limit():
+    # As the law flattens every life is as likely at any log t of its
+    # window, whatever its covariates: a density of 1 / (t log(tr / tl)).
+    # At this point, to which a refit had gone for its better likelihood,
+    # the negative log-likelihood was -2,133 for 13.5.
+    x = np.array([4.0, 9.0, 6.0, 12.0, 3.0, 8.0])
+    Z = np.array([0.6, -0.4, 0.1, -1.1, 0.2, 0.9])[:, None]
+    tl, tr = 0.5 * x, np.array([3.0, 1.5, 2.0, 5.0, 4.0, 1.2]) * x
+    limit = np.log(x * np.log(tr / tl)).sum()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPO.fit(x, Z, tl=tl, tr=tr)
+    got = model.model.neg_ll(model.data, 1.25e-159, 2.2e-17, 300.0)
+    assert got == pytest.approx(limit, abs=1e-6)
+
+
+@pytest.mark.parametrize("name", BASELINES)
+@pytest.mark.parametrize("kind", ["PH", "AFT", "PO"])
+def test_how_far_off_a_window_can_be(kind, name):
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    laws = [BASELINES[name][1]] + [g for n, g in FLAT if n == name]
+    low = _ends(name)
+    for given in laws:
+        for width in WIDTHS:
+            for z in (-1.5, 0.0, 2.0):
+                args = (low, low + width, np.full((low.size, 1), z))
+                got = model_log_window(fitter, *args, *given, BETA)
+                error = model_log_window_error(fitter, *args, *given, BETA)
+                assert np.all(error >= 0) and np.all(error < 1e-4)
+                with mp.workdps(200):
+                    for a, b, value, off in zip(low, low + width, got, error):
+                        true = _log_mass(kind, name, a, b, BETA * z, given)
+                        if mp.isfinite(true):
+                            # (and the rounding of the log itself)
+                            off = 10 * off + 1e-13 * max(1, abs(true))
+                            assert abs(value - true) <= off
+
+
+def test_a_window_no_form_has_is_not_known():
+    # exp(-800) is 0, and so is a hazard under it: a floor, not a likelihood
+    fitter = sp.PH(sp.Weibull)
+    args = np.array([2.0]), np.array([4.0]), np.array([[-800.0]])
+    got = model_log_window(fitter, *args, 10.0, 1.5, 1.0)
+    assert got == np.log(np.finfo(float).tiny)
+    assert model_log_window_error(fitter, *args, 10.0, 1.5, 1.0) == np.inf
 
 
 @pytest.mark.parametrize("name", ["Weibull", "LogNormal"])
