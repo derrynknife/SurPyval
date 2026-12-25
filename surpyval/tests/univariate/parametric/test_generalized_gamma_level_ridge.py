@@ -12,7 +12,7 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
 
 SAYS = "The data do not determine the parameters of this GeneralizedGamma"
 
@@ -52,7 +52,7 @@ def test_a_fit_on_a_level_ridge_says_so(seed):
     # (where the search stops on the line, and so whether it is found
     # running off, is up to the last digits: it says one or the other)
     assert len(said) == 1
-    if model.maximum == "verified":
+    if model.maximum in PASSED_CHECKS:
         assert SAYS in said[0]
         assert "standard error of" in said[0] and "cb, quantile_cb" in said[0]
         assert model.standard_errors()[2] > 10 * abs(model.params[2])
@@ -82,7 +82,7 @@ def test_a_fit_that_the_data_determine_says_nothing(seed):
     # 50-digit derivatives give these standard errors of Q too
     right = {3: 4.5616, 8: 2.5181, 13: 6.1078}
     model, said = _fitted(*_power_law(seed))
-    assert model.maximum == "verified" and said == []
+    assert model.maximum in PASSED_CHECKS and said == []
     np.testing.assert_allclose(
         model.standard_errors()[2], right[seed], rtol=2e-3
     )

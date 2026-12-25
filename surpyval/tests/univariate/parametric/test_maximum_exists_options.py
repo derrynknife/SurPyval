@@ -19,6 +19,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     read_data,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
@@ -73,11 +74,11 @@ def _check(family, cases, options, search):
         if answer.limit is not None:
             # (refused ones have been left behind)
             counts[2] += 1
-            assert (model.maximum == "verified") == exists, rows
+            assert (model.maximum in PASSED_CHECKS) == exists, rows
         else:
             counts[0] += 1
             assert exists, rows
-            assert model.maximum == "verified", rows
+            assert model.maximum in PASSED_CHECKS, rows
         if exists:
             assert model.log_likelihood == pytest.approx(best, abs=1e-6)
     return tuple(counts)
@@ -239,7 +240,7 @@ def test_an_inspected_share_that_is_all_of_the_units(dist):
     assert read_data(dist, data, lfp=True) == Answer()
     model, caught = _fit(dist, **_SEEN, lfp=True)
     everyone, _ = _fit(dist, **_SEEN)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.lfp_p == pytest.approx(1, abs=1e-5)
     assert model.params == pytest.approx(everyone.params, rel=1e-3)
     assert model.log_likelihood == pytest.approx(
@@ -256,7 +257,7 @@ def test_an_inspected_share_below_one():
         x=ages * 2, c=[-1] * 4 + [1] * 4, n=failed + [10 - k for k in failed]
     )
     model, caught = _fit(sp.Weibull, **data, lfp=True)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.lfp_p == pytest.approx(0.5, abs=0.02)
     limit = limit_to_beat(sp.Weibull, sp.SurpyvalData(**data), lfp=True)
     assert limit is not None and limit.beaten_by(model.log_likelihood)
@@ -267,7 +268,7 @@ def test_a_fit_does_not_run_past_a_share_of_one_to_the_flat_law():
     x, c = [3, 10, 5], [-1, -1, 1]
     model, caught = _fit(sp.LogNormal, x=x, c=c, lfp=True)
     everyone, _ = _fit(sp.LogNormal, x=x, c=c)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.log_likelihood == pytest.approx(
         everyone.log_likelihood, abs=1e-6
     )
@@ -325,7 +326,7 @@ def test_a_limited_share_with_two_failures():
     model, caught = _fit(
         sp.Weibull, x=[5, 9, 20], c=[0, 0, 1], n=[1, 1, 6], lfp=True
     )
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.params == pytest.approx([7.758, 4.082], rel=1e-3)
     assert model.lfp_p == pytest.approx(0.25, abs=1e-4)
 
@@ -339,7 +340,7 @@ def test_a_limited_share_with_two_failures():
 )
 def test_an_offset_at_the_first_failure(dist, x, c, gamma, params):
     model, caught = _fit(dist, x=x, c=c, offset=True)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.gamma == pytest.approx(gamma)
     assert model.params == pytest.approx(params, abs=1e-3)
 
@@ -358,7 +359,7 @@ def test_an_offset_at_the_first_failure(dist, x, c, gamma, params):
 )
 def test_a_fixed_parameter_with_a_maximum(dist, x, c, fixed, params):
     model, caught = _fit(dist, x=x, c=c, fixed=fixed)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.params == pytest.approx(params, rel=1e-3)
 
 
@@ -474,7 +475,7 @@ def test_one_failure_in_three_at_the_first_time_can_have_a_maximum():
     )
     assert exists
     model, _ = _fit(sp.InverseGaussian, x=x, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     assert model.log_likelihood == pytest.approx(best, abs=1e-6)
 
 

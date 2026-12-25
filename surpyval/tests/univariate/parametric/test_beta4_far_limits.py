@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.distributions._beta4_limits import (
     best_member,
     far_limits,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 
 def _left_censored():
@@ -117,7 +118,7 @@ def test_a_maximum_by_the_data_is_not_compared(monkeypatch):
     monkeypatch.setattr(beta4, "far_limits", never)
     x = np.random.default_rng([33, 9]).beta(4, 6, 100)
     model, said = _fitted(x=x)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum in PASSED_CHECKS and said == []
     # Nor is a fit with something held, whose limits are others
     sp.Beta4.fit(_gamma_lives(), fixed={"a": 9.0})
 

@@ -9,7 +9,11 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.joint.joint_ph import search_space
-from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 
 def _fleet(n=40):
@@ -92,7 +96,7 @@ def test_items_that_entered_late_are_left_to_the_fit():
     late = np.full(len(data["x"]), 0.05)
     with pytest.warns(UserWarning, match="maximum"):
         model = sp.WeibullJointPH.fit(**data, tl=late)
-    assert model.maximum != "verified"
+    assert model.maximum not in PASSED_CHECKS
 
 
 def test_a_failure_mode_that_one_kind_never_had():

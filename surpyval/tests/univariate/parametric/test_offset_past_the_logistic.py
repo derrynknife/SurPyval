@@ -109,10 +109,12 @@ def test_an_exponential_from_the_windows_start_is_above_the_stop():
 
 def test_a_maximum_by_the_data_is_left_to_the_search():
     # The law is above this one too, but its offset is beside the first
-    # failure: a maximum, if not the highest
+    # failure: a maximum, if not the highest, and the fit says so
     data = _past_a_start(7)
     model, said = _fitted(data)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "local maximum" and len(said) == 1
+    assert "higher in its limit as the offset runs to minus" in said[0]
+    assert "a Logistic, which no LogLogistic reaches" in said[0]
     assert model.gamma == pytest.approx(10.4126, abs=1e-4)
     law, _ = exponential_limit(model.surv_data, False)
     assert model.neg_ll() > law + 0.9

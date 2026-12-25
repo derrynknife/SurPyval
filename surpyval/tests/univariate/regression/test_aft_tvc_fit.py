@@ -30,7 +30,11 @@ from surpyval.tests._helpers import finite_difference_covariance, no_warnings
 from surpyval.univariate.regression.accelerated_failure_time import (
     aft_tvc_fit,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 
 def _plain_data(seed=0, n=400):
@@ -373,9 +377,11 @@ def test_a_step_after_which_nothing_failed_is_refused(name):
         ]
         assert np.all(np.diff(values) < 0)
     # with failures after the step, or the effect given, there is a maximum
-    assert no_warnings(fitter.fit_tvc, *_stepped_up(8)).maximum == "verified"
+    assert (
+        no_warnings(fitter.fit_tvc, *_stepped_up(8)).maximum in PASSED_CHECKS
+    )
     given = no_warnings(fitter.fit_tvc, *data, fixed={"coef_0": -1.0})
-    assert given.maximum == "verified"
+    assert given.maximum in PASSED_CHECKS
 
 
 @pytest.mark.parametrize("center", [False, True])

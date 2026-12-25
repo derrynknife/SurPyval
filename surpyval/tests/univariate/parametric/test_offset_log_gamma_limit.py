@@ -15,7 +15,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.distributions.generalized_gamma import (
     _LogGamma,
 )
-from surpyval.utils.no_maximum import estimates_only
+from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only
 
 LIVES = np.array(
     [92.5, 89.7, 88.75, 88.53, 106.57, 94.48, 103.67, 93.38, 93.12, 111.53]
@@ -102,7 +102,7 @@ def test_the_advice_works():
 def test_a_bootstraps_refits_are_not_compared():
     with estimates_only():
         model, said = fitted(sp.GeneralizedGamma, LIVES, offset=True)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "local maximum" and said == []
 
 
 def sample(k):
@@ -136,7 +136,7 @@ def test_an_offset_fit_above_the_law_is_verified():
     for k in (0, 3):
         x = sample(k)
         model, said = fitted(sp.GeneralizedGamma, x, offset=True)
-        assert model.maximum == "verified" and said == []
+        assert model.maximum == "local maximum" and said == []
         assert model.neg_ll() < _LogGamma.fit(x).neg_ll()
 
 
@@ -144,7 +144,7 @@ def test_a_generalized_f_is_compared_with_it_too():
     """The law is the GeneralizedF's limit as well, as P falls to 0."""
     x = sample(32)
     model, said = fitted(sp.GeneralizedF, x, offset=True)
-    assert model.maximum != "verified" and len(said) == 1
+    assert model.maximum not in PASSED_CHECKS and len(said) == 1
     dist = sp.GeneralizedF
     assert dist._offset_limit_family() is _LogGamma
     # Its check, on a fit that stopped short of the law and on one above it

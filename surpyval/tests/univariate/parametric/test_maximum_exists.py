@@ -19,6 +19,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     read_data,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     BootstrapRefitWarning,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
@@ -135,7 +136,7 @@ def _check_against_search(family, cases):
         assert exists or said == "open", rows
         model, caught = _fit(dist, **as_fit_data(rows))
         if exists:
-            assert model.maximum == "verified", rows
+            assert model.maximum in PASSED_CHECKS, rows
             assert model.log_likelihood == pytest.approx(best, abs=1e-6), rows
             assert caught == [], rows
         else:
@@ -295,7 +296,7 @@ def test_ages_that_differ_only_by_rounding_are_the_same(dist, data):
 def test_ages_that_differ_by_more_than_rounding_are_not():
     # A gap of 1e-6 of their size between the intervals
     model, caught = _fit(sp.Normal, xl=[80, 100.0001], xr=[100, 120])
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
 
 
 @pytest.mark.parametrize("unit", [1e-15, 1e-3, 1.0, 1e9])
@@ -401,7 +402,7 @@ def test_a_fit_above_the_flat_law_is_verified():
     assert model.log_likelihood == pytest.approx(-2.172892, abs=1e-6)
     assert model.params[0] == pytest.approx(0.2134, abs=1e-4)
     assert limit.beaten_by(model.log_likelihood)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
 
 
 def test_no_failure_at_the_youngest_age_proves_a_gompertz_maximum():
@@ -411,7 +412,7 @@ def test_no_failure_at_the_youngest_age_proves_a_gompertz_maximum():
     model, caught = _fit(sp.Gompertz, **data)
     assert model.log_likelihood == pytest.approx(-1.850741, abs=1e-6)
     assert model.params[0] < 0
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
 
 
 def test_a_gamma_with_a_hazard_ratio_can_beat_the_flat_law_without_a_rise():

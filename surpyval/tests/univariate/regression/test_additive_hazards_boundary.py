@@ -21,6 +21,7 @@ from surpyval.univariate.regression.additive_hazards import (
     _boundary,
     additive_hazards_fitter,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 SHORT = "may also have stopped short"
 
@@ -215,7 +216,7 @@ def test_a_fit_inside_the_support_never_comes_here(monkeypatch):
     x = 10 * rng.weibull(2, 100) * np.exp(-0.5 * Z[:, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert sp.WeibullAH.fit(x, Z).maximum == "verified"
+        assert sp.WeibullAH.fit(x, Z).maximum in PASSED_CHECKS
 
 
 # -- what is taken for a maximum along the boundary ------------------------

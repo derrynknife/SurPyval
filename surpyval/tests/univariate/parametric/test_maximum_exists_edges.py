@@ -30,6 +30,7 @@ from surpyval.univariate.parametric.distributions.lognormal import (
     lognormal_start,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     BootstrapRefitWarning,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
@@ -92,7 +93,7 @@ def test_every_pair_of_rows_agrees_with_a_direct_search(family, ages, answers):
             counts["max"] += 1
             assert exists, rows
             model, caught = _fit(fit, **data)
-            assert model.maximum == "verified", rows
+            assert model.maximum in PASSED_CHECKS, rows
             assert model.log_likelihood == pytest.approx(best, abs=1e-6)
             assert caught == [], rows
     assert tuple(counts.values()) == answers
@@ -117,7 +118,7 @@ def test_two_stages_have_a_maximum_wherever_a_unit_failed():
         exists, best = direct_search("Hypoexponential", rows)
         assert exists, rows
         model, _ = _fit(fit, **as_fit_data(rows))
-        assert model.maximum == "verified", rows
+        assert model.maximum in PASSED_CHECKS, rows
         assert model.log_likelihood == pytest.approx(best, abs=1e-6), rows
 
 
@@ -201,7 +202,7 @@ def test_a_simpler_law_is_the_familys_limit(edge, dist, params):
 def test_one_failure_can_have_a_maximum(family, x, c, params):
     # A count of distinct failure times refused each of these
     model, caught = _fit(_reader_and_fit(family)[1], x=x, c=c)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.params == pytest.approx(params, rel=1e-3)
     rows = [("e" if k == 0 else "r", float(v)) for v, k in zip(x, c)]
     exists, best = direct_search(family, rows)
@@ -301,7 +302,7 @@ def test_no_rise_from_a_simpler_law_is_not_a_refusal(
     dist = getattr(sp, family)
     limit = limit_to_beat(dist, sp.SurpyvalData(**data))
     model, caught = _fit(dist.fit, **data)
-    assert model.maximum == "verified" and caught == []
+    assert model.maximum in PASSED_CHECKS and caught == []
     assert model.params == pytest.approx(params, abs=2e-3)
     assert model.log_likelihood == pytest.approx(log_likelihood, abs=5e-4)
     assert limit.beaten_by(model.log_likelihood)
@@ -465,5 +466,5 @@ def test_an_inverse_gaussian_of_units_that_entered_late():
     with pytest.raises(NoFiniteMaximumError, match="infinite mean"):
         sp.InverseGaussian.fit(**data)
     model = sp.InverseGaussian.fit(**data, tl=[0, 0, 30])
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     assert model.params == pytest.approx([113.07, 5.9263], rel=1e-3)

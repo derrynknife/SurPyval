@@ -26,6 +26,7 @@ from surpyval.univariate.regression._likelihood import (
     regression_row_ll,
 )
 from surpyval.univariate.regression._robust import row_log_likelihood
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 DIGITS = 60
 
@@ -231,7 +232,7 @@ def test_a_unit_far_past_the_others_counts(name):
         warnings.simplefilter("error")
         model = getattr(sp, name).fit(x, Z, c=c)
         plain = sp.Exponential.fit(x, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     best = minimize(
         lambda v: _exponential_neg_ll(np.exp(v[0]), v[1], x, Z),
         [np.log(0.07), 0.0],
@@ -308,7 +309,7 @@ def test_a_window_that_opens_at_0(name, window):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = getattr(sp, name).fit(Z=Z, **kwargs)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
 
     def log_sf(t, a, b, beta):
         # (t = 0 replaced before it is differentiated)

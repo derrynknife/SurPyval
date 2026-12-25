@@ -27,6 +27,7 @@ from surpyval.univariate.regression._likelihood_ratio import lr_search
 from surpyval.univariate.regression.additive_hazards._shape_region import (
     _Range,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 GompertzAH = sp.AH(sp.Gompertz)
 FITTERS = {"Weibull": sp.WeibullAH, "Gompertz": GompertzAH}
@@ -595,7 +596,7 @@ def test_a_fit_with_a_highest_point_says_nothing(weibull):
         n=data.n,
         fixed={"beta": 2.6},
     )
-    assert held.maximum == "verified"
+    assert held.maximum in PASSED_CHECKS
     lo, hi = np.ravel(no_warnings(held.cb, 2.0, Z, method="lr"))
     assert 0 < lo < hi < 1
 

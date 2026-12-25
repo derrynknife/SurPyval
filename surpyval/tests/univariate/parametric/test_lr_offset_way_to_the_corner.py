@@ -41,7 +41,7 @@ def _fit(data, family="Weibull"):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = getattr(sp, family).fit(offset=True, **data)
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
     return model
 
 

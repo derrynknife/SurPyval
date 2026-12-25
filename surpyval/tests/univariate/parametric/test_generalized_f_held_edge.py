@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 F, G = sp.GeneralizedF, sp.GeneralizedGamma
 
@@ -81,7 +82,7 @@ def test_a_maximum_off_the_edge_is_kept():
     p = (np.arange(1, 201) - 0.5) / 200
     x = F.qf(p, 1.0, 0.5, 0.0, 1.0)
     model, said = _fitted(x, Q=1e-5)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum in PASSED_CHECKS and said == []
     assert model.params[3] > 0.5
     # A search that stopped by the edge has not shown there is none
     results = {

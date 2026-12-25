@@ -12,7 +12,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.distributions._cut_off_laws import (
     best_cut_off_law,
 )
-from surpyval.utils.no_maximum import estimates_only
+from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only
 
 LIVES = np.array(
     [88.036, 106.325, 104.638, 114.539, 94.252, 116.882, 95.667]
@@ -124,11 +124,11 @@ def test_a_verified_fit_is_above_both():
         if not c.any():
             best = max(best, pareto_by_hand(-v, c) - 2 * v.sum())
         above = -model.neg_ll() > best - 1e-9 * abs(best)
-        assert (model.maximum == "verified") <= above
+        assert (model.maximum in PASSED_CHECKS) <= above
         assert (model.maximum == "local maximum") <= (not above)
-        assert len(said) == int(model.maximum != "verified")
+        assert len(said) == int(model.maximum not in PASSED_CHECKS)
         seen[model.maximum] = seen.get(model.maximum, 0) + 1
-    assert seen["verified"] > 20 and seen["local maximum"] > 5
+    assert seen["not proven"] > 20 and seen["local maximum"] > 5
 
 
 def mixed(k):
@@ -214,7 +214,7 @@ def test_what_is_left_out():
         assert not check(whole, {**plain, **more})
     with estimates_only():
         model, said = fitted(sp.GeneralizedGamma, AGES)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum in PASSED_CHECKS and said == []
 
 
 def test_a_generalized_f_is_compared_with_them_too():

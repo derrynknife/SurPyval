@@ -39,7 +39,7 @@ from surpyval.recurrent import (
     YamadaDelayedS,
 )
 from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
 POWER = [CrowAMSAA, Duane]
@@ -478,7 +478,7 @@ def test_counts_and_truncated_data_are_left_to_the_fit():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cut = CrowAMSAA.fit([10, 10], i=[1, 2], tr=10)
-    assert cut.maximum != "verified"
+    assert cut.maximum not in PASSED_CHECKS
 
 
 def test_inflection_s_with_every_failure_at_the_end():

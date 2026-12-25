@@ -26,7 +26,11 @@ from surpyval.multistate import (
 )
 from surpyval.multistate._data import check_spells
 from surpyval.multistate._interval import IntervalLikelihood
-from surpyval.utils.no_maximum import NoFiniteMaximumError, warn_unverified
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    warn_unverified,
+)
 
 #: A row ``(l, r)``: the move was made after ``l`` and by ``r``, at ``l``
 #: where they are equal, or not by ``l`` where ``r`` is ``None``.
@@ -154,7 +158,7 @@ def test_small_samples_against_the_likelihood_itself(dist):
         plain = _lifetimes(rows, dist)
         assert maximum == plain[0], rows
         assert (said > 0) == (maximum == "no finite maximum"), rows
-        if maximum != "verified":
+        if maximum not in PASSED_CHECKS:
             continue
         assert _has_maximum(rows), rows
         assert_allclose(params, plain[1], rtol=1e-12)

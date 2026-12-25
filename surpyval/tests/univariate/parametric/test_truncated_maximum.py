@@ -20,6 +20,7 @@ from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
@@ -70,6 +71,11 @@ def rows_from(chosen, n=None):
     exact = np.array([row[4] for row in chosen])
     n = np.ones(len(chosen)) if n is None else np.asarray(n, dtype=float)
     return Rows(*table.T, n, exact)
+
+
+def passed(model):
+    """Whether a fit is the maximum by every check of it, proven or not."""
+    return model.maximum in PASSED_CHECKS
 
 
 def fitted(name, **data):
@@ -578,7 +584,7 @@ def test_the_examples():
         ),
     ):
         model, said = fitted(name, **data)
-        assert model.maximum == "verified" and said == []
+        assert passed(model) and said == []
         np.testing.assert_allclose(model.params, params, rtol=1e-5)
         assert -model.neg_ll() == pytest.approx(value, abs=5e-6)
         # From the definition, about the fit: it is the highest point
@@ -620,7 +626,7 @@ def test_the_examples_that_were_right_stay_as_they_are():
         c=lives["c"] + [1],
         tl=late + [0],
     )
-    assert model.maximum == "verified"
+    assert passed(model)
     np.testing.assert_allclose(model.params, [2.449, 1.558], rtol=1e-3)
     x = [30, 42, 55, 61, 78]
     for more, params in (
@@ -628,7 +634,7 @@ def test_the_examples_that_were_right_stay_as_they_are():
         ({"tr": [60, 70, 75, 90, 100]}, [60.31, 2.631]),
     ):
         model, said = fitted("Weibull", x=x, tl=late, **more)
-        assert model.maximum == "verified" and said == []
+        assert passed(model) and said == []
         np.testing.assert_allclose(model.params, params, rtol=1e-3)
 
 
@@ -644,7 +650,7 @@ def test_a_fit_that_beats_every_law_has_not_run_off():
         tr=[3, 7, 7, INF],
     )
     model, said = fitted("GumbelLEV", x=data)
-    assert model.maximum == "verified" and said == []
+    assert passed(model) and said == []
     rows = tm.truncated_rows(sp.GumbelLEV, data)
     top = likelihood_in_digits("GumbelLEV_", rows, 1674.42865, 319.964838)
     around = [
@@ -698,18 +704,18 @@ def test_a_verified_fit_beats_every_law():
                 or tm._only_touch(rows)
             ), chosen
         else:
-            state = model.maximum
+            state = "passed" if passed(model) else model.maximum
             assert says is not False, chosen
             limit = tm.best_limit(dist, data)
             value = tm.likelihood_at(dist, data, model.params)
-            assert (state == "verified") == limit.beaten_by(value), chosen
-            assert state in ("verified", "no finite maximum")
+            assert (state == "passed") == limit.beaten_by(value), chosen
+            assert state in ("passed", "no finite maximum")
             if says:
-                assert state == "verified", chosen
+                assert state == "passed", chosen
             if state == "no finite maximum":
                 assert tm.member_above(dist, data) is None
         seen[state] = seen.get(state, 0) + 1
-    assert seen == {"refused": 70, "verified": 42, "no finite maximum": 9}
+    assert seen == {"refused": 70, "passed": 42, "no finite maximum": 9}
 
 
 #: Family, data, what the refusal says, and the least upper bound of the
@@ -846,10 +852,10 @@ def test_the_rate_at_which_a_failure_at_its_own_end_outgrows_the_rest():
     data = sp.SurpyvalData([1, 5, 10], tr=[1, INF, INF])
     assert not tm._outgrows(tm.truncated_rows(sp.GumbelLEV, data))
     model, _ = fitted("GumbelLEV", x=data)
-    assert model.maximum == "verified"
+    assert passed(model)
     # And no other family has it
     model, _ = fitted("Normal", x=[1, 5, 6], tr=[1, INF, INF])
-    assert model.maximum in ("verified", "no finite maximum")
+    assert passed(model) or model.maximum == "no finite maximum"
 
 
 @pytest.mark.parametrize("hr, proven", [(0.2, True), (3, True), (5, False)])
@@ -928,7 +934,7 @@ def test_counts_are_fitted_with_one_failure_time():
         )
 
     model, said = fitted("DiscreteWeibull", **data)
-    assert model.maximum == "verified" and said == []
+    assert passed(model) and said == []
     best = minimize(
         neg_ll,
         [0.8, 1.3],
@@ -939,7 +945,7 @@ def test_counts_are_fitted_with_one_failure_time():
     model, _ = fitted(
         sp.Discretize(sp.LogNormal), x=[5, 9], c=[0, 1], n=[3, 2], tl=[2, 4]
     )
-    assert model.maximum == "verified"
+    assert passed(model)
 
 
 ONE_FAILURE_TIME = {"x": [4, 7, 9], "c": [0, 1, 1], "n": [2, 2, 1]}
@@ -953,7 +959,7 @@ def test_the_other_families_that_the_rows_settle(name, unit):
     c, n = ONE_FAILURE_TIME["c"], np.array(ONE_FAILURE_TIME["n"])
     late = np.array([0, 5, 8]) * unit
     model, said = fitted(name, x=x, c=c, n=n, tl=late)
-    assert model.maximum == "verified" and said == []
+    assert passed(model) and said == []
     dist = model.dist
 
     def neg_ll(u):
@@ -991,7 +997,7 @@ def test_a_limited_share_or_zeros_with_few_failure_times(options, data):
     """Fitted where the rows that neither explains settle a maximum: no
     higher point is found from 40 starts."""
     model, _ = fitted("LogNormal", **data, **options)
-    assert model.maximum == "verified"
+    assert passed(model)
     dist, rng = model.dist, np.random.default_rng(4)
     share = model.lfp_p if "lfp" in options else model.f0
 
@@ -1017,7 +1023,7 @@ def test_the_other_methods_keep_the_count():
     with pytest.raises(NoFiniteMaximumError, match="1 distinct"):
         sp.Weibull.fit(**data, how="MPS")
     model, _ = fitted("Weibull", **data)
-    assert model.maximum == "verified"
+    assert passed(model)
 
 
 def test_ages_that_differ_by_rounding_are_the_same():
@@ -1101,8 +1107,8 @@ def test_the_answer_does_not_depend_on_where_the_ages_lie(name, case):
         return
     # (the search cannot place the maximum to its usual tolerance there)
     (model, _), (late, _) = (fitted(name, x=data) for data in (near, far))
-    assert model.maximum == "verified"
-    assert late.maximum in ("verified", "unverified")
+    assert passed(model)
+    assert passed(late) or late.maximum == "unverified"
     found = -late.neg_ll() + exact * np.log(MILLISECOND)
     assert found == pytest.approx(-model.neg_ll(), abs=0.6)
 
@@ -1137,7 +1143,7 @@ def test_a_lognormal_with_one_failure_time_and_a_fixed_parameter():
     model, _ = fitted(
         "LogNormal", x=[5, 7], c=[0, 1], n=[2, 1], fixed={"sigma": 0.5}
     )
-    assert model.maximum == "verified"
+    assert passed(model)
     slope = minimize_scalar(
         lambda mu: (
             -2 * sp.LogNormal.log_df(5.0, mu, 0.5)
@@ -1217,7 +1223,7 @@ def test_a_bootstrap_counts_the_truncated_resamples_that_run_to_a_law():
         "tl": [1, 2, 3, 2, -INF, 4, -INF, 2],
     }
     model, said = fitted(sp.Normal, **data)
-    assert model.maximum == "verified" and not said
+    assert passed(model) and not said
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         low, high = np.ravel(
@@ -1276,7 +1282,7 @@ def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
     name, data, low, high = TWO_PEAKS[case]
     dist = getattr(sp, name)
     model, said = fitted(name, **data)
-    assert model.maximum == "verified" and not said
+    assert passed(model) and not said
     assert -model.neg_ll() == pytest.approx(high[1], abs=1e-5)
     np.testing.assert_allclose(model.params, high[0], atol=2e-4)
     # Both are peaks: the likelihood is lower all round each
@@ -1293,6 +1299,8 @@ def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
 
 
 def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
+    # (a LogNormal's: with late entry a Weibull's is proven, and no look is
+    # needed)
     rng = np.random.default_rng(20261225)
     lives = 100 * rng.weibull(2, 90)
     entry = rng.uniform(0, 80, 90)
@@ -1306,14 +1314,14 @@ def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
         return asked[-1][-1]
 
     monkeypatch.setattr(mle, "member_above", look)
-    model, said = fitted("Weibull", **data)
-    assert model.maximum == "verified" and not said
+    model, said = fitted("LogNormal", **data)
+    assert model.maximum == "not proven" and not said
     # Asked once, with the fit's own log-likelihood, and without the climb
     (_, _, value, _), options, found = asked[0]
     assert len(asked) == 1 and found is None and options == {"climb": False}
     assert value == pytest.approx(-model.neg_ll(), rel=1e-12)
     monkeypatch.setattr(mle, "member_above", lambda *args, **options: None)
-    before, _ = fitted("Weibull", **data)
+    before, _ = fitted("LogNormal", **data)
     assert model.params.tolist() == before.params.tolist()
     assert model.neg_ll() == before.neg_ll()
     assert model.covariance().tolist() == before.covariance().tolist()
