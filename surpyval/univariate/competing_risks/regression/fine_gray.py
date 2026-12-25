@@ -193,6 +193,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
+    mean_weight,
     refuse_weighted,
     sandwich,
     warn_if_few_effective,
@@ -614,6 +615,7 @@ def _fit_cause(
             and np.all(part.sets.competing_over_G >= 0)
             for part in fitted
         ),
+        weight=mean_weight(counts, w),
     )
     res, kept, aliased, derivatives, runaway, off = found[:6]
     proportion, maximum, neg_ll, offset, gap = found[6:]
@@ -775,6 +777,7 @@ def _search_coefficients(
     stratified: bool = False,
     refuse: Callable[[npt.NDArray], None] | None = None,
     prove: bool = False,
+    weight: float = 1.0,
 ) -> _Search:
     """The maximum of the weighted partial likelihood of the risk sets
     ``fitted`` (each stratum's with events) over the coefficients of the
@@ -783,7 +786,8 @@ def _search_coefficients(
     ``n_events`` the events, and ``runoff_rows(columns)`` the rows
     :func:`_runoff_of_cause` reads for those columns, which ``refuse``, where
     given, raises on if they prove that the coefficients of the columns run
-    off. ``prove`` asks for the proof of the maximum too.
+    off. ``prove`` asks for the proof of the maximum too, for rows whose mean
+    sampling weight is ``weight``.
 
     The fit of one cause (:func:`_fit_cause`) and the proportional means
     model of events that repeat (``repeated_events``) differ in what
@@ -914,6 +918,7 @@ def _search_coefficients(
                     Z_sorted[:, kept],
                     ("breslow", 1.0),
                     n_events,
+                    weight,
                 )
             if gap is not None:
                 maximum, derivatives = "verified", (info, score)

@@ -374,8 +374,9 @@ class ParametricRegressionModel(
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
     #: The most the log-likelihood can be below its maximum, over every
-    #: parameter value, where that is proven (at most 1e-6); ``None``
-    #: where it is not.
+    #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
+    #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
+    #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
     #: The time of the observation that holds an additive hazards fit on the
     #: boundary of its support, where the hazard or its integral is 0 there;

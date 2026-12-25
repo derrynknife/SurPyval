@@ -1238,6 +1238,10 @@ v0.36 (unreleased)
   Self-Prentice's estimate, does not exist: the standard errors are ``nan``, and a warning
   names ``barlow`` and ``lin-ying``.
 - ``maximum_gap`` is never smaller than the rounding of the log-likelihood.
+- **The ``maximum_gap`` of a fit with weights** ``w`` is in the units of ``neg_ll()``, which
+  has the weights as given: at most 0.000001 times their mean. Whether a fit is
+  ``"verified"`` does not depend on the size of the weights: all of them times 100 gives the
+  same word.
 - **Cure and zero-inflated regressions are proven, or refused.** ``model.maximum`` can be
   ``"verified"`` for the promotion-time cure, mixture cure and zero-inflated regressions,
   with a ``model.maximum_gap``; "Proof of the maximum" in Parametric Estimation lists the
