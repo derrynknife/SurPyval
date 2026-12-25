@@ -60,6 +60,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
+from surpyval.utils.share_window import log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -169,6 +170,17 @@ class ZeroInflatedDistribution:
         with np.errstate(divide="ignore", invalid="ignore"):
             after = np.log1p(-f0) + self.latency.log_df(safe, *lat)
             return np.where(zero, np.log(f0) * np.ones(after.shape), after)
+
+    def window_from_latency(
+        self,
+        alone: Boxable,
+        low: npt.NDArray,
+        high: npt.NDArray,
+        *params: Boxable,
+    ) -> Boxable:
+        """``log(F(high) - F(low))`` from ``alone``, the latency's; with
+        the jump ``f0`` in a window that opens at 0."""
+        return log_share_of_window(alone, low, high, params[-1], 1.0)
 
     def qf(self, u: Numeric, *params: Boxable) -> Boxable:
         """The population's quantile: 0 up to ``f0``, the units dead on
@@ -495,6 +507,14 @@ class ZeroInflatedFitter(DistributionalFitter):
             life = LATENCIES[canonical_name(self.dist.latency)]
             covariates = {INCIDENCE: list(range(p)), life: list(range(p))}
         return super()._resolve_covariates(covariates, p, names)
+
+    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
+        # The share that fails at 0: a unit that did, or had by some age
+        if name != INCIDENCE:
+            return None
+        more = onp.asarray(data.mask_l, dtype=bool).copy()
+        more[data.mask_o] = data.x_o == 0
+        return more
 
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the
