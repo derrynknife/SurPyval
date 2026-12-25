@@ -838,20 +838,17 @@ class GaussianCells(Cells):
         )
         self.tanh = rising(np.tanh, self.t.v)
 
-    def bend_of_sums(self, n: float, squares: float, cross: float) -> Any:
+    def bend_of_sums(self, n: float, p: float, q: float) -> Any:
         """The most that ``n`` rows observed in both series curve up,
-        together: from the sums of ``a^2 + b^2`` and of ``a b`` alone,
-        ``n / cosh^2 z - squares cosh 2z + 2 cross sinh 2z``, the last two
-        as ``-(p e^(2z) + q e^(-2z))/2`` with ``p`` the sum of ``(a -
-        b)^2`` and ``q`` that of ``(a + b)^2``."""
-        p = max(squares - 2.0 * cross, 0.0)
-        q = max(squares + 2.0 * cross, 0.0)
+        together, from numbers that the sums of ``(a - b)^2`` (``p``) and of
+        ``(a + b)^2`` (``q``) are not below: ``n / cosh^2 z - (p e^(2z) + q
+        e^(-2z))/2``."""
         # convex in z, and least where e^(4z) = q/p
         with np.errstate(divide="ignore"):
             at = 0.25 * (np.log(q) - np.log(p)) if p + q > 0 else 0.0
         at = np.clip(at, self.lo, self.hi)
         down = 0.5 * (p * np.exp(2.0 * at) + q * np.exp(-2.0 * at))
-        slack = 1e-12 * (n + down + squares)
+        slack = 1e-12 * (n + down)
         return n / self.cosh.lo**2 - down + slack
 
     def density(self, p: Points) -> Curvature:

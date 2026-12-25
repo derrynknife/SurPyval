@@ -264,3 +264,83 @@ def test_a_proof_stops_at_the_work_allowed(monkeypatch):
     fewer = Clayton.fit(x, c=c, margins=[W, W])
     assert (model.maximum, fewer.maximum) == ("verified", "not proven")
     np.testing.assert_allclose(fewer.params, model.params, rtol=1e-3)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_one_odd_pair_among_nearly_equal_ones_is_not_floored_away():
+    """300 pairs a thousandth apart and one far off, whose own term at the
+    search's answer (rho = 0.99992) is -44,258 and was counted as -690.78."""
+    r = np.random.default_rng(1)
+    a = 100 * r.weibull(2, 300)
+    b = a * np.exp(1e-3 * r.normal(size=300))
+    x = np.column_stack([np.r_[a, 20.0], np.r_[b, 190.0]])
+    model = Gaussian.fit(x, margins=[W, W])
+    assert model.maximum == "verified"
+    assert model.params[0] == pytest.approx(0.9775, abs=1e-3)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", [Joe, Frank, Clayton, Gumbel])
+@pytest.mark.parametrize("count", [20, 300, 3000])
+def test_a_floored_pair_gives_no_false_proof(family, count):
+    """A nearly equal pair counted many times and one far apart, from starts
+    at both ends."""
+    u = np.array([[0.4, 0.4001], [0.05, 0.9]])
+    dims = [
+        family._prepare_dim(
+            Uniform(),
+            u[:, d],
+            np.zeros(2),
+            u[:, d],
+            u[:, d],
+            np.full(2, -np.inf),
+            np.full(2, np.inf),
+        )
+        for d in (0, 1)
+    ]
+    n = np.array([count, 1])
+    for start in (1.5, 40.0, 5000.0):
+        found = _proof.prove(family, dims, n, start)
+        if found.short_by is None:
+            continue
+        problem = _proof.Problem(family, dims, n)
+        grid = np.geomspace(1e-3, 3000, 400) + (family in (Joe, Gumbel))
+        with np.errstate(all="ignore"):
+            values = [problem.value(t)[0] for t in grid]
+            here = problem.value(abs(found.theta))[0]
+        assert max(values) <= here + PROVEN_WITHIN
+
+
+def test_nearly_equal_scores_do_not_cancel():
+    """Pairs 1e-11 apart: the sum of ``(a - b)^2`` from the squares and the
+    products was rounding, and gave a proof at ``rho = 1 - 1e-16``."""
+    u = np.array([0.3, 0.45, 0.8])
+    dims = [
+        Gaussian._prepare_dim(
+            Uniform(), x, 0 * u, x, x, 0 * u - np.inf, 0 * u + np.inf
+        )
+        for x in (u, u + 1e-11)
+    ]
+    assert 0 < _proof.Problem(Gaussian, dims, np.ones(3)).apart[0, 0] < 1e-19
+    found = _proof.prove(Gaussian, dims, np.ones(3), 1 - 1e-16)
+    assert found.short_by is None
+
+
+def test_equal_probabilities_at_the_clip_are_not_ties():
+    """Beyond both margins' tails two values are clipped to the same
+    probability: that is not a tie, and refuses nothing."""
+    x = np.array([[0.2, 0.2], [1e-12, 1e-14]])
+    dims = [
+        Clayton._prepare_dim(
+            Uniform(),
+            x[:, d],
+            np.zeros(2),
+            x[:, d],
+            x[:, d],
+            np.full(2, -np.inf),
+            np.full(2, np.inf),
+        )
+        for d in (0, 1)
+    ]
+    assert dims[0]["u"][1] == dims[1]["u"][1]
+    assert _proof.runs_off(Clayton, dims, np.ones(2)) is None

@@ -41,14 +41,17 @@ from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
 )
-from surpyval.multivariate.parametric.copula.copula import _LOG_FLOOR
+from surpyval.multivariate.parametric.copula.copula import _LOG_FLOOR, _U_CLIP
 from surpyval.utils import maximum_proof
 from surpyval.utils.intervals import widened
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 #: How far a row's log-likelihood may be off by rounding, as a share of
-#: one more than its size.
-_ROUNDING = 1e-13
+#: one more than its size; and more by the factor ``1 + _NEAR_A_SIDE/d``
+#: where it is only ``d`` from a side of the unit square. The parameter
+#: adds a factor of its own (``Problem.strain``). Measured, not
+#: derived: ``research/best_answer/copulas/check_rounding.py``.
+_ROUNDING, _NEAR_A_SIDE = 1e-13, 1e-3
 
 #: A row's log-likelihood at or below this is the package's floor, not its
 #: value.
@@ -99,6 +102,9 @@ class Rows(NamedTuple):
     wide: bool
     #: 1, or -1 for the mass of a truncation window
     sign: float = 1.0
+    #: Whether the values are exact: not at the clip of the probabilities,
+    #: and not rounded where a series was turned
+    exact: bool = True
 
 
 _QUADRANTS = {"low": 1.0, "high": 1.0, "side": -1.0}
@@ -128,8 +134,13 @@ def rows_of(
     weights = np.asarray(weights, dtype=float)
     ends = []
     codes = []
+    sure = np.ones(weights.shape, dtype=bool)
     for d, turn in zip(dims, (turn_u, turn_v)):
         wide = d["c"] == 2
+        x = np.asarray(d["u"], dtype=float)
+        sure &= (x > _U_CLIP) & (x < 1.0 - _U_CLIP)
+        if turn:
+            sure &= 1.0 - (1.0 - x) == x
         lo = np.where(wide, d["ulo"], d["u"])
         hi = np.where(wide, d["uhi"], d["u"])
         c = np.asarray(d["c"])
@@ -149,7 +160,8 @@ def rows_of(
             kind, swap = _kind(int(a), int(b))
             r = (u0[m], u1[m]), (v0[m], v1[m])
             x, y = r[::-1] if swap else r
-            out.append(Rows(kind, *x, *y, weights[m], 2 in (a, b)))
+            exact = bool(sure[m].all())
+            out.append(Rows(kind, *x, *y, weights[m], 2 in (a, b), 1.0, exact))
     if dims[0]["has_trunc"] or dims[1]["has_trunc"]:
         windows = [(d["ul"], d["ur"]) for d in dims]
         both = counted.copy()
@@ -239,6 +251,17 @@ class Problem:
         self.work = _Work(len(weights)) if work is None else work
         self.family = family
         self.weights = np.asarray(weights, dtype=float)
+        # How far each row is from the nearest side of the square
+        near = np.full(self.weights.shape, 0.5)
+        for d in dims:
+            for name in ("u", "ulo", "uhi", "ul", "ur"):
+                x = np.asarray(d[name], dtype=float)
+                if name in ("ulo", "uhi"):
+                    x = np.where(d["c"] == 2, x, 0.5)
+                inner = (x > 0.0) & (x < 1.0)
+                x = np.where(inner, np.minimum(x, 1.0 - x), 0.5)
+                near = np.minimum(near, x)
+        self.rounding = _ROUNDING * self.weights * (1.0 + _NEAR_A_SIDE / near)
         # The margins' densities do not depend on the parameter
         self.dims = [
             {**d, "logf": np.zeros_like(np.asarray(d["logf"], dtype=float))}
@@ -277,13 +300,20 @@ class Problem:
         far out use."""
         exact = [r for r in self.rows if r.kind == "density" and not r.wide]
         self.n = sum(float(r.n.sum()) for r in exact)
-        self.d = self.k = self.m = self.squares = self.cross = 0.0
+        self.d = self.k = self.m = self.squares = 0.0
+        # The sums of (a - b)^2 and (a + b)^2, from below and from above
+        self.apart = np.zeros((2, 2))
         for r in exact:
             u, v, n = r.u0, r.v0, r.n
             if self.gaussian:
                 a, b = ndtri(u), ndtri(v)
                 self.squares += float(n @ (a * a + b * b))
-                self.cross += float(n @ (a * b))
+                # Summed as they are: from the squares and the products
+                # they would cancel. The scores are off by a few units.
+                off = 1e-15 * (1.0 + np.abs(a) + np.abs(b))
+                for k, s in ((0, np.abs(a - b)), (1, np.abs(a + b))):
+                    self.apart[0, k] += n @ np.maximum(s - off, 0.0) ** 2
+                    self.apart[1, k] += n @ (s + off) ** 2
                 continue
             if self.name == "Frank":
                 self.d += float(n @ np.abs(u - v))
@@ -313,14 +343,33 @@ class Problem:
         self.calls += 1
         self.work.take(_WORK_VALUE + self.weights.size)
         rows = self.family._rows_loglik([self.parameter(t)], self.dims)
-        if not (np.min(rows, initial=0.0) > _FLOOR):
+        chance = rows
+        if any(d["has_trunc"] for d in self.dims):
+            mass = self.family._trunc_logmass([self.parameter(t)], *self.dims)
+            chance = np.minimum(rows + mass, mass)
+        if not (np.min(chance, initial=0.0) > _FLOOR):
             # The package keeps a likelihood at ``_LOG_FLOOR`` or above: the
             # value is no longer that of ``L``
             return -np.inf, np.inf
         return (
             float(self.weights @ rows),
-            _ROUNDING * float(self.weights @ (1.0 + np.abs(rows))),
+            self.strain(t) * float(self.rounding @ (1.0 + np.abs(rows))),
         )
+
+    def strain(self, t: float) -> float:
+        """What the parameter multiplies a rounding of the data by: a power
+        ``theta``, or ``1/sqrt(1 - rho^2)`` for a normal score."""
+        if self.gaussian:
+            return float(np.cosh(min(abs(t), 300.0)))
+        return 1.0 + abs(t) / 30.0
+
+    def snapped(self, t: float) -> float:
+        """The number whose parameter is exactly the double that ``t``'s is
+        rounded to: a correlation next to 1 has few digits left."""
+        if not self.gaussian:
+            return t
+        rho = self.parameter(t)
+        return 0.5 * float(np.log1p(rho) - np.log1p(-rho))
 
     # -- its curvature ------------------------------------------------------
     def _points(self, r: Rows) -> Points:
@@ -427,7 +476,7 @@ class Problem:
         if self.gaussian and self.n:
             total = total + _curvature.GaussianCells(
                 edges[:-1], edges[1:]
-            ).bend_of_sums(self.n, self.squares, self.cross)
+            ).bend_of_sums(self.n, *self.apart[0])
         return total
 
     # -- far out ------------------------------------------------------------
@@ -514,14 +563,14 @@ class Problem:
         slack = 1e-9 * (1.0 + abs(self.k) + n)
         if self.gaussian:
             z = side * t
-            p = self.squares - 2.0 * side * self.cross
-            q = self.squares + 2.0 * side * self.cross
+            here, there = (0, 1) if side > 0 else (1, 0)
+            p, q = self.apart[0, here], self.apart[1, there]
             if z < 0 or z > 300:
                 return np.inf
             falls = 0.25 * (p * np.exp(2 * z) - q * np.exp(-2 * z)) - n
             if not falls > 1e-9 * (n + q):
                 return np.inf
-            at = -0.125 * (p * np.exp(2 * z) + q * np.exp(-2 * z))
+            at = -0.125 * p * np.exp(2 * z)
             return n * np.log(np.cosh(z)) + 0.25 * self.squares + at + slack
         if side < 0 or not d > 0:
             return np.inf
@@ -600,7 +649,9 @@ def _tends_to_a_chance(r: Rows, dense: bool) -> bool:
     if r.sign < 0:
         return dense
     if r.kind == "density":
-        return bool(np.all(u == v))
+        return r.exact and bool(np.all(u == v))
+    if dense and r.kind in ("below", "above") and np.any(u == v):
+        return False
     if r.kind == "below":
         return bool(np.all(v >= u if dense else v > u))
     if r.kind == "above":
@@ -625,6 +676,7 @@ def _climb(
     top: float,
     slope: float,
     level: float,
+    snapped: Callable[[float], float] = float,
 ) -> tuple[float, float, float]:
     """``(highest, top, slope)``: the highest that a function can be over
     ``edges[0]`` to ``edges[-1]``, at most ``level``, and the most its value
@@ -667,14 +719,18 @@ def _climb(
             and new - last > max(0.05 * (last - began), 1e-9 * abs(x))
         ):
             h = 0.02 * (new - last)
-            (a, e0), (b, e1) = value(new - h), value(new)
+            back, new = snapped(new - h), snapped(new)
+            h = new - back
+            if not (back >= last and x <= new <= x + min(reach, s) and h > 0):
+                raise _Stopped
+            (a, e0), (b, e1) = value(back), value(new)
             values += 2
             if not np.isfinite(a + b):
                 raise _Stopped
             if b - e1 > level:
                 raise _Higher(new)
             highest = max(highest, level)
-            i = int(np.searchsorted(edges, new - h, "right")) - 1
+            i = int(np.searchsorted(edges, back, "right")) - 1
             i = max(i, 0)
             bend = max(float(np.max(K[i : j + 1 if new > x else j])), 0.0)
             slope = (b - a + e0 + e1) / h + 0.5 * bend * h
@@ -887,6 +943,7 @@ def _prove_at(
         range, and the values there."""
         first = min(max(t - h, low), high - 2 * h)
         points = [first, first + h, first + 2 * h]
+        points = [problem.snapped(p) for p in points]
         return points, [problem.value(p) for p in points]
 
     # The curvature about the fit, and steps to the top of its parabola,
@@ -950,10 +1007,12 @@ def _prove_at(
     beside = max(float(np.max(K[max(j - 1, 0) : j + 1])), 0.0)
     if not np.isfinite(beside):
         raise _Stopped
-    e = 2 * error
-    rise = (f[1][0] - f[0][0] + e) / h + 0.5 * beside * h
-    fall = (f[1][0] - f[2][0] + e) / h + 0.5 * beside * h
-    top = f[1][0] + error
+    back, on = points[1] - points[0], points[2] - points[1]
+    if not min(back, on) > 0.5 * h:
+        raise _Stopped  # (too few doubles there)
+    rise = (f[1][0] - f[0][0] + f[1][1] + f[0][1]) / back + 0.5 * beside * back
+    fall = (f[1][0] - f[2][0] + f[1][1] + f[2][1]) / on + 0.5 * beside * on
+    top = f[1][0] + f[1][1]
     # Up from the middle point, and then down from it
     up = _climb(
         problem.value,
@@ -963,6 +1022,7 @@ def _prove_at(
         top,
         rise,
         level,
+        problem.snapped,
     )
     try:
         down = _climb(
@@ -973,6 +1033,7 @@ def _prove_at(
             top,
             fall,
             level,
+            lambda s: -problem.snapped(-s),
         )
         highest = max(best, up[0], down[0])
         if other is not None:
