@@ -43,6 +43,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -2140,6 +2141,32 @@ def _prove(
     )
 
 
+def _prove_by_one_peak(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> "tuple[_Search, float | None]":
+    """:func:`_prove` for a likelihood that is not known to be concave and
+    is known to have one peak at most (``fitters.one_peak``)."""
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return search, None
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if info["fixed_idx"] or not np.all(np.isfinite(x)):
+        return search, None
+    values = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    proven = prove_one_peak(model.dist, model.surv_data, values)
+    if proven is None:
+        return search, None
+    res = OptimizeResult(search.res)
+    if proven[0].tolist() != values.tolist():
+        res.x = np.asarray(info["transform"](proven[0]), dtype=float)
+        res.fun = float(fun(res.x, *_PLAIN))
+        if res.fun > search.res.fun + 1e-9 * max(abs(search.res.fun), 1.0):
+            # (it is not of this likelihood)
+            return search, None
+    res.success = True
+    return _Search(res, search.optimizer, True), proven[1]
+
+
 #: ``(offset, lfp, zi, transform)`` of a plain fit's objective.
 _PLAIN = (False, False, False, True)
 
@@ -2266,11 +2293,13 @@ def mle(model: "Parametric") -> Any:
         # (not in a bootstrap's refits that pass the checks: only their
         # estimates are used, and those are within the checks' tolerance)
         known = None
+        gap = None
         if len(init) and not (search.verified and estimates_only_active()):
             known = _concave_in(model)
-        gap = None
-        if known is not None:
-            search, gap = _prove(model, fun, hess_at, known, search)
+            if known is not None:
+                search, gap = _prove(model, fun, hess_at, known, search)
+            else:
+                search, gap = _prove_by_one_peak(model, fun, search)
         search, on_an_end = _at_the_ends(model, fun, search)
         if (lfp or zi) and not (search.verified and estimates_only_active()):
             search, gap, on_an_end = _prove_with_shares(

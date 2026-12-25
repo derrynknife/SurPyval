@@ -274,7 +274,7 @@ def test_jelinski_moranda_s_mean_bounds_are_its_mtbf_cb():
 
 def test_the_one_call_holds_the_separate_answers(growth):
     (unit,) = growth.next_failure(
-        age=[8.0], within=1.0, quantiles=[0.1, 0.5], bound="two-sided"
+        age=[8.0], within=1.0, quantiles=[0.1, 0.5], alpha_ci=0.1
     )
     assert unit["age"] == 8.0
     assert unit["p_within"] == pytest.approx(
@@ -292,9 +292,11 @@ def test_the_one_call_holds_the_separate_answers(growth):
     assert unit["p_no_further_failure"] == pytest.approx(
         growth.next_failure_none(age=[8.0])[0]
     )
-    # the cautious side by default: a lower bound on the times, an upper
-    # one on the chance of failing
-    (low,) = growth.next_failure(age=[8.0], within=1.0, quantiles=[0.5])
+    # the cautious side: a lower bound on the times, an upper one on the
+    # chance of failing
+    (low,) = growth.next_failure(
+        age=[8.0], within=1.0, quantiles=[0.5], alpha_ci=0.1, bound="lower"
+    )
     assert low["bound"] == "lower" and low["alpha_ci"] == 0.1
     assert low["quantile_bounds"][0.5] < low["quantiles"][0.5]
     assert low["p_within_bound"] > low["p_within"]
@@ -332,7 +334,7 @@ def test_jelinski_moranda_s_one_call():
     -log(1 - p) times the mean, and so are its bounds (mtbf_cb's)."""
     x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
     model = JelinskiMoranda.fit(x)
-    out = model.next_failure(within=10.0, bound="two-sided")
+    out = model.next_failure(within=10.0, alpha_ci=0.1)
     mtbf = model.mtbf_cb(alpha_ci=0.1)
     assert out["mean"] == pytest.approx(model.mtbf())
     assert out["mean_bound"] == pytest.approx(list(mtbf))

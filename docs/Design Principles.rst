@@ -336,9 +336,11 @@ Estimation
 
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
-    fit's. There is one where the log-likelihood is concave: for most of
-    the two-parameter families, for nine parametric regressions, for most
-    cure and zero-inflated regressions, for ``Distributional`` with covariates
+    fit's. There is one where the log-likelihood is concave (or, for the
+    Normal and LogNormal with late starts, has one peak): for most of
+    the two-parameter families, for eleven parametric regressions, for most
+    accelerated life models, for the Royston-Parmar splines, for most cure
+    and zero-inflated regressions, for ``Distributional`` with covariates
     on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
     ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
@@ -350,16 +352,20 @@ Estimation
     (``None`` where there is no proof, 0 for a formula's answer). Where the
     log-likelihood is concave, a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
-    (the others, an additive hazards fit among them, are ``"not proven"``),
-    and a fit with one is never ``"no finite maximum"``. *Checked* by
+    (the others, an additive hazards fit and a Normal or LogNormal with
+    late starts and running units among them, are ``"not proven"``), and a
+    fit with one is never ``"no finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
-    coordinates), by ``univariate/parametric/test_share_proof.py`` for
+    coordinates), by ``univariate/parametric/test_one_peak.py``, by
+    ``univariate/parametric/test_share_proof.py`` for
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_proven_accelerated_life.py``,
+    ``univariate/regression/test_proven_spline_and_rate.py``,
     ``univariate/regression/test_weighted_partial_proofs.py``,
     ``univariate/regression/test_additive_edge_record.py`` (additive
     hazards, on the boundary of the support too) and

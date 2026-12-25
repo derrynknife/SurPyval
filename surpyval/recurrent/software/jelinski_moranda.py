@@ -931,8 +931,8 @@ class JelinskiMorandaModel(SerialisableMixin):
         self,
         within: float | None = None,
         quantiles: ArrayLike = (0.1, 0.5, 0.9),
-        alpha_ci: float = 0.1,
-        bound: str = "lower",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
         method: str = "lr",
         *,
         n_boot: int = 1000,
@@ -946,10 +946,10 @@ class JelinskiMorandaModel(SerialisableMixin):
         :math:`-\\log(1 - p)` times :meth:`mtbf`, and its bounds are those
         of :meth:`mtbf_cb` (``method``, ``'lr'`` by default), scaled.
 
-        With ``bound="lower"`` (the default, at ``alpha_ci=0.1``) the
-        times are lower bounds and the chance of a failure within
-        ``within`` an upper bound; ``"upper"`` gives the other side,
-        ``"two-sided"`` both as ``[lower, upper]``. The chance of no
+        The bounds are two-sided by default (95%), each as ``[lower,
+        upper]``. With ``bound="lower"`` the times are lower bounds and
+        the chance of a failure within ``within`` an upper bound;
+        ``"upper"`` gives the other side. The chance of no
         further failure is 1 once every fault is found, else 0.
 
         Examples
@@ -957,7 +957,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> from surpyval.recurrent import JelinskiMoranda
         >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
         >>> answer = JelinskiMoranda.fit(x).next_failure(
-        ...     within=10.0, quantiles=[0.5]
+        ...     within=10.0, quantiles=[0.5], alpha_ci=0.1, bound="lower"
         ... )
         >>> round(answer["mean"], 2), round(answer["mean_bound"], 2)
         (22.06, 8.29)

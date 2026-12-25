@@ -27,6 +27,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     crow_amsaa_coordinates,
     duane_coordinates,
     flat_of,
+    in_the_set,
     with_coefficients,
 )
 from surpyval.utils.maximum_proof import prove
@@ -38,17 +39,6 @@ _PROCESSES = {
     (_WHERE + "crow_amsaa", "CrowAMSAA"): crow_amsaa_coordinates,
     (_WHERE + "duane", "Duane"): duane_coordinates,
     (_WHERE + "cox_lewis", "CoxLewis"): cox_lewis_coordinates,
-}
-
-
-#: What :func:`~surpyval.utils.no_maximum.warn_unverified` says of a fit
-#: whose best parameters no float holds (:func:`held_by_the_model`): a Duane
-#: process, whose ``b`` is an age to the power of minus the shape.
-BEYOND_A_FLOAT = {
-    "reason": "the best value of a parameter is too small for a float: a "
-    "Duane process's b, on events that come late in the time watched",
-    "advice": "fit CrowAMSAA instead, the same law with an age in the place "
-    "of b",
 }
 
 
@@ -169,7 +159,7 @@ def _prove(
         given[0] = np.log(given[0])
         still = [1, *(i + 1 for i in held)]
     else:
-        base = _PROCESSES.get((type(dist).__module__, type(dist).__name__))
+        base = _process_of(dist)
         given, still = params, held
         if not windows.known:
             return None
@@ -188,9 +178,7 @@ def _prove(
 
     def inside(s: NDArray) -> bool:
         t = flat.up(s)
-        return bool(np.all(np.isfinite(t))) and all(
-            t[i] > 0 for i in where.positive
-        )
+        return bool(np.all(np.isfinite(t))) and in_the_set(where.positive, t)
 
     with np.errstate(all="ignore"):
         proof = prove(
@@ -235,6 +223,26 @@ def held_by_the_model(
         and value <= before + 1e-9 * max(abs(before), 1.0)
         and np.allclose(held, proven, rtol=1e-11, atol=0.0)
     )
+
+
+def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
+    """What :func:`~surpyval.utils.no_maximum.warn_unverified` says of a fit
+    of the process ``dist`` that is not proven, more than of any other: of a
+    Duane process whose best ``b`` no float holds (``beyond``;
+    :func:`held_by_the_model`), an age to the power of minus the shape."""
+    if not beyond or _process_of(dist) is not duane_coordinates:
+        return {}
+    return {
+        "reason": "its b, an age to the power of minus the shape, is too "
+        "small for a float where events come late in the time watched",
+        "advice": "fit CrowAMSAA instead, the same law with an age in the "
+        "place of b",
+    }
+
+
+def _process_of(dist: Any) -> "Coordinates | None":
+    """The coordinates of the process ``dist``, one of the package's own."""
+    return _PROCESSES.get((type(dist).__module__, type(dist).__name__))
 
 
 def _derivatives(
