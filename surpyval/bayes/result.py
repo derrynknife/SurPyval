@@ -344,7 +344,7 @@ def fit_target(
         post = Posterior(
             bound.names,
             bound.free_names,
-            _finite_draws(bound.full_theta(to_phi(draws)), log_w),
+            _finite_draws(bound, rp, to_phi(draws), log_w),
             np.exp(log_w),
             "laplace",
             transforms=free_t,
@@ -370,7 +370,7 @@ def fit_target(
         post = Posterior(
             bound.names,
             bound.free_names,
-            _finite_draws(bound.full_theta(to_phi(grid.phi)), grid.log_w),
+            _finite_draws(bound, rp, to_phi(grid.phi), grid.log_w),
             np.exp(grid.log_w),
             "grid",
             transforms=free_t,
@@ -576,15 +576,30 @@ def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
     )
 
 
-def _finite_draws(theta: npt.NDArray, log_w: npt.NDArray) -> npt.NDArray:
+def _finite_draws(
+    bound: BoundPriors, rp: Any, phi: npt.NDArray, log_w: npt.NDArray
+) -> npt.NDArray:
     """The posterior's points on the parameters' own scale, refused where
-    some with weight are not finite: a baseline at a covariate's origin
+    some with weight are not finite, or (where the engines worked in
+    coordinates of their own, ``rp``) a positive one is too small to hold
+    and rounds to 0: a baseline at a covariate's origin
     far from the data (``e^{beta' zbar}`` past the largest float, at a
     covariate near 1000) cannot be held on the user's scale, however
     well the engines found it at the covariates' means."""
-    bad = ~np.all(np.isfinite(theta), axis=1) & np.isfinite(log_w)
+    from surpyval.univariate.regression._fit_skeleton import (
+        BaselineAtOriginError,
+    )
+
+    theta = bound.full_theta(phi)
+    bad = ~np.all(np.isfinite(theta), axis=1)
+    if rp is not None:
+        for i in bound.free_idx:
+            t = bound.transforms[i]
+            if t.kind == "log" and t.lower == 0:
+                bad |= theta[:, i] < np.finfo(float).tiny
+    bad &= np.isfinite(log_w)
     if bad.any():
-        raise ValueError(
+        raise BaselineAtOriginError(
             f"{int(bad.sum())} of the posterior's {len(theta)} points have "
             "parameters too large or small for double precision on the "
             "scale they are reported on: the baseline is at covariates of "
@@ -684,9 +699,22 @@ def _phi_normal(approx: Any, rp: Any) -> dict | None:
             return None
         d = mean.size
         b = rp.inverse(np.zeros((1, d)))[0]
-        A = np.column_stack(
-            [rp.inverse(np.eye(d)[j][None, :])[0] - b for j in range(d)]
-        )
+
+        def slope(j: int) -> npt.NDArray:
+            # (the map goes through the parameters themselves, so a step of
+            # 1 in a coefficient whose covariate is near 1000 would pass
+            # the largest number: a shorter step, of a line, is as good)
+            step = 1.0
+            while step > 1e-9:
+                with np.errstate(all="ignore"):
+                    at = rp.inverse(step * np.eye(d)[j][None, :])[0]
+                if np.all(np.isfinite(at)):
+                    break
+                step /= 16.0
+            out: npt.NDArray = (at - b) / step
+            return out
+
+        A = np.column_stack([slope(j) for j in range(d)])
         mean, cov = A @ mean + b, A @ cov @ A.T
     return {
         "mean": [float(v) for v in mean],
@@ -1095,14 +1123,23 @@ class BayesianResult(SerialisableMixin):
                 + "; ".join(self.diagnostics.get("problems", []))
             )
 
+    def _model_at(self, theta: npt.NDArray) -> Any:
+        """The family's ordinary model at one of the posterior's points."""
+        return self.target.with_params(theta)
+
+    def _not_held(self, name: str) -> str | None:
+        """Why a parameter has no number to report, as a sentence, or
+        ``None`` where it has one."""
+        return None
+
     def at_params(self) -> Any:
         """The family's ordinary model at the posterior medians."""
-        return self.target.with_params(self.params)
+        return self._model_at(self.params)
 
     def draw_models(self, k: int = 100, random_state: Any = None) -> list:
         """``k`` ordinary models of the family, one per posterior draw."""
         draws = self.posterior.draws(k, random_state=random_state)
-        return [self.target.with_params(d) for d in draws]
+        return [self._model_at(d) for d in draws]
 
     # ------------------------------------------------------------------
     # Any function of the model
@@ -1138,9 +1175,7 @@ class BayesianResult(SerialisableMixin):
         values = []
         with ignoring_warnings(), np.errstate(all="ignore"):
             for p in points:
-                values.append(
-                    np.asarray(fn(self.target.with_params(p)), dtype=float)
-                )
+                values.append(np.asarray(fn(self._model_at(p)), dtype=float))
         return np.stack(values), w
 
     def function_cri(
@@ -1191,6 +1226,9 @@ class BayesianResult(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval for a parameter, by its name."""
         check_alpha_ci(alpha_ci)
+        why = self._not_held(name)
+        if why is not None:
+            raise ValueError(why)
         levels = interval_levels(alpha_ci, bound)
         out = np.asarray(self.posterior.quantile(name, levels), dtype=float)
         return out if len(levels) == 2 else out[0]
@@ -1231,6 +1269,8 @@ class BayesianResult(SerialisableMixin):
         )
         table = {}
         for name in bound.free_names:
+            if self._not_held(name) is not None:
+                continue
             i = names.index(name)
             t = bound.transforms[i]
             described = bound.descriptions.get(name)
@@ -1293,7 +1333,12 @@ class BayesianResult(SerialisableMixin):
             if target.mle is None
             else np.asarray(target.estimates(), dtype=float)
         )
+        lost = []
         for name in bound.free_names:
+            why = self._not_held(name)
+            if why is not None:
+                lost.append(why)
+                continue
             i = names.index(name)
             lo, hi = self.param_cri(name, alpha_ci=alpha_ci)
             lines.append(
@@ -1305,6 +1350,7 @@ class BayesianResult(SerialisableMixin):
                     else f"      {fmt(float(estimates[i]))}"
                 )
             )
+        lines += lost
         lines.append(_how_computed(self))
         for note in self.diagnostics.get("prior_conflict", []):
             lines.append(f"The data disagree with the prior on {note}.")

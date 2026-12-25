@@ -36,6 +36,7 @@ How it is computed
 
 from __future__ import annotations
 
+import copy
 import warnings
 from typing import Any
 
@@ -64,6 +65,9 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.univariate.regression._fit_skeleton import (
+    BaselineAtOriginError,
+)
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -656,7 +660,8 @@ def _mle(fitter: Any, how: Any) -> Any:
             with quiet_maximum_warnings(), np.errstate(all="ignore"):
                 model = how()
     except ValueError as e:
-        raise ValueError(
+        far = isinstance(e, BaselineAtOriginError)
+        raise (BaselineAtOriginError if far else ValueError)(
             "fit_bayes starts from the maximum-likelihood fit, which "
             f"refuses these data: {e}"
         ) from None
@@ -880,13 +885,21 @@ def fit(
     }
     refuse_options("fit_bayes", options)
     refuse_time_varying(Z)
-    mle = _mle(
-        fitter,
-        lambda: fitter.fit(x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr, **own),
-    )
-    if _is_zero_inflated(mle):
-        _warn_no_failures_at_zero(mle, priors, fixed)
-    return from_mle(mle, priors, importance, method)
+
+    def how(**center: Any) -> Any:
+        return fitter.fit(
+            x, Z, c, n, t, fixed=fixed, tl=tl, tr=tr, **own, **center
+        )
+
+    try:
+        mle = _mle(fitter, how)
+        if _is_zero_inflated(mle):
+            _warn_no_failures_at_zero(mle, priors, fixed)
+        return from_mle(mle, priors, importance, method)
+    except BaselineAtOriginError as error:
+        return _at_the_means(
+            fitter, how, priors, fixed, importance, method, error
+        )
 
 
 def fit_from_df(
@@ -907,10 +920,73 @@ def fit_from_df(
         if columns.get(k) is not None:
             refuse_options("fit_bayes_from_df", {k.replace("_col", ""): 1})
         columns.pop(k, None)
-    mle = _mle(fitter, lambda: fitter.fit_from_df(df, **columns))
-    if _is_zero_inflated(mle):
-        _warn_no_failures_at_zero(mle, priors, columns.get("fixed"))
-    return from_mle(mle, priors, importance, method)
+
+    def how(**center: Any) -> Any:
+        return fitter.fit_from_df(df, **columns, **center)
+
+    fixed = columns.get("fixed")
+    try:
+        mle = _mle(fitter, how)
+        if _is_zero_inflated(mle):
+            _warn_no_failures_at_zero(mle, priors, fixed)
+        return from_mle(mle, priors, importance, method)
+    except BaselineAtOriginError as error:
+        return _at_the_means(
+            fitter, how, priors, fixed, importance, method, error
+        )
+
+
+def _at_the_means(
+    fitter: Any,
+    how: Any,
+    priors: Any,
+    fixed: Any,
+    importance: bool,
+    method: str,
+    error: ValueError,
+) -> BayesianRegression:
+    """The fit with its baseline at the covariates' means, where the one at
+    covariates of 0 is past the largest number there is (a covariate near
+    1000): the same posterior and the same predictions, less the numbers of
+    the baseline's parameters that move with the covariates' origin. A
+    prior or a value given to one of those is about the baseline at 0, so
+    the fit is then refused as it was, with ``error``."""
+    from surpyval.univariate.regression._fit_skeleton import centred_copy
+    from surpyval.utils.warnings import caller_stacklevel
+
+    try:
+        kept = _mle(fitter, lambda: how(center=True))
+    except (TypeError, ValueError):
+        raise error from None
+    mapping = _centring_map(kept.kind, getattr(kept.dist, "name", ""))
+    if mapping is None or _spline_knots(kept) is not None:
+        raise error
+    names = [list(kept.parameter_names)[j] for j in mapping[3]]
+    given = _named_by(priors) | {str(k) for k in (fixed or {})}
+    if given & set(names) or _holds_earlier_data(priors):
+        raise error
+    center = np.array(kept.center, dtype=float)
+    plain = copy.copy(kept)
+    plain.data = centred_copy(kept.data, center)
+    plain.center = np.zeros_like(center)
+    model = from_mle(plain, priors, importance, method)
+    model._keep_at(center, names)
+    warnings.warn(
+        f"{model._not_held(names[0])} Every prediction is unchanged.",
+        stacklevel=caller_stacklevel(),
+    )
+    return model
+
+
+def _holds_earlier_data(priors: Any) -> bool:
+    """Whether the priors hold an earlier fit's data (which are read at
+    covariates of 0)."""
+    if isinstance(priors, (list, tuple)):
+        return any(_holds_earlier_data(p) for p in priors)
+    if bool(getattr(priors, "is_likelihood", False)):
+        return True
+    joint = getattr(priors, "joint", None)
+    return isinstance(joint, list) and _holds_earlier_data(joint)
 
 
 def _check_covered(mle: Any) -> None:
@@ -1040,6 +1116,9 @@ class RegressionTarget(Target):
     default_method = "laplace"
     laplace_draws = DRAWS
     laplace_only = True
+    #: What the covariates of ``data`` are less, where the baseline is held
+    #: at their means (``BayesianRegression.center``).
+    center: Any = None
 
     def __init__(self, mle: Any, data: SurpyvalData | None = None) -> None:
         self.mle = mle
@@ -1442,7 +1521,18 @@ class RegressionTarget(Target):
         for name in ("x", "c", "n", "t", "Z"):
             u = np.asarray(getattr(a, name))
             v = np.asarray(getattr(b, name))
-            if u.shape != v.shape or not np.array_equal(u, v):
+            if u.shape != v.shape:
+                return False
+            if name == "Z" and (
+                self.center is not None or other.center is not None
+            ):
+                # (one or both less its covariates' means: the same again
+                # but for the subtraction's rounding)
+                u = u + (0.0 if self.center is None else self.center)
+                v = v + (0.0 if other.center is None else other.center)
+                if not np.allclose(u, v, rtol=1e-12, atol=0.0):
+                    return False
+            elif not np.array_equal(u, v):
                 return False
         return True
 
@@ -1859,11 +1949,78 @@ class BayesianRegression(BayesianResult):
         self.k = mle.k
         self.unit = getattr(mle, "unit", None)
         self._point = mle.with_params(self.params)
+        #: The covariates at which the baseline is held, where the one at 0
+        #: is past the largest number there is; else ``None``.
+        self.center: npt.NDArray | None = None
+        self._lost: list[str] = []
+
+    def _keep_at(self, center: npt.NDArray, names: list[str]) -> None:
+        """Hold the baseline at the covariates ``center``: the fit was made
+        to covariates less ``center``, and the parameters ``names`` are
+        not those at 0. They are kept in the posterior as
+        ``<name>_at_means``, and have no number under their own names."""
+        self.center = np.asarray(center, dtype=float)
+        self._lost = list(names)
+        self.target.center = self.center
+        for own in (
+            self.posterior.parameter_names,
+            self.posterior.free_names,
+        ):
+            own[:] = [f"{n}_at_means" if n in names else n for n in own]
+        if (self.kind, getattr(self.dist, "name", "")) not in _AFFINE:
+            # (its normal at the means is not one in the parameters at 0, so
+            # that a fit with its baseline there reads its parameters off
+            # the draws; this one does too, and gives the same numbers)
+            self.posterior.normal = None
+            self.params = np.asarray(self.posterior.median(), dtype=float)
+            self._point = self.target.mle.with_params(self.params)
+        self.params = self.params.copy()
+        for name in names:
+            self.params[self.target.names.index(name)] = np.nan
+        self.mle = self._from_center(self.target.mle)
+
+    def _from_center(self, model: Any) -> Any:
+        """A model of the covariates less :attr:`center`, as one of the
+        covariates themselves."""
+        if self.center is None:
+            return model
+        out = copy.copy(model)
+        out.center = self.center
+        return out
+
+    def _model_at(self, theta: npt.NDArray) -> Any:
+        return self._from_center(self.target.with_params(theta))
+
+    def _not_held(self, name: str) -> str | None:
+        if self.center is None or name not in self._lost:
+            return None
+        at = ", ".join(f"{v:.6g}" for v in np.atleast_1d(self.center))
+        return (
+            f"{name} is the baseline's at covariates of 0, which is past the "
+            "largest number there is, these covariates being so far from 0, "
+            f"so it has no number to report. '{name}_at_means' is the "
+            f"baseline's at their means ({at})."
+        )
+
+    @property
+    def parameter_names(self) -> list[str]:
+        """The names of ``params``."""
+        return list(self.target.names)
 
     def at_params(self) -> Any:
         """The plug-in regression model at the posterior medians (a
         ``ParametricRegressionModel`` built from parameters)."""
-        return self._point
+        return self._from_center(self._point)
+
+    def _as_prior(self, weight: Any, param: Any, widen: Any) -> Any:
+        wanted = [param] if isinstance(param, str) else param
+        if self._lost and (wanted is None or set(wanted) & set(self._lost)):
+            raise ValueError(
+                f"{self._not_held(self._lost[0])} A prior for another fit "
+                "would need it: name the other parameters with param=, or "
+                "centre the covariates of both fits at the same values."
+            )
+        return super()._as_prior(weight, param, widen)
 
     # ------------------------------------------------------------------
     # The posterior predictive at covariates
@@ -1884,6 +2041,8 @@ class BayesianRegression(BayesianResult):
         (:meth:`RegressionTarget.prediction_centring`: the same
         predictions, with ``beta'(Z - zbar)`` in place of ``beta'Z``,
         which overflows for a covariate far from 0), else as given."""
+        if self.center is not None:
+            Z = np.asarray(Z, dtype=float) - self.center
         centring = getattr(self.target, "prediction_centring", None)
         found = centring() if callable(centring) else None
         if found is None:
@@ -2056,7 +2215,8 @@ class BayesianRegression(BayesianResult):
                 [
                     np.atleast_1d(
                         np.asarray(
-                            self.mle.with_params(d).qf(p, Zc), dtype=float
+                            self.target.mle.with_params(d).qf(p, Zc),
+                            dtype=float,
                         )
                     )
                     for d in draws
@@ -2164,7 +2324,7 @@ class BayesianRegression(BayesianResult):
         with ignoring_warnings(), np.errstate(all="ignore"):
             for k in np.unique(which):
                 at = which == k
-                model = self.mle.with_params(draws[k])
+                model = self.target.mle.with_params(draws[k])
                 out[at] = np.asarray(model.qf(u[at], rows_c[at]), dtype=float)
         return out, rows
 
@@ -2499,7 +2659,7 @@ class BayesianRegression(BayesianResult):
         out = {
             "model": self.model_tag,
             "kind": self.kind,
-            "mle": self.mle.to_dict(),
+            "mle": self.target.mle.to_dict(),
             "priors": self.priors.to_dict(),
             "default_priors": dict(self.default_priors),
             "posterior": self.posterior.to_dict(),
@@ -2507,6 +2667,9 @@ class BayesianRegression(BayesianResult):
             "diagnostics": self._diagnostics_dict(),
             "surpyval_version": surpyval.__version__,
         }
+        if self.center is not None:
+            out["center"] = self.center.tolist()
+            out["not_held"] = list(self._lost)
         return stamp_schema(out)
 
     @classmethod
@@ -2527,6 +2690,8 @@ class BayesianRegression(BayesianResult):
             data=SurpyvalData.from_dict(model_dict["data"]),
         )
         model.unit = model_dict.get("unit", model.unit)
+        if model_dict.get("center") is not None:
+            model._keep_at(model_dict["center"], model_dict["not_held"])
         return model
 
 

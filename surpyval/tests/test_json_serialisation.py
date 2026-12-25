@@ -717,6 +717,9 @@ def _build(name):
             )
         ),
         "bayesian_frailty": _bayesian_frailty,
+        "bayesian_degradation": lambda: surpyval.DegradationAnalysis.fit_bayes(
+            *_process_data(4), threshold=15.0
+        ),
         "bayesian_process": lambda: GammaProcess.fit_bayes(
             *_process_data(1, monotone=True), threshold=15.0
         ),
