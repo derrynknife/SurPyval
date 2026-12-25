@@ -207,11 +207,13 @@ def at_infinity(
     arrays, a row for each of the ages ``times``. ``warn``: say so where the
     chance may be more than 0.1% out."""
     late, log_sf = age, -np.inf
+    said: list[Callable[[], None]] = []
     for multiple, after in zip(LATE, LATE[1:] + LATE[-1:]):
         further = age + multiple * scale
         try:
+            saying: list[Callable[[], None]] = []
             log_sf_late, log_ever = _from(
-                theta, model, items, np.array([age, further])
+                theta, model, items, np.array([age, further]), saying.append
             )
         except np.linalg.LinAlgError:
             # (Laplace's approximation, with no peak to be taken at there)
@@ -223,6 +225,7 @@ def at_infinity(
                 late = age + LATE[-1] * scale
             return late, log_sf
         late, log_sf = age + after * scale, log_sf_late + log_ever
+        said = saying
         if log_ever > np.log(SURE):
             break
     else:
@@ -237,6 +240,10 @@ def at_infinity(
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
+    # (of the age it is taken from, not of each that was tried)
+    if warn and log_sf > np.log(SEEN):
+        for what in said:
+            what()
     return late, log_sf
 
 
@@ -245,9 +252,11 @@ def _from(
     model: Model,
     items: Callable[[npt.NDArray], JointArrays],
     times: npt.NDArray,
+    say: Callable[[Callable[[], None]], None],
 ) -> tuple[float, float]:
     """The log of the survival from the first of the two ages ``times`` to
-    the second, and of the chance of never failing from there."""
+    the second, and of the chance of never failing from there. ``say`` is
+    given what would say that they may be out."""
     many = items(times)
     zero = np.zeros(2)
     log_I = np.empty(2)
@@ -255,7 +264,7 @@ def _from(
     if model.layout.q <= 2:
         model = dataclasses.replace(model, closer=CLOSER)
     with np.errstate(all="ignore"):
-        model, parts = placed(theta, model, many, times)
+        model, parts = placed(theta, model, many, times, warn=say)
         for rows, nodes in parts:
             here = nodes()
             some = many.take(rows)

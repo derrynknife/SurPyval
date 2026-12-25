@@ -158,6 +158,18 @@ MOST_HALVES = 80
 GONE = 4.0
 
 
+#: Whether to say that an integral may be out, or what is given the function
+#: that says it, for a caller that may not use the integral.
+Warn = bool | Callable[[Callable[[], None]], None]
+
+
+def _say(warn: Warn, what: Callable[[], None]) -> None:
+    if callable(warn):
+        warn(what)
+    elif warn:
+        what()
+
+
 #: Some rows of a prediction's integrals, and what makes their nodes: ``(b,
 #: log_w)``, or Laplace's.
 Part = tuple[npt.NDArray, Callable[[], Any]]
@@ -169,7 +181,7 @@ def placed(
     arrays: JointArrays,
     t: npt.NDArray,
     steep_at: npt.NDArray | None = None,
-    warn: bool = True,
+    warn: Warn = True,
 ) -> tuple[Model, Iterator[Part]]:
     """``(model, parts)`` for the integrals of items still running at the
     ages ``t`` with their readings: ``model`` with its age integral split
@@ -181,7 +193,7 @@ def placed(
     integrand is multiplied by a function of, where not ``t`` (the chance of
     failing by each age, on the density at ``t``). ``warn``: say so, once the
     last part is out, where the integrals may still be more than 0.1%
-    out."""
+    out; or a function, which is given what would say it instead."""
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
 
@@ -237,7 +249,7 @@ def _laplace_parts(
     later: npt.NDArray,
     mode: npt.NDArray,
     root: npt.NDArray,
-    warn: bool,
+    warn: Warn,
 ) -> Iterator[Part]:
     """:func:`placed`'s one part by Laplace's approximation, whose integrand
     is evaluated a few rows at a time (:func:`._laplace._values`)."""
@@ -246,7 +258,7 @@ def _laplace_parts(
         steepness = _slopes(theta, model, arrays, later, mode)[2]
         steep = np.isfinite(steepness)
         if np.any(steepness[steep] > LAPLACE_STEEP):
-            _warn_rough()
+            _say(warn, _warn_rough)
     yield np.arange(len(t)), functools.partial(_given, nodes)
 
 
@@ -262,7 +274,7 @@ def _grid_parts(
     later: npt.NDArray,
     mode: npt.NDArray,
     root: npt.NDArray,
-    warn: bool,
+    warn: Warn,
 ) -> Iterator[Part]:
     """:func:`placed`'s parts on the grid, and along lines for the steep
     rows. The grid's nodes are made each time they are asked for: that takes
@@ -293,7 +305,7 @@ def _grid_parts(
             theta, model, arrays, t, later, mode, grid, C, slope, steep
         )
         if warn and not settled:
-            _warn_unsettled()
+            _say(warn, _warn_unsettled)
 
 
 def in_order(parts: Iterable[Part]) -> npt.NDArray:

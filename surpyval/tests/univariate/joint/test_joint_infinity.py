@@ -16,7 +16,7 @@ from scipy import integrate, special
 
 from surpyval import ItemLifetime, JointPH, SurpyvalData, Weibull
 from surpyval.tests._helpers import fresh_conformance_fit, no_warnings, quietly
-from surpyval.univariate.joint import _likelihood, _never
+from surpyval.univariate.joint import _likelihood, _never, _predict_nodes
 
 Z = [0.0]
 LINE = dict(sd_a=0.5, b=0.0025, sd_b=0.0012, alpha=1300.0, beta=1.5)
@@ -106,6 +106,27 @@ def test_a_chance_of_never_failing_that_is_not_told_well_says_so():
 
     never = _never_fails(cumhaz, v["b"], v["sd_b"], v["sd_a"])
     np.testing.assert_allclose(rough, never, rtol=1e-2)
+
+
+def test_an_integral_that_does_not_settle_is_told_of_once(monkeypatch):
+    # not once for each of the late ages tried on the way
+    # (as if no steep integral had settled)
+    for name, value in dict(SETTLED=-1.0, ROUGH=-1.0, HALVINGS=1).items():
+        monkeypatch.setattr(_predict_nodes, name, value)
+    model = _model("WeibullJointPH", marker_effect=1.1, **LINE)
+    tried = []
+    placed = _never.placed
+    monkeypatch.setattr(
+        _never, "placed", lambda *a, **k: tried.append(1) or placed(*a, **k)
+    )
+    for ask in (
+        lambda: model.sf(np.inf, Z),
+        lambda: model.predict(Z).sf(np.inf),
+    ):
+        tried.clear()
+        with pytest.warns(UserWarning, match="did not settle") as caught:
+            ask()
+        assert len(caught) == 1 < len(tried)
 
 
 def test_the_chance_of_never_failing_of_an_accelerated_model():
