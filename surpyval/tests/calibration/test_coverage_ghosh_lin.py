@@ -21,6 +21,12 @@ observation ending at a uniform time on (1, 6).
   differ. ``mcf_diff`` rejects at the 5% level; its difference's 95% band
   at t = 1, 3, 5 covers 0. 1000 replicates.
 
+  With few units the test is not at its level, and ``mcf_diff``'s docstring
+  says by how much. Those numbers are not checked here. They are from 2000
+  data sets of 3, 5, 10, 20 and 30 units a group, drawn as above from
+  ``default_rng([20261225, design, n, replicate])``, with the terminal
+  hazards 0.05 and 0.4 (design 0) and 0.2 in both groups (design 1).
+
 The sizes, replicates and seeds were fixed before any run.
 """
 

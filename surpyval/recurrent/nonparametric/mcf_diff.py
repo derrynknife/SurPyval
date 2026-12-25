@@ -1266,7 +1266,8 @@ def mcf_diff(
     observation: the :math:`Y` at risk, and with them the units that had
     the terminal event, each counted with the chance that it would still
     have been under observation. The reference is chi-squared
-    (``method="chi2"``), and the robust variance sums the squares of the
+    (``method="chi2"``), which rejects too often with few units (see the
+    notes), and the robust variance sums the squares of the
     units' weighted influence, that through the terminal survival included.
     Without terminal events the weight and the result are those of the two
     ``NonParametricCounting`` estimates with ``method="chi2"``. Once the
@@ -1390,6 +1391,15 @@ def mcf_diff(
     says so and what to use instead. Where neither group's items differ
     the robust variance is 0 and the test has no answer: its p-value is
     NaN. ``diff_cb`` does the same for the interval.
+
+    Two ``TerminalMCF`` have only the chi-squared test, and with few units
+    it rejects a true null too often as well. In 2000 data sets for each of
+    two designs, both with a frailty and about 0.5 events a unit and time
+    (the same terminal hazard in both groups, and one of 0.05 against 0.4),
+    the 5% test rejected 18% to 23% of the time with 3 units a group, 12% to
+    16% with 5, 7% to 11% with 10, 6.5% to 8% with 20 and 6% to 7% with 30.
+    With 100 it is at its level
+    (``surpyval/tests/calibration/test_coverage_ghosh_lin.py``).
 
     References
     ----------
