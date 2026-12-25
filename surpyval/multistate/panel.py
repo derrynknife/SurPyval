@@ -1073,7 +1073,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         centred = Zi - mean
         constant = np.ptp(Zi, axis=0) == 0 if p else np.zeros(0, bool)
         aliased = (
-            aliased_columns(centred.T @ centred, rows.size, constant)
+            aliased_columns(centred.T @ centred, Zi, constant)
             if p
             else np.zeros(0, dtype=int)
         )

@@ -1978,7 +1978,7 @@ def _aliased(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     constant = constant_columns(Z)
     zc = Z - np.average(Z, axis=0, weights=w)
     gram = (zc * w[:, None]).T @ zc
-    return aliased_columns(gram, len(Z), constant)
+    return aliased_columns(gram, Z, constant)
 
 
 #: A path of one's own whose hazard integral over age, split at its

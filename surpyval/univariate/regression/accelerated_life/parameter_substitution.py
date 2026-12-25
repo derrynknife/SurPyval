@@ -41,6 +41,7 @@ from surpyval.utils.weights import (
 )
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     fit_columns,
@@ -666,7 +667,11 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         else:
             constant = np.all(T == 0, axis=0)
         gram = T.T @ (n[:, None] * T)
-        aliased = free[aliased_columns(gram, T.shape[0], constant)]
+        aliased = free[
+            aliased_columns(
+                gram, Rows(terms[:, free], intercept=bool(intercept)), constant
+            )
+        ]
         if aliased.size == 0:
             return ()
         # A life model linear in the stresses themselves (GeneralLinear)

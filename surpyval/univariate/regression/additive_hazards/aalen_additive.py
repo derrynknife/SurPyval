@@ -1580,7 +1580,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     total = float(n.sum())
     Zc = Z - (n @ Z) / total
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 @refuses_fit_bayes(

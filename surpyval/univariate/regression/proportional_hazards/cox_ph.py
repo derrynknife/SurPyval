@@ -59,6 +59,7 @@ from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     covariate_columns,
@@ -174,7 +175,7 @@ def _cox_aliased(
         relative = np.diag(info) / spread
     flat = ~(relative > max(p, Z.shape[0]) * np.finfo(float).eps)
     return aliased_columns(
-        info, Z.shape[0], constant_columns(Z, strata) | flat, spread
+        info, Rows(Z, strata), constant_columns(Z, strata) | flat, spread
     )
 
 

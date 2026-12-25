@@ -161,7 +161,7 @@ def _aliased(
         return np.arange(Z.shape[1])
     Zc = Z - (exposure @ Z) / total
     spread = exposure @ Zc**2
-    return aliased_columns(A, Z.shape[0], constant_columns(Z), spread)
+    return aliased_columns(A, Z, constant_columns(Z), spread)
 
 
 class _Sums(NamedTuple):
