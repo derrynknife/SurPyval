@@ -1168,19 +1168,26 @@ worth knowing what they are, because they explain the warnings you may see.
        assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
-   Rows that prove that there is none are refused: one time explains them
-   all; their ranges only meet at one time; or no unit is known to have
-   failed between two times, so that a distribution spread ever wider
-   explains every row. (And, for a GumbelLEV alone, a failure exactly at its
-   own right truncation can raise the likelihood without end.) Where the rows
-   prove neither, the fit runs, and is held to the laws of step 4. With a
-   limited failure population or zero inflation the count below is passed over
-   where the rows that neither can explain have the four properties: all but
-   the units still running without a right truncation, and all but the zeros
-   and the units found failed without a left one. A Gamma and a Beta are
-   fitted where the four hold, and a Gompertz where the last does and some
-   unit without a right truncation, running after its entry, is known to have
-   failed by a later time.
+   Rows that prove that there is none are refused: one time explains them all;
+   their ranges only meet at one time; or no unit is known to have failed
+   between two times, so that a distribution spread ever wider explains every
+   row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
+   entered late, failed or still running, whose failures came early: with
+   :math:`y` the age (its log for the first two) and :math:`y_l` the entry,
+   where the failures' mean :math:`y` is below
+   :math:`\sum(y^2-y_l^2)/(2\sum(y-y_l))` over all the units, the middle of the
+   time watched. A law whose hazard is constant in :math:`y` then explains the
+   data better than any member of the family, all of which tend to it as they
+   spread out. (And, for a GumbelLEV alone, a failure exactly at its own right
+   truncation can raise the likelihood without end.) Where the rows prove
+   neither, the fit runs, and is held to the laws of step 4. With a limited
+   failure population or zero inflation the count below is passed over where
+   the rows that neither can explain have the four properties: all but the
+   units still running without a right truncation, and all but the zeros and
+   the units found failed without a left one. A Gamma and a Beta are fitted
+   where the four hold, and a Gompertz where the last does and some unit
+   without a right truncation, running after its entry, is known to have failed
+   by a later time.
 
    Every other fit (another family, two options at once, an option or truncated
    data not named above, or MPS, MSE and MOM) needs at least as many distinct
