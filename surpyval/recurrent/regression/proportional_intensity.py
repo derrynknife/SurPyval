@@ -186,6 +186,9 @@ class ProportionalIntensityModel(
     #: applicable"`` for a model built from its parameters, ``"unknown"``
     #: for one restored from a dict saved without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven; otherwise ``None``.
+    maximum_gap: "float | None" = None
     #: The covariates' column names (``fit_from_df`` or a DataFrame
     #: ``Z``), which name the coefficients (#614); ``None`` for an array
     #: ``Z``, whose coefficients are ``coef_0``, ``coef_1``, ...

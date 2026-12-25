@@ -275,7 +275,7 @@ def test_839_crow_amsaa_search_starts_at_the_mcf():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = CrowAMSAA.fit(x, i=i, c=c, tl=tl)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     s = x.max()
     scaled = CrowAMSAA.fit(x / s, i=i, c=c, tl=tl / s)
     np.testing.assert_allclose(

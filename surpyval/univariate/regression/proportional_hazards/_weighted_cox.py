@@ -26,10 +26,12 @@ import numpy.typing as npt
 
 from surpyval.utils.warnings import caller_stacklevel
 
-#: A risk set's sum below this share of the sum of every row that has not
-#: left yet has lost too many digits to the subtraction of the rows still
-#: to enter (``WeightedCox.digits_lost``): some 1e-10 of it are rounding.
-_CANCELLED = 1e-6
+from .cox_likelihood import WindowSums
+
+#: The widest spread of the linear predictor over the rows at which the
+#: risks, taken over the largest, are all normal numbers with some to
+#: spare.
+_SPREAD = 600.0
 
 
 class WeightedCox:
@@ -80,35 +82,20 @@ class WeightedCox:
         # risk at t_j for tl < t_j <= x.
         self.last = np.searchsorted(self.times, self.x, side="right")
         self.first = np.searchsorted(self.times, self.tl, side="right")
+        # With late entries the sums are taken over each risk set itself,
+        # never as a difference of two larger ones
+        self.windows = (
+            WindowSums(self.first, self.last, k) if self.first.any() else None
+        )
 
     def _risk_sums(self, values: npt.NDArray) -> npt.NDArray:
         """``sum`` of ``values`` (one row per data row, any trailing
         shape) over the risk set at each event time."""
-        k = self.times.size
-        shape = (k + 1,) + values.shape[1:]
-        out = np.zeros(shape)
+        if self.windows is not None:
+            return self.windows.by_time(values)
+        out = np.zeros((self.times.size + 1,) + values.shape[1:])
         np.add.at(out, self.last, values)
-        leave = np.cumsum(out[::-1], axis=0)[::-1][1:]  # x >= t_j
-        inn = np.zeros(shape)
-        np.add.at(inn, self.first, values)
-        entered = np.cumsum(inn[::-1], axis=0)[::-1][1:]  # tl >= t_j
-        # Rows with x >= t_j, less those not yet entered (tl >= t_j)
-        return leave - entered
-
-    def digits_lost(self, beta: npt.NDArray) -> bool:
-        """Whether the rows still to enter all but cancel a risk set at
-        ``beta``: its sum, the rows yet to leave less those yet to enter,
-        is below ``_CANCELLED`` of the first of the two. What is left is
-        then their rounding, and nothing told from it is known."""
-        if not np.any(self.first > 0):
-            return False
-        _, risk, _ = self._shifted_risks(beta)
-        r = self.omega * self.rho * risk
-        k = self.times.size
-        leave = np.cumsum(np.bincount(self.last, r, k + 1)[::-1])[::-1][1:]
-        with np.errstate(invalid="ignore"):
-            kept = self._risk_sums(r) > _CANCELLED * leave
-        return not bool(np.all(kept))
+        return np.cumsum(out[::-1], axis=0)[::-1][1:]  # x >= t_j
 
     def _death_sums(self, values: npt.NDArray) -> npt.NDArray:
         k = self.times.size
@@ -191,6 +178,41 @@ class WeightedCox:
             )
         return ll, score, info
 
+    def prove(
+        self, beta: npt.NDArray, score: npt.NDArray, info: npt.NDArray
+    ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
+        """``(beta, score, information, gap)``: the maximum near where the
+        search stopped, and the most that the log-likelihood can be below
+        its maximum there, where that is proven (``gap`` is ``None``, and
+        the rest as given, where it is not). The weights, none negative,
+        are fixed, so the partial likelihood is concave, as the unweighted
+        one (:func:`~surpyval.univariate.regression.proportional_hazards.cox_ph.prove_partial_maximum`).
+        There is no proof where the risks are so far apart that those of a
+        risk set can be below the least normal number."""  # noqa: E501
+        from .cox_ph import prove_partial_maximum
+
+        def negative(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            with np.errstate(invalid="ignore", over="ignore"):
+                eta = self.Z @ b
+                if not np.ptp(eta) <= _SPREAD:
+                    return np.full_like(score, np.nan), np.full_like(
+                        info, np.nan
+                    )
+            _, slope, curvature = self.derivatives(b)
+            return -slope, curvature
+
+        with np.errstate(invalid="ignore", over="ignore"):
+            if not np.ptp(self.Z @ beta) <= _SPREAD:
+                return beta, score, info, None
+        found, slope, curvature, gap = prove_partial_maximum(
+            negative,
+            (beta, -score, info),
+            self.Z,
+            ("efron" if self.efron else "breslow", 1.0),
+            float(self.d_w.sum()),
+        )
+        return found, -slope, curvature, gap
+
     def neg_ll(self, beta: npt.ArrayLike) -> float:
         """The negative weighted partial log-likelihood at ``beta``."""
         return -self.derivatives(np.asarray(beta, dtype=float))[0]
@@ -231,8 +253,6 @@ class WeightedCox:
             e0[j] = ((1 - f) * h).sum()
             e1[j] = (((1 - f) * h)[:, None] * mean).sum(axis=0)
             zbar[j] = mean.mean(axis=0)
-        C0 = np.concatenate([[0.0], np.cumsum(c0)])
-        C1 = np.vstack([np.zeros((1, p)), np.cumsum(c1, axis=0)])
         # Event times strictly before each row's exit, from its entry
         own = (self.event_index < k) & (
             self.times[np.minimum(self.event_index, k - 1)] == self.x
@@ -240,8 +260,12 @@ class WeightedCox:
         before = np.where(own, self.event_index, self.last)
         start = self.first
         before = np.maximum(before, start)
-        H0 = C0[before] - C0[start]
-        H1 = C1[before] - C1[start]
+        if self.windows is None:
+            H0 = np.concatenate([[0.0], np.cumsum(c0)])[before]
+            H1 = np.vstack([np.zeros((1, p)), np.cumsum(c1, axis=0)])[before]
+        else:
+            held = WindowSums(start, before, k)
+            H0, H1 = held.by_row(c0), held.by_row(c1)
         # The row's own event time, if it is at risk there
         j_own = np.minimum(self.event_index, k - 1)
         at_own = own & (start <= self.event_index)
@@ -404,13 +428,14 @@ def fit_weighted_cox(
         _cox_aliased,
         _diverged_columns,
         _require_an_event,
-        prove_partial_maximum,
         validate_coxph,
         warn_monotone,
     )
     from .cox_separation import (
         FAR,
+        LEAVE_OUT,
         information_collapsed,
+        refuse_if_separated,
         runoff_direction,
     )
 
@@ -453,31 +478,13 @@ def fit_weighted_cox(
     # has no finite maximum (empty where it has one)
     off = np.zeros(0, dtype=int)
     gap: "float | None" = 0.0
-    lost = False
     if kept.size:
         beta_k, converged, iters = newton(lik, kept.size, tol)
         ll, score, info = lik.derivatives(beta_k)
-
-        def negative(beta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-            _, score, info = lik.derivatives(beta)
-            return -score, info
-
-        # The weights, all positive, leave the partial likelihood concave,
-        # so its maximum is proven, or the answer is not one
-        proven, _, _, gap = prove_partial_maximum(
-            negative,
-            (beta_k, -score, info),
-            lik.Z,
-            (tie_method, 1.0),
-            float(omega[np.asarray(c) == 0].sum()),
-        )
+        proven, _, _, gap = lik.prove(beta_k, score, info)
         if gap is not None and not np.array_equal(proven, beta_k):
             beta_k = proven
             ll, score, info = lik.derivatives(beta_k)
-        lost = lik.digits_lost(beta_k)
-        if lost:
-            # (what the proof read is rounding)
-            gap = None
         # The search can stop on a step that is short in standard errors
         # while the coefficients run off, as the information collapses
         # with them: the data then say whether the likelihood has a
@@ -489,10 +496,18 @@ def fit_weighted_cox(
         info_kept = info_at_start[np.ix_(kept, kept)]
         if (
             not converged
+            or gap is None
             or far
             or information_collapsed(info, info_kept)
             or _diverged_columns(info, info_kept).size
         ):
+            refuse_if_separated(
+                (x, Z, c, n, tl, None),
+                f"{LEAVE_OUT}; or keep it with a penalty, penalizer=0.1, "
+                "which takes the weights too.",
+                tie_method,
+                kept,
+            )
             found = runoff_direction(x, Z[:, kept], c, n, tl, None, tie_method)
             if found is not None:
                 direction, alone = found
@@ -528,21 +543,10 @@ def fit_weighted_cox(
         import warnings
 
         warnings.warn(
-            (
-                "The weighted Cox fit could not be checked: units that "
-                "entered late (tl) have fitted risks more than a million "
-                "times those of the units at risk before them, and the "
-                "sums over the risk sets lose their digits. The "
-                "coefficients can be far from the best ones. Look for a "
-                "covariate value far out among the units that entered "
-                "late, and compare a fit without them."
-                if lost
-                else f"The weighted Cox fit did not converge in {iters} "
-                "Newton steps: a covariate may separate the events from "
-                "the survivors, so the likelihood has no finite maximum. "
-                "The coefficients and their standard errors are not "
-                "reliable."
-            ),
+            f"The weighted Cox fit did not converge in {iters} Newton "
+            "steps: a covariate may separate the events from the "
+            "survivors, so the likelihood has no finite maximum. The "
+            "coefficients and their standard errors are not reliable.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

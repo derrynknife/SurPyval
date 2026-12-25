@@ -16,6 +16,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_separation import (
     runoff_direction,
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 #: Each regression that is proven: the density its standardised age
 #: follows, and whether that age is the time's log.
@@ -207,7 +208,14 @@ def test_a_cox_fit_is_proven_exactly_where_it_does_not_run_off(ties):
         if k % 3 == 0:
             tl = np.floor(x * rng.uniform(0, 0.9, len(x))) - 0.5
             kwargs["tl"] = tl
-        m = quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+        try:
+            quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+            refused = False
+        except NoFiniteMaximumError:
+            refused = True
+        with fit_anyway():
+            m = quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+        assert refused == (m.maximum == "no finite maximum")
         runs_off = m.maximum == "no finite maximum"
         keep = np.flatnonzero(np.isfinite(m.beta) | runs_off)
         found = None
@@ -236,7 +244,13 @@ def test_a_rise_too_small_for_floating_point_is_still_a_run_off():
     there."""
     x = np.array([3.0, 1.0, 3.0, 7.0])
     Z = np.array([[-0.0009], [0.0004], [0.0016], [0.0]])
-    with pytest.warns(UserWarning, match="No finite maximum|monotone"):
+    data = {"c": [1, 0, 0, 0], "tl": [1.5, -0.5, 1.5, 3.5]}
+    with pytest.raises(NoFiniteMaximumError):
+        surv.CoxPH.fit(x, Z, **data)
+    with (
+        pytest.warns(UserWarning, match="No finite maximum|monotone"),
+        fit_anyway(),
+    ):
         m = surv.CoxPH.fit(x, Z, c=[1, 0, 0, 0], tl=[1.5, -0.5, 1.5, 3.5])
     assert m.maximum == "no finite maximum"
     assert m.maximum_gap is None

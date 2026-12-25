@@ -75,6 +75,7 @@ import numpy.typing as npt
 from autograd import grad, hessian
 from autograd import numpy as anp
 from autograd import value_and_grad
+from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
@@ -125,6 +126,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_table,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
+    WindowSums,
     newton_raphson,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
@@ -132,12 +134,15 @@ from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (
 )
 from surpyval.univariate.regression.proportional_hazards.cox_ph import (
     PENALISED_ADVICE,
+    prove_partial_maximum,
     warn_monotone,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
     FAR,
+    LEAVE_OUT,
     information_collapsed,
     newton_converged,
+    refuse_if_separated,
     runoff_direction,
 )
 from surpyval.univariate.regression.regression_data import (
@@ -166,8 +171,10 @@ from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_maximum,
+    estimates_only_active,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_unverified,
 )
@@ -287,7 +294,7 @@ def _log_risk_set_sums(
     underflow (:func:`_weighted_neg_ll`). With delayed entry a risk set
     is not a suffix of the rows, and each is summed over its own rows
     (:func:`_log_entry_risk_set_sums`)."""
-    if sets.entry_order is not None:
+    if sets.windows is not None:
         return _log_entry_risk_set_sums(eta, n_sorted, sets)
     with np.errstate(divide="ignore"):
         log_n = np.log(n_sorted)
@@ -630,6 +637,7 @@ def _fit_cause(
         neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
 
     beta0 = np.zeros(kept.size)
+    gap: float | None = None
     if kept.size:
         # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
         # steps are those of the covariates' own units, whatever they are,
@@ -681,17 +689,43 @@ def _fit_cause(
             Z_sorted[:, kept],
             float(n_event.sum()),
             floor,
-            (x, Z[:, kept], is_event, is_competing, counts, strata, tl),
+            (Z_raw, kept, cause)
+            + (x, is_event, is_competing, counts, strata, tl),
+            (
+                FINE_GRAY_WAYS
+                if w is None and cluster is None
+                else FINE_GRAY_WAYS_ALONE
+            ),
         )
         off = runoff[0]
         runaway = [int(kept[k]) for k in off]
         maximum, proportion = runoff[1], runoff[2]
+        # The weights, all positive, are fixed when the coefficients are
+        # fitted, so the partial likelihood is concave, and its maximum is
+        # proven as CoxPH's is
+        if maximum != "no finite maximum" and not (
+            maximum in PASSED_CHECKS and estimates_only_active()
+        ):
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                score, info = newton_derivatives(res.x)
+                proven, score, info, gap = prove_partial_maximum(
+                    newton_derivatives,
+                    (res.x, score, info),
+                    Z_sorted[:, kept],
+                    ("breslow", 1.0),
+                    float(n_event.sum()),
+                )
+            if gap is not None:
+                maximum, derivatives = "verified", (info, score)
+                if not np.array_equal(proven, res.x):
+                    res.x, res.fun = proven, float(neg_ll(proven))
     else:
         # Every coefficient aliased: nothing to fit.
         res = OptimizeResult(
             x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
         )
-        derivatives, runaway, maximum = None, [], reached(True)
+        derivatives, runaway = None, []
+        maximum, gap = "verified", 0.0
         off, proportion = np.zeros(0, dtype=int), None
     # The negative log-likelihood itself.
     res.fun = float(res.fun) + offset
@@ -788,6 +822,7 @@ def _fit_cause(
         "runaway": runaway,
         "runaway_proportion": proportion,
         "maximum": maximum,
+        "maximum_gap": gap,
         "objective": neg_ll,
         # The rows the fit used, which diagnose() checks the model on
         # (#874): the covariates as given (not centred), the events of the
@@ -1615,6 +1650,51 @@ def _wald_variance(
     return (totals**2).sum(axis=0)
 
 
+#: The ways out of data on which a covariate separates the events of a cause.
+FINE_GRAY_WAYS = (
+    f"{LEAVE_OUT}; or keep it with FineGray.fit(..., penalizer=0.1), whose "
+    "penalty keeps the coefficient finite. To compare groups without a "
+    "coefficient, use gray_test."
+)
+#: Those of a fit with weights or clusters, which a penalised one does not
+#: take.
+FINE_GRAY_WAYS_ALONE = f"{LEAVE_OUT}."
+
+
+def _said(cause: Any) -> dict[str, Any]:
+    """How the run-off of the fit of ``cause`` is spoken of."""
+    return {
+        "event": f"every failure from cause {to_native(cause)!r}",
+        "among": (
+            "the units at risk, those that failed from another cause among "
+            "them"
+        ),
+    }
+
+
+def subdistribution_rows(
+    Z: npt.NDArray,
+    x: npt.NDArray,
+    is_event: npt.NDArray,
+    is_competing: npt.NDArray,
+    n: npt.NDArray,
+    strata: npt.NDArray | None,
+    tl: npt.NDArray | None,
+) -> tuple:
+    """The rows whose Cox partial likelihood runs off where the weighted one
+    of Fine and Gray does (:func:`_runoff_of_cause`), as
+    ``cox_separation.refuse_if_separated`` takes them: each competing
+    failure at risk to the end, censored at infinity."""
+    return (
+        np.where(is_competing, np.inf, x),
+        Z,
+        np.where(is_event, 0, 1),
+        n,
+        np.full(len(x), -np.inf) if tl is None else tl,
+        strata,
+    )
+
+
 def _runoff_of_cause(
     res: Any,
     maximum: str,
@@ -1626,6 +1706,7 @@ def _runoff_of_cause(
     n_events: float,
     floor: npt.NDArray,
     data: tuple,
+    ways: str = FINE_GRAY_WAYS,
 ) -> tuple[npt.NDArray, str, npt.NDArray | None]:
     """The positions of the coefficients that run off, the fit's
     ``maximum`` and, where they run off together and none alone, their
@@ -1653,9 +1734,11 @@ def _runoff_of_cause(
     collapsed against ``info_at_start``. A run-off the judge saw that the
     data do not have is a search that stopped short: the answer is then
     verified or not afresh, with the derivatives, ``n_events`` and
-    ``floor`` the judge uses. ``data`` are the rows ``(x, Z, is_event,
-    is_competing, n, strata, tl)`` (``strata`` an integer code per row,
-    or ``None``: the risk sets do not cross strata; ``tl`` the entry
+    ``floor`` the judge uses. A run-off proven in exact arithmetic is
+    refused (``cox_separation.refuse_if_separated``). ``data`` are the
+    covariates as given, the columns fitted, the cause and the rows ``(x,
+    is_event, is_competing, n, strata, tl)`` (``strata`` an integer code
+    per row, or ``None``: the risk sets do not cross strata; ``tl`` the entry
     times, or ``None``: a row is in no risk set before its entry)."""
     with np.errstate(over="ignore", invalid="ignore"):
         eta = Z_sorted @ np.atleast_1d(res.x)
@@ -1673,16 +1756,11 @@ def _runoff_of_cause(
     none = np.zeros(0, dtype=int)
     if not suspect:
         return none, maximum, None
-    x, Z, is_event, is_competing, n, strata, tl = data
-    found = runoff_direction(
-        np.where(is_competing, np.inf, x),
-        Z,
-        np.where(is_event, 0, 1),
-        n,
-        np.full(len(x), -np.inf) if tl is None else tl,
-        strata,
-        "breslow",
-    )
+    Z, kept, cause = data[:3]
+    rows = subdistribution_rows(Z, *data[3:])
+    refuse_if_separated(rows, ways, kept=kept, **_said(cause))
+    x, _, c, n, tl, strata = rows
+    found = runoff_direction(x, Z[:, kept], c, n, tl, strata, "breslow")
     if found is not None:
         direction, alone = found
         off = np.flatnonzero(direction)
@@ -1721,13 +1799,11 @@ class _RiskSets(NamedTuple):
     competing_over_G: npt.NDArray
     #: With delayed entry (``None`` without): each row's entry time, in
     #: time order; the number of event times at or before it (the row is
-    #: at risk from the event time of that index on); the permutation that
-    #: sorts the rows, in time order, by entry time; and the first row, in
-    #: entry order, with ``tl >= t`` for each event time.
+    #: at risk from the event time of that index on); and the sums over
+    #: the rows under observation at each event time.
     entry: npt.NDArray | None = None
     entry_events: npt.NDArray | None = None
-    entry_order: npt.NDArray | None = None
-    entry_start: npt.NDArray | None = None
+    windows: WindowSums | None = None
 
 
 def _risk_sets(
@@ -1772,10 +1848,13 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
     such rows (shape ``(k, N)``, giving ``(k, event times)``); the sums
     are in O(N), the suffix sum of ``v`` over ``x_i >= t`` plus ``G(t-)``
     times the prefix sum of ``v_i / G(x_i-)`` over the competing failures
-    before ``t``. Differentiable by autograd.
+    before ``t``. Differentiable by autograd. With delayed entry the rows
+    under observation are summed on their own
+    (:class:`~surpyval.univariate.regression.proportional_hazards.cox_likelihood.WindowSums`,
+    ``O(N log N)``), never as the rows that have not left less those still
+    to enter: where those have by far the larger risks, that difference is
+    rounding.
     """
-    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
-    suffix = _cumsum(v[..., ::-1])[..., ::-1]
     # prefix[k] = sum over the competing rows before row k of v / G(x-)
     prefix = anp.concatenate(
         [
@@ -1784,19 +1863,37 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
         ],
         axis=-1,
     )
-    out = suffix[..., sets.start] + sets.G_t * prefix[..., sets.start]
-    if sets.entry_order is None:
-        return out
-    # Less the rows that have not entered by t (their times are later, so
-    # the suffix counted them): a suffix sum in entry order.
-    late = anp.concatenate(
-        [
-            _cumsum(v[..., sets.entry_order][..., ::-1])[..., ::-1],
-            anp.zeros(anp.shape(v)[:-1] + (1,)),
-        ],
-        axis=-1,
-    )
-    return out - late[..., sets.entry_start]
+    carried = sets.G_t * prefix[..., sets.start]
+    if sets.windows is not None:
+        return _observed_sums(v, sets.windows) + carried
+    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
+    suffix = _cumsum(v[..., ::-1])[..., ::-1]
+    return suffix[..., sets.start] + carried
+
+
+@primitive
+def _observed_sums(v: Any, windows: WindowSums) -> Any:
+    """``windows.by_time`` along the last axis of ``v``."""
+    return np.moveaxis(windows.by_time(np.moveaxis(v, -1, 0)), 0, -1)
+
+
+@primitive
+def _observed_weights(q: Any, windows: WindowSums) -> Any:
+    """``windows.by_row`` along the last axis of ``q``: the transpose of
+    :func:`_observed_sums`, and so its derivative."""
+    return np.moveaxis(windows.by_row(np.moveaxis(q, -1, 0)), 0, -1)
+
+
+defvjp(
+    _observed_sums,
+    lambda ans, v, windows: lambda g: _observed_weights(g, windows),
+    argnums=(0,),
+)
+defvjp(
+    _observed_weights,
+    lambda ans, q, windows: lambda g: _observed_sums(g, windows),
+    argnums=(0,),
+)
 
 
 def _entry_risk_sets(
@@ -1863,7 +1960,7 @@ def _entry_risk_sets(
 
     competing_over_G = np.where(weighted, 1.0 / weight(x), 0.0)[order]
     entry = tl[order]
-    entry_order = np.argsort(entry, kind="mergesort")
+    entry_events = np.searchsorted(times, entry, side="right")
     return _RiskSets(
         order,
         times,
@@ -1872,9 +1969,12 @@ def _entry_risk_sets(
         weight(times),
         competing_over_G,
         entry,
-        np.searchsorted(times, entry, side="right"),
-        entry_order,
-        np.searchsorted(entry[entry_order], times, side="left"),
+        entry_events,
+        WindowSums(
+            entry_events,
+            np.searchsorted(times, x[order], side="right"),
+            times.size,
+        ),
     )
 
 
@@ -1904,15 +2004,11 @@ def _risk_set_weights(q: npt.NDArray, sets: _RiskSets) -> npt.NDArray:
     delayed entry it is not in those at or before its entry.
     """
     rows = sets.order.size
-    at_or_before = _cumsum(np.bincount(sets.start, q, minlength=rows))
     later = np.bincount(sets.start, q * sets.G_t, minlength=rows + 1)
-    after = _cumsum(later[::-1])[::-1][1:]
-    out = at_or_before + sets.competing_over_G * after
-    if sets.entry_events is None:
-        return out
-    # Less the event times at or before the row's entry.
-    entered = np.concatenate([[0.0], _cumsum(q)])
-    return out - entered[sets.entry_events]
+    carried = sets.competing_over_G * _cumsum(later[::-1])[::-1][1:]
+    if sets.windows is not None:
+        return sets.windows.by_row(q) + carried
+    return _cumsum(np.bincount(sets.start, q, minlength=rows)) + carried
 
 
 def _cumsum(v: Any) -> Any:
@@ -2294,6 +2390,9 @@ class FineGrayModel(
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"unknown"``
     #: for a model restored from a dict saved without it.
     maximum: str
+    #: The most the log partial likelihood can be below its maximum, where
+    #: that is proven; otherwise ``None``.
+    maximum_gap: float | None = None
     #: The negative weighted partial log-likelihood the fit maximised, of
     #: the coefficients it did not alias, on the centred covariates (less
     #: its value at 0); ``None`` on a restored model (not saved).
@@ -2351,6 +2450,7 @@ class FineGrayModel(
         self._ic_n = fit.get("ic_n")
         self.res = fit["res"]
         self.maximum = fit.get("maximum", "unknown")
+        self.maximum_gap = fit.get("maximum_gap")
         self._objective = fit.get("objective")
         self._fit_data = fit.get("fit_data")
         self.penalty = fit.get("penalty")
@@ -2581,7 +2681,7 @@ class FineGrayModel(
             "p_values": np.asarray(self.p_values, dtype=float).tolist(),
             # The key every model's dict stores it under (#605).
             "_neg_ll": float(self._neg_ll),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.strata_baselines is None:
             out["baseline_times"] = np.asarray(
@@ -2687,6 +2787,7 @@ class FineGrayModel(
                 "ic_n": cls._restored_ic_n(model_dict),
                 "res": None,
                 "maximum": restored_maximum(model_dict),
+                "maximum_gap": restored_gap(model_dict),
                 "weighted": weighted,
                 "effective_n": model_dict.get("effective_n"),
                 "n_clusters": model_dict.get("n_clusters"),
@@ -3482,14 +3583,16 @@ class FineGray_(FitterRepr):
             the model-based ones are ``standard_errors(robust=False)``
             and ``summary(robust=False)`` (see
             :meth:`~FineGrayModel.covariance`).
-            Where a covariate, or a combination of them, separates the
-            events of interest from the rest of their risk sets, the
-            weighted partial likelihood has no finite maximum: the fit
-            warns ("No finite maximum", naming the coefficients and, for
-            a combination, their proportion), ``maximum`` is ``"no finite
-            maximum"`` and those coefficients are meaningless (their
-            standard errors nan). This is decided from the data, as for
-            ``CoxPH``.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate, or a combination of them, separates the events
+            of interest from the rest of their risk sets: the weighted
+            partial likelihood then rises for ever, and there is no best
+            estimate. A ``ValueError``; the message names the covariates,
+            which way they run and what to do. It is proven from the data,
+            as for ``CoxPH``.
 
         Examples
         --------

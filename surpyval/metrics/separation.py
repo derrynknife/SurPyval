@@ -71,6 +71,7 @@ from surpyval.metrics.concordance import (
     _finite,
     _interval,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import check_option, validate_1d
 
 __all__ = [
@@ -711,7 +712,17 @@ def royston_d(
             "one: D is 0 by definition. Score subjects that differ."
         )
     q = _normal_scores(s, tie_tol)
-    fit = CoxPH.fit(x_arr, q.reshape(-1, 1), c=c_arr)
+    try:
+        fit = CoxPH.fit(x_arr, q.reshape(-1, 1), c=c_arr)
+    except NoFiniteMaximumError:
+        raise NoFiniteMaximumError(
+            "D has no finite value on these data: each subject that has the "
+            "event has the highest score (or each has the lowest) of all "
+            "those still at risk, so the score separates them completely and "
+            "the log hazard ratio that D is made of grows without bound. "
+            "Compare such scores with surpyval.metrics.concordance_index, "
+            "which is 1 (or 0) here, or score more subjects."
+        ) from None
     b = float(np.asarray(fit.beta, dtype=float)[0])
     se = float(np.sqrt(fit.covariance()[0, 0]))
     return RoystonD(KAPPA * b, KAPPA * se, alpha_ci, x_arr.size, events)

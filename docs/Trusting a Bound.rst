@@ -209,6 +209,8 @@ likelihood-ratio bound is the end of it.
        ``method="lr"`` where the model offers it.
    * - *No finite maximum* (when the model was fitted)
      - The fit ran off without settling: the data do not determine this model.
+       (Data proven to do so are refused with an error that begins the same
+       way, and there is no model.)
        ``model.maximum`` says so. Some of its bounds are refused.
      - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
@@ -418,7 +420,7 @@ it can matter, unless its entry says otherwise:
   anything there: the bound is the one near the estimate, with a warning.
   A bound on ``hf`` or ``df`` can still be short. These regressions compare it
   with the region as it looks in those coordinates, and warn where the region is
-  seen to go on past it: on 149 random fits, 87 of the 89 calls with a short
+  seen to go on past it: on 149 random fits, 96 of the 99 calls with a short
   bound had a warning. Another bound of a regression on truncated data
   (``mean_cb``, ``rmst_cb``, a coefficient, along a covariate path, a ``Gamma``
   baseline) can stop short along such a ridge, often with no warning. Compare

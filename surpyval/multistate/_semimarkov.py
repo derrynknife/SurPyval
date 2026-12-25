@@ -55,7 +55,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate._hazards import refuse_undefined
+from surpyval.multistate._hazards import is_signed, refuse_undefined
 
 #: The default accuracy of an occupation probability over the span of the
 #: data (the largest absolute change at the grid's nodes when the step is
@@ -156,13 +156,15 @@ class Model:
         self._from = np.zeros((self.frm.size, k))
         self._from[np.arange(self.frm.size), self.frm] = 1.0
         self.order = topological_order(self.frm, self.to, k)
+        #: Below this a hazard is rounding: 0, or none (an additive hazard)
+        self.least = -np.inf if is_signed(cumhaz) else 0.0
 
     def survival(self, u: npt.NDArray) -> npt.NDArray:
         """``(len(u), K)``: the probability of staying in each state for
         ``u``."""
         H = _checked(self.cumhaz, u, False)
         with np.errstate(over="ignore"):
-            return np.exp(-np.clip(H, 0.0, None) @ self._from)
+            return np.exp(-np.clip(H, self.least, None) @ self._from)
 
     def _parts(self, u: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         """The densities ``(len(u), T)`` and survivals ``(len(u), K)`` at
@@ -171,7 +173,7 @@ class Model:
         rate = _checked(self.cumhaz, u, True)
         Sf = S[:, self.frm]
         with np.errstate(invalid="ignore", over="ignore"):
-            f = np.where(Sf > 0, np.clip(rate, 0.0, None) * Sf, 0.0)
+            f = np.where(Sf > 0, np.clip(rate, self.least, None) * Sf, 0.0)
         return f, S
 
     def weights(self, h: float, n: int) -> Weights:
@@ -215,11 +217,12 @@ class Model:
         dKb = wb @ S
         # (0, eps]: the share of each transition by its cumulative hazard
         eps = float(lo[-1])
-        H = np.clip(_checked(self.cumhaz, np.array([eps]), False)[0], 0, None)
+        H = _checked(self.cumhaz, np.array([eps]), False)[0]
+        H = np.clip(H, self.least, None)
         Hg = H @ self._from
         Hf = Hg[self.frm]
         with np.errstate(invalid="ignore", divide="ignore"):
-            share = np.where(Hf > 0, H / Hf, 0.0)
+            share = np.where(Hf != 0, H / Hf, 0.0)
         tiny = share * -np.expm1(-Hf)
         dF = dF + tiny
         dIb = dIb + tiny * (end - 0.5 * eps)
@@ -307,10 +310,10 @@ def solve(model: Model, weights: Weights, p0: npt.NDArray) -> npt.NDArray:
         for t in range(frm.size):
             n_hat[:, to[t]] += g_hat[:, frm[t]] * W_hat[t]
         generation = np.clip(
-            np.fft.irfft(n_hat, size, axis=-1)[..., :n], 0, None
+            np.fft.irfft(n_hat, size, axis=-1)[..., :n], model.least, None
         )
         total += generation
-        if float(generation.sum(axis=(1, 2)).max()) < _NEGLIGIBLE:
+        if float(np.abs(generation).sum(axis=(1, 2)).max()) < _NEGLIGIBLE:
             break
     else:
         from surpyval.utils.warnings import caller_stacklevel

@@ -18,7 +18,11 @@ from surpyval.univariate.parametric.fitters._truncated_limits import (
     exponential_limit,
     past_the_family,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 GUMBEL = {
     "x": [-2.758365, -2.459589, -2.459589, -3.419851, -2.459589, -2.459589]
@@ -64,7 +68,10 @@ def fitted(dist, **data):
 
 
 def test_a_gumbel_on_its_way_to_a_constant_rate_says_so():
-    model, said = fitted(sp.Gumbel, **GUMBEL)
+    with pytest.raises(NoFiniteMaximumError, match="every unit entered late"):
+        sp.Gumbel.fit(**GUMBEL)
+    with fit_anyway():
+        model, said = fitted(sp.Gumbel, **GUMBEL)
     assert model.maximum == "no finite maximum"
     assert len(said) == 1 and said[0].startswith("No finite maximum")
     assert "as mu (" in said[0] and "sigma (" in said[0]

@@ -20,6 +20,7 @@ from surpyval import AalenAdditive, CoxAalen, CoxPH, LandmarkCox
 from surpyval.datasets import load_rossi_static
 from surpyval.recurrent import AndersenGill, CauseSpecificAndersenGill
 from surpyval.utils.linalg import bootstrap_quantile
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.weights import WeightedRefusal
 
 
@@ -47,7 +48,8 @@ def _hand(model, rs, seed, n_boot, value):
     """``value(rows)`` of the public fit of each resample's rows, on the
     engine's stream."""
     rng = np.random.default_rng(seed)
-    with warnings.catch_warnings():
+    # (a resample with no maximum is kept at its limit, as the engine does)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return [value(rs.draw(rng).drawn) for _ in range(n_boot)]
 
@@ -394,7 +396,10 @@ def test_wlw_event_number_no_item_drawn_reached_is_missing():
     c[2] = 0
     order = np.lexsort((x, i))
     x, i, c, Z = x[order], i[order], c[order], Z[order]
-    model = WeiLinWeissfeld.fit(x, Z, i=i, c=c)
+    # (every event has the highest covariate of the items at risk of the same
+    # event number: refused, but for a caller that wants the fit)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = WeiLinWeissfeld.fit(x, Z, i=i, c=c)
     k = max(model.strata)
 
     def value(drawn):

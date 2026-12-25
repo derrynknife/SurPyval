@@ -203,7 +203,7 @@ def rows_of(
 Number = dict
 
 
-def _exactly(value: float | Fraction) -> Fraction:
+def exactly(value: float | Fraction) -> Fraction:
     """``value`` as the decimal it was written as: 0.1 is one tenth, not the
     double next to it. (A fraction is itself.)"""
     if isinstance(value, Fraction):
@@ -256,7 +256,7 @@ def _sign(number: Number) -> int | None:
     return 0 if product == 1 else None
 
 
-def _solve(
+def solve_exactly(
     A: list[list[Fraction]], rhs: list[Number], free: list[Fraction]
 ) -> list[Number] | None:
     """Numbers ``v`` with ``A v = rhs`` exactly, a coordinate that the
@@ -540,11 +540,11 @@ def _held_still(
         counts = ~np.array(rows.logs or (False,) * coefs.size, dtype=bool)
     use = np.flatnonzero(counts & ~in_log)
     moving = np.r_[raw[:first], coefs[use]]
-    guess = [_exactly(v).limit_denominator(10**9) for v in moving]
+    guess = [exactly(v).limit_denominator(10**9) for v in moving]
     # The coefficient of a log has to be a fraction for its sums with the
     # other logs to be known exactly: one with few digits is tried
     turns = {
-        j: _exactly(coefs[j]).limit_denominator(1000)
+        j: exactly(coefs[j]).limit_denominator(1000)
         for j in np.flatnonzero(in_log).tolist()
     }
     both = [*use.tolist(), *turns]
@@ -563,19 +563,19 @@ def _held_still(
             if key in seen:
                 continue
             columns = [Fraction(1)] * first
-            columns += [_exactly(v) for v in z[: use.size]]
+            columns += [exactly(v) for v in z[: use.size]]
             y: Number = {}
             if tight and model.log:
-                age = _exactly(age) * (1 if by is None else by[i])
+                age = exactly(age) * (1 if by is None else by[i])
                 y = {age: Fraction(1)} if age != 1 else {}
             elif tight and age:
-                y = {None: _exactly(age)}
+                y = {None: exactly(age)}
             seems = float(np.dot([float(v) for v in columns], moving))
             seems += _float(y)
             for value, (j, turn) in zip(z[use.size :], turns.items()):
                 seems += coefs[j] * math.log(value)
                 if value != 1:
-                    _plus(y, {_exactly(value): Fraction(1)}, turn)
+                    _plus(y, {exactly(value): Fraction(1)}, turn)
             seen[key] = columns, y, abs(seems * size)
         return list(seen.values())
 
@@ -595,7 +595,7 @@ def _held_still(
     def tried(held: list) -> tuple[list[Number] | None, list]:
         """The direction that leaves the rows ``held`` still, where it is
         one that will do, and the rows that it moves the wrong way."""
-        v = _solve(
+        v = solve_exactly(
             [columns for columns, *_ in held],
             [{term: -c for term, c in y.items()} for _, y, _ in held],
             guess,
@@ -611,7 +611,7 @@ def _held_still(
         return (None if wrong or moved == level else v), wrong
 
     if not near_ties:
-        v, _ = tried(_independent(still + near))
+        v, _ = tried(independent_rows(still + near))
     else:
         # (another of a group is held where one moves some the wrong way)
         v = None
@@ -633,7 +633,7 @@ def _held_still(
     return along
 
 
-def _independent(held: list) -> list:
+def independent_rows(held: list) -> list:
     """Some of the rows ``held`` whose columns say all that they say
     together (the others are tried on the answer, as every row is)."""
     if not held:
@@ -835,7 +835,7 @@ def direction_of(
 def fractions_of(Z: npt.NDArray) -> npt.NDArray:
     """The numbers of ``Z`` as the decimals that they were written as."""
     out = np.empty(Z.shape, dtype=object)
-    out.ravel()[:] = [_exactly(v) for v in Z.ravel().tolist()]
+    out.ravel()[:] = [exactly(v) for v in Z.ravel().tolist()]
     return out
 
 

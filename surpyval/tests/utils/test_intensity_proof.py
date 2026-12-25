@@ -2,8 +2,13 @@
 proportional, is at the maximum of its likelihood
 (``utils.intensity_proof``)."""
 
+import warnings
+
+import autograd.numpy as anp
+import mpmath as mp
 import numpy as np
 import pytest
+from autograd import grad, hessian
 from scipy.optimize import minimize
 
 from surpyval.recurrent import (
@@ -11,9 +16,16 @@ from surpyval.recurrent import (
     CrowAMSAA,
     Duane,
     GoelOkumoto,
+    ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
 )
-from surpyval.utils.intensity_proof import prove_intensity
+from surpyval.recurrent.parametric.nhpp_fitter import nhpp_log_likelihood
+from surpyval.utils.intensity_proof import (
+    _derivatives,
+    _tail_integrals,
+    _windows_of,
+    prove_intensity,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
@@ -175,3 +187,175 @@ def test_nothing_is_said_of_counts_and_of_other_intensities():
     windows = np.array([[0.0, 10.0], [10.0, 20.0], [20.0, 30.0]])
     counts = {"x": windows, "i": [1] * 3, "c": [2] * 3, "n": [5, 3, 2]}
     assert prove_intensity(CrowAMSAA, _data(counts), [5.0, 1.0]) is None
+
+
+# -- the slopes, written out --------------------------------------------------
+
+
+@pytest.mark.parametrize("b", [0.0, 1e-9, 1e-3, 0.1, 0.9, 3.0, 40.0])
+def test_the_integrals_are_theirs_to_the_last_digits(b):
+    widths = np.array([0.0, 1e-8, 0.3, 1.0, 1.2, 25.0, np.inf])
+    if b == 0:
+        widths = widths[:-1]
+    found = _tail_integrals(b, widths)
+    with mp.workdps(40):
+        for k, width in enumerate(widths):
+            for power in range(3):
+                end = mp.inf if np.isinf(width) else mp.mpf(float(width))
+                rate = mp.mpf(b)
+                if b == 0:
+                    true = end ** (power + 1) / (power + 1)
+                else:
+                    true = mp.gammainc(power + 1, 0, rate * end)
+                    true /= rate ** (power + 1)
+                assert float(found[power][k]) == pytest.approx(
+                    float(true), rel=1e-13
+                )
+
+
+@pytest.mark.parametrize("name", ["CrowAMSAA", "CoxLewis"])
+def test_the_derivatives_are_those_of_the_likelihood(name):
+    """Against autograd's of the likelihood that the fits maximise, for
+    systems that all entered late (autograd has none at age 0)."""
+    dist = PROCESSES[name]
+    powers = name == "CrowAMSAA"
+    rng = np.random.default_rng([20261225, 91])
+    rows, Z = _rows(_systems(rng, 4, late=True))
+    Z = np.c_[Z, rng.normal(size=4)[np.array(rows["i"])]]
+    data = _data(rows, Z)
+    split = data.split_for_nhpp_likelihood()
+    eta_rows = {"o": Z[split["mask_o"]], "right": Z[split["mask_right"]]}
+    none = np.zeros((0, 2))
+    eta_rows |= dict.fromkeys(("left", "i", "sel", "gap"), none)
+
+    def by_hand(t):
+        a, b = t[0], t[1]
+        if powers:
+            p = (anp.exp((anp.log(b) - a) / b), b)
+        else:
+            p = (a, b)
+        return nhpp_log_likelihood(
+            lambda x: dist.cif(x, *p),
+            lambda x: dist.log_iif(x, *p),
+            split,
+            {key: anp.dot(z, t[2:]) for key, z in eta_rows.items()},
+        )
+
+    at = _derivatives(_windows_of(data, Z), powers)
+    for t in ([-3.0, 1.4, 0.3, -0.2], [-2.0, 0.4 if powers else -0.1, 0, 1]):
+        t = np.array(t, dtype=float)
+        value, slope, minus = at(t)
+        other = at(t + 0.01)[0]
+        assert slope == pytest.approx(grad(by_hand)(t), rel=1e-9)
+        assert minus == pytest.approx(-hessian(by_hand)(t), rel=1e-8)
+        assert other - value == pytest.approx(
+            float(by_hand(t + 0.01) - by_hand(t)), rel=1e-7
+        )
+
+
+# -- a constant rate, covariates that change, and the fits themselves ---------
+
+
+def _poisson(rows, coefs):
+    """The log-likelihood of counts over windows, less its constant."""
+    start, end, count, z = rows
+    mean = np.exp(coefs[0] + z * coefs[1]) * (end - start)
+    return float(np.sum(count * np.log(mean) - mean))
+
+
+def test_a_constant_rate_is_proven_with_counts_too():
+    for seed in range(10):
+        rng = np.random.default_rng([20261225, 92, seed])
+        end = np.cumsum(rng.uniform(1, 9, (6, 3)), axis=1)
+        start = np.c_[np.zeros(6), end[:, :-1]]
+        z = np.repeat([0.0, 1.0], 3)
+        count = rng.poisson(0.4 * np.exp(0.6 * z)[:, None] * (end - start))
+        assert count[:3].sum() and count[3:].sum()
+        rows = (
+            start.ravel(),
+            end.ravel(),
+            count.ravel(),
+            np.repeat(z, 3),
+        )
+        model = ProportionalIntensityHPP.fit(
+            np.column_stack(rows[:2]),
+            rows[3][:, None],
+            i=np.repeat(range(6), 3),
+            c=np.full(18, 2),
+            n=rows[2],
+        )
+        assert model.maximum == "verified"
+        assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+        # (two groups: each rate is its count over its time)
+        best = [
+            np.log(count[a:b].sum() / (end - start)[a:b].sum())
+            for a, b in ((0, 3), (3, 6))
+        ]
+        best = np.array([best[0], best[1] - best[0]])
+        fitted = np.r_[np.log(model.params), model.coeffs]
+        short = _poisson(rows, best) - _poisson(rows, fitted)
+        assert -1e-12 < short <= model.maximum_gap
+
+
+@pytest.mark.parametrize("name", [*PROCESSES, "constant"])
+def test_covariates_that_change_with_time_are_proven(name):
+    """A load that is raised half way through each system's record, in rows
+    of its own; the same rows cut in two are the same proof."""
+    rng = np.random.default_rng([20261225, 93])
+    i, xl, xr, c, z = [], [], [], [], []
+    for k in range(8):
+        turn, end = rng.uniform(8, 12), rng.uniform(20, 30)
+        times = np.sort(rng.uniform(0, end, rng.poisson(6) + 1))
+        ends = np.unique(np.r_[times, turn, end])
+        begins = np.r_[0.0, ends[:-1]]
+        i += [k] * ends.size
+        xl, xr = [*xl, *begins], [*xr, *ends]
+        c += [int(t not in times) for t in ends]
+        z += [float(b >= turn) for b in begins]
+    if name == "constant":
+        fit = ProportionalIntensityHPP.fit_tvc
+        options = {}
+    else:
+        fit = ProportionalIntensityNHPP.fit_tvc
+        options = {"baseline": PROCESSES[name]}
+    model = fit(i, xl, xr, c, np.c_[z], **options)
+    assert model.maximum == "verified"
+    assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+    cut = [(a + b) / 2 for a, b in zip(xl, xr)]
+    twice = fit(
+        [*i, *i],
+        [*xl, *cut],
+        [*cut, *xr],
+        [1] * len(c) + c,
+        np.c_[[*z, *z]],
+        **options,
+    )
+    assert twice.maximum == "verified"
+    full, again = (np.r_[m.params, m.coeffs] for m in (model, twice))
+    assert again == pytest.approx(full, rel=1e-3)
+    assert twice.neg_ll() == pytest.approx(model.neg_ll(), abs=3e-6)
+
+
+@pytest.mark.parametrize("name", PROCESSES)
+def test_the_fits_say_so_and_warn_of_nothing(name):
+    """Late starts too; events counted over intervals, and items that are in
+    the data because they failed, have no proof."""
+    rng = np.random.default_rng([20261225, 94, list(PROCESSES).index(name)])
+    dist = PROCESSES[name]
+    for late in (False, True):
+        rows, Z = _rows(_systems(rng, 6, late))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            plain = dist.fit(**rows)
+            both = ProportionalIntensityNHPP.fit(Z=Z, baseline=dist, **rows)
+        for model in (plain, both):
+            assert model.maximum == "verified"
+            assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+    windows = np.array([[0.0, 10], [10, 20], [20, 30], [0, 10], [10, 25]])
+    counted = dist.fit(
+        windows, i=[1] * 3 + [2] * 2, c=[2] * 5, n=[2, 3, 5, 1, 4]
+    )
+    assert (counted.maximum, counted.maximum_gap) == ("not proven", None)
+    x, i = rows["x"], rows["i"]
+    chosen = dist.fit(x, i=i, c=rows["c"], tr=np.full(len(x), 80.0))
+    assert (chosen.maximum, chosen.maximum_gap) == ("not proven", None)

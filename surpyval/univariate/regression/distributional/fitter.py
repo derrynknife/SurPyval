@@ -94,6 +94,7 @@ from .._fit_skeleton import (
     say_verdict,
     search_derivatives,
     uniform_draws,
+    unless_level,
     verdict_limits,
 )
 from .._likelihood import (
@@ -891,32 +892,25 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
-            verdict = _prove(bound, fun, verdict, data_c, held, space)
-            higher = None
-            if verdict.gap is None:
-                starts = bound._other_starts(
-                    data_c, held, space, verdict.res.x
-                )
-                if starts and user_init:
-                    # (a start given is not trusted alone)
-                    starts.append(default_init())
-                verdict, higher = _other_peaks(
+            verdict, higher = _settle(
+                bound,
+                fun,
+                verdict,
+                (data, data_c, Z_data),
+                held,
+                space,
+                refuse,
+                default_init if user_init else None,
+                lambda res, at: judge_search(
                     fun,
-                    verdict,
-                    starts,
-                    lambda res, at: judge_search(
-                        fun,
-                        res,
-                        coef_free,
-                        at,
-                        n_obs,
-                        floor=floor,
-                        one_sided=(),
-                        baseline=baseline,
-                    ),
-                )
-            verdict = _refuse_or_tie(
-                bound, verdict, data_c, held, space, Z_data, refuse
+                    res,
+                    coef_free,
+                    at,
+                    n_obs,
+                    floor=floor,
+                    one_sided=(),
+                    baseline=baseline,
+                ),
             )
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
@@ -1972,6 +1966,54 @@ def _prove(
             res.x, res.fun, res.success = x, float(fun(x)), True
             derivatives = search_derivatives(fun, x)
     return SearchVerdict(res, "verified", derivatives, [], (), proof.short_by)
+
+
+def _settle(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    rows: tuple[SurpyvalData, SurpyvalData, npt.NDArray],
+    held: dict,
+    space: _SearchSpace,
+    refuse: bool,
+    usual_start: Any,
+    judge: Any,
+) -> "tuple[Any, float | None]":
+    """What is made of the search's ``verdict``, and how much higher the
+    likelihood is elsewhere where that is known (:func:`_other_peaks`).
+    ``rows`` are the data as given, with the covariates measured from their
+    means, and the covariates as given; ``usual_start`` gives the start that
+    was not used for the user's own.
+
+    First whether the fit is one of many with the highest likelihood there is
+    (``unless_level``): there is then no single one to prove. If not, the
+    proof, else other starts, and what the data rule out. A search from
+    another start can end on a level too, so that is asked again of an answer
+    that is a new one."""
+    data, centred, Z = rows
+
+    def level(verdict: Any) -> Any:
+        return unless_level(verdict, data, bound.dist, COVARIATES)
+
+    asked = level(verdict)
+    if asked is not verdict:
+        return asked, None
+    verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
+    if verdict.gap is None:
+        before = verdict.res
+        starts = bound._other_starts(centred, held, space, before.x)
+        if starts and usual_start is not None:
+            # (a start given is not trusted alone)
+            starts.append(usual_start())
+        verdict, higher = _other_peaks(fun, verdict, starts, judge)
+        if verdict.res is not before:
+            asked = level(verdict)
+            if asked is not verdict:
+                return asked, None
+    return (
+        _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse),
+        higher,
+    )
 
 
 def _refuse_or_tie(

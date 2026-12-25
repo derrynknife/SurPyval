@@ -66,12 +66,6 @@ from surpyval.utils.no_bayes import (
     refuses_fit_bayes,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
-from surpyval.utils.no_maximum_proof import (
-    Model,
-    direction_of,
-    fractions_of,
-    rows_of,
-)
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
@@ -786,86 +780,77 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     return aliased
 
 
+def _compared(panel: _Panel, Z: npt.NDArray, how: str = "pseudo") -> tuple:
+    """The inspections as ``univariate.regression._baseline_runoff``
+    compares them, with the covariates ``Z`` of each: a unit with a count
+    above 0 by an inspection is held at its mean there, one with none may
+    only fall below it, and is compared from the first inspection that found
+    an event. A unit that never counted one enters the likelihood of the
+    counts between inspections (``how="MLE"``) by its mean at its last
+    inspection alone, whose condition implies those of the others."""
+    from surpyval.univariate.regression._baseline_runoff import curve_rows
+
+    at = panel.hi + 1
+    ran = at
+    if how == "MLE":
+        last = np.r_[panel.unit[1:] != panel.unit[:-1], True]
+        ran = np.where((panel.total[panel.unit] > 0) | last, at, 0)
+    return curve_rows(np.where(panel.N > 0, at, 0), ran, Z)
+
+
 def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
     """A direction ``d`` of the coefficients (in the units of the panel's
-    covariates, the largest component 1 in size) along which the
-    proportional means likelihoods keep increasing without bound, or
-    ``None`` where they have a finite maximum; from the data alone, so
-    that the verdict does not depend on where a search stopped (as
-    ``cox_separation.runoff_direction`` decides it for a Cox fit, #392).
-
-    Along ``beta + s d``, with the baseline at each inspection time ``t_k``
-    scaled by ``exp(s g_k)``, each inspection's term of the
-    pseudo-likelihood (a Poisson term in the unit's cumulative count)
-    tends to ``s`` times ``N (g_k + d'z) - [the expected count's rate]``.
-    It stays bounded only if ``g_k + d'z <= 0`` at every inspection, with
-    equality where the cumulative count ``N`` is positive, and ``g`` is
-    non-decreasing (the mean function is); a direction meeting these and
-    strictly below 0 at some inspection raises the likelihood without
-    bound, as the expected counts there shrink to 0 while every other
-    term holds. The pseudo-likelihood is jointly concave in the log mean
-    function and ``beta``, so such a direction exists exactly when its
-    maximum is not finite. Inspection times before the first positive
-    cumulative count are left out (the mean function's estimate is 0
-    there whatever ``beta`` is). The likelihood of the interval counts
-    leads to the same conditions (a unit's mean function is held level
-    from its first event on, at most level before it), so one rule serves
-    both ``how`` methods.
+    covariates, the largest component 1 in size) along which, the mean
+    function moving with them, neither likelihood of the proportional means
+    model (``how``) ever falls, or ``None`` where none is proven; from the
+    data alone, so that the verdict does not depend on where a search
+    stopped. The proof is in ``univariate.regression._baseline_runoff``:
+    each inspection's term of the pseudo-likelihood, ``N log m - m`` in the
+    unit's mean count ``m``, stays where it is or rises, and so does the
+    likelihood of the counts between inspections.
 
     The typical case is a covariate (or level) whose units count no
     events: every unit with events has the largest ``d'z``. With unit
     inspection schedules that differ, units with no events by a time
     while others have them can separate in the same way, as a Cox
-    partial likelihood does.
-
-    With ``g`` the least that the inspections with events allow, the
-    conditions are on ``d`` alone: at one time, the units with events have
-    one ``d'z``; at a later time theirs is no higher; and a unit without
-    events has none higher than the units with events by then, some a lower
-    one. A linear programme suggests the direction, and it is taken only
-    where exact arithmetic confirms it on the covariates as given
-    (``utils.no_maximum_proof``): units that overlap by less than the
-    programme can tell do have a maximum, however far out.
-    """
-    assert panel.Z is not None
-    positive = panel.N > 0
-    if panel.Z.shape[1] == 0 or not np.any(positive):
-        return None
-    # The distinct covariates, and each inspection's
-    Z, of_unit = np.unique(panel.Z, axis=0, return_inverse=True)
-    row = of_unit.ravel()[panel.unit]
-    # One inspection with events for each time that has one, and the time
-    # of the last such up to every inspection
-    times, one = np.unique(panel.hi[positive], return_index=True)
-    known = row[positive][one]
-    at = np.searchsorted(times, panel.hi, side="right") - 1
-    before = at >= 0
-
-    def pairs(of: npt.NDArray, to: npt.NDArray) -> npt.NDArray:
-        both = np.column_stack([of, to])
-        return np.unique(both[both[:, 0] != both[:, 1]], axis=0)
-
-    level = pairs(row[positive], known[at[positive]])
-    later = pairs(known[1:], known[:-1])
-    none = pairs(row[before & ~positive], known[at[before & ~positive]])
-    if not len(none):
-        return None
-    a, b = np.vstack([level, later, none]).T
-    high = np.full(a.size, np.inf)
-    high[: len(level)] = 1.0
-    d = direction_of(
-        Model(constant=False),
-        rows_of(np.ones(a.size), high, Z[a] - Z[b]),
-        lambda: np.subtract(fractions_of(Z[a]), fractions_of(Z[b])),
+    partial likelihood does."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        proven_runoff,
     )
-    if d is None:
-        return None
-    # (a direction that only orders the units with events in time changes
-    # nothing: some unit without has to fall)
-    apart = Z[none[:, 0]] - Z[none[:, 1]]
-    if not np.any(apart @ d < -1e-12 * (np.abs(apart) @ np.abs(d))):
-        return None
-    return d / np.abs(d).max()
+
+    assert panel.Z is not None
+    rows, _ = _compared(panel, panel.Z[panel.unit])
+    x, compared, c, n, tl, strata = rows
+    found = proven_runoff(x, compared, c, n, tl, strata, "kp")
+    return None if found is None else found[0]
+
+
+def _refuse_runoff(panel: _Panel, kept: npt.NDArray, p: int, how: str) -> None:
+    """Refuse the ``panel`` where the coefficients are proven to run off
+    with the mean function (:func:`_runoff_direction`). ``kept`` are the
+    columns, of ``p``, that the panel's covariates are."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refuse_if_separated,
+    )
+
+    assert panel.Z is not None
+    Z = np.zeros((panel.unit.size, p))
+    Z[:, kept] = panel.Z[panel.unit]
+    rows, rises = _compared(panel, Z, how)
+    refuse_if_separated(
+        rows,
+        f"{LEAVE_OUT}. PanelCountMCF gives the mean count of each group "
+        "without a coefficient.",
+        "kp",
+        kept,
+        rises=rises,
+        what=(
+            "the pseudo-likelihood" if how == "pseudo" else "the likelihood"
+        ),
+        event="every unit that had counted an event by some inspection",
+        among="the units inspected then or later",
+    )
 
 
 def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
@@ -1705,6 +1690,7 @@ class PanelCountRegression(SerialisableMixin):
                 init_arr = init_arr[kept]
         if init_arr is not None:
             init_arr = np.nan_to_num(init_arr)
+        _refuse_runoff(panel, kept, p, how)
         out = cls._from_panel(panel, how, init_arr)
         out.aliased = aliased
         out._kept = kept

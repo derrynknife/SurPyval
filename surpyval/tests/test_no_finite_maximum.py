@@ -33,6 +33,7 @@ from surpyval.multivariate.parametric.copula.copula import (
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -81,7 +82,10 @@ def test_comonotone_data_warn(copula):
     # 105.5 (with a log-likelihood of inf, and 230 raw numpy overflow
     # warnings), Gaussian rho at its cap of 0.9999, all without a word.
     X = np.column_stack([_X1, _X1 / 2])
-    model, caught = _caught(copula.fit, X, margins=_MARGINS)
+    # (Where rounding leaves the margins' probabilities exactly equal, the
+    # fit refuses the data instead: ``fit_anyway`` gives the warning.)
+    with fit_anyway():
+        model, caught = _caught(copula.fit, X, margins=_MARGINS)
     _one_no_maximum(caught, "perfectly concordant", "comonotone")
     assert np.isfinite(model.params).all()
 
@@ -109,7 +113,7 @@ def test_a_family_without_negative_dependence_is_not_told_about_it():
     message = str(caught[0].message)
     assert "No finite maximum" not in message
     assert "the bound of the family's range" in message
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 @pytest.mark.parametrize("copula", [Clayton, Gumbel, Frank, Gaussian])
@@ -126,7 +130,8 @@ def test_541_perfectly_dependent_elliptical_fit_reaches_a_valid_rho(
     # rho was clipped to +-0.9999 inside the formulas; the search now runs
     # it as far as a double goes, keeps it inside (-1, 1), and warns once.
     X = np.column_stack([_X1, _X1 / 2 if sign > 0 else 100.0 - _X1])
-    model, caught = _caught(copula.fit, X, margins=_MARGINS)
+    with fit_anyway():  # (as in test_comonotone_data_warn)
+        model, caught = _caught(copula.fit, X, margins=_MARGINS)
     kind = "comonotone" if sign > 0 else "countermonotone"
     _one_no_maximum(caught, kind)
     rho = model.params[0]
@@ -144,7 +149,12 @@ def test_541_rho_running_to_one_on_censored_data_warns(copula, how):
     X = np.column_stack([_X1, 0.4 * _X1])
     c = np.column_stack([np.zeros(20, int), np.ones(20, int)])
     margins = [sp.Weibull.from_params([10, 2]), sp.Weibull.from_params([5, 2])]
-    model, caught = _caught(copula.fit, X, c=c, margins=margins, how=how)
+    if how == "IFM":
+        # With the margins held it is proven, and refused
+        with pytest.raises(NoFiniteMaximumError, match="rho tends to 1"):
+            copula.fit(X, c=c, margins=margins, how=how)
+    with fit_anyway():
+        model, caught = _caught(copula.fit, X, c=c, margins=margins, how=how)
     _one_no_maximum(caught, "rho runs to 1", "comonotone")
     assert 0.999 < model.params[0] < 1.0
 
