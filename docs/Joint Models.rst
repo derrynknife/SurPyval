@@ -3058,10 +3058,10 @@ The joint model (#891) is the standard one. It has:
   in the accelerated part an effective age for each (with several markers an effect of each marker's link), any of
   them shared (``shared=``), see :ref:`failure modes
   <joint-failure-modes>`;
-- predictions for one item given its readings, with Wald (delta method)
-  bounds, as arrays (``sf``, ``ff``, ``cb``) or as one item's dynamic
-  prediction (``predict``: the hazard, remaining life, the smoothed and
-  projected marker, and draws);
+- predictions for one item given its readings, as arrays with Wald (delta
+  method), likelihood-ratio and bootstrap bounds (``sf``, ``ff``, ``cb``), or
+  as one item's dynamic prediction with Wald bounds (``predict``: the hazard,
+  remaining life, the smoothed and projected marker, and draws);
 - the accuracy of those predictions at an age over a window (dynamic AUC,
   Brier score and calibration in ``surpyval.metrics``, with
   cross-validation by unit);
