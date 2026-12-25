@@ -413,6 +413,10 @@ class VirtualAgeCount:
         The latest time.
     start : array_like, optional
         The ages :meth:`count_from` starts from, 0 if not given.
+    rate : callable, optional
+        The lifetime's hazard rate, on arrays: needed where repairs age a
+        unit (``keep > 1``), to ages at which the cumulative hazards of a
+        step's two ends no longer differ in the digits they are held to.
     """
 
     #: Most values (age points times steps) of one march.
@@ -428,22 +432,46 @@ class VirtualAgeCount:
         keep: float,
         horizon: float,
         start: Any = 0.0,
+        rate: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> None:
         self.hazard = hazard
+        self.rate = rate if keep > 1.0 else None
+        if keep > 1.0:
+            # The age a repair leaves spans as many powers of ten, over the
+            # points in the time to a failure soon after the last.
+            self._inner = min(6 + 2 * int(np.log10(keep)), 14)
         self.keep = float(keep)
         self.horizon = float(horizon)
         self.start = np.atleast_1d(np.asarray(start, dtype=float))
+        #: The failures that take a unit past the oldest age, where that
+        #: would matter.
+        self.reached_by = np.inf
+        self.passed = False
         #: The oldest a unit can be by the horizon if repairs age none.
         self.reach = self.horizon + float(self.start.max())
         self.oldest = self._oldest_age()
         self.width = self._step_scale()
+        #: The age up to which the panels are as even as the steps.
+        self.near = min(self.oldest, self.reach)
+        if self.keep > 1.0 and self.near > 1000.0 * self.width:
+            self.near = min(self.near, self.horizon)
 
     def _first(self, t: Any, age: float = 0.0) -> np.ndarray:
         """The chance of a failure within ``t`` from ``age``."""
         t = np.atleast_1d(np.asarray(t, dtype=float))
+        return -np.expm1(-self._gained(age + 0.0 * t, t))
+
+    def _gained(self, age: np.ndarray, t: np.ndarray) -> np.ndarray:
+        """The cumulative hazard from ``age`` to ``age + t``."""
         with np.errstate(over="ignore", invalid="ignore"):
-            gained = self.hazard(age + t) - self.hazard(age + 0.0 * t)
-        return -np.expm1(-gained)
+            gained = self.hazard(age + t) - self.hazard(age)
+            if self.rate is None:
+                return gained
+            # By the hazard halfway, where t is a small share of the age:
+            # off by about the square of that share, and the difference by
+            # its inverse times the rounding.
+            middle = self.rate(age + 0.5 * t) * t
+        return np.where((t < 1e-5 * age) & np.isfinite(middle), middle, gained)
 
     def _oldest_age(self) -> float:
         """An age no system passes before the horizon, or passes with a
@@ -453,9 +481,7 @@ class VirtualAgeCount:
         where no such age comes first it is set past the horizon: the
         corner it makes stays clear of the ages that matter."""
         if self.keep > 1.0:
-            # Repairs age it: let it reach ages far past the horizon (the
-            # hazard there no longer rises, or the count is infinite).
-            return self.reach * 1e8
+            return self._settled_age()
         far = self.horizon + self.reach
         ages = far * np.linspace(0.0, 1.0, 4001)[1:]
         with np.errstate(over="ignore", invalid="ignore"):
@@ -463,6 +489,33 @@ class VirtualAgeCount:
             gained = self.hazard(ages) - self.hazard(last)
         past = np.flatnonzero((ages > last) & ~(gained < 40.0))
         return float(ages[past[0]]) if past.size else far
+
+    def _settled_age(self) -> float:
+        """Where repairs age a unit, each to ``keep`` times its age: the age
+        past which the hazard changes too little to matter by the horizon.
+        (It no longer rises there, or the count is infinite.) It can fall as
+        slowly as any power of the age, so this can be any number of powers
+        of ten past the horizon."""
+        if self.rate is None:
+            return self.reach * 1e8
+        ages = np.geomspace(
+            self.reach, max(_memory_counts._FARTHEST, self.reach), 4001
+        )
+        with np.errstate(all="ignore"):
+            rate = np.asarray(self.rate(ages), dtype=float)
+        # (as far as the lifetime can be evaluated)
+        bad = np.flatnonzero(~np.isfinite(rate))
+        size = max(int(bad[0]) if bad.size else ages.size, 1)
+        ages, rate = ages[:size], np.nan_to_num(rate[:size])
+        most = np.maximum.accumulate(rate[::-1])[::-1]
+        least = np.minimum.accumulate(rate[::-1])[::-1]
+        near = np.flatnonzero((most - least) * self.horizon <= 1e-10)
+        oldest = float(ages[near[0]]) if near.size else float(ages[-1])
+        #: The failures it takes to get there, if the hazard still changes.
+        ends = near.size == 0 or near[0] == ages.size - 1
+        if ends and rate[-1] * self.horizon > 1e-10:
+            self.reached_by = np.log(oldest / self.reach) / np.log(self.keep)
+        return max(oldest, 2.0 * self.reach)
 
     def _step_scale(self) -> float:
         """The first level's step: half the time in which the first
@@ -476,29 +529,35 @@ class VirtualAgeCount:
         scale = min(far / 8.0, self.oldest / 4.0)
         return min(scale, 0.5 * (hi - lo)) if hi > lo else scale
 
-    def _graded(self, first: float) -> list[float]:
-        """Halvings of ``first`` down to a time in which a first failure
-        has a chance below 1e-7, smallest first."""
+    def _graded(self, first: float, ratio: float = 2.0) -> list[float]:
+        """``first`` divided by ``ratio`` again and again, down to a time in
+        which a first failure has a chance below 1e-7, smallest first."""
         out: list[float] = []
         while self._first(first)[0] > 1e-7 and len(out) < 200:
-            first /= 2.0
+            first /= ratio
             out.append(first)
         return out[::-1]
 
     def march(self, level: int) -> VirtualAgeCount:
         """Solve with the first level's steps halved ``level`` times."""
+        if self.passed:
+            raise NotResolved
         size = self.width / 2.0**level
-        top = min(self.oldest, self.reach)
+        top = self.near
         n_ages = int(np.ceil(top / size))
         n_steps = int(np.ceil(self.horizon / size))
         if n_ages * self._points * n_steps > self.max_size:
             raise NotResolved
         edges = np.linspace(0.0, top, n_ages + 1)
         far: list[float] = []
+        # (even in the logarithm of the age, near 0 and past the horizon)
+        ratio = 1.0 + 2.0 ** (-0.5 * level) if self.keep > 1.0 else 2.0
         while top < self.oldest:
-            top = min(top + size * 2.0 ** len(far), self.oldest)
+            wide = size * 2.0 ** min(len(far), 900)
+            top = min(top + wide, top * ratio, self.oldest)
             far.append(top)
-        self.edges = np.r_[0.0, self._graded(edges[1]), edges[1:], far]
+        near = self._graded(edges[1], ratio)
+        self.edges = np.r_[0.0, near, edges[1:], far]
         places = _lobatto(self._points)
         inside = self.edges[:-1, None] + np.diff(self.edges)[:, None] * places
         self.ages = np.r_[inside[:, :-1].ravel(), self.edges[-1]]
@@ -517,22 +576,28 @@ class VirtualAgeCount:
             parts = np.ceil(share * lengths / before - 1e-9).astype(int)
             parts = np.maximum(parts, 1)
             steps = np.repeat(lengths / parts, parts)
-        built: dict[float, tuple] = {}
+        built = np.nan  # (steps as long as one another follow each other)
         now = np.zeros(self.ages.size)
         which, weight = self._at_ages(self.start)
         times, values = [0.0], []
         for h in steps:
             h = float(h)
-            if h not in built:
-                built[h] = self._step(h)
-            solver, carried, constant = built[h]
-            stages = solver.solve(carried @ now + constant)
+            if h != built:
+                solve, carried, constant = self._step(h)
+                built = h
+            stages = solve(carried @ now + constant)
             stages = stages.reshape(self._stages, -1)
             both = np.vstack([now, stages])
             values.append(np.einsum("sak,ak->sa", both[:, which], weight))
             now = stages[-1]
             times.append(times[-1] + h)
         if not np.all(np.isfinite(now)):
+            raise NotResolved
+        most = float(now.max())
+        if self.reached_by < most + 7.0 * np.sqrt(most) + 5.0:
+            # Units pass the oldest age the lifetime can be evaluated at, as
+            # they do on any finer grid.
+            self.passed = True
             raise NotResolved
         self.times = np.array(times)
         self.values = np.array(values)
@@ -560,13 +625,11 @@ class VirtualAgeCount:
         z = _lobatto(self._inner)
         zg, wg = _gauss(16)
         slopes = _lagrange(z, zg) @ _differentiation(z)
-        old = self.hazard(ages)
-        gone = np.isinf(old)
+        gone = np.isinf(self.hazard(ages))
 
         def fails(y: np.ndarray) -> np.ndarray:
-            with np.errstate(over="ignore", invalid="ignore"):
-                gained = self.hazard(ages[:, None] + y) - old[:, None]
-                chance = -np.expm1(-np.maximum(gained, 0.0))
+            gained = self._gained(ages[:, None], y)
+            chance = -np.expm1(-np.maximum(gained, 0.0))
             # past the end of a bounded support: it fails at once
             return np.where(gone[:, None], 1.0, chance)
 
@@ -604,7 +667,26 @@ class VirtualAgeCount:
 
         system = sparse.identity(self._stages * n, format="csc")
         system = system - assemble(within, self._stages * n)
-        return splu(system), assemble(before, n).tocsr(), constant
+        carried = assemble(before, n).tocsr()
+        if self.keep <= 1.0:
+            return splu(system).solve, carried, constant
+        # Where a unit only grows older, the value at an age depends on those
+        # at older ones: from the oldest down, the system is all but
+        # triangular, and its factors have next to nothing it has not.
+        order = np.arange(self._stages * n).reshape(self._stages, n)
+        order = order[:, ::-1].T.ravel()
+        factors = splu(
+            system[order][:, order].tocsc(),
+            permc_spec="NATURAL",
+            diag_pivot_thresh=0.0,
+        )
+
+        def solve(right: np.ndarray) -> np.ndarray:
+            out = np.empty(right.shape)
+            out[order] = factors.solve(right[order])
+            return out
+
+        return solve, carried, constant
 
     def count(self, x: np.ndarray) -> np.ndarray:
         """The expected count at ``x`` (positive, up to the horizon), from
@@ -1229,8 +1311,8 @@ def _expected_count(
         )
         return out, change
     keep = 1.0 - restoration if family == "ARA" else restoration
-    hazard, _ = _virtual_age_functions(model)
-    ages = VirtualAgeCount(hazard, keep, horizon)
+    hazard, rate, _ = _lifetime(model)
+    ages = VirtualAgeCount(hazard, keep, horizon, rate=rate)
     out[finite], change = settle(
         lambda level: ages.march(level).count(at), 9, tol
     )

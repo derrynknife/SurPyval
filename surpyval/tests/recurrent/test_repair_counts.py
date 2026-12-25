@@ -1,6 +1,7 @@
 """The solvers behind the calculated expected count of the imperfect-repair
 models (``recurrent/renewal/_repair_counts.py``)."""
 
+import tracemalloc
 from types import SimpleNamespace
 from typing import Any
 
@@ -609,3 +610,137 @@ def test_a_lifetime_that_never_ends_cannot_reach_a_number_of_failures():
     with pytest.raises(ValueError, match="next event never comes"):
         with np.errstate(all="ignore"):
             model.count_terminated_simulation_data(3, 20, random_state=1)
+
+
+# -- repairs that make a unit older, a falling hazard -----------------------
+#: Kijima II from new with a Weibull (1, 0.9) life, by 10, 50 and 100: the
+#: grid over the ages and the weighted points agree on them to 2e-5.
+OLDER = {
+    2.0: [6.85657, 19.88508, 27.92092],
+    3.0: [6.30130, 16.21486, 21.72398],
+    10.0: [5.10259, 10.87786, 13.71330],
+    1e10: [1.60407, 2.30436, 2.59816],
+}
+
+
+def simulated_older(shape, q, times, systems, seed):
+    """The numbers of failures by ``times`` of simulated systems with a
+    Weibull (1, ``shape``) life under Kijima II, which follow the logarithm
+    of the virtual age: exact at any age."""
+    rng = np.random.default_rng(seed)
+    now, age = np.zeros(systems), np.full(systems, -np.inf)
+    found = np.zeros((len(times), systems))
+    live = np.arange(systems)
+    while live.size:
+        spent, old = rng.exponential(size=live.size), age[live]
+        new = np.isneginf(old)
+        with np.errstate(all="ignore"):
+            # log((age + gap) / age)
+            grown = np.log1p(spent * np.exp(-shape * old)) / shape
+            gap = np.exp(old + np.log(np.expm1(grown)))
+            by = np.where(new, np.log(spent) / shape, old + grown)
+        now[live] += np.where(new, spent ** (1.0 / shape), gap)
+        age[live] = by + np.log(q)
+        found[:, live] += now[live] <= np.asarray(times)[:, None]
+        live = live[now[live] <= times[-1]]
+    return found
+
+
+@pytest.mark.parametrize("q", OLDER)
+def test_a_unit_that_repairs_make_much_older(q):
+    """Its age spans more powers of ten than the grid did: at q = 3 the
+    count by 100 was 1% too high, at q = 10 14%, and at q = 1e10 four times
+    what it is."""
+    times = [10.0, 50.0, 100.0]
+    model = GRP([1.0, 0.9], q, kijima="ii")
+    found = count(model, times)
+    np.testing.assert_allclose(found, OLDER[q], atol=1.1e-5)
+    # (two unrelated calculations)
+    points = rc.memory_solver(model, times[-1])
+    other, change = rc._memory_counts.settled(
+        lambda level: points.counts(np.array(times), level), 2e-5
+    )
+    assert change <= 5e-5
+    np.testing.assert_allclose(other, found, rtol=5e-5)
+    drawn = simulated_older(0.9, q, times, 40_000, 20261225)
+    se = drawn.std(axis=1) / np.sqrt(drawn.shape[1])
+    np.testing.assert_array_less(np.abs(drawn.mean(axis=1) - found), 4.0 * se)
+
+
+@pytest.mark.parametrize("q", [3.0, 10.0, 1e10])
+def test_the_chance_of_each_number_for_a_unit_repairs_make_older(q):
+    model = GRP([1.0, 0.9], q, kijima="ii")
+    found, change = rc.at_least(model, 50.0, 2e-5)
+    assert change <= 2e-5
+    assert found[1:].sum() == pytest.approx(OLDER[q][1], rel=2e-5)
+    drawn = simulated_older(0.9, q, [50.0], 40_000, 20261226)[0]
+    k = np.arange(found.size)
+    share = (drawn >= k[:, None]).mean(axis=1)
+    se = np.sqrt(np.maximum(found * (1.0 - found), 1e-4) / drawn.size)
+    np.testing.assert_array_less(np.abs(share - found), 4.5 * se)
+
+
+@pytest.mark.parametrize(
+    "dist, params",
+    [
+        (sp.LogNormal, [0.0, 1.0]),
+        (sp.LogLogistic, [1.0, 0.7]),
+        (sp.Weibull, [1.0, 0.5]),
+        (sp.Weibull, [1.0, 0.99]),
+    ],
+)
+def test_other_falling_hazards_by_both_solvers(dist, params):
+    times = np.array([1.0, 5.0, 40.0])
+    model = GRP(params, 3.0, kijima="ii", dist=dist)
+    points = rc.memory_solver(model, times[-1])
+    other, _ = rc._memory_counts.settled(
+        lambda level: points.counts(times, level), 2e-5
+    )
+    np.testing.assert_allclose(count(model, times), other, rtol=5e-5)
+
+
+def test_the_failures_ahead_of_a_unit_already_very_old():
+    """After 15 failures under q = 3 its virtual age is 2e7: the time to the
+    next is far shorter than the digits its age is held to can tell."""
+    fails = np.arange(1.0, 16.0)
+    ahead = np.array([1.0, 10.0, 40.0])
+    model = GRP([1.0, 0.9], 3.0, kijima="ii")
+    age, last = 0.0, 0.0
+    for t in fails:
+        age, last = 3.0 * (age + t - last), t
+    age += 1.0
+    hazard, rate, _ = rc._lifetime(model)
+    ages = rc.VirtualAgeCount(hazard, 3.0, 40.0, [age], rate)
+    by_age, change = rc.settle(
+        lambda level: ages.march(level).count_from(ahead).ravel(), 9
+    )
+    assert change <= rc.TOL
+    points = rc.memory_solver(model, 56.0)
+    by_points, _ = rc._memory_counts.settled(
+        lambda level: points.march(16.0 + ahead, level, 16.0, fails), 2e-5
+    )
+    np.testing.assert_allclose(by_age, by_points, rtol=5e-5)
+    np.testing.assert_allclose(by_age, [0.1649, 1.53342, 5.03851], atol=2e-5)
+
+
+def test_ages_no_hazard_can_be_read_at_are_refused():
+    """q = 1e30 takes a unit past 1e250 in nine failures, and this hazard
+    has not fallen away by then."""
+    model = GRP([1.0, 0.99], 1e30, kijima="ii")
+    with pytest.raises(rc.NotResolved):
+        rc.expected_count(model, np.array([60.0]))
+    with pytest.raises(rc.NotResolved):
+        rc.at_least(model, 60.0)
+
+
+def test_the_memory_a_count_takes():
+    """One step's equations are held at a time: those of every length of
+    step took 1 to 2 GB."""
+    model = GRP([1.0, 0.9], 10.0, kijima="ii")
+    tracemalloc.start()
+    try:
+        count(model, [10.0, 50.0, 100.0])
+        most = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert most < 400e6
