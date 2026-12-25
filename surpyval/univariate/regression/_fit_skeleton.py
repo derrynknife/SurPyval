@@ -80,6 +80,7 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
+from ._far_start import FarStart, far_start
 from ._likelihood import tail_is_known
 from ._no_maximum import (
     COVARIATES,
@@ -2913,6 +2914,47 @@ def _say_higher_peak(
     )
 
 
+#: How much better than the fit the law that its second start is made from
+#: must fit for the user to be told that no such fit was found (and how much
+#: better than the law an answer in doubt can be).
+_BETTER = 2.0
+#: What is told then, by how much.
+_TOO_FAR = (
+    "a covariate is far from 0, and a baseline that at Z = 0 is too far from "
+    "the data to be fitted there describes them better, by about {:.3g} in "
+    "log-likelihood: fit with center=True, which has the baseline at the "
+    "covariate means"
+)
+
+
+def _searched_again(
+    searched: Callable,
+    transform: Callable,
+    far: FarStart,
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray, float | None]":
+    """``(verdict, start, better)`` of a fit whose covariates are far from
+    0, searched from ``far`` too: the answer from there and its start, where
+    it is a peak and higher, else those given. One that does not pass the
+    checks is taken for a peak where it is not much higher than the law that
+    ``far`` was made from: far out, where the rows' probabilities are lost, a
+    likelihood can read as thousands higher. ``better`` is by how much that
+    law fits better than the answer, where no search got near it."""
+    if far.params is not None:
+        second = np.asarray(transform(far.params), dtype=float)
+        other = searched(second)
+        passes = other.maximum in PASSED_CHECKS
+        near = float(other.res.fun) > far.neg_ll - _BETTER
+        if passes or (other.maximum == "unverified" and near):
+            if other.res.fun < verdict.res.fun:
+                return other, second, None
+        if passes:
+            return verdict, start, None
+    better = float(verdict.res.fun) - far.neg_ll
+    return verdict, start, better if better > _BETTER else None
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -2986,22 +3028,31 @@ def fit_log_linear(
 
         fun = make_objective(fitter, data, inv_trans, const)
 
-        res = optimiser(fun, init_t, quiet=True, floor=floor)
+        def searched(start: npt.NDArray) -> SearchVerdict:
+            # What the search reached (#392), its answer polished where it
+            # was not a verified maximum; said once the model is built.
+            return judge_search(
+                fun,
+                optimiser(fun, start, quiet=True, floor=floor),
+                coefs,
+                start,
+                float(np.sum(data.n)),
+                floor=floor,
+                one_sided=one_sided_positions(
+                    bounds, free_parameters(fitter, fixed, pmap)
+                ),
+                baseline=free_baseline(fitter, fixed),
+            )
 
-        # What the search reached (#392), its answer polished where it was
-        # not a verified maximum; said once the model is built.
-        verdict = judge_search(
-            fun,
-            res,
-            coefs,
-            init_t,
-            float(np.sum(data.n)),
-            floor=floor,
-            one_sided=one_sided_positions(
-                bounds, free_parameters(fitter, fixed, pmap)
-            ),
-            baseline=free_baseline(fitter, fixed),
-        )
+        verdict = searched(init_t)
+        better = None
+        if log_linear and centring is None and not fixed and init is None:
+            began = np.asarray(inv_trans(const(init_t)), dtype=float)
+            far = far_start(kind, fitter.dist, data, began[: fitter.k_dist])
+            if far is not None:
+                verdict, init_t, better = _searched_again(
+                    searched, transform, far, verdict, init_t
+                )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
@@ -3014,6 +3065,10 @@ def fit_log_linear(
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
+            )
+        if better and verdict.gap is None and verdict.maximum in PASSED_CHECKS:
+            verdict = verdict._replace(
+                maximum="unverified", reason=_TOO_FAR.format(better)
             )
         res = verdict.res
 

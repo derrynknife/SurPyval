@@ -41,8 +41,6 @@ SAMPLES = json.loads(_FILE.read_text())
 
 #: The fits that fall short today, and why.
 SHORT = {
-    "two_peaks": "5.03 short: stops at the lower of two peaks. A covariate "
-    "near 200 puts the scale at Z = 0 at 3.5e34",
     "po_lognormal": "0.93 short: a lower peak, of several, on ten rows "
     "truncated on both sides",
     "bs_lower_peak": "0.10 short: a finite peak, lower than the limit as "

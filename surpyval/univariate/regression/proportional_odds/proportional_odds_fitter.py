@@ -313,7 +313,9 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
             ``init`` and ``fixed`` are read there too. Use it for
             covariates far from 0 (a year, a date), where the baseline at
             ``Z = 0`` cannot be represented or fitted, which the default
-            fit refuses with a ``ValueError`` saying so.
+            fit refuses with a ``ValueError`` saying so, or, for a baseline
+            that has another form at the means (that of a WeibullPO), says
+            in a warning.
 
         w : array_like or float, optional
             Sampling, propensity or censoring weights, one positive number
