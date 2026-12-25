@@ -3446,14 +3446,7 @@ def _equivalence_covariates():
     fitter = sp.WeibullEquivalence
 
     def fit(d):
-        return fitter.fit(
-            d["x"],
-            d["x2"],
-            c=d.get("c"),
-            n=d.get("n"),
-            init=d.get("init"),
-            Z=d["Z"],
-        )
+        return fitter.fit(**d)
 
     def fit_df(d):
         Z = np.asarray(d["Z"], dtype=float)
@@ -3548,14 +3541,7 @@ FAST_SERVICE = ("WeibullServiceAgeing",)
 
 def _service_fit(fitter, **shape):
     def fit(d):
-        return fitter.fit(
-            d["x"],
-            list(d["services"]),
-            c=d.get("c"),
-            n=d.get("n"),
-            init=d.get("init"),
-            **shape,
-        )
+        return fitter.fit(**d, **shape)
 
     return fit
 
