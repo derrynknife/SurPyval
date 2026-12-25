@@ -20,6 +20,7 @@ from surpyval.utils.validation import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover
+    from ._never import Forever
     from .joint_model import JointModel
 
 #: The ages ``qf`` first looks at: the age now plus these multiples of
@@ -207,18 +208,24 @@ class DynamicPrediction:
                 self._ages,
                 self._values,
                 self.age,
-                hazard=hazard,
+                hazard,
+                lambda: self._forever,
             )
             log_sf[after], log_hf[after] = s, np.nan if h is None else h
         return log_sf, log_hf
 
     @functools.cached_property
+    def _forever(self) -> Forever:
+        """The item in the end (:meth:`JointModel._at_infinity`)."""
+        return self.model._at_infinity(
+            self.covariates, self._ages, self._values, self.age
+        )
+
+    @property
     def _log_never(self) -> float:
         """The log of the chance that the item never fails (``-inf`` where
         it fails in the end), its survival at an infinite age."""
-        return self.model._at_infinity(
-            self.covariates, self._ages, self._values, self.age
-        )[1]
+        return self._forever.never()
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
