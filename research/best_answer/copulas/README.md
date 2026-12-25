@@ -324,6 +324,11 @@ the floor's twin: a row with an interval is a difference of masses, and rounding
 the two smaller quadrants, in logs where it takes that. And a parameter that the
 proof moved without completing it now has to pass the package's checks itself.
 
+The third and fourth readings found truncation windows closed on the right (the
+same fault), an allowance too small beside an interval, and a crash where the
+proof's search let a Gaussian correlation round to 1. No false proof was found
+in either. `check_rounding.py` now asks the proof itself for its allowance.
+
 ## Worries for a reader
 
 1. The bounds far out for rows with one series seen: an earlier version of the

@@ -3,6 +3,8 @@ sharing nothing with the package: ``row(name, code_u, code_v, u, v, theta)``,
 with an interval as a pair. The rows are differences of ``C`` and of its
 derivative, taken with enough digits that the cancellation costs nothing."""
 
+import functools
+
 import mpmath as mp
 
 mp.mp.dps = 60
@@ -89,6 +91,11 @@ def density(name, u, v, t):
 
 
 def _score(p):
+    return _score_at(p, mp.mp.prec)
+
+
+@functools.lru_cache(maxsize=10000)
+def _score_at(p, bits):
     return mp.sqrt(2) * mp.erfinv(2 * p - 1)
 
 
@@ -127,6 +134,9 @@ def row(name, a, b, u, v, t):
                 return x
             return _gauss("h", U, x, t)
 
+        if V[1] == 1:  # (the complement by itself: 1 less it loses it)
+            c, d = _score(U), _score(V[0])
+            return mp.log(mp.ncdf((t * c - d) / mp.sqrt(1 - t * t)))
         return mp.log(h(V[1]) - h(V[0]))
     if a == 0 and b == 0:
         return mp.log(density(name, U, V, t))
