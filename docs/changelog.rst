@@ -4,23 +4,27 @@ Changelog
 v0.36 (unreleased)
 ------------------
 
-**Upgrading from 0.35.** Two things can ask something of your code, some results change
-by default, and some fits are worth making again. Each is described below.
+**Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
+best there is, or that the data have no best fit. So some fits are refused, and some words
+and numbers change. These are the changes that can ask something of your code; each is
+described below.
 
-- ``model.maximum`` says ``"not proven"`` on many fits that said ``"verified"``, which now
-  means proven. Code that asks whether a fit went well should ask for ``maximum in
-  ("verified", "not proven")``.
-- Data proven to have no best fit raise ``NoFiniteMaximumError``, a ``ValueError``, where
-  most fits warned and returned a model: catch it if you fit data as they come, with
-  groups in which nothing failed.
-- These give other numbers by default: bootstrap bounds (1,000 resamples, about five times
-  as long); the p-values of ``mcf_diff``, and its intervals and those of ``mcf_cb`` with few
-  items; the prediction ranges of ``forecast`` on a repairable fleet; ``ChangePoint`` with
-  ``tau`` left out, and ``change_point_cb``; the expected counts of repair models, now
-  calculated; ``RoystonParmar`` and ``CoxPH.fit_bayes`` on tied ages; and discrete
-  distributions between whole counts. Each entry says how to have the earlier numbers,
-  where that is possible.
-- Fit again, or compute again, if you used:
+- **Data proven to have no best fit are refused** with a ``NoFiniteMaximumError``, a
+  ``ValueError``, where most such fits warned and returned a model: a group in which nothing
+  failed, failures all at one age, units that all entered late and failed early, small
+  samples under a ``GeneralizedGamma``. Catch it if you fit data as they come.
+- **"verified" now means proven.** ``model.maximum`` says ``"not proven"`` on many good fits
+  that said ``"verified"``. Code that asks whether a fit went well should ask for ``maximum
+  in ("verified", "not proven")``. SurPyval 0.35 cannot load a saved model that says
+  ``"not proven"``.
+- **These give other numbers by default**: bootstrap bounds and simulated p-values (1,000
+  resamples, about five times as long); the p-values of ``mcf_diff``, and its intervals and
+  those of ``mcf_cb`` with few items; the prediction ranges of ``forecast`` on a repairable
+  fleet; ``ChangePoint`` with ``tau`` left out, and ``change_point_cb``; the expected counts
+  of repair models, now calculated; ``RoystonParmar`` and ``CoxPH.fit_bayes`` on tied ages;
+  and discrete distributions between whole counts. Each entry says how to have the earlier
+  numbers, where that is possible.
+- **Fit again, or compute again, if you used:**
 
   - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
     of very large or small units, or with groups coded by z-scores;
@@ -29,17 +33,21 @@ by default, and some fits are worth making again. Each is described below.
   - ``ParametricCompetingRisks`` with causes that can fail at the same instant (two ``f0``,
     counts), or with a cause on whole counts beside a continuous one;
   - weights ``w`` in an accelerated-life fit with ``GeneralLinear`` or ``GeneralLogLinear``, or
-    ``tr_col`` and ``reached`` in ``ParametricMultiStateRegression.fit_from_df``;
+    ``tr_col`` and ``reached`` in ``ParametricMultiStateRegression.fit_from_df``: they were
+    not used;
   - a proportional hazards or proportional odds regression with a covariate far from 0,
     such as a calendar year, on a baseline that the entry names;
   - an additive hazards fit to intervals from 0, or one that warned that it ended on the
     boundary of its support;
   - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
     ``"probit"`` and very many trials in some rows;
-  - ``CoxPH.fit_case_cohort`` on times that differ by a rounding (0.3 and ``0.1 * 3``);
-  - a copula on data with one pair far from the pattern of the others;
-  - ``how="MPS"`` with ``offset=True`` and a unit still running below the offset, and
-    ``how="MSE"`` on few points;
+  - ``CoxPH.fit_case_cohort`` on times that differ by a rounding (0.3 and ``0.1 * 3``), and a
+    weighted Cox, case-cohort or Fine-Gray fit where units that enter late have far larger
+    risks;
+  - a copula on data with one pair far from the pattern of the others, and a mixture with
+    times in very large or small units;
+  - the method of moments on data far from 0, ``how="MPS"`` with ``offset=True`` and a unit
+    still running below the offset, and ``how="MSE"`` on few points;
   - a ``GeneralizedF`` on data with many values below one detection limit, or a law of counts
     on data with a row far out in a window.
 
