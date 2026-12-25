@@ -13,6 +13,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.diagnostics.cox import INFLUENCE_LIMIT
+from surpyval.utils.no_maximum import fit_anyway
 
 
 def _crossing(rng, n):
@@ -357,7 +358,7 @@ def test_an_aliased_fit_refuses():
 def test_a_fit_with_no_finite_maximum_refuses():
     x = np.arange(1.0, 11.0)
     z = (x <= 5).astype(float)  # every early failure has z = 1
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.CoxPH.fit(x, z[:, None])
     assert model.maximum == "no finite maximum"

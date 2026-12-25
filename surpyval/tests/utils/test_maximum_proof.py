@@ -4,11 +4,13 @@
 import numpy as np
 import pytest
 
+from surpyval import Weibull
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
     concave_state,
     log_sum_exp_shortfall,
+    not_below_rounding,
     prove,
 )
 
@@ -178,3 +180,14 @@ def test_a_concave_fit_is_proven_where_it_is_and_not_moved(d):
         None,
     )
     assert concave_state(slope, [], np.zeros((0, 0))) == ("verified", 0.0)
+
+
+def test_a_gap_is_not_below_the_rounding_of_the_log_likelihood():
+    """It said 1e-25 of log-likelihoods that are computed to 1e-13."""
+    x = 1000 * np.random.default_rng(3).weibull(2.0, 5000)
+    model = Weibull.fit(x)
+    size = abs(model.neg_ll())
+    assert model.maximum == "verified"
+    assert np.finfo(float).eps * size <= model.maximum_gap <= 1e-6
+    # and is still no reason to doubt a proof on a great many units
+    assert not_below_rounding(1e-20, 1e12) == PROVEN_WITHIN

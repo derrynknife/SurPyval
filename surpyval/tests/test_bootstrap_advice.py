@@ -20,6 +20,7 @@ import surpyval as sp
 from surpyval import _bootstrap
 from surpyval._bootstrap import NO_REFITS, Refits, percentile_interval
 from surpyval.univariate._refit_bounds import bca_bounds, warn_absent
+from surpyval.utils.no_maximum import fit_anyway
 
 
 def _said(call):
@@ -340,7 +341,9 @@ def test_the_refits_warnings_name_what_a_recurrent_cox_fit_takes(
     row = np.zeros((1, Z.shape[1]))
     row[0, -1] = 1.0
     if fitter == "CSAG":
-        model = _quiet(CauseSpecificAndersenGill.fit, x, Z, i=i, c=c, e=e)
+        # (that item has no event of one type: refused otherwise)
+        with fit_anyway():
+            model = _quiet(CauseSpecificAndersenGill.fit, x, Z, i=i, c=c, e=e)
 
         def call(**k):
             return model.total_cif_cb([1.0], row, **k)

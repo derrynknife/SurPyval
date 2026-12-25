@@ -55,7 +55,7 @@ def test_a_share_that_is_not_needed_is_exactly_its_end(family):
             ("zi", "f0", 0.0),
         ):
             m = dist.fit(x, c=c, **{option: True})
-            assert m.maximum == "not proven"
+            assert m.maximum == "verified"
             assert m.neg_ll() <= plain.neg_ll() + 1e-6
             if abs(getattr(m, name) - value) > 1e-3:
                 continue  # these data have a share of units that never fail
@@ -252,6 +252,16 @@ def test_no_wald_bound_at_an_end_is_short_in_silence(
     at = dist.fit(x, c=c, **options)
     monkeypatch.setattr(
         mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
+    )
+    # (a proof would take the share to its end too)
+    monkeypatch.setattr(
+        mle_module,
+        "_prove_with_shares",
+        lambda model, fun, hess_at, search, on_an_end: (
+            search,
+            None,
+            on_an_end,
+        ),
     )
     beside = dist.fit(x, c=c, **options)
     ends = {"lfp": ("lfp_p", 1), "zi": ("f0", 0)}

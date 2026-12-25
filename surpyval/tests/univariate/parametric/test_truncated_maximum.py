@@ -10,10 +10,10 @@ import itertools
 import warnings
 from fractions import Fraction
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize, minimize_scalar
+from scipy.special import log_ndtr
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
@@ -24,6 +24,8 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
+
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 SEVEN = [
@@ -410,7 +412,10 @@ def check_far_out(rows, tally):
 
 
 def tells_two_ages(rows):
-    return tm._tells_two_ages(rows)
+    """Whether the rows and their windows have more than one age between
+    them: with one, the likelihood depends on one number alone."""
+    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    return np.ptp(ends) > 0
 
 
 @pytest.mark.parametrize("part", range(4))
@@ -459,6 +464,196 @@ def test_late_entry_with_exact_failures_has_a_formula():
     np.testing.assert_allclose(
         limit.log_likelihood, d * (np.log(h) - 1), rtol=1e-13
     )
+
+
+def late_entry(k):
+    """Sample ``k`` of units that all entered late, 2 to 8 rows of them,
+    failed or running, some of several units: ``y``, ``c``, ``n`` and the
+    entries. (For a LogNormal, the logs of the ages.)"""
+    rng = np.random.default_rng([7, k])
+    size = int(rng.integers(2, 9))
+    entry = rng.uniform(0, 3, size)
+    y = entry + rng.choice([0.2, 1.0, 3.0]) * rng.exponential(size=size)
+    c = (rng.random(size) < rng.choice([0.0, 0.4, 0.7])).astype(int)
+    c[0] = 0
+    return y, c, rng.choice([1, 1, 1, 2, 5], size), entry
+
+
+#: The two laws whose hazard rises and is convex: the log of it at ``z``,
+#: and of the chance of lasting from ``z`` a further ``t``.
+RISING = {
+    "normal": (
+        lambda z: -0.5 * z**2 - 0.5 * np.log(2 * np.pi) - log_ndtr(-z),
+        lambda z, t: log_ndtr(-z - t) - log_ndtr(-z),
+    ),
+    "smallest": (lambda z: z, lambda z, t: -np.exp(z) * np.expm1(t)),
+}
+
+
+def searched(law, y, c, n, entry):
+    """The highest log-likelihood a direct search finds of a location-scale
+    ``law`` on ``y``: a grid over the whole plane, climbed from its three
+    best points. No further out than 300 scales, where the digits run
+    short."""
+    log_hazard, log_lasting = RISING[law]
+
+    def value(log_s, a):
+        s = np.exp(np.asarray(log_s))[..., None]
+        z, seen = (np.asarray(a)[..., None] + v / s for v in (y, entry))
+        far = np.maximum(np.abs(z), np.abs(seen)).max(axis=-1) > 300
+        z, seen = (np.clip(v, -300, 300) for v in (z, seen))
+        rows = np.where(c == 0, log_hazard(z) - np.log(s), 0.0)
+        rows = rows + log_lasting(seen, np.minimum((y - entry) / s, 300))
+        return np.where(far, -np.inf, rows @ n)
+
+    across = np.concatenate(
+        [np.linspace(-20, 20, 81), np.geomspace(20, 290, 25)]
+    )
+    grid = np.meshgrid(np.linspace(-6, 6, 49), across, indexing="ij")
+    high = np.argsort(value(*grid), axis=None)[-3:]
+    found = [
+        minimize(
+            lambda q: -float(value(*q)),
+            [axis.flat[k] for axis in grid],
+            method="Nelder-Mead",
+            options={"maxiter": 2000, "xatol": 1e-9, "fatol": 1e-13},
+        )
+        for k in high
+    ]
+    return max(-f.fun for f in found)
+
+
+@pytest.mark.parametrize("name", ["Normal", "LogNormal", "Gumbel", "Weibull"])
+def test_units_that_all_entered_late_and_failed_early(name):
+    """Failures no later on average than the middle of the time watched
+    leave no maximum: a direct search finds nothing as high as the law with
+    a constant hazard. Later ones leave one, which is above it."""
+    law, logs, _, _ = tm._FAMILIES[name + "_"]
+    tally = {True: 0, False: 0}
+    # (sixty samples of its own for each family, 0 to 239)
+    first = 60 * ["Normal", "LogNormal", "Gumbel", "Weibull"].index(name)
+    for k in range(first, first + 60):
+        y, c, n, entry = late_entry(k)
+        x, tl = (np.exp(v) if logs else v for v in (y, entry))
+        data = sp.SurpyvalData(x, c, n=n, tl=tl)
+        rows = tm.truncated_rows(getattr(sp, name), data)
+        failed, watched = np.where(c == 0, n, 0), n * (y - entry)
+        middle = np.sum(n * (y**2 - entry**2)) / (2 * np.sum(watched))
+        later = failed @ y / np.sum(failed) - middle
+        assert tm.failures_came_early(rows, logs) == (later < 0)
+        d = np.sum(failed)
+        constant = d * np.log(d / np.sum(watched)) - d
+        if tm.settled(rows) is False:  # (one age explains every row)
+            continue
+        if later < 0:
+            # (the search climbs to that law itself, in the last digits)
+            assert searched(law, y, c, n, entry) < constant + 1e-9
+        elif later > 0.02:
+            assert searched(law, y, c, n, entry) > constant + 1e-9
+        tally[later < 0] += 1
+    assert min(tally.values()) >= 10
+
+
+#: Units that all entered late, with the failures' mean the middle of the
+#: time watched exactly: on the ages, and on their logs to the base 2.
+TIED = {
+    **dict.fromkeys(["Normal", "Gumbel"], ([2.0, 4, 4.5], [1.0, 3, 3.5])),
+    **dict.fromkeys(
+        ["LogNormal", "Weibull"], ([16.0, 256, 512], [4, 64, 128])
+    ),
+}
+
+
+@pytest.mark.parametrize("name", TIED)
+def test_early_failures_are_refused_and_a_tie_is_left_to_the_checks(name):
+    dist, (x, tl) = getattr(sp, name), TIED[name]
+    fit = dict(c=[0, 0, 1], tl=tl)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert dist.fit(x, **fit).maximum == "no finite maximum"
+    assert any("No finite maximum" in str(w.message) for w in caught)
+    # one failure a little earlier, with a weight or a hazard ratio too
+    logs, spread = tm._FAMILIES[name + "_"][1], dist.parameter_names[1]
+    rate = "falls as one over the age" if logs else "constant"
+    early = [x[0], x[1] * (1 - 1e-6), x[2]]
+    for more in ({}, {"n": [3, 3, 3]}):
+        with pytest.raises(NoFiniteMaximumError, match="entered late") as e:
+            dist.fit(early, **fit, **more)
+        assert rate in str(e.value) and f"fix {spread}" in str(e.value)
+    data = sp.SurpyvalData(early, fit["c"], tl=tl)
+    assert tm.windows_prove_none(dist, data, 2.5).limit is not None
+    # a weight counts as so many units: three more running units, seen late
+    rows = tm.truncated_rows(dist, sp.SurpyvalData(x, fit["c"], tl=tl))
+    assert not tm.failures_came_early(rows, logs)
+    assert tm.failures_came_early(rows._replace(n=np.array([1, 1, 4])), logs)
+    # the scale held: there is a maximum
+    dist.fit(early, **fit, fixed={spread: 1.0})
+
+
+@pytest.mark.parametrize("name", TIED)
+def test_no_origin_or_unit_makes_a_fit_refused(name):
+    """Failures not early in one unit, or from one origin, are not early in
+    another, whatever the digits lost on the way: random samples, some with
+    ages a millionth apart, and ties with one age moved by next to nothing."""
+    logs, dist = tm._FAMILIES[name + "_"][1], getattr(sp, name)
+
+    def early(x, c, n, tl):
+        rows = tm.truncated_rows(dist, sp.SurpyvalData(x, c, n=n, tl=tl))
+        return tm.failures_came_early(rows, logs)
+
+    if logs:
+        moves = [(k, 0.0) for k in (1e-200, 1e-9, 1 / 3, 86400.0, 1e200)]
+    else:
+        moves = [(1.0, a) for a in (-1e3, 1 / 3, 1e6, 1e9, 1.7e12)]
+        moves += [(k, 0.0) for k in (1e-200, 1e-9, 1 / 3, 1e200)]
+        moves += [(1e-9, 7.0), (1e3, -1e12)]
+    asked, refused = 0, 0
+    for k in range(150):
+        y, c, n, tl = late_entry(1000 + k)
+        if logs:
+            # (the ages about 1, or about 1e9 with 3e-6 of it between them)
+            narrow = k % 3 == 0
+            y, tl = (
+                1.3e9 * (1 + 1e-6 * v) if narrow else np.exp(v)
+                for v in (y, tl)
+            )
+        samples = [(y, c, n, tl)]
+        if k < 60:
+            x, tie = (np.array(v, float) for v in TIED[name])
+            x[1] *= 1 + (k - 30) * 1e-15 * 4.0 ** (k % 7)
+            samples.append((x, np.array([0, 0, 1]), np.ones(3, int), tie))
+        for y, c, n, tl in samples:
+            at_first = early(y, c, n, tl)
+            for unit, origin in moves:
+                x, entry = unit * y + origin, unit * tl + origin
+                if not np.all(x > entry):  # (no digits left between them)
+                    continue
+                now = early(x, c, n, entry)
+                assert at_first or not now
+                asked, refused = asked + 1, refused + now
+    assert asked > 800 and refused > 200
+
+
+def test_early_failures_prove_nothing_of_other_rows():
+    """The proof is of exact failures and running units that all entered
+    late, seen without an upper limit."""
+    x, c, tl = [2.1, 3.2, 5.1, 10.0, 12.0], [0, 0, 0, 1, 1], [2, 3, 5, 4, 3]
+
+    def early(x=x, c=c, tl=tl, tr=None):
+        data = sp.SurpyvalData(x, c, tl=tl, tr=tr)
+        return tm.failures_came_early(
+            tm.truncated_rows(sp.Normal, data), False
+        )
+
+    assert early()
+    assert not early(tl=[2, 3, 5, 4, -INF])
+    assert not early(tr=[INF, 9, INF, INF, INF])
+    assert not early(c=[0, 0, 0, 1, -1])
+    assert not early(x=[*x[:4], [12.0, 13.0]], c=[0, 0, 0, 1, 2])
+    # and of a family whose hazard is not convex, or falls
+    data = sp.SurpyvalData(x, c, tl=tl)
+    for name in ("Logistic", "LogLogistic", "GumbelLEV"):
+        assert tm.windows_prove_none(getattr(sp, name), data) is None
 
 
 def late_entry_in_digits(x, tl, n, logs):
@@ -617,8 +812,8 @@ def test_the_examples():
 def test_the_examples_that_were_right_stay_as_they_are():
     late = [10, 20, 25, 40, 50]
     lives = {"x": [12, 23, 27, 95, 140], "c": [0, 0, 0, 1, 1], "tl": late}
-    model, _ = fitted("LogNormal", **lives)
-    assert model.maximum == "no finite maximum"
+    with pytest.raises(NoFiniteMaximumError, match="every unit entered late"):
+        sp.LogNormal.fit(**lives)
     # One unit more, watched from new, and there is a maximum
     model, _ = fitted(
         "LogNormal",
@@ -1389,3 +1584,80 @@ def test_newtons_method_is_not_run_on_the_way_to_a_law(monkeypatch):
     assert limit.kind == "power"
     at = tm.likelihood_at(model.dist, model.surv_data, model.params)
     assert at == pytest.approx(limit.log_likelihood, abs=1e-6)
+
+
+#: For the families that units all looked at once leave with no single best
+#: answer: the parameter that the refusal says to fix, and two values of it
+#: at each of which the share that failed by 5 can be had
+LEVEL = {
+    "Weibull": ("beta", 3, 6),
+    "LogLogistic": ("beta", 3, 6),
+    "LogNormal": ("sigma", 0.2, 0.4),
+    "Normal": ("sigma", 0.8, 1.5),
+    "Logistic": ("sigma", 0.4, 0.8),
+    "Gumbel": ("sigma", 0.5, 1),
+    "GumbelLEV": ("sigma", 0.5, 1),
+    "DiscreteWeibull": ("beta", 3, 6),
+    "Gamma": ("alpha", 8, 20),
+    "Beta": ("alpha", 5, 9),
+    "Gompertz": ("shape", 0.8, 1.5),
+    "BirnbaumSaunders": ("alpha", 0.2, 0.4),
+    "InverseGaussian": ("lam", 60, 150),
+    "NegativeBinomial": ("r", 8, 20),
+    "BetaGeometric": ("a", 3, 6),
+}
+
+
+@pytest.mark.parametrize("name", LEVEL)
+def test_units_looked_at_once_have_no_single_best_answer(name):
+    """Two of five found failed at 5, all seen through one window: the
+    likelihood depends on one number, and is as high at two members."""
+    dist, unit = getattr(sp, name), 0.1 if name == "Beta" else 1.0
+    spread, *values = LEVEL[name]
+    x, c = np.full(5, 5.0) * unit, [-1, -1, 1, 1, 1]
+    best = 2 * np.log(0.4) + 3 * np.log(0.6)
+    windows = {
+        "": {},
+        "for a unit still running at 2": {"tl": 2.0},
+        "for a unit that fails by 9": {"tr": 9.0},
+        "for a unit that fails between 2 and 9": {"tl": 2.0, "tr": 9.0},
+    }
+    for said, window in windows.items():
+        limits = {k: np.full(5, v) * unit for k, v in window.items()}
+        if name == "BetaGeometric" and "tr" in window:
+            # its failures only fall: fewer than two in five fail so soon
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                model = dist.fit(x, c=c, **limits)
+            assert model.maximum in ("no finite maximum", "unverified")
+            assert -model.neg_ll() < best - 1e-3
+            continue
+        if name != "Beta":
+            said = said and f"0.4 by 5, {said}, fits equally well"
+        else:
+            said = "fits equally well"
+        with pytest.raises(NoFiniteMaximumError) as error:
+            dist.fit(x, c=c, **limits)
+        text = str(error.value)
+        assert "has no single best answer" in text and said in text
+        assert f"fix {spread} with `fixed={{'{spread}': ...}}`" in text
+        # with that fixed, as it says, it is fitted
+        for value in values:
+            model = dist.fit(x, c=c, fixed={spread: value}, **limits)
+            assert model.maximum in ("verified", "not proven")
+            assert abs(-model.neg_ll() - best) < 1e-6
+
+
+def test_another_window_or_age_is_not_level():
+    x, c = [5.0, 5.0, 5.0], [-1, 1, 1]
+    # A unit that entered earlier lasted longer than that share has it: no
+    # member does as well as failures ever closer to 5
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
+    assert model.maximum == "no finite maximum"
+    assert -model.neg_ll() < np.log(1 / 3) + 2 * np.log(2 / 3)
+    # The one that failed entered first: some members are above that, and a
+    # power law, with that failure before 2, above them all
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(x, c=c, tl=[1.0, 2.0, 2.0])
+    assert -model.neg_ll() > np.log(1 / 3) + 2 * np.log(2 / 3) + 1e-3

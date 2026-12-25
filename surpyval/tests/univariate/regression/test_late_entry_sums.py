@@ -11,17 +11,17 @@ term in 50 digits.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 
 from surpyval import CoxPH, FineGray
 from surpyval.univariate.regression.proportional_hazards._weighted_cox import (
     WeightedCox,
 )
-from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
-    WindowSums,
-)
+from surpyval.utils.window_sums import WindowSums
+
+mp = pytest.importorskip("mpmath")
 
 
 def _three_groups(seed):
@@ -106,7 +106,7 @@ def test_a_fit_reaches_its_maximum_whatever_the_risks_still_to_enter(seed):
     )
     short = _shortfall(weighted.beta[0], x, z, tl, died, w)
     assert weighted.maximum == "verified"
-    assert short <= weighted.maximum_gap + 1e-15
+    assert short <= weighted.maximum_gap
     fine_gray = _quietly(
         lambda: FineGray.fit(
             x, z[:, None], np.full(x.size, "a"), event="a", tl=tl
@@ -118,10 +118,12 @@ def test_a_fit_reaches_its_maximum_whatever_the_risks_still_to_enter(seed):
     np.testing.assert_allclose(fine_gray.beta, plain.beta, rtol=1e-7)
 
 
-@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("seed", range(12))
 def test_a_case_cohort_fit_reaches_its_maximum(seed):
     """Prentice's risk sets: the subcohort under observation, and the case
-    itself, which enters just before its event."""
+    itself, which enters just before its event. (With seed 5 a step of the
+    search went to where no information is left, and the fit was refused
+    for "a covariate column is constant".)"""
     x, z, tl, _ = _three_groups(seed)
     sub = np.zeros(x.size, bool)
     for group in range(3):
@@ -136,6 +138,7 @@ def test_a_case_cohort_fit_reaches_its_maximum(seed):
             x, z[:, None], sub, 60, tl=tl, method="prentice"
         )
     )
+    assert fit.maximum == "verified"
     assert _shortfall(fit.beta[0], *data) < 1e-12
 
 
@@ -192,3 +195,41 @@ def test_window_sums_are_the_matrix_products():
             sums.by_time(rows), np.einsum("tr,rab->tab", inside, rows)
         )
         np.testing.assert_array_equal(sums.by_row(times), times @ inside)
+
+
+def test_rows_split_at_every_event_time_are_fitted():
+    """Then no row is at risk before its own last event time, and the
+    residuals ask for sums over nothing, which stopped the fit with "need
+    at least one array to concatenate"."""
+    rng = np.random.default_rng(3)
+    x = np.arange(1.0, 25.0)
+    c, w = (rng.random(24) < 0.3).astype(int), rng.uniform(0.5, 2.0, 24)
+    Z = rng.normal(size=(24, 1))
+    whole = CoxPH.fit(x, Z, c=c, w=w)
+    # the same units, a row for each stretch between two ages
+    rows = [(i, j) for i in range(24) for j in range(i + 1)]
+    unit, end = (np.array(v) for v in zip(*rows, strict=True))
+    split = CoxPH.fit(
+        x[end],
+        Z[unit],
+        c=np.where(end == unit, c[unit], 1),
+        tl=x[end] - 1.0,
+        w=w[unit],
+    )
+    assert_allclose(split.beta, whole.beta, rtol=1e-10)
+    # (the robust variance takes each row for a unit of its own)
+    assert_allclose(split._neg_ll, whole._neg_ll, rtol=1e-12)
+    changing = CoxPH.fit(x, Z, c=c, w=w, time_interaction={0: "log"})
+    assert np.all(np.isfinite(changing.beta))
+
+
+def test_a_stratum_without_the_cause_is_fitted():
+    """It has no risk set, and adds nothing: the same error."""
+    x = np.array([3.8, 4.1, 7.7, 2.6, 6.2, 7.1, 3.3, 2.4])
+    e = np.array([2, 1, 1, 2, 2, 2, 2, 2])
+    tl = np.array([1.5, 0.8, 2.7, 0.0, 5.5, 0.0, 0.0, 0.0])
+    Z = np.array([2.1, -1.6, -1.7, -1.5, 0.8, 0.1, 1.1, 0.7])[:, None]
+    s = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+    both = FineGray.fit(x, Z, e=e, event=1, tl=tl, strata=s)
+    one = FineGray.fit(x[:4], Z[:4], e=e[:4], event=1, tl=tl[:4])
+    assert_allclose(both.beta, one.beta, rtol=1e-8)

@@ -82,10 +82,13 @@ from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._likelihood import tail_is_known
 from ._no_maximum import (
+    COVARIATES,
+    LIFE,
     Answer,
     baseline_start,
     one_look_start,
     refusal_wanted,
+    refuse_level,
     refuse_no_maximum,
 )
 from ._robust import note_source_rows
@@ -1336,6 +1339,12 @@ def check_fixed_and_init(
             )
 
 
+#: A negative log-likelihood above this has too few digits left for a search
+#: to see which way it falls (a unit's share of it changes in the sixth
+#: decimal place and later ones)
+_NO_WAY_DOWN = 1e10
+
+
 def finite_start(
     fun: Callable,
     init_t: npt.ArrayLike,
@@ -1351,22 +1360,30 @@ def finite_start(
     fitted parameter vector from another family, say, with the
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
-    says so instead of returning a model that was never fitted.
+    says so instead of returning a model that was never fitted. A start where
+    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
-        if np.isfinite(fun(start)):
+        here = float(fun(start))
+        finite = np.isfinite(here)
+        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
-            if np.isfinite(fun(alt)):
+            there = fun(alt)
+            if np.isfinite(there) and not (finite and here <= there):
+                is_what = f"{-here:.3g}" if finite else "not finite"
                 warnings.warn(
-                    "The log-likelihood is not finite at the supplied "
+                    f"The log-likelihood is {is_what} at the supplied "
                     "`init`, so the fit cannot start there; starting from "
                     "the default initial values instead.",
                     stacklevel=caller_stacklevel(),
                 )
                 return alt
+            if finite:
+                return start
     raise ValueError(
         "The log-likelihood is not finite at the initial parameter values, "
         "so the fit cannot start. Supply an `init` at which the model gives "
@@ -2366,6 +2383,28 @@ def newton_finish(
     return out, at
 
 
+#: Why a fit that others equal is not the maximum, where it is not refused.
+_LEVEL = "laws of different spreads fit the data equally well"
+
+
+def unless_level(
+    verdict: SearchVerdict, data: SurpyvalData, dist: Any, words: Any
+) -> SearchVerdict:
+    """``verdict``, of a fit that is not one of many with the highest
+    likelihood there is (``_no_maximum.refuse_level``). Along the curve of
+    those the profiles have no curvature, as those of a parameter that has
+    run far off have none, and :func:`judge_search` took it for that: "the
+    likelihood keeps increasing" was said of a value that it had reached.
+    Such a fit is refused, or, where a refusal is not wanted, "unverified":
+    its parameters are one choice of many."""
+    H = None if verdict.derivatives is None else verdict.derivatives[0]
+    if not refuse_level(data, dist, float(verdict.res.fun), H, words):
+        return verdict
+    return verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), reason=_LEVEL
+    )
+
+
 def with_the_answer(
     verdict: SearchVerdict, data: SurpyvalData, fitter: Any, fixed: dict
 ) -> SearchVerdict:
@@ -2373,12 +2412,14 @@ def with_the_answer(
     the data (``data._answer``, an
     :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
     there is a maximum, a search that ran off is "unverified", not "no
-    finite maximum"; and where a law spread out for ever is level with its
-    neighbours, a fit no higher than it is not a maximum: the likelihood is
-    concave, so that law is its highest point, and none of the family is
-    it."""
+    finite maximum"; and where the laws can run to one that none of the
+    family is, and the data do not settle whether one of the family is
+    better (``answer.to_beat``), a fit no higher than that limit is not a
+    maximum."""
+    words = LIFE if hasattr(fitter, "life_model") else COVARIATES
+    verdict = unless_level(verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
-    if answer is None:
+    if answer is None or verdict.reason == _LEVEL:
         return verdict
     if answer.exists and verdict.no_maximum:
         return verdict._replace(maximum="unverified", runaway=[], baseline=())

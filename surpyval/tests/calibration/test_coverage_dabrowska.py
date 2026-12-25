@@ -28,6 +28,7 @@ import pytest
 
 from surpyval import Weibull
 from surpyval import multivariate as mv
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -36,6 +37,13 @@ MODULES = (
     "surpyval/multivariate/nonparametric/",
     "surpyval/multivariate/parametric/copula/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers("test_dabrowska_wald_coverage", "Dabrowska", "cb:sf", "wald"),
+    covers(
+        "test_dabrowska_bootstrap_coverage", "Dabrowska", "cb:sf", "bootstrap"
+    ),
 )
 
 MARGINS = [Weibull.from_params([10.0, 2.0]), Weibull.from_params([20.0, 3.0])]

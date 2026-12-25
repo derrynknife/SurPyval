@@ -91,7 +91,11 @@ from surpyval.univariate.parametric.fitters.concave import (
     family_of,
     kinds_of_data,
 )
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, inverse_root
+from surpyval.utils.maximum_proof import (
+    PROVEN_WITHIN,
+    inverse_root,
+    not_below_rounding,
+)
 
 #: More than the third derivative of the normal's log survival function
 #: ever is, in size: 0.2957, at -1.002.
@@ -224,7 +228,7 @@ def _short_by(
         return None, S @ s
     # Inside, the log-likelihood curves down by this much or more
     least = 1.0 - blurred - bend * radius
-    return 0.5 * short**2 / least, S @ s
+    return not_below_rounding(0.5 * short**2 / least, float(n.sum())), S @ s
 
 
 def prove_one_peak(

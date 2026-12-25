@@ -93,8 +93,8 @@ def test_the_exponential_fit_is_the_maximum_in_closed_form(name, unit):
     np.testing.assert_allclose(m.params * unit, best, rtol=1e-6)
     short = greatest - np.sum(c == 0) * np.log(unit) + m.neg_ll()
     np.testing.assert_allclose(short, 0, atol=1e-6)
-    # still not a stationary point, but known to be the maximum there
-    assert m.maximum == "unverified"
+    # still not a stationary point, but proven to be the maximum
+    assert m.maximum == "verified" and m.held_at == EDGES[name][3] * unit
     assert len(said) == 1 and SHORT not in str(said[0].message)
 
 
@@ -119,7 +119,7 @@ def test_a_rate_of_0_is_not_a_coefficient_without_end(unit):
     np.testing.assert_allclose(m.params * unit, [0, rate, 0], atol=1e-6)
     greatest = 6 * np.log(rate / unit) - 6
     np.testing.assert_allclose(m.neg_ll(), -greatest, atol=1e-6)
-    assert m.maximum == "unverified"
+    assert m.maximum == "verified" and m.held_at in (2.0 * unit, 1.5 * unit)
     assert [str(w.message)[:60] for w in said] == [
         "The additive hazards fit ended on the boundary of the model'"
     ]
@@ -144,7 +144,8 @@ def test_the_fit_does_not_depend_on_the_unit_of_time(name):
     for unit in (1.0, 1 / 24, 365.0):
         with pytest.warns(UserWarning, match="boundary of the model's"):
             m = sp.AH(getattr(sp, name)).fit(x * unit, Z, c=c, center=True)
-        assert m.maximum == "unverified"
+        assert m.maximum in ("not proven", "local maximum")
+        assert m.held_at is not None
         found.append(m.neg_ll() - np.sum(c == 0) * np.log(unit))
         median.append(float(np.ravel(m.qf(0.5, row))[0]) / unit)
     np.testing.assert_allclose(found, found[0], atol=1e-7, rtol=0)
@@ -268,9 +269,12 @@ def test_a_climb_that_ends_at_no_maximum_is_not_taken(monkeypatch):
         return OptimizeResult(x=u, fun=neg_ll(u), success=True)
 
     with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(additive_hazards_fitter, "prove", lambda *a: None)
         stop_at_the_support_boundary(patch)
         stopped = quietly(sp.ExponentialAH.fit, x, Z, c=c)
     monkeypatch.setattr(additive_hazards_fitter, "along_the_limit", half_way)
+    # (nor is the maximum of a likelihood that is concave looked for)
+    monkeypatch.setattr(additive_hazards_fitter, "prove", lambda *a: None)
     with pytest.warns(UserWarning, match=SHORT) as said:
         m = sp.ExponentialAH.fit(x, Z, c=c)
     assert "init=" in str(said[0].message)

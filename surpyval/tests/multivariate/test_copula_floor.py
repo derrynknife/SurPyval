@@ -298,3 +298,242 @@ def test_a_t_fit_keeps_its_logs():
     dims = prepared(StudentT, np.array([[U, V]]))
     got = float(StudentT._rows_loglik([1 - 1e-12, 200.0], dims)[0])
     assert got < np.log(_LOG_FLOOR)
+
+
+def test_a_t_rectangle_too_far_out_for_its_mass_is_not_known():
+    """Three series, a small ``nu``: the limits' squares overflow and the
+    mass is worked out in logs. Where two conditions rule each other out
+    nothing is left of it, and the floor under it is said to be one."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import (
+        _log_mass_of_far,
+    )
+
+    corr = np.array([[1.0, -1 + 1e-14], [-1 + 1e-14, 1.0]])
+    # both above 1e3, with a correlation of nearly -1; and both free
+    signs = [np.array([[1.0, 1.0], [-1.0, -1.0]]), np.ones((2, 2))]
+    logs = [
+        np.array([[np.log(1e3), np.log(1e3)], [np.inf, np.inf]]),
+        np.full((2, 2), np.inf),
+    ]
+    value, lost = _log_mass_of_far(signs, logs, corr, 200.0)
+    assert lost.tolist() == [True, False]
+    assert value[1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_fit_resting_on_an_unknown_far_mass_is_not_verified(monkeypatch):
+    from surpyval.multivariate.parametric.copula import elliptical_nd
+
+    three = elliptical_nd.for_axes("StudentT", 3, "unstructured")
+    x = np.array([[1e-9, 0.5, 0.6], [0.5, 0.4, 0.3]])
+    data = MultivariateSurpyvalData(x, c=np.array([[0, 0, 1], [0, 0, 0]]))
+    dims = [
+        three._prepare_dim(Uniform(), *data.dimension(d)) for d in range(3)
+    ]
+    # (nu = 0.05: the quantile at 1e-9 is about -1e170)
+    at = [0.3, 0.2, 0.1, 0.05]
+    assert three._tail_is_known(at, dims, np.ones(2))
+    real = elliptical_nd._log_mass_of_far
+
+    def nothing(*args):
+        value, lost = real(*args)
+        return value, np.ones_like(lost)
+
+    monkeypatch.setattr(elliptical_nd, "_log_mass_of_far", nothing)
+    assert not three._tail_is_known(at, dims, np.ones(2))
+    assert three._tail_is_known(at, dims, np.array([0, 1]))
+
+
+WINDOWS = {
+    "closed": ((0.1, 0.2), (0.7, 0.9)),
+    "open below": ((0.0, 0.2), (0.7, 0.9)),
+    "open above": ((0.1, 0.2), (0.7, 1.0)),
+    "a corner": ((0.0, 0.2), (0.7, 1.0)),
+    "one series": ((0.1, 0.2), (0.0, 1.0)),
+}
+
+
+@pytest.mark.parametrize("window", list(WINDOWS))
+@pytest.mark.parametrize("theta", [3.0, 40.0, 400.0])
+@pytest.mark.parametrize("name", ["Clayton", "Gumbel", "Joe", "Frank"])
+def test_the_mass_of_a_window(name, theta, window):
+    """A window closed on the right was a difference of four values of the
+    CDF: a Clayton with theta = 40 gave the first a log mass of -690.8, where
+    it is -55.4, and a fit to such data went to a false peak."""
+    family = {f.name: f for f in FAMILIES}[name]
+    (a, b), (c, d) = WINDOWS[window]
+    dims = [
+        {"ul": np.array([lo]), "ur": np.array([hi])}
+        for lo, hi in ((a, b), (c, d))
+    ]
+    known = np.ones(1, dtype=bool)
+    got = float(family._trunc_logmass([theta], *dims, known)[0])
+
+    def C(u, v):
+        if u == 0 or v == 0:
+            return mp.mpf(0)
+        u, v = mp.mpf(u), mp.mpf(v)
+        if u == 1 or v == 1:
+            return u if v == 1 else v
+        return cdf(name, u, v, mp.mpf(theta))
+
+    with mp.workdps(2000):
+        want = float(mp.log(C(b, d) - C(a, d) - C(b, c) + C(a, c)))
+    assert known[0]
+    assert got == pytest.approx(want, rel=1e-11, abs=1e-11)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe])
+def test_a_fit_with_closed_windows_is_at_its_peak(family):
+    """Pairs of strong dependence, and three units only seen because they
+    lie in a window that the dependence all but empties."""
+    r = np.random.default_rng(5)
+    u = np.sort(r.uniform(0.05, 0.95, 40))
+    x = np.column_stack([u, np.clip(u + 0.01 * r.normal(size=40), 0.01, 0.99)])
+    x = np.r_[x, [[0.24, 0.61], [0.2, 0.62], [0.23, 0.65]]]
+    t = np.empty((43, 2, 2))
+    t[:, :, 0], t[:, :, 1] = -np.inf, np.inf
+    t[40:] = [[0.1, 0.25], [0.6, 0.85]]
+    margins = [Uniform(), Uniform()]
+    model = family.fit(x, t=t, margins=margins)
+    data = MultivariateSurpyvalData(x, t=t)
+    dims = [family._prepare_dim(Uniform(), *data.dimension(d)) for d in (0, 1)]
+    here = family.neg_ll(model.params, dims, data.n)
+    grid = np.geomspace(0.2, 300, 200) + (family is not Clayton)
+    assert min(family.neg_ll([g], dims, data.n) for g in grid) > here - 1e-6
+
+
+def test_a_gaussian_box_is_one_integral():
+    """Beside the plain difference where that has its digits, and at an end
+    without a limit."""
+    from surpyval.multivariate.parametric.copula._scores import _log_normal_box
+    from surpyval.multivariate.parametric.copula.elliptical import _normal_cdf2
+
+    r = np.random.default_rng(1)
+    x0, y0 = r.normal(size=(2, 200))
+    x1 = x0 + r.uniform(0.01, 2, 200)
+    y1 = y0 + r.uniform(0.01, 2, 200)
+    for rho in (0.0, 0.3, -0.6, 0.9, -0.99, 0.9999):
+        plain = _normal_cdf2(x1, y1, rho) - _normal_cdf2(x0, y1, rho)
+        below = _normal_cdf2(x1, y0, rho) - _normal_cdf2(x0, y0, rho)
+        for low, mass in ((y0, plain - below), (-np.inf, plain)):
+            got = _log_normal_box(x0, x1, low, y1, rho)
+            sure = mass > 1e-4
+            np.testing.assert_allclose(
+                got[sure], np.log(mass[sure]), rtol=0, atol=2e-11
+            )
+    # (rho = 0.99909, a box 38 standard deviations off: by mpmath)
+    far = _log_normal_box(
+        *(np.array([v]) for v in (0.318249, 0.788681, -1.438445, -1.298876)),
+        0.999087,
+    )
+    assert np.isfinite(far[0]) and -900 < far[0] < -600
+
+
+@pytest.mark.parametrize("name", ["Clayton", "Gumbel", "Joe", "Frank"])
+def test_random_windows_against_their_exact_mass(name):
+    """Windows anywhere in the square, at a dependence from weak to strong."""
+    family = {f.name: f for f in FAMILIES}[name]
+    r = np.random.default_rng(19)
+    for _ in range(40):
+        theta = float(1 + 10 ** r.uniform(-1, 2.3))
+        a, c = r.uniform(0.02, 0.9, 2)
+        b, d = a + (0.98 - a) * r.uniform(), c + (0.98 - c) * r.uniform()
+        dims = [
+            {"ul": np.array([lo]), "ur": np.array([hi])}
+            for lo, hi in ((a, b), (c, d))
+        ]
+        known = np.ones(1, dtype=bool)
+        got = float(family._trunc_logmass([theta], *dims, known)[0])
+        with mp.workdps(1200):
+            u0, u1, v0, v1, t = (mp.mpf(float(p)) for p in (a, b, c, d, theta))
+            mass = cdf(name, u1, v1, t) - cdf(name, u0, v1, t)
+            mass -= cdf(name, u1, v0, t) - cdf(name, u0, v0, t)
+            want = float(mp.log(mass))
+        assert known[0]
+        # (the plain difference, above 1e-6, is off by about 1e-16 of 1)
+        assert got == pytest.approx(want, rel=1e-9, abs=1e-8)
+
+
+def test_a_window_whose_mass_is_not_known_is_said_not_to_be():
+    """The Student-t has no form of its quadrants in logs."""
+    window = {"ul": np.array([0.1]), "ur": np.array([0.2])}
+    other = {"ul": np.array([0.7]), "ur": np.array([0.9])}
+    for params, sure in (([0.5, 5.0], True), ([1 - 1e-9, 1e6], False)):
+        known = np.ones(1, dtype=bool)
+        StudentT._trunc_logmass(params, window, other, known)
+        assert bool(known[0]) is sure
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_gaussian_box_at_a_correlation_that_rounds_to_one():
+    from surpyval.multivariate.parametric.copula._scores import _log_normal_box
+
+    ends = [np.array([v]) for v in (-0.3, 0.1, 0.2, 0.7)]
+    for rho in (-1.0, 1.0):
+        assert np.isnan(_log_normal_box(*ends, rho)).all()
+    # Exact pairs on a line and intervals on it too
+    u = np.linspace(0.1, 0.9, 10)
+    x = np.column_stack([np.r_[u, 0.3, 0.6], np.r_[1 - u, 0.65, 0.35]])
+    hi = x.copy()
+    hi[10:] += 0.1
+    c = np.zeros((12, 2), dtype=int)
+    c[10:] = 2
+    margins = [Uniform(), Uniform()]
+    model = Gaussian.fit(x, c=c, xl=x, xr=hi, margins=margins)
+    assert -1 < model.params[0] < -0.99
+
+
+@pytest.mark.parametrize(
+    "params, codes, ends",
+    [
+        (
+            (0.64296375436047, -0.39516336626072124, 0.13646935221556888)
+            + (0.027062880006532914,),
+            (2, 2, 0),
+            [(1e-10, 1.3778331914674293e-08)]
+            + [(0.015819442241898365, 0.9546922877409421)]
+            + [(0.3830686623888907,) * 2],
+        ),
+        (
+            (-0.6897620312254116, 0.523003999963694, -0.009441021193040688)
+            + (0.03388888521195465,),
+            (2, 2, 0),
+            [(1e-10, 0.00029074922292637276)]
+            + [(0.8760824729835489, 0.9998116810502446)]
+            + [(1.7489060940856666e-09,) * 2],
+        ),
+        (
+            (0.17351947668519485, -0.40307986589352374, -0.5802634075009634)
+            + (0.01657966083012978,),
+            (0, 2, 0),
+            [(0.26563248843508236,) * 2]
+            + [(0.0010879961404757959, 0.0010880042781616127)]
+            + [(0.9992886983926498,) * 2],
+        ),
+    ],
+    ids=["a", "b", "c"],
+)
+def test_t_rows_that_are_only_rounding_are_not_known(params, codes, ends):
+    """Few degrees of freedom, and an interval that has lost its digits
+    beside a value far out (an independent reader's rows): they counted as
+    known, off by 331, 252 and 0.08 in the log."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+
+    dims = [
+        {
+            "c": np.array([c]),
+            "u": np.array([low]),
+            "ulo": np.array([low]),
+            "uhi": np.array([high]),
+            "ul": np.zeros(1),
+            "ur": np.ones(1),
+            "logf": np.zeros(1),
+            "has_trunc": False,
+        }
+        for c, (low, high) in zip(codes, ends)
+    ]
+    known = np.ones(1, dtype=bool)
+    copula = for_axes("StudentT", 3, "unstructured")
+    copula._rows_loglik(np.array(params), dims, known)
+    assert not known[0]

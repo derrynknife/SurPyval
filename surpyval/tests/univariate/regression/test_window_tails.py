@@ -10,7 +10,6 @@ are the distributions' own formulas at 60 digits (mpmath) or closed forms.
 import warnings
 
 import autograd.numpy as anp
-import mpmath as mp
 import numpy as np
 import pytest
 from autograd import grad, hessian
@@ -27,7 +26,9 @@ from surpyval.univariate.regression._likelihood import (
     regression_row_ll,
 )
 from surpyval.univariate.regression._robust import row_log_likelihood
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, fit_anyway
+
+mp = pytest.importorskip("mpmath")
 
 DIGITS = 60
 
@@ -608,6 +609,22 @@ def test_a_window_that_opens_at_0(name, window):
     np.testing.assert_allclose(
         model.covariance(), np.linalg.inv(hessian(neg_ll)(at)), rtol=1e-5
     )
+
+
+@pytest.mark.parametrize("fitter", [sp.ExponentialPH, sp.ExponentialAFT])
+def test_a_rate_of_exactly_0_does_not_stop_a_refit(fitter):
+    # The coefficient has no best value here. The check that says so follows
+    # it far out, where the rate is exactly 0, and one over that raised a
+    # ZeroDivisionError: a bootstrap counted the refit as failed and left
+    # it out
+    x = [[1, 1], [3, 3], [4, 6], [1, 1], [3, 3], [6, 6]]
+    Z = [[0], [1], [0], [1], [0.5], [0.2]]
+    c = [1, 1, 2, 1, 1, 1]
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, Z, c=c)
+    assert model.maximum == "no finite maximum"
+    assert np.isfinite(model.neg_ll())
 
 
 # -- competing risks ----------------------------------------------------------

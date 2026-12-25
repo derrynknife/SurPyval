@@ -16,6 +16,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_separation import (
     runoff_direction,
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 #: Each regression that is proven: the density its standardised age
 #: follows, and whether that age is the time's log.
@@ -207,7 +208,14 @@ def test_a_cox_fit_is_proven_exactly_where_it_does_not_run_off(ties):
         if k % 3 == 0:
             tl = np.floor(x * rng.uniform(0, 0.9, len(x))) - 0.5
             kwargs["tl"] = tl
-        m = quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+        try:
+            quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+            refused = False
+        except NoFiniteMaximumError:
+            refused = True
+        with fit_anyway():
+            m = quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+        assert refused == (m.maximum == "no finite maximum")
         runs_off = m.maximum == "no finite maximum"
         keep = np.flatnonzero(np.isfinite(m.beta) | runs_off)
         found = None
@@ -236,7 +244,13 @@ def test_a_rise_too_small_for_floating_point_is_still_a_run_off():
     there."""
     x = np.array([3.0, 1.0, 3.0, 7.0])
     Z = np.array([[-0.0009], [0.0004], [0.0016], [0.0]])
-    with pytest.warns(UserWarning, match="No finite maximum|monotone"):
+    data = {"c": [1, 0, 0, 0], "tl": [1.5, -0.5, 1.5, 3.5]}
+    with pytest.raises(NoFiniteMaximumError):
+        surv.CoxPH.fit(x, Z, **data)
+    with (
+        pytest.warns(UserWarning, match="No finite maximum|monotone"),
+        fit_anyway(),
+    ):
         m = surv.CoxPH.fit(x, Z, c=[1, 0, 0, 0], tl=[1.5, -0.5, 1.5, 3.5])
     assert m.maximum == "no finite maximum"
     assert m.maximum_gap is None
@@ -283,13 +297,20 @@ def test_a_large_fit_is_finished_to_the_same_figure():
 #: too small for floating point.
 CLOSE = {
     "WeibullPH": [1000.0, 1000.0, 0.1],
-    "WeibullAFT": [1000.0, 1000.0, 0.1],
     "LogNormalAFT": [6.9, 0.005, 0.0],
-    "LogisticPO": [1000.0, 1.0, 0.1],
     "GumbelPH": [1000.0, 1.0, 0.1],
     # (nothing is proven of this one: it passed the checks there)
     "GumbelAFT": [1000.0, 1.0, 0.0],
 }
+
+
+def close_lives_and_an_early_one():
+    """The data of ``CLOSE``."""
+    u = (np.arange(20) + 0.5) / 20
+    z = np.resize([0.0, 1.0, 1.0, 0.0, 1.0], 20)
+    lives = 1000.0 * np.exp(0.001 * np.log(-np.log(1 - u)))
+    x = [[0.5, 1.0], *lives.tolist()]
+    return {"x": x, "Z": np.append(0.0, z)[:, None], "c": [2] + [0] * 20}
 
 
 @pytest.mark.parametrize("name", sorted(CLOSE))
@@ -298,19 +319,43 @@ def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
     smallest float, -708, with a slope of 0. A search started at a law
     that narrow stops there, and the fit was "verified" hundreds below
     the maximum."""
-    u = (np.arange(20) + 0.5) / 20
-    z = np.resize([0.0, 1.0, 1.0, 0.0, 1.0], 20)
-    lives = 1000.0 * np.exp(0.001 * np.log(-np.log(1 - u)))
-    x = [[0.5, 1.0], *lives.tolist()]
-    c = [2] + [0] * 20
-    Z = np.append(0.0, z)[:, None]
+    data = close_lives_and_an_early_one()
     fitter = getattr(surv, name)
-    best = quiet_fit(fitter, x, Z, c=c)
+    best = quiet_fit(fitter, **data)
     assert best.maximum == ("verified" if name in PROVEN else "not proven")
     with pytest.warns(UserWarning, match="too small for floating point"):
-        short = fitter.fit(x, Z, c=c, init=CLOSE[name])
+        short = fitter.fit(**data, init=CLOSE[name])
     assert short.maximum == "unverified"
     assert short.neg_ll() > best.neg_ll() + 400
+
+
+@pytest.mark.parametrize(
+    "name", ["LogisticPO", "NormalPO", "GumbelPO", "LogNormalPO", "WeibullPO"]
+)
+def test_a_proportional_odds_model_finds_its_way_from_there(name):
+    """Its log of ``F`` is right that far down, so the search is not left
+    without a slope: these stopped 560 to 620 below the maximum."""
+    start = {
+        "LogNormalPO": [6.9, 0.005, 0.1],
+        "WeibullPO": [1000.0, 1000.0, 0.1],
+    }.get(name, [1000.0, 1.0, 0.1])
+    data = close_lives_and_an_early_one()
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, **data)
+    found = fitter.fit(**data, init=start)
+    assert found.maximum == best.maximum != "unverified"
+    assert found.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
+
+
+def test_a_start_too_low_to_search_from_is_not_used():
+    """Here the log-likelihood is -3.4e44, and the search stopped 11,500
+    below the maximum."""
+    data = close_lives_and_an_early_one()
+    best = quiet_fit(surv.WeibullAFT, **data)
+    with pytest.warns(UserWarning, match="is -3.39e.44 at the supplied"):
+        found = surv.WeibullAFT.fit(**data, init=[1000.0, 1000.0, 0.1])
+    assert found.maximum == best.maximum == "verified"
+    assert found.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
 
 
 def test_which_rows_have_a_probability_that_is_known():

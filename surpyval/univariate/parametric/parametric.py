@@ -205,7 +205,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
       package's exports, and only there, so an untrusted dictionary cannot
       resolve arbitrary attributes.
     - ``"Discretize(<name>)"`` is rebuilt as ``Discretize`` of the
-      distribution ``<name>`` resolves to.
+      distribution ``<name>`` resolves to, and ``"PromotionTime(<name>)"``
+      likewise.
     - A ``CustomDistribution`` holds user functions, which a dictionary
       cannot carry. Constructing one registers it under its name, so a
       model of it is read back in any session that has constructed the
@@ -215,10 +216,13 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
     """
     from .distributions.custom_distribution import registered_custom
     from .distributions.discretize import Discretize
+    from .distributions.promotion_time import PromotionTime
     from .parametric_fitter import ParametricFitter
 
     if name.startswith("Discretize(") and name.endswith(")"):
         return Discretize(resolve_distribution(name[11:-1], custom))
+    if name.startswith("PromotionTime(") and name.endswith(")"):
+        return PromotionTime(resolve_distribution(name[14:-1], custom))
     if custom:
         dist = registered_custom(name)
         if dist is not None:

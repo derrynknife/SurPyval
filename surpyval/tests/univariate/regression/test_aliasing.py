@@ -25,6 +25,7 @@ from surpyval.univariate.competing_risks import (
     CompetingRisksProportionalHazards,
     FineGray,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 COLS = ["fin", "age", "race", "wexp", "mar", "paro", "prio"]
 
@@ -526,6 +527,12 @@ def test_cox_aliases_a_constant_column_on_separated_data():
     # It gave the constant column a coefficient of 3.1e14 and an all-NaN
     # baseline, with about ten raw numpy warnings.
     with pytest.warns(UserWarning, match=r"column\(s\) 2 of Z cannot"):
+        with pytest.raises(NoFiniteMaximumError, match="column 0 of Z"):
+            sp.CoxPH.fit(**_SEPARATED, center=True)
+    with (
+        pytest.warns(UserWarning, match=r"column\(s\) 2 of Z cannot"),
+        fit_anyway(),
+    ):
         model = sp.CoxPH.fit(**_SEPARATED, center=True)
     assert np.isnan(model.beta[2]) and np.isnan(model.p_values[2])
     assert np.isfinite(model.sf([5.0], [[0.5, 1.5, 1.0]])).all()
@@ -591,11 +598,9 @@ def test_cox_a_level_with_only_censored_rows_runs_off_in_any_order(order):
             "z0": [0.1, -0.3, 0.4, 0.0, 0.2],
         }
     ).iloc[order]
-    with pytest.warns(UserWarning, match=r"coefficient\(s\) \[1\] grow"):
-        model = sp.CoxPH.fit_from_df(
-            df, x_col="x", c_col="c", formula="z0 + C(g)"
-        )
-    assert model.maximum == "no finite maximum"
+    message = r"the coefficient of 'C\(g\)\[T.b\]' runs off to -infinity"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        sp.CoxPH.fit_from_df(df, x_col="x", c_col="c", formula="z0 + C(g)")
 
 
 @pytest.mark.parametrize("value", [1.0, 2000.0])
@@ -665,7 +670,11 @@ def test_cox_aliases_a_column_of_zeros():
 
 def test_cox_on_separated_data_warns_once_without_the_constant_column():
     data = dict(_SEPARATED, Z=_SEPARATED["Z"][:, :2])
-    with warnings.catch_warnings(record=True) as caught:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(NoFiniteMaximumError):
+            sp.CoxPH.fit(**data)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         # The coefficients run off far enough that the baseline at Z = 0
         # underflows (the default refuses that, #463); at the covariate

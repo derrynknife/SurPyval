@@ -9,7 +9,6 @@ digits, over risk sets written out term by term.
 import pickle
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -17,6 +16,9 @@ from surpyval import CompetingRisksProportionalHazards, CoxPH, FineGray
 from surpyval.serialisation import from_dict
 from surpyval.univariate.competing_risks.regression import fine_gray
 from surpyval.univariate.regression.proportional_hazards import case_cohort
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+
+mp = pytest.importorskip("mpmath")
 
 METHODS = (
     "prentice",
@@ -148,7 +150,7 @@ def test_a_case_cohort_fit_is_proven(method, monkeypatch):
                     )
                 )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         # (it is pickled, not saved as a dict: a dict has no place for the
         # design)
         assert pickle.loads(pickle.dumps(model)).maximum_gap == (
@@ -158,19 +160,22 @@ def test_a_case_cohort_fit_is_proven(method, monkeypatch):
 
 @pytest.mark.parametrize("method", METHODS)
 def test_a_case_cohort_fit_without_a_maximum_is_not(method):
-    """No case has the covariate: the likelihood rises for ever."""
+    """No case has the covariate: the likelihood rises for ever. The data
+    are refused, and a fit made anyway is not called proven."""
 
     def separated(Z, c):
         return np.column_stack([Z[:, 0], np.where(c == 0, 0, Z[:, 1])])
 
     fitted = 0
     for seed in range(3):
+        with pytest.raises(ValueError):
+            _case_cohort(seed, method, separated)
         try:
-            with warnings.catch_warnings():
+            with warnings.catch_warnings(), fit_anyway():
                 warnings.simplefilter("ignore")
                 model = _case_cohort(seed, method, separated)
         except ValueError as refused:
-            assert "the information is singular" in str(refused)
+            assert "pseudo-likelihood still rises" in str(refused)
             continue
         assert model.maximum != "verified"
         assert model.maximum_gap is None
@@ -234,7 +239,7 @@ def test_a_fine_gray_fit_is_proven(name):
                             )
                         )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         kept = from_dict(model.to_dict())
         assert (kept.maximum, kept.maximum_gap) == (
             "verified",
@@ -245,7 +250,9 @@ def test_a_fine_gray_fit_is_proven(name):
 def test_a_fine_gray_fit_without_a_maximum_is_not():
     x, Z, e, _ = _cohort(0)
     Z[e == "a", 1] = 0
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError):
+        FineGray.fit(x, Z, e, event="a")
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = FineGray.fit(x, Z, e, event="a")
     assert model.maximum == "no finite maximum"
     assert model.maximum_gap is None

@@ -31,11 +31,16 @@ import numpy as np
 import pytest
 
 from surpyval import pooled_rate
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/pooled_rate.py",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the intervals of pooled_rate, a function of the data and not of a model"
+)
 
 SEED = 20261115
 SHAPE, MEAN = 1.0, 0.005

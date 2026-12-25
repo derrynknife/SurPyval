@@ -37,9 +37,11 @@ from surpyval.univariate.parametric._maximum_exists import (
     LimitLaw,
     range_in_words,
     rounding_share,
+    spread_of_any_share,
     spread_parameter,
 )
 from surpyval.utils.no_maximum import (
+    late_entry_advice,
     no_maximum_refusal,
     one_age_refusal,
     one_time_refusal,
@@ -981,25 +983,93 @@ def own_end_proves_none(
     )
 
 
+#: The families whose hazard, on their scale, rises, is strictly convex and
+#: has a concave log, which :func:`failures_came_early` is proven for.
+_HAZARD_RISES = ("Normal_", "LogNormal_", "Gumbel_", "Weibull_")
+
+#: How much earlier than the middle of the time watched the failures' mean
+#: must be, as a share of the ages' spread, for the data to say so: more than
+#: the sums can be off by.
+_EARLIER = 1e-9
+
+
+def failures_came_early(rows: Rows, logs: bool) -> bool:
+    r"""Whether exact failures and running units that all entered late leave
+    the likelihood of a family of ``_HAZARD_RISES``, on the logs of the ages
+    with ``logs``, with no maximum because the failures came early.
+
+    With ``y`` the age (its log), ``n(v)`` units watched at ``v`` and ``a(v)``
+    the hazard in ``y``, the log-likelihood is
+
+    .. math::
+        \sum_{\text{failures}} \log a(y) - \int n(v)\, a(v)\, dv .
+
+    A Gumbel's and a Weibull's hazard is :math:`e^{y/s}` times a constant,
+    and a Normal's and a LogNormal's rises, is strictly convex and has a
+    concave log too (Sampford 1953). So where the failures' mean ``y`` is no
+    later than the middle ``m`` of the time watched (the mean of ``v`` with
+    weight ``n(v)``), the mean of ``log a`` over the failures is at most
+    ``log a(m)``, which is below the log of ``A``, the mean of ``a`` with
+    weight ``n(v)``. With ``d`` failures and a time ``T`` watched, the whole
+    is then below ``d log A - T A``, and that is at most ``d log(d / T) - d``:
+    what the law with a constant hazard in ``y`` has, which none of the family
+    is and all tend to as they spread out. (A known hazard ratio multiplies
+    ``a``, and changes nothing here.) Where the mean is later there is a
+    maximum.
+
+    A tie is left alone, within what the ages and the sums can be off by: the
+    ages are taken from the first of them, and divided by their spread."""
+    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
+    if not (
+        rows.exact.any()
+        and ran.all()
+        and np.isfinite(rows.tl).all()
+        and np.isinf(rows.tr).all()
+    ):
+        return False
+    y, entry, seen = rows.start, rows.tl, rows.start - rows.tl
+    first, size = float(np.min(entry)), float(np.max(np.abs([y, entry])))
+    y, entry = y - first, entry - first
+    if logs:
+        # (from the ages' own differences: logs of ages close together, and
+        # far from 1, keep few digits of theirs)
+        y, entry = np.log1p(y / first), np.log1p(entry / first)
+        seen, size = np.log1p(seen / rows.tl), 1.0
+    wide = float(np.max(y))
+    seen = rows.n * seen / wide
+    middle = np.sum(seen * (y + entry)) / (2.0 * np.sum(seen))
+    mean = np.average(y[rows.exact], weights=rows.n[rows.exact])
+    # what the last digits of the ages as given can move either mean by
+    digits = 8.0 * np.finfo(float).eps * size
+    return bool(middle - mean > _EARLIER * wide + digits)
+
+
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
     location-scale family or a discrete one made of it, has no maximum: why,
     and the simpler law that a fit made all the same runs to, where there is
     one (``_maximum_exists.Answer``). ``None`` where they do not, for any
     other distribution, and for data without windows. The data must lie
-    inside the support.
+    inside the support. (Of any other distribution, only units all looked at
+    once, at one age, are read: :func:`_why_level`.)
 
-    Every reason holds row by row, by comparisons of the ages alone, and with
-    a known hazard ratio ``hr`` too: it only raises the survival function of
-    every law to a power."""
-    behind = _law_behind(dist)
-    rows = truncated_rows(dist, data) if behind else None
+    Every reason but the last holds row by row, by comparisons of the ages
+    alone; that one, :func:`failures_came_early`, compares two means of them.
+    All hold with a known hazard ratio ``hr`` too: it only raises the survival
+    function of every law to a power."""
+    rows = truncated_rows(dist, data)
     if rows is None:
+        return None
+    refusal = _why_level(dist, rows)
+    if refusal is not None:
+        return Answer(refusal=refusal)
+    behind = _law_behind(dist)
+    if not behind:
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
         return Answer(refusal=refusal)
-    refusal = _why_simpler(dist, rows, spread_parameter(behind))
+    refusal = _why_simpler(dist, behind, rows)
     if refusal is None:
         return None
     return Answer(refusal, limit_to_beat(dist, data))
@@ -1028,8 +1098,6 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
         if latest == earliest or (dist.discrete and earliest == latest + 1):
             when = f"{earliest:g}"
         return one_time_refusal(name, when, spread)
-    if not _tells_two_ages(rows):
-        return one_age_refusal(name, earliest, _share_before(rows), spread)
     if behind == "GumbelLEV_" and _outgrows(rows, hr):
         return no_maximum_refusal(
             name,
@@ -1041,9 +1109,22 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
     return None
 
 
-def _why_simpler(dist: Any, rows: Rows, spread: str) -> str | None:
+def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
+    spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
+    if behind in _HAZARD_RISES and failures_came_early(rows, logs):
+        rate = "a rate that falls as one over the age"
+        return no_maximum_refusal(
+            dist.name,
+            "every unit entered late, and the failures came no later than at "
+            f"{rate if logs else 'a constant rate'}, so the likelihood keeps "
+            f"increasing as the {dist.name} spreads out without end",
+            late_entry_advice(
+                "watched from the start (without a tl)",
+                f"fix {spread} with `fixed={{'{spread}': ...}}`",
+            ),
+        )
     if _only_touch(rows):
         at, share = _shared_age(rows)[0], _share_before(rows)
         return touching_refusal(dist.name, at, share, spread, dist.discrete)
@@ -1082,6 +1163,8 @@ def windows_decide(
       units still running without an upper window limit, for the share, and
       but the zeros and the units found failed without a lower one, for the
       inflation. (A dropped row adds at most 0 to the log-likelihood.)
+    - units all looked at once, at one age, are for every family that they
+      leave without a single best answer (:func:`_why_level`);
     - those of a Gamma and a Beta are where they settle a maximum, and a
       Gompertz's where no single age explains them all and some unit without
       an upper window limit had failed by an age, and was running at an
@@ -1106,6 +1189,8 @@ def windows_decide(
         return True
     if lfp or zi:
         return False
+    if _why_level(dist, rows) is not None:
+        return True
     if name in ("Gamma_", "Beta_"):
         return settled(rows) is True
     if name == "Gompertz_":
@@ -1116,13 +1201,39 @@ def windows_decide(
     return False
 
 
-def _tells_two_ages(rows: Rows) -> bool:
-    """Whether the rows and their windows have more than one age between
-    them. With one, every row says on which side of it a unit without a
-    window failed, and the likelihood depends on the probability of a failure
-    by then alone."""
-    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
-    return bool(np.ptp(ends) > 0)
+def _why_level(dist: Any, rows: Rows) -> str | None:
+    """What the refusal of ``rows`` says where every one only tells on which
+    side of one age, the same for all, a unit seen through one window, the
+    same for all, failed; ``None`` elsewhere, and for a family that does not
+    leave such data without a single best answer.
+
+    The likelihood then depends on one number alone, the chance ``p`` of a
+    failure by the age for a unit of that window, and is highest where ``p``
+    is the share that had failed. A family of two parameters that can gather
+    its failures at any time takes ``p`` as near to 1 and to 0 as wanted, by
+    gathering in the window before the age and after it, and so on a whole
+    curve of them ``p`` is the share. So does a NegativeBinomial, whose
+    failures fall ever faster as its mean falls to 0, and rise ever faster as
+    ``r`` and the mean grow. A BetaGeometric's only fall, which leaves ``p``
+    no nearer to 0 than evenly spread failures have it where the window
+    ends: it is left to the fit there. (A known hazard ratio raises the
+    survival function to a power, and changes none of this.)"""
+    spread = spread_of_any_share(dist)
+    at, earliest = _shared_age(rows)
+    if not spread or at != earliest:
+        return None
+    before = (rows.start == rows.tl) & (rows.end == at)
+    after = (rows.start == at) & (rows.end == rows.tr)
+    window = float(rows.tl[0]), float(rows.tr[0])
+    if not (
+        (before | after).all()
+        and (rows.tl == window[0]).all()
+        and (rows.tr == window[1]).all()
+    ):
+        return None
+    if type(dist).__name__ == "BetaGeometric_" and np.isfinite(window[1]):
+        return None
+    return one_age_refusal(dist.name, at, _share_before(rows), spread, window)
 
 
 def best_limit(dist: Any, data: Any) -> Limit | None:
