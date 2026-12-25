@@ -1350,6 +1350,10 @@ v0.36 (unreleased)
   pairs of a grid laid over the lives, and keeps a higher maximum where it finds
   one: in 3 of 192 random truncated mixtures, by 0.74, 1.04 and 6.50 in
   log-likelihood, and lower in none (#2043). The other fits are unchanged.
+- **Joint models with late entry** (``left_truncation``): the fit could search for minutes
+  and stop, ``"unverified"``, well short of the maximum. In 60 simulated fleets of 150 units
+  14 took over 100 seconds, and 5 of those stopped short; all 60 now take 5 seconds at most
+  and reach it.
 
 v0.35 (24 December 2026)
 ------------------------
