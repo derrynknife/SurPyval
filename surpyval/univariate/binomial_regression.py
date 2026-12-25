@@ -148,7 +148,7 @@ def _row_log_likelihood(
     """Each row's binomial log-likelihood without its constant (a
     probability of 0 or 1 with no outcome against it adds 0)."""
     log_p, log_q, _, _ = link_pieces(link, eta)
-    with np.errstate(invalid="ignore"):
+    with np.errstate(invalid="ignore", over="ignore"):
         fail = np.where(y > 0, y * log_p, 0.0)
         work = np.where(m - y > 0, (m - y) * log_q, 0.0)
     return fail + work
@@ -182,17 +182,69 @@ def fitted_state(
     law, whose densities are log-concave. So the fit is proven to be its
     maximum (``utils.maximum_proof``)."""
 
-    def by_row(eta: npt.NDArray) -> npt.NDArray:
-        log_p, _, ratio, _ = link_pieces(link, eta)
-        return ratio * (y - m * np.exp(log_p))
+    from surpyval.univariate.trial_newton import trial_curvature, trial_score
 
-    eta = X @ b
-    h = 1e-5 * (1.0 + np.abs(eta))
     with np.errstate(all="ignore"):
-        curved = (by_row(eta - h) - by_row(eta + h)) / (2.0 * h)
+        curved = trial_curvature(y, m, link, X @ b)
     return concave_state(
-        lambda t: X.T @ by_row(X @ t), b, X.T @ (curved[:, None] * X)
+        lambda t: X.T @ trial_score(y, m, link, X @ t),
+        b,
+        X.T @ (curved[:, None] * X),
     )
+
+
+def fit_proven(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
+) -> tuple[npt.NDArray, bool]:
+    """:func:`fit_glm`'s ``(b, converged)``. Far from the maximum (a million
+    trials in one row) the expected information can be all but 0, and the
+    scoring stops there as if it had arrived. Where its answer is not proven
+    (:func:`fitted_state`), that of Newton's method from there, or from 0, is
+    taken if it is."""
+    b, _, converged = fit_glm(y, m, X, link)
+    if fitted_state(y, m, X, link, b)[0] != "verified":
+        for start in (b, np.zeros(b.size)):
+            if not np.all(np.isfinite(start)):
+                continue
+            found = _newton(y, m, X, link, np.zeros(y.size), start)
+            if (
+                found is not None
+                and fitted_state(y, m, X, link, found[0])[0] == "verified"
+            ):
+                return found[0], True
+    return b, converged
+
+
+def _newton(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    off: npt.NDArray,
+    start: npt.NDArray,
+) -> tuple[npt.NDArray, float] | None:
+    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
+    method from ``start`` (:mod:`~surpyval.univariate.trial_newton`);
+    ``None`` where it does not converge."""
+    from surpyval.univariate.trial_newton import (
+        climb,
+        trial_curvature,
+        trial_score,
+    )
+
+    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        eta = off + X @ b
+        W = trial_curvature(y, m, link, eta)
+        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
+
+    b, ll, converged = climb(
+        lambda b: _log_likelihood(y, m, link, off + X @ b),
+        slopes,
+        lambda step: float(np.max(np.abs(X @ step))),
+        start,
+        _DECREMENT,
+    )
+    return (b, ll) if converged else None
 
 
 @np.errstate(all="ignore")
@@ -255,33 +307,13 @@ def fit_glm(
         else:
             break
         b, ll = trial, ll_trial
-    if not converged and link != "logit" and np.all(np.isfinite(b)):
-        # (the expected information can be far from the second derivative)
-        from surpyval.univariate.trial_newton import (
-            climb,
-            trial_curvature,
-            trial_score,
-        )
-
-        def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-            eta = off + X @ b
-            W = trial_curvature(y, m, link, eta)
-            return (
-                X.T @ trial_score(y, m, link, eta),
-                X.T @ (W[:, None] * X),
-            )
-
+    if not converged and np.all(np.isfinite(b)):
+        # (the expected information can be far from the second derivative):
         # from where the scoring stopped, and where it began
         for at in (b, first):
-            found = climb(
-                lambda b: _log_likelihood(y, m, link, off + X @ b),
-                slopes,
-                lambda step: float(np.max(np.abs(X @ step))),
-                at,
-                _DECREMENT,
-            )
-            if found[2]:
-                return found
+            found = _newton(y, m, X, link, off, at)
+            if found is not None:
+                return *found, True
     return b, ll, converged
 
 
@@ -1379,7 +1411,7 @@ def _fit(
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
     if separated(y, m, Zk):
         raise ValueError(_no_maximum_message(y, m))
-    bs, _, converged = fit_glm(y, m, X, link)
+    bs, converged = fit_proven(y, m, X, link)
     if not converged:
         raise ValueError(
             "The binomial regression did not converge in "

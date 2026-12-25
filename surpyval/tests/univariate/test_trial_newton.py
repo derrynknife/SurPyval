@@ -78,3 +78,30 @@ def test_a_fit_that_fisher_scoring_does_not_reach():
                 },
             )
             assert found.fun >= model.neg_ll() - 1e-9
+
+
+def test_a_search_that_stops_far_out_is_not_believed():
+    """Rows of 100,000 and 3,000,000 demands beside single ones: Fisher
+    scoring ran to a coefficient of 1.7e14, where its information is 0, and
+    stopped there as converged. The two rows at 0 fix the chance there at
+    100,000 in 3,100,000, all but exactly."""
+    model = BinomialRegression.fit(
+        [100_000, 0, 1, 0],
+        [100_000, 3, 1, 3_000_000],
+        [0, 1, 2, 0],
+        link="cloglog",
+    )
+    assert model.maximum == "verified"
+    assert model.params[1] == pytest.approx(1.99601, abs=1e-4)
+    assert model.failure_probability(0.0) == pytest.approx(1 / 31, rel=1e-5)
+
+    # and the coefficient from the other two rows alone, by its equation
+    from scipy.optimize import brentq
+
+    a = np.log(-np.log1p(-1 / 31))
+
+    def slope(b):
+        s1, s2 = np.exp(a + b), np.exp(a + 2 * b)
+        return -3 * s1 + 2 * s2 / np.expm1(s2)
+
+    assert model.params[1] == pytest.approx(brentq(slope, 0, 4), abs=1e-4)
