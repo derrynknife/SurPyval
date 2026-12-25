@@ -232,7 +232,9 @@ class _LevelFitUnusable(ValueError):
     """The distribution fitted at one stress level is no start."""
 
 
-def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
+def _level_params(
+    dist: Any, level_data: SurpyvalData, life_of: Callable[[Any], Any]
+) -> npt.NDArray:
     """The parameters of ``dist`` fitted to the rows at one stress level,
     for the fit's default start, or an exception where that fit is no
     start (the caller then starts from the level's mean time).
@@ -240,7 +242,8 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
     The fit is refused where it reaches no verified maximum, where numpy
     meets a floating-point error (an overflow, a division by zero, an
     invalid value) it would otherwise warn of, where its parameters are
-    not finite, and where weights leave the level fewer effective units
+    not finite or its life (``life_of`` its parameters) is infinite or 0,
+    and where weights leave the level fewer effective units
     than :data:`~surpyval.utils.weights.SMALL_EFFECTIVE_SIZE`. These are
     the cases in which the fit used to warn, and every warning was turned
     into an error with ``warnings.filterwarnings("error")``. That filter
@@ -270,6 +273,14 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
         raise _LevelFitUnusable(f"the level's fit is {model.maximum!r}")
     if not np.all(np.isfinite(params)):
         raise _LevelFitUnusable("the level's parameters are not finite")
+    # The level's own law can be verified at a life past the largest double,
+    # or below the smallest (a LogNormal's mu of 896, on lives seen only
+    # between two ages): its parameters are finite, and no life model starts
+    # from that life.
+    with np.errstate(all="ignore"):
+        life = life_of(params)
+    if not np.isfinite(life) or life == 0:
+        raise _LevelFitUnusable("the level's life overflows")
     return params
 
 
@@ -977,7 +988,15 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             for s in np.unique(data.Z, axis=0):
                 mask = (data.Z == s).all(axis=1)
                 try:
-                    params_at_Z.append(_level_params(self.dist, data[mask]))
+                    params_at_Z.append(
+                        _level_params(
+                            self.dist,
+                            data[mask],
+                            lambda p: self.inverse_param_transform(
+                                p[life_parameter_idx]
+                            ),
+                        )
+                    )
                 except Exception:
                     # The mean time at the level is a life: its life
                     # parameter is that life on the parameter's scale
