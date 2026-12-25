@@ -24,7 +24,6 @@ likelihood is smooth in the parameters). Truncation is refused.
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as onp
@@ -36,11 +35,16 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
 from ._scores import _log_diff_ndtr
-from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
+from .copula import (
+    _LOG_FLOOR,
+    _U_CLIP,
+    Copula,
+    _check_margins,
+    _perfect_dependence,
+)
 from .elliptical import (
     _FAR_T,
     _GAUSSIAN_NU,
@@ -994,17 +998,36 @@ class EllipticalCopulaND(Copula):
         return self._model_cls()(self, params, margins, data=None, how="given")
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
-        """Warn when two of the series are perfectly dependent in the
-        rows that observe both (:meth:`_warn_of_a_perfect_pair`), except
-        near a singular correlation matrix, where the likelihood is asked
-        first (:meth:`_warn_if_no_maximum`): a few rows of a pair with a
-        correlation that near 1 are often all in one order, and identify
-        it all the same (#1931)."""
-        if self._nearly_singular(theta):
+        """Warn when the likelihood grows without bound as the correlation of
+        two of the series tends to +-1: as the bivariate families, for the
+        rows that observe both. Two series in one order in those rows say
+        nothing by themselves (#1931)."""
+        from ._perfect import runs_off
+
+        def off(sign: int, pair: tuple) -> bool:
+            return runs_off(
+                sign, self, dims, margin_models, fitted, joint, data, pair
+            )
+
+        if self.structure == "exchangeable":
+            # (one correlation, which tends to 1 for every pair or none)
+            found = [(p, 1) for p in self.pairs if off(1, p)]
+            found = found if len(found) == len(self.pairs) else []
+        else:
+            found = [(p, s) for p in self.pairs for s in (1, -1) if off(s, p)]
+        if not found:
             return False
-        return self._warn_of_a_perfect_pair(data)
+        (i, j), sign = found[0]
+        self._warn_of_a_perfect_pair(data, i, j, sign)
+        return True
 
     def _warn_if_in_one_order(
         self,
@@ -1013,83 +1036,41 @@ class EllipticalCopulaND(Copula):
         theta: npt.NDArray,
         fitted: list,
     ) -> None:
-        """Warn where two series are in one order in every row, near a
-        singular matrix, and the fit estimated one of their margins. A
-        series that is an exact function of the other then has a maximum
-        too, set only by how nearly the fitted margins map one onto the
-        other; with both margins known the likelihood tells the two apart
-        (#1931)."""
-        from .copula import _perfect_dependence
-
-        # (a fit that ran to a singular matrix has said so)
-        if not self._nearly_singular(theta) or self._runs_to_singular(
-            theta, margin_models, data
+        """As the bivariate families, but for a fit that ran to a singular
+        matrix, which has said so."""
+        if not (
+            self._nearly_singular(theta)
+            and self._runs_to_singular(theta, margin_models, data)
         ):
-            return
-        for i, j in self.pairs:
-            if not (fitted[i] or fitted[j]):
-                continue
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if sign:
-                order = "the same order" if sign > 0 else "opposite orders"
-                warnings.warn(
-                    f"Series {i} and {j} are in {order} in every one of the "
-                    f"{rows} rows that observe both, so the data cannot "
-                    "tell their dependence from a perfect one. With margins "
-                    "fitted to the same data the reported correlation "
-                    f"({float(self.correlation(*theta)[i, j])!r}) may say "
-                    "only how nearly those margins map one series onto the "
-                    "other, and its standard error does not allow for that. "
-                    f"If series {j} is a function of series {i}, model that "
-                    "relationship directly and fit the copula to the other "
-                    "series; if not, pass margins fitted to other data.",
-                    UserWarning,
-                    stacklevel=caller_stacklevel(),
-                )
-                return
+            super()._warn_if_in_one_order(margin_models, data, theta, fitted)
 
-    def _warn_if_unverified_dependence(
-        self, data: Any, theta: npt.NDArray
-    ) -> bool:
-        """Near a singular matrix, a maximum in the correlations that is
-        not one of the whole fit (margins fitted jointly can go on
-        mapping one series onto the other) does not overrule a perfectly
-        dependent pair."""
-        return self._nearly_singular(theta) and self._warn_of_a_perfect_pair(
-            data
+    def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
+        return f"correlation ({float(self.correlation(*theta)[i, j])!r})"
+
+    def _warn_of_a_perfect_pair(
+        self, data: Any, i: int, j: int, sign: int
+    ) -> None:
+        """Say that the likelihood runs off to a perfect dependence of the
+        series ``i`` and ``j``: no correlation matrix with that pair's
+        correlation short of +-1 has it."""
+        rows = _perfect_dependence(_pair_view(data, i, j))[1]
+        bound, word, relation = (
+            ("1", "concordant", "increasing")
+            if sign > 0
+            else ("-1", "discordant", "decreasing")
         )
-
-    def _warn_of_a_perfect_pair(self, data: Any) -> bool:
-        """Warn when two of the series are perfectly dependent in the
-        rows that observe both (see the bivariate families): no
-        correlation matrix with that pair's correlation short of +-1 has
-        that dependence."""
-        from .copula import _perfect_dependence
-
-        for i, j in self.pairs:
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if not sign:
-                continue
-            bound, word, relation = (
-                ("1", "concordant", "increasing")
-                if sign > 0
-                else ("-1", "discordant", "decreasing")
-            )
-            warn_no_maximum(
-                f"the {rows} rows observed in both series {i} and {j} are "
-                f"perfectly {word} (Kendall's tau = {bound}), which the "
-                f"{self.name} family reaches only as their correlation "
-                f"tends to {bound}; the likelihood keeps increasing "
-                "towards it, or peaks only where the fitted margins stop "
-                "mapping one series exactly onto the other",
-                "The reported correlations and the dependence measures "
-                "derived from them are meaningless",
-                f"series {j} is an {relation} function of series {i}: "
-                "model that relationship directly, and fit the copula to "
-                "the other series",
-            )
-            return True
-        return False
+        warn_no_maximum(
+            f"the {rows} row(s) observed in both series {i} and {j} are "
+            f"perfectly {word} (Kendall's tau = {bound}), which the "
+            f"{self.name} family reaches only as their correlation "
+            f"tends to {bound}, and the likelihood keeps increasing "
+            "towards it",
+            "The reported correlations and the dependence measures "
+            "derived from them are meaningless",
+            f"if series {j} is an {relation} function of series {i}, "
+            "model that relationship directly, and fit the copula to "
+            "the other series",
+        )
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
@@ -1100,8 +1081,11 @@ class EllipticalCopulaND(Copula):
         limit as ``nu`` grows, is at least as likely as the fit
         reached."""
         if self._runs_to_singular(theta, margin_models, data):
-            if self._warn_of_a_perfect_pair(data):
-                return True
+            for i, j in self.pairs:
+                sign = _perfect_dependence(_pair_view(data, i, j))[0]
+                if sign:
+                    self._warn_of_a_perfect_pair(data, i, j, sign)
+                    return True
             smallest = self._smallest_eigenvalue(theta)
             reported = "correlations, nu" if self.student else "correlations"
             warn_no_maximum(

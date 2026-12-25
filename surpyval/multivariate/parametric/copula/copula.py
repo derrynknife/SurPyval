@@ -26,6 +26,7 @@ every digit where they are small (#619).
 from __future__ import annotations
 
 import functools
+import itertools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -1213,7 +1214,9 @@ class Copula:
         # and a likelihood with no maximum why the search was not
         # verified.
         fitted = [how == "MLE" or hasattr(m, "fit") for m in margins]
-        if self._warn_if_perfectly_dependent(data, theta):
+        if self._warn_if_perfectly_dependent(
+            data, theta, dims, margin_models, fitted, how == "MLE"
+        ):
             maximum = "no finite maximum"
         elif self._warn_if_no_maximum(margin_models, data, theta):
             maximum = "no finite maximum"
@@ -1222,8 +1225,6 @@ class Copula:
             maximum = reached(True)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
-        elif self._warn_if_unverified_dependence(data, theta):
-            maximum = "no finite maximum"
         else:
             maximum = "unverified"
             warn_unverified(
@@ -1271,46 +1272,86 @@ class Copula:
         fitted: list,
     ) -> None:
         """Warn of an estimate that perfect dependence could have given
-        too (``fitted``: whether the fit estimated each margin); a
-        family whose perfect-dependence check speaks first has nothing to
-        say."""
+        too (``fitted``: whether the fit estimated each margin): every row
+        could lie on one curve of two of the series, and the fitted margins
+        map one nearly onto the other, so that how nearly sets the parameter
+        (Clayton 60 on ``x2 = log(x1)``). With both margins known the
+        likelihood tells the two apart (#1931)."""
+        from ._perfect import in_one_order
 
-    def _warn_if_unverified_dependence(
-        self, data: Any, theta: npt.NDArray
-    ) -> bool:
-        """Warn of a perfect dependence that ``_warn_if_perfectly_dependent``
-        left to the likelihood, where the fit is not a verified maximum;
-        a family that leaves none has nothing to say."""
-        return False
+        signs = self.dependence_limits if self.n_axes == 2 else (1, -1)
+        for i, j in itertools.combinations(range(self.n_axes), 2):
+            if not (fitted[i] or fitted[j]):
+                continue
+            for sign in signs:
+                if in_one_order(sign, data, i, j):
+                    break
+            else:
+                continue
+            both = onp.all(data.c[:, [i, j]] == 0, axis=1)
+            order = "the same order" if sign > 0 else "opposite orders"
+            warnings.warn(
+                f"Series {i} and {j} are in {order} in every one of the "
+                f"{int(onp.sum(data.n[both]))} rows that observe both, and no "
+                "censored row says otherwise, so the data cannot tell their "
+                "dependence from a perfect one. With margins fitted to the "
+                f"same data the reported {self._reported(theta, i, j)} may "
+                "say only how nearly those margins map one series onto the "
+                "other, and its standard error does not allow for that. "
+                f"If series {j} is a function of series {i}, model that "
+                "relationship directly rather than with a copula; if not, "
+                "pass margins fitted to other data.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
+
+    def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
+        """What the fit reports of the dependence of series ``i`` and ``j``,
+        for a warning."""
+        if self.n_axes != 2:
+            return "dependence between them"
+        return ", ".join(
+            f"{name} = {value:.4g}"
+            for name, value in zip(self.parameter_names, theta)
+        )
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
-        """Warn when the data sit at a Frechet bound the family reaches
-        only in the limit of its parameter (#392).
+        """Warn when the likelihood grows without bound towards a perfect
+        dependence, a Frechet bound the family reaches only in the limit of
+        its parameter (#392).
 
-        The criterion is on the data, not on the estimate: the rows
-        observed in both dimensions are perfectly concordant (Kendall's
-        tau of 1: one coordinate is an increasing function of the other,
-        the comonotone copula) or perfectly discordant (-1). No member of
-        a family such as the Clayton, with a finite parameter, has that
-        dependence. With margins that map one coordinate exactly onto the
-        other (the non-parametric margins, or parametric ones on data
-        such as ``x2 = x1 / 2``) the likelihood keeps increasing towards
-        the limit and the search stops wherever it gives up: Clayton
-        theta 3.2e6, Frank 1.2e7, Gumbel 105.5 with a log-likelihood of
-        inf, Gaussian rho at its cap of 0.9999. Otherwise the peak is set
-        only by how far the fitted margins are from that map (Clayton 60
-        on ``x2 = log(x1)``). Either way the estimate says nothing about
-        the dependence. Data with even one discordant pair (or a tie in
-        one coordinate only) are never flagged, so a fit to data drawn
-        from any member of the family is silent unless the sample itself
-        is perfectly dependent. Returns whether it warned.
-        """
-        sign, rows = _perfect_dependence(data)
-        limit = self.dependence_limits.get(sign)
-        if limit is None:
+        The criterion is on the data and the margins, not on the estimate
+        (``_perfect.py``): every row seen in both series has the same
+        probability in each (``u = v``, or ``u = 1 - v``), as with the
+        non-parametric margins of two series in one order, or parametric
+        ones fitted to data such as ``x2 = x1 / 2``, and no other row rules
+        the dependence out. The search then stops wherever it gives up:
+        Clayton theta 3.2e6, Frank 1.2e7, Gumbel 105.5 with a
+        log-likelihood of inf, Gaussian rho at its cap of 0.9999. Where the
+        margins are fitted with the copula (``joint``), they need only be able
+        to do that.
+
+        That the rows are in one order is not enough: two rows always are, or
+        in the other, and with their margins held a row off the line makes the
+        likelihood fall to nothing in the limit. Such a fit was told that it
+        had no maximum, which it had. Returns whether it warned."""
+        from ._perfect import runs_off
+
+        for sign, limit in self.dependence_limits.items():
+            if runs_off(sign, self, dims, margin_models, fitted, joint, data):
+                break
+        else:
             return False
+        rows = int(onp.sum(data.n[onp.all(data.c == 0, axis=1)]))
         bound, kind, relation = (
             ("1", "comonotone", "increasing")
             if sign > 0
@@ -1320,18 +1361,29 @@ class Copula:
             f"{name} = {value:.4g}"
             for name, value in zip(self.parameter_names, theta)
         )
+        margins = (
+            "margins of these families can map one series exactly onto the "
+            "other in them"
+            if joint
+            else "the margins map one series exactly onto the other in them"
+        )
         warn_no_maximum(
-            f"the {rows} rows observed in both dimensions are perfectly "
+            f"the {rows} row(s) observed in both dimensions are perfectly "
             f"{'concordant' if sign > 0 else 'discordant'} (Kendall's tau "
-            f"= {bound}), the {kind} copula (a Frechet bound), which the "
-            f"{self.name} family reaches only as {limit}; the likelihood "
-            "keeps increasing towards it, or peaks only where the fitted "
-            "margins stop mapping one coordinate exactly onto the other",
+            f"= {bound}): {margins}, and the likelihood keeps increasing "
+            f"towards the {kind} copula (a Frechet bound), which the "
+            f"{self.name} family reaches only as {limit}",
             f"The reported {params} and the dependence measures derived "
             "from it are meaningless",
-            f"the data are perfectly dependent (one variable is an "
-            f"{relation} function of the other): model that relationship "
-            "directly rather than with a copula",
+            (
+                "hold the margins, fitted to more data than these rows "
+                "(how='IFM'), or, if one variable is "
+                if joint
+                else "the data are perfectly dependent (one variable is "
+            )
+            + f"an {relation} function of the other"
+            + (", " if joint else "): ")
+            + "model that relationship directly rather than with a copula",
         )
         return True
 
