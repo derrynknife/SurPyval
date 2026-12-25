@@ -260,6 +260,67 @@ def test_a_mode_keeps_its_share_at_late_ages(
     np.testing.assert_allclose(chances, expected, atol=1e-5)
 
 
+@pytest.mark.parametrize(
+    "shapes, scale, effects, x",
+    [
+        ((48.45, 5.94), 944.0, (7.89, 0.26), [600.0, 1000.0]),
+        ((2.09, 1.51), 977.0, (5.27, 0.16), [1000.0, 1100.0]),
+        ((6.17, 18.61), 875.0, (7.12, 0.36), [800.0, 900.0]),
+    ],
+)
+def test_a_mode_that_the_marker_hardly_moves_beside_one_it_does(
+    model, shapes, scale, effects, x
+):
+    # The points along the level were close together where the cumulative
+    # hazard is 1, and the mode that hardly depends on it brought that about
+    # far from where the other cuts the survival off: up to 2.1e-3 out, and
+    # without a word
+    moved = _two_modes(model, *shapes, (1000.0, scale), effects, 1.0)
+    z, dz = np.linspace(-9.0, 9.0, 20001, retstep=True)
+    w = np.exp(-(z**2) / 2) * dz / np.sqrt(2 * np.pi)
+    H = sum(
+        np.exp(effect * z) * (np.array(x)[:, None] / a) ** b
+        for effect, a, b in zip(effects, (1000.0, scale), shapes)
+    )
+    found = no_warnings(moved.predict().sf, x)
+    np.testing.assert_allclose(found, np.exp(-H) @ w, atol=1e-5)
+
+
+def test_modes_that_the_marker_pulls_opposite_ways(model):
+    # The one effect makes up for the other in the hazard of failing at all,
+    # which hardly depends on the level; the modes' shares of it do. 3.8e-4
+    # out on the nodes that do for the survival
+    effects = (1.5, -1.5)
+    moved = _two_modes(model, 2.0, 1.5, effects=effects, sd=1.0)
+    x = np.array([300.0, 700.0, 1000.0, 1500.0, 3000.0])
+    expected = _level_cif((2.0, 1.5), effects, 0.0, x, sd=1.0)
+    for mode, chances in zip(("bearing", "seal"), expected):
+        found = no_warnings(moved.predict().cif, x, mode)
+        np.testing.assert_allclose(found, chances, atol=5e-6)
+
+
+def test_a_path_whose_hazard_dies_away(model):
+    # The marker holds the modes off as it rises, in the end for ever, but
+    # not before all have failed. The expected chance is a dense grid's over
+    # the level and the rate; the search for the age to place the nodes for
+    # looked for it in the far tail
+    moved = _with_params(
+        model,
+        **{
+            "bearing: beta": 5.14,
+            "seal: beta": 22.81,
+            "bearing: alpha": 1000.0,
+            "seal: alpha": 898.0,
+            "bearing: marker_effect": -3.69,
+            "seal: marker_effect": -0.02,
+            "corr_a_b": -0.59,
+        },
+    )
+    x = np.array([1100.0, 2000.0, 5000.0])
+    chances = no_warnings(moved.predict(**ITEM).cif, x, "bearing")
+    np.testing.assert_allclose(chances, 0.1135803, atol=5e-6)
+
+
 def test_ages_together_with_a_large_shape_share_their_pieces(
     model, monkeypatch
 ):
