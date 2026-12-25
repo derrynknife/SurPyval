@@ -287,12 +287,13 @@ categorical -- gives ``nan`` for that row, in its place.
 
 A covariate that separates the events from the survivors -- a level of a
 factor with no events, say -- has no finite estimate: the likelihood keeps
-increasing as its coefficient grows. Every fitter says so with one warning
-naming the coefficient (``CoxPH`` and ``FineGray`` as a "monotone partial
-likelihood"; the parametric, additive-hazards and frailty fits as "no finite
-maximum") and returns the model where the search stopped, whose value for that
-coefficient, its standard error and its bounds mean nothing. Remove or coarsen
-the covariate (merge the level with another), or fit a penalised model.
+increasing as its coefficient grows. The parametric regressions refuse such data
+and name the coefficient (`When There Is No Best Fit`_). The others say so with
+one warning naming the coefficient (``CoxPH`` and ``FineGray`` as a "monotone
+partial likelihood", the additive hazards fits as "no finite maximum") and return
+the model where the search stopped, whose value for that coefficient, its
+standard error and its bounds mean nothing. Remove or coarsen the covariate
+(merge the level with another), or fit a penalised model.
 
 A covariate's units do not change the fit: multiplying a column by a
 constant divides its coefficient by it and leaves the maximised likelihood
