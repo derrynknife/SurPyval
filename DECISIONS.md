@@ -71,6 +71,9 @@ Design decisions made while working on the open issues, with the reason for each
 | No proof of a limited share is tried above about 3,000 different ages for the families that need triangles. | proposed; for the maintainer to confirm | Its cost grows with the ages and would pass the fit's own. | done |
 | Fine-Gray and case-cohort fits use Cox's proof. | proposed; for the maintainer to confirm | A partial likelihood with fixed weights, none negative, is concave whatever the weights stand for. | done |
 | Units all seen through one window and looked at once, at one age, are refused with "has no single best answer", for the families refused without a window. | proposed; for the maintainer to confirm | The likelihood depends on one number, and a whole curve of parameters gives its highest value. | done |
+| "No finite maximum" for perfect dependence is decided from the probabilities of a copula's rows, not their order. | proposed; for the maintainer to confirm | One row off the line is enough for a maximum. | done |
+| Margins fitted to the same data count as mapping one series onto the other when they agree to 1e-6. | proposed; for the maintainer to confirm | That is about how well a fit finds them, as with x and x / 2. | done |
+| Paired data that could lie on one curve get a warning, not a label. | proposed; for the maintainer to confirm | The maximum is real, but may only reflect the margins. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
