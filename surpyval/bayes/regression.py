@@ -42,6 +42,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes._quantile import predictive_quantile
 from surpyval.bayes.engines.grid import weighted_quantile
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import (
@@ -2067,8 +2068,9 @@ class BayesianRegression(BayesianResult):
         at covariates ``Z``: the time by which a new unit with those
         covariates has failed with probability ``p``.
 
-        It inverts :meth:`ff` numerically, between the smallest and the
-        largest of the draws' own quantiles.
+        It inverts :meth:`ff` numerically. Where some units never fail (a
+        mixture-cure model) and ``p`` is above the share that ever does,
+        it is ``inf``.
 
         Parameters
         ----------
@@ -2090,8 +2092,6 @@ class BayesianRegression(BayesianResult):
         >>> bool(abs(model.ff(b10, [[0.0]]) - 0.1) < 1e-8)
         True
         """
-        from scipy.optimize import brentq
-
         from surpyval.utils.validation import warn_outside_unit_interval
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
@@ -2101,28 +2101,14 @@ class BayesianRegression(BayesianResult):
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
         for i, pi in enumerate(p):
-            q = per_draw[:, i]
             if not np.isfinite(pi) or not 0 <= pi <= 1:
-                continue
-            if pi in (0.0, 1.0) or not np.all(np.isfinite(q)):
-                out[i] = np.nanmin(q) if pi == 0 else np.nanmax(q)
-                continue
-            lo, hi = float(q.min()), float(q.max())
-            if lo == hi:
-                out[i] = lo
                 continue
             z = rows[i : i + 1]
 
-            def gap(t: float, pi: float = pi, z: Any = z) -> float:
-                return float(self.ff(t, z)) - pi
+            def curve(name: str, t: float, z: Any = z) -> float:
+                return float(getattr(self, name)(t, z))
 
-            if gap(lo) >= 0:
-                # an atom at the lowest of the draws' quantiles (a
-                # zero-inflated model's failures at time 0): the
-                # predictive distribution has reached p there
-                out[i] = lo
-                continue
-            out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
+            out[i] = predictive_quantile(curve, float(pi), per_draw[:, i])
         return out
 
     def random(
