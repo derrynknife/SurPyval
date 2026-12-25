@@ -14,12 +14,81 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
+from scipy.special import betainc, betaincc, gammainc, gammaincc
 
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The largest shape of the gamma: a Normal, to the digits that matter.
 _MOST_SHAPE = 1e6
+
+#: What rounding may move the log-likelihood of a sample by, for a law to be
+#: compared by it (``Differences``).
+_RIGHT_TO = 1e-6
+#: How many times the last digit of the larger probability, and of the time
+#: from the start of the support, a difference of two is wrong by. (At most 8
+#: on 2,400 laws, up to 1e13 times as wide as the window, at 40 digits.)
+_LOST = 10.0
+#: The same of the shapes, for the ``Beta4`` and the gamma.
+_BETA_LOST, _GAMMA_LOST = 32.0, 4.0
+
+
+class Differences(NamedTuple):
+    """The rows of data whose likelihood takes a difference of two values of
+    ``F``: those seen in a window with both ends, and the intervals.
+
+    Where a law is far wider than the row's window, the two values share
+    nearly all their digits, and what is left can be rounding. A ``Beta4``
+    with its support from -9e14 to 2e16 had a log-likelihood 27 too high on
+    94 lives seen between 0.23 and 0.66, and was taken for the best fit."""
+
+    low: npt.NDArray
+    high: npt.NDArray
+    n: npt.NDArray
+
+    @classmethod
+    def of(cls, data: SurpyvalData) -> "Differences":
+        """Those of ``data``."""
+        low = np.concatenate([data.tl_unique, data.x_il])
+        high = np.concatenate([data.tr_unique, data.x_ir])
+        n = np.concatenate([data.n_t_unique, data.n_i])
+        both = np.isfinite(low) & np.isfinite(high)
+        return cls(low[both], high[both], n[both])
+
+    def lost_by(self, params: npt.ArrayLike) -> bool:
+        """Whether rounding decides the log-likelihood of the ``Beta4``
+        with ``params``: moves it by more than ``_RIGHT_TO``."""
+        alpha, beta, a, b = np.asarray(params, dtype=float)
+
+        def tails(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            z = np.clip((x - a) / (b - a), 0.0, 1.0)
+            return betainc(alpha, beta, z), betaincc(alpha, beta, z)
+
+        return self._lost(tails, a, _BETA_LOST * (alpha + beta))
+
+    def lost_by_gamma(self, start: float, shape: float, scale: float) -> bool:
+        """The same of the gamma distribution from ``start``."""
+
+        def tails(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            z = np.maximum((x - start) / scale, 0.0)
+            return gammainc(shape, z), gammaincc(shape, z)
+
+        return self._lost(tails, start, _GAMMA_LOST * shape)
+
+    def _lost(self, tails: Callable, start: float, shapes: float) -> bool:
+        if not self.n.size:
+            return False
+        with np.errstate(all="ignore"):
+            below, above = tails(self.low)
+            up_to, past = tails(self.high)
+            # (the difference is taken on the side with the smaller values)
+            upper = above < up_to
+            size = np.where(upper, above, up_to)
+            apart = np.where(upper, above - past, up_to - below)
+            far = (self.high - start) / (self.high - self.low)
+            each = _LOST * (size / apart + far) + shapes
+            wrong = np.finfo(float).eps * float(np.sum(self.n * each))
+        return not 0.0 <= wrong <= _RIGHT_TO
 
 
 class FarLimit(NamedTuple):
@@ -33,7 +102,7 @@ class FarLimit(NamedTuple):
     shape: float
     scale: float
 
-    def next_to(self, n: float) -> npt.NDArray:
+    def next_to(self, n: float, nearer: float = 1.0) -> npt.NDArray:
         """The member that stands next to the limit for ``n`` units.
 
         Its log-likelihood is within a few thousandths of the limit's: what
@@ -41,9 +110,11 @@ class FarLimit(NamedTuple):
         further out than that, as the likelihood-ratio searches start from
         it: from a shape of 1e6 a bound on a function took three times as
         long. The gamma's own shape is far below that one too: from a member
-        whose two were alike, next to a Normal, a bound was short."""
+        whose two were alike, next to a Normal, a bound was short.
+        ``nearer``: that shape is so many times less, for one whose
+        likelihood would be rounding there."""
         far = max(1e4, 100.0 * n, min(100.0 * self.shape, 1e5))
-        return self.member(far)
+        return self.member(far / nearer)
 
     def member(self, far: float) -> npt.NDArray:
         """The ``Beta4``'s ``(alpha, beta, a, b)`` next to the limit whose
@@ -90,6 +161,7 @@ def _gamma_from(data: SurpyvalData) -> tuple[float, float, float, float]:
     none = np.inf, np.nan, np.nan, np.nan
     if not spread > 0 or not np.any(failed):
         return none
+    differences = Differences.of(data)
     first = float(np.min(high[failed]))
     least = 1.0 if np.any((c == 0) & (high == first)) else 0.0
 
@@ -105,6 +177,8 @@ def _gamma_from(data: SurpyvalData) -> tuple[float, float, float, float]:
         start, shape, scale = gamma(v)
         inside = scale > 0 and least < shape < _MOST_SHAPE
         if not inside or v[0] < -14.0:
+            return np.inf
+        if differences.lost_by_gamma(start, shape, scale):
             return np.inf
         value = float(
             Gamma._neg_ll_func(data, shape, 1.0 / scale, start, 0.0, 1.0)

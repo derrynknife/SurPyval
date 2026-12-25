@@ -21,7 +21,7 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
-from ._beta4_limits import FarLimit, best_member, far_limits
+from ._beta4_limits import Differences, FarLimit, best_member, far_limits
 
 
 def _power_log(k: Boxable, z: Boxable) -> Boxable:
@@ -632,25 +632,33 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             or not self._may_be_short(surv_data, results)
         ):
             return results
-        reached = float(results["_neg_ll"])
-        margin = 1e-9 * max(1.0, abs(reached))
-        limits = far_limits(surv_data)
-        if not limits or reached < limits[0].neg_ll - margin:
-            return results
+        differences = Differences.of(surv_data)
 
         def neg_ll(params: npt.NDArray) -> float:
+            # (none where it would be rounding)
+            if differences.lost_by(params):
+                return np.inf
             with np.errstate(all="ignore"):
                 return float(
                     self._neg_ll_func(surv_data, *params, 0.0, 0.0, 1.0)
                 )
 
+        reached = float(results["_neg_ll"])
+        if differences.lost_by(results["params"]):
+            reached = np.inf
+        limits = far_limits(surv_data)
+        if not limits:
+            return results
+        margin = 1e-9 * max(1.0, abs(limits[0].neg_ll))
+        if reached < limits[0].neg_ll - margin:
+            return results
         start = best_member(neg_ll, limits[0])
         if start is None:
-            return self._next_to(model, results, limits[0], neg_ll)
+            return self._next_to(model, results, limits[0], reached, neg_ll)
         # A member is more likely than the limit: there is a maximum by it
         info: dict = {}
         again = search(info, start)
-        better = again.get("_neg_ll", np.inf) < reached
+        better = neg_ll(again["params"]) < reached
         if again.get("_verified", False) and better:
             fitting_info.clear()
             fitting_info.update(info)
@@ -686,20 +694,29 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         return bool(far > self._FAR_END * (high - low))
 
     def _next_to(
-        self, model: Any, results: dict, limit: FarLimit, neg_ll: Any
+        self,
+        model: Any,
+        results: dict,
+        limit: FarLimit,
+        reached: float,
+        neg_ll: Any,
     ) -> dict:
         """A search's ``results`` with the parameters that run off to
         ``limit``, a limit of the family that none of its members is more
         likely than, named; and with the parameters next to it, where the
-        search stopped more than ``_SHORT_BY`` below it."""
+        search stopped, at a ``reached`` negative log-likelihood, more than
+        ``_SHORT_BY`` below it: at the furthest member whose own is not
+        rounding."""
         from surpyval.univariate.parametric.fitters.mle import (
             fitted_covariance,
         )
 
-        member = limit.next_to(float(np.sum(model.surv_data.n)))
-        value = neg_ll(member)
         out = dict(results)
-        reached = float(results["_neg_ll"])
+        for nearer in (1.0, 10.0, 100.0, 1000.0):
+            member = limit.next_to(float(np.sum(model.surv_data.n)), nearer)
+            value = neg_ll(member)
+            if np.isfinite(value):
+                break
         if reached > limit.neg_ll + self._SHORT_BY and value < reached:
             info = model.fitting_info
             u = np.asarray(info["transform"](member), dtype=float)
