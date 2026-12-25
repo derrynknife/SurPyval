@@ -259,8 +259,20 @@ multiplier is above 0 and none below. The multipliers at `b`:
 - promotion time, `lam = 0`: `m(b) = sum_E n w - sum_all n H w / 2`, `H = exp(k) w` the
   proportional hazards fit's at that shape.
 
-Bounds for a range of `b`: `w_i / sum w = 1 / sum_j n_j exp(b (y_j - y_i))`, whose log is
-minus a convex function of `b`, so above it by its tangent.
+Bounds for a range of `b`, half as wide as `h` on each side of `b0`:
+
+- *Mixture:* `w_i / sum w = 1 / sum_j n_j exp(b (y_j - y_i))`, whose log is minus a convex function of
+  `b`, so below minus its tangent at `b0`: `log H_i(b) <= log H_i(b0) + h |y_i - ybar|`, `ybar` the mean of
+  `y` with weights `n w(b0)`.
+- *Promotion time, covariates that are numbers:* the fit `c(b)` has no formula. Take `y` from the largest
+  age, `d_i = h |y_i|`, `D` the largest, `H_i` the fit's at `b0` and `I = sum n H_i x_i x_i'`. At `c(b0)` and
+  another `b` of the range each `H_i` changes by a factor within `e^(+-d_i)`. So the slope in `c` there is
+  `sum n H_i r_i x_i` with `|r_i| <= e^(d_i) - 1`, the second derivative is at least `e^-D I`, and the slope's
+  length in its units is at most `s = e^(D/2) sqrt(sum n H_i (e^(d_i) - 1)^2)` (a projection is no longer than
+  what is projected). A log hazard changes by at most `R_i = e^(D/2) |x_i|_(I^-1)` along a step of length
+  1. Along the line to `c(b)` the second derivative falls no faster than `e^(-R t)`, `R = max R_i`, so its
+  length `T` has `(1 - e^(-R T))/R <= s`: `T <= -log(1 - s R)/R`. So `H_i(b) <= H_i e^(d_i + R_i T)`, and
+  `m(b) >= sum_E n w_i(b0) e^(-d_i) - sum_all n H_i w_i(b0) e^(2 d_i + R_i T) / 2`.
 
 ## 4. Every way out
 
