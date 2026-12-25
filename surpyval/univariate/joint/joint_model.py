@@ -55,6 +55,7 @@ from ._likelihood import (
     check_random_effects,
     check_weight,
     log1mexp,
+    log_each_cause_fails_between,
     log_integrals,
     log_integrand,
     scatter,
@@ -3125,7 +3126,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         with ``F(x | b) = 1 - S(x | b) / S(u | b)``, exact, and ``G_k(x
         | b) = int_u^x h_k(s | b) S(s | b) / S(u | b) ds`` by the
         cumulative hazard's Gauss-Legendre rule
-        (:func:`log_cause_fails_between`), piece by piece where most
+        (:func:`log_each_cause_fails_between`), piece by piece where most
         failures come early in it (:func:`._predict_nodes.
         fails_in_pieces`). The share is taken at each
         node, inside the integral over age and the average over the
@@ -3144,13 +3145,14 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
         xs = np.asarray(x, dtype=float)[after]
-        n = xs.size
         model, theta = self._model_and_theta(at)
         whole = model
         # the split between the modes no longer changes by the late ages
         xs = np.minimum(
             xs, self._failed_by(z, ages, values, u, float(np.max(xs)), at)
         )
+        xs, asked = np.unique(xs, return_inverse=True)
+        n = xs.size
         rows = np.repeat(np.array([u]), n)
         base = self._item_arrays(rows, zc, ages, values)
         if model.layout.q and model.layout.q not in GH_PREDICT:
@@ -3166,11 +3168,6 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         )
         parts = list(turns)
         order = in_order(parts)
-        by_mode = []
-        for k in range(n_modes):
-            each = self._item_arrays(rows, zc, ages, values)
-            each.e = np.full(n, k)
-            by_mode.append(each)
         zero = np.zeros(n)
         with np.errstate(all="ignore"):
             pieces = [
@@ -3180,20 +3177,28 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 for i, nodes in parts
             ]
 
-        def by_piece(th: Any, i: Any, here: Any, arr: Any, edges: Any) -> Any:
-            """``log int_u^x h_k(s) S(s) ds`` at the nodes, over the ages
-            between each two of ``edges`` in turn."""
-            some = arr.take(i)
-            if edges.shape[1] == 2:
-                return log_integrand(
-                    th, model, some, here, rows[i], zero[i], True, xs[i]
+        def by_mode(th: Any, i: Any, here: Any, edges: Any, at: Any) -> Any:
+            """``log int_u^x h_k(s) S(s) / S(u) ds`` for each mode, at the
+            nodes, over the ages between each two of ``edges`` in turn;
+            ``at``: the log of the integrand at ``u``."""
+            some = base.take(i)
+            thetas = cause_thetas(th, model.layout)
+            path_params = _path_params(th, model.layout, some.Z, here[0])
+
+            def fails(of: Model, lo: Any, hi: Any) -> Any:
+                return log_each_cause_fails_between(
+                    thetas, of.path, path_params, some, lo, hi, of.centre
                 )
+
+            if edges.shape[1] == 2:
+                return fails(model, rows[i], xs[i])
             each = []
             for lo, hi in zip(edges.T[:-1], edges.T[1:]):
-                value = log_integrand(
-                    th, whole, some, here, lo, zero[i], True, hi
+                reaches = (
+                    log_integrand(th, whole, some, here, lo, zero[i], True)
+                    - at
                 )
-                each.append(anp.where((hi > lo)[:, None], value, -anp.inf))
+                each.append(reaches[None] + fails(whole, lo, hi))
             return logsumexp(anp.stack(each), axis=0)
 
         def share(th: Any, i: Any, here: Any, edges: Any) -> Any:
@@ -3204,9 +3209,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             # S(x | b) on the same nodes
             to_x = log_integrand(th, model, base_i, here, x_i, zero_i, True)
             log_F = log1mexp(anp.log(at - to_x))
-            log_G = anp.stack(
-                [by_piece(th, i, here, arr, edges) - at for arr in by_mode]
-            )
+            log_G = by_mode(th, i, here, edges, at)
             log_split = log_G - logsumexp(log_G, axis=0)
             return (
                 logsumexp((at + log_F)[None] + log_split, axis=-1)
@@ -3221,7 +3224,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     for (some, nodes), edges in zip(parts, pieces)
                 ],
                 axis=1,
-            )[:, order]
+            )[:, order[asked]]
             log_total = log1mexp(anp.log(-f_sf(params)))
             return log_total[None] + log_share
 
