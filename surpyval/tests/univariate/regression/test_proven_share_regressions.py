@@ -384,7 +384,7 @@ def test_what_a_row_says_within_its_window():
             x = [5.0, 5.0, 8.0, 9.0]
             sp.WeibullMixtureCure.fit(x, none, c=c, **t)
             c[2] = 1
-            with pytest.raises(NoFiniteMaximumError, match="same age"):
+            with pytest.raises(NoFiniteMaximumError, match="is at the age 5"):
                 sp.WeibullMixtureCure.fit(x, none, c=c)
 
 

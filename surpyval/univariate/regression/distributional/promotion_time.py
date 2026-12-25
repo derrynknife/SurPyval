@@ -308,8 +308,8 @@ class PromotionTimeCureFitter(DistributionalFitter):
         self, data: Any, held: dict, names: list[str]
     ) -> None:
         super()._refuse_no_maximum(data, held, names)
-        _ways_out.refuse_steep(self, data, held)
         _ways_out.refuse_tightening(self, data, held, "running")
+        _ways_out.refuse_steep(self, data, held)
 
     def _refuse_after_search(
         self, data: Any, held: dict, params: npt.NDArray, Z: npt.NDArray

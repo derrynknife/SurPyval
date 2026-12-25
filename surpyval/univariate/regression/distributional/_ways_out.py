@@ -40,7 +40,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, rows_of, tightens
 
 from .._aliasing import fit_columns
-from .._no_maximum import refuse_no_maximum
+from .._no_maximum import COVARIATES, _refuse_one_age, refuse_no_maximum
 from ..kinds import ACCELERATED_FAILURE_TIME
 from . import _links, _one_shape
 from ._concave import groups_of, layout_of
@@ -110,7 +110,24 @@ def refuse_tightening(bound: Any, data: Any, held: dict, free: str) -> None:
     )
     if not tightens(rows, Model()):
         return
+    _in_the_common_words(bound, data, held, free == "running")
     raise NoFiniteMaximumError(_tightening(bound, bool(columns), free))
+
+
+def _in_the_common_words(
+    bound: Any, data: Any, held: dict, cured: bool
+) -> None:
+    """Refuse data proven to have no maximum in the words that every
+    regression uses, where one age explains them."""
+    if any(name in held for name in bound.latency.parameter_names):
+        return
+    failures = "every failure"
+    if not cured:
+        x = onp.asarray(data.x, dtype=float)
+        zero = (x[:, 0] if x.ndim == 2 else x) == 0
+        data = data[~(zero & (onp.asarray(data.c) == 0))]
+        failures += " after 0"
+    _refuse_one_age(bound.latency, data, COVARIATES, failures, cured)
 
 
 def _tightening(bound: Any, covariates: bool, free: str) -> str:
@@ -509,13 +526,17 @@ def refuse_latency(
     if not len(worked.c):
         return
     kept = {k: v for k, v in held.items() if k in names[:-1] or k in called}
-    refuse_no_maximum(
-        _Latency(latency, {name: i for i, name in enumerate(names[:-1])}),
-        ACCELERATED_FAILURE_TIME,
-        worked,
-        onp.asarray(worked.Z, dtype=float)[:, columns],
-        kept,
-        {name: j for j, name in enumerate(called)},
-        True,
-        None,
-    )
+    try:
+        refuse_no_maximum(
+            _Latency(latency, {name: i for i, name in enumerate(names[:-1])}),
+            ACCELERATED_FAILURE_TIME,
+            worked,
+            onp.asarray(worked.Z, dtype=float)[:, columns],
+            kept,
+            {name: j for j, name in enumerate(called)},
+            True,
+            None,
+        )
+    except NoFiniteMaximumError:
+        _in_the_common_words(bound, data, held, cured=False)
+        raise
