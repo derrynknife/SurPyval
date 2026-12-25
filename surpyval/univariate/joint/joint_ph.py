@@ -3474,10 +3474,14 @@ def _followed_up(
 
     Where the lifetimes are nearly on one law it is left as it is: it is from
     that regression already. The ends took up to minutes a fit, for 0.4 more
-    in the log-likelihood at most, and no other label."""
+    in the log-likelihood at most, and no other label. So is a fit at a
+    maximum of a likelihood that is not known closely enough
+    (:func:`_only_not_known`): other searches do not mend that."""
     # a spread at 0, or a correlation at +-1, held on its edge
     found = _on_an_edge(model, arrays, answer, kept)
-    if found[1][3] not in PASSED_CHECKS:
+    if found[1][3] not in PASSED_CHECKS and not _only_not_known(
+        found[0], arrays, found[1]
+    ):
         theta = _theta_of(found[0].layout, found[1][0])
         alone = survival_start(found[0], arrays, theta, plain=True)
         if _nearly_one_law(alone):
@@ -3497,6 +3501,34 @@ def _followed_up(
     fit_model, answer, kept, path_u = found
     answer, kept = _with_an_alpha(fit_model, arrays, refs, answer, kept)
     return fit_model, answer, kept, path_u
+
+
+def _only_not_known(model: Model, arrays: JointArrays, answer: tuple) -> bool:
+    """Whether an ``answer`` that has not passed the checks is at a maximum all
+    the same, by a likelihood that is not known to :data:`_AGE_KNOWN`: the
+    path has a corner that its class does not name, say."""
+    u, cov_u = answer[0], answer[2]
+    if cov_u is None:
+        return False
+    _, placed, _ = _evaluator(model, arrays, u)(u, (None, None))
+    if placed is None or placed.error <= _AGE_KNOWN:
+        return False
+
+    def objective(v: Any, at: tuple) -> Any:
+        return neg_ll(v, model, arrays, at)
+
+    with np.errstate(all="ignore"):
+        info = np.asarray(hessian(objective)(u, placed), dtype=float)
+    _, grad, _, positive, flat = _check_maximum(
+        u, placed, value_and_grad(objective), info
+    )
+    return (
+        positive
+        and flat
+        and not _runaway_hazard_coefficients(
+            objective, u, placed, model.layout, (info, grad)
+        )
+    )
 
 
 def _from_the_lifetimes_alone(
@@ -3824,14 +3856,14 @@ def _towards_steep(
     By the usual nodes, and from where they end by those for a steep hazard
     (:mod:`._steep`): from :data:`~._ends.STEEP` on, or where a search by the
     usual ones does not settle."""
+    if not can_be_steep(model, arrays):
+        return None, []
     at, fine, found = best, replace(model, steep=True), []
     limit = None
     for shape in STEEPER:
         line = Straight(model.layout, shape)
         held = _searched_straight(model, arrays, at, line)
         if held is None or not held[2] or shape >= STEEP:
-            if not can_be_steep(model, arrays):
-                break
             # (it is quick from where the usual nodes end, and slow from the
             # last shape)
             start = at if held is None else held[0]

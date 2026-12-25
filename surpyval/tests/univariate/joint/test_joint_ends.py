@@ -21,8 +21,14 @@ import pytest
 from scipy.optimize import minimize
 from scipy.special import log_ndtr, logsumexp
 
-from surpyval import WeibullJointAFT, WeibullJointPH
+from surpyval import JointPH, Weibull, WeibullJointAFT, WeibullJointPH
 from surpyval.tests.univariate.joint._few_items import few_items
+from surpyval.tests.univariate.joint._fleet import simulate_path
+from surpyval.tests.univariate.joint.test_joint_kinks import (
+    CENTRE,
+    Hinge,
+    NamedHinge,
+)
 from surpyval.univariate.joint import joint_ph
 from surpyval.univariate.joint._ends import Straight, limit_of
 from surpyval.univariate.joint._likelihood import Layout
@@ -346,3 +352,40 @@ def test_a_bootstrap_does_not_look_for_the_limit(monkeypatch):
     assert not looked
     fitted(19)
     assert len(looked) == 1
+
+
+def test_the_ends_are_not_searched_for_what_other_searches_do_not_mend(
+    monkeypatch,
+):
+    # The paths turn at an age that their class does not name, so the
+    # likelihood is not known to 1e-6. The search is at its maximum all the
+    # same: 150 items took more than 40 minutes on the way to the ends
+    data = simulate_path(
+        NamedHinge(),
+        [3.0, 0.5 / 365, 2.0 / 365],
+        [0.5, 0.3 / 365, 0.0],
+        0.4,
+        n=40,
+        seed=4,
+    )
+    searches = []
+    search = joint_ph._maximise
+
+    def counted(*args, **kwargs):
+        searches.append(1)
+        return search(*args, **kwargs)
+
+    monkeypatch.setattr(joint_ph, "_maximise", counted)
+    monkeypatch.setattr(joint_ph, "_searched_straight", None)
+    with pytest.warns(UserWarning, match="known no better than to"):
+        model = JointPH(Weibull, Hinge(), varying=("a", "b")).fit(
+            data, marker_reference=CENTRE
+        )
+    assert model.maximum == "unverified" and len(searches) == 1
+
+
+def test_the_steep_end_is_not_searched_without_nodes_for_it(monkeypatch):
+    # (more than 50 items, or three varying parameters)
+    monkeypatch.setattr(joint_ph, "can_be_steep", lambda model, arrays: False)
+    monkeypatch.setattr(joint_ph, "STEEPER", None)
+    assert fitted(19)[0].maximum == "unverified"
