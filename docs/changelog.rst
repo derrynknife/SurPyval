@@ -144,6 +144,12 @@ v0.36 (unreleased)
 - **A** ``GeneralizedGamma`` **fit warns where the data do not determine its
   parameters** (#2043): the standard error of ``Q`` is over ten times ``Q``, or
   is itself over 10.
+- **The standard errors of a** ``GeneralizedGamma`` **whose likelihood is nearly
+  level at its maximum are right** (#2043). They were up to 25% off, with no
+  warning where ``Q``'s was read as below ten times ``Q``, as the search stopped a
+  little short of the maximum. The estimates move with it, by up to 0.6% on the samples
+  tried, and the log-likelihood by 1e-7. A fit that the data determine is as it
+  was.
 - ``AH(Rayleigh)`` **has likelihood-ratio bounds** (``method='lr'``) on every
   function and parameter, but not on data truncated on the right (``tr``).
 - ``ExponentialAH``'s ``mean_cb(method='lr')`` is ``nan``, with a warning, at a

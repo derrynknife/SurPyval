@@ -179,7 +179,9 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A family can ask to be compared with its limit when parameters are held (`_limit_takes_fixed`); only `GeneralizedF` does. | proposed | Its limit can be fitted with the same parameters held. | done |
-| A nearly level `GeneralizedGamma` warns at the fit. Not chosen: more digits in the Hessian. | proposed | The parameters mean nothing there. | done |
+| A nearly level `GeneralizedGamma` warns at the fit. Not chosen: more digits in the Hessian. | proposed | The parameters mean nothing there. | superseded (the next two rows): more digits do help |
+| A verified `GeneralizedGamma` fit is taken by Newton's method to where the gradient is 0 (`_to_the_top`), where the first step is more than 1e-5 of a parameter's scale. Other families are left as they are. | coordinator (repair it, or warn earlier); proposed (this way) | The search stops within 1e-7 of the greatest log-likelihood, which on a level line is 0.5% short in `Q`, and the curvature there is not the maximum's: a standard error of `Q` of 75 where it is 100, in silence. Now right to 0.3%, on both sides of the warning. | done |
+| The second derivatives of the log of the lower incomplete gamma are exact at shapes below 0.1, as the upper's are. The warning stays at 10 times `Q`, and no longer says that the standard errors can be wrong. | proposed | They were differences, which left the standard error 1e-4 off. The estimates still say little there. | done |
 
 ### The limit of an offset GeneralizedGamma (25 Dec 2026)
 
@@ -741,7 +743,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the hazard is negative at the estimate itself at such a time and the bound is a number all the same (`cs_cb`), the warning says so. | proposed | "Can reach" was too little said. | done |
 | A covariate effect negative by no more than its rounding is 0 in `qf`, along a path and in `mean_tvc`, as in `mean` (`_without_rounding`). | principle | One rule for one row: `sf` and `mean` had it, and `sf_tvc` was `nan` there. | done |
 | A mean whose hazard is below 0 at the first time is `nan`, whatever the integral reads. | principle | As `sf` is there (#828). The integral does not read the first time itself. | done |
-| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | gap |
+| Not changed then: a centred fit held on the edge where the hazard is 0 at a failure stopped at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | The derivative-free search stopped where it was held. An additive hazards fit now finds the best point of the edge (#2190): over ten units of time from 0.001 to 3,600 the three agree to 1e-10 in log-likelihood and 3e-6 in their Wald bounds. | closed (25 Dec 2026) |
 | Not changed: `cb` at 0 on `hf` and `df` is `nan` on some LogNormalAH fits with covariates in the millions. | proposed | Those fits have no finite maximum and no covariance, so their Wald bounds are `nan` at every other time too. | closed (23 Dec 2026) |
 
 ### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)
