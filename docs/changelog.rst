@@ -921,6 +921,8 @@ v0.36 (unreleased)
   ``"unverified"``, and some fits ended up to 23 below the best log-likelihood: the last
   search measured a location in steps of 1, whatever its component's scale. Fit again if
   your times are far from ordinary numbers.
+- A copula fit is no longer refused because a censored row's rectangle touches the line of
+  perfect dependence at a corner.
 
 v0.35 (24 December 2026)
 ------------------------
