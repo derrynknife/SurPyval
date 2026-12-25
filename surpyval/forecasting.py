@@ -2752,7 +2752,8 @@ def _simulated_counts(
     items: int,
     random_state: Any,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
-    """The first three of :func:`followed_futures`, with a warning where futures
+    """The first three of :func:`followed_futures`, with a warning where
+    futures
     were cut short."""
     *found, short = followed_futures(
         model, states, span, items, as_generator(random_state)
