@@ -1302,11 +1302,14 @@ gives the proof:
   search can have stopped at a lower peak.
 
 The most that the fit can be short by is ``model.maximum_gap``, at most
-:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within about
-:math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever the
-sample size. The planes are placed by their slopes alone, never by subtracting
-one log-likelihood from another, so the proof is as sharp for a billion units
-as for ten.
+:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within
+about :math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever
+the sample size. For a fit with weights ``w`` the :math:`10^{-6}` is asked with
+the weights scaled to a mean of 1, so that their size does not decide the word,
+and ``maximum_gap`` is in the units of ``neg_ll()``, which has the weights as
+given: at most :math:`10^{-6}` times their mean. The planes are placed by their
+slopes alone, never by subtracting one log-likelihood from another, so the
+proof is as sharp for a billion units as for ten.
 
 .. jupyter-execute::
 

@@ -366,7 +366,11 @@ Estimation
     proof of its own there, though its log-likelihood is not concave
     (``fitters/share_proof.py``), and one without it is ``"not proven"``.
     The most the fit can be short by is kept as ``model.maximum_gap``
-    (``None`` where there is no proof, 0 for a formula's answer). Where the
+    (``None`` where there is no proof, 0 for a formula's answer). With
+    weights ``w`` the 1e-6 is asked with the weights at a mean of 1, so that
+    all of them times 100 gives the same word, and the ``maximum_gap`` is in
+    the units of ``neg_ll()``, with the weights as given (*checked* by
+    ``utils/test_weights.py``). Where the
     log-likelihood is concave, a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
     (the others, an additive hazards fit and a Normal or LogNormal with

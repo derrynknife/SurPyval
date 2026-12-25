@@ -2319,7 +2319,8 @@ refused for a model of several.
   60, the four path parameters correlated across the markers (the
   starts 0.5), both markers in the hazard (0.8 and 0.08 a unit), every
   parameter varying and every correlation estimated on the full grid.
-  All 200 fits reached a verified maximum (55 s each, the median). The
+  All 200 fits passed every check of their maximum (55 s each, the
+  median; 140 s on a 4-processor cloud machine a month later). The
   95% intervals of all 20 parameters covered the truth 92.0% to 97.0% of
   the time (Monte Carlo se 1.5%): the effects 92.5% (vibration) and
   95.5% (temperature), the cross-correlations 92.0% to 95.0%. Biases

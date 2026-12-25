@@ -102,6 +102,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
@@ -1320,7 +1321,7 @@ class AdditiveHazardsFitter(
             centring=centring,
         )
         model.maximum = maximum
-        model.maximum_gap = gap
+        model.maximum_gap = as_weighted(gap, data.n, data.w)
         model.held_at = at
         # The exact information for the model's covariance (#392).
         keep_information(

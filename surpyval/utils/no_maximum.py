@@ -40,7 +40,9 @@ from surpyval.utils.warnings import caller_stacklevel
 #: - ``"verified"``: proven. No parameter values have a log-likelihood more
 #:   than 1e-6 above the fit's (``maximum_gap`` is the most they can be
 #:   above it: ``utils.maximum_proof``), or the answer is an exact closed
-#:   form.
+#:   form. With weights ``w`` that is so with the weights at a mean of 1,
+#:   and ``maximum_gap`` is of the log-likelihood that the model reports,
+#:   with the weights as given (``utils.weights.as_weighted``).
 #: - ``"not proven"``: the answer passes every check made at the fit (a
 #:   zero gradient, and a log-likelihood that curves down in every
 #:   direction), as any peak does. SurPyval has no proof, for this model

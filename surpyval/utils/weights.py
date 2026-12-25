@@ -26,7 +26,7 @@ import inspect
 import warnings
 from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -81,6 +81,49 @@ def effective_sample_size(n: npt.ArrayLike, w: npt.ArrayLike) -> float:
     n_arr = np.asarray(n, dtype=float)
     w_arr = np.asarray(w, dtype=float)
     return float(np.sum(n_arr * w_arr) ** 2 / np.sum(n_arr * w_arr**2))
+
+
+def mean_weight(n: npt.ArrayLike, w: npt.ArrayLike | None) -> float:
+    """The mean weight of the units of rows counted ``n`` and weighted
+    ``w``, ``sum n w / sum n``; 1 without weights (``w=None``)."""
+    if w is None:
+        return 1.0
+    n = np.asarray(n, dtype=float)
+    return float(np.sum(n * np.asarray(w, dtype=float)) / np.sum(n))
+
+
+@overload
+def as_weighted(
+    value: float, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> float: ...
+
+
+@overload
+def as_weighted(
+    value: None, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> None: ...
+
+
+def as_weighted(
+    value: float | None, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> float | None:
+    """A log-likelihood, or a difference of two, of the weights scaled to a
+    mean of 1, as it is with the weights ``w`` as given: what a model
+    reports (``neg_ll()``, as R's ``survreg``, and ``maximum_gap``).
+    ``None`` stays ``None``.
+
+    A fit is searched, and proven, with the scaled weights
+    (``SurpyvalData.likelihood_weights``): the size of the weights says
+    nothing of the data, so it must not decide what is said of the fit.
+    Every model states its numbers through here.
+
+    Examples
+    --------
+    >>> from surpyval.utils.weights import as_weighted
+    >>> as_weighted(0.25, [1, 3], [10.0, 50.0]), as_weighted(0.25, [1], None)
+    (10.0, 0.25)
+    """
+    return None if value is None else float(value) * mean_weight(n, w)
 
 
 def warn_if_few_effective(n: npt.ArrayLike, w: npt.ArrayLike) -> None:
