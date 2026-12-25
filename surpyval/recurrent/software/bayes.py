@@ -1022,8 +1022,6 @@ class BayesianJelinskiMoranda(_BayesianCampaign):
     mle : JelinskiMorandaModel or None
         The maximum-likelihood fit; ``None`` where the data show no
         growth and it has no estimate.
-    n : int
-        The failures found.
 
     Examples
     --------
@@ -1121,8 +1119,6 @@ class BayesianLittlewoodVerrall(_BayesianCampaign):
     mle : LittlewoodVerrallModel or None
         The maximum-likelihood fit; ``None`` where ``alpha`` has no
         estimate.
-    n : int
-        The failures seen.
 
     Examples
     --------
