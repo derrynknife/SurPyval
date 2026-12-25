@@ -60,6 +60,8 @@ from .elliptical import (
     GaussianCopula,
     StudentTCopula,
     _log_t_constant,
+    _normal_orthant,
+    _normal_score,
     _one_minus_rho2,
     _toward,
 )
@@ -815,3 +817,190 @@ def second_given_first(family: Any, x: Any, y: Any, theta: Any) -> Any:
 def first_given_second(family: Any, x: Any, y: Any, theta: Any) -> Any:
     """The normal score of :math:`P(X \\le x \\mid Y = y)` (``dv``)."""
     return _conditional(family, y, x, theta, target_first=True)
+
+
+def _log_diff_ndtr(a: Any, b: Any) -> Any:
+    """``log(Phi(b) - Phi(a))`` for ``a <= b`` (either may be infinite),
+    from the side of 0 where the two are smaller, so that it keeps its
+    relative accuracy however far in a tail the range is; ``-inf`` where
+    ``b <= a``."""
+    a, b = onp.broadcast_arrays(
+        onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
+    )
+    upper = a > 0
+    # (in the upper half, Phi(b) - Phi(a) = Phi(-a) - Phi(-b))
+    near, far = onp.where(upper, -a, b), onp.where(upper, -b, a)
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        log_near = log_ndtr(near)
+        out = log_near + _log_one_minus_exp(
+            onp.minimum(log_ndtr(far) - log_near, 0.0)
+        )
+    return onp.where(b > a, out, -onp.inf)
+
+
+# -- the quadrants in logs --------------------------------------------------
+# ``log P(X <= x, Y > y)``, each family in its own orientation (``theta`` its
+# parameter): the quadrant that empties as the dependence grows. The
+# identities are those of the families' ``_below_above``.
+def _clayton_side(x: Any, y: Any, theta: float) -> Any:
+    # u (1 - (1 + w)^(-1/theta)), w = u^theta (v^-theta - 1)
+    theta = _clayton_theta(theta)
+    lu = log_ndtr(x)
+    log_w = theta * lu + _logexpm1_exp(onp.log(theta) + _log_neg_log_ndtr(y))
+    return lu + _log1mexp_exp(_log_softplus(log_w) - onp.log(theta))
+
+
+def _gumbel_side(x: Any, y: Any, theta: float) -> Any:
+    # u (1 - e^-(A - x)), A - x = x expm1(L / theta)
+    lx, ly = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
+    log_l = _log_softplus(theta * (ly - lx)) - onp.log(theta)
+    return log_ndtr(x) + _log1mexp_exp(lx + _logexpm1_exp(log_l))
+
+
+def _joe_side(x: Any, y: Any, theta: float) -> Any:
+    # ubar expm1(log(1 + r) / theta), r as in ``_joe_h``
+    lub, l1mu = _joe_logs(x, theta)
+    log_r = theta * log_ndtr(-y) + l1mu - theta * lub
+    return lub + _logexpm1_exp(_log_softplus(log_r) - onp.log(theta))
+
+
+def _frank_side(x: Any, y: Any, theta: float) -> Any:
+    # C at -theta < 0 and (u, 1 - v): log(1 + e^(theta (u - v)) (1 -
+    # e^(-theta u)) (1 - e^(-theta (1 - v))) / (1 - e^-theta)) / theta
+    lt = onp.log(theta)
+    log_a = (
+        theta * (ndtr(x) - ndtr(y))
+        + _log1mexp_exp(lt + log_ndtr(x))
+        + _log1mexp_exp(lt + log_ndtr(-y))
+        - _log1mexp(theta)
+    )
+    return _log_softplus(log_a) - lt
+
+
+_SIDES: dict = {
+    ClaytonCopula: _clayton_side,
+    GumbelCopula: _gumbel_side,
+    JoeCopula: _joe_side,
+}
+
+
+def _log_quadrant(
+    family: Any, a: int, b: int, x: Any, y: Any, theta: Any
+) -> Any:
+    """The log of the mass of a quadrant at the scores ``x``, ``y``, below a
+    score where its code is -1 and above it where 1; ``None`` where the
+    family has no form of it in logs (the Student-t), or where it cannot
+    be too small for a float (the AMH, and the quadrants that a family's
+    dependence fills)."""
+    base, f0, f1, _ = _unclipped(family)
+    if f0:
+        a, x = -a, -x
+    if f1:
+        b, y = -b, -y
+    t = float(theta[0]) if len(theta) else 0.0
+    if type(base) is GaussianCopula:
+        return _normal_orthant(-a * x, -b * y, a * b * t, log=True)
+    side = _SIDES.get(type(base))
+    if type(base) is FrankCopula and t != 0.0:
+        side = _frank_side
+        if t < 0:  # the family seen from the side
+            b, y, t = -b, -y, -t
+    if side is None or a == b:
+        return None
+    return side(x, y, t) if a == -1 else side(y, x, t)
+
+
+def _log_mass(
+    family: Any, a: int, b: int, end0: tuple, end1: tuple, theta: Any
+) -> Any:
+    """:func:`_log_quadrant` where the mass is too small for a float, and the
+    log of the family's own (``Copula._quadrant``) elsewhere. ``end0`` and
+    ``end1`` are each slot's ``(u, score)``."""
+    (u, x), (v, y) = end0, end1
+    mass = onp.asarray(family._quadrant(u, v, a == 1, b == 1, theta))
+    out = onp.log(onp.clip(mass, 1e-300, None))
+    lost = ~(mass > 1e-300)
+    if lost.any():
+        logs = _log_quadrant(family, a, b, x[lost], y[lost], theta)
+        out[lost] = onp.nan if logs is None else logs
+    return out
+
+
+def _log_less(large: Any, small: Any) -> Any:
+    """``log(e^large - e^small)``; ``nan`` where the difference has lost
+    more than nine digits."""
+    gap = _log_one_minus_exp(onp.minimum(small - large, 0.0))
+    return onp.where(gap > onp.log(1e-7), large + gap, onp.nan)
+
+
+def _of_two(one: Any, two: Any) -> Any:
+    """Two values of the same thing, either of which may be ``nan``."""
+    return onp.where(onp.isnan(one), two, one)
+
+
+def _log_strip(
+    family: Any, b: int, ends: tuple, end1: tuple, theta: Any
+) -> Any:
+    """The log of the mass between the two ``ends`` of the first slot, and
+    below (``b = -1``) or above (1) ``end1`` in the second: the difference
+    of two quadrants, on the side where they are the smaller."""
+    low, high = ends
+    below = [_log_mass(family, -1, b, e, end1, theta) for e in (high, low)]
+    above = [_log_mass(family, 1, b, e, end1, theta) for e in (low, high)]
+    one, two = _log_less(*below), _log_less(*above)
+    first = below[0] <= above[0]
+    return onp.where(first, _of_two(one, two), _of_two(two, one))
+
+
+def log_factor(
+    family: Any, a: int, b: int, ends0: tuple, ends1: tuple, theta: Any
+) -> Any:
+    """The log of a pair-copula's factor for rows with the censoring codes
+    ``a`` and ``b`` (``Copula._log_factor``), from each slot's ``(u, ulo,
+    uhi)``: exact where the factor is too small for a float. ``None`` for
+    what has no form in logs: a family that is not built in, and a quadrant
+    of the Student-t. A row with an interval beside a censored value, or
+    another interval, is a difference of quadrants, ``nan`` where that has
+    lost its digits."""
+    if not exact(family) or isinstance(family, IndependenceCopula):
+        return None
+    with onp.errstate(all="ignore"):
+        (x, x0, x1), (y, y0, y1) = (
+            [_normal_score(p, 1.0 - p) for p in ends]
+            for ends in (ends0, ends1)
+        )
+        if a == 0 and b == 0:
+            return log_pdf(family, x, y, theta)
+        if a == 0 and b == 2:
+            return _log_diff_ndtr(
+                second_given_first(family, x, y0, theta),
+                second_given_first(family, x, y1, theta),
+            )
+        if a == 2 and b == 0:
+            return _log_diff_ndtr(
+                first_given_second(family, x0, y, theta),
+                first_given_second(family, x1, y, theta),
+            )
+        if a == 0:
+            return log_ndtr(-b * second_given_first(family, x, y, theta))
+        if b == 0:
+            return log_ndtr(-a * first_given_second(family, x, y, theta))
+        if 2 not in (a, b):
+            return _log_quadrant(family, a, b, x, y, theta)
+        (u, u0, u1), (v, v0, v1) = ends0, ends1
+        first, second = ((u0, x0), (u1, x1)), ((v0, y0), (v1, y1))
+        if a == 2 and b == 2:
+            below = [_log_strip(family, -1, first, e, theta) for e in second]
+            above = [_log_strip(family, 1, first, e, theta) for e in second]
+            one = _log_less(below[1], below[0])
+            two = _log_less(above[0], above[1])
+            small = below[1] <= above[0]
+            return onp.where(small, _of_two(one, two), _of_two(two, one))
+        if a == 2:
+            return _log_strip(family, b, first, (v, y), theta)
+        # (every built-in family is exchangeable; a rotation by 90 degrees
+        # is one by 270 with the series changed over)
+        turned = family
+        if isinstance(family, RotatedCopula) and family.rotation in (90, 270):
+            turned = family.base.rotated(360 - family.rotation)
+        return _log_strip(turned, a, second, (u, x), theta)
