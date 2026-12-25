@@ -1057,11 +1057,16 @@ class BayesianRenewal(BayesianResult):
         return self._sf_given(state, now, x[None, None, :])
 
     def _sf_given(
-        self, state: npt.NDArray, now: npt.NDArray, x: npt.NDArray
+        self,
+        state: npt.NDArray,
+        now: npt.NDArray,
+        x: npt.NDArray,
+        stops: npt.NDArray | None = None,
     ) -> npt.NDArray:
         """The survival function of each unit's next failure at ``x``
         ahead (broadcast against ``(P, U, m)``), from its state at every
-        posterior point."""
+        posterior point. ``stops`` is :meth:`_stops` of them, where it is
+        known already."""
         life = self.target.life
         points = self.posterior.points
         cols = [c[:, :, None] for c in _columns(points[:, 1:])]
@@ -1069,36 +1074,51 @@ class BayesianRenewal(BayesianResult):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
                 reduction = state[:, :, None]
-
-                def rate(at: npt.NDArray) -> npt.NDArray:
-                    return np.asarray(life.iif(at, *cols), dtype=float)
-
-                ahead = x
-                past = rate(t + x) < reduction
-                if past.any():
-                    from ._repair_counts import last_active
-
-                    # The intensity has a floor of 0, past which the unit
-                    # fails no more (as in RenewalModel.next_failure_sf).
-                    start, end, level = np.broadcast_arrays(
-                        t, t + x, reduction
-                    )
-                    active = last_active(rate, start, end, level)
-                    ahead = np.where(past, active - t, x)
+                if stops is None:
+                    stops = self._stops(state, now)
+                ahead = np.minimum(x, stops[:, :, None] - t)
+                # (no reduction takes nothing off, even over all time)
+                taken = np.where(reduction > 0.0, reduction * ahead, 0.0)
                 drop = (
                     np.asarray(life.cif(t + ahead, *cols), dtype=float)
-                    - np.asarray(life.cif(t + 0.0 * x, *cols), dtype=float)
-                    - reduction * ahead
+                    - np.asarray(life.cif(t, *cols), dtype=float)
+                    - taken
                 )
                 out = np.exp(-drop)
             else:
                 v = state[:, :, None]
                 out = np.exp(
                     np.asarray(life.log_sf(v + x, *cols), dtype=float)
-                    - np.asarray(life.log_sf(v + 0.0 * x, *cols), dtype=float)
+                    - np.asarray(life.log_sf(v, *cols), dtype=float)
                 )
         out = np.where(x == 0, 1.0, out)
         return np.asarray(np.where(np.isnan(out), 0.0, out), dtype=float)
+
+    def _stops(
+        self, state: npt.NDArray, now: npt.NDArray
+    ) -> npt.NDArray | None:
+        """The time from which each unit's intensity is 0 if it does not
+        fail, ``(P, U)``: under ARI with a falling baseline, where that
+        reaches the reduction in force, past which the unit fails no more (as
+        in ``RenewalModel.next_failure_sf``). ``inf`` where it never does, and
+        ``None`` for the other families."""
+        if self.target.family_name != "ARI":
+            return None
+        from ._repair_counts import last_active
+
+        life = self.target.life
+        cols = _columns(self.posterior.points[:, 1:])
+
+        def rate(at: npt.NDArray) -> npt.NDArray:
+            return np.asarray(life.iif(at, *cols), dtype=float)
+
+        with np.errstate(all="ignore"):
+            ever = np.full(state.shape, np.inf)
+            past = rate(ever) < state
+            if not past.any():
+                return ever
+            start = np.broadcast_to(now[None, :], state.shape)
+            return np.where(past, last_active(rate, start, ever, state), ever)
 
     @staticmethod
     def _ahead(x: npt.ArrayLike) -> npt.NDArray:
@@ -1202,7 +1222,8 @@ class BayesianRenewal(BayesianResult):
         The time ahead of now by which each unit fails with predictive
         probability ``p``: the inverse of :meth:`next_failure_sf`
         (``next_failure_sf(next_failure_qf(p)) == 1 - p``), found by
-        bisection to a relative 1e-10.
+        bisection to a relative 1e-10. ``inf`` where the chance that the
+        unit ever fails again is below ``p`` (ARI with a falling baseline).
 
         Returns ``(units, len(p))``; ``(units,)`` for a scalar ``p``.
 
@@ -1226,10 +1247,12 @@ class BayesianRenewal(BayesianResult):
         U = len(failures)
         state = self._state_rows(self.posterior.points, failures, now)
         weights = self.posterior.weights
+        stops = self._stops(state, now)
 
         def sf(t: npt.NDArray) -> npt.NDArray:
             # each unit's predictive survival at its own time t[u]
-            rows = self._sf_given(state, now, t[None, :, None])[:, :, 0]
+            ahead = t[None, :, None]
+            rows = self._sf_given(state, now, ahead, stops)[:, :, 0]
             out: npt.NDArray = weights @ rows
             return out
 
@@ -1242,10 +1265,12 @@ class BayesianRenewal(BayesianResult):
                 out[:, k] = np.inf
                 continue
             target = 1.0 - level
+            # (a unit that may never fail again: ARI, a falling baseline)
+            never = sf(np.full(U, np.inf)) > target
             lo = np.zeros(U)
             hi = np.full(U, scale)
             for _ in range(200):
-                short = sf(hi) > target
+                short = (sf(hi) > target) & ~never
                 if not short.any():
                     break
                 hi = np.where(short, 2.0 * hi, hi)
@@ -1256,7 +1281,7 @@ class BayesianRenewal(BayesianResult):
                 hi = np.where(above, hi, mid)
                 if np.all(hi - lo <= 1e-10 * hi):
                     break
-            out[:, k] = 0.5 * (lo + hi)
+            out[:, k] = np.where(never, np.inf, 0.5 * (lo + hi))
         return out[:, 0] if p_arr.ndim == 0 else out
 
     # -- a new system --------------------

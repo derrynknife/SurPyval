@@ -682,6 +682,12 @@ v0.36 (unreleased)
   ``next_failure_hf`` below 0. The intensity now stops at 0, after which the
   unit fails no more: ``next_failure_sf`` levels off, and a failure that never
   comes is ``inf`` in ``next_failure_qf`` and ``next_failure_random``.
+- ``next_failure_sf(np.inf)`` of a repair model is the chance that the unit never
+  fails again: above 0 for an ``ARI`` with a falling baseline, or one whose total
+  is finite, and 0 for the others. It was 1 for the first of these (as at any
+  time past about 1e18), and ``nan`` for the rest. After ``fit_bayes`` it was
+  always 0, and ``next_failure_qf`` gave a time of about 1e60 where it is now
+  ``inf``: a unit less likely than ``p`` ever to fail again.
 - ``count_terminated_simulation`` (and ``_data``) of an ARI model under which a
   system can stop failing for good is refused, and points to
   ``time_terminated_simulation``. It gave failures at a time of about 1e18.

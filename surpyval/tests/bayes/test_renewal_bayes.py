@@ -247,6 +247,34 @@ def test_next_failure_is_the_models_at_each_point(fitter, params, r, kw):
     assert np.all((lo < sf[:, 2]) & (sf[:, 2] < hi))
 
 
+def test_a_unit_that_may_never_fail_again():
+    # (a falling baseline: a repair can take off all that is left of it)
+    x, i, c = _data(ARI, [1.0, 0.6], 0.5, 40.0, 12, 2)
+    model = ARI.fit_bayes(x, i, c=c)
+    points, weights = model.posterior.points, model.posterior.weights
+    states = model.mle._states()
+    never = model.next_failure_sf([1e12, 1e200, np.inf])
+    np.testing.assert_allclose(never[:, 1], never[:, 2], rtol=1e-12)
+    rows = model._sf_rows(np.array([np.inf]), None)[:, :, 0]
+    for k in np.argsort(weights)[-4:]:
+        at = model.target.with_params(points[k])
+        own = at._state_of(None, states.failures, states.now)
+        np.testing.assert_allclose(
+            rows[k], at.next_failure_sf(np.inf, states=own), atol=1e-12
+        )
+    ever = 1.0 - never[:, 2]
+    assert np.all((ever > 0.0) & (ever < 1.0))
+    # (a quantile is infinite for the units less likely than it to fail)
+    level = 0.9 * float(ever.max())
+    late = model.next_failure_qf([level, 0.5 + 0.5 * float(ever.max())])
+    np.testing.assert_array_equal(np.isinf(late[:, 0]), ever < level)
+    assert np.all(np.isinf(late[:, 1]))
+    unit = int(np.argmax(ever))
+    assert 1.0 - model.next_failure_sf(late[unit, 0])[unit] == (
+        pytest.approx(level, rel=1e-6)
+    )
+
+
 def test_count_is_reproducible_and_sums_the_units(at_end):
     a = at_end.count(10.0, draws=40, items=5)
     b = at_end.count(10.0, draws=40, items=5)
