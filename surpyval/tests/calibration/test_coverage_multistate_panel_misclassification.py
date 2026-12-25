@@ -37,6 +37,7 @@ import numpy as np
 from scipy.linalg import expm
 
 from surpyval.multistate import PanelMultiState
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -49,6 +50,15 @@ from surpyval.tests.multistate._misclassified import simulate
 MODULES = (
     "surpyval/multistate/",
     "surpyval/tests/multistate/_misclassified.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_the_misclassification_model_bounds",
+        "PanelMultiState[misclassification]",
+        ("param_cb", "cb:occupancy", "sojourn_cb"),
+        "wald",
+    ),
 )
 
 N = 500

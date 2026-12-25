@@ -44,6 +44,13 @@ Design decisions made while working on the open issues, with the reason for each
 | A joint model: from a thousand `alpha` past the item's age (`FROM`), where some items run for ever, the survival is taken from the late age that `sf(inf)` is, with each path's hazard from there integrated in log age; ages up to it keep the ordinary rule, to the last bit. | proposed | The points along the hazard are too few for so sharp an edge: up to 36% out, now 5e-4 at most on 122 random sets with two varying parameters. The step at the change is at most 9e-7 of the survival (5e-5, downward, for the slope link). | done |
 | A joint model's rule across three varying parameters stays (at late ages under 0.1% out at the median, 14% at worst); the warning catches 28 of 32 cases over 1% out. | proposed | 45 lines across would cure it, at 20 s an age. | gap |
 | Where Fisher scoring of a binomial or discrete-time regression does not converge, or converges to a point that is not proven, Newton's method searches again. A converged fit is replaced only by a proven one. | proposed; for the maintainer to confirm | Beside a million trials the expected information can be all but 0, and the scoring stops there; fits already at the maximum keep every digit. | done |
+| An additive transition's hazard in a joint multi-state fit is kept from below 0 where a unit was seen; at a window's end only the cumulative hazard is. | coordinator | One statement about a unit gives one fit, however many ways out there are. It carries over the single model's rule ("The ends of a life's window in an additive hazards fit"). | done |
+| Predictions of a multi-state model outside an additive transition's support are `nan` with one warning. | coordinator | As the single model's (principle 9). Replaces the refusal of #1981, but along covariate paths. | done |
+| The coverage studies of the default bounds may take about 4 runner-hours a week, not the 2 first agreed. | maintainer (25 Dec 2026) | Every default bound of the common models gets a study, with the additive hazards models' likelihood-ratio bounds and the degradation models'. | done |
+| The twelve-regression study asks for the exponential models' density away from one over the rate. The Wald bound's shortfall near it (0.84 to 0.85 for a nominal 0.95) is documented, and only the likelihood-ratio bound is held to the rule there. | proposed | The Wald width is the density's slope in the rate, which is 0 at that time. | done |
+| The intervals of functions of a Bayesian fit are checked on the fits of the study that checks its parameters. | proposed | The same fits, at the cost of the intervals only. | done |
+| The plain repair models refuse data that show nothing of a repair, under `fit_anyway` too; `fit_bayes` goes on. | proposed; for the maintainer to confirm | Every value fits equally well, so there is no answer to stop near; a prior can give one. | done |
+| `frailty=` and `JointFrailty` refuse a group without events where proven, and warn where late entry leaves the terminal part unproven. | proposed; for the maintainer to confirm | The proof without a frailty holds for any frailty law. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
@@ -397,6 +404,15 @@ Design decisions made while working on the open issues, with the reason for each
 | `hf` and `df` keep the searches' bound and warn where a value 0.1% past it is in the region. A lower bound under 1e-9 of the estimate is taken as 0, with no warning. | proposed | The level alone does not give them; a point beyond a gap proves nothing. | done |
 | Ordinary fits taking up to twice as long for `sf`, and two to four times for `hf` and `df`, is accepted. | proposed | The bounds were wrong in silence. | done |
 
+### Early failures among units that all entered late (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A plain Weibull, LogNormal, Normal or Gumbel refuses exact and running rows that all entered late where the failures' mean `y` is below the middle of the time watched. | maintainer (24 Dec: refuse data proven to have no maximum) | Proven: the hazard rises, is strictly convex and has a concave log, so a law with a constant hazard in `y` beats every member. On 1,936 random samples it refused 446, all found to have no maximum by the fit before. | done |
+| A multi-state or competing-risks model with one such transition or cause is refused, and names it. | the same | A unit enters a second state late, so it is met there more often: 15 of 60 simulated samples of 8 units. | done |
+| A tie, within 1e-9 of the ages' spread and the digits of the ages, is not refused. | proposed | Rounding decides it; the fit's own checks still say so. | done |
+| Fits inside another fit (renewal, equivalence, the common-shape test) and bootstrap refits go on. | proposed | They read the fit's `maximum`, or need only its value. | done |
+
 ### Data with no maximum, truncated (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -461,8 +477,6 @@ Design decisions made while working on the open issues, with the reason for each
 | The derivatives follow the time at which the intensity reaches 0. | principle | The gradient does not see it move (the intensity is 0 there); the second derivatives, and so the Wald bounds, do. | done |
 | Where the plain fit of the baseline leaves one of the usual starts of `rho` (0.1, 0.5, 0.9) no intensity at some failure, `ARI.fit` starts that `rho` from two other baselines: the units' first failures alone, and one of nearly constant intensity. Where it leaves none of them one, it starts from smaller values too. | proposed | The plain fit takes repairs for a falling baseline. Under a strong repair of a slowly rising one it ruled out the true `rho`: 11 of 90 simulated fits ended at `rho` near 0, up to 15.7 lower in log-likelihood and "verified"; none of 89 do now. With a falling baseline and `m = inf`, 56 of 60 fits found no start at all. Data that had all three starts keep them. | done |
 | A simulated sequence is ended early only where its events pile up: 50 events in a row that do not move the time in double precision. `tol=` is `None` by default, and a value ends a sequence at the first gap below it, as before. | principle | Principle 6: the fixed 1e-8 made the answer depend on the unit (12% of the systems ended early in one case, and an `mcf` 1% low). One short gap says nothing where the hazard is infinite at 0; 50 in a row do. Seeded results change only where a sequence had a gap below 1e-8. | done |
-
-## 2026-12-24
 
 ### The expected count under imperfect repair (24 Dec 2026)
 

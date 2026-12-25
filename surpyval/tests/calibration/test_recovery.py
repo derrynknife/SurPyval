@@ -29,6 +29,7 @@ import pytest
 import surpyval as sp
 from surpyval.recurrent import ARA, GeneralizedOneRenewal
 from surpyval.tests._helpers import random_right_censoring
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import check_bias, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -41,6 +42,11 @@ MODULES = (
     "surpyval/univariate/regression/buckley_james/",
     "surpyval/univariate/regression/frailty/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the bias of the estimates and their standard errors against the spread,"
+    " not an interval"
 )
 
 # --- univariate MLE with truncation and interval censoring ---------------

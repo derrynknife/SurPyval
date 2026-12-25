@@ -579,7 +579,7 @@ def test_a_falling_baseline_is_recovered(m, rho):
         200.0, items=100, random_state=0
     )
     fit = ARI.fit(data, m=m)
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert np.all(np.abs(fit.params - truth) < 4 * fit.standard_errors())
 
 

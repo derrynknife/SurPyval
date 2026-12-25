@@ -37,6 +37,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import CauseSpecificFrailty, CrowAMSAA
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -56,6 +57,33 @@ MODULES = (
     "surpyval/recurrent/inference.py",
     "surpyval/recurrent/parametric/",
     "surpyval/recurrent/shared_frailty.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_recovery_and_coverage",
+        "CauseSpecificFrailty",
+        (
+            "param_cb",
+            "cif_cb:cif",
+            "total_cif_cb:total_cif",
+            "correlation_cb",
+        ),
+        "wald",
+    ),
+    covers(
+        "test_recovery_and_coverage",
+        "CauseSpecificFrailty",
+        "param_cb",
+        "lr",
+        "theta",
+    ),
+    covers(
+        "test_recovery_and_coverage",
+        "CauseSpecificFrailty",
+        "correlation_cb",
+        "lr",
+    ),
 )
 
 N = 80

@@ -644,9 +644,13 @@ def pseudo_likelihood_covariance(
             density = onp.asarray(copula.pdf(*points, *vector), dtype=float)
             out = onp.log(onp.clip(density, _LOG_FLOOR, None))
             lost = ~(density > _LOG_FLOOR)
-            if lost.any() and len(points) == 2:
-                ends = [(w[lost],) * 3 for w in points]
-                logs = copula._log_factor(0, 0, *ends, vector)
+            if lost.any():
+                logs = None
+                if copula.n_axes == 2:
+                    ends = [(w[lost],) * 3 for w in points]
+                    logs = copula._log_factor(0, 0, *ends, vector)
+                elif hasattr(copula, "_log_pdf"):
+                    logs = copula._log_pdf(at[lost], vector)
                 if logs is not None:
                     out[lost] = onp.where(onp.isfinite(logs), logs, out[lost])
             return out

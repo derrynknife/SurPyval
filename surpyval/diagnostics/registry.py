@@ -502,7 +502,7 @@ def _refuse_discrete_baseline(model: Any) -> None:
     if type(model) is ParametricRegressionModel and getattr(
         model.distribution, "discrete", False
     ):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not cover a regression on a discrete baseline "
             f"({model.distribution.name}): its checks are those of a "
             "continuous life. Compare the baselines and families by aic(), "

@@ -378,14 +378,17 @@ def match_design(
     return None
 
 
-def _fill(text: str, row: dict[str, str]) -> str:
+def _fill(text: str, row: dict[str, str], label: str = "") -> str:
     """A design field with ``{model}``, ``{data}``, ``{method}``,
-    ``{quantity}``, ``{param}`` and ``{cell}`` taken from the result."""
+    ``{quantity}``, ``{param}`` and ``{cell}`` taken from the result, and
+    ``{rest}``, what the ``*`` that ends the design's ``label`` matched."""
     if "{" not in text:
         return text
     fields = defaultdict(str)
     fields["cell"] = row.get("cell", "")
     fields["param"] = row["test"].partition("[")[2].rstrip("]")
+    if label.endswith("*") and "*" not in label[:-1]:
+        fields["rest"] = row["label"][len(label) - 1 :]
     level = SIDES_LABEL.match(row["label"])
     if level is not None:
         fields.update(level.groupdict())
@@ -493,7 +496,7 @@ def build(
             method = SIDES_METHODS.get(level["method"], method)
             data = SIDES_DATA.get(level["data"], data)
         else:
-            quantity = _fill(d["quantity"], row)
+            quantity = _fill(d["quantity"], row, d["label"])
             names = [c.strip() for c in d["cells"].split(";") if c.strip()]
             if row["cell"] and names:
                 k = int(row["cell"])
