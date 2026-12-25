@@ -224,6 +224,41 @@ def estimates_only_active() -> bool:
     return _ESTIMATES_ONLY.get()
 
 
+#: Whether a regression fits data proven to have no maximum all the same.
+_FIT_ANYWAY: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_data_with_no_maximum", default=False
+)
+
+
+@contextlib.contextmanager
+def fit_anyway() -> Iterator[None]:
+    """Fit data proven to have no maximum all the same inside the block,
+    with the search's own warning, instead of refusing them: for a caller
+    that makes many fits of which some have none, and keeps those at their
+    limit or counts them (a bootstrap, ``coverage_check``, the groups of a
+    cross-validation).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import fit_anyway, fitted_anyway
+    >>> with fit_anyway():
+    ...     fitted_anyway()
+    True
+    >>> fitted_anyway()
+    False
+    """
+    token = _FIT_ANYWAY.set(True)
+    try:
+        yield
+    finally:
+        _FIT_ANYWAY.reset(token)
+
+
+def fitted_anyway() -> bool:
+    """Whether the caller is inside :func:`fit_anyway`."""
+    return _FIT_ANYWAY.get()
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -375,6 +410,30 @@ class NoFiniteMaximumError(ValueError):
     ...     print("no finite maximum")
     no finite maximum
     """
+
+
+@contextlib.contextmanager
+def refused_in(part: str) -> Iterator[None]:
+    """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
+    maximum, in the refusal of that part's fit.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import (
+    ...     NoFiniteMaximumError,
+    ...     refused_in,
+    ... )
+    >>> try:
+    ...     with refused_in("cause 'b'"):
+    ...         raise NoFiniteMaximumError("no unit failed")
+    ... except NoFiniteMaximumError as error:
+    ...     print(error)
+    In the fit of cause 'b': no unit failed
+    """
+    try:
+        yield
+    except NoFiniteMaximumError as error:
+        raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
 
 
 #: The share of a bootstrap's refits that may stop at an unverified

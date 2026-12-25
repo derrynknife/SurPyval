@@ -34,12 +34,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from ._likelihood import regression_row_ll
+
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
     from .parametric_regression_model import ParametricRegressionModel
-
-_TINY = np.finfo(float).tiny
 
 
 def note_source_rows(
@@ -69,44 +69,7 @@ def row_log_likelihood(
     """Each row's log-likelihood for one unit (not times its count), in
     the order of ``data``: ``n @ row_log_likelihood(...)`` is
     ``-regression_neg_ll(model, data, *params)``."""
-    ll = np.zeros(len(data))
-    if data.mask_o.any():
-        ll[data.mask_o] = model.log_df(data.x_o, data.Z_o, *params)
-    if data.mask_r.any():
-        ll[data.mask_r] = model.log_sf(data.x_r, data.Z_r, *params)
-    if data.mask_l.any():
-        ll[data.mask_l] = model.log_ff(data.x_l, data.Z_l, *params)
-    if data.mask_i.any():
-        right = model.ff(data.x_ir, data.Z_i, *params)
-        left = model.ff(data.x_il, data.Z_i, *params)
-        ll[data.mask_i] = np.log(np.maximum(right - left, _TINY))
-    if data.truncated_mask.any():
-        ll[data.truncated_mask] -= _row_log_mass(model, data, *params)
-    return ll
-
-
-def _row_log_mass(
-    model: Any, data: SurpyvalData, *params: float
-) -> npt.NDArray:
-    """Each truncated row's log probability of its truncation window, as
-    :func:`~surpyval.univariate.regression._likelihood.truncation_correction`
-    computes it (log space for a window bounded on one side)."""
-    tl, tr, Z = data.x_tl, data.x_tr, data.Z_t
-    lo, hi = np.isfinite(tl), np.isfinite(tr)
-    out = np.zeros(tl.shape[0])
-    both = lo & hi
-    if both.any():
-        window = model.ff(tr[both], Z[both], *params) - model.ff(
-            tl[both], Z[both], *params
-        )
-        out[both] = np.log(np.maximum(window, _TINY))
-    left = lo & ~hi
-    if left.any():
-        out[left] = model.log_sf(tl[left], Z[left], *params)
-    right = ~lo & hi
-    if right.any():
-        out[right] = model.log_ff(tr[right], Z[right], *params)
-    return out
+    return regression_row_ll(model, data, *params)
 
 
 def row_scores(
