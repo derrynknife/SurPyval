@@ -1474,7 +1474,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             self, Z, case, sets, tie_method, tol, x, at_risk
         )
 
-    @penalty_argument("_fit_penalised", firth="_fit_firth")
+    @penalty_argument("_fit_penalised", firth="_fit_firth", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data
@@ -2598,7 +2598,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             time_interaction=time_interaction,
         )
 
-    @penalty_argument("_fit_tvc_penalised")
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -2777,7 +2777,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             center=center,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,

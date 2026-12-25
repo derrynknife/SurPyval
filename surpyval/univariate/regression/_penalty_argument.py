@@ -24,6 +24,10 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from surpyval.univariate.regression._group_penalty import (
+    group_labels,
+    grouped_columns,
+)
 from surpyval.utils.removed_names import RemovedName, removed_message
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 
@@ -51,6 +55,19 @@ _DOC = """
             penalised fit's own options (its optimality tolerance ``tol``,
             and where the unpenalised fit lacks them, its weights ``w``)
             are given beside ``penalizer`` by name.
+"""
+
+_GROUPS_DOC = """
+        groups : array_like or dict, optional
+            Columns of ``Z`` that are penalised together, so that all of a
+            group's coefficients are kept or all are 0 (the group lasso,
+            with ``l1_ratio=1``): the columns of one categorical
+            covariate, say. One label per column (the same label, the same
+            group), or a dict ``{label: [its columns]}`` by name for a
+            DataFrame, the columns it does not name each on their own.
+            With ``standardise=True`` the fit does not depend on which
+            level of a category is the reference, where the unpenalised fit
+            does not. Give every level but one. Only with ``penalizer``.
 """
 
 _FIRTH_DOC = """
@@ -91,6 +108,7 @@ def penalty_argument(
     twin: str,
     firth: str | None = None,
     old_twin: str | None = None,
+    groups: bool = False,
 ) -> Callable[[F], F]:
     """
     Decorate a ``fit`` (or ``fit_tvc``, ``fit_tvc_timeline``) so that it
@@ -106,6 +124,9 @@ def penalty_argument(
     old_twin : str, optional
         The twin's old public name, for the documentation; ``twin``
         without its underscore by default.
+    groups : bool, optional
+        Whether the fit takes ``groups``, columns penalised together
+        (:mod:`._group_penalty`).
 
     Notes
     -----
@@ -137,6 +158,20 @@ def penalty_argument(
             use_firth = bool(kwargs.pop("firth", False)) if firth else False
             penalised = penalty["penalizer"] is not None
             where = f"{_owner_name(owner)}.{fit.__name__}"
+            together = kwargs.pop("groups", None) if groups else None
+            if not groups and "groups" in kwargs and "groups" not in names:
+                raise ValueError(
+                    f"{where}: groups (columns penalised together) are taken "
+                    "by CoxPH and the parametric PH, AFT, PO and "
+                    "Royston-Parmar fits; this fit penalises each column by "
+                    "itself. Leave groups out."
+                )
+            if together is not None and not penalised:
+                raise ValueError(
+                    f"{where}: groups are columns penalised together, which "
+                    "needs a penalizer: give penalizer=... (0.1, say) and "
+                    "l1_ratio=1, or leave groups out."
+                )
             if not penalised:
                 for k in ("l1_ratio", "standardise"):
                     if _given(penalty[k], _PENALTY[k]):
@@ -195,7 +230,13 @@ def penalty_argument(
                 # (Firth's intervals; here is where the user's call comes)
                 level = call.get("alpha_ci", 0.05)
                 warn_past_tested(level, "lr", instead=ask_for_99_percent)
-            return getattr(owner, target)(**call)
+            if together is None:
+                return getattr(owner, target)(**call)
+            labels = group_labels(
+                together, getattr(call.get("Z"), "columns", None)
+            )
+            with grouped_columns(labels):
+                return getattr(owner, target)(**call)
 
         params = list(signature.parameters.values())
         keyword = inspect.Parameter.KEYWORD_ONLY
@@ -206,12 +247,15 @@ def penalty_argument(
             for k, v in _PENALTY.items()
             if k not in signature.parameters
         ]
+        if groups:
+            added.append(inspect.Parameter("groups", keyword, default=None))
         if firth:
             added.append(inspect.Parameter("firth", keyword, default=False))
         # keyword-only parameters come after the positional ones
         new_signature = signature.replace(parameters=kept + added + tail)
         wrapper.__signature__ = new_signature  # type: ignore[attr-defined]
-        doc = _DOC.format(twin=old_name) + (_FIRTH_DOC if firth else "")
+        doc = _DOC.format(twin=old_name) + (_GROUPS_DOC if groups else "")
+        doc += _FIRTH_DOC if firth else ""
         wrapper.__doc__ = _with_parameters(fit.__doc__, doc)
         return wrapper  # type: ignore[return-value]
 

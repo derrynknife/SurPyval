@@ -267,7 +267,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
     accumulated-age likelihood rather than a reshape-and-refit.
     """
 
-    @penalty_argument("_fit_tvc_penalised")
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -469,7 +469,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             w=w,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,

@@ -55,6 +55,14 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.serialisation import Hooks
+from surpyval.utils.data_json import label, label_back
+
+from ._group_penalty import (
+    check_groups,
+    current_groups,
+    group_roots,
+    solve_grouped,
+)
 
 
 class Penalty(NamedTuple):
@@ -67,17 +75,27 @@ class Penalty(NamedTuple):
     :math:`H` the Hessian of the negative log-likelihood and :math:`P`
     the ridge part of the penalty's. It is the number of non-zero
     coefficients (plus the baseline's parameters) for the lasso, and
-    less for a ridge penalty."""
+    less for a ridge penalty. ``groups`` gives each coefficient's group,
+    where whole groups were penalised together (``_group_penalty``);
+    :math:`P` then has the group penalty's own curvature too (Vaiter,
+    Deledalle and Peyré 2012)."""
 
     penalizer: npt.NDArray
     l1_ratio: float
     standardise: bool
     scale: npt.NDArray
     effective_df: float = float("nan")
+    groups: tuple | None = None
 
     def to_dict(self) -> dict:
         """The penalty as strict JSON."""
+        grouped = (
+            {}
+            if self.groups is None
+            else {"groups": [label(g) for g in self.groups]}
+        )
         return {
+            **grouped,
             "penalizer": [float(v) for v in self.penalizer],
             "l1_ratio": float(self.l1_ratio),
             "standardise": bool(self.standardise),
@@ -94,6 +112,11 @@ class Penalty(NamedTuple):
             bool(d["standardise"]),
             np.asarray(d["scale"], dtype=float),
             float(d.get("effective_df", float("nan"))),
+            (
+                None
+                if d.get("groups") is None
+                else tuple(label_back(g) for g in d["groups"])
+            ),
         )
 
     def weights(self) -> tuple[npt.NDArray, npt.NDArray]:
@@ -121,12 +144,18 @@ def penalty_line(penalty: Penalty) -> str:
     """The printout's line for a penalised model."""
     pen = np.unique(penalty.penalizer)
     shown = f"{pen[0]:g}" if pen.size == 1 else "per column"
+    grouped = (
+        ""
+        if penalty.groups is None
+        else f", {len(set(penalty.groups))} groups of columns"
+    )
     return (
-        "penalizer {}, l1_ratio {:g}{}; no standard errors or tests "
+        "penalizer {}, l1_ratio {:g}{}{}; no standard errors or tests "
         "(the estimates are penalised)".format(
             shown,
             penalty.l1_ratio,
             ", standardised" if penalty.standardise else "",
+            grouped,
         )
     )
 
@@ -520,14 +549,37 @@ def penalised_fit(
     pen, a = check_penalty(penalizer, l1_ratio, standardise, p)
     scale = covariate_scale(Z, weights, standardise)
     N = float(np.sum(weights))
+    labels = current_groups()
+    if labels is not None:
+        groups = check_groups(labels, pen)
+        roots = group_roots(Z, weights, scale, groups, bool(standardise))
     obj = objective(scale, N)
     l1, l2 = Penalty(pen, a, bool(standardise), scale).weights()
     index = np.asarray(coef_index, dtype=int)
-    with np.errstate(all="ignore"):
-        res = solve_penalised(
-            obj.fun, obj.grad, obj.hess, obj.start, index, l1, l2, tol=tol
-        )
-    penalty = Penalty(pen, a, bool(standardise), scale, res.effective_df)
+    if labels is not None:
+        first = np.array([g[0] for g in groups])
+        sizes = np.array([g.size for g in groups], dtype=float)
+        with np.errstate(all="ignore"):
+            res = solve_grouped(
+                obj.fun,
+                obj.grad,
+                obj.hess,
+                obj.start,
+                index,
+                groups,
+                roots,
+                l1[first] * np.sqrt(sizes),
+                l2[first],
+                tol=tol,
+            )
+    else:
+        with np.errstate(all="ignore"):
+            res = solve_penalised(
+                obj.fun, obj.grad, obj.hess, obj.start, index, l1, l2, tol=tol
+            )
+    penalty = Penalty(
+        pen, a, bool(standardise), scale, res.effective_df, labels
+    )
     return PenalisedFit(res, res.x[index] / scale, penalty, N)
 
 

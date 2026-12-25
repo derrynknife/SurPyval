@@ -392,6 +392,11 @@ def penalty_path(
     Fit a penalised model over a path of penalties, and choose the penalty
     by AIC or BIC.
 
+    A fit that takes ``groups`` (Cox and the parametric PH, AFT, PO and
+    Royston-Parmar fits) takes them here too: with ``l1_ratio=1`` the path
+    is the group lasso's, which keeps or drops the columns of a category
+    together.
+
     ``fit_penalised`` is any fit that takes a ``penalizer`` (``CoxPH.fit``,
     ``WeibullAFT.fit``, ``CoxPH.fit_tvc``, ``ProportionalIntensityHPP.fit``,
     ...; the ``fit_penalised`` methods, deprecated in v0.30, still work);
@@ -489,6 +494,15 @@ def penalty_path(
             "covariate column; got {!r}.".format(penalty_factor)
         )
 
+    if kwargs.get("groups") is not None and (
+        adaptive is not None and adaptive is not False
+    ):
+        raise ValueError(
+            "adaptive weights are one per column, and a group is penalised "
+            "as a whole: leave adaptive out, or give each group's columns "
+            "one `penalty_factor` (such as 1 over the length of the group's "
+            "initial coefficients)."
+        )
     if adaptive is not None and adaptive is not False:
         weights = _adaptive_weights(
             fit_penalised, args, kwargs, adaptive, adaptive_power, a
