@@ -203,6 +203,7 @@ class NextFailureAnswersMixin:
     _ages: Callable
     _next_gaps: Callable
     covariance: Callable
+    _neg_ll: Callable
     _check_inference: Callable
     _check_has_data: Callable
     _bound_kind: Callable
@@ -311,6 +312,14 @@ class NextFailureAnswersMixin:
         shape above 0.05 does that.) A count ahead that grows more slowly,
         like a logarithm, may have no mean at all, and is refused."""
 
+        # A model that knows the whole integral gives it (the spline, whose
+        # tail is a power law's)
+        whole = getattr(self.dist, "_mean_ahead", None)
+        if whole is not None:
+            value = whole(now, params)
+            if value is not None:
+                return float(value)
+
         def ahead(x: float) -> float:
             with np.errstate(all="ignore"):
                 return float(
@@ -350,13 +359,6 @@ class NextFailureAnswersMixin:
                 "failure may not exist; use next_failure_qf for its "
                 "quantiles.".format(self.dist.name, now)
             )
-        # A model that can take the whole integral at once does (the
-        # spline: thousands of times a likelihood-ratio search asks)
-        rule = getattr(self.dist, "_survival_integral", None)
-        if rule is not None:
-            value = rule(now, end, params)
-            if value is not None:
-                return float(value)
         value, _ = quad(
             lambda x: np.exp(-ahead(x)),
             0.0,
@@ -584,6 +586,97 @@ class NextFailureAnswersMixin:
             # (exp(-s / time) of 1 is a time of inf)
             return np.where(cb >= 1.0, np.inf, -s / np.log(cb))
 
+    def _lr_of_finite_time(
+        self, time: Callable, at: np.ndarray, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """:meth:`_lr_of_time` for a time that is finite at every parameter
+        but can be 1e20 times its estimate or more in the region (a
+        ``SplineNHPP``'s mean, as its last slope nears 0).
+
+        It is searched twice, and each end is the more extreme of the two,
+        as each search can stop short where the other does not: once as
+        :meth:`_lr_of_time`, whose function is flat to a double at the far
+        end of such a region, and once, with ``L = log(1 + time /
+        estimate)``, on ``log L - 1`` for ``L`` up to 1, which is the log of
+        a small time, and on ``-1 / L`` above, nearly linear in that slope
+        (the two join with one value and one slope). A time of 0 or ``inf``
+        from either is not taken: the first underflows to them.
+
+        The upper end is ``inf`` where the searches meet parameters of the
+        region at which the time is past the largest double."""
+        from . import _bounds
+
+        k = np.asarray(at, dtype=int)
+        scale = np.asarray(time(at, self._mle), dtype=float)
+
+        # where the searches met a time past any double: the parameters
+        beyond: dict[int, list[np.ndarray]] = {}
+
+        def seen(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            out = time(k, params)
+            for i in k[np.isinf(out)]:
+                beyond.setdefault(int(i), []).append(np.array(params, float))
+            return out
+
+        def near(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            k = np.asarray(k, dtype=int)
+            with np.errstate(all="ignore"):
+                return np.exp(-scale[k] / seen(k, params))
+
+        def far(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            k = np.asarray(k, dtype=int)
+            with np.errstate(all="ignore"):
+                size = np.log1p(seen(k, params) / scale[k])
+                return np.where(
+                    size <= 1.0, size * np.exp(-1.0), np.exp(-1.0 / size)
+                )
+
+        s = scale[k][:, None] if bound == "two-sided" else scale[k]
+        found, said = [], []
+        for f in (near, far):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                cb = np.asarray(
+                    _bounds.lr_function_cb(self, f, at, alpha_ci, bound),
+                    dtype=float,
+                )
+            said += caught
+            with np.errstate(all="ignore"):
+                if f is near:
+                    ends = -s / np.log(cb)
+                else:
+                    size = np.where(
+                        cb <= np.exp(-1.0), cb * np.e, -1.0 / np.log(cb)
+                    )
+                    ends = s * np.expm1(size)
+            found.append(np.where((cb > 0) & (cb < 1), ends, np.nan))
+        lower, upper = np.fmin(*found), np.fmax(*found)
+        # (a point of the region: within the critical value of the fit's
+        # likelihood)
+        alpha, _ = bound_signs(alpha_ci, bound)
+        highest = self._neg_ll(self._mle) + 0.5 * norm.ppf(1.0 - alpha) ** 2
+        for row, i in enumerate(k):
+            if any(self._neg_ll(p) <= highest for p in beyond.get(int(i), [])):
+                upper[row] = np.inf
+        if bound == "two-sided":
+            out = np.stack([lower[..., 0], upper[..., 1]], axis=-1)
+        else:
+            out = lower if bound == "lower" else upper
+        # each warning once; that an end was not found, only where neither
+        # search found it
+        heard = set()
+        for w in said:
+            text = str(w.message)
+            if text in heard or (
+                "could not be found" in text and not np.isnan(out).any()
+            ):
+                continue
+            heard.add(text)
+            warnings.warn(
+                w.message, w.category, stacklevel=caller_stacklevel()
+            )
+        return out
+
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
@@ -800,6 +893,8 @@ class NextFailureAnswersMixin:
             return self._next_mean(now[np.asarray(k, dtype=int)], params)
 
         if method == "lr":
+            if hasattr(self.dist, "_mean_ahead"):
+                return self._lr_of_finite_time(mean, at, alpha_ci, bound)
             centre = self._next_mean(now, self._mle)
             scale = np.where(np.isfinite(centre), centre, 1.0)
             if not np.isfinite(centre).all():
