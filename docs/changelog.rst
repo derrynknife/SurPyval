@@ -761,6 +761,12 @@ v0.36 (unreleased)
   are refused**: "has no single best answer", as without ``tl``. The fit warned
   that a law ever more concentrated at that age does better, which it does not.
   The same goes for one ``tr`` shared by all.
+- **Case-cohort fits no longer go wrong where two event times differ by a
+  rounding**, such as 0.3 and ``0.1 * 3``. ``CoxPH.fit_case_cohort`` with
+  ``method="prentice"`` (the default) or ``"barlow"`` then left cases from outside
+  the subcohort out of their own risk sets, and gave a wrong coefficient (1.17 for
+  1.13 in one sample of 160 units, and up to 0.8 standard errors out in small
+  ones). Other data give the same estimates as before.
 
 v0.35 (24 December 2026)
 ------------------------
