@@ -40,7 +40,12 @@ on data simulated from a model whose truth is known in closed form.
 ``[160101, k, r]``. The rule is ``check_coverage``'s: within three Monte
 Carlo standard errors plus 0.01 of 0.95 (0.95 +- 0.031), a nan bound a
 miss. The designs, seeds, replicates, times and the rule were fixed before
-any run.
+any run. The first run of the Kaplan-Meier summaries stopped, with no
+result, at a sample whose largest time was below 15 with the estimate
+still above 0: the package refuses the mean to 15 there. Such a sample now
+counts as a miss of the mean and the restricted mean, as the rule has it
+for an interval that was not produced, and the number of them is printed;
+nothing else was changed.
 """
 
 import warnings
@@ -159,6 +164,9 @@ def _check(one, truth, labels, *args):
             check_coverage(lo, hi, truth[k], LEVEL, label)
         except AssertionError as error:  # every line is printed
             missed.append(str(error))
+        none = int(np.isnan(lo).sum())
+        if none:
+            print(f"{label}: no interval in {none} of {REPS} samples")
     assert not missed, "\n".join(missed)
 
 
@@ -172,13 +180,22 @@ def _km(job):
     t = 10.0 * rng.weibull(1.5, 100)
     x, c = random_right_censoring(t, rng, 25.0)
     model = sp.KaplanMeier.fit(x, c=c)
-    area = model.rmst(TAU, method=method)
-    return [
+    out = [
         np.ravel(model.median_cb(method=method)),
         np.ravel(model.quantile_cb(0.25, method=method)),
-        np.ravel(model.mean_cb(TAU, method=method)),
-        [area["lower"], area["upper"]],
     ]
+    try:
+        area = model.rmst(TAU, method=method)
+        out += [
+            np.ravel(model.mean_cb(TAU, method=method)),
+            [area["lower"], area["upper"]],
+        ]
+    except ValueError as error:
+        # (no unit watched to TAU: no interval, so nan, a miss)
+        if "past the largest observed time" not in str(error):
+            raise
+        out += [[np.nan, np.nan], [np.nan, np.nan]]
+    return out
 
 
 @pytest.mark.parametrize("method", ["wald", "lr"])

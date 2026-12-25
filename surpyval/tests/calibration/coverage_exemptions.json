@@ -584,13 +584,13 @@
   },
   "KaplanMeier": {
    "band:Hf": "hall-wellner nair bootstrap",
-   "quantile_cb:qf": "wald bootstrap lr",
    "cb:sf": "bootstrap",
    "cb:ff": "bootstrap",
    "cb:Hf": "bootstrap",
-   "mean_cb": "wald bootstrap lr",
-   "median_cb": "wald bootstrap lr",
-   "rmst": "wald bootstrap lr",
+   "quantile_cb:qf": "bootstrap",
+   "median_cb": "bootstrap",
+   "mean_cb": "bootstrap",
+   "rmst": "bootstrap",
    "cs_cb": "wald bootstrap"
   },
   "NelsonAalen": {
@@ -644,16 +644,16 @@
    "cb:Hf": "wald bca lr bootstrap"
   },
   "WeibullPH": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald bootstrap bca lr"
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "bootstrap bca lr"
   },
   "LogNormalPH": {
    "cb:sf": "wald lr bootstrap bca",
@@ -668,28 +668,28 @@
    "cs_cb": "wald lr bootstrap bca"
   },
   "ExponentialPH": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "GammaPH": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "NormalPH": {
    "cb:sf": "wald lr bootstrap bca",
@@ -731,25 +731,25 @@
    "cb:sf": "bca",
    "cb:ff": "lr bootstrap bca",
    "cb:Hf": "lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "LogNormalAFT": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald bootstrap bca lr"
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "bootstrap bca lr"
   },
   "ExponentialAFT": {
    "cb:sf": "wald lr bootstrap bca",
@@ -764,16 +764,16 @@
    "cs_cb": "wald lr bootstrap bca"
   },
   "GammaAFT": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "NormalAFT": {
    "cb:sf": "wald lr bootstrap bca",
@@ -812,28 +812,28 @@
    "cs_cb": "wald lr bootstrap bca"
   },
   "WeibullPO": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
    "param_cb": "lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald bootstrap bca lr"
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "bootstrap bca lr"
   },
   "LogNormalPO": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "ExponentialPO": {
    "cb:sf": "wald lr bootstrap bca",
@@ -896,16 +896,16 @@
    "cs_cb": "wald lr bootstrap bca"
   },
   "WeibullAH": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald bootstrap bca lr"
+   "cb:sf": "bootstrap bca",
+   "cb:ff": "bootstrap bca",
+   "cb:Hf": "bootstrap bca",
+   "cb:hf": "bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "bootstrap bca lr"
   },
   "LogNormalAH": {
    "cb:sf": "wald bootstrap bca",
@@ -920,16 +920,16 @@
    "cs_cb": "wald bootstrap bca"
   },
   "ExponentialAH": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "bootstrap bca",
+   "cb:ff": "bootstrap bca",
+   "cb:Hf": "bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "bootstrap bca",
+   "quantile_cb:qf": "bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "GammaAH": {
    "cb:sf": "wald bootstrap bca",
@@ -980,16 +980,16 @@
    "cs_cb": "wald bootstrap bca"
   },
   "WeibullAL[Power]": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "WeibullAL[InversePower]": {
    "cb:sf": "wald lr bootstrap bca",
@@ -1052,16 +1052,16 @@
    "cs_cb": "wald lr bootstrap bca"
   },
   "WeibullAL[InverseExponential]": {
-   "cb:sf": "wald lr bootstrap bca",
-   "cb:ff": "wald lr bootstrap bca",
-   "cb:Hf": "wald lr bootstrap bca",
-   "cb:hf": "wald lr bootstrap bca",
-   "cb:df": "wald lr bootstrap bca",
-   "param_cb": "wald lr bootstrap bca",
-   "quantile_cb:qf": "wald lr bootstrap bca",
-   "rmst_cb": "wald lr bootstrap bca",
-   "mean_cb": "wald lr bootstrap bca",
-   "cs_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "cb:ff": "lr bootstrap bca",
+   "cb:Hf": "lr bootstrap bca",
+   "cb:hf": "lr bootstrap bca",
+   "cb:df": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca",
+   "quantile_cb:qf": "lr bootstrap bca",
+   "rmst_cb": "lr bootstrap bca",
+   "mean_cb": "lr bootstrap bca",
+   "cs_cb": "lr bootstrap bca"
   },
   "WeibullAL[DualExponential]": {
    "cb:sf": "wald lr bootstrap bca",
@@ -1145,14 +1145,14 @@
    "param_cb": "bca lr bootstrap"
   },
   "CoxPH": {
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap"
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap"
   },
   "CoxPH[strata]": {
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap"
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap"
   },
   "CoxFrailty": {
    "param_cb": "wald bca bootstrap lr"
@@ -1193,14 +1193,14 @@
    "param_cb": "bca lr bootstrap"
   },
   "AalenAdditive": {
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap"
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap"
   },
   "CoxAalen": {
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap",
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap",
    "param_cb": "bootstrap"
   },
   "IntervalCoxPH": {
@@ -1217,16 +1217,16 @@
   },
   "CompetingRisks[Nelson-Aalen]": {
    "cb:cif": "bootstrap",
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap",
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap",
    "rmtl": "bootstrap"
   },
   "CompetingRisks[Kaplan-Meier]": {
    "cb:cif": "wald bootstrap",
-   "cb:sf": "wald bootstrap",
-   "cb:ff": "wald bootstrap",
-   "cb:Hf": "wald bootstrap",
+   "cb:sf": "bootstrap",
+   "cb:ff": "bootstrap",
+   "cb:Hf": "bootstrap",
    "rmtl": "wald bootstrap"
   },
   "CompetingRisks[tl]": {
@@ -1289,10 +1289,10 @@
    "cb:sf": "bootstrap wald"
   },
   "MultiState": {
-   "cb:occupancy": "wald bootstrap"
+   "cb:occupancy": "bootstrap"
   },
   "MultiStateProportionalHazards": {
-   "cb:occupancy": "wald bootstrap"
+   "cb:occupancy": "bootstrap"
   },
   "MultiStateProportionalHazards[shared]": {
    "cb:occupancy": "bootstrap"
@@ -1457,7 +1457,7 @@
    "param_cb": "wald parametric_bootstrap lr"
   },
   "NonParametricCounting": {
-   "mcf_cb:mcf": "wald bootstrap"
+   "mcf_cb:mcf": "bootstrap"
   },
   "ProportionalIntensityHPP": {
    "cif_cb:cif": "wald lr bootstrap bca parametric_bootstrap",
@@ -1497,7 +1497,7 @@
    "param_cb": "wald bootstrap bca parametric_bootstrap lr"
   },
   "CauseSpecificMCF": {
-   "mcf_cb:mcf": "wald bootstrap"
+   "mcf_cb:mcf": "bootstrap"
   },
   "CauseSpecificNHPP": {
    "cif_cb:cif": "wald lr bootstrap bca parametric_bootstrap",
@@ -1524,8 +1524,8 @@
    "total_mtbf_cb:total_mtbf": "wald lr bootstrap bca parametric_bootstrap"
   },
   "CauseSpecificAndersenGill": {
-   "cif_cb:cif": "wald bootstrap",
-   "total_cif_cb:total_cif": "wald bootstrap"
+   "cif_cb:cif": "bootstrap",
+   "total_cif_cb:total_cif": "bootstrap"
   },
   "JointFrailty": {
    "cif_cb:cif": "wald lr bootstrap bca",
@@ -1590,23 +1590,22 @@
    "induced_cb:induced_ff": "lr"
   },
   "WienerProcess": {
-   "cb:sf": "wald bca lr bootstrap",
-   "cb:ff": "wald bca lr bootstrap",
-   "cb:Hf": "wald bca lr",
-   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "bca bootstrap",
+   "cb:ff": "bca bootstrap",
+   "cb:Hf": "bca",
+   "param_cb": "bca bootstrap",
    "predict_rul": "default"
   },
   "GammaProcess": {
-   "cb:sf": "wald bca lr bootstrap",
-   "cb:ff": "wald bca lr bootstrap",
-   "cb:Hf": "wald bca lr",
-   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "bca bootstrap",
+   "cb:ff": "bca bootstrap",
+   "cb:Hf": "bca",
+   "param_cb": "bca bootstrap",
    "predict_rul": "default"
   },
   "DestructiveDegradation": {
-   "cb:sf": "bootstrap bca wald lr",
-   "cb:ff": "bootstrap bca wald lr",
-   "cb:Hf": "wald lr"
+   "cb:sf": "bootstrap bca",
+   "cb:ff": "bootstrap bca"
   },
   "IndependenceCopula": {
    "cb:sf": "wald lr bootstrap bca",
@@ -2146,35 +2145,6 @@
    "cb:occupancy": "wald lr bootstrap bca",
    "length_of_stay_cb:length_of_stay": "wald lr bootstrap bca"
   },
-  "Weibull[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "mean_cri": "credible"
-  },
-  "Exponential[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "mean_cri": "credible"
-  },
-  "WeibullDistributional[bayes]": {
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "WeibullZeroInflated[bayes]": {
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "WeibullPromotionTimeCure[bayes]": {
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
   "RoystonParmar[bayes]": {
    "cri:Hf": "credible",
    "cri:df": "credible",
@@ -2187,68 +2157,14 @@
    "quantile_cri:qf": "credible",
    "param_cri": "credible"
   },
-  "WeibullFrailty[bayes]": {
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
   "CoxPH[bayes]": {
    "cri:Hf": "credible",
    "quantile_cri:qf": "credible"
-  },
-  "WeibullMixtureCure[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "WeibullPH[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "WeibullPO[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "ExponentialAH[bayes]": {
-   "cri:Hf": "credible",
-   "cri:df": "credible",
-   "quantile_cri:qf": "credible"
-  },
-  "CrowAMSAA[bayes]": {
-   "cri:cif": "credible",
-   "cri:iif": "credible",
-   "cri:mtbf": "credible",
-   "mtbf_cri": "credible"
-  },
-  "HPP[bayes]": {
-   "cri:cif": "credible",
-   "cri:iif": "credible",
-   "cri:mtbf": "credible",
-   "mtbf_cri": "credible"
-  },
-  "ProportionalIntensityHPP[bayes]": {
-   "cri:cif": "credible",
-   "cri:iif": "credible",
-   "cri:mtbf": "credible",
-   "mtbf_cri": "credible"
   },
   "CauseSpecificNHPP[bayes]": {
    "cri:cif": "credible",
    "cri:iif": "credible",
    "cri:mtbf": "credible",
-   "param_cri": "credible"
-  },
-  "ParametricCompetingRisks[bayes]": {
-   "cri:sf": "credible",
-   "cri:ff": "credible",
    "param_cri": "credible"
   },
   "ParametricCompetingRisks[interval, bayes]": {
@@ -2419,7 +2335,147 @@
     "lr": "cb:sf"
    }
   },
+  "WeibullPH": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "ExponentialPH": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "GammaPH": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
   "WeibullAFT": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "LogNormalAFT": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "GammaAFT": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "WeibullPO": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "LogNormalPO": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "WeibullAH": {
+   "cb:ff": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   }
+  },
+  "ExponentialAH": {
+   "cb:ff": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   }
+  },
+  "WeibullAL[Power]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "WeibullAL[InverseExponential]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CoxPH": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CoxPH[strata]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "AalenAdditive": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CoxAalen": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CompetingRisks[Nelson-Aalen]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CompetingRisks[Kaplan-Meier]": {
    "cb:ff": {
     "wald": "cb:sf"
    },
@@ -2441,6 +2497,36 @@
    },
    "cb:Hf": {
     "wald": "cb:sf"
+   }
+  },
+  "WienerProcess": {
+   "cb:ff": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   }
+  },
+  "GammaProcess": {
+   "cb:ff": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   }
+  },
+  "DestructiveDegradation": {
+   "cb:ff": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf",
+    "lr": "cb:sf"
    }
   },
   "WeibullDistributional": {
@@ -2483,21 +2569,6 @@
     "wald": "cb:ff"
    }
   },
-  "WeibullDistributional[bayes]": {
-   "cri:ff": {
-    "credible": "cri:sf"
-   }
-  },
-  "WeibullZeroInflated[bayes]": {
-   "cri:ff": {
-    "credible": "cri:sf"
-   }
-  },
-  "WeibullPromotionTimeCure[bayes]": {
-   "cri:ff": {
-    "credible": "cri:sf"
-   }
-  },
   "RoystonParmar[bayes]": {
    "cri:ff": {
     "credible": "cri:sf"
@@ -2508,17 +2579,7 @@
     "credible": "cri:sf"
    }
   },
-  "WeibullFrailty[bayes]": {
-   "cri:ff": {
-    "credible": "cri:sf"
-   }
-  },
   "CoxPH[bayes]": {
-   "cri:ff": {
-    "credible": "cri:sf"
-   }
-  },
-  "ExponentialAH[bayes]": {
    "cri:ff": {
     "credible": "cri:sf"
    }

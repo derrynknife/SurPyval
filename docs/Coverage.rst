@@ -517,7 +517,9 @@ library only) from three files in ``docs/_data``:
 - ``coverage_design.csv``: written by hand from each study's code, one
   row per study (or per group of its lines): the section, model, method,
   target, the names of a line's cells, the interval's side, n, the
-  censoring, R and the study's slack. ``render`` checks every row's R and
+  censoring, R and the study's slack. Where the label ends in ``*``,
+  ``{rest}`` in the target is what it matched, so one row serves every
+  line of a study that names them. ``render`` checks every row's R and
   slack against the tolerance each line printed, and stops if one
   disagrees.
 - ``coverage_recorded.csv``: the coverages recorded in the studies' code
