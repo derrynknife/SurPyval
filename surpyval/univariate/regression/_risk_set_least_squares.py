@@ -200,13 +200,17 @@ class RiskSetLeastSquares:
             size[clear][:, :, None] * size[clear][:, None, :]
         )
         self._rows = x, tl, n, Z, ridge[1:]
-        self._asked: set[int] = set()
+        # The times whose rows are asked, and the step for those that end there
+        # (the events among them: all that the increments need)
+        self._asked: dict[int, tuple[npt.NDArray, npt.NDArray]] = {}
         kept = times.size
         for k in np.flatnonzero(~clear).tolist():
-            if self._of_the_rows(times[k])[1] is None:
+            there, step = self._of_the_rows(times[k])
+            if step is None:
                 kept = k
                 break
-            self._asked.add(k)
+            ends = x[there] == times[k]
+            self._asked[k] = there[ends], step[ends]
         #: The least eigenvalue of the scaled sums at each time: their
         #: inverse is off by about the last digit over it.
         self.least = least[:kept]
@@ -229,9 +233,12 @@ class RiskSetLeastSquares:
         coefficients."""
         if k not in self._asked:
             return self.U[rows] @ self.inverse[k]
-        there, step = self._of_the_rows(self.times[k])
-        assert step is not None
-        return step[np.searchsorted(there, rows)]
+        there, known = self._asked[k]
+        if not np.isin(rows, there).all():
+            there, step = self._of_the_rows(self.times[k])
+            assert step is not None
+            known = step
+        return known[np.searchsorted(there, rows)]
 
     def increments(
         self, x: npt.NDArray, c: npt.NDArray, n: npt.NDArray
