@@ -116,6 +116,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1291,7 +1292,7 @@ def _fit(
     theta = np.array([float(t) for t in theta_list])
     k_hat = float(k_hat)
 
-    maximum = "verified"
+    maximum = reached(True)
     # On the boundary: k = 0 is at least as good as the search's answer.
     boundary = False
     if null is not None and (

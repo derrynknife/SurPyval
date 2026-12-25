@@ -97,6 +97,7 @@ from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -814,7 +815,7 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = "verified" if verified else "unverified"
+    out.maximum = reached(verified)
     if not verified:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
@@ -887,7 +888,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     cluster_ids : list
         The clusters, in the order of :meth:`frailties`.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------

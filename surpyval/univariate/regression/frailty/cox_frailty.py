@@ -64,7 +64,9 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -865,8 +867,9 @@ class CoxFrailtyFitter(FitterRepr):
         # with a frailty either, and is said once, here.
         cox = None
         # What the fit reached (``maximum``): the Cox fit's, unless the
-        # search for theta or EM says otherwise below.
-        maximum = "verified"
+        # search for theta or EM says otherwise below. (A proof of the Cox
+        # fit's maximum is none of this model's.)
+        maximum = reached(True)
         if p_all:
             with collecting_warnings() as caught:
                 # (its baseline kept at the covariate means: only its
@@ -875,7 +878,7 @@ class CoxFrailtyFitter(FitterRepr):
                 cox = CoxPH.fit(
                     x, Zfull, c, w, tie_method=tie_method, center=True
                 )
-            maximum = cox.maximum
+            maximum = combined_maximum([cox.maximum, maximum])
             for caught_warning in caught:
                 message = str(caught_warning.message)
                 warnings.warn(

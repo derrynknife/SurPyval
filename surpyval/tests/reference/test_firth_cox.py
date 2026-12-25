@@ -65,7 +65,7 @@ def _fit(ref_id, **kwargs):
 def test_firth_matches_coxphf(ref_id):
     model, ref = _fit(ref_id)
     firth = model.firth
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.params, ref["coef"], **COEF)
     # (one covariate's 1 x 1 matrix is stored as a list of one)
     var = np.reshape(ref["var"], model.covariance().shape)

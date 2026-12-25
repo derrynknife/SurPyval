@@ -60,11 +60,13 @@ from surpyval.univariate.binomial_regression import (
     _profile,
     _separated,
     fit_glm,
+    fitted_state,
     link_pieces,
     score_and_information,
     wald_summary,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -295,7 +297,7 @@ class _Curve:
         self.bs = np.asarray(bs, dtype=float)
         #: What the fit reached (a bootstrap refit may have no finite
         #: maximum).
-        self.maximum = "verified"
+        self.maximum = reached(True)
         #: Whether its hazards are at the limit itself, 0 or 1 at every
         #: count, and not near it: no unit failed, or a free baseline has
         #: no count left to estimate.
@@ -710,8 +712,12 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         The maximised log-likelihood (the Bernoulli trials', with no
         constant: the survival likelihood of the lives).
     maximum : str
-        ``"verified"``: the score is zero to its tolerance (a fit with no
-        finite maximum is refused).
+        ``"verified"``: the log-likelihood is proven to be nowhere more
+        than 1e-6 above the fit's (a fit with no finite maximum is
+        refused); ``"not proven"`` where it could not be shown.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, where that
+        is proven.
 
     Examples
     --------
@@ -785,7 +791,9 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             alpha[est] = params[: d.q]
             self.alpha = alpha
         self._log_likelihood = _log_likelihood(d.y, d.m, link, d.X @ self._bs)
-        self.maximum = "verified"
+        self.maximum, self.maximum_gap = fitted_state(
+            d.y, d.m, d.X, link, self._bs
+        )
         _, info = score_and_information(d.y, d.m, d.X, link, d.X @ self._bs)
         p = d.X.shape[1]
         try:
@@ -1470,7 +1478,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             # (a covariate level, or the whole resample, left with no
             # failures: the hazards at those limits, so a bound may be 0
             # or 1)
-            curve.maximum = "verified" if ok else "no finite maximum"
+            curve.maximum = reached(True) if ok else "no finite maximum"
             return curve
 
         return Resampling(self.n, refit, multinomial=True)

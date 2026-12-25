@@ -255,8 +255,9 @@ class ExactEventTime_(ParametricFitter):
         T = (max_r + min_l) / 2.0
 
         model = Parametric(self, "MLE", None, False, False, False)
-        # The likelihood is at its maximum across the whole bracket
-        model.maximum = "verified"
+        # The likelihood is 1, as large as it can be, across the whole
+        # bracket
+        model.maximum, model.maximum_gap = "verified", 0.0
         model.params = np.array([T])
         self._set_support(model, False)
         return model

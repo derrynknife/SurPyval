@@ -1088,6 +1088,17 @@ class _ParametricMultiStateBase(SerialisableMixin):
             getattr(m, "maximum", "unknown") for m in self._models()
         )
 
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every transition's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        if self._joint is not None:
+            return None
+        from surpyval.utils.no_maximum import combined_gap
+
+        return combined_gap(self._models())
+
     def neg_ll(self) -> float:
         """The negative log-likelihood: the sum of the transitions' (with
         interval-censored moves, that of the joint fit)."""

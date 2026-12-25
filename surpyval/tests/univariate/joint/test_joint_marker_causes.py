@@ -167,7 +167,7 @@ def test_one_marker_as_a_dict_is_the_one_marker_model_of_modes():
     assert several.parameter_names == [
         _as_one_marker(n) for n in single.parameter_names
     ]
-    assert several.maximum == single.maximum == "verified"
+    assert several.maximum == single.maximum == "not proven"
     np.testing.assert_allclose(several.params, single.params, rtol=1e-9)
     np.testing.assert_allclose(
         several.standard_errors(), single.standard_errors(), rtol=1e-6
@@ -262,7 +262,7 @@ def test_recovers_each_modes_effect_of_each_marker():
     model = JointPH(Weibull, PATHS).fit(
         x, c=c, e=np.array(e, object), markers=m, marker_reference=REFERENCE
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == ["bearing", "seal"]
     names = [n for n in model.parameter_names if not n.startswith("corr_")]
     where = [model.parameter_names.index(n) for n in names]
@@ -284,7 +284,7 @@ def test_a_shared_effect_is_nested_and_tested():
         marker_reference=REFERENCE,
         shared=["beta", "vibration.marker_effect"],
     )
-    assert one.maximum == "verified"
+    assert one.maximum == "not proven"
     assert one.shared == ("beta", "vibration.marker_effect")
     assert one.parameter_names[-6:] == [
         "bearing: alpha",
@@ -473,7 +473,7 @@ def test_a_lag_and_a_weight_by_marker_take_modes():
         weight={"temperature": ("window", 180.0)},
     )
     model = fitter.fit(**data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == ["bearing", "seal"]
     assert "seal: temperature.cumulative_effect" in model.parameter_names
     parts = list(dict.fromkeys(model.summary().index.get_level_values(0)))

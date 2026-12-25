@@ -19,6 +19,7 @@ from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -342,7 +343,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         n_obs: float,
     ) -> tuple:
         """``(params, maximum, said)``: what the search's answer
-        ``params`` is, ``"verified"``, ``"unverified"`` or ``"no finite
+        ``params`` is, ``"not proven"``, ``"unverified"`` or ``"no finite
         maximum"`` (``MAXIMUM_STATES``), for ``_attach_inference``, with
         what the life's own fit said of a run-off (``said``).
 
@@ -357,7 +358,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         are further up the ridge (the restoration as it is)."""
         params = np.asarray(params, dtype=float)
         if self._verified_maximum(neg_ll, params, bounds, n_obs):
-            return params, "verified", None
+            return params, reached(True), None
         try:
             given = self._life_data(data, neg_ll, float(params[0]))
         except Exception:
@@ -750,7 +751,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 model._parameter_bounds(),
                 max(float(model._n_obs), 1.0),
             )
-            maximum = "verified" if verified else "unverified"
+            maximum = reached(verified)
         model.maximum = maximum
         if maximum == "unverified":
             warn_unverified(f"The {model.kind} fit")

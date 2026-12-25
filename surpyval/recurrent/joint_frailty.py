@@ -76,7 +76,9 @@ from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -1995,7 +1997,7 @@ class JointFrailty(FitterRepr):
         out.params = params
         out.feature_names = names
         out.n_covariates = p
-        out.maximum = "verified" if verified else "unverified"
+        out.maximum = reached(verified)
         if not verified:
             warn_unverified("The joint frailty fit")
         lik = _Likelihood(units, units.Z, family)
@@ -2335,7 +2337,9 @@ class JointFrailtyModel(
     family, time_scale : str
         As fitted.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------
@@ -2964,7 +2968,7 @@ class JointFrailtyModel(
                 # and a lower end of 1.49 came out as 0, with a warning)
                 neg_ll_grad=(
                     _LikelihoodGradient(self._lik)
-                    if self.maximum == "verified"
+                    if self.maximum in PASSED_CHECKS
                     else None
                 ),
             )

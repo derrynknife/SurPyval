@@ -264,7 +264,7 @@ def test_independent_optimiser_finds_the_same_maximum():
     x, c, e, Z, tl, tr = _small_mixed()
     assert set(c) == {-1, 0, 1, 2}
     model = CoxPH.fit(x, Z, c=c, e=e, tl=tl, tr=tr)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     ll_model = _independent_loglik(model, x, c, e, Z, tl, tr)
     assert ll_model == pytest.approx(model.log_likelihood, abs=1e-9)
 

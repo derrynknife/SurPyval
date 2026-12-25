@@ -87,10 +87,7 @@ from surpyval.univariate.regression._no_maximum import (
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
-from surpyval.utils.no_maximum import (
-    warn_no_maximum,
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
@@ -641,7 +638,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         if is_local_minimum(
             problem.nll, jac, hess, res.x, obj_scale=problem.n_obs
         ):
-            return "verified"
+            return reached(True)
         warn_unverified("The excess hazard fit", advice="try another 'init'")
         return "unverified"
 

@@ -59,7 +59,7 @@ def test_exponential_ph_is_msm(data, clock):
     model = ParametricPanelMultiStateRegression.fit(
         Z=Z, **kw, model=ExponentialPH, clock=clock
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-9)
     rates = [float(m.params[0]) for m in model._models()]
     assert_allclose(rates, ref["q"], rtol=1e-5)
@@ -104,7 +104,7 @@ def test_weibull_ph_is_nhm(data):
     kw, Z = data
     ref = values(SOURCE, "weibull")
     model = ParametricPanelMultiStateRegression.fit(Z=Z[:, :1], **kw)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.neg_ll(), ref["value"], rtol=1e-8)
     params = model.params.reshape(-1, 3)
     assert_allclose(params[:, 0], ref["scale"], rtol=1e-4)

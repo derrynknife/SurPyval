@@ -510,9 +510,17 @@ class RecurrentCoxModel(SerialisableMixin):
 
     @property
     def maximum(self) -> str:
-        """What the fit reached (``"verified"``, ``"unverified"`` or
-        ``"no finite maximum"``), as its warnings say."""
+        """What the fit reached (``"verified"``, ``"not proven"``,
+        ``"unverified"`` or ``"no finite maximum"``), as its warnings
+        say."""
         return self.cox.maximum
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the partial log-likelihood can be below its maximum,
+        where that is proven (:attr:`maximum` ``"verified"``); otherwise
+        ``None``."""
+        return self.cox.maximum_gap
 
     @property
     def tie_method(self) -> str:

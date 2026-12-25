@@ -61,7 +61,11 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
 )
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import NoFiniteMaximumError, combined_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
+    combined_maximum,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -295,6 +299,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             getattr(self.models[k], "maximum", "unknown")
             for k in self.event_types
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self._parts())
 
     # -- information criteria (#711): the likelihood factorises over causes
 
