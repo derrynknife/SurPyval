@@ -1258,7 +1258,7 @@ def _split_parameters(
     return gamma, f0, p, params
 
 
-def _covariance(
+def fitted_covariance(
     model: "Parametric",
     u_full: npt.NDArray,
     n_core: int,
@@ -1469,7 +1469,7 @@ def mle(model: "Parametric") -> Any:
         results["lfp_p"] = p
         results["params"] = params
 
-        cov_matrix, hess_inv = _covariance(
+        cov_matrix, hess_inv = fitted_covariance(
             model,
             u_full,
             len(params),

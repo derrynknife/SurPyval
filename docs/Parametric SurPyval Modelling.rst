@@ -955,6 +955,14 @@ interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
+It can also have no maximum because the data have no use for an end: as
+the support grows on one side the Beta4 tends to a gamma distribution from
+its other end, and as it grows on both to a Normal, and on data that one of
+those describes the likelihood rises all the way there. That fit warns "No
+finite maximum" too, names the distribution to fit instead, and stands next
+to the limit. Its curve is that of the limit; its parameters say only that
+the support is wide.
+
 The first likelihood-ratio bound on a function of a ``Beta4`` fitted to
 interval-censored data can take a few minutes; later ones on the same model
 take about 15 seconds.
