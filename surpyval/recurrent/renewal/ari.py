@@ -41,6 +41,7 @@ from surpyval.utils.recurrent_utils import (
     handle_xicn,
     measure_from_entry,
     reject_gapped_observation,
+    validate_ari_baseline,
     validate_intensity_model,
     validate_memory,
     validate_nhpp_data,
@@ -76,6 +77,68 @@ def ari_reduction(
     return rho * np.sum(weights * recent)
 
 
+#: Farther ahead than any failure is looked for.
+_FAR = 1e300
+
+
+def _brackets(
+    g: Callable, rate: Callable, reduction: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """``(hi, never)`` for :func:`ari_gaps`: a time ahead of each unit past
+    the root of ``g``, and whether there is no root. ``g(x, rows)`` is
+    what is left to find 0 of and ``rate(x, rows)`` the baseline
+    intensity, for the units ``rows`` at the times ``x`` ahead."""
+    n = reduction.size
+    hi, never = np.ones(n), np.zeros(n, dtype=bool)
+    growing = np.arange(n)
+    for _ in range(60):
+        growing = growing[g(hi[growing], growing) < 0]
+        if not growing.size:
+            break
+        hi[growing] *= 2.0
+    with np.errstate(all="ignore"):
+        # An intensity that is all removed, and stays so (a constant
+        # baseline, rho = 1): what g finds is its own rounding.
+        flat = np.flatnonzero(
+            rate(np.zeros(n), np.arange(n)) <= reduction * (1.0 + 1e-12)
+        )
+        if flat.size:
+            later = rate(np.full(flat.size, 2.0**60), flat)
+            level = reduction[flat]
+            never[flat] = np.abs(later - level) <= 1e-12 * level
+        growing = growing[~never[growing]]
+        if not growing.size:
+            return hi, never
+        # Not found by doubling. Where the intensity is below the reduction
+        # by then, the failure can only come before it got there, where g
+        # is highest: the last time it was not, by bisection on log x.
+        for far in (hi[growing], np.full(growing.size, _FAR)):
+            past = rate(far, growing) < reduction[growing]
+            rows = growing[past]
+            low, high = np.full(rows.size, -700.0), np.log(far[past])
+            for _ in range(80):
+                middle = 0.5 * (low + high)
+                above = rate(np.exp(middle), rows) >= reduction[rows]
+                low = np.where(above, middle, low)
+                high = np.where(above, high, middle)
+            peak = np.exp(low)
+            comes = g(peak, rows) > 0
+            hi[rows[comes]] = peak[comes]
+            never[rows[~comes]] = True
+            growing = growing[~past]
+            if not growing.size:
+                return hi, never
+        # What is left grows for ever, slowly, or levels off (a baseline
+        # with a finite total) short of the energy.
+        short = g(np.full(growing.size, _FAR), growing) < 0
+        never[growing[short]] = True
+        growing = growing[~short]
+        while growing.size:
+            growing = growing[g(hi[growing], growing) < 0]
+            hi[growing] *= 2.0
+    return hi, never
+
+
 def ari_gaps(
     dist: Any,
     dp: Any,
@@ -90,9 +153,17 @@ def ari_gaps(
     ``energy``: the root of ``Lambda_0(t0 + x) - Lambda_0(t0) - R x =
     energy`` for the baseline intensity ``dist`` with parameters ``dp``.
 
-    The root is bracketed by doubling from 1 (60 times at most: a draw
-    still short of its energy then is the last bracket's end) and found by
-    ``solve_bracketed`` to an absolute 2e-12. The ARI sampler draws with
+    It is ``inf`` where no failure ever comes. Under a falling baseline the
+    intensity ``lambda_0 - R`` reaches 0 and the unit fails no more (the
+    left side is then at its peak; a baseline that could rise again is
+    refused by ``validate_ari_baseline``), so a draw whose energy is above that
+    peak has no root; nor has one above what is left of a baseline with a
+    finite total.
+
+    The root is bracketed by doubling from 1, or by the peak where the
+    doubling steps over the stretch that is past the energy
+    (:func:`_brackets`), and found by ``solve_bracketed`` to an absolute
+    2e-12. The ARI sampler draws with
     it (``energy = -log u``) and :meth:`RenewalModel.next_failure_qf`
     inverts with it (``energy = -log1p(-p)``), with ``polish``: two
     Newton steps on the root, each kept only where it brings the
@@ -110,42 +181,37 @@ def ari_gaps(
         cif = np.asarray(dist.cif(t0[sel] + x, *dp), dtype=float)
         return cif - cif0[sel] - reduction[sel] * x - energy[sel]
 
-    everything = np.arange(t0.size)
-    hi = np.ones(t0.size)
-    growing = everything
-    for _ in range(60):
-        growing = growing[g(hi[growing], growing) < 0]
-        if not growing.size:
-            break
-        hi[growing] *= 2.0
-    g_hi = g(hi, everything)
-    # Still short of the energy after 60 doublings: take hi, as the
-    # scalar sampler did.
-    gap = hi.copy()
-    rest = np.flatnonzero(g_hi > 0)
+    def rate(x: np.ndarray, sel: np.ndarray) -> np.ndarray:
+        value = np.asarray(dist.iif(t0[sel] + x, *dp), dtype=float)
+        return np.broadcast_to(value, x.shape)
+
+    hi, never = _brackets(g, rate, reduction)
+    gap = np.where(never, np.inf, hi)
+    comes = np.flatnonzero(~never)
+    g_hi = g(hi[comes], comes)
+    # (at the root itself: hi is the gap)
+    rest, g_hi = comes[g_hi > 0], g_hi[g_hi > 0]
     if rest.size:
         gap[rest] = solve_bracketed(
             lambda x, sel: g(x, rest[sel]),
             np.zeros(rest.size),
             hi[rest],
             -energy[rest],
-            g_hi[rest],
+            g_hi,
             xtol=2e-12,
         )
-    if polish:
-        everything = np.arange(t0.size)
+    if polish and comes.size:
+        found = gap[comes]
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             for _ in range(2):
-                miss = g(gap, everything)
-                rate = (
-                    np.asarray(dist.iif(t0 + gap, *dp), dtype=float)
-                    - reduction
-                )
-                step = np.maximum(gap - miss / rate, 0.0)
+                miss = g(found, comes)
+                slope = rate(found, comes) - reduction[comes]
+                step = np.maximum(found - miss / slope, 0.0)
                 better = np.isfinite(step) & (
-                    np.abs(g(step, everything)) < np.abs(miss)
+                    np.abs(g(step, comes)) < np.abs(miss)
                 )
-                gap = np.where(better, step, gap)
+                found = np.where(better, step, found)
+        gap[comes] = found
     return gap
 
 
@@ -327,12 +393,15 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     maximal repair (``rho = 1``) and minimal repair (``rho = 0``). The
     baseline, ``baseline=``, is any of the recurrent intensity models
     (``CrowAMSAA``, ``Duane``, ``CoxLewis``); ``CrowAMSAA`` (power law) is
-    the default. It is named ``baseline`` rather than ``dist`` because it
-    is not a lifetime distribution, as ARA's and GeneralizedRenewal's
+    the default. One on a clock (``EffortClock``, ``ChangePoint``) is
+    refused, as its intensity can fall and rise again. It is named
+    ``baseline`` rather than ``dist`` because it is not a lifetime
+    distribution, as ARA's and GeneralizedRenewal's
     ``dist`` is (#507).
 
-    There is no closed-form marginal intensity, so the mean cumulative function
-    is obtained by simulation (see ``mcf`` and ``plot``).
+    There is no closed-form marginal intensity. The mean cumulative function
+    (``mcf`` and ``plot``) is calculated numerically for ``m = 1`` and ``m =
+    inf``, and simulated for the other memories.
 
     Examples
     --------
@@ -376,7 +445,10 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             gap = ari_gaps(dist, dp, t0, reduction, -np.log(u))
             arrival = t0 + gap
             running[idx] = arrival
-            memory.record(idx, np.asarray(dist.iif(arrival, *dp), dtype=float))
+            # (a sequence whose next failure never comes is over)
+            with np.errstate(all="ignore"):
+                at_failure = np.asarray(dist.iif(arrival, *dp), dtype=float)
+            memory.record(idx, at_failure)
             return gap
 
         return step
@@ -390,6 +462,8 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     ) -> RenewalModel:
         from surpyval.recurrent.renewal.renewal_model import RenewalModel
 
+        # (a saved model comes this way too)
+        validate_ari_baseline(baseline)
         model = baseline.from_params(np.asarray(baseline_params).tolist())
         out = RenewalModel(
             model,
@@ -591,6 +665,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             A fitted renewal model.
         """
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         validate_memory(m)
         validate_renewal_censoring(data.c, type(self).__name__)
         reject_gapped_observation(data, type(self).__name__)
@@ -740,6 +815,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         # Before the data: a lifetime distribution here (as ARA takes)
         # failed deep inside the fit (#495).
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         data = handle_xicn(x, i, c, n, tl=tl)
         return self._fit_from_recurrent_data(data, baseline, m, init=init)
 
@@ -862,6 +938,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         ['rho', 'alpha', 'b']
         """
         validate_intensity_model(baseline, type(self).__name__)
+        validate_ari_baseline(baseline)
         validate_memory(m)
         validate_restoration(rho, "rho", (0, 1))
         return self._make_model(baseline, baseline_params, rho, m)

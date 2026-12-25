@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import math
 import textwrap
+import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 from itertools import permutations
 from typing import TYPE_CHECKING, Any
 
@@ -17,14 +19,24 @@ from scipy.stats import norm
 
 from surpyval.recurrent._counts import CountDistribution, read_duration
 from surpyval.recurrent.inference import check_alpha_ci
-from surpyval.recurrent.renewal import _g1_counts
-from surpyval.recurrent.simulation import RecurrenceSimulationMixin
+from surpyval.recurrent.renewal import _g1_counts, _repair_counts
+from surpyval.recurrent.simulation import (
+    MAX_EVENTS_WARNING,
+    RecurrenceSimulationMixin,
+)
 from surpyval.utils.model_data import event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import caller_stacklevel
 
-_METHODS = ("exact", "simulation")
+_METHODS = ("exact", "simulation", "corrected")
+#: Events of one history at which its simulation stops.
+_MAX_EVENTS = 10_000
+_COUNT_INSTEAD = (
+    "Simulate histories with time_terminated_simulation_data(T, items=...) "
+    "and count their events instead."
+)
 #: The probabilities whose pile-up times are reported.
 _QUANTILES = (0.05, 0.5, 0.95)
 
@@ -258,10 +270,11 @@ class NewUnitCount(CountDistribution):
     followed by the shape of ``k`` or ``p``, and ``interval`` a last
     ``[lower, upper]`` axis.
 
-    With ``q < 0`` infinitely many events can fit in the period, with the
-    probability ``infinite``. The probabilities of every finite number then
-    add up to 1 less that, ``mean`` is ``inf``, and so is a ``quantile``
-    past the finite numbers' share.
+    For G1 with ``q < 0`` infinitely many events can fit in the period, with
+    the probability ``infinite`` (and for the other models they are certain
+    to where a longest possible lifetime is used up). The probabilities of
+    every finite number then add up to 1 less that, ``mean`` is ``inf``,
+    and so is a ``quantile`` past the finite numbers' share.
 
     The probabilities are followed event by event until what is left is
     below 1e-13, which is taken as 0 (with ``q < 0``, until what the finite
@@ -279,24 +292,22 @@ class NewUnitCount(CountDistribution):
     """
 
     def __init__(
-        self, life: _g1_counts.Lifetime, r: float, duration: Any
+        self,
+        duration: Any,
+        mean: "list[float]",
+        at_least: "Callable[[float], npt.NDArray]",
     ) -> None:
+        """``mean`` of each period, and ``at_least(x)``, the probabilities
+        of at least 0, 1, 2, ... events in the first ``x``."""
         self.duration = duration
         self._periods = np.shape(duration)
-        x = np.ravel(duration)
-        after = life.infinite_after(r)
-        mean = np.full(x.size, np.inf)
-        mean[x <= after] = _g1_counts.expected_count(life, r, x[x <= after])
-        self.mean = self._shaped([float(m) for m in mean])
-        self._life, self._r = life, r
+        self.mean = self._shaped(mean)
+        self._source = at_least
 
     @cached_property
     def _at_least(self) -> "list[npt.NDArray]":
         """Each period's probabilities of at least 0, 1, 2, ... events."""
-        return [
-            _g1_counts.at_least(self._life, self._r, float(x))
-            for x in np.ravel(self.duration)
-        ]
+        return [self._source(float(x)) for x in np.ravel(self.duration)]
 
     @cached_property
     def _tables(self) -> Any:  # type: ignore[override]
@@ -306,7 +317,7 @@ class NewUnitCount(CountDistribution):
     @property
     def infinite(self) -> Any:
         """The probability of infinitely many events, of the shape of the
-        periods: 0 for ``q >= 0``."""
+        periods."""
         return self._shaped([float(t[-1]) for t in self._at_least])
 
     def _past(self, cdf: npt.NDArray) -> float:
@@ -334,13 +345,15 @@ class NewUnitCount(CountDistribution):
 
 class EventCountsMixin(RecurrenceSimulationMixin):
     """The expected number of events of a renewal model and the
-    probabilities of each number: calculated for the G1 process,
-    simulated for the others."""
+    probabilities of each number: calculated where the model's state is
+    one number (``_g1_counts`` and ``_repair_counts``), simulated for the
+    others."""
 
     if TYPE_CHECKING:
         model: Any
         restoration: float
         kind: str
+        kijima_type: Any
 
         def _family(self) -> str: ...
         def _check_fitted(self) -> None: ...
@@ -360,12 +373,142 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             )
         return _g1_counts.Lifetime(self.model)
 
-    def _exact_mcf(self, x: npt.NDArray) -> npt.NDArray:
-        life = self._g1(
-            "mcf(method='exact')",
-            "Use method='simulation', with more items for a smaller "
-            "error (items=20000).",
+    def _check_count_reachable(self, events: int) -> None:
+        """Refuse simulating an ARI model to a number of events that a
+        system may never reach."""
+        if self._family() == "ARI" and _repair_counts.can_stop(self, events):
+            raise ValueError(
+                "count-terminated simulation needs every sequence to reach "
+                f"its {events + 1} events, but under this {self.kind} model "
+                "one can stop failing for good: its baseline intensity "
+                "does not keep rising, and once it is no more than the "
+                "repairs have taken off nothing is left. Use "
+                "time_terminated_simulation "
+                "(or _data) to observe the sequences to a fixed time "
+                "instead."
+            )
+
+    def _is_g1(self) -> bool:
+        return self._family() == "GeneralizedOneRenewal"
+
+    def _repair_times(self, x: npt.NDArray, asked: str) -> npt.NDArray:
+        """Which of ``x`` need a calculation (above 0, not missing) for an
+        ARA, ARI or ``GeneralizedRenewal`` model; an endless time is
+        refused."""
+        if np.any(np.isposinf(x)):
+            raise ValueError(
+                f"{asked} needs finite times for this {self.kind} model; "
+                "got x = inf."
+            )
+        at: npt.NDArray = x > 0
+        return at
+
+    def _refuse_infinite(self, x: npt.NDArray, asked: str) -> None:
+        """Refuse times at which an ARA or ``GeneralizedRenewal`` model's
+        expected count is infinite."""
+        start = _repair_counts.infinite_from(self)
+        if not np.any(x >= start):
+            return
+        if self._family() == "GeneralizedRenewal" and (
+            self.kijima_type == "ii" and self.restoration > 1
+        ):
+            why = (
+                f"q = {self.restoration:.4g} is above 1, so each repair "
+                "multiplies the virtual age, and with this lifetime's "
+                "rising hazard infinitely many failures fit in a finite "
+                "time"
+            )
+        else:
+            why = (
+                "the lifetime has a longest possible value, and these "
+                "repairs let the virtual age reach it, where the failures "
+                "pile up"
+            )
+        raise ValueError(
+            "This model's expected number of events is infinite at every "
+            f"time from {start:.4g}, so {asked} has no number to give: "
+            f"{why}. method='simulation' averages histories that are cut "
+            "short once the gaps are tiny."
         )
+
+    def _settled(self, change: float, what: str, instead: str) -> None:
+        """Warn if a calculation stopped before it settled."""
+        if change <= _g1_counts.TOL:
+            return
+        moved = (
+            f"the last refinement changed it by up to {change:.2g}, so take "
+            "it as accurate to about that"
+            if np.isfinite(change)
+            else "it could not be refined once to check it"
+        )
+        warnings.warn(
+            f"The {what} did not settle to its accuracy "
+            f"({_g1_counts.TOL:g}): {moved}. The times asked for are long, "
+            f"or the lifetime or baseline changes very fast. {instead}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _repair_mcf(self, x: npt.NDArray) -> npt.NDArray:
+        """The calculated expected count of an ARA, ARI or
+        ``GeneralizedRenewal`` model."""
+        asked = "mcf(method='exact')"
+        reason = _repair_counts.refusal(self)
+        if reason:
+            raise ValueError(
+                f"{asked} is not available here: {reason}. Use "
+                "method='simulation' (the default here), or "
+                "method='corrected', a simulation with its noise reduced."
+            )
+        at = self._repair_times(x, asked)
+        self._refuse_infinite(x, asked)
+        out = np.where(np.isnan(x), np.nan, 0.0)
+        if at.any():
+            out[at], change = _repair_counts.expected_count(self, x[at])
+            self._settled(
+                change, "expected count", "method='simulation' is a check."
+            )
+        return out
+
+    def _corrected_mcf(
+        self, x: npt.NDArray, items: int, random_state: Any
+    ) -> npt.NDArray:
+        """The simulated expected count, each history's count corrected
+        with the cumulative intensity it was exposed to."""
+        asked = "mcf(method='corrected')"
+        if self._is_g1():
+            raise ValueError(
+                f"{asked} is for GeneralizedRenewal, ARA and ARI. This "
+                "model's count is calculated with method='exact' (q >= 0), "
+                "or simulated with method='simulation'."
+            )
+        if (
+            isinstance(items, bool)
+            or not isinstance(items, (int, np.integer))
+            or items < 3
+        ):
+            raise ValueError(
+                f"{asked} needs items to be a whole number of 3 or more, to "
+                f"estimate the correction from; got {items!r}."
+            )
+        at = self._repair_times(x, asked)
+        self._refuse_infinite(x, asked)
+        out = np.where(np.isnan(x), np.nan, 0.0)
+        if at.any():
+            out[at], _, run = _repair_counts.corrected_simulation(
+                self, x[at], int(items), random_state, _MAX_EVENTS
+            )
+            if run.hit_max_events:
+                warnings.warn(
+                    MAX_EVENTS_WARNING.format(_MAX_EVENTS),
+                    stacklevel=caller_stacklevel(),
+                )
+        return out
+
+    def _exact_mcf(self, x: npt.NDArray) -> npt.NDArray:
+        if not self._is_g1():
+            return self._repair_mcf(x)
+        life = _g1_counts.Lifetime(self.model)
         r = 1.0 + float(self.restoration)
         after = life.infinite_after(r)
         if np.any(x > after):
@@ -382,17 +525,26 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             )
         return _g1_counts.expected_count(life, r, x)
 
+    def _calculates(self, x: npt.NDArray) -> bool:
+        """Whether ``mcf`` calculates the count at ``x`` when it is not
+        told how to find it."""
+        if self._is_g1():
+            return bool(self.restoration >= 0)
+        if _repair_counts.refusal(self) or np.any(np.isposinf(x)):
+            return False
+        return not np.any(x >= _repair_counts.infinite_from(self))
+
     def _mcf_method(
-        self, method: "str | None", items: "int | None", random_state: Any
+        self,
+        method: "str | None",
+        items: "int | None",
+        random_state: Any,
+        x: npt.NDArray,
     ) -> str:
-        """Which method ``mcf`` uses, its options checked."""
+        """Which method ``mcf`` uses at ``x``, its options checked."""
         simulating = items is not None or random_state is not None
         if method is None:
-            exact = (
-                not simulating
-                and self._family() == "GeneralizedOneRenewal"
-                and self.restoration >= 0
-            )
+            exact = not simulating and self._calculates(x)
             return "exact" if exact else "simulation"
         check_option("method", method, _METHODS)
         if method == "exact" and simulating:
@@ -415,11 +567,14 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         The mean cumulative function (MCF): the expected number of events
         of a new unit by ``x``.
 
-        For :class:`GeneralizedOneRenewal` with ``q >= 0`` it is
-        calculated, to about 1e-6 (of the count, where that is above 1),
-        for any lifetime distribution. For the other models, and for
-        ``q < 0``, it is estimated by simulating ``items`` histories to
-        ``max(x)``.
+        It is calculated, to about 1e-6 (of the count, where that is above
+        1), for any continuous lifetime distribution or baseline intensity,
+        for :class:`GeneralizedOneRenewal` with ``q >= 0``,
+        :class:`GeneralizedRenewal`, and :class:`ARA` and :class:`ARI` with
+        a memory of ``m = 1`` or ``m = inf``. Where it is not (``ARA`` and
+        ``ARI`` with a finite memory of 2 or more, and the times at which
+        the expected count is infinite) it is estimated by simulating
+        ``items`` histories to ``max(x)``.
 
         Parameters
         ----------
@@ -431,11 +586,13 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             or ``random_state``, asks for the simulation.
         random_state : int or numpy.random.Generator, optional
             Seed for a reproducible simulation.
-        method : {"exact", "simulation"}, optional
-            ``"exact"`` calculates it (``GeneralizedOneRenewal`` only) and
-            ``"simulation"`` simulates. If not given, it is calculated
-            where that is possible and neither ``items`` nor
-            ``random_state`` is given.
+        method : {"exact", "simulation", "corrected"}, optional
+            ``"exact"`` calculates it, ``"simulation"`` simulates, and
+            ``"corrected"`` simulates and corrects each history's count
+            with the cumulative intensity it was exposed to (see the
+            notes; not for ``GeneralizedOneRenewal``). If not given, it is
+            calculated where that is possible and neither ``items`` nor
+            ``random_state`` is given, and simulated otherwise.
 
         Returns
         -------
@@ -447,14 +604,33 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         ------
 
         ValueError
-            For ``method="exact"`` where the expected count is infinite.
-            With ``q < 0`` the gaps shrink so fast that infinitely many
-            fit in a finite time, so it is infinite at every ``x > 0`` (or
-            after ``g / -q`` for a lifetime of at least ``g``), unless a
-            share of the lifetimes never ends. The probabilities of
-            :meth:`count` are finite there, and :meth:`infinite_count_test`
-            tests ``q``. The simulation there cuts each history short once
-            its gaps are tiny, and its average depends on where.
+            For ``method="exact"`` where the count is not calculated, and
+            for it and ``"corrected"`` where the expected count is
+            infinite. For ``GeneralizedOneRenewal`` with ``q < 0`` the
+            gaps shrink so fast that infinitely many fit in a finite time,
+            so it is infinite at every ``x > 0`` (or after ``g / -q`` for a
+            lifetime of at least ``g``), unless a share of the lifetimes
+            never ends. The probabilities of :meth:`count` are finite
+            there, and :meth:`infinite_count_test` tests ``q``. The
+            simulation there cuts each history short once its gaps are
+            tiny, and its average depends on where. A Kijima II model with
+            ``q > 1`` runs away in the same way if its lifetime's hazard
+            keeps rising (a Weibull with a shape above 1, a Normal), and a
+            lifetime with a longest value ``b`` has an infinite count from
+            ``b / q`` on under Kijima I (``b / (1 - rho)**m`` for ``ARA``
+            with memory ``m``).
+
+        Notes
+        -----
+        ``method="corrected"`` uses that a history's number of events
+        ``N`` less the cumulative intensity ``L`` it was exposed to has
+        mean 0, so ``N - b (N - L)`` has the mean of ``N`` for any ``b``.
+        The ``b`` with the smallest variance is estimated from the
+        histories at each time, which adds a bias of order ``1 / items``
+        (below 0.1% of the count with 1000). For the same ``items`` its
+        variance was 2 to more than 1000 times smaller in the models
+        tried, least where the count is large and the repairs near
+        perfect.
 
         Examples
         --------
@@ -465,14 +641,38 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         array([0.7184, 3.727 , 8.9348])
         >>> model.mcf([10, 50, 200], items=5000, random_state=1).round(2)
         array([0.72, 3.73, 8.93])
+
+        Repairs with a memory of two failures, whose count is simulated:
+
+        >>> from surpyval.recurrent import ARA
+        >>> model = ARA.from_params([10, 2], 0.5, m=2)
+        >>> model.mcf([10, 50], method="corrected", random_state=1).round(2)
+        array([ 0.86, 10.15])
         """
-        if self._mcf_method(method, items, random_state) == "exact":
-            return self._exact_mcf(np.atleast_1d(np.asarray(x, dtype=float)))
-        return super().mcf(
-            x,
-            items=1000 if items is None else items,
-            random_state=random_state,
-        )
+        flat = np.atleast_1d(np.asarray(x, dtype=float))
+        how = self._mcf_method(method, items, random_state, flat)
+        items = 1000 if items is None else items
+        if how == "exact":
+            try:
+                return self._exact_mcf(flat)
+            except _repair_counts.NotResolved:
+                what = (
+                    "The expected count could not be calculated: the times "
+                    "asked for are too long, or the lifetime or baseline "
+                    "changes too fast, for the largest grid used."
+                )
+                if method == "exact":
+                    raise ValueError(
+                        f"{what} Use method='simulation', or shorter times."
+                    ) from None
+                warnings.warn(
+                    f"{what} It is simulated instead, with items={items}.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+        if how == "corrected":
+            return self._corrected_mcf(flat, items, random_state)
+        return super().mcf(x, items=items, random_state=random_state)
 
     def plot(
         self,
@@ -506,13 +706,44 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             ),
         )
 
+    def _repair_at_least(self, x: float) -> npt.NDArray:
+        """The probabilities of at least 0, 1, 2, ... events of an ARA, ARI
+        or ``GeneralizedRenewal`` model by ``x``."""
+        try:
+            found, change = _repair_counts.at_least(self, x)
+        except _repair_counts.NotResolved:
+            raise ValueError(
+                "The probabilities could not be calculated: the duration "
+                "is too long, or the lifetime or baseline changes too "
+                f"fast, for the largest grid used. {_COUNT_INSTEAD}"
+            ) from None
+        self._settled(change, "distribution of events", _COUNT_INSTEAD)
+        return found
+
+    def _repair_mean(self, x: float) -> float:
+        """The expected number of events of the same models by ``x``."""
+        if x >= _repair_counts.infinite_from(self):
+            return np.inf
+        try:
+            return float(self._repair_mcf(np.array([x]))[0])
+        except _repair_counts.NotResolved:
+            raise ValueError(
+                "The expected count could not be calculated: the duration "
+                "is too long, or the lifetime or baseline changes too "
+                f"fast, for the largest grid used. {_COUNT_INSTEAD}"
+            ) from None
+
     def count(self, duration: npt.ArrayLike) -> NewUnitCount:
         """
         The distribution of the number of events of a new unit in its
         first ``duration``, at the model's parameters.
 
         Calculated to about 1e-6, for :class:`GeneralizedOneRenewal` at any
-        ``q`` and any lifetime distribution.
+        ``q`` and any lifetime distribution, and for the models whose next
+        gap depends on the time of the last failure alone, with any
+        continuous lifetime or baseline: :class:`GeneralizedRenewal` with
+        Kijima I, :class:`ARA` and :class:`ARI` with memory ``m = 1``, and
+        any of them with perfect or minimal repair.
 
         This is over one **new** unit, from time 0, and the uncertainty in
         the fit is not in it. ``count`` on a Bayesian fit
@@ -534,8 +765,9 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         NewUnitCount
             ``mean``, ``pmf(k)``, ``cdf(k)``, ``quantile(p)`` and
             ``interval(alpha_ci)``, as every ``count`` has, and
-            ``infinite``, the probability of infinitely many events, which
-            is above 0 only for ``q < 0``.
+            ``infinite``, the probability of infinitely many events: above
+            0 for G1 with ``q < 0``, and 1 past the time at which repairs
+            have let a bounded lifetime's age reach its end; 0 otherwise.
 
         Examples
         --------
@@ -560,13 +792,31 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         >>> model.count(20).pmf([0, 1, 2, 3]).round(4)
         array([0.0183, 0.2194, 0.3335, 0.2325])
         """
-        life = self._g1(
-            "count",
-            "Simulate histories with time_terminated_simulation_data(T, "
-            "items=...) and count their events instead.",
-        )
+        periods = read_duration(duration)
+        each = [float(x) for x in np.ravel(periods)]
+        if self._is_g1():
+            life, r = _g1_counts.Lifetime(self.model), 1 + self.restoration
+            after = life.infinite_after(r)
+            x = np.array(each)
+            mean = np.full(x.size, np.inf)
+            mean[x <= after] = _g1_counts.expected_count(
+                life, r, x[x <= after]
+            )
+            return NewUnitCount(
+                periods,
+                [float(m) for m in mean],
+                partial(_g1_counts.at_least, life, r),
+            )
+        reason = _repair_counts.count_refusal(self)
+        if reason:
+            raise ValueError(
+                f"count is not available for this {self.kind} model: "
+                f"{reason}. {_COUNT_INSTEAD}"
+            )
         return NewUnitCount(
-            life, 1.0 + float(self.restoration), read_duration(duration)
+            periods,
+            [self._repair_mean(x) for x in each],
+            self._repair_at_least,
         )
 
     def infinite_count_test(

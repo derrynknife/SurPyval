@@ -995,10 +995,27 @@ class BayesianRenewal(BayesianResult):
         with np.errstate(all="ignore"):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
+                reduction = state[:, :, None]
+
+                def rate(at: npt.NDArray) -> npt.NDArray:
+                    return np.asarray(life.iif(at, *cols), dtype=float)
+
+                ahead = x
+                past = rate(t + x) < reduction
+                if past.any():
+                    from ._repair_counts import last_active
+
+                    # The intensity has a floor of 0, past which the unit
+                    # fails no more (as in RenewalModel.next_failure_sf).
+                    start, end, level = np.broadcast_arrays(
+                        t, t + x, reduction
+                    )
+                    active = last_active(rate, start, end, level)
+                    ahead = np.where(past, active - t, x)
                 drop = (
-                    np.asarray(life.cif(t + x, *cols), dtype=float)
+                    np.asarray(life.cif(t + ahead, *cols), dtype=float)
                     - np.asarray(life.cif(t + 0.0 * x, *cols), dtype=float)
-                    - state[:, :, None] * x
+                    - reduction * ahead
                 )
                 out = np.exp(-drop)
             else:
