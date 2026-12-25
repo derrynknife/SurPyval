@@ -894,6 +894,24 @@ v0.36 (unreleased)
   hundreds of times ``alpha`` and later could be up to 4.5% out with no warning, as the
   place where such paths fail was looked for wrongly. The warning that a prediction may be
   more than 0.1% out now also comes where the answer still moves with the closest grid.
+- **An additive hazards fit on the boundary of its support says what is known of it**
+  (#2190). ``model.held_at`` is the time of the observation that holds it there (by cause
+  or transition for a competing-risks or multi-state model; ``None`` inside the support).
+  It is printed and saved. ``model.maximum`` was ``"unverified"`` for every such fit. It
+  is now ``"verified"`` for an ``ExponentialAH`` and an ``AH(Rayleigh)``, proven over every
+  parameter value with ``model.maximum_gap``, ``"not proven"`` (or ``"local maximum"``) for
+  the other baselines, and ``"unverified"`` only where the fit may have stopped short. The
+  same proof makes most fits of those two inside their support ``"verified"``. The warning
+  about the boundary stays, and so does what rests on it: ``prior.from_model`` refuses such
+  a fit and says so, and a bootstrap counts its refits there apart.
+- An additive hazards fit in which one failure carries most of the information ("ended on
+  the positivity boundary") keeps its warning and is no longer ``"unverified"`` for that
+  alone.
+- **An** ``ExponentialAH`` **whose hazards are far apart reaches its maximum.** With a
+  covariate far from 0 (1e9, say), or one group's hazard a millionth of another's or less,
+  the fit could stop 3 to 93 short in the log-likelihood, with "No finite maximum" or
+  "unverified". Where rounding of such numbers is as large as what is claimed the fit says
+  ``"not proven"``, and where it costs more than 0.001, ``"unverified"``.
 
 v0.35 (24 December 2026)
 ------------------------
