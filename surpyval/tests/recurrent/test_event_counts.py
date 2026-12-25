@@ -529,22 +529,16 @@ def test_count_of_an_imperfect_repair_model(name):
             model.count(bad)
 
 
-@pytest.mark.parametrize("name", ["Kijima II", "ARA inf", "ARI inf"])
-def test_count_is_refused_with_full_memory(name):
-    with pytest.raises(ValueError, match="^count is not .*simulation_data"):
-        REPAIRS[name].count(5.0)
-
-
 def test_count_is_refused_where_a_system_may_run_away():
     # Its expected count is infinite, but any number of events has a chance
     model = _GRP.from_params([10.0, 3.0], 1.2, "ii")
-    with pytest.raises(ValueError, match="^count is not"):
+    with pytest.raises(ValueError, match="^count is not .*run away.*_data"):
         model.count(5.0)
 
 
 def test_count_agrees_with_the_simulation_under_imperfect_repair():
     items = 20_000
-    for name in ("Kijima I", "ARI 1"):
+    for name in ("Kijima I", "ARI 1", "Kijima II", "ARA inf", "ARI inf"):
         model = REPAIRS[name]
         data = model.time_terminated_simulation_data(
             20.0, items=items, random_state=12
