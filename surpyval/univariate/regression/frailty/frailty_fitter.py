@@ -659,11 +659,12 @@ def grouped_rows(
     )
 
 
-def _refuse_bayes_rows(name: str, what: str) -> ValueError:
-    """The refusal of a Bayesian fit to rows its likelihood lacks."""
+def _refuse_bayes_rows(name: str, what: str, given: str) -> ValueError:
+    """The refusal of a Bayesian fit to rows its likelihood lacks, which
+    ``fit`` is ``given`` as an argument."""
     return ValueError(
         f"{name} does not take {what}. The maximum-likelihood fit, "
-        "fit(..., tl=...), does, and param_cb(method='lr') bounds its "
+        f"fit(..., {given}=...), does, and param_cb(method='lr') bounds its "
         "parameters; this posterior is built on the likelihood of exact and "
         "right-censored rows."
     )
@@ -1329,7 +1330,7 @@ class FrailtyFitter(FitterRepr):
                     "fit."
                 )
             if key in ("tl", "tr", "t", "entry_selects"):
-                raise _refuse_bayes_rows(name, f"delayed entry ({key})")
+                raise _refuse_bayes_rows(name, f"delayed entry ({key})", "tl")
             raise ValueError(
                 f"{name} does not take {key}. It takes the data (x, Z, c, "
                 "n, groups), priors, method and importance."
@@ -1344,10 +1345,10 @@ class FrailtyFitter(FitterRepr):
             flags = xcnt_handler(held, c, n, group_and_sort=False)[1]
         if np.isin(np.asarray(flags), (-1, 2)).any():
             raise _refuse_bayes_rows(
-                name, "left- or interval-censored rows (c = -1 or 2)"
+                name, "left- or interval-censored rows (c = -1 or 2)", "c"
             )
         if entry is not None and np.any(entry > self.dist.support[0]):
-            raise _refuse_bayes_rows(name, "delayed entry (tl)")
+            raise _refuse_bayes_rows(name, "delayed entry (tl)", "tl")
         return _fit(
             self,
             x,

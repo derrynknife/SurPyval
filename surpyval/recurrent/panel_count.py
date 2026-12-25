@@ -800,7 +800,7 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     (the baseline's scale absorbs it) or one that is a linear combination
     of the others; the later of two collinear columns, as in R."""
     Zc = Z - Z.mean(axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(Zc.T @ Zc, Z, constant_columns(Z))
     if aliased.size:
         warn_aliased(
             aliased,

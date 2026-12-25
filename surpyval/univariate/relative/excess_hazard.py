@@ -572,7 +572,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         centred = Z - (w @ Z) / w.sum()
         gram = centred.T @ (w[:, None] * centred)
         constant = constant_columns(Z)
-        aliased = aliased_columns(gram, int(w.sum()), constant)
+        aliased = aliased_columns(gram, Z, constant)
         if aliased.size:
             warn_aliased(
                 aliased,

@@ -123,7 +123,7 @@ class Effects:
             centre = X.mean(axis=0)
             centred = X - centre
             out = aliased_columns(
-                centred.T @ centred, X.shape[0], np.ptp(X, axis=0) == 0
+                centred.T @ centred, X, np.ptp(X, axis=0) == 0
             )
             if out.size:
                 aliased[key] = cols[out]

@@ -520,7 +520,7 @@ def _po_aliased(
     :func:`~..proportional_hazards.cox_ph._cox_aliased`."""
     Zc = Z - covariate_center(Z, n)
     gram = (Zc * n[:, None]).T @ Zc
-    aliased = aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(gram, Z, constant_columns(Z))
     return aliased, n_events * np.diag(gram) / n.sum()
 
 

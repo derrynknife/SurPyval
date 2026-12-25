@@ -24,6 +24,7 @@ whole history is one observation of the process.
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -31,7 +32,13 @@ import numpy.typing as npt
 from scipy.special import gammaln
 
 from surpyval.bayes.engines.conjugate import ConjugateResult, prior_family
+from surpyval.bayes.regression import (
+    _centring_map,
+    _design_collinearity,
+    centring_reparam,
+)
 from surpyval.bayes.result import (
+    _COLLINEAR,
     BayesianResult,
     fit_target,
     interval_levels,
@@ -273,7 +280,10 @@ class RecurrenceTarget(Target):
             pts = self._trial_points()
             with ignoring_warnings(), np.errstate(all="ignore"):
                 fast = _pieces_log_lik(
-                    self.baseline, self._pieces, pts, self._Z
+                    self.baseline,
+                    self._pieces,
+                    self._likelihood_theta(pts),
+                    self._Z,
                 )
                 slow = np.array([-self.neg_ll(p) for p in pts])
         except Exception:  # noqa: BLE001 - any failure means "do not use"
@@ -285,12 +295,23 @@ class RecurrenceTarget(Target):
             and np.allclose(fast[ok], slow[ok], rtol=1e-9, atol=1e-9)
         )
 
+    def _likelihood_theta(self, theta: npt.NDArray) -> npt.NDArray:
+        """Rows of parameters as the all-rows likelihood's pieces take
+        them (a proportional intensity's, centred, at its covariates'
+        means)."""
+        return theta
+
     def log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         theta = np.atleast_2d(theta)
         if not self._vector:
             return super().log_lik(theta)
         with ignoring_warnings(), np.errstate(all="ignore"):
-            out = _pieces_log_lik(self.baseline, self._pieces, theta, self._Z)
+            out = _pieces_log_lik(
+                self.baseline,
+                self._pieces,
+                self._likelihood_theta(theta),
+                self._Z,
+            )
         return np.where(np.isnan(out), -np.inf, out)
 
     def start(self) -> npt.NDArray | None:
@@ -343,10 +364,11 @@ class RecurrenceTarget(Target):
         pieces, negs = self._units()
         out = np.empty((len(theta), len(pieces)))
         with ignoring_warnings(), np.errstate(all="ignore"):
+            rows = self._likelihood_theta(theta)
             for u, (s, f) in enumerate(zip(pieces, negs)):
                 if self._vector:
                     out[:, u] = _pieces_log_lik(
-                        self.baseline, s[0], theta, s[1]
+                        self.baseline, s[0], rows, s[1]
                     )
                 else:
                     out[:, u] = [-float(f(row)) for row in theta]
@@ -527,19 +549,40 @@ class RecurrenceTarget(Target):
         observation, ``beta (log T - log alpha)``, in its place: the
         count the data say most about, nearly independent of the
         shape."""
-        if getattr(self.baseline, "name", "") != "Crow-AMSAA":
+        return self._expected_events(bound, None)
+
+    def _expected_events(
+        self, bound: Any, centre: npt.NDArray | None
+    ) -> Any | None:
+        """:meth:`reparam`'s coordinates for a Crow-AMSAA or Duane
+        baseline: the log of the expected events by the end of
+        observation ``T``, for a system with covariates ``centre`` where
+        it is given (a proportional intensity's covariates' means, a
+        shift by ``beta' zbar``, the coefficients' row ``beta'``), else
+        at covariates of 0. Crow-AMSAA's is ``beta (log T - log alpha)``
+        in place of ``alpha``; Duane's, ``log b + alpha log T`` in place
+        of ``b`` (its Jacobian 1), whose posterior in ``(log alpha, log
+        b)`` is the same curved ridge: the normal approximation there was
+        22% to 38% of the 95% width off the expected events by ``T``,
+        with no warning (25 Dec 2026). The shift leaves the Jacobian as
+        it is."""
+        name = getattr(self.baseline, "name", "")
+        if name == "Duane":
+            return self._duane_events(bound, centre)
+        if name != "Crow-AMSAA":
             return None
         free = list(bound.free_names)
         if free[:2] != ["alpha", "beta"]:
             return None
         log_end = float(np.log(self.end))
+        shift = self._shift(bound, centre, 2)
 
         # (any further free parameters, a proportional intensity's
         # coefficients, are left as they are)
         def forward(phi: npt.NDArray) -> npt.NDArray:
             return np.column_stack(
                 [
-                    np.exp(phi[:, 1]) * (log_end - phi[:, 0]),
+                    np.exp(phi[:, 1]) * (log_end - phi[:, 0]) + shift(phi),
                     phi[:, 1],
                     phi[:, 2:],
                 ]
@@ -547,7 +590,11 @@ class RecurrenceTarget(Target):
 
         def inverse(u: npt.NDArray) -> npt.NDArray:
             return np.column_stack(
-                [log_end - u[:, 0] * np.exp(-u[:, 1]), u[:, 1], u[:, 2:]]
+                [
+                    log_end - (u[:, 0] - shift(u)) * np.exp(-u[:, 1]),
+                    u[:, 1],
+                    u[:, 2:],
+                ]
             )
 
         def log_det(u: npt.NDArray) -> npt.NDArray:
@@ -555,7 +602,62 @@ class RecurrenceTarget(Target):
             return out
 
         return Reparameterisation(
-            ["the expected events by the end of observation", *free[1:]],
+            [_events_name(centre), *free[1:]], forward, inverse, log_det
+        )
+
+    def _shift(self, bound: Any, centre: npt.NDArray | None, k: int) -> Any:
+        """``beta' centre`` of rows of phi or of the working coordinates
+        (the coefficients are the same in both; read from either, with
+        any held fixed), 0 without a centre: the baseline's first ``k``
+        parameters come before the coefficients."""
+        names = list(bound.names)
+        coef = [names.index(nm) for nm in names[k:]]
+
+        def shift(arr: npt.NDArray) -> npt.NDArray | float:
+            if centre is None:
+                return 0.0
+            with np.errstate(all="ignore"):
+                theta = bound.full_theta(np.atleast_2d(arr))
+            out: npt.NDArray = theta[:, coef] @ centre
+            return out
+
+        return shift
+
+    def _duane_events(
+        self, bound: Any, centre: npt.NDArray | None
+    ) -> Any | None:
+        """Duane's working coordinates (:meth:`_expected_events`):
+        ``log alpha`` as it is, and ``log b + alpha log T`` (plus ``beta'
+        zbar`` at the covariates' means) in place of ``log b``."""
+        free = list(bound.free_names)
+        if free[:2] != ["alpha", "b"]:
+            return None
+        log_end = float(np.log(self.end))
+        shift = self._shift(bound, centre, 2)
+
+        def forward(phi: npt.NDArray) -> npt.NDArray:
+            return np.column_stack(
+                [
+                    phi[:, 0],
+                    phi[:, 1] + np.exp(phi[:, 0]) * log_end + shift(phi),
+                    phi[:, 2:],
+                ]
+            )
+
+        def inverse(u: npt.NDArray) -> npt.NDArray:
+            return np.column_stack(
+                [
+                    u[:, 0],
+                    u[:, 1] - shift(u) - np.exp(u[:, 0]) * log_end,
+                    u[:, 2:],
+                ]
+            )
+
+        def log_det(u: npt.NDArray) -> npt.NDArray:
+            return np.zeros(len(u))
+
+        return Reparameterisation(
+            [free[0], _events_name(centre), *free[2:]],
             forward,
             inverse,
             log_det,
@@ -841,7 +943,7 @@ class BayesianRecurrence(BayesianResult):
         ``scale`` multiplies each point's intensity (a proportional
         intensity's ``exp(Z beta)``)."""
         fitter = self.target.baseline
-        cols = _columns(self.posterior.points[:, : self.target.k_base])
+        cols = _columns(self._baseline_points())
         x = np.asarray(x, dtype=float).reshape(-1)
         with ignoring_warnings(), np.errstate(all="ignore"):
             if on == "cif":
@@ -857,6 +959,12 @@ class BayesianRecurrence(BayesianResult):
             if on == "mtbf":
                 out = 1.0 / out
         return np.asarray(out, dtype=float)
+
+    def _baseline_points(self) -> npt.NDArray:
+        """The baseline's parameters at every posterior point, those
+        :meth:`_values` evaluates its functions at."""
+        out: npt.NDArray = self.posterior.points[:, : self.target.k_base]
+        return out
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -1260,6 +1368,80 @@ def fit(
 COEFFICIENT_SCALE = 2.5
 
 
+def _events_name(centre: Any) -> str:
+    """The name of the working coordinate of the expected events."""
+    name = "the expected events by the end of observation"
+    return name if centre is None else name + " at the covariates' means"
+
+
+def _scaled(j: int) -> tuple:
+    """The centring of a baseline whose parameter ``j`` multiplies its
+    cumulative intensity: that parameter times ``e^s``."""
+
+    def to_c(th: npt.NDArray, s: npt.NDArray) -> npt.NDArray:
+        out = np.array(th, dtype=float)
+        out[:, j] = th[:, j] * np.exp(s)
+        return out
+
+    def from_c(th: npt.NDArray, s: npt.NDArray) -> npt.NDArray:
+        out = np.array(th, dtype=float)
+        out[:, j] = th[:, j] * np.exp(-s)
+        return out
+
+    return to_c, from_c, np.zeros_like, (j,)
+
+
+def _shifted(j: int) -> tuple:
+    """The centring of a baseline whose parameter ``j`` is its log
+    intensity's constant: that parameter plus ``s``."""
+
+    def to_c(th: npt.NDArray, s: npt.NDArray) -> npt.NDArray:
+        out = np.array(th, dtype=float)
+        out[:, j] = th[:, j] + s
+        return out
+
+    def from_c(th: npt.NDArray, s: npt.NDArray) -> npt.NDArray:
+        out = np.array(th, dtype=float)
+        out[:, j] = th[:, j] - s
+        return out
+
+    return to_c, from_c, np.zeros_like, (j,)
+
+
+#: The proportional intensity baselines whose family holds the
+#: intensity times ``e^s``, with the parameter that takes it.
+_COUNT_SCALES = {
+    "Homogeneous Poisson Process": _scaled(0),
+    "Duane": _scaled(1),
+    "Goel-Okumoto": _scaled(0),
+    "Yamada delayed S-shaped": _scaled(0),
+    "Inflection S-shaped": _scaled(0),
+    "Cox-Lewis": _shifted(0),
+}
+
+
+def _pi_centring(baseline: Any) -> tuple | None:
+    """A proportional intensity baseline at covariates ``zbar`` from its
+    parameters at covariates of 0, ``s = beta' zbar`` a row (the
+    intensity times ``e^s``): ``(to_c, from_c, log_det, changed
+    columns)``, as :func:`surpyval.bayes.regression._centring_map` gives
+    the regressions', or ``None`` where the family does not hold it
+    (Musa-Okumoto). Crow-AMSAA's ``(t / alpha)^beta`` is the Weibull's
+    cumulative hazard: ``alpha e^{-s / beta}``."""
+    name = getattr(baseline, "name", "")
+    if name == "Crow-AMSAA":
+        return _centring_map("Proportional Hazard", "Weibull")
+    return _COUNT_SCALES.get(name)
+
+
+def _to_centre(baseline: Any) -> Any:
+    """The map of :func:`_pi_centring` to the covariates' means, for a
+    baseline that has one."""
+    mapping = _pi_centring(baseline)
+    assert mapping is not None  # (a fit is centred only with one)
+    return mapping[0]
+
+
 def _pi_fitters(mle: Any) -> tuple[Any, Any]:
     """The proportional intensity fitter of a fitted model, and the
     intensity its baseline's functions come from."""
@@ -1295,26 +1477,90 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         self.Z_items = np.atleast_2d(np.asarray(self.data.Z, dtype=float))[
             first
         ]
+        #: The covariates' means over the systems, where the engines and
+        #: the predictions put the baseline, for covariates far from 0;
+        #: ``None`` for the others, and where the baseline has no
+        #: centring (:meth:`_centre`).
+        self.centre = self._centre()
         self._finish()
+
+    def _systems_collinearity(self) -> float:
+        """The collinearity of the systems' design ``[1, Z]``
+        (:func:`surpyval.bayes.regression._design_collinearity`): 1 for
+        centred, uncorrelated covariates, about ``1 / (2 m^2)`` for one
+        ``m`` of its spreads from 0."""
+        rows = SimpleNamespace(
+            Z=self.Z_items, n=np.ones(len(self.Z_items), dtype=float)
+        )
+        return _design_collinearity(rows)
+
+    def _centre(self) -> npt.NDArray | None:
+        """The covariates' means, where they tie the baseline at
+        covariates of 0 to the coefficients: where the design's
+        collinearity is below the limit at which the normal approximation
+        refuses a regression with no centring (``_COLLINEAR``, a
+        covariate about 3 of its spreads from 0). Any centre gives the
+        same posterior; nearer 0 the engines work as well in the
+        parameters' own coordinates (in a study of 25 Dec 2026 the grid
+        reached its accuracy at 3 spreads and not, for some baselines, at
+        10), and their results are left as they were."""
+        if _pi_centring(self.baseline) is None or not self.Z_items.size:
+            return None
+        if self._systems_collinearity() >= _COLLINEAR:
+            return None
+        out: npt.NDArray = np.mean(self.Z_items, axis=0)
+        return out
 
     def __reduce__(self) -> tuple:
         return (type(self), (self.mle, self.data))
 
     def _make_neg_ll(self, data: EventHistoryData) -> Any:
+        """The fitter's own negative log-likelihood, of the data with the
+        covariates less their means where the fit is centred (with the
+        parameters moved to match: the same likelihood, term for term;
+        at a covariate near 500, ``exp(Z beta)`` itself overflows for a
+        coefficient above 1.42, and cut the posterior off there)."""
+        data = self._centred(data)
+        centre = self._at_centre
         if getattr(self.mle, "kind", "") == "HPP":
             f = self.fitter.create_negll_func(data)
 
             def natural(theta: npt.NDArray) -> Any:
-                theta = np.asarray(theta, dtype=float)
+                theta = centre(np.asarray(theta, dtype=float))
                 return f(np.concatenate([[np.log(theta[0])], theta[1:]]))
 
             return natural
-        f = self.fitter.create_negll_func(data, self.baseline)
-        return lambda theta: f(np.asarray(theta, dtype=float))
+        g = self.fitter.create_negll_func(data, self.baseline)
+        return lambda theta: g(centre(np.asarray(theta, dtype=float)))
 
     def _split(self, data: EventHistoryData) -> tuple:
+        data = self._centred(data)
         s = data.split_for_nhpp_likelihood()
         return s, _covariate_pieces(s, np.atleast_2d(np.asarray(data.Z)))
+
+    def _centred(self, data: EventHistoryData) -> EventHistoryData:
+        """``data``, or a copy with its covariates less :attr:`centre`."""
+        if self.centre is None:
+            return data
+        out = data[np.arange(len(data.x))]
+        out.Z = np.asarray(data.Z, dtype=float) - self.centre
+        return out
+
+    def _at_centre(self, theta: npt.NDArray) -> npt.NDArray:
+        """A row, or rows, of parameters with the baseline's moved to the
+        covariates' means (:attr:`centre`), where the fit is centred."""
+        if self.centre is None:
+            return theta
+        rows = np.array(np.atleast_2d(theta), dtype=float)
+        k = self.k_base
+        to_c = _to_centre(self.baseline)
+        with np.errstate(all="ignore"):
+            rows[:, :k] = to_c(rows[:, :k], rows[:, k:] @ self.centre)
+        out: npt.NDArray = rows if np.ndim(theta) == 2 else rows[0]
+        return out
+
+    def _likelihood_theta(self, theta: npt.NDArray) -> npt.NDArray:
+        return self._at_centre(np.atleast_2d(theta))
 
     def reached(self) -> npt.NDArray:
         return np.asarray(self.mle._mle, dtype=float)
@@ -1331,11 +1577,12 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def simulate(self, theta: npt.NDArray, rng: Any) -> list:
         self._refuse_truncated()
-        theta = np.asarray(theta, dtype=float)
+        theta = self._at_centre(np.asarray(theta, dtype=float))
         base, coef = theta[: self.k_base], theta[self.k_base :]
         lo = np.atleast_1d(self.baseline.cif(self.entry, *base))
         hi = np.atleast_1d(self.baseline.cif(self.exit, *base))
-        rate = np.exp(self.Z_items @ coef)
+        Z = self.Z_items if self.centre is None else self.Z_items - self.centre
+        rate = np.exp(Z @ coef)
         out = []
         for a, b, r in zip(lo, hi, rate):
             m = int(rng.poisson(max(r * (b - a), 0.0)))
@@ -1383,6 +1630,44 @@ class ProportionalIntensityTarget(RecurrenceTarget):
 
     def conjugate(self, bound: Any) -> Any | None:
         return None
+
+    def reparam(self, bound: Any) -> Any | None:
+        """The engines' coordinates with the baseline at the covariates'
+        means (:attr:`centre`), the regressions' centring
+        (:func:`surpyval.bayes.regression.centring_reparam`): a covariate
+        far from 0 ties the baseline at covariates of 0 to its
+        coefficient along a ridge that neither the grid nor the normal
+        approximation follows (at 10 to 100 of its spreads from 0 the
+        grid did not reach its accuracy). Crow-AMSAA's and Duane's are
+        their expected events by the end of observation
+        (:meth:`_expected_events`), at the means where the fit is
+        centred."""
+        if getattr(self.baseline, "name", "") in ("Crow-AMSAA", "Duane"):
+            return self._expected_events(bound, self.centre)
+        if self.centre is None:
+            return None
+        mapping = _pi_centring(self.baseline)
+        assert mapping is not None  # (centre is None without one)
+        return centring_reparam(
+            bound,
+            self.names,
+            self.k_base,
+            self.names[self.k_base :],
+            self.centre,
+            np.std(self.Z_items, axis=0),
+            mapping,
+            True,
+        )
+
+    def collinearity(self, bound: Any) -> float | None:
+        """The systems' design's collinearity (the regressions'
+        :func:`surpyval.bayes.regression._design_collinearity`) for a
+        baseline with no centring (Musa-Okumoto), which the normal
+        approximation refuses below its limit; ``None`` (no check) for
+        the others."""
+        if _pi_centring(self.baseline) is not None:
+            return None
+        return self._systems_collinearity()
 
     def quantities(self) -> dict:
         return {}
@@ -1472,7 +1757,8 @@ class BayesianProportionalIntensity(BayesianRecurrence):
 
     def _scale(self, Z: Any) -> npt.NDArray:
         """``exp(Z beta)`` at every posterior point, for one covariate
-        set."""
+        set; ``exp((Z - centre) beta)`` where the baseline is taken at the
+        covariates' means (:meth:`_baseline_points`)."""
         k = self.target.k_base
         p = len(self.parameter_names) - k
         z = np.asarray(Z, dtype=float).reshape(-1)
@@ -1483,8 +1769,27 @@ class BayesianProportionalIntensity(BayesianRecurrence):
                 f"{', '.join(self.parameter_names[k:])}; got "
                 f"{np.shape(Z)}. Call once for each covariate set."
             )
+        centre = getattr(self.target, "centre", None)
+        if centre is not None:
+            z = z - centre
         with np.errstate(over="ignore"):
             out: npt.NDArray = np.exp(self.posterior.points[:, k:] @ z)
+        return out
+
+    def _baseline_points(self) -> npt.NDArray:
+        """The baseline at the covariates' means (the target's
+        ``centre``) at every posterior point, where it has one, which
+        :meth:`_scale` matches with ``exp((Z - centre) beta)``: the same
+        intensity, exactly, without ``exp(Z beta)`` overflowing for a
+        covariate near 1000."""
+        k = self.target.k_base
+        points = self.posterior.points
+        centre = getattr(self.target, "centre", None)
+        if centre is None:
+            return super()._baseline_points()
+        to_c = _to_centre(self.target.baseline)
+        with np.errstate(all="ignore"):
+            out: npt.NDArray = to_c(points[:, :k], points[:, k:] @ centre)
         return out
 
     def cif(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
@@ -1661,7 +1966,36 @@ def fit_proportional_intensity(
         points=points,
         result=BayesianProportionalIntensity,
     )
+    _refuse_lost_baseline(model)
     return model
+
+
+def _refuse_lost_baseline(model: Any) -> None:
+    """Refuse a posterior whose baseline at covariates of 0 is past
+    double precision at some of its points: a positive parameter
+    rounded to 0 (or below the smallest full-precision double), or one
+    that is not finite. The engines found it at the covariates' means,
+    but the parameters are reported at 0, and the predictions made from
+    them would be wrong there."""
+    k = model.target.k_base
+    points = np.asarray(model.posterior.points, dtype=float)[:, :k]
+    positive = [
+        j for j, (low, _) in enumerate(model.target.bounds[:k]) if low == 0
+    ]
+    bad = ~np.all(np.isfinite(points), axis=1)
+    if positive:
+        bad |= np.any(points[:, positive] < np.finfo(float).tiny, axis=1)
+    bad &= np.asarray(model.posterior.weights) > 0
+    if bad.any():
+        raise ValueError(
+            f"{int(bad.sum())} of the posterior's {len(points)} points have "
+            "parameters too large or small for double precision on the "
+            "scale they are reported on: the baseline is at covariates of "
+            "0, far from the data's. Centre the covariates (subtract their "
+            "means, or values near them) and refit; the coefficients' "
+            "posterior is the same, and the baseline is then the one at "
+            "those values."
+        )
 
 
 # ---------------------------------------------------------------------------

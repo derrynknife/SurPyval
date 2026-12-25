@@ -324,8 +324,8 @@ Estimation
     maximum"``, or
     ``"local maximum"`` for an additive hazards fit, an offset fit, a
     mixture or a change point at an estimated time on a likelihood with no
-    highest point and for an ``ExpoWeibull`` that a limit of its family
-    fits better than), warns
+    highest point and for a distribution, an ``ExpoWeibull`` say, that a
+    limit of its family fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that
     says it is at a maximum passes an independent check at the reported parameters (the

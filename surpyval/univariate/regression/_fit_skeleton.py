@@ -75,6 +75,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
 from ._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     fit_columns,
@@ -1038,7 +1039,8 @@ def alias_coefficients(
         Zi = Zf - covariate_center(Zf, n) if centred else Zf
         constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
-        return free[aliased_columns(gram, Z.shape[0], constant)]
+        rows = Rows(Zf, intercept=centred)
+        return free[aliased_columns(gram, rows, constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
     aliased = found(intercept or center)

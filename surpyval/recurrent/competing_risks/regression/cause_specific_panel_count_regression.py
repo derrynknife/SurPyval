@@ -89,7 +89,7 @@ def _refuse_separated(panel: Panel, cause: Any) -> None:
     assert panel.Z is not None
     centred = panel.Z - panel.Z.mean(axis=0)
     aliased = aliased_columns(
-        centred.T @ centred, len(panel.Z), constant_columns(panel.Z)
+        centred.T @ centred, panel.Z, constant_columns(panel.Z)
     )
     columns = np.setdiff1d(np.arange(panel.Z.shape[1]), aliased)
     seen = np.unique(

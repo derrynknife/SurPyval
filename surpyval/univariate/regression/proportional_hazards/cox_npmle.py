@@ -384,7 +384,7 @@ def _aliased(rows: _Rows) -> tuple[npt.NDArray, npt.NDArray]:
     Z, n = rows.Z, rows.n
     Zc = Z - covariate_center(Z, n)
     gram = (Zc * n[:, None]).T @ Zc
-    aliased = aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(gram, Z, constant_columns(Z))
     K = max(int(rows.cause.max()) + 1, 1)
     with np.errstate(invalid="ignore", divide="ignore"):
         var = np.diag(gram) / float(np.sum(n))
