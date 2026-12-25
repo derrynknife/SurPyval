@@ -114,6 +114,15 @@ Design decisions made while working on the open issues, with the reason for each
 | `draws=` is refused with `uncertainty=None` (none are drawn) and for any model but a renewal one; where the default falls back to the known range it is unused. | proposed | A refusal names the argument; a fallback already warns once. | done |
 | `CauseSpecificFrailty` and the nested frailties (`nested=True`) carry the fit's uncertainty as the shared gamma frailty does: one log-normal factor on every expected count, with the delta method's standard error. | proposed; for the maintainer to confirm | It is the same calculation with other exposures, and for the nested frailties a mixture over both. | done |
 
+### Accelerated-life joint models with failure modes (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| In `JointAFT` each failure mode has its own effective age: the modes' cumulative hazards add, their ages do not. | the coordinating session; for the maintainer to confirm | A stress may use up one kind of life and not another. | done |
+| Modes share only what `shared=` names; `alpha` is never shared, as in `JointPH`. | proposed; for the maintainer to confirm | One rule for both survival parts. | done |
+| A failure of unknown mode is taken, its hazard the sum of the modes'. | proposed; for the maintainer to confirm | As in `JointPH`, and the likelihood is there. | done |
+| With modes, the limit as a shape goes to 0 is not worked out; the page says to distrust a mode's `beta` near 0. | gap | Each shape can run off alone, which the present check does not cover. | gap |
+
 ### Frailty and competing risks fitted together (25 Dec 2026)
 
 | Decision | By | Reason | Status |
