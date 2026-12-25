@@ -6007,6 +6007,28 @@ _COEFFICIENT_BOUNDS = (
 )
 
 
+def _likelihood_ratio_of_one(name):
+    """:data:`_COEFFICIENT_BOUNDS` with the likelihood ratio swept on the
+    parameter ``name`` alone: for a joint fit whose every call profiles
+    all the others, at 10 seconds or more, where a faster case of the same
+    class sweeps every parameter."""
+    wald, _, bootstrap = _COEFFICIENT_BOUNDS
+    return (
+        wald,
+        Bound(
+            "param_cb",
+            kind="summary",
+            query=((name,),),
+            kwargs={"method": "lr"},
+            label=f"param_cb[lr, {name}]",
+            wald=False,
+            rtol=1e-3,
+            slow=True,
+        ),
+        bootstrap,
+    )
+
+
 # The case (or cluster) bootstrap of a semi-parametric regression's curves
 # and quantiles (#1602), an end the data do not reach open: nan.
 _CURVE_BOOTSTRAP = (
@@ -6835,6 +6857,12 @@ def _bounds(case):
         "ParametricMultiStateRegression": _multistate_bounds((None,))
         + (_LENGTH_OF_STAY,)
         + _COEFFICIENT_BOUNDS,
+        "ParametricMultiState[truncated]": _multistate_bounds((None,))
+        + (_LENGTH_OF_STAY,)
+        + _likelihood_ratio_of_one("ill -> dead: failure_rate"),
+        "ParametricMultiStateRegression[interval]": _multistate_bounds((None,))
+        + (_LENGTH_OF_STAY,)
+        + _likelihood_ratio_of_one("healthy -> ill: failure_rate"),
         # The delta method over the intensities (and coefficients), Wald
         # bounds on each parameter, and on each transient state's mean
         # stay.
