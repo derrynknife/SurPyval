@@ -2184,9 +2184,9 @@ failure on the lifetime's axis and the factor its next gap is scaled by):
 From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
-intensity then. :func:`surpyval.forecast` simulates each item's future from
-its own state, so ``per_unit`` is each item's expected number of failures and
-the interval is that of the fleet's count:
+intensity then. :func:`surpyval.forecast` starts each item from its own state:
+``per_unit`` is each item's expected number of failures, calculated, and the
+interval is that of the fleet's count over simulated futures:
 
 .. jupyter-execute::
 
@@ -2200,7 +2200,10 @@ the interval is that of the fleet's count:
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
 past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (1000 by default). An item that entered observation late
+futures per unit (1000 by default) behind the variance and the intervals.
+``ARA`` and ``ARI`` with a finite memory of 2 or more have expected numbers that
+are not calculated, and there they are averages over those futures too
+(``expected_simulated`` is ``True``). An item that entered observation late
 (``tl``) is as new at its entry (see above), and its times, and so its state,
 count from there.
 

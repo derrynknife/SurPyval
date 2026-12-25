@@ -634,7 +634,10 @@ dangerous when the trajectory is short or noisy. ``predict_rul`` instead blends
 the unit's own trend with the population: the population path-parameter
 distribution (next section) is the prior, the unit's measurements are the
 likelihood, and the Gaussian posterior of the unit's path parameters is pushed
-through the threshold crossing by Monte Carlo:
+through the threshold crossing. For the ``Linear``, ``Logarithmic`` and
+``LloydLipow`` paths the crossing time is a ratio of two normal variables, whose
+distribution is known, so the results are calculated; for the other paths, and
+with ``links``, they come from Monte Carlo draws:
 
 .. jupyter-execute::
 
@@ -649,9 +652,9 @@ through the threshold crossing by Monte Carlo:
     print("posterior mean a, b    :", pred.posterior_mean.round(4))
 
 ``pred`` is a :class:`~surpyval.degradation.degradation_analysis.RULPrediction`; ``pred.samples``
-holds the Monte Carlo failure times (``inf`` for draws whose path never reaches
-the threshold, so the median or an interval end is ``inf`` when that many draws
-never fail; ``0`` for draws already past the threshold at the first
+holds Monte Carlo failure times for any path (``inf`` for draws whose path never
+reaches the threshold; the median or an interval end is ``inf`` when that much
+of the posterior never fails; ``0`` for draws already past the threshold at the first
 measurement, which count as failed) and ``posterior_cov`` the posterior covariance. ``alpha_ci`` sets
 the interval level, ``n_samples`` the number of draws, and ``random_state``
 makes the draws reproducible.
@@ -890,10 +893,12 @@ follows *deterministically*: a unit with path parameters :math:`\theta` fails
 at the time its path crosses the threshold, i.e. at
 :math:`T(\theta) = \text{inv\_path}(D; \theta)`. So the population failure-time
 distribution is simply the distribution of :math:`T(\theta)` as
-:math:`\theta` ranges over its population. There is rarely a closed form, so
-``induced_life`` evaluates it by **Monte Carlo**: draw many
-:math:`\theta \sim N(\mu, \Sigma)`, push each through ``inv_path``, and collect
-the resulting failure times.
+:math:`\theta` ranges over its population. For the ``Linear``, ``Logarithmic``
+and ``LloydLipow`` paths ``induced_life`` calculates it: the path is past the
+threshold at each of two times with a bivariate normal probability. The other
+paths rarely have a closed form, and there it is evaluated by **Monte Carlo**:
+draw many :math:`\theta \sim N(\mu, \Sigma)`, push each through ``inv_path``,
+and collect the resulting failure times (``samples``, which every result has).
 
 .. jupyter-execute::
 
@@ -921,7 +926,8 @@ the resulting failure times.
 
 The returned ``InducedFailureDistribution`` behaves
 like any other life object — ``sf``, ``ff``, ``qf``, ``mean``, ``median`` and
-``random`` are all there — so you can read life quantiles straight off it:
+``random`` are all there (the last two from the draws) — so you can read life
+quantiles straight off it:
 
 .. jupyter-execute::
 
@@ -982,11 +988,12 @@ closely than the Weibull, and has the lower AIC:
     assert np.abs(_q_ln - _q_i).sum() < np.abs(_q_w - _q_i).sum()
     assert lognormal_fit.life_model.aic() < model.life_model.aic()
 
-A subtlety the induced distribution surfaces honestly: some draws of
+A subtlety the induced distribution surfaces honestly: some values of
 :math:`\theta` describe paths that **never reach the threshold** (a
 non-increasing slope, say). Those contribute an ``inf`` failure time — a
 defective *"never fails"* mass reported as ``prob_never_fails`` — and once the
-quantiles reach into that mass they, and the ``mean``, become ``inf``. This is
+quantiles reach into that mass they become ``inf``, as the ``mean`` does once
+any draw is in it. This is
 the correct behaviour: if a fraction of the population genuinely never fails,
 the population has no finite mean life. At the other end, a draw whose path is
 already past the threshold at the earliest measurement time crossed it at or

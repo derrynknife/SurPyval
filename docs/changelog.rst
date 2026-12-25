@@ -96,6 +96,24 @@ v0.36 (unreleased)
   ``Z``. It was the average of 1000 simulated histories, about 1.5% out and
   different on every call. ``items=``, ``random_state=`` or
   ``method="simulation"`` still asks for the simulation.
+- **The expected numbers of a repair model's forecast are calculated**:
+  ``forecast`` of a ``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` or
+  ``ARI`` model gave averages over 1000 simulated futures of each unit, 0.5% to
+  1.5% out and different on every call. ``expected``, ``period_expected`` and
+  ``per_unit`` are now calculated from each unit's current state. The variance
+  and the intervals still come from ``items`` simulated futures. Where the
+  expected number is not calculated (``ARA`` and ``ARI`` with a finite memory of
+  2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a discrete lifetime, and
+  a lifetime with a longest value) it is simulated as before, and the result's
+  new ``expected_simulated`` is ``True``. A large fleet takes longer: up to about
+  0.15 seconds a unit.
+- **A degradation model's remaining life and induced life are exact** for the
+  ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:
+  ``predict_rul``'s medians, intervals and probabilities, and ``induced_life``'s
+  ``ff``, ``sf``, ``qf``, ``median`` and ``prob_never_fails``. They were read off
+  10,000 draws, up to about 0.3% out, and no longer depend on ``n_samples`` or
+  ``random_state``, which still set ``samples``. ``prob_never_fails`` and
+  ``prob_failed`` are now small numbers where no draw had shown any.
 - **Fitting an ARI model with a falling baseline gave the wrong answer** where
   units were watched for long after their last failure. The repairs can take
   all of a falling intensity off, and the unit then fails no more; the

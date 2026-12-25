@@ -443,6 +443,8 @@ class VirtualAgeCount:
         The share of the age a repair leaves (Kijima's ``q``, ``1 - rho``).
     horizon : float
         The latest time.
+    start : array_like, optional
+        The ages :meth:`count_from` starts from, 0 if not given.
     """
 
     #: Most values (age points times steps) of one march.
@@ -457,34 +459,41 @@ class VirtualAgeCount:
         hazard: Callable[[np.ndarray], np.ndarray],
         keep: float,
         horizon: float,
+        start: Any = 0.0,
     ) -> None:
         self.hazard = hazard
         self.keep = float(keep)
         self.horizon = float(horizon)
+        self.start = np.atleast_1d(np.asarray(start, dtype=float))
+        #: The oldest a unit can be by the horizon if repairs age none.
+        self.reach = self.horizon + float(self.start.max())
         self.oldest = self._oldest_age()
         self.width = self._step_scale()
 
-    def _first(self, t: Any) -> np.ndarray:
+    def _first(self, t: Any, age: float = 0.0) -> np.ndarray:
+        """The chance of a failure within ``t`` from ``age``."""
         t = np.atleast_1d(np.asarray(t, dtype=float))
         with np.errstate(over="ignore", invalid="ignore"):
-            gained = self.hazard(t) - self.hazard(0.0 * t)
+            gained = self.hazard(age + t) - self.hazard(age + 0.0 * t)
         return -np.expm1(-gained)
 
     def _oldest_age(self) -> float:
         """An age no system passes before the horizon, or passes with a
         chance below ``e**-40``: from a repair at or below ``keep * v`` it
-        would have to survive to ``v``. The march stops the age there, so
+        would have to survive to ``v``, as it would from the age it starts
+        at. The march stops the age there, so
         where no such age comes first it is set past the horizon: the
         corner it makes stays clear of the ages that matter."""
         if self.keep > 1.0:
             # Repairs age it: let it reach ages far past the horizon (the
             # hazard there no longer rises, or the count is infinite).
-            return self.horizon * 1e8
-        far = 2.0 * self.horizon
+            return self.reach * 1e8
+        far = self.horizon + self.reach
         ages = far * np.linspace(0.0, 1.0, 4001)[1:]
         with np.errstate(over="ignore", invalid="ignore"):
-            gained = self.hazard(ages) - self.hazard(self.keep * ages)
-        past = np.flatnonzero(~(gained < 40.0))
+            last = np.maximum(self.keep * ages, self.start.max())
+            gained = self.hazard(ages) - self.hazard(last)
+        past = np.flatnonzero((ages > last) & ~(gained < 40.0))
         return float(ages[past[0]]) if past.size else far
 
     def _step_scale(self) -> float:
@@ -493,7 +502,7 @@ class VirtualAgeCount:
         systems pick up a cumulative hazard of 1, and at most an eighth
         of the horizon."""
         far = self.horizon
-        ages = np.linspace(0.0, min(self.oldest, far), 4001)
+        ages = np.linspace(0.0, min(self.oldest, self.reach), 4001)
         chance = self._first(ages)
         lo, hi = np.interp([0.1, 0.9], chance, ages)
         scale = min(far / 8.0, self.oldest / 4.0)
@@ -511,7 +520,7 @@ class VirtualAgeCount:
     def march(self, level: int) -> VirtualAgeCount:
         """Solve with the first level's steps halved ``level`` times."""
         size = self.width / 2.0**level
-        top = min(self.oldest, self.horizon)
+        top = min(self.oldest, self.reach)
         n_ages = int(np.ceil(top / size))
         n_steps = int(np.ceil(self.horizon / size))
         if n_ages * self._points * n_steps > self.max_size:
@@ -542,6 +551,7 @@ class VirtualAgeCount:
             steps = np.repeat(lengths / parts, parts)
         built: dict[float, tuple] = {}
         now = np.zeros(self.ages.size)
+        which, weight = self._at_ages(self.start)
         times, values = [0.0], []
         for h in steps:
             h = float(h)
@@ -550,7 +560,8 @@ class VirtualAgeCount:
             solver, carried, constant = built[h]
             stages = solver.solve(carried @ now + constant)
             stages = stages.reshape(self._stages, -1)
-            values.append(np.r_[now[0], stages[:, 0]])
+            both = np.vstack([now, stages])
+            values.append(np.einsum("sak,ak->sa", both[:, which], weight))
             now = stages[-1]
             times.append(times[-1] + h)
         if not np.all(np.isfinite(now)):
@@ -628,14 +639,29 @@ class VirtualAgeCount:
         return splu(system), assemble(before, n).tocsr(), constant
 
     def count(self, x: np.ndarray) -> np.ndarray:
-        """The expected count at ``x`` (positive, up to the horizon).
+        """The expected count at ``x`` (positive, up to the horizon), from
+        the first of the ages in ``start``."""
+        return self.count_from(x)[0]
+
+    def count_from(self, x: np.ndarray) -> np.ndarray:
+        """``(ages, times)``: the expected count at ``x`` (positive, up to
+        the horizon) from each age in ``start``.
 
         Between the steps' own times it is read off a polynomial through
         the step's Radau points and the ends of the two steps next to it:
         not of the count, whose start can be as sharp as the lifetime's,
         but of what it exceeds the chance of a first failure by, which
         starts later and smoother."""
-        steps = len(self.values)
+        return np.array(
+            [
+                self._read(x, self.values[:, :, j], float(age))
+                for j, age in enumerate(self.start)
+            ]
+        )
+
+    def _read(self, x: np.ndarray, found: np.ndarray, age: float) -> Any:
+        """The count at ``x`` from its values at the steps' points."""
+        steps = len(found)
         k = np.searchsorted(self.times, x, side="left") - 1
         k = np.clip(k, 0, steps - 1)
         width = np.diff(self.times)[k]
@@ -643,8 +669,8 @@ class VirtualAgeCount:
             self.times[k, None]
             + width[:, None] * np.r_[0.0, _radau(self._stages)]
         )
-        values = self.values[k]
-        ends = np.r_[0.0, self.values[:, -1]]
+        values = found[k]
+        ends = np.r_[0.0, found[:, -1]]
         for shift in (-1, 2):
             # (the horizon has no step after it, and 0 none before)
             other = np.where(
@@ -659,7 +685,7 @@ class VirtualAgeCount:
                 break
             nodes = np.c_[nodes, self.times[other]]
             values = np.c_[values, ends[other]]
-        known = self._first(nodes.ravel()).reshape(nodes.shape)
+        known = self._first(nodes.ravel(), age).reshape(nodes.shape)
         # (as shares of the step, against the smallest first times)
         places = (nodes - self.times[k, None]) / width[:, None]
         at = (x - self.times[k]) / width
@@ -667,7 +693,7 @@ class VirtualAgeCount:
             _lagrange(place, one) @ row
             for place, one, row in zip(places, at, values - known)
         ]
-        return self._first(x) + np.array(later)
+        return self._first(x, age) + np.array(later)
 
 
 # -- the time and the intensity reduction are the state ----------------------
@@ -694,15 +720,24 @@ class ReductionCount:
     exponent holds the exact changes in ``L`` and ``log rate`` over the
     step, and its error is in even powers of the step, which
     :func:`expected_count` extrapolates.
+
+    ``start`` is the share removed at time 0 (0 for a new unit).
     """
 
     #: Most steps of one march.
     max_steps = 40_000
 
-    def __init__(self, cif: Callable, rate: Callable, horizon: float) -> None:
+    def __init__(
+        self,
+        cif: Callable,
+        rate: Callable,
+        horizon: float,
+        start: float = 0.0,
+    ) -> None:
         self.cif = cif
         self.rate = rate
         self.horizon = float(horizon)
+        self.start = float(start)
 
     def _times_at(self, level: np.ndarray) -> np.ndarray:
         """The times at which the cumulative intensity is ``level``, by
@@ -786,10 +821,11 @@ class ReductionCount:
         with np.errstate(divide="ignore"):
             log_rate = np.log(self.rate(times))
         weights = np.zeros(n + 1)
-        weights[0] = 1.0
+        weights[:n] = _lagrange(u, to_u(np.array([self.start])))[0]
         count = np.empty(times.size)
         slope = np.empty(times.size)
-        count[0], slope[0] = cif[0], 1.0
+        count[0] = cif[0] * (1.0 - self.start)
+        slope[0] = 1.0 - self.start
         exponent = np.zeros((n + 1, n + 1))
         for k in range(times.size - 1):
             dL, dr = cif[k + 1] - cif[k], log_rate[k + 1] - log_rate[k]
@@ -849,7 +885,7 @@ class ReductionCount:
             + s**2 * (3.0 - 2.0 * s) * count[k + 1]
             - s**2 * (1.0 - s) * width * slope[k + 1]
         )
-        return np.where(x <= times[0], at, value)
+        return np.where(x <= times[0], at * (1.0 - self.start), value)
 
 
 # -- which solver a model takes ----------------------------------------------
