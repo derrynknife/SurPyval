@@ -2518,7 +2518,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         where the two fits are near in deviance it read the one at one step
         and the other at the next, and its root-finder met a jump: a
         LogLogistic's upper bound on its scale was left open at 15.17 where
-        the region ends at 18.53."""
+        the region ends at 18.53.
+
+        It goes no further than the shared walk does (``_lr_far_test``):
+        where another parameter has run off no crossing can be shown. A
+        zero-inflated LogNormal's ``sigma`` of 2e7 goes with a ``mu`` of
+        -5e14, at which the likelihood is rounding, and most of a minute
+        went on a root in that, which was not kept."""
         coords, _ = self._lr_coords()
         coord: _LRCoord = coords[idx]
         nll_hat = self._lr_reference_nll()
@@ -2526,6 +2532,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if not 2.0 * (at_fit - nll_hat) < crit:
             return value  # the level leaves the fit out: no way out from it
         path = _LRPath()
+        far = self._lr_far_test(idx, coord, path)
 
         def deviance(w: float) -> float:
             at = coord.from_u(w)
@@ -2550,6 +2557,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 dev = deviance(ahead)
                 if not onp.isfinite(dev):
                     return value
+                if far is not None and far(ahead):
+                    if dev < crit:
+                        return value
+                    # (the crossing can be before the others ran off)
+                    step /= 4.0
+                    continue
                 if dev >= crit:
                     break
                 w, step = ahead, 1.5 * step
