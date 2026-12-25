@@ -11,6 +11,11 @@ estimated with the intensity. It is fitted with ``frailty="gamma"`` (or
 this is the model they return. A worked example is on
 :doc:`/Recurrent Event Modelling with SurPyval`.
 
+Data in which a group of items has no event have no best fit, with a frailty
+as without: the likelihood keeps rising as the group's coefficient falls. They
+are refused (``NoFiniteMaximumError``), naming the covariate; merge the group
+with another, or leave the covariate out.
+
 The fitted model
 ----------------
 
