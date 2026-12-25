@@ -4,7 +4,6 @@ import functools
 import inspect
 import types
 from collections.abc import Callable
-from math import comb
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -31,6 +30,7 @@ from ._fit_inputs import (  # noqa: F401
     OutsideSupportError,
     normalise_how,
 )
+from ._moments import shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
@@ -393,6 +393,53 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
+#: The functions of the parameters alone that ``_number_inputs`` wraps.
+_SUMMARIES = ("mean", "moment", "entropy")
+
+
+def _number_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap a distribution's mean, moment or entropy so that no Python number
+    among its parameters is too large for it (#2043). The power of one that
+    is past the doubles raises, where numpy's is infinite, and the answer is
+    then infinite or found another way: the formula is evaluated again with
+    numpy's numbers. All other calls are the formula's own, to the type of
+    the answer. An overflow or a division by zero in numpy is not warned
+    about, as in ``_array_inputs``."""
+    # (the arguments that are not parameters: self, and a moment's order)
+    names = list(inspect.signature(fn).parameters)
+    keep = 2 if fn.__name__ == "moment" else 1
+    not_parameters = names[:keep]
+
+    def number(value: Any) -> Any:
+        return onp.float64(value) if type(value) in _NUMBERS else value
+
+    def held(value: Any) -> Any:
+        # (numpy has no logarithm of a whole number past its integers)
+        large = type(value) is int and abs(value) > 2**53
+        return float(value) if large else value
+
+    @functools.wraps(fn)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        def with_each(each: Callable[[Any], Any]) -> Any:
+            return fn(
+                *args[:keep],
+                *map(each, args[keep:]),
+                **{
+                    k: v if k in not_parameters else each(v)
+                    for k, v in kwargs.items()
+                },
+            )
+
+        with np.errstate(over="ignore", divide="ignore"):
+            try:
+                return with_each(held)
+            except (OverflowError, ZeroDivisionError):
+                return with_each(number)
+
+    wrapped._number_inputs = True  # type: ignore[attr-defined]
+    return wrapped
+
+
 def _log1mexp(d: Any) -> Any:
     """``log(1 - exp(-d))`` for ``d >= 0``, exact at both ends: through
     ``expm1`` below ``log 2`` and ``log1p`` above it (Maechler, 2012). Each
@@ -718,6 +765,12 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             fn = cls.__dict__.get(name)
             if callable(fn) and not getattr(fn, "_array_inputs", False):
                 setattr(cls, name, _array_inputs(fn))
+        for name in _SUMMARIES:
+            fn = cls.__dict__.get(name)
+            if isinstance(fn, types.FunctionType) and not hasattr(
+                fn, "_number_inputs"
+            ):
+                setattr(cls, name, _number_inputs(fn))
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,
@@ -1585,9 +1638,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             base = [1.0] + [
                 float(self._moment(k, *params)) for k in range(1, n + 1)
             ]
-            return sum(
-                comb(n, k) * gamma ** (n - k) * base[k] for k in range(n + 1)
-            )
+            return shifted_moment(gamma, base)
         if hasattr(self, "moment"):
             return self.moment(n, *params)
 

@@ -17,6 +17,7 @@ from surpyval.utils import normal as norm
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._moments import power_product, ratio
 from ._quantile import broadcast_values
 from ._stable import _erfcx, log1mexp, on_support, positive_or_one
 
@@ -680,9 +681,14 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
             return 1.0 + 0.0 * mu
         total: Any = 0.0
         for k in range(m):
-            coef = factorial(m - 1 + k) / (factorial(k) * factorial(m - 1 - k))
-            total = total + coef * (mu / (2.0 * lam)) ** k
-        return mu**m * total
+            coef, log_coef = ratio(
+                factorial(m - 1 + k),
+                factorial(k) * factorial(m - 1 - k) * 2**k,
+            )
+            total = total + power_product(
+                coef, (mu, m + k), (lam, -k), log_factor=log_coef
+            )
+        return total
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)

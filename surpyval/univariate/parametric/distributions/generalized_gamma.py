@@ -78,7 +78,7 @@ def _phi(r: Boxable) -> Boxable:
     if np.all(small):
         return series
     rl = np.where(small, 1.0, r)
-    direct = ((1.0 + rl) * np.log1p(rl) - rl) / rl**2
+    direct = ((1.0 + rl) * np.log1p(rl) - rl) / rl / rl
     return np.where(small, series, direct)
 
 
@@ -812,7 +812,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         z = Q * Q
         log_e = (
             m * mu
-            + (m * sigma) ** 2 * _phi(r_ok)
+            + (m * sigma) * ((m * sigma) * _phi(r_ok))
             - 0.5 * np.log1p(r_ok)
             + _stirlerr(z / (1.0 + r_ok))
             - _stirlerr(z)

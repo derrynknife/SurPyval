@@ -510,7 +510,9 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return 1.0
         if a == 0:
             # the exponential's m! / b^m
-            return float(onp.prod(onp.arange(1, m + 1))) / b**m
+            from .exponential import Exponential
+
+            return float(Exponential.moment(m, b))
         # on a log axis around the median, where the integrand is smooth
         med = float(self.qf(0.5, a, b))
 

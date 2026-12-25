@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import autograd.numpy as np
 import numpy.typing as npt
-from autograd import grad
 from autograd.scipy.special import beta as abeta
 from autograd.scipy.special import expit
 
@@ -14,6 +13,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import logistic_standard, symmetric_moment
 from ._stable import softplus
 
 
@@ -367,14 +367,12 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
 
         m-th (non central) moment of the Logistic distribution.
 
-        Obtained by differentiating the moment generating function
-
         .. math::
-            M(t) = e^{\mu t} B(1 + \sigma t, 1 - \sigma t)
+            E = \sum_{k\ \mathrm{even}} \binom{m}{k} \mu^{m - k} \sigma^k\,
+            2\, k!\, (1 - 2^{1 - k})\, \zeta(k)
 
-        ``m`` times at :math:`t = 0`, which is the definition of the raw
-        moment. The general closed form needs Bernoulli numbers, so
-        autograd differentiating the MGF is both shorter and exact.
+        (the term at :math:`k = 0` is :math:`\mu^m`), from the moments of
+        the standard logistic, whose odd ones are 0.
 
         Parameters
         ----------
@@ -398,10 +396,7 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
         >>> Logistic.moment(2, 3, 4)
         np.float64(61.63789013914325)
         """
-        d = self._mgf
-        for _ in range(m):
-            d = grad(d)
-        return d(0.0, mu, sigma)
+        return symmetric_moment(m, mu, sigma, logistic_standard)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

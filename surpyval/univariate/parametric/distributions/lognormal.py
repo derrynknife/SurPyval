@@ -488,7 +488,8 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         >>> LogNormal.entropy(3, 4)
         np.float64(5.805232894324563)
         """
-        return mu + 0.5 * np.log(2 * np.pi * np.e * sigma**2)
+        # (not the log of sigma^2, which can overflow or be 0)
+        return mu + 0.5 * np.log(2 * np.pi * np.e) + np.log(sigma)
 
     def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         # -inf at x = 0, where the formula is inf - inf = NaN (#444)

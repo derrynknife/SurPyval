@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import gumbel_moment
 from ._stable import log1mexp
 
 
@@ -421,9 +422,7 @@ class GumbelLEV_(OptimisedFitMixin, ParametricFitter):
         >>> GumbelLEV.moment(2, 5, 2)
         np.float64(44.45676126065444)
         """
-        from scipy.stats import gumbel_r
-
-        return gumbel_r.moment(m, loc=mu, scale=sigma)
+        return gumbel_moment(m, mu, sigma)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

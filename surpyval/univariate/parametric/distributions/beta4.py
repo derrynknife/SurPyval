@@ -19,6 +19,8 @@ from surpyval.utils.autograd_gamma_compat import betaincln as abetaincln
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
+
 
 def _power_log(k: Boxable, z: Boxable) -> Boxable:
     r""":math:`k \ln z` for :math:`z \geq 0`, with its limit at
@@ -859,13 +861,16 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         >>> Beta4.moment(1, 3, 4, 2, 3)
         np.float64(2.428571428571429)
         """
-        scale = b - a
+        # over the larger end, whose power is put back last: a sum of powers
+        # that overflow with opposite signs is no number
+        size = np.maximum(np.abs(a), np.abs(b))
+        a, scale = a / size, b / size - a / size
         total = 0.0
         for k in range(m + 1):
             # k-th raw moment of the standard Beta(alpha, beta)
             u_moment = np.exp(abetaln(k + alpha, beta) - abetaln(alpha, beta))
             total = total + comb(m, k) * a ** (m - k) * scale**k * u_moment
-        return total
+        return power_product(total, (size, m))
 
     def entropy(
         self, alpha: Boxable, beta: Boxable, a: Boxable, b: Boxable
