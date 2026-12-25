@@ -639,6 +639,13 @@ class CountPrediction(CountDistribution):
     shape of ``k`` or ``p``, and ``interval`` a last ``[lower, upper]``
     axis.
 
+    The probabilities are tabulated to 12 standard deviations past the
+    largest mean in the posterior. The tail beyond is taken as 0 (``cdf`` is
+    1 there) and not spread over the rest. It is below 1e-9 but for the
+    closed form of an ``HPP`` with very few events over a period thousands
+    of times longer than its data, where it can reach 1e-4: a quantile
+    closer to 1 than that is too low.
+
     Attributes
     ----------
     start, end : float or numpy.ndarray
@@ -1012,7 +1019,8 @@ class BayesianRecurrence(BayesianResult):
         The predictive distribution of the number of events in a period:
         how many failures to expect next, with the uncertainty in the
         parameters included (so it is wider than a Poisson count at the
-        fitted values).
+        fitted values). A forecast of a fleet over calendar periods is
+        :func:`surpyval.forecast`.
 
         Parameters
         ----------
@@ -1517,7 +1525,9 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     ) -> CountPrediction:
         """The predictive distribution of the number of events in a
         period for ``systems`` systems with covariates ``Z``, or in each
-        of an array of periods (see :meth:`BayesianRecurrence.count`)."""
+        of an array of periods (see :meth:`BayesianRecurrence.count`).
+        ``Z`` is one covariate set: call once for each. A forecast of a
+        fleet over calendar periods is :func:`surpyval.forecast`."""
         first, last, units = read_periods(
             start, end, duration, self.end, systems
         )
@@ -1787,7 +1797,8 @@ class BayesianCauseSpecific(SerialisableMixin):
         """The predictive distribution of the number of events of cause
         ``event`` in a period, or of any cause (``event=None``), or in
         each of an array of periods; see
-        :meth:`BayesianRecurrence.count`."""
+        :meth:`BayesianRecurrence.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`."""
         if event is not None:
             return self._cause(event).count(
                 start, end, duration=duration, systems=systems

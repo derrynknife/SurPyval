@@ -326,6 +326,13 @@ def test_count_with_infinitely_many_events():
     assert np.isfinite(early.mean[0]) and early.mean[1] == np.inf
 
 
+def test_quantiles_of_a_large_count():
+    count = g1("Exponential", [1.0], 0.0).count(200.0)
+    p = [1e-6, 0.025, 0.05, 0.5, 0.95, 0.975, 0.9999]
+    assert np.array_equal(count.quantile(p), poisson(200.0).ppf(p))
+    assert count.interval() == tuple(poisson(200.0).ppf([0.025, 0.975]))
+
+
 def test_count_refusals():
     model = g1("Weibull", [10.0, 2.0], 0.2)
     for bad in (0.0, -1.0, np.nan, np.inf):
