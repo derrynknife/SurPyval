@@ -65,6 +65,19 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- **The p-values of** ``mcf_diff`` **change: its robust tests are permutation
+  tests by default** (``method="permutation"``), which hold their level with
+  few items. In 48 designs of groups that are the same, the chi-squared test
+  rejected 14 to 21% of them at 5% with 3 items a group, 9 to 14% with 5 and 6
+  to 9% with 10; the permutation test 1.5 to 6%. Its statistic is the score
+  over its jackknife standard error, and its p-value counts the ways of
+  splitting the items into the two groups (all of them up to 10,000, else
+  ``n_perm=999`` at random, seeded by ``random_state``). Where those are too
+  few to reach ``alpha_ci`` (3 items against 3 split 20 ways, none below 0.1)
+  it uses Student's t with Satterthwaite's degrees of freedom, with a warning;
+  ``method="t"`` asks for that. ``method="chi2"`` gives the earlier p-values,
+  those of ``reda::mcfDiff.test``. ``test_variance="poisson"`` and the
+  difference and its interval do not change.
 - **The prediction ranges of existing ``forecast`` calls on a repairable fleet
   change; the expected numbers do not.** The ranges carry the fit's uncertainty
   by default (``uncertainty="fit"``): Poisson processes with and without

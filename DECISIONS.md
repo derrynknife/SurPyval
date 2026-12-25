@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### `mcf_diff`'s tests with few items (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The robust tests of `mcf_diff` are permutation tests by default (`method="permutation"`): the score over its jackknife standard error, against all splits of the items into groups of the same sizes up to 10,000 of them, else `n_perm=999` random ones (`random_state`), p = (1 + k)/(1 + n_perm). Where the splits cannot give a p-value at or below `alpha_ci` (3 items against 3: 20 splits, 2/20 = 0.1), the t reference's p-value, with a warning. `method="t"`: Student's t with Satterthwaite's degrees of freedom. `method="chi2"`: the published test (reda's), with the 10-item warning, which now names the permutation test. `test_variance="poisson"` keeps chi-squared and refuses the others. | proposed; by the rule the coordinating session set (the default changes to a candidate valid in every design and not much weaker), on the study | Fixed before the run: 48 null designs x 2000 data sets, 12 power designs x 1000, seed [2026122501, cell, r]. Chi-squared: 31 and 32 designs of 48 over the tolerance, 14-21% at 3 items, 9-14% at 5. Permutation (with the t fallback): 1.5-6%, none over; t: 1.5-7%, none over. Power: the permutation test above t in 18 of 24 designs and weights (by up to 6 points with heavy frailty), t above it in 2 (by up to 3.5); t fell more than 5 points below it in 2. | done |
+| The jackknife leaves out one item of a group at a time with the weights held: the change in the group's part of the score is the item's residual with 1/(r - 1) in place of 1/r, and a time at which the item was the group's only one at risk keeps the group's increment. With every item watched alike it is n/(n - 1) times the Lawless-Nadeau variance, and the t test is Welch's on the items' counts. | proposed | The weights belong to the comparison, not to one group's estimate; keeping the increment where no other item is at risk is what the study measured. | done |
+| 999 random splits, not the 9,999 of the design sent before the run (the run used 999). | proposed | The package's number for simulated p-values (`change_point_test`, `diagnose`); (1 + k)/(1 + B) is a valid p-value for any B, so the sizes stand. | done |
+| `mcf_cb`'s pointwise interval with few items: the jackknife variance with t on n - 1 degrees of freedom held 0.90-0.98 at 5 items and 0.91-0.97 at 10 (95%; today's 0.75-0.92 and 0.82-0.95), better in every design, not cured for heavy frailty (0.914-0.936 at 10). Whether it becomes the default, or an option, is asked. | proposed | Measured with the test (24 designs x 2000, seed [2026122501, 100 + cell, r]). | open |
+
 ### A repairable fleet's forecast carries the fit's uncertainty by default (25 Dec 2026)
 
 | Decision | By | Reason | Status |
