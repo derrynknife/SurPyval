@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,419 of the 5,577 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,473 of the 5,783 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1651
-     - 503
+     - 1705
+     - 508
      - 68
-     - 1080
+     - 1129
    * - Likelihood ratio
-     - 1461
-     - 256
+     - 1515
+     - 261
      - 22
-     - 1183
+     - 1232
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 1839
+     - 1893
      - 110
      - 4
-     - 1725
+     - 1779
    * - BCa
-     - 1544
+     - 1598
      - 27
      - 0
-     - 1517
+     - 1571
    * - Credible
      - 123
      - 90
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6701
-     - 1013
+     - 6917
+     - 1023
      - 111
-     - 5577
+     - 5783
 
 .. list-table::
    :header-rows: 1
@@ -74,10 +74,10 @@ Totals
      - The same as one
      - No study yet
    * - parametric univariate
-     - 2217
-     - 654
+     - 2433
+     - 664
      - 21
-     - 1542
+     - 1748
    * - regression
      - 2646
      - 119
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6701
-     - 1013
+     - 6917
+     - 1023
      - 111
-     - 5577
+     - 5783
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -149,34 +149,34 @@ Parametric univariate
      - Exact
      - Bootstrap
      - BCa
-   * - ``EquivalenceModel`` (5)
+   * - ``EquivalenceModel`` (6)
      - ``cb``: Hf, ff, sf
-     - 0 of 5
-     - 0 of 5
+     - 0 of 6
+     - 0 of 6
      -
-     - 0 of 5
-     - 0 of 5
+     - 0 of 6
+     - 0 of 6
    * -
      - ``cb_at_usage``
-     - 1 of 5
-     - 0 of 5
+     - 1 of 6
+     - 0 of 6
      -
-     - 0 of 5
-     - 0 of 5
+     - 0 of 6
+     - 0 of 6
    * -
      - ``param_cb``
-     - 1 of 5
-     - 1 of 5
+     - 1 of 6
+     - 1 of 6
      -
-     - 0 of 5
-     - 0 of 5
+     - 0 of 6
+     - 0 of 6
    * -
      - ``quantile_cb_at_usage``
-     - 1 of 5
-     - 0 of 5
+     - 1 of 6
+     - 0 of 6
      -
-     - 0 of 5
-     - 0 of 5
+     - 0 of 6
+     - 0 of 6
    * - ``MixtureModel`` (1)
      - ``cb``: Hf, df, ff, hf, sf
      - 0 of 1
@@ -275,6 +275,48 @@ Parametric univariate
      - 0 of 1
      - 10 of 40
      - 2 of 40
+   * - ``ServiceAgeingModel`` (6)
+     - ``ageing_rate_cb``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``cb``: Hf, ff, sf
+     - 0 of 6
+     - 0 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``cb_at_interval``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``interval_effect_cb``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``param_cb``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``quantile_cb_at_interval``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
 
 Regression
 ~~~~~~~~~~
@@ -1941,6 +1983,11 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_semimarkov``
    - ParametricMultiState[reset]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay`` (wald)
+
+``test_coverage_service_ageing``
+   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``interval_effect_cb``, ``ageing_rate_cb`` (wald)
+   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``ageing_rate_cb`` (lr)
+   - WeibullServiceAgeing: ``interval_effect_cb`` (lr); the ratio of two B10 lives
 
 ``test_coverage_shared_frailty``
    - CrowAMSAA[frailty=gamma]: ``param_cb``, ``cif_cb:cif`` (wald)

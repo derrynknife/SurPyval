@@ -27,6 +27,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval
@@ -186,6 +187,42 @@ def _equivalence():
     h = np.minimum(life, end)
     return surpyval.WeibullEquivalence.fit(
         h, rate * h, c=(life > end).astype(int)
+    )
+
+
+def _equivalence_covariates():
+    """The same with a formula: half of the units age 1.5 times as
+    fast."""
+    rng = np.random.default_rng(17)
+    rate = rng.choice([0.02, 0.1, 0.5], 150)
+    duty = np.tile(["cool", "hot"], 75)
+    life = 2000.0 * rng.weibull(2.0, 150) / (1.0 + 10.0 * rate)
+    h = np.where(duty == "hot", life / 1.5, life)
+    df = pd.DataFrame({"h": h, "s": rate * h, "duty": duty})
+    return surpyval.WeibullEquivalence.fit_from_df(
+        df, "h", x2_col="s", formula="duty"
+    )
+
+
+def _service_ageing():
+    """Items that age faster the longer since a service, at intervals of
+    1, 2, 3 and 5."""
+    true = surpyval.WeibullServiceAgeing.from_params([20, 4, 0.3])
+    every = np.repeat([1.0, 2.0, 3.0, 5.0], 20)
+    x = true.random(80, every, random_state=14)
+    services = [np.arange(e, t, e) for e, t in zip(every, x)]
+    return surpyval.WeibullServiceAgeing.fit(x, services)
+
+
+def _service_ageing_unbounded():
+    """A power rate with p fitted, one item never serviced and the last to
+    fail: a likelihood with no upper limit."""
+    true = surpyval.WeibullServiceAgeing.from_params([20, 4, 0.25])
+    every = np.repeat([1.0, 2.0, 3.0, 5.0], 25)
+    x = true.random(100, every, random_state=11)
+    services = [np.arange(e, t, e) for e, t in zip(every, x)]
+    return surpyval.WeibullServiceAgeing.fit(
+        np.append(x, 9.5), [*services, []], rate="power"
     )
 
 
@@ -473,6 +510,9 @@ def _build(name):
         "mixture_cure": _mixture_cure,
         "promotion_time_cure": _promotion_time_cure,
         "equivalence": _equivalence,
+        "equivalence covariates": _equivalence_covariates,
+        "service ageing": _service_ageing,
+        "service ageing unbounded": _service_ageing_unbounded,
         "zero_inflated": _zero_inflated,
         "accelerated_life": _accelerated_life,
         "cox": lambda: CoxPH.fit(*_semipar_data(1)[:2]),
@@ -784,6 +824,7 @@ CASES = [
     "mixture_cure",
     "promotion_time_cure",
     "equivalence",
+    "service ageing",
     "zero_inflated",
     "accelerated_life",
     "cox",
