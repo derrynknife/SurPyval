@@ -9,6 +9,7 @@ below in log-likelihood, with a shape up to 40% off.
 """
 
 import warnings
+from types import SimpleNamespace
 
 import autograd.numpy as anp
 import numpy as np
@@ -18,7 +19,10 @@ from scipy.optimize import OptimizeResult, minimize
 from scipy.special import gammainc, gammaincc
 
 from surpyval import Gamma, Uniform
-from surpyval.univariate.parametric.fitters.mle import _verified_beside
+from surpyval.univariate.parametric.fitters.mle import (
+    _verified_beside,
+    _where_none_verified,
+)
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 
@@ -88,6 +92,38 @@ def test_a_uniform_keeps_its_answer():
     model = Uniform.fit(x, w=w)
     np.testing.assert_allclose(model.params, [1, 9], atol=1e-3)
     assert model.optimizer == "Nelder-Mead"
+
+
+@pytest.mark.parametrize("gain, answer", [(5e-6, 0.0), (0.05, 12.0)])
+def test_the_first_success_is_left_for_a_gain_that_matters(gain, answer):
+    """On the way to a limit, as ``u`` grows, the best point is the furthest
+    out, wherever that is."""
+
+    def fun(u):
+        return gain * anp.exp(-u[0]) + 100.0
+
+    first, best = (
+        OptimizeResult(x=np.array([u]), fun=float(fun([u])), success=ok)
+        for u, ok in ((0.0, True), (12.0, False))
+    )
+    model = SimpleNamespace(
+        dist=SimpleNamespace(support=(0, np.inf)),
+        hr=1.0,
+        surv_data=SimpleNamespace(t=np.array([[0.0, np.inf]])),
+    )
+    derivatives = grad(fun), hessian(fun)
+    found, method, verified = _where_none_verified(
+        model,
+        fun,
+        derivatives,
+        (best, "BFGS"),
+        (first, "TNC"),
+        (),
+        np.ones(1),
+        1.0,
+    )
+    assert found.x[0] == answer and not verified and found.success
+    assert method == ("TNC" if answer == 0.0 else "BFGS")
 
 
 # The step to the top itself
