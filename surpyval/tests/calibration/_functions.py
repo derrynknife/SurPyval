@@ -7,14 +7,19 @@ by central differences), the quantile (a root), the mean and the
 restricted mean (quadrature), and the conditional survival.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
+import pytest
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from surpyval.tests.calibration._montecarlo import process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_run,
+)
 
 
 class Truth:
@@ -78,3 +83,62 @@ def replicates(one: Callable[[Any], Any], jobs: list) -> list:
     with process_pool() as pool:
         size = max(1, len(jobs) // 200)
         return list(pool.map(one, jobs, chunksize=size))
+
+
+def check_lines(
+    rows: Any,
+    labels: list[str],
+    nominal: float,
+    recorded: Mapping[str, tuple[float, str]] | None = None,
+) -> None:
+    """``check_coverage`` of each label's ``[truth, lower, upper]`` over the
+    replicates (``rows``: replicate, label, 3), every line printed before
+    any fails; how many samples gave no bound, or one with no finite end,
+    is printed too.
+
+    ``recorded`` holds the lines known to miss the rule, ``{label:
+    (coverage, why)}``: a strict expected failure of that line alone. The
+    test fails if another line misses, if a recorded one passes (the
+    record is out of date), or if it is further from the level than
+    recorded. A smoke run compares no record.
+    """
+    rows = np.asarray(rows, dtype=float)
+    assert rows.shape[1:] == (len(labels), 3), rows.shape
+    recorded = {} if recorded is None or smoke_run() else dict(recorded)
+    recorded = {k: v for k, v in recorded.items() if k in labels}
+    problems, excused = [], []
+    for k, label in enumerate(labels):
+        truth, lower, upper = (rows[:, k, j : j + 1] for j in range(3))
+        try:
+            check_coverage(lower, upper, truth, nominal, label)
+            if label in recorded:
+                problems.append(f"{label}: recorded as a miss, now passes")
+        except AssertionError as error:
+            if label not in recorded:
+                problems.append(str(error))
+            else:
+                was, why = recorded[label]
+                now = float(np.mean((lower <= truth) & (truth <= upper)))
+                further = (now - nominal) * np.sign(was - nominal)
+                if not 0 < further <= abs(was - nominal) + 1e-9:
+                    problems.append(f"{error} (recorded: {was:.4f})")
+                excused.append(f"{error}. {why}")
+        none = int(np.isnan(rows[:, k, 1:]).any(axis=1).sum())
+        if none:
+            print(f"{label}: no interval in {none} of {len(rows)} samples")
+        whole = int(np.isinf(rows[:, k, 1:]).all(axis=1).sum())
+        if whole:
+            print(f"{label}: no finite end in {whole} of {len(rows)} samples")
+    assert not problems, "\n".join(problems)
+    if excused:
+        pytest.xfail("; ".join(excused))
+
+
+def with_truth(out: Any, truth: Any) -> np.ndarray:
+    """``[lower, upper]`` rows with the one true value of each label put
+    before them, for ``check_lines``."""
+    out = np.asarray(out, dtype=float)
+    truth = np.asarray(truth, dtype=float)
+    assert out.shape[1:] == (len(truth), 2), out.shape
+    first = np.broadcast_to(truth[:, None], (len(out), len(truth), 1))
+    return np.concatenate([first, out], axis=2)

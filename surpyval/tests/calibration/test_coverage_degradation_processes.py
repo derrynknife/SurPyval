@@ -36,8 +36,12 @@ from surpyval.degradation import (
     WienerProcess,
 )
 from surpyval.tests.calibration._covers import covers
-from surpyval.tests.calibration._functions import replicates
-from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
+from surpyval.tests.calibration._functions import (
+    check_lines,
+    replicates,
+    with_truth,
+)
+from surpyval.tests.calibration._montecarlo import smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -119,16 +123,7 @@ def _process_truth(name):
 
 
 def _check(out, truth, labels):
-    out = np.array(out)
-    assert out.shape == (REPS, len(truth), 2)
-    missed = []
-    for k, label in enumerate(labels):
-        lo, hi = out[:, k : k + 1, 0], out[:, k : k + 1, 1]
-        try:
-            check_coverage(lo, hi, truth[k], 0.95, label)
-        except AssertionError as error:  # every line is printed
-            missed.append(str(error))
-    assert not missed, "\n".join(missed)
+    check_lines(with_truth(out, truth), labels, 0.95)
 
 
 @pytest.mark.parametrize("name", list(PROCESSES))

@@ -47,8 +47,13 @@ import pytest
 import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
 from surpyval.tests.calibration._covers import covers
-from surpyval.tests.calibration._functions import Truth, replicates
-from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
+from surpyval.tests.calibration._functions import (
+    Truth,
+    check_lines,
+    replicates,
+    with_truth,
+)
+from surpyval.tests.calibration._montecarlo import smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -177,21 +182,7 @@ def _added(job):
 
 
 def _check(out, truth, labels):
-    out = np.array(out)
-    missed = []
-    for k, label in enumerate(labels):
-        lo, hi = out[:, k : k + 1, 0], out[:, k : k + 1, 1]
-        try:
-            check_coverage(lo, hi, truth[k], 0.95, label)
-        except AssertionError as error:  # every line is printed
-            missed.append(str(error))
-        none = int(np.isnan(out[:, k]).any(axis=1).sum())
-        if none:
-            print(f"{label}: a nan bound in {none} of {len(out)} samples")
-        whole = int(np.isinf(out[:, k]).all(axis=1).sum())
-        if whole:
-            print(f"{label}: no finite end in {whole} of {len(out)} samples")
-    assert not missed, "\n".join(missed)
+    check_lines(with_truth(out, truth), labels, 0.95)
 
 
 def _study(baseline, n, reps):

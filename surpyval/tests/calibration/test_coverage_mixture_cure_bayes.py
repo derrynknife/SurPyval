@@ -23,6 +23,8 @@ with probability ``expit(logit(lfp_p) + b_p z)``, at a Weibull life with
 scale ``alpha exp(-b_a z)``), not with the package's simulator.
 """
 
+import functools
+
 import numpy as np
 import pytest
 from scipy.special import expit, logit
@@ -30,6 +32,12 @@ from scipy.special import expit, logit
 import surpyval as sp
 from surpyval.tests.bayes import kit
 from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    CURVES,
+    Beside,
+    check_functions,
+    regression_answers,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -49,6 +57,12 @@ MODULES = (
 COVERS = (
     covers(
         "test_coverage", "WeibullMixtureCure[bayes]", "param_cri", "credible"
+    ),
+    covers(
+        "test_credible_intervals_of_functions",
+        "WeibullMixtureCure[bayes]",
+        (*CURVES, "quantile_cri:qf"),
+        "credible",
     ),
 )
 
@@ -98,11 +112,26 @@ def _weibull_logit():
 SCENARIOS = {"weibull-logit": _weibull_logit}
 
 
-@pytest.mark.parametrize("name", list(SCENARIOS))
-def test_coverage(name):
+@functools.cache
+def _run(name):
+    """The study's run, and the credible intervals of functions kept from
+    its fits (_credible.py)."""
     truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
     reps = smoke_reps(rules.pop("reps", REPS))
-    result = kit.sbc(truth, simulate, fit, names, reps, seed)
+    beside = Beside(
+        truth,
+        fit,
+        lambda t: regression_answers(
+            "WeibullMixtureCure", [t[k] for k in names]
+        ),
+    )
+    result = kit.sbc(beside.truth, simulate, beside.fit, names, reps, seed)
+    return result, rules, reps, beside.rows
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_coverage(name):
+    result, rules, reps, _ = _run(name)
     print(name, kit.describe_sbc(result))
     if smoke_run():
         allowed = rules.get("allow_refused", 0.0)
@@ -113,3 +142,9 @@ def test_coverage(name):
                 check_rate(got * len(u), len(u), level, f"{name} {k}", 0.0)
         return
     kit.check_sbc(result, **rules)
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_credible_intervals_of_functions(name):
+    """``cri`` and ``quantile_cri`` of the same fits (_credible.py)."""
+    check_functions("WeibullMixtureCure", _run(name)[-1])

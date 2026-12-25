@@ -76,6 +76,7 @@ The edges:
   4, next to the model without frailty.
 """
 
+import functools
 import os
 import warnings
 
@@ -84,6 +85,12 @@ import pytest
 
 import surpyval as sp
 from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    CURVES,
+    check_functions,
+    intervals,
+    regression_answers,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -113,6 +120,20 @@ COVERS = (
             f"test_laplace_families_coverage[{name}]",
             f"{name}[bayes]",
             "param_cri",
+            "credible",
+        )
+        for name in (
+            "WeibullDistributional",
+            "WeibullZeroInflated",
+            "WeibullPromotionTimeCure",
+            "WeibullFrailty",
+        )
+    ),
+    *(
+        covers(
+            f"test_credible_intervals_of_functions[{name}]",
+            f"{name}[bayes]",
+            (*CURVES, "quantile_cri:qf"),
             "credible",
         )
         for name in (
@@ -291,6 +312,12 @@ PRIOR_SCENARIOS = {
 }
 
 
+#: The credible intervals of functions kept from a run's fits
+#: (_credible.py), by the scenario.
+FUNCTIONS: dict = {}
+
+
+@functools.cache
 def prior_coverage(name):
     """(each parameter's coverage over the fits made, the refusals, the
     fits' Pareto k) for a scenario of ``PRIOR_SCENARIOS``."""
@@ -317,6 +344,9 @@ def prior_coverage(name):
         for k, p in enumerate(names):
             lo, hi = model.param_cri(p, alpha_ci=1 - LEVEL)
             hits[p].append(lo <= theta[k] <= hi)
+        FUNCTIONS.setdefault(name, []).append(
+            intervals(model, regression_answers(name, theta))
+        )
     return {k: float(np.mean(v)) for k, v in hits.items()}, refused, ks
 
 
@@ -428,6 +458,13 @@ def test_laplace_families_coverage(name):
         _smoke_check(name, cover, refused, PRIOR_REFUSED)
         return
     _check_prior(name, cover, refused)
+
+
+@pytest.mark.parametrize("name", list(PRIOR_SCENARIOS))
+def test_credible_intervals_of_functions(name):
+    """``cri`` and ``quantile_cri`` of the same fits (_credible.py)."""
+    prior_coverage(name)
+    check_functions(name, FUNCTIONS[name])
 
 
 def test_the_expected_failure_covers_one_cell_only(monkeypatch):

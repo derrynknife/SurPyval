@@ -213,7 +213,7 @@ def test_one_design_row_names_each_of_a_studys_lines(tables):
     assert tables._fill("bound: {rest}", row, "*PH *") == "bound: "
 
 
-def test_each_new_study_line_has_a_design_row(tables):
+def test_each_default_bound_line_has_a_design_row(tables):
     """The lines of the studies of the default bounds, as printed, each
     find a row of the design whose tolerance is the one printed."""
     design = tables.read_csv(
@@ -236,8 +236,8 @@ def test_each_new_study_line_has_a_design_row(tables):
             "GammaProcess lr sf(200)",
         ): (0.95, 500, "sf(200)"),
         (
-            "test_coverage_credible_functions",
-            "test_credible_intervals_of_functions[HPP]",
+            "test_sbc_recurrent_bayes",
+            "test_credible_intervals_of_functions[hpp]",
             "HPP mtbf_cri",
         ): (0.90, 300, "mtbf_cri"),
     }

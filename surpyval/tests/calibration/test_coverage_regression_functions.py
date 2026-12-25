@@ -47,8 +47,13 @@ from scipy import stats
 import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
 from surpyval.tests.calibration._covers import covers
-from surpyval.tests.calibration._functions import Truth, replicates
-from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
+from surpyval.tests.calibration._functions import (
+    Truth,
+    check_lines,
+    replicates,
+    with_truth,
+)
+from surpyval.tests.calibration._montecarlo import smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -134,36 +139,45 @@ MODELS = {
     "WeibullAL[InverseExponential]": ("AL", "InverseExponential"),
 }
 #: The bounds this study covers (_covers.py).
-COVERS = tuple(
+COVERS = (
+    *(
+        covers(
+            f"test_every_function[{name}]",
+            name,
+            (
+                "param_cb",
+                "cb:sf",
+                "cb:hf",
+                "cb:df",
+                "quantile_cb:qf",
+                "mean_cb",
+                "rmst_cb",
+                "cs_cb",
+            ),
+            "wald",
+        )
+        for name in (
+            "WeibullPH",
+            "ExponentialPH",
+            "GammaPH",
+            "WeibullAFT",
+            "LogNormalAFT",
+            "GammaAFT",
+            "WeibullPO",
+            "LogNormalPO",
+            "WeibullAH",
+            "ExponentialAH",
+            "WeibullAL[Power]",
+            "WeibullAL[InverseExponential]",
+        )
+    ),
     covers(
-        f"test_every_function[{name}]",
-        name,
-        (
-            "param_cb",
-            "cb:sf",
-            "cb:hf",
-            "cb:df",
-            "quantile_cb:qf",
-            "mean_cb",
-            "rmst_cb",
-            "cs_cb",
-        ),
-        "wald",
-    )
-    for name in (
-        "WeibullPH",
+        "test_the_density_where_it_does_not_depend_on_the_rate",
         "ExponentialPH",
-        "GammaPH",
-        "WeibullAFT",
-        "LogNormalAFT",
-        "GammaAFT",
-        "WeibullPO",
-        "LogNormalPO",
-        "WeibullAH",
-        "ExponentialAH",
-        "WeibullAL[Power]",
-        "WeibullAL[InverseExponential]",
-    )
+        "cb:df",
+        "lr",
+        "at one over the rate, where the density does not depend on it",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -281,13 +295,40 @@ def test_every_function(name):
     truth["mean"] = life.mean()
     truth[f"rmst({TAU:g})"] = life.rmst(TAU)
     truth[f"cs({MORE:g} | {GIVEN:g})"] = life.cs(MORE, GIVEN)
-    out = np.array(replicates(_one, [(name, r) for r in range(REPS)]))
-    assert out.shape == (REPS, len(truth), 2)
-    missed = []
-    for k, (what, value) in enumerate(truth.items()):
-        lo, hi = out[:, k : k + 1, 0], out[:, k : k + 1, 1]
-        try:
-            check_coverage(lo, hi, value, 0.95, f"{name} {what}")
-        except AssertionError as error:  # every line is printed
-            missed.append(str(error))
-    assert not missed, "\n".join(missed)
+    out = replicates(_one, [(name, r) for r in range(REPS)])
+    labels = [f"{name} {what}" for what in truth]
+    check_lines(with_truth(out, list(truth.values())), labels, 0.95)
+
+
+FLAT_REPS = smoke_reps(300)
+FLAT_SEED = 160104
+
+
+def _flat(job):
+    method, r = job
+    warnings.simplefilter("ignore")  # (in the replicate's own process)
+    rng = np.random.default_rng([FLAT_SEED, r])
+    t, Z = _lives(rng, *MODELS["ExponentialPH"])
+    x, c = random_right_censoring(t, rng, 25.0)
+    model = sp.ExponentialPH.fit(x, Z, c=c)
+    at = 1 / _hazard(*MODELS["ExponentialPH"], ASKED)(1.0)
+    return [np.ravel(model.cb(at, [ASKED], on="df", method=method))]
+
+
+def test_the_density_where_it_does_not_depend_on_the_rate():
+    """``ExponentialPH``'s density at one over the true rate at Z = (1,
+    0.5), where its derivative in the rate is 0: the same design, 300
+    replicates, seed ``[160104, r]``. The likelihood-ratio bound is held
+    to the rule. The Wald bound, whose width is that derivative's, is
+    printed beside it and not checked. Fixed before any run."""
+    rate = _hazard(*MODELS["ExponentialPH"], ASKED)(1.0)
+    truth = rate * np.exp(-1.0)
+    lr, wald = (
+        with_truth(
+            replicates(_flat, [(method, r) for r in range(FLAT_REPS)]), [truth]
+        )
+        for method in ("lr", "wald")
+    )
+    held = np.mean((wald[:, 0, 1] <= truth) & (truth <= wald[:, 0, 2]))
+    print(f"ExponentialPH Wald df at 1 / rate (not checked): {held:.4f}")
+    check_lines(lr, ["ExponentialPH lr df at 1 / rate"], 0.95)

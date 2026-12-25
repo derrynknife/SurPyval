@@ -468,8 +468,13 @@ _NAMED: tuple[Group, ...] = (
     Group("copula", (_c("test_coverage_copula.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
-    # The Bayesian fits' simulation-based calibration: 5 minutes.
-    Group("bayes-sbc", (_c("test_sbc_bayes.py"),)),
+    # The Bayesian fits' simulation-based calibration: 5 minutes. Its
+    # tests of the intervals of functions share the fits (``loadgroup``).
+    Group(
+        "bayes-sbc",
+        (_c("test_sbc_bayes.py"),),
+        options="--dist loadgroup",
+    ),
     # 11 minutes.
     Group(
         "joint-distributional",
@@ -749,14 +754,15 @@ _NAMED: tuple[Group, ...] = (
             _c("test_sbc_recurrent_bayes.py"),
         ),
         workers="2",
+        # (the tests of one scenario share its fits)
+        options="--dist loadgroup",
         job_timeout=50,
     ),
     # The default bounds people read most, every replicate on every core
     # (process_pool), so without xdist. Minutes on four local cores (25
     # December 2026; a runner's core is 2.5 to 4 times slower): the
-    # everyday curves about 10 and the degradation processes 3; the
-    # credible intervals of functions 19; every function of twelve
-    # regressions 29.
+    # everyday curves about 10 and the degradation processes 3; every
+    # function of twelve regressions 29.
     Group(
         "everyday-bounds",
         (
@@ -765,12 +771,6 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
         job_timeout=75,
-    ),
-    Group(
-        "credible-functions",
-        (_c("test_coverage_credible_functions.py"),),
-        workers="0",
-        job_timeout=120,
     ),
     Group(
         "regression-functions",
@@ -1126,6 +1126,8 @@ REST = Group(
         ),
     ),
     job_timeout=50,
+    # (the Laplace families' tests of one scenario share its fits)
+    options="--dist loadgroup",
 )
 
 GROUPS: tuple[Group, ...] = (*_NAMED, REST)

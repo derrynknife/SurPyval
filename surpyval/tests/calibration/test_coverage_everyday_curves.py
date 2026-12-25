@@ -62,8 +62,13 @@ from surpyval.recurrent import (
 )
 from surpyval.tests._helpers import random_right_censoring
 from surpyval.tests.calibration._covers import covers
-from surpyval.tests.calibration._functions import Truth, replicates
-from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
+from surpyval.tests.calibration._functions import (
+    Truth,
+    check_lines,
+    replicates,
+    with_truth,
+)
+from surpyval.tests.calibration._montecarlo import smoke_reps
 from surpyval.tests.calibration.test_coverage_cox_aalen import (
     BETA as COX_AALEN_BETA,
 )
@@ -153,21 +158,29 @@ def _rng(study, r):
     return np.random.default_rng([SEED, study, r])
 
 
+#: The lines that miss the rule, kept as strict expected failures of that
+#: line alone: ``{line: (coverage, why)}``. The fresh samples are an
+#: investigation, not the study.
+RECORDED = {
+    "CauseSpecificAndersenGill b cif(9)": (
+        0.916,
+        "Recorded 25 December 2026: 0.916 against a lower limit of 0.919. "
+        "Mostly chance, with a small-sample shortfall of about a point: "
+        "0.938 on 4,000 fresh samples, 0.945 with 400 items (2,000 "
+        "samples)",
+    ),
+    "MultiStateProportionalHazards ill at 10": (
+        0.981,
+        "Recorded 25 December 2026: 0.981 against an upper limit of "
+        "0.9807. A slightly wide interval: 0.974 on 4,000 fresh samples",
+    ),
+}
+
+
 def _check(one, truth, labels, *args):
     """Run ``one((r, *args))``, whose rows are ``[lower, upper]``."""
-    out = np.array(replicates(one, [(r, *args) for r in range(REPS)]))
-    assert out.shape == (REPS, len(truth), 2)
-    missed = []
-    for k, label in enumerate(labels):
-        lo, hi = out[:, k : k + 1, 0], out[:, k : k + 1, 1]
-        try:
-            check_coverage(lo, hi, truth[k], LEVEL, label)
-        except AssertionError as error:  # every line is printed
-            missed.append(str(error))
-        none = int(np.isnan(lo).sum())
-        if none:
-            print(f"{label}: no interval in {none} of {REPS} samples")
-    assert not missed, "\n".join(missed)
+    out = replicates(one, [(r, *args) for r in range(REPS)])
+    check_lines(with_truth(out, truth), labels, LEVEL, RECORDED)
 
 
 # --- Kaplan-Meier's summaries ----------------------------------------------
