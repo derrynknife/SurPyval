@@ -1315,8 +1315,13 @@ as for ten.
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
        ``GumbelPH``
      - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``LogisticPO``
+   * - ``PH(Geometric)``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
+   * - ``DiscreteTimeRegression``, ``DiscreteTimeCompetingRisks``,
+       ``DiscreteTimeMultiState``
+     - Any that they take
    * - ``CoxPH``, with any ties, strata, late entry and weights
      - Any that it takes
 

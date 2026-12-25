@@ -393,26 +393,43 @@ def separation(rows: Outcomes) -> "list[npt.NDArray] | None":
     [[0]]
     """
     look = _Separation(rows)
-    P = look.size
-    if P == 0:
+    found = look.direction()
+    if found is None:
         return None
-    # A covariate that separates them alone is the one to name
-    alone = np.zeros(P, dtype=bool)
-    for j in range(P):
-        for way in (Fraction(1), Fraction(-1)):
-            g = [Fraction(0)] * P
-            g[j] = way
-            alone[j] |= look.proven(g)
-    if alone.any():
-        return look.by_cause(alone)
-    use = np.ones(P, dtype=bool)
-    if look.search(use) is None:
+    return look.by_cause(np.array([v != 0 for v in found]))
+
+
+def separating_line(
+    Z: npt.NDArray, up: npt.NDArray, down: npt.NDArray
+) -> "tuple[float, npt.NDArray] | None":
+    """``(a, g)``, not both 0, with ``a + g z`` at least 0 on the rows
+    ``up`` of ``Z``, at most 0 on those ``down`` (0 on one that is both), and
+    not 0 on them all, proven in exact arithmetic; ``None`` where none is.
+    ``up`` and ``down`` each have a row.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.trials_maximum import separating_line
+    >>> Z = np.array([[0.0], [0.0], [1.0]])
+    >>> up, down = np.array([1, 0, 0]) > 0, np.array([0, 1, 1]) > 0
+    >>> a, g = separating_line(Z, up, down)
+    >>> a, g.tolist()
+    (0.0, [-1.0])
+    """
+    rows = Outcomes(
+        np.zeros(len(Z), dtype=int),
+        Z,
+        np.ones((len(Z), 2), dtype=bool),
+        np.column_stack([down, up]),
+        [np.arange(Z.shape[1])],
+    )
+    found = _Separation(rows).direction()
+    if found is None:
         return None
-    # and of several that do only together, those that are needed
-    for j in range(P):
-        use[j] = False
-        use[j] = look.search(use) is None
-    return look.by_cause(use)
+    g = np.array([float(v) for v in found])
+    height = Z @ g
+    return 0.5 * float(-height[up].min() - height[down].max()), g
 
 
 class _Separation:
@@ -439,6 +456,36 @@ class _Separation:
         self.outcomes = rows.seen.shape[1]
         #: The cycles that a search has added.
         self.cuts: dict[tuple, None] = {}
+
+    def direction(self) -> "list | None":
+        """A ``g``, fractions, that separates the outcomes, with as few
+        covariates in it as do; ``None`` where none is proven to."""
+        P = self.size
+        if P == 0:
+            return None
+        # One that separates them alone, and every other that does
+        alone = [Fraction(0)] * P
+        for j in range(P):
+            for way in (Fraction(1), Fraction(-1)):
+                g = [Fraction(0)] * P
+                g[j] = way
+                if self.proven(g):
+                    alone[j] = way
+        if any(alone):
+            return alone
+        use = np.ones(P, dtype=bool)
+        found = self.search(use)
+        if found is None:
+            return None
+        # Of several that do only together, those that are needed
+        for j in range(P):
+            use[j] = False
+            without = self.search(use)
+            if without is None:
+                use[j] = True
+            else:
+                found = without
+        return found
 
     def by_cause(self, moved: npt.NDArray) -> list[npt.NDArray]:
         out: list[list[int]] = [[] for _ in self.rows.kept]

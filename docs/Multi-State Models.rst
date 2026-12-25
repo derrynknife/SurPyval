@@ -1106,7 +1106,7 @@ between "healthy" and "ill" at 0.49 and 0.57, where the truth is 0.3 and
     :hide-code:
     :hide-output:
 
-    assert hidden.maximum == "verified", hidden.maximum
+    assert hidden.maximum == "not proven", hidden.maximum
     assert round(naive.params[0], 2) == 0.49, naive.params
     assert round(naive.params[2], 2) == 0.57, naive.params
     assert round(hidden.params[0], 2) == 0.30, hidden.params
@@ -1261,7 +1261,7 @@ it is kept off the intensities:
     :hide-code:
     :hide-output:
 
-    assert by_test.maximum == "verified", by_test.maximum
+    assert by_test.maximum == "not proven", by_test.maximum
     _s = by_test.summary().loc["ill recorded as healthy: second test"]
     assert _s["lower"] < np.log(4) < _s["upper"], _s
 
@@ -1272,8 +1272,11 @@ the summary are those at :math:`z = 0`, and ``misclassification_matrix``
 takes the covariates it is wanted at. For a bound on a probability at
 another :math:`z`, fit with that row subtracted from ``Z``. Give a
 covariate only to pairs with readings enough to tell its values apart:
-where no reading was wrong at one of them, the coefficient runs off and
-the fit warns "No finite maximum". Where two states can each be read as
+where no reading was wrong at one of them, the coefficient runs off, and the
+fit warns "No finite maximum". Data that prove it beforehand are refused
+with a ``NoFiniteMaximumError``, as where one test never recorded the wrong
+state at all. (``maximum`` is ``"not proven"`` for a fit that passes every
+check: nothing shows that no other values fit better.) Where two states can each be read as
 the other, the model has a mirror image in which most readings are wrong
 and the states change places; with a covariate on one of the two pairs
 only, the mirror image is not the same model and can fit better. The
@@ -1697,6 +1700,10 @@ incidence, and with one transition its Kaplan-Meier estimate with
 Greenwood's variance. Simulated Markov models are recovered within their
 bounds. The script that produced R's numbers is
 ``scripts/reference/reference_r_multistate.R``.
+
+Each state's part of the likelihood of ``DiscreteTimeMultiState`` has one peak
+at most, so ``maximum`` is ``"verified"`` where every part is proven to be at
+its own, and a move whose coefficients would run off is refused by name.
 
 ``DiscreteTimeMultiState`` was checked without R: against ``MultiState``
 (free baseline, no covariates: the probabilities, and the standard errors

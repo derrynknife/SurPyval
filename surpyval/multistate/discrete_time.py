@@ -384,7 +384,11 @@ class DiscreteTimeMultiState(CountModelMixin):
         self.aliased = np.flatnonzero(np.isnan(self.betas).any(axis=0))
         self.maximum = combined_maximum(m.maximum for m in models.values())
         gaps = [m.maximum_gap for m in models.values()]
-        self.maximum_gap = None if None in gaps else float(sum(gaps))
+        self.maximum_gap = (
+            None
+            if None in gaps
+            else float(np.sum(np.array(gaps, dtype=float)))
+        )
         self._log_likelihood = float(
             sum(models[a].log_likelihood for a in self._from)
         )

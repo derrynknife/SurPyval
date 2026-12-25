@@ -77,7 +77,10 @@ from surpyval.univariate.discrete_time_tvc import (
     on_counts,
     unit_rows,
 )
-from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression._aliasing import (
+    dataframe_covariates,
+    fit_columns,
+)
 from surpyval.univariate.trials_maximum import (
     Outcomes,
     exact_columns,
@@ -94,6 +97,7 @@ from surpyval.univariate.trials_maximum import (
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -591,6 +595,8 @@ def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
     c = column(c, "c", 0.0)
     n = column(n, "n", 1.0)
     tl = column(tl, "tl", 0.0)
+    # (no late entry, as a SurpyvalData has it)
+    tl = np.where(np.isneginf(tl), 0.0, tl)
     tr = column(tr, "tr", np.inf)
     for name, arr in (("x", x), ("c", c), ("n", n), ("tl", tl)):
         if np.any(np.isnan(arr)):
@@ -2527,6 +2533,8 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
             "on the hazard per count"
         )
 
+    @dataframe_covariates
+    @accepts_surpyval_data
     def fit(
         self,
         x: npt.ArrayLike,
@@ -2546,7 +2554,10 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
         x : array like
             Each life's count: the count it failed on (``c = 0``), or the
             last count it survived (``c = 1``). Whole numbers; a failure
-            on count 1 or later.
+            on count 1 or later. Or a :class:`~surpyval.SurpyvalData`
+            holding the lives (and then ``Z``, ``c``, ``n`` and ``tl`` are
+            left out); covariates that change over time (``from_items``)
+            are fitted by :meth:`fit_tvc`.
         Z : array like or DataFrame, optional
             The covariates, one row per life (a 1-D array for one
             covariate). A DataFrame's column names name the coefficients.
@@ -2610,6 +2621,7 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
         _check_options(link, baseline)
         x_, c_, n_, tl_ = _as_rows(x, c, n, tl, tr)
         Zarr, names = _covariates(Z, x_.size)
+        names = names or fit_columns()
         if Zarr.shape[1]:
             from surpyval.utils.covariates import finite_covariate_mask
 
@@ -2703,8 +2715,6 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
         >>> model.sf_tvc([2, 5], [[0], [1]], xl=[0, 2]).round(4)
         array([0.8403, 0.3825])
         """
-        from surpyval.univariate.regression._aliasing import fit_columns
-
         self._no_weights(w, "fit_tvc")
         _check_options(link, baseline)
         x_, c_, n_, tl_, Z_, ident = unit_rows(i, xl, xr, c, Z, n)

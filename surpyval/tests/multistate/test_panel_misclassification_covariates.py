@@ -28,6 +28,7 @@ from surpyval.multistate import (
     ParametricPanelMultiState,
 )
 from surpyval.multistate._hidden_covariates import softmax_rows
+from surpyval.multistate.panel import _possible_starts
 from surpyval.serialisation import SCHEMA_VERSION
 from surpyval.tests.multistate._misclassified import simulate
 from surpyval.tests.multistate.test_panel_misclassification import (
@@ -39,6 +40,7 @@ from surpyval.tests.multistate.test_panel_misclassification import (
     TRANSITIONS,
     Q,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 INDEX = {st: k for k, st in enumerate(STATES)}
 HI, IH = MIS
@@ -361,7 +363,7 @@ def test_recovers_the_truth_of_simulated_data(fitted):
     """Every true value within 3.5 standard errors (ten
     parameters, so a false alarm in about one run of 200; fixed before
     the first run)."""
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     truth = {
         "healthy -> ill: intensity": 0.3,
         "healthy -> dead: intensity": 0.05,
@@ -585,7 +587,7 @@ def test_likelihood_ratio_bound_of_a_coefficient(smaller):
     from the likelihood alone, is the critical value."""
     from scipy.optimize import minimize
 
-    assert smaller.maximum == "verified"
+    assert smaller.maximum == "not proven"
     k = smaller.parameter_names.index(HI_D)
     ends = smaller.param_cb(HI_D, method="lr")
     assert ends[0] < smaller.params[k] < ends[1]
@@ -627,7 +629,6 @@ def test_a_refit_without_the_covariate(sample):
     coefficient, which is undefined there; one all on device 1 has it
     aliased with the probability, and is no refit of the model."""
     from surpyval.multistate._panel_bounds import param_of, refit
-    from surpyval.utils.no_maximum import NoFiniteMaximumError
 
     few = sample[sample.i < 80]
     one = few.assign(device=np.where(few.i < 40, 0, few.device))
@@ -689,7 +690,9 @@ def test_a_column_acts_on_the_intensities_too_by_default(sample):
 def test_a_coefficient_that_runs_off_is_no_finite_maximum():
     """No misreading on device 1, in a model without recovery: its
     probability runs to 0 there, and the coefficient to minus infinity,
-    though the probability at 0 is an ordinary one."""
+    though the probability at 0 is an ordinary one. (Device 1 read "ill"
+    too, and nothing proves beforehand that it was always right: the fit
+    warns.)"""
     df = _onward(150, (0.4, 0.0), 5)
     with pytest.warns(
         UserWarning,
@@ -702,6 +705,38 @@ def test_a_coefficient_that_runs_off_is_no_finite_maximum():
     assert model.misclassification_matrix([1])[0, 1] < 1e-5
     with pytest.raises(ValueError, match="misclassification_covariates"):
         model.param_cb(HI_D, method="lr")
+
+
+def test_a_device_that_never_reads_the_state_is_refused():
+    """Device 1 never read "ill": a reading of a healthy unit by it is the
+    likelier the smaller its chance of misreading, whatever path the unit
+    took, so no coefficient is the best. That is proven of the data, which
+    are refused; fitted all the same (as a bootstrap's resample is) the
+    search ends far out, with a warning."""
+    df = _onward(150, (0.4, 0.0), 5)
+    df = df[~((df.device == 1) & (df.s == "ill"))]
+    with pytest.raises(
+        NoFiniteMaximumError,
+        match="'device' on 'healthy recorded as ill' run to infinity(?s:.*)"
+        "misclassification_covariates",
+    ):
+        _fit(df, ["device"], **ONWARD)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = _fit(df, ["device"], **ONWARD)
+    assert model.maximum == "no finite maximum"
+    # along the direction found no unit's likelihood falls, from anywhere,
+    # and their product rises
+    lik, hidden, data = model._likelihood(), model._hidden, model._data
+    starts = (data.first_rows(), _possible_starts(hidden, data))
+    ((key, columns, d),) = hidden.run_offs(data.Z, data.readings(), starts)
+    assert key == (0, 1) and columns.tolist() == [0]
+    along = np.r_[np.zeros(lik.n_params - d.size), d]
+    rng = np.random.default_rng(4)
+    for _ in range(5):
+        at = rng.normal(0, 1, lik.n_params)
+        path = [lik.unit_loglik(at + t * along) for t in (0.0, 0.5, 1, 3)]
+        assert np.all(np.diff(path, axis=0) >= -1e-10)
+        assert path[-1].sum() > path[0].sum() + 1e-3
 
 
 # -- refusals ----------------------------------------------------------------

@@ -61,6 +61,7 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -1162,6 +1163,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "exactly timed move is not an allowed transition. Correct "
                 "the data, or allow the moves in 'transitions'."
             )
+        if hidden is not None:
+            _refuse_separated(lik, theta0, Pq, hidden, data, covariate_names)
         n_obs = lik.n_obs
         with np.errstate(all="ignore"), ignoring_warnings():
             theta, converged = _scoring(lik, theta0)
@@ -1176,7 +1179,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             ):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
-        maximum = "verified"
+        # (no proof is written for a model with misclassified states)
+        maximum = "verified" if hidden is None else "not proven"
         names = data.tm.transition_names()
         to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
@@ -2555,6 +2559,56 @@ def _intensity_columns(
     if len(cols) == len(names):
         return None
     return np.asarray(cols, dtype=np.intp)
+
+
+def _possible_starts(hidden: hmm.Hidden, data: _PanelData) -> npt.NDArray:
+    """The states each unit's first row could have been in, a mask a row."""
+    firsts = data.first_rows()
+    read = data.readings()[firsts]
+    return np.where(
+        (read < 0)[:, None],
+        data.obs[firsts].astype(bool),
+        hidden.possible[:, np.maximum(read, 0)].T,
+    )
+
+
+def _refuse_separated(
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    start: int,
+    hidden: hmm.Hidden,
+    data: _PanelData,
+    names: list,
+) -> None:
+    """Refuse data in which covariates on the misclassification or the
+    initial probabilities separate the readings: along a direction of
+    ``Hidden.run_offs`` no unit's likelihood falls, whatever the parameters,
+    and it is refused where one rises. Which paths a unit can have taken
+    does not depend on the (finite) parameters, so a likelihood that rises
+    along it at ``theta`` does everywhere, and there is no maximum."""
+    from surpyval.univariate.regression._no_maximum import refusal_wanted
+
+    if not refusal_wanted():
+        return
+    starts = (data.first_rows(), _possible_starts(hidden, data))
+    slope = -np.asarray(lik.jac(theta), dtype=float)[start:]
+    for key, columns, d in hidden.run_offs(data.Z, data.readings(), starts):
+        if not float(slope @ d) > 1e-8 * float(np.abs(slope) @ np.abs(d)):
+            continue
+        listed = ", ".join(repr(names[j]) for j in columns)
+        argument = (
+            "misclassification_covariates"
+            if isinstance(key, tuple)
+            else "initial_covariates"
+        )
+        raise NoFiniteMaximumError(
+            f"No finite maximum: the likelihood keeps rising as the "
+            f"coefficient(s) of {listed} on "
+            f"{effect_label(data.tm, key)!r} run to infinity (the "
+            "covariate separates the visits: there is a group in which this "
+            "never happened, or always did). Merge the group with another, "
+            f"or leave the covariate out of '{argument}'."
+        )
 
 
 def _initial_support(hidden: hmm.Hidden, data: _PanelData) -> Any:

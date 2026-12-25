@@ -2169,7 +2169,11 @@ cannot be multiplied and stay below 1. So ``PH(DiscreteWeibull)`` is
 ``WeibullPH`` fitted with each failure at count :math:`k` as the interval
 :math:`(k - 1, k]`, and ``PH(Geometric)`` is ``DiscreteTimeRegression`` with
 ``baseline="constant"``; use :doc:`Discrete-Time Hazard Regression` for a
-baseline left free.
+baseline left free. As their likelihoods are those of the continuous
+regressions, these two are proven to be at their maximum
+(``counts.maximum`` is ``"verified"``) on the same data; the other discrete
+baselines, and ``PO``, are ``"not proven"``. A group in which nothing failed is
+refused with any of them.
 
 ``Poisson`` counts from 0, so a row of ``fit_tvc`` that enters at 0 has
 survived count 0 (a warning says so); give ``xl=-1`` to one that could have

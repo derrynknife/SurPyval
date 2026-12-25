@@ -28,6 +28,7 @@ competing_risks.regression._discrete_time_engine`.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -71,6 +72,10 @@ from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import (
+    accepts_surpyval_data,
+    covariates_optional,
+)
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -1449,6 +1454,28 @@ def _refuse_forms(x: Any, c: Any, tr: Any) -> None:
         )
 
 
+def _refuses_changing_covariates(fit: Callable) -> Callable:
+    """Refuse a ``SurpyvalData`` whose covariates change over time, which
+    has no argument of ``fit`` to go in: it would be read as a data set of
+    one cause."""
+
+    @functools.wraps(fit)
+    def wrapper(self: Any, x: Any = None, *args: Any, **kwargs: Any) -> Any:
+        if getattr(x, "time_varying_covariates", None) is not None:
+            raise ValueError(
+                "The SurpyvalData x has covariates that change over time, "
+                "which fit does not take. Give them to "
+                "DiscreteTimeCompetingRisks.fit_tvc as start-stop rows: "
+                "i, xl, xr, the cause e on the row that ends at each "
+                "failure, and Z."
+            )
+        if x is None:
+            return fit(self, *args, **kwargs)
+        return fit(self, x, *args, **kwargs)
+
+    return wrapper
+
+
 def _fitted(
     x: npt.NDArray,
     e: npt.NDArray,
@@ -1639,6 +1666,10 @@ class DiscreteTimeCompetingRisks_:
             "covariates on the hazard of each cause per count"
         )
 
+    @dataframe_covariates
+    @_refuses_changing_covariates
+    @accepts_surpyval_data
+    @covariates_optional
     def fit(
         self,
         x: npt.ArrayLike,
@@ -1659,7 +1690,9 @@ class DiscreteTimeCompetingRisks_:
         ----------
         x : array like
             Each life's count: the count it failed on, or the last count it
-            survived. Whole numbers; a failure on count 1 or later.
+            survived. Whole numbers; a failure on count 1 or later. Or a
+            :class:`~surpyval.SurpyvalData` holding the lives and their
+            causes (and then the other data arguments are left out).
         Z : array like, DataFrame or None
             The covariates, one row per life (a 1-D array for one
             covariate), the same for every cause. A DataFrame's column
@@ -1735,6 +1768,7 @@ class DiscreteTimeCompetingRisks_:
         x_, c_, n_, tl_ = as_count_rows(x, flags, n, tl, None)
         e_ = check_c_and_e(c_, e_)
         Zarr, names = count_covariates(Z, x_.size)
+        names = names or fit_columns()
         keep = n_ > 0
         if Zarr.shape[1]:
             from surpyval.utils.covariates import finite_covariate_mask

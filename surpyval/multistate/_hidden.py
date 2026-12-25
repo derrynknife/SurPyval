@@ -417,6 +417,69 @@ class Hidden:
         )
         return fitted, aliased, aliased_initial
 
+    def run_offs(
+        self, Z: npt.NDArray, read: npt.NDArray, starts: tuple
+    ) -> list[tuple]:
+        r"""The directions of the search vector along which no unit's
+        likelihood falls, as covariates separate the readings: ``(key,
+        columns of Z, direction)``, ``key`` the pair or the initial state.
+
+        A unit's likelihood is a sum over its paths of true states of
+        products of probabilities. The chance :math:`e_{ro}(z)` of a row
+        recorded as ``o`` in state ``r`` rises with its logit, and that of
+        every other reading of ``r`` falls, on any path; the rest does not
+        move. So a direction that moves the logit at no row recorded as
+        ``o`` down, and at no other that could be a reading of ``r`` up,
+        lowers no term of any unit's likelihood. Of an initial probability
+        the same holds with the units that can only have started in the
+        state, those that cannot, and those that might have, whose logit
+        may not move. Whether it raises a unit's likelihood is for the
+        caller to see (``PanelMultiState._fit``).
+
+        ``read`` are the readings of the rows ``Z``, and ``starts`` the
+        units' first rows with the states each could have been in there, a
+        mask a row."""
+        from surpyval.univariate.trials_maximum import separating_line
+
+        out = []
+        sets = (
+            (self.effects, self.free_pairs, 0, self.n_e),
+            (
+                self.initial_effects,
+                self.initial_states,
+                self.n_emit,
+                self.n_emit + self.n_pi,
+            ),
+        )
+        first, own = starts
+        for effects, keys, base, coefs in sets:
+            for k, key in enumerate(keys):
+                mine = np.flatnonzero(effects.on == k)
+                if mine.size == 0:
+                    continue
+                cols = effects.col[mine]
+                if isinstance(key, tuple):
+                    rows = self.informs(read, key[0])
+                    X = Z[rows][:, cols]
+                    up = read[rows] == key[1]
+                    down = ~up
+                else:
+                    X = Z[first][:, cols]
+                    can = own[:, key]
+                    others = np.delete(own, key, axis=1).any(axis=1)
+                    up, down = can, others
+                if not (up.any() and down.any()):
+                    continue
+                line = separating_line(X, up, down)
+                if line is None:
+                    continue
+                a, g = line
+                d = np.zeros(self.n)
+                d[base + k] = a + float(g @ effects.mean[mine])
+                d[coefs + mine] = g * effects.sd[mine]
+                out.append((key, cols[g != 0], d))
+        return out
+
     def aliased_effects(self) -> list[tuple]:
         """The ``(pair or state, column of Z)`` of each coefficient on a
         probability that was asked for and could not be estimated."""
