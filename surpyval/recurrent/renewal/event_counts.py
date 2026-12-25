@@ -270,8 +270,6 @@ class NewUnitCount(CountDistribution):
     mean : float or numpy.ndarray
         The expected number of events, as ``mcf`` gives it; ``inf`` where
         it is infinite.
-    infinite : float or numpy.ndarray
-        The probability of infinitely many events: 0 for ``q >= 0``.
     """
 
     def __init__(
@@ -295,13 +293,14 @@ class NewUnitCount(CountDistribution):
         ]
 
     @cached_property
-    def _tables(self) -> Any:
+    def _tables(self) -> Any:  # type: ignore[override]
         # (worked out when first asked for: the mean needs none of it)
         return [(t[:-1] - t[1:], 1.0 - t[1:]) for t in self._at_least]
 
     @property
     def infinite(self) -> Any:
-        """The probability of infinitely many events."""
+        """The probability of infinitely many events, of the shape of the
+        periods: 0 for ``q >= 0``."""
         return self._shaped([float(t[-1]) for t in self._at_least])
 
     def _past(self, cdf: npt.NDArray) -> float:

@@ -1052,20 +1052,20 @@ class BayesianRecurrence(BayesianResult):
         >>> bool(several.mean[1] == nxt.mean)
         True
         """
-        start, end, systems = read_periods(
+        first, last, units = read_periods(
             start, end, duration, self.end, systems
         )
         means = period_means(
-            lambda x: self._values("cif", x), start, end, systems
+            lambda x: self._values("cif", x), first, last, units
         )
         gamma = None
         if self.posterior.exact is not None:
             # an HPP's rate is Gamma(a, b): the period's mean is
             # Gamma(a, b / exposure)
             a, b = self.posterior.exact["params"]
-            gamma = (float(a), float(b) / (systems * (end - start)))
+            gamma = (float(a), float(b) / (units * (last - first)))
         return CountPrediction(
-            means, self.posterior.weights, start, end, systems, gamma
+            means, self.posterior.weights, first, last, units, gamma
         )
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
@@ -1518,15 +1518,15 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         """The predictive distribution of the number of events in a
         period for ``systems`` systems with covariates ``Z``, or in each
         of an array of periods (see :meth:`BayesianRecurrence.count`)."""
-        start, end, systems = read_periods(
+        first, last, units = read_periods(
             start, end, duration, self.end, systems
         )
         scale = self._scale(Z)
         means = period_means(
-            lambda x: self._values("cif", x, scale), start, end, systems
+            lambda x: self._values("cif", x, scale), first, last, units
         )
         return CountPrediction(
-            means, self.posterior.weights, start, end, systems
+            means, self.posterior.weights, first, last, units
         )
 
 
@@ -1792,14 +1792,14 @@ class BayesianCauseSpecific(SerialisableMixin):
             return self._cause(event).count(
                 start, end, duration=duration, systems=systems
             )
-        start, end, systems = read_periods(
+        first, last, units = read_periods(
             start, end, duration, self.end, systems
         )
         means = period_means(
-            lambda x: self._total("cif", x), start, end, systems
+            lambda x: self._total("cif", x), first, last, units
         )
         weights = np.full(len(means), 1.0 / len(means))
-        return CountPrediction(means, weights, start, end, systems)
+        return CountPrediction(means, weights, first, last, units)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each cause's fit in words, one after another."""

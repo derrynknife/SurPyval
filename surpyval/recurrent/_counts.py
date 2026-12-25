@@ -117,7 +117,7 @@ class CountDistribution:
     upper]`` axis.
     """
 
-    #: The expected number of events.
+    # The expected number of events.
     mean: Any
     #: The shape of the periods: ``()`` for one given by scalars.
     _periods: tuple = ()
@@ -139,7 +139,7 @@ class CountDistribution:
     ) -> npt.NDArray:
         """``one(pmf, cdf)`` of every period, for the values ``asked``."""
         if self._periods == ():
-            return one(*self._tables[0])  # type: ignore[no-any-return]
+            return one(*self._tables[0])
         rows = [one(*table) for table in self._tables]
         return np.asarray(rows, dtype=float).reshape(
             self._periods + np.shape(asked)
