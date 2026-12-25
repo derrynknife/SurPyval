@@ -2117,7 +2117,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2174,7 +2174,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``, as above.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 
@@ -3225,6 +3225,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             theta, model, base, rows, steep_at=xs, warn=at is None
         )
         parts = list(turns)
+        # (to the start of a piece, as finely as the shapes need)
+        to_start = whole.split(model.path.finer)
         order = in_order(parts)
         zero = np.zeros(n)
         with np.errstate(all="ignore"):
@@ -3253,7 +3255,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             each = []
             for lo, hi in zip(edges.T[:-1], edges.T[1:]):
                 reaches = (
-                    log_integrand(th, whole, some, here, lo, zero[i], True)
+                    log_integrand(th, to_start, some, here, lo, zero[i], True)
                     - at
                 )
                 each.append(reaches[None] + fails(whole, lo, hi))
@@ -3557,7 +3559,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         mode: Any = None,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -3614,7 +3616,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             ``random_state``), as :meth:`param_cb`'s. The last three need the
             data the model was fitted to.
         n_boot : int, optional
-            The number of bootstrap refits (200 if left out).
+            The number of bootstrap refits (1000 if left out).
         random_state : optional
             The bootstrap's seed.
 

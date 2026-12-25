@@ -745,13 +745,6 @@ refusal_wanted`). ``kept`` are the columns of ``Z`` that are free to run
         refuse_runoff(Runoff(direction, found[1], **said), ways, names)
 
 
-#: Those of a penalised fit that leaves such a coefficient unpenalised.
-PENALISE_IT = (
-    "Give it a penalizer above 0, which keeps the coefficient finite, or "
-    "leave the covariate out."
-)
-
-
 def unpenalised(penalizer: Any, p: int) -> npt.NDArray:
     """The columns, of ``p``, that ``penalizer`` leaves unpenalised."""
     try:

@@ -665,6 +665,7 @@ _NAMED: tuple[Group, ...] = (
         "new-pool-families",
         (
             _c("test_coverage_generalized_gamma.py"),
+            _c("test_coverage_cured_share.py"),
             _c("test_coverage_promotion_time_cure.py"),
             _c("test_coverage_laplace_frailty.py"),
         ),
@@ -852,6 +853,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
+            _c("test_coverage_cox_sampled.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),

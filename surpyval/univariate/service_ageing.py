@@ -1704,7 +1704,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2105,7 +2105,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2236,7 +2236,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2433,7 +2433,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2480,7 +2480,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2525,7 +2525,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         method = self._checked(name, method, bound)
@@ -2559,7 +2559,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -2608,7 +2608,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         method = self._checked("quantile_cb_at_interval", method, bound)

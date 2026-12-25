@@ -1,0 +1,229 @@
+"""The mean time to a unit's next failure, and its chance of none, for the
+Poisson processes (``NextFailureAnswersMixin``) and Jelinski-Moranda.
+
+The references are mpmath's quadrature of exp(-(Lambda(a + x) -
+Lambda(a))) with each model's cumulative intensity written out here, not
+the package's formulas."""
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+from surpyval.recurrent import (
+    HPP,
+    CoxLewis,
+    CrowAMSAA,
+    Duane,
+    GoelOkumoto,
+    InflectionS,
+    JelinskiMoranda,
+    MusaOkumoto,
+    RayleighDefects,
+    YamadaDelayedS,
+)
+from surpyval.recurrent.parametric.next_failure_answers import (
+    scaled_upper_gamma,
+)
+
+mp = pytest.importorskip("mpmath")
+
+#: Each model's cumulative intensity, written out (mpmath numbers)
+CIF = {
+    "HPP": lambda t, lam: lam * t,
+    "CrowAMSAA": lambda t, alpha, beta: (t / alpha) ** beta,
+    "Duane": lambda t, a, b: b * t**a,
+    "CoxLewis": lambda t, alpha, beta: mp.exp(alpha)
+    * (mp.exp(beta * t) - 1)
+    / beta,
+    "MusaOkumoto": lambda t, lam0, theta: mp.log(1 + lam0 * theta * t) / theta,
+}
+FITTERS = {
+    "HPP": HPP,
+    "CrowAMSAA": CrowAMSAA,
+    "Duane": Duane,
+    "CoxLewis": CoxLewis,
+    "MusaOkumoto": MusaOkumoto,
+}
+
+
+def exact_mean(name, params, age):
+    """The integral of the next failure's survival function, in 40 digits:
+    the time ahead is mapped to (0, 1) as x = s u / (1 - u), with s within
+    a factor 2 of the time to the first expected failure, so the
+    quadrature sees the whole tail."""
+    cif = CIF[name]
+    with mp.workdps(40):
+        a = mp.mpf(age)
+        p = [mp.mpf(v) for v in params]
+        base = cif(a, *p)
+        # the scale: about the time to the first expected failure
+        s = mp.mpf(2) ** -60
+        while cif(a + s, *p) - base < 1:
+            s *= 2
+
+        def integrand(u):
+            if u >= 1:
+                return mp.mpf(0)
+            x = s * u / (1 - u)
+            ahead = cif(a + x, *p) - base
+            # e^-250 is far below 40 digits; mpmath would otherwise work
+            # out exp(-e^(huge)) to every digit, which takes forever
+            if ahead > 250:
+                return mp.mpf(0)
+            return mp.exp(-ahead) * s / (1 - u) ** 2
+
+        return float(mp.quad(integrand, [0, mp.mpf("0.5"), mp.mpf("0.9"), 1]))
+
+
+CASES = [
+    ("HPP", [0.1], [0.0, 50.0]),
+    ("CrowAMSAA", [10.0, 0.5], [0.0, 3.0, 1000.0]),
+    ("CrowAMSAA", [10.0, 1.0], [0.0, 7.0, 1e5]),
+    ("CrowAMSAA", [10.0, 2.0], [0.0, 10.0, 100.0]),
+    ("CrowAMSAA", [10.0, 5.0], [0.0, 10.0, 40.0]),
+    ("Duane", [0.7, 0.3], [0.0, 5.0, 500.0]),
+    ("Duane", [1.8, 0.02], [0.0, 5.0, 50.0]),
+    ("CoxLewis", [-2.0, 0.05], [0.0, 10.0, 100.0]),
+    ("CoxLewis", [-2.0, 1e-4], [0.0, 10.0]),
+    ("MusaOkumoto", [2.0, 0.5], [0.0, 10.0, 1000.0]),
+]
+
+
+@pytest.mark.parametrize("name, params, ages", CASES)
+def test_the_mean_is_the_integral_of_the_survival_function(name, params, ages):
+    model = FITTERS[name].from_params(params)
+    got = model.next_failure_mean(age=ages)
+    for value, age in zip(got, ages):
+        assert value == pytest.approx(exact_mean(name, params, age), rel=1e-10)
+
+
+@pytest.mark.parametrize("name, params, ages", CASES)
+def test_the_mean_is_that_of_next_failure_sf(name, params, ages):
+    """The issue's check: numerical integration of the package's own
+    ``next_failure_sf`` to 1e-8."""
+    model = FITTERS[name].from_params(params)
+    got = model.next_failure_mean(age=ages)
+    for value, age in zip(got, ages):
+        scale = value
+        integral, _ = quad(
+            lambda u: float(
+                model.next_failure_sf(scale * u / (1 - u), age=[age])[0]
+            )
+            * scale
+            / (1 - u) ** 2,
+            0.0,
+            1.0,
+            limit=400,
+            epsabs=0.0,
+            epsrel=1e-12,
+        )
+        assert value == pytest.approx(integral, rel=1e-8)
+
+
+def test_an_old_unit_of_a_power_law_and_a_shape_of_1():
+    """u = (a / alpha)^beta of 1e12 keeps every digit: the mean is then
+    1/lambda(a) times 1 - (1 - 1/beta)/u + ... At beta = 1 it is alpha at
+    every age."""
+    model = CrowAMSAA.from_params([1.0, 2.0])
+    age = 1e6
+    u = age**2
+    s = 0.5
+    series = 1 + (s - 1) / u + (s - 1) * (s - 2) / u**2
+    expected = 1.0 / (2.0 * age) * series
+    assert model.next_failure_mean(age=[age])[0] == pytest.approx(
+        expected, rel=1e-14
+    )
+    flat = CrowAMSAA.from_params([7.0, 1.0])
+    assert flat.next_failure_mean(age=[0.0, 1.0, 1e10]) == pytest.approx(
+        [7.0, 7.0, 7.0], rel=1e-13
+    )
+
+
+def test_cox_lewis_joins_the_constant_rate_as_its_slope_falls_to_0():
+    alpha, age = -2.0, 10.0
+    values = [
+        CoxLewis.from_params([alpha, b]).next_failure_mean(age=[age])[0]
+        for b in (1e-3, 1e-6, 1e-9, 1e-12, 0.0)
+    ]
+    rate = [np.exp(alpha + b * age) for b in (1e-3, 1e-6, 1e-9, 1e-12, 0.0)]
+    # (the mean is below 1 / lambda(a) by about b / lambda(a)^2 there)
+    for value, r, b in zip(values, rate, (1e-3, 1e-6, 1e-9, 1e-12, 0.0)):
+        assert value == pytest.approx(1 / r, rel=3 * b / r + 1e-14)
+    # a falling intensity: a finite count over all time, an infinite mean
+    falling = CoxLewis.from_params([alpha, -1e-6])
+    assert np.isinf(falling.next_failure_mean(age=[age])[0])
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        GoelOkumoto.from_params([30.0, 0.01]),
+        YamadaDelayedS.from_params([30.0, 0.02]),
+        InflectionS.from_params([30.0, 0.02, 2.0]),
+        RayleighDefects.from_params([30.0, 50.0]),
+        MusaOkumoto.from_params([2.0, 1.0]),
+        MusaOkumoto.from_params([2.0, 3.0]),
+    ],
+)
+def test_a_finite_count_or_a_heavy_tail_has_no_mean(model):
+    assert np.all(np.isinf(model.next_failure_mean(age=[0.0, 100.0])))
+
+
+def test_the_chance_of_no_further_failure():
+    """The issue's numbers: Goel-Okumoto a = 30, b = 0.01, at 200, 400
+    and 600; exactly exp(-30 e^(-0.01 a))."""
+    model = GoelOkumoto.from_params([30.0, 0.01])
+    ages = np.array([200.0, 400.0, 600.0])
+    got = model.next_failure_none(age=ages)
+    assert got.round(4) == pytest.approx([0.0172, 0.5773, 0.9283])
+    assert got == pytest.approx(np.exp(-30 * np.exp(-0.01 * ages)), rel=1e-13)
+    # where failures go on without limit, there is no chance of none
+    assert CrowAMSAA.from_params([10.0, 0.5]).next_failure_none(
+        age=[1e9]
+    ) == pytest.approx([0.0])
+
+
+def test_the_quadrature_of_a_model_without_a_closed_form():
+    """The generic path against the closed forms (it is used by the clocks
+    and change points), and its refusal of a logarithmic count."""
+    for name, params, ages in CASES[1:9]:
+        model = FITTERS[name].from_params(params)
+        closed = model.next_failure_mean(age=ages)
+        generic = [
+            model._integrated_mean(a, np.asarray(params, float)) for a in ages
+        ]
+        assert generic == pytest.approx(closed, rel=1e-9)
+    slow = MusaOkumoto.from_params([2.0, 2.0])
+    with pytest.raises(ValueError, match="more slowly than the time"):
+        slow._integrated_mean(10.0, np.array([2.0, 2.0]))
+
+
+def test_the_fitted_items_by_default():
+    rng = np.random.default_rng(20261225)
+    times = np.cumsum(rng.exponential(5.0, 30))
+    seen = times[times < 120]
+    x = np.append(seen, 120.0)
+    c = np.append(np.zeros(len(seen)), 1)
+    model = CrowAMSAA.fit(x, c=c)
+    assert model.next_failure_mean() == pytest.approx(
+        model.next_failure_mean(age=[120.0])
+    )
+
+
+def test_jelinski_moranda():
+    model = JelinskiMoranda.from_params([20, 0.01], n=15)
+    assert model.next_failure_mean() == pytest.approx(1 / (0.01 * 5))
+    done = JelinskiMoranda.from_params([20, 0.01], n=20)
+    assert np.isinf(done.next_failure_mean())
+
+
+def test_scaled_upper_gamma_against_mpmath():
+    with mp.workdps(30):
+        for s in (0.0, 0.2, 0.5, 1.0, 3.0):
+            for u in (0.0, 1e-3, 1.0, 29.9, 30.0, 31.0, 300.0, 1e8):
+                if s == 0 and u == 0:
+                    continue
+                exact = mp.exp(u) * mp.gammainc(s, u)
+                assert float(scaled_upper_gamma(s, u)) == pytest.approx(
+                    float(exact), rel=1e-13
+                )

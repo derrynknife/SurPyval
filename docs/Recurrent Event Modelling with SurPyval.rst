@@ -476,6 +476,7 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
+    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 
@@ -501,13 +502,16 @@ whether the same systems changed at an intervention.)
 
     assert abs(result.diff(10) - 2 / 3) < 1e-12
     assert result.p_value > 0.05 and result.tests["linear"]["p_value"] > 0.05
+    assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). The
-warnings say that three items are too few for either answer: the interval is
-too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
-line at zero. The difference stops at the end of the shorter follow-up
+and neither test finds a clear difference (p-values 0.39 and 0.38). Three
+pumps a site can be split into two groups of three in only 20 ways, too few
+for a permutation p-value below 0.1, so the tests are referred to Student's
+t, and a warning says so. The other warning says that three items are too
+few for the interval: it is too narrow. ``result.plot()`` draws the
+difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
 
@@ -529,19 +533,34 @@ over the times both groups are observed, up to the last such time
 :math:`\tau`. ``tests["constant"]`` uses :math:`w` as it is;
 ``tests["linear"]`` multiplies it by :math:`(\tau - t)/\tau`, giving early
 times more weight, which compares the average gap between the curves
-rather than the gap at the end. :math:`U^2 / \widehat{Var}(U)` is
-chi-squared with one degree of freedom when the groups' rates are the
-same. The robust variance of :math:`U` (the default) sums the square of
-each item's weighted deviations from its group's steps, so it allows for
-items differing in their rates; ``test_variance="poisson"`` assumes every
-item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+rather than the gap at the end. :math:`U` is divided by its robust
+standard error: each group's share of its variance is the jackknife one,
+the group's part of :math:`U` with each of its items left out in turn, so
+it allows for items differing in their rates. Its p-value is the share of
+the ways of splitting the items into groups of the same sizes (all of
+them up to 10,000, 999 at random past that, ``n_perm=``) whose statistic
+is at least as large as the observed one: a permutation test, which holds
+its level with few items. ``method="t"`` refers it to Student's t with
+Satterthwaite's degrees of freedom instead (with every item watched for
+the same time it is Welch's t test of the items' numbers of events), as
+the permutation test does where its splits are too few to reach the
+level. ``method="chi2"`` is the test as Cook, Lawless and Nadeau published
+it: :math:`U^2 / \widehat{Var}(U)` against chi-squared with one degree of
+freedom, with the Lawless-Nadeau robust variance (each item's weighted
+deviations from its group's steps, summed and squared), or, with
+``test_variance="poisson"``, a variance that assumes every item follows
+one Poisson process and is too small when they do not. The differences,
+their variances and the chi-squared tests match R's ``reda::mcfDiff`` and
+``reda::mcfDiff.test``.
 
-The robust variance is told from how the items of a group differ, so it
-takes a number of them. In simulations of groups that are the same, a 5%
-test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
-with 10 and 7% with 20. Below 10 items in either group a warning says so.
-It also says so where the items of a group do not differ at all, as in a
+The chi-squared test rests on large-sample theory, and with few items its
+variance is too small. In simulations of groups that are the same, a 5%
+chi-squared test rejected 14% to 21% of the time with 3 items per group, 9%
+to 14% with 5, 6% to 9% with 10 and 4.5% to 7% with 30; the permutation
+test 1.5% to 6% and the t test 1.5% to 7%, in each of 48 designs
+(``surpyval/tests/calibration/test_coverage_mcf_diff.py``). With
+``method="chi2"``, below 10 items in either group a warning says so. It
+also says so where the items of a group do not differ at all, as in a
 group without events: that group's share of the variance is then 0. Where
 the items of neither group differ (three machines with three failures each,
 against three with none) the whole variance is 0, which does not mean that
@@ -1272,8 +1291,24 @@ items, each from the end of its own observation (and, for a
 proportional-intensity model, with its own covariates). ``per_unit`` holds
 each unit's expected count (``unit_expected`` times ``n``, the units at each
 age), and ``probability`` its chance of at least one failure. Because counts
-are whole numbers the interval covers *at least* 90%. It treats the fitted
-parameters as exact, so with little data it is somewhat too narrow.
+are whole numbers the interval covers *at least* 90%.
+
+The interval carries the uncertainty of the fitted parameters as well as the
+count's: the expected count's logarithm is taken as normal about its estimate,
+with its delta-method standard error, and the count as Poisson given it.
+``uncertainty=None`` takes the parameters as exact, and gives the Poisson
+interval of the expected count. That one is too narrow with little data, and
+the more the further ahead: of the 90% intervals of a Crow-AMSAA fleet's
+failures one test length ahead (from 4 to 55 failures seen), it held 56% to
+59%, the default 94% to 95%.
+
+.. jupyter-execute::
+
+    known = surv.forecast(ca, age=[50, 50, 50, 50], horizon=[5, 10],
+                          alpha_ci=0.1, uncertainty=None)
+    print("by 60 hours, parameters taken as exact:", known.lower[-1], "to",
+          known.upper[-1], "; with their uncertainty:", fleet.lower[-1], "to",
+          fleet.upper[-1])
 
 .. jupyter-execute::
     :hide-code:
@@ -1283,11 +1318,15 @@ parameters as exact, so with little data it is somewhat too narrow.
 
     expected = float(ca.cif(60) - ca.cif(50))
     assert np.isclose(fleet.per_unit[0, -1], expected)
-    assert fleet.upper[-1] == poisson.ppf(0.95, 4 * expected)
-    _cover = poisson.cdf(fleet.upper[-1], 4 * expected) - poisson.cdf(
-        fleet.lower[-1] - 1, 4 * expected
+    assert np.allclose(fleet.expected, known.expected)
+    assert fleet.uncertainty == "fit"
+    assert known.upper[-1] == poisson.ppf(0.95, 4 * expected)
+    _cover = poisson.cdf(known.upper[-1], 4 * expected) - poisson.cdf(
+        known.lower[-1] - 1, 4 * expected
     )
     assert _cover >= 0.9, _cover
+    assert np.all(fleet.lower <= known.lower)
+    assert np.all(fleet.upper >= known.upper)
 
 Units that differ: a shared frailty
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1380,7 +1419,9 @@ cluster bootstrap's (``method="bootstrap"`` or ``"bca"``: the clusters
 resampled, each copy with a frailty of its own). The plain fits' residual diagnostics and
 ``diagnose()`` assume Poisson counts and are not offered on the frailty fit;
 compare the two fits with ``frailty_test()`` and ``aic()``. The forecast
-interval takes the fitted parameters as exact, as the Poisson one does. See
+interval of a gamma frailty carries the fitted parameters' uncertainty, as the
+Poisson one does (``uncertainty=None`` takes them as exact); a log-normal
+frailty's takes them as exact, with a warning that says so. See
 :doc:`counting/shared_frailty`.
 
 Inference and model checking
@@ -1519,7 +1560,7 @@ transformed event times fall from uniformity and calibrates the statistic with
 a parametric bootstrap, so its p-value accounts for the parameters having been
 estimated. A large p-value means the fitted intensity is consistent with the
 data. Each bootstrap replicate is a full refit, so keep ``n_boot`` modest
-while exploring (the default is 200):
+while exploring (the default is 1000):
 
 .. jupyter-execute::
 
@@ -1727,8 +1768,7 @@ builds a model from known values for simulation; ``GeneralizedOneRenewal``,
 
 The expected number of events of the model has no closed form, but it can be
 calculated: ``model.mcf(t)`` gives it to about 1e-6, and ``model.plot()`` draws
-it. ``count`` gives the probability of each number of events (for Kijima I;
-for Kijima II there is only the mean):
+it. ``count`` gives the probability of each number of events:
 
 .. jupyter-execute::
 
@@ -2109,19 +2149,21 @@ compares the two Kijima types:
 
 The true memory, ``m=2``, has the lowest AIC.
 
-The expected number of failures is calculated for ``m=1`` and ``m=np.inf``. With
-``m=2`` the next gap depends on the last two failure times, and ``mcf``
-simulates. As an option, ``method="corrected"`` simulates the same systems and takes out most
+The expected number of failures is calculated, whatever the memory. It can be
+simulated instead, with ``method="simulation"`` (or by giving ``items`` or
+``random_state``), which is a check on the calculation. As an option,
+``method="corrected"`` simulates the same systems and takes out most
 of the noise: a system's number of failures less the cumulative intensity it
 was exposed to is 0 on average, so that difference, known for every simulated
-system, tells how far its count is off by luck. Ten estimates of each
-kind, from 500 systems each:
+system, tells how far its count is off by luck. The calculation, and ten
+estimates of each kind from 500 systems each:
 
 .. jupyter-execute::
 
     seeds = range(10)
     plain = [ara_true.mcf(20, items=500, random_state=s) for s in seeds]
     corrected = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
+    print(f"calculated: {ara_true.mcf(20):.3f}")
     print(f"simulated: mean {np.mean(plain):.3f}, spread {np.std(plain, ddof=1):.3f}")
     print(f"corrected: mean {np.mean(corrected):.3f}, spread {np.std(corrected, ddof=1):.3f}")
 
@@ -2130,6 +2172,7 @@ kind, from 500 systems each:
     :hide-output:
 
     assert min(ara_aic, key=ara_aic.get) == 2, ara_aic
+    assert abs(np.mean(corrected) - ara_true.mcf(20)) < 0.02
 
 ``ARI`` fits the same way but with an intensity (counting process) baseline —
 ``CrowAMSAA`` (the default), ``Duane`` or ``CoxLewis`` — in place of a lifetime
@@ -2241,19 +2284,18 @@ Predicting with a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a renewal model, ``mcf`` gives the expected number of events for a new
-item. It is calculated for most of them (see `Arithmetic Reduction Models (ARA /
-ARI) with SurPyval`_); for a memory of two failures, as here, it is simulated
-(``items`` controls the number of simulated items, default 1000, and
-``random_state`` makes it reproducible). A prediction interval for the count
-comes from ``count(duration).interval()`` where the model has it, and otherwise from
-simulation: simulate many new items and read off the spread of their counts.
-Using the ARA model fitted above:
+item, calculated (see `Arithmetic Reduction Models (ARA / ARI) with
+SurPyval`_). A prediction interval for the count comes from
+``count(duration).interval()``. The same can be had from a simulation: simulate
+many new items and read off the spread of their counts.
+Using the ARA model fitted above, both ways:
 
 .. jupyter-execute::
 
     ara = ARA.fit(sim.x, sim.i, sim.c, m=2)
 
-    print("expected failures by t=20, 40:", ara.mcf([20, 40], random_state=1).round(2))
+    print("expected failures by t=20, 40:", ara.mcf([20, 40]).round(2))
+    print("90% interval for the number by t=40:", ara.count(40).interval(0.1))
 
     runs = ara.time_terminated_simulation_data(40, items=2000, random_state=2)
     counts = np.bincount(runs.i[runs.c == 0].astype(int), minlength=2001)[1:]
@@ -2275,27 +2317,37 @@ From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
 intensity then. :func:`surpyval.forecast` starts each item from its own state:
-``per_unit`` is each item's expected number of failures, calculated, and the
-interval is that of the fleet's count over simulated futures:
+``per_unit`` is each item's expected number of failures, calculated. The
+interval carries the uncertainty of the fitted parameters: it is read off
+10,000 simulated futures of each item, shared among 1000 sets of parameters
+drawn from the fit (``random_state`` seeds them). With ``uncertainty=None``
+the parameters are taken as known, and the probability of each number of
+failures is calculated, so the interval is that of the sum over the fleet,
+with nothing simulated:
 
 .. jupyter-execute::
 
     print("P(no failure in the next 5):", ara.next_failure_sf(5.0).round(3))
 
-    ahead = surv.forecast(ara, horizon=[5, 10], random_state=3)
+    ahead = surv.forecast(ara, horizon=[5, 10], random_state=1)
     print(ahead)
     print("expected failures in the next 10, each item:",
           ahead.per_unit[:, -1].round(2))
+    known = surv.forecast(ara, horizon=[5, 10], uncertainty=None)
+    print("in the next 10, parameters taken as known:", known.lower[-1], "to",
+          known.upper[-1])
 
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
-past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (1000 by default) behind the variance and the intervals.
-``ARA`` and ``ARI`` with a finite memory of 2 or more have expected numbers that
-are not calculated, and there they are averages over those futures too
-(``expected_simulated`` is ``True``). An item that entered observation late
-(``tl``) is as new at its entry (see above), and its times, and so its state,
-count from there.
+past which failures are not counted. The default takes a few seconds for tens
+of items and about half a minute for 500; ``items=1000, draws=100`` gives a
+rougher interval of the same kind in a fraction of that. The calculation with
+``uncertainty=None`` takes about 0.1 to 2 seconds an item, and
+``uncertainty=None, items=10000`` takes its variance and interval from that
+many simulated futures of each item instead, which is quicker for a large fleet
+(and is what happens where an item is expected to have more than 50 failures).
+An item that entered observation late (``tl``) is as new at its entry (see
+above), and its times, and so its state, count from there.
 
 .. jupyter-execute::
     :hide-code:
@@ -2307,6 +2359,14 @@ count from there.
     assert np.allclose(ahead.expected, ahead.per_unit.sum(axis=0))
     assert np.all(ahead.lower <= ahead.expected)
     assert np.all(ahead.expected <= ahead.upper)
+    assert ahead.uncertainty == "fit"
+    assert np.allclose(ahead.expected, known.expected)
+    assert np.all(ahead.variance > known.variance)
+    assert known.simulations is None
+    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3,
+                           uncertainty=None)
+    assert np.allclose(known.variance, _drawn.variance, rtol=0.05)
+    assert np.all(np.abs(known.upper - _drawn.upper) <= 1)
 
 When the items are part of a larger simulation of your own -- repairs that
 take time, shared crews, planned maintenance, other components -- step them
@@ -2736,12 +2796,13 @@ months:
         print(f"{mode:8s} next 12 months: expect {f.expected[-1]:.1f},"
               f" 90% prediction interval {f.lower[-1]:.0f} to {f.upper[-1]:.0f}")
 
-The modes' expected counts add up to the total's. The count of each mode is
-Poisson, and because the modes are independent so is the total, with the
-sum of their means; the interval is the Poisson one. As for a single
-process, the forecast treats the fitted parameters as exact, so with little
-data the interval is somewhat too narrow; ``total_cif_cb`` shows how
-uncertain the expected number itself is. ``surpyval.forecast(pumps, ...)``
+The modes' expected counts add up to the total's. Given its intensity the
+count of each mode is Poisson, and because the modes are independent so is
+the total, with the sum of their means. As for a single process the interval
+carries the uncertainty of the fitted parameters too, each mode's fitted
+apart (``uncertainty=None`` takes them as exact, and gives the Poisson
+interval, too narrow with little data); ``total_cif_cb`` shows how uncertain
+the expected number itself is. ``surpyval.forecast(pumps, ...)``
 is the same forecast of all modes, and ``age``, ``n`` and ``limit`` describe
 other units (a new pump is ``age=0``).
 

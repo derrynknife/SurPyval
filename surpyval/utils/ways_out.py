@@ -453,6 +453,10 @@ MISSING: dict[str, dict[str, Entry]] = {
             _not_built("the next failure"),
             "param_cb(name) for its parameters",
         ),
+        "next_failure_qf_cb": (
+            _not_built("a quantile of the time to the next failure"),
+            "param_cb(name) for its parameters",
+        ),
     },
     "NonParametricCounting": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
@@ -534,6 +538,8 @@ MISSING: dict[str, dict[str, Entry]] = {
             "mtbf_cb",
             "current_rate_cb",
             "next_failure_sf_cb",
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
         )
     },
     # -- degradation ------------------------------------------------------
@@ -654,6 +660,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         quantile_cb="next_failure_cri(x)",
         mean_cb="next_failure_cri(x)",
         next_failure_sf_cb="next_failure_cri(x)",
+        next_failure_qf_cb="next_failure_cri(x)",
     ),
     "BayesianCauseSpecific": _credible(
         cb="cri(x, event)",

@@ -1,13 +1,18 @@
 """The two-sample MCF comparison, ``mcf_diff``: its properties, its
-refusals and its sums against a direct (items x times) computation. The
-values against R's ``reda::mcfDiff`` are in
-``tests/reference/test_mcf_diff.py``."""
+refusals and its sums against a direct (items x times) computation, and
+its permutation and t references against their definitions. The values
+against R's ``reda::mcfDiff`` are in ``tests/reference/test_mcf_diff.py``;
+the size and power of the tests in
+``tests/calibration/test_coverage_mcf_diff.py``."""
 
 import json
+import warnings
+from itertools import combinations
 
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.stats import ttest_ind
 
 from surpyval.recurrent import MCFDiffResult, NonParametricCounting, mcf_diff
 from surpyval.utils.model_data import event_data
@@ -133,7 +138,7 @@ def test_sums_match_the_direct_computation_with_late_entry(weight, variance):
             d[k] = np.array(d[k])[keep]
     ma = _fit(a, tl=tl_a)
     mb = _fit(b, tl=tl_b)
-    result = mcf_diff(ma, mb, test_variance=variance)
+    result = mcf_diff(ma, mb, test_variance=variance, method="chi2")
     score, var = _direct(ma, mb, weight, variance)
     assert_allclose(result.tests[weight]["score"], score, rtol=1e-12)
     assert_allclose(result.tests[weight]["score_var"], var, rtol=1e-12)
@@ -151,7 +156,7 @@ def test_windowed_items_are_one_cluster(weight):
             x=[4, 9, 14, 20, 6, 20], i=[1, 1, 1, 1, 2, 2], c=[0, 0, 0, 1, 0, 1]
         )
     )
-    result = mcf_diff(a, b)
+    result = mcf_diff(a, b, method="chi2")
     score, var = _direct(a, b, weight, "robust")
     assert_allclose(result.tests[weight]["score"], score, rtol=1e-12)
     assert_allclose(result.tests[weight]["score_var"], var, rtol=1e-12)
@@ -234,7 +239,9 @@ def test_refusals_name_the_argument():
 
 
 def test_size_under_the_null_with_frailty():
-    """Both groups from the same mixed Poisson process (an exponential
+    """The chi-squared reference (``method="chi2"``, the published test;
+    the default's size is in ``tests/calibration/test_coverage_mcf_diff.py``).
+    Both groups from the same mixed Poisson process (an exponential
     frailty, coefficient of variation 1, so the Poisson variance is
     wrong), 20 items per group, 300 draws; the seed, the count and the
     bound were fixed before the result was seen.
@@ -262,7 +269,7 @@ def test_size_under_the_null_with_frailty():
                 i += [item] * (times.size + 1)
                 c += [0] * times.size + [1]
             groups.append(NonParametricCounting.fit(x, i=i, c=c))
-        result = mcf_diff(*groups)
+        result = mcf_diff(*groups, method="chi2")
         for w in rejections:
             rejections[w] += result.tests[w]["p_value"] < 0.05
         poisson_rejections += (
@@ -275,3 +282,214 @@ def test_size_under_the_null_with_frailty():
     # With the frailty the Poisson variance is too small, so its test
     # rejects too often.
     assert poisson_rejections > max(rejections.values())
+
+
+# -- the permutation and t references ---------------------------------------
+
+
+def _groups(rng, sizes, ends=None):
+    """Groups of items, each a Poisson process at rate 0.4 times a gamma
+    frailty of variance 1, watched to ``ends`` (10 by default)."""
+    out = []
+    for k, size in enumerate(sizes):
+        x, i, c = [], [], []
+        for item in range(size):
+            end = 10.0 if ends is None else ends[k][item]
+            n = rng.poisson(0.4 * rng.gamma(1.0, 1.0) * end)
+            times = np.sort(rng.uniform(0, end, n))
+            x += times.tolist() + [end]
+            i += [item] * (n + 1)
+            c += [0] * n + [1]
+        out.append(dict(x=x, i=i, c=c))
+    return out
+
+
+def _items(d):
+    """The items of a group's data, each its rows."""
+    ids = np.array(d["i"])
+    return [
+        {k: np.array(d[k])[ids == item].tolist() for k in ("x", "c")}
+        for item in np.unique(ids)
+    ]
+
+
+def _joined(items):
+    x, i, c = [], [], []
+    for k, item in enumerate(items):
+        x += item["x"]
+        i += [k] * len(item["x"])
+        c += item["c"]
+    return dict(x=x, i=i, c=c)
+
+
+def _quietly(*args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return mcf_diff(*args, **kwargs)
+
+
+@pytest.mark.parametrize("weight", ["constant", "linear"])
+def test_the_jackknife_variance_leaves_each_item_out(weight):
+    """Each group's part of the score, ``sum w dL``, refitted without
+    each of its items in turn, the weights held (and a time at which the
+    item left out was the group's only one at risk keeps the group's
+    increment): the variance is ``(n - 1) / n`` times the sum of squares
+    of those parts about their mean. Unequal watch, so that it is not a
+    multiple of the robust one."""
+    rng = np.random.default_rng(1226)
+    ends = [rng.uniform(5, 10, 5), np.full(6, 10.0)]
+    a, b = _groups(rng, (5, 6), ends)
+    result = _quietly(_fit(a), _fit(b), method="t")
+    grid = np.union1d(_fit(a).x, _fit(b).x)
+
+    def at_risk_and_counts(d):
+        r, n = np.zeros(grid.size), np.zeros(grid.size)
+        for item in _items(d):
+            r += grid <= max(item["x"])
+            for t, c in zip(item["x"], item["c"]):
+                n[np.searchsorted(grid, t)] += c == 0
+        return r, n
+
+    r_a, _ = at_risk_and_counts(a)
+    r_b, _ = at_risk_and_counts(b)
+    keep = (r_a > 0) & (r_b > 0)
+    w = np.where(keep, r_a * r_b / np.where(keep, r_a + r_b, 1), 0.0)
+    if weight == "linear":
+        tau = grid[keep].max()
+        w = w * (tau - grid) / tau
+    total = 0.0
+    for d in (a, b):
+        items = _items(d)
+        r_all, n_all = at_risk_and_counts(d)
+        whole = np.where(r_all > 0, n_all / np.where(r_all > 0, r_all, 1), 0)
+        parts = []
+        for k in range(len(items)):
+            r, n = at_risk_and_counts(_joined(items[:k] + items[k + 1 :]))
+            left = np.where(r > 0, n / np.where(r > 0, r, 1), whole)
+            parts.append(np.sum(w * left))
+        parts = np.array(parts)
+        total += (
+            (len(items) - 1) / len(items) * np.sum((parts - parts.mean()) ** 2)
+        )
+    assert_allclose(result.tests[weight]["score_var"], total, rtol=1e-12)
+
+
+def test_with_equal_watch_the_jackknife_is_n_over_n_minus_1_times_robust():
+    rng = np.random.default_rng(1227)
+    a, b = _groups(rng, (4, 7))
+    robust = _quietly(_fit(a), _fit(b), method="chi2")
+    t = _quietly(_fit(a), _fit(b), method="t")
+    # Group b against an identical copy of itself: the score's variance
+    # is twice b's part, robust or jackknife, at the weight 7 * 7 / 14;
+    # against a, at 4 * 7 / 11. Every item is at risk to the end, so each
+    # weight is the same at every time, and b's part goes with its square.
+    b_robust = _quietly(_fit(b), _fit(b), method="chi2")
+    b_jack = _quietly(_fit(b), _fit(b), method="t")
+    scale = (28 / 11 / 3.5) ** 2
+    for weight in ("constant", "linear"):
+        assert t.tests[weight]["score"] == pytest.approx(
+            robust.tests[weight]["score"], rel=1e-12
+        )
+        assert b_jack.tests[weight]["score_var"] == pytest.approx(
+            b_robust.tests[weight]["score_var"] * 7 / 6, rel=1e-12
+        )
+        part_b = b_robust.tests[weight]["score_var"] / 2 * scale
+        part_a = robust.tests[weight]["score_var"] - part_b
+        assert t.tests[weight]["score_var"] == pytest.approx(
+            part_a * 4 / 3 + part_b * 7 / 6, rel=1e-12
+        )
+
+
+def test_the_t_reference_is_welch_s_t_on_the_items_counts():
+    """Every item watched to 10 and the constant weight: the score is the
+    weight times the difference of the groups' mean counts, the jackknife
+    variance that of Welch's t, and the degrees of freedom Welch's."""
+    rng = np.random.default_rng(1228)
+    a, b = _groups(rng, (4, 6))
+    result = _quietly(_fit(a), _fit(b), method="t")
+    counts = [
+        [sum(c == 0 for c in item["c"]) for item in _items(d)] for d in (a, b)
+    ]
+    welch = ttest_ind(counts[0], counts[1], equal_var=False)
+    test = result.tests["constant"]
+    assert test["reference"] == "t"
+    assert np.sqrt(test["statistic"]) == pytest.approx(abs(welch.statistic))
+    assert test["p_value"] == pytest.approx(welch.pvalue, rel=1e-10)
+    assert test["df"] == pytest.approx(welch.df, rel=1e-10)
+
+
+def test_the_permutation_p_value_counts_every_arrangement():
+    """4 items against 4: all 70 arrangements of the labels, each refitted
+    and its studentised score compared with the observed one."""
+    rng = np.random.default_rng(1229)
+    a, b = _groups(rng, (4, 4))
+    result = _quietly(_fit(a), _fit(b))
+    items = _items(a) + _items(b)
+    statistics = []
+    # (the first arrangement, 0 to 3 in group a, is the observed one)
+    for chosen in combinations(range(8), 4):
+        rest = [k for k in range(8) if k not in chosen]
+        got = _quietly(
+            _fit(_joined([items[k] for k in chosen])),
+            _fit(_joined([items[k] for k in rest])),
+            method="t",
+        )
+        statistics.append({w: got.tests[w]["statistic"] for w in got.tests})
+    for w in ("constant", "linear"):
+        seen = statistics[0][w]
+        count = sum(row[w] >= seen * (1 - 1e-9) for row in statistics)
+        test = result.tests[w]
+        assert test["reference"] == "permutation"
+        assert test["exact"] and test["arrangements"] == 70
+        assert test["p_value"] == pytest.approx(count / 70)
+    assert result.method == "permutation"
+    assert "permutation, all 70 arrangements" in repr(result)
+
+
+def test_too_few_arrangements_give_the_t_reference_saying_so():
+    rng = np.random.default_rng(1230)
+    a, b = _groups(rng, (3, 3))
+    with pytest.warns(UserWarning, match=r"only 20 ways.*below 0\.1"):
+        result = mcf_diff(_fit(a), _fit(b))
+    t = _quietly(_fit(a), _fit(b), method="t")
+    for w in ("constant", "linear"):
+        assert result.tests[w]["reference"] == "t"
+        assert result.tests[w]["p_value"] == t.tests[w]["p_value"]
+    # at a level the arrangements can reach, they are used
+    loose = _quietly(_fit(a), _fit(b), alpha_ci=0.2)
+    assert loose.tests["constant"]["reference"] == "permutation"
+
+
+def test_random_arrangements_are_seeded_and_counted_with_the_observed():
+    rng = np.random.default_rng(1231)
+    a, b = _groups(rng, (9, 9))
+    one = mcf_diff(_fit(a), _fit(b), n_perm=199, random_state=5)
+    two = mcf_diff(_fit(a), _fit(b), n_perm=199, random_state=5)
+    assert one.tests == two.tests
+    test = one.tests["constant"]
+    assert not test["exact"] and test["arrangements"] == 199
+    hits = test["p_value"] * 200
+    assert hits == pytest.approx(round(hits)) and hits >= 1
+
+
+def test_the_references_refuse_what_they_cannot_do():
+    a, b = _fit(A), _fit(B)
+    with pytest.raises(ValueError, match="method"):
+        mcf_diff(a, b, method="exact")
+    with pytest.raises(ValueError, match="test_variance='robust'"):
+        mcf_diff(a, b, test_variance="poisson", method="t")
+    with pytest.raises(ValueError, match="n_perm"):
+        mcf_diff(a, b, n_perm=0)
+    # the Poisson variance's test is chi-squared, by default
+    assert mcf_diff(a, b, test_variance="poisson").method == "chi2"
+
+
+def test_a_result_saved_before_the_references_reads_as_chi_squared():
+    d = _quietly(_fit(A), _fit(B), method="chi2").to_dict()
+    del d["method"]
+    assert MCFDiffResult.from_dict(d).method == "chi2"
+
+
+def test_the_chi_squared_warning_names_the_permutation_test():
+    with pytest.warns(UserWarning, match="method='permutation'"):
+        mcf_diff(_fit(A), _fit(B), method="chi2")

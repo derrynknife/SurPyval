@@ -126,7 +126,6 @@ from surpyval.univariate.regression._summary import (
     coefficient_table,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
-    WindowSums,
     newton_raphson,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
@@ -162,7 +161,6 @@ from surpyval.utils.ipcw import (
     censoring_factors,
     censoring_survival,
     entry_factors,
-    not_entered,
     step_at,
     step_left_limit,
 )
@@ -199,6 +197,7 @@ from surpyval.utils.weights import (
     sandwich,
     warn_if_few_effective,
 )
+from surpyval.utils.window_sums import WindowSums, at_risk_counts
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -700,11 +699,18 @@ def _fit_cause(
         off = runoff[0]
         runaway = [int(kept[k]) for k in off]
         maximum, proportion = runoff[1], runoff[2]
-        # The weights, all positive, are fixed when the coefficients are
-        # fitted, so the partial likelihood is concave, and its maximum is
+        # The weights are fixed when the coefficients are fitted. Where none
+        # is negative the partial likelihood is concave, and its maximum is
         # proven as CoxPH's is
-        if maximum != "no finite maximum" and not (
-            maximum in PASSED_CHECKS and estimates_only_active()
+        concave = all(
+            np.all(part.sets.G_t >= 0)
+            and np.all(part.sets.competing_over_G >= 0)
+            for part in fitted
+        )
+        if (
+            concave
+            and maximum != "no finite maximum"
+            and not (maximum in PASSED_CHECKS and estimates_only_active())
         ):
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 score, info = newton_derivatives(res.x)
@@ -1314,32 +1320,20 @@ def _entry_martingale(
     the derivative of the estimate itself (not its Nelson-Aalen form:
     many units can enter at one time, and ``h`` is then not small).
     """
-    order = np.argsort(entry, kind="mergesort")
-    sorted_entry = entry[order]
-    entered = np.concatenate([[0.0], _cumsum(n[order])])
-    lo = np.searchsorted(sorted_entry, times, side="left")
-    hi = np.searchsorted(sorted_entry, times, side="right")
-    d_L = entered[hi] - entered[lo]
-    gone = np.concatenate([[0.0], _cumsum(n)])[
-        np.searchsorted(x, times, side="right")
-    ]
-    spanning = entered[lo] - gone
+    at = np.searchsorted(times, entry, side="left")
+    own = (at < times.size) & (times[np.minimum(at, times.size - 1)] == entry)
+    d_L = np.bincount(at[own], n[own], times.size)
+    # (each row is counted at the times s with tl < s < x)
+    first = np.searchsorted(times, entry, side="right")
+    last = np.searchsorted(times, x, side="left")
+    spanning = at_risk_counts(first, last, n, times.size)
     ok = (spanning > 0) & np.any(q != 0, axis=1)
     safe = np.where(ok, spanning, 1.0)
     jump = np.where(ok[:, None], q / safe[:, None], 0.0)
-    drift = np.concatenate(
-        [
-            np.zeros((1, q.shape[1])),
-            np.cumsum(jump * (d_L / (safe + d_L))[:, None], axis=0),
-        ]
-    )
     # The compensator over the entry times s with tl_i <= s < x_i
-    out = (
-        drift[np.searchsorted(times, x, side="left")]
-        - drift[np.searchsorted(times, entry, side="left")]
+    out = WindowSums(at, last, times.size).by_row(
+        jump * (d_L / (safe + d_L))[:, None]
     )
-    at = np.searchsorted(times, entry, side="left")
-    own = (at < times.size) & (times[np.minimum(at, times.size - 1)] == entry)
     out[own] -= jump[at[own]]
     return out
 
@@ -1360,21 +1354,21 @@ def _censoring_martingale(
     ``tl_i < u <= x_i``."""
     inv = np.searchsorted(times, x[is_censored])
     censored = np.bincount(inv, weights=n[is_censored], minlength=times.size)
-    first = np.searchsorted(x, times, side="left")
-    at_risk = _cumsum(n[::-1])[::-1][first]
-    if entry is not None:
-        at_risk = at_risk - not_entered(entry, n, times)
-    out = np.zeros((x.size, q.shape[1]))
-    # The compensator up to each row's time, and the jump of a censored row
-    drift = np.concatenate(
-        [
-            np.zeros((1, q.shape[1])),
-            np.cumsum(q * (censored / at_risk**2)[:, None], axis=0),
+    last = np.searchsorted(times, x, side="right")
+    # The compensator up to each row's time (from its entry), and the jump
+    # of a censored row
+    if entry is None:
+        at_risk = _cumsum(n[::-1])[::-1][
+            np.searchsorted(x, times, side="left")
         ]
-    )
-    out -= drift[np.searchsorted(times, x, side="right")]
-    if entry is not None:
-        out += drift[np.searchsorted(times, entry, side="right")]
+        drift = np.cumsum(q * (censored / at_risk**2)[:, None], axis=0)
+        out = -np.concatenate([np.zeros((1, q.shape[1])), drift])[last]
+    else:
+        first = np.searchsorted(times, entry, side="right")
+        at_risk = at_risk_counts(first, last, n, times.size)
+        out = -WindowSums(first, last, times.size).by_row(
+            q * (censored / at_risk**2)[:, None]
+        )
     out[is_censored] += (q / at_risk[:, None])[inv]
     return out
 
@@ -1850,7 +1844,7 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
     times the prefix sum of ``v_i / G(x_i-)`` over the competing failures
     before ``t``. Differentiable by autograd. With delayed entry the rows
     under observation are summed on their own
-    (:class:`~surpyval.univariate.regression.proportional_hazards.cox_likelihood.WindowSums`,
+    (:class:`~surpyval.utils.window_sums.WindowSums`,
     ``O(N log N)``), never as the rows that have not left less those still
     to enter: where those have by far the larger risks, that difference is
     rounding.
@@ -2911,7 +2905,7 @@ class FineGrayModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         stratum: Any = None,
     ) -> npt.NDArray:
@@ -2967,7 +2961,7 @@ class FineGrayModel(
         method : str, optional
             ``"bootstrap"`` (the default) or ``"wald"``.
         n_boot : int, optional
-            The number of refits, by default 200 (bootstrap only).
+            The number of refits, by default 1000 (bootstrap only).
         random_state : optional
             The seed of the resamples, as every SurPyval draw takes it.
         stratum : optional

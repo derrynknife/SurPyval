@@ -61,6 +61,7 @@ from surpyval.utils.validation import (
     BOUNDS,
     check_bound_method,
     check_option,
+    warn_outside_unit_interval,
     warn_past_tested,
 )
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -789,6 +790,151 @@ class JelinskiMorandaModel(SerialisableMixin):
         (``inf`` when no fault is left)."""
         rate = self.current_rate()
         return float(np.inf) if rate == 0 else 1.0 / rate
+
+    def next_failure_mean(self) -> float:
+        """
+        The mean time to the next failure, :math:`1 / (\\phi (N - n))`
+        before the last fault is found, and ``inf`` after it (no fault
+        left): :meth:`mtbf`, by the name the other models use.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> JelinskiMoranda.from_params([20, 0.01], n=15).next_failure_mean()
+        20.0
+        >>> JelinskiMoranda.from_params([20, 0.01], n=20).next_failure_mean()
+        inf
+        """
+        return self.mtbf()
+
+    def next_failure_mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`next_failure_mean`: :meth:`mtbf_cb`,
+        by the name the other models use (its arguments and methods). A
+        time is a life: the lower bound is the cautious one, and the upper
+        bound is ``inf`` where no fault left is inside the bounds.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_mean_cb(bound="lower").round(2)
+        np.float64(6.78)
+        """
+        check_alpha_ci(alpha_ci)
+        # (mtbf_cb, called from here, leaves the warning to its caller,
+        # which refuses a wrong method or side first)
+        self._check_method(method, "next_failure_mean_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        return self.mtbf_cb(
+            alpha_ci,
+            bound,
+            method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+
+    def next_failure(
+        self,
+        within: float | None = None,
+        quantiles: ArrayLike = (0.1, 0.5, 0.9),
+        alpha_ci: float = 0.1,
+        bound: str = "lower",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> dict:
+        """
+        What the model says of the next failure, as plain data: the
+        dictionary of ``ParametricRecurrenceModel.next_failure``'s units,
+        for the one campaign. The time to the next failure is exponential
+        at the rate :meth:`current_rate`, so each quantile is
+        :math:`-\\log(1 - p)` times :meth:`mtbf`, and its bounds are those
+        of :meth:`mtbf_cb` (``method``, ``'lr'`` by default), scaled.
+
+        With ``bound="lower"`` (the default, at ``alpha_ci=0.1``) the
+        times are lower bounds and the chance of a failure within
+        ``within`` an upper bound; ``"upper"`` gives the other side,
+        ``"two-sided"`` both as ``[lower, upper]``. The chance of no
+        further failure is 1 once every fault is found, else 0.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> answer = JelinskiMoranda.fit(x).next_failure(
+        ...     within=10.0, quantiles=[0.5]
+        ... )
+        >>> round(answer["mean"], 2), round(answer["mean_bound"], 2)
+        (22.06, 8.29)
+        """
+        check_alpha_ci(alpha_ci)
+        self._check_method(method, "next_failure")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        probs = np.atleast_1d(np.asarray(quantiles, dtype=float)).reshape(-1)
+        outside = warn_outside_unit_interval(probs, "next_failure")
+        probs = np.where(outside, np.nan, probs)
+        mean = self.mtbf()
+        cb = np.asarray(
+            self.mtbf_cb(
+                alpha_ci,
+                bound,
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            ),
+            dtype=float,
+        )
+        with np.errstate(invalid="ignore"):
+            level = -np.log1p(-probs)
+
+        def plain(value: Any) -> Any:
+            array = np.asarray(value, dtype=float)
+            return array.tolist() if array.ndim else float(array)
+
+        def time(m: Any, h: float) -> Any:
+            # (a time of 0 asked of an infinite mean is 0)
+            with np.errstate(invalid="ignore"):
+                return np.where(h == 0, 0.0, h * np.asarray(m, dtype=float))
+
+        out: dict[str, Any] = {}
+        out["within"] = None if within is None else float(within)
+        out["p_within"] = None
+        out["p_within_bound"] = None
+        if within is not None:
+            ahead = float(within)
+            with np.errstate(divide="ignore"):
+                out["p_within"] = float(-np.expm1(-ahead / mean))
+                # the chance falls as the mean rises: its sides swap
+                chance = -np.expm1(-ahead / cb)
+            out["p_within_bound"] = plain(
+                chance[::-1] if chance.ndim else chance
+            )
+        out["quantiles"] = {
+            float(p): float(time(mean, h)) for p, h in zip(probs, level)
+        }
+        out["quantile_bounds"] = {
+            float(p): plain(time(cb, h)) for p, h in zip(probs, level)
+        }
+        out["mean"] = float(mean)
+        out["mean_bound"] = plain(cb)
+        out["p_no_further_failure"] = 1.0 if self.N == self.n else 0.0
+        out["alpha_ci"] = float(alpha_ci)
+        out["bound"] = bound
+        out["method"] = method
+        return out
 
     def next_failure_sf(self, x: ArrayLike) -> np.ndarray:
         """

@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,461 of the 5,739 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,473 of the 5,783 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1689
-     - 503
-     - 64
-     - 1122
+     - 1705
+     - 508
+     - 68
+     - 1129
    * - Likelihood ratio
-     - 1505
-     - 258
+     - 1515
+     - 261
      - 22
-     - 1225
+     - 1232
    * - Exact
-     - 58
+     - 60
      - 24
      - 12
-     - 22
+     - 24
    * - Bootstrap
-     - 1874
+     - 1893
      - 110
      - 4
-     - 1760
+     - 1779
    * - BCa
-     - 1589
+     - 1598
      - 27
      - 0
-     - 1562
+     - 1571
    * - Credible
      - 122
      - 89
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6860
-     - 1014
-     - 107
-     - 5739
+     - 6916
+     - 1022
+     - 111
+     - 5783
 
 .. list-table::
    :header-rows: 1
@@ -75,9 +75,9 @@ Totals
      - No study yet
    * - parametric univariate
      - 2433
-     - 662
+     - 664
      - 21
-     - 1750
+     - 1748
    * - regression
      - 2646
      - 119
@@ -89,15 +89,15 @@ Totals
      - 17
      - 78
    * - semi-parametric
-     - 96
-     - 15
-     - 10
+     - 102
+     - 17
+     - 14
      - 71
    * - recurrent
-     - 806
-     - 38
+     - 856
+     - 42
      - 0
-     - 768
+     - 814
    * - multistate / competing risks
      - 235
      - 28
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6860
-     - 1014
-     - 107
-     - 5739
+     - 6916
+     - 1022
+     - 111
+     - 5783
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -256,8 +256,8 @@ Parametric univariate
      - 2 of 46
    * -
      - ``param_cb``
-     - 28 of 48
-     - 29 of 49
+     - 29 of 48
+     - 30 of 49
      - 10 of 13
      - 13 of 51
      - 5 of 51
@@ -548,6 +548,12 @@ Semi-parametric
      -
      - 0 of 1
      -
+   * - ``CaseCohortModel`` (1)
+     - ``cb``: Hf, ff, sf
+     - 1 of 1
+     -
+     -
+     -
    * - ``CoxAalenModel`` (1)
      - ``cb``: Hf, ff, sf
      - 1 of 1
@@ -607,6 +613,12 @@ Semi-parametric
      - 1 of 1
      -
      - 0 of 1
+     -
+   * - ``NestedCaseControlModel`` (1)
+     - ``cb``: Hf, ff, sf
+     - 1 of 1
+     -
+     -
      -
    * - ``ProportionalOddsModel`` (1)
      - ``param_cb``
@@ -778,6 +790,13 @@ Recurrent
      - 0 of 1
      -
    * -
+     - ``next_failure_mean_cb``
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     -
+   * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
@@ -889,6 +908,20 @@ Recurrent
      - 1 of 2
      - 0 of 22
      - 0 of 11
+   * -
+     - ``next_failure_mean_cb``
+     - 1 of 4
+     - 1 of 4
+     - 0 of 1
+     - 0 of 8
+     - 0 of 4
+   * -
+     - ``next_failure_qf_cb``
+     - 1 of 5
+     - 1 of 5
+     - 0 of 1
+     - 0 of 10
+     - 0 of 5
    * -
      - ``next_failure_sf_cb``
      - 1 of 11
@@ -1562,6 +1595,14 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_cox_npmle``
    - CoxPH[interval, causes]: ``param_cb`` (wald); with delayed entry
 
+``test_coverage_cox_sampled``
+   - CoxPH[case-cohort]: ``cb:sf`` (wald)
+   - CoxPH[nested case-control]: ``cb:sf`` (wald)
+
+``test_coverage_cured_share``
+   - PromotionTime(Weibull): ``param_cb`` (wald); everyone followed past every life; with a short follow-up it falls short, a known failure
+   - PromotionTime(Weibull): ``param_cb`` (lr)
+
 ``test_coverage_dabrowska``
    - Dabrowska: ``cb:sf`` (wald)
    - Dabrowska: ``cb:sf`` (bootstrap)
@@ -1744,6 +1785,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - InverseGaussian: ``param_cb`` (lr)
    - GeneralizedF: ``param_cb`` (lr)
    - GeneralizedF: ``param_cb`` (wald); a recorded shortfall
+
+``test_coverage_next_failure``
+   - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (wald); the median time to the next failure, and the mean, of one system at the end of its test
+   - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (lr); the median time to the next failure, and the mean, of one system at the end of its test
 
 ``test_coverage_nonparametric``
    - KaplanMeier: ``cb:sf`` (wald)

@@ -39,6 +39,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
+from .next_failure_answers import NextFailureAnswersMixin
 from .release_time import ReleaseTimeMixin
 
 # The bound on 1 / f that a bound on f gives.
@@ -100,6 +101,7 @@ _NO_HIGHEST_POINT = (
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,
+    NextFailureAnswersMixin,
     ParameterBoundsMixin,
     DiagnoseMixin,
     SerialisableMixin,
@@ -761,7 +763,7 @@ class ParametricRecurrenceModel(
         )
 
     def cramer_von_mises(
-        self, n_boot: int = 200, random_state: "int | None" = None
+        self, n_boot: int = 1000, random_state: "int | None" = None
     ) -> Any:
         """
         Cramer-von Mises goodness-of-fit test of the fitted intensity.
@@ -783,7 +785,7 @@ class ParametricRecurrenceModel(
         ----------
 
         n_boot: int, optional
-            Number of bootstrap replicates for the p-value. Default is 200.
+            Number of bootstrap replicates for the p-value. Default is 1000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible p-value.
 

@@ -1097,7 +1097,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 one_sided=one_sided,
                 baseline=free_baseline(self, fixed),
             )
-            verdict = with_the_answer(verdict, data, self, fixed)
+            verdict = with_the_answer(fun, verdict, data, self, fixed)
             say_verdict(
                 verdict,
                 "The accelerated life fit",

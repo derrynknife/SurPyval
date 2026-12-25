@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.warnings import ignoring_warnings
 
 if TYPE_CHECKING:
@@ -317,7 +317,18 @@ def _adaptive_weights(
             "{!r}.".format(power)
         )
     if adaptive is True:
-        initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        instead = (
+            "Give a ridge fit instead, adaptive=fit(..., penalizer=0.1, "
+            "l1_ratio=0), or an array of initial coefficients."
+        )
+        try:
+            initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        except NoFiniteMaximumError as refusal:
+            raise NoFiniteMaximumError(
+                "adaptive=True takes the unpenalised fit's coefficients as "
+                "the initial estimates, and that fit has no maximum: the "
+                f"covariates separate the data. {instead}"
+            ) from refusal
         if getattr(
             initial, "maximum", "verified"
         ) not in PASSED_CHECKS or not (
@@ -327,10 +338,8 @@ def _adaptive_weights(
                 "adaptive=True takes the unpenalised fit's coefficients as "
                 "the initial estimates, and that fit has no verified "
                 "maximum (maximum={!r}): with more covariates than the "
-                "data support, or separation, it does not exist. Give a "
-                "ridge fit instead, adaptive=fit(..., penalizer=0.1, "
-                "l1_ratio=0), or an array of initial coefficients.".format(
-                    getattr(initial, "maximum", None)
+                "data support, or separation, it does not exist. {}".format(
+                    getattr(initial, "maximum", None), instead
                 )
             )
     else:
@@ -391,6 +400,11 @@ def penalty_path(
     """
     Fit a penalised model over a path of penalties, and choose the penalty
     by AIC or BIC.
+
+    A fit that takes ``groups`` (Cox and the parametric PH, AFT, PO and
+    Royston-Parmar fits) takes them here too, without an ``l1_ratio``: the
+    path is the group lasso's, which keeps or drops the columns of a
+    category together.
 
     ``fit_penalised`` is any fit that takes a ``penalizer`` (``CoxPH.fit``,
     ``WeibullAFT.fit``, ``CoxPH.fit_tvc``, ``ProportionalIntensityHPP.fit``,
@@ -478,6 +492,15 @@ def penalty_path(
             "path)."
         )
     a = float(l1_ratio)
+    grouped = kwargs.get("groups") is not None
+    if grouped:
+        if a != 0:
+            raise ValueError(
+                "penalty_path: l1_ratio cannot be given with groups, whose "
+                "path is the group lasso's. Leave l1_ratio out, or groups "
+                "for a lasso on each column."
+            )
+        a = 1.0
     factor = None if penalty_factor is None else np.asarray(penalty_factor)
     if factor is not None and (
         factor.ndim != 1
@@ -489,6 +512,15 @@ def penalty_path(
             "covariate column; got {!r}.".format(penalty_factor)
         )
 
+    if kwargs.get("groups") is not None and (
+        adaptive is not None and adaptive is not False
+    ):
+        raise ValueError(
+            "adaptive weights are one per column, and a group is penalised "
+            "as a whole: leave adaptive out, or give each group's columns "
+            "one `penalty_factor` (such as 1 over the length of the group's "
+            "initial coefficients)."
+        )
     if adaptive is not None and adaptive is not False:
         weights = _adaptive_weights(
             fit_penalised, args, kwargs, adaptive, adaptive_power, a
@@ -497,6 +529,8 @@ def penalty_path(
 
     def fit(lam: float, ratio: float) -> Any:
         pen: Any = lam if factor is None else lam * factor
+        if grouped:
+            return fit_penalised(*args, penalizer=pen, **kwargs)
         return fit_penalised(*args, penalizer=pen, l1_ratio=ratio, **kwargs)
 
     if penalizers is None:

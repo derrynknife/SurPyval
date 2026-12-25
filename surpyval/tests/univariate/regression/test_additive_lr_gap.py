@@ -10,9 +10,12 @@ piece of it, with no warning.
 - LogisticAH: the 95% upper bound on ``Hf(8)`` at ``Z = [0, 1]`` was
   0.898781 where a point of the region gives 0.969931 (7.3% short).
 - GammaAH: a second piece of the region, at a large Gamma shape, joins
-  the estimate's between the 95% and 99% levels; at 99% the upper bounds
-  on ``Hf``, ``hf`` and ``df`` at ``t = 2``, ``Z = [0, 1.8]`` were 11 to
-  19% short. At 95% that fixture shows no shortfall.
+  the estimate's between the 95% and 99% levels. At ``t = 2``, ``Z = [0,
+  1.8]`` the 95% upper bounds on ``Hf`` and ``df`` were 23% and 15% short
+  with no warning (0.270403 and 0.104961, where points of the region give
+  0.350958 and 0.123556), and that on ``hf`` 22% short with one (0.137311
+  for 0.175594). At 99% the three were 11 to 19% short, each with a
+  warning that it is not confirmed.
 - LogNormalAH, and ``AH`` of a BirnbaumSaunders, InverseGaussian,
   GumbelLEV or LogLogistic: the region has a second piece, apart from the
   estimate's, whose values of the bounded function overlap the estimate's
@@ -553,6 +556,16 @@ def test_composites_refuse_on_a_baseline_under_another_name():
 #: (LogLogistic's ``sf`` bound warned.)
 _AT_3 = (False, 0.95, 3.0, [0.0, 1.8])
 SHORT = {
+    # (the upper bound on Hf, 0.27040264)
+    "GammaAH at 95%": (
+        False,
+        0.95,
+        2.0,
+        [0.0, 1.8],
+        {"sf": (-1, 0.76307219)},
+        [[86.2, 5.942, 0.116, 0.034], [64.44, 4.422, 0.0646, 0.094]],
+        lambda p: stats.gamma(p[0], scale=1 / p[1]),
+    ),
     "LogNormalAH": (
         *_AT_3,
         {"sf": (-1, 0.66724882), "hf": (1, 0.14235874)},
@@ -641,6 +654,7 @@ def test_the_bound_was_short_of_the_region(owner):
     # value from inside that bound to past it: so the first crossing is
     # not at the bound.
     center, level, t, row, bounds, path, base = SHORT[owner]
+    owner = owner.split()[0]
     data = _fresh("ExponentialAH").data
     x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
     Z = np.asarray(data.Z, float)

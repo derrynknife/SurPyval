@@ -304,9 +304,11 @@ that 10% of the units fail before (B10), from 22 units of which 19 failed:
     print("bca      ", model.quantile_cb(0.1, method="bca", random_state=1))
 
 Methods that agree do not prove each other right, but methods that disagree
-show how much the answer depends on the choice. Here the lower end goes from
-19.9 (Wald) to 16.6 (BCa): the Wald bound is the optimistic one, as it often is
-for a low quantile from a small sample.
+show how much the answer depends on the choice. Here the lower end is 19.9
+(Wald), 17.2 (likelihood ratio) and 20.9 (BCa), and the upper 54.4, 49.7 and
+47.2. A bootstrap bound also moves with its ``random_state``: 10,000 refits
+instead of the default 1,000 give 20.2 to 47.5. Ask for more refits before
+reading much into a difference of that size.
 
 .. jupyter-execute::
     :hide-code:
@@ -315,7 +317,8 @@ for a low quantile from a small sample.
     _w = model.quantile_cb(0.1)
     _l = model.quantile_cb(0.1, method="lr")
     _b = model.quantile_cb(0.1, method="bca", random_state=1)
-    assert [round(float(v[0]), 1) for v in (_w, _l, _b)] == [19.9, 17.2, 16.6]
+    assert [round(float(v[0]), 1) for v in (_w, _l, _b)] == [19.9, 17.2, 20.9]
+    assert [round(float(v[1]), 1) for v in (_w, _l, _b)] == [54.4, 49.7, 47.2]
 
 **Have the fit confirm it.** ``bound_check`` holds what is bounded at its
 bound, fits everything else again, and says whether the fit gets worse by as
@@ -462,12 +465,13 @@ it can matter, unless its entry says otherwise:
   The column is kept there, and where the fit is not a verified maximum, and the
   search for a likelihood-ratio bound can stop short. Every such bound says so.
   Fit with ``center=True``, which never needs the column (#2049).
-- *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
-  ask for more. A two-sided 99% bound then rests on the single most extreme
-  refit at each end, and moves a good deal from one ``random_state`` to
-  another; at a higher level it is still that refit, and stops growing. Every
-  such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
-  leaves about ten refits beyond each end, and ten times as many at 99.9%.
+- *Bootstrap bounds at 99% and above.* The models make 1000 refits unless you
+  ask for more. A two-sided 99% bound then has about five refits beyond each
+  end, and moves more from one ``random_state`` to another than a 95% one;
+  2000 leaves about ten. A 99.9% bound rests on the single most extreme refit
+  at each end; at a higher level it is still that refit, and stops growing.
+  Every bound that rests on so few says so, and names the ``n_boot`` to ask
+  for: 20000 at 99.9%.
   Below 99% a bound says so where the refits you ask for are so few that it
   is the most extreme one: a two-sided 95% bound from fewer than 40.
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,

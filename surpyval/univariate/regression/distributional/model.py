@@ -17,7 +17,9 @@ from surpyval.serialisation import stamp_schema
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    fit_anyway,
     maximum_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
@@ -472,7 +474,8 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if parameter is None:
             fixed = {k: v for k, v in self.fixed.items() if k in names}
             kwargs: dict[str, Any] = {} if not fixed else {"fixed": fixed}
-            with ignoring_warnings():
+            # (a null fit at its limit still has its highest likelihood)
+            with fit_anyway(), ignoring_warnings():
                 null = self.distribution.fit(  # type: ignore[attr-defined]
                     x=data.x, c=data.c, n=data.n, t=data.t, **kwargs
                 )
@@ -495,7 +498,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             for name, cols in zip(names, self.covariate_positions)
         }
         data = self.data
-        with ignoring_warnings():
+        with fit_anyway(), ignoring_warnings():
             # The fit's own warnings (aliased columns, say) were given
             # when the model was fitted.
             null = self.model.fit(
@@ -598,6 +601,40 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             )
         return self.distribution.from_params(list(values[0]))
 
+    def _parameter_at_draws(
+        self, name: str, draws: npt.NDArray, Z: Any
+    ) -> npt.NDArray:
+        """The distribution's parameter ``name`` at the one covariate row
+        ``Z`` for each row of ``draws`` (the parameters of a posterior's
+        draws), as ``with_params(draw)`` has it, all at once."""
+        from . import _links
+
+        rows = self._rows(Z)
+        if rows.shape[0] != 1:
+            raise ValueError(
+                f"Give one covariate row; got {rows.shape[0]}. Call it once "
+                "for each row."
+            )
+        draws = np.array(draws, dtype=float)
+        names = list(self.parameter_names)
+        held = [names.index(name) for name in self._held()]
+        draws[:, held] = np.asarray(self._eval_params(), dtype=float)[held]
+        i = list(self.distribution.parameter_names).index(name)
+        positions = self.covariate_positions
+        start = self.k_dist + sum(len(cols) for cols in positions[:i])
+        cols = np.asarray(positions[i], dtype=int)
+        shift = np.zeros(draws.shape[0])
+        for j, col in enumerate(cols):
+            shift = shift + rows[0, col] * draws[:, start + j]
+        if not cols.size:
+            return draws[:, i]
+        return np.asarray(
+            _links.move(
+                self.links[i], draws[:, i], self.model.signs[i] * shift
+            ),
+            dtype=float,
+        )
+
     def _link_value(self, name: str, rows: npt.NDArray, params: Any) -> Any:
         """Parameter ``name`` at each row, on its link's scale."""
         from . import _links
@@ -612,7 +649,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1210,7 +1247,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                     out["inference_centring"] = state
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         out.update(self._penalty_entry())
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
@@ -1337,6 +1374,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_penalty(model_dict)
         out._ic_n = cls._restored_ic_n(model_dict)
         if model_dict.get("weighted") is True:

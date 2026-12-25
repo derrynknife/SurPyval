@@ -620,7 +620,9 @@ def test_issue_1657_a_bound_refusal_names_the_fitter(fitter):
     Z = rng.standard_normal((40, 1))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = getattr(sp, fitter).fit(x=x, Z=Z)
+        # (a cure model needs units that were still running)
+        c = (x > 12).astype(int)
+        model = getattr(sp, fitter).fit(x=np.minimum(x, 12), Z=Z, c=c)
     restored = [model, pickle.loads(pickle.dumps(model))]
     restored.append(type(model).from_dict(model.to_dict()))
     for each in restored:
