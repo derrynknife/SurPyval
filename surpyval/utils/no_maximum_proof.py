@@ -614,7 +614,8 @@ def _held_still(
         v, _ = tried(_independent(still + near))
     else:
         # (another of a group is held where one moves some the wrong way)
-        v, ahead = None, []
+        v = None
+        ahead: list = []
         for _ in range(_CHOICES):
             held = still + ahead + near
             v, wrong = tried(_near_ties(held, still + loose, model.constant))
