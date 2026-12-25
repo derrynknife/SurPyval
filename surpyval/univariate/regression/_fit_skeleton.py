@@ -1816,11 +1816,26 @@ def verdict_limits(
     return out
 
 
-#: The most log-likelihood a verified maximum may be short of the maximum
-#: of its quadratic model (``newton_gain``): at least this many nats, and
-#: this much per observation (#634).
-GAIN_TOL = 1e-3
-GAIN_TOL_PER_OBS = 1e-7
+#: The most log-likelihood an answer that passes the checks may be short of
+#: the maximum of its quadratic model (``newton_gain``), whatever the number
+#: of rows (#634): what a proven one is within. Of 8,140 ordinary fits of 20
+#: to 100,000 rows none was further off once finished (:func:`newton_finish`).
+GAIN_TOL = PROVEN_WITHIN
+#: From how far off an answer is finished: Newton's method takes it the rest
+#: of the way, and it is judged by :func:`gain_tol` where that ends.
+FINISH_FROM = 1e-3
+
+
+def gain_tol(f: float) -> float:
+    """``GAIN_TOL``, or the rounding of a log-likelihood of size ``f`` where
+    that is more (:func:`rounding_of`: from some 7e7, a sample of tens of
+    millions of rows), as no search can come nearer."""
+    return max(GAIN_TOL, rounding_of(f))
+
+
+def rounding_of(f: float) -> float:
+    """How far off by rounding a log-likelihood of size ``f`` can be."""
+    return 64.0 * float(np.finfo(float).eps) * max(1.0, abs(f))
 
 
 def newton_gain(
@@ -1895,6 +1910,7 @@ def is_verified(
     held: "tuple[int, ...]" = (),
     floor: "float | npt.ArrayLike" = 1.0,
     one_sided: "tuple[int, ...]" = (),
+    within: float = GAIN_TOL,
 ) -> bool:
     """Whether ``x`` is a verified minimum of the objective whose Hessian
     and gradient there are ``derivatives`` (:func:`search_derivatives`):
@@ -1902,12 +1918,11 @@ def is_verified(
     units of ``max(|x|, floor)`` (:func:`coefficient_floor`), on the
     components of ``x`` other than ``held`` -- a parameter at a boundary of
     its space, whose own condition the caller has checked -- and not
-    differentiating again; and the log-likelihood within ``GAIN_TOL``
-    nats (or ``GAIN_TOL_PER_OBS`` per observation, if more) of the
-    maximum of its quadratic model (:func:`newton_gain`, with the
-    parameters with one bound, ``one_sided``, on their log scale), which
-    a likelihood very flat in one direction can be far from while its
-    gradient passes (#634)."""
+    differentiating again; and the log-likelihood ``within`` so many nats
+    (``GAIN_TOL``) of the maximum of its quadratic model
+    (:func:`newton_gain`, with the parameters with one bound,
+    ``one_sided``, on their log scale), which a likelihood very flat in one
+    direction can be far from while its gradient passes (#634)."""
     if derivatives is None:
         return False
     H, g = derivatives
@@ -1924,8 +1939,7 @@ def is_verified(
         obj_scale=n_obs,
     ):
         return False
-    tol = max(GAIN_TOL, GAIN_TOL_PER_OBS * n_obs)
-    return newton_gain(at, derivatives, keep, one_sided) <= tol
+    return newton_gain(at, derivatives, keep, one_sided) <= within
 
 
 def judge_search(
@@ -1999,7 +2013,7 @@ def judge_search(
             state = "unverified" if stopped else "unknown"
             return SearchVerdict(res, state, None, [])
         verified = is_verified(
-            res.x, derivatives, n_obs, held, floor, one_sided
+            res.x, derivatives, n_obs, held, floor, one_sided, FINISH_FROM
         )
         if not verified:
             res, derivatives, verified = _polish(
@@ -2015,7 +2029,7 @@ def judge_search(
     if finish and verified and derivatives is not None:
         # The rest of the way to the maximum, where a flat direction
         # left the answer short of it (#746)
-        res, derivatives = newton_finish(
+        res, derivatives, verified = finished(
             fun, res, derivatives, n_obs, held, floor, one_sided
         )
     if not verified and derivatives is not None:
@@ -2251,7 +2265,11 @@ def _walk_baseline(
             floor,
             one_sided,
         )
-        if not verified:
+        if verified and derivatives is not None:
+            polished, derivatives, verified = finished(
+                fun, polished, derivatives, n_obs, held, floor, one_sided
+            )
+        else:
             # Its Hessian by differences where autograd's overflows (the
             # model's covariance is then computed as before)
             verified = is_verified(
@@ -2261,13 +2279,11 @@ def _walk_baseline(
                 held,
                 floor,
                 one_sided,
+                gain_tol(polished.fun),
             )
-        if verified:
-            if derivatives is not None:
-                polished, derivatives = newton_finish(
-                    fun, polished, derivatives, n_obs, held, floor, one_sided
-                )
-            return SearchVerdict(polished, reached(True), derivatives, [])
+            if not verified:
+                continue
+        return SearchVerdict(polished, reached(verified), derivatives, [])
     return None
 
 
@@ -2303,7 +2319,9 @@ def _polish(
     return (
         res,
         derivatives,
-        is_verified(res.x, derivatives, n_obs, held, floor, one_sided),
+        is_verified(
+            res.x, derivatives, n_obs, held, floor, one_sided, FINISH_FROM
+        ),
     )
 
 
@@ -2342,7 +2360,7 @@ def newton_finish(
     kept only where it lowers ``fun``, halved up to ten times, and the
     answer only where it is still verified.
 
-    A verified answer may be ``GAIN_TOL`` nats (1e-3) short of the
+    An answer that passes may be ``FINISH_FROM`` nats (1e-3) short of the
     maximum, which is far where the likelihood is very flat in one
     direction: a WeibullPO with alpha near its limit (#583's draw 207,
     alpha 8.8e30) stopped 3e-5 nats short of its maximum (alpha 1.16e31),
@@ -2353,7 +2371,6 @@ def newton_finish(
     f = float(res.fun)
     at = derivatives
     steps = 0
-    eps = float(np.finfo(float).eps)
     tol = max(FINE_GAIN, FINE_GAIN_PER_OBS * n_obs) if fine is None else fine
     tol = min(tol, PROVEN_WITHIN)
     with (
@@ -2365,7 +2382,7 @@ def newton_finish(
             if step is None:
                 break
             point, gain = step
-            if gain <= max(tol, 64.0 * eps * max(1.0, abs(f))):
+            if gain <= max(tol, rounding_of(f)):
                 break
             moved = None
             for _ in range(11):
@@ -2384,11 +2401,53 @@ def newton_finish(
                 break
             (x, f), at = moved, derivs
             steps += 1
-    if not steps or not is_verified(x, at, n_obs, held, floor, one_sided):
+    if not steps or not is_verified(
+        x, at, n_obs, held, floor, one_sided, FINISH_FROM
+    ):
         return res, derivatives
     out = copy.copy(res)
     out.x, out.fun = x, f
     return out, at
+
+
+def finished(
+    fun: Callable,
+    res: Any,
+    derivatives: "tuple[npt.NDArray, npt.NDArray]",
+    n_obs: float,
+    held: "tuple[int, ...]" = (),
+    floor: "float | npt.ArrayLike" = 1.0,
+    one_sided: "tuple[int, ...]" = (),
+    fine: "float | None" = None,
+) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray], bool]":
+    """``(res, derivatives, verified)``: the answer ``res``, within
+    ``FINISH_FROM`` of the maximum, taken the rest of the way
+    (:func:`newton_finish`), and whether it is then within :func:`gain_tol`
+    of it."""
+    res, derivatives = newton_finish(
+        fun, res, derivatives, n_obs, held, floor, one_sided, fine
+    )
+    within = gain_tol(float(res.fun))
+    return (
+        res,
+        derivatives,
+        is_verified(res.x, derivatives, n_obs, held, floor, one_sided, within),
+    )
+
+
+def finished_answer(
+    fun: Callable,
+    res: Any,
+    n_obs: float,
+    floor: "float | npt.ArrayLike" = 1.0,
+) -> "tuple[Any, bool]":
+    """:func:`finished` for an answer ``res`` that another check has passed
+    (``is_local_minimum``), as it is where its derivatives cannot be had."""
+    derivatives = search_derivatives(fun, res.x)
+    if derivatives is None or not np.all(np.isfinite(derivatives[0])):
+        return res, True
+    res, _, verified = finished(fun, res, derivatives, n_obs, floor=floor)
+    return res, verified
 
 
 #: Why a fit that others equal is not the maximum, where it is not refused.

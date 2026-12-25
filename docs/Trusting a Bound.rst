@@ -96,7 +96,9 @@ which the log-likelihood of any other parameter values can be above the fit's,
 and it is at most 0.000001. Each estimate is then within 0.0014 standard errors
 of the best one. For the other models it is ``"not proven"``, and
 ``maximum_gap`` is ``None``. Their fits are checked where the search stopped (a
-zero gradient, and a log-likelihood that curves down in every direction), which
+zero gradient, and a log-likelihood that curves down in every direction; for a
+parametric regression also that no more than 0.000001 is left to gain there, or
+the rounding of the log-likelihood with tens of millions of rows), which
 cannot rule out a better fit far away. :doc:`Parametric Estimation` lists which
 are which, under "Proof of the maximum".
 

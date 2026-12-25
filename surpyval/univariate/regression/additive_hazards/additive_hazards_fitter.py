@@ -103,6 +103,7 @@ from .._fit_skeleton import (
     SearchVerdict,
     _gradient,
     assemble_regression_model,
+    finished_answer,
     free_baseline,
     free_coefficients,
     free_parameters,
@@ -1073,6 +1074,10 @@ class AdditiveHazardsFitter(
                     n_obs,
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
+                )
+            if converged:
+                res, converged = finished_answer(
+                    true_neg_ll, res, n_obs, floor
                 )
             gap, settled = None, False
             if not estimates_only_active():
