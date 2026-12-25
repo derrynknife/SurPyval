@@ -235,6 +235,30 @@ def test_ages_close_together_for_their_size():
         sp.GeneralizedGamma.fit(x)
 
 
+@pytest.mark.parametrize("law", ["Weibull", "LogNormal", "Normal"])
+def test_the_fit_is_never_below_the_member_the_proof_found(law):
+    """On ages close together for their size the searches from the
+    LogNormal and the Weibull stopped below the member that ``decide``
+    names: 8 of 56 near 1.7e9 (the second reading), 16 of 16 of ours with a
+    member. It is searched from too (``_start_above_fit``)."""
+    seen = 0
+    for seed in range(12):
+        z = drawn(law, 10, seed)
+        x = 1.7e9 * (1 + 1e-7 * (z - z.mean()) / z.std())
+        answer = decide(x)
+        if not answer.exists or answer.member is None:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.GeneralizedGamma.fit(x)
+        member = log_likelihood(x, answer.member)
+        assert model.log_likelihood >= member - 1e-9 * abs(member)
+        seen += 1
+        if seen == 2:
+            break
+    assert seen  # (at least one of the 12 has a member)
+
+
 def squeezed(logs, width):
     """The same standardised log ages, about 21 and ``width`` wide: the
     answer can't change, as the question doesn't change with the location

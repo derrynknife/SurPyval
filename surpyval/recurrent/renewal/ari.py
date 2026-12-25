@@ -103,9 +103,11 @@ def _brackets(
         hi[growing] *= 2.0
     with np.errstate(all="ignore"):
         # An intensity that is all removed, and stays so (a constant
-        # baseline, rho = 1): what g finds is its own rounding.
+        # baseline, rho = 1): what g finds is its own rounding. (Not a new
+        # unit, with nothing removed, whose baseline starts and ends at 0.)
+        now = rate(np.zeros(n), np.arange(n))
         flat = np.flatnonzero(
-            rate(np.zeros(n), np.arange(n)) <= reduction * (1.0 + 1e-12)
+            (reduction > 0) & (now <= reduction * (1.0 + 1e-12))
         )
         if flat.size:
             later = rate(np.full(flat.size, 2.0**60), flat)
@@ -764,6 +766,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         # events, times inside its support (no event at t = 0 for a power
         # law) and more than one failure-truncated event.
         validate_nhpp_data(data, baseline)
+        self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, baseline, m)
         base_params0 = self._default_start(

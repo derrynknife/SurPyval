@@ -24,6 +24,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import ChangePoint, GoelOkumoto, change_point_test
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -33,6 +34,8 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 A, B, T_END = 40.0, 0.04, 60.0
 # A replicate (a fit and 19 bootstrap refits of the change point) takes

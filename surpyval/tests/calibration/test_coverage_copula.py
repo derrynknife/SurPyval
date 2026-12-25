@@ -34,6 +34,7 @@ import pytest
 
 from surpyval import KaplanMeier, Weibull
 from surpyval import multivariate as mv
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     smoke_reps,
@@ -47,6 +48,47 @@ MODULES = (
     "surpyval/univariate/nonparametric/nonparametric_fitter.py",
     "surpyval/univariate/parametric/distributions/gumbel.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_copula_bound_coverage[{name}-{how}]",
+            f"{name}Copula",
+            ("param_cb", "cb:sf"),
+            "wald",
+            f"how={how!r}",
+        )
+        for name in (
+            "Clayton",
+            "Gumbel",
+            "Frank",
+            "Gaussian",
+            "Joe",
+            "AMH",
+            "StudentT",
+        )
+        for how in ("IFM", "MLE")
+    ),
+    covers(
+        "test_copula_bound_coverage_censored",
+        "ClaytonCopula",
+        ("param_cb", "cb:sf"),
+        "wald",
+        "right-censored pairs",
+    ),
+    covers(
+        "test_rank_based_bound_coverage",
+        "ClaytonCopula[margins=KaplanMeier]",
+        "param_cb",
+        "wald",
+    ),
+    covers(
+        "test_case_bootstrap_coverage_censored",
+        "ClaytonCopula[margins=KaplanMeier]",
+        ("param_cb", "cb:sf"),
+        "bootstrap",
+    ),
 )
 
 N = 200
