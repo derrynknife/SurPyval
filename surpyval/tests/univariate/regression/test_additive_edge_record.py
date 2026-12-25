@@ -167,6 +167,92 @@ def test_a_large_sample_on_the_boundary_is_proven():
     assert short <= m.maximum_gap <= PROVEN_WITHIN
 
 
+def _with_a_brief_group():
+    # A million failures in a group of two covariates at 0, and nobody failed
+    # in the other two: one at (1, 1) that lived for long, one unit at (0, 1)
+    # that lived for 1
+    q = (np.arange(1000) + 0.5) / 1000
+    x = np.r_[-np.log1p(-q), np.full(10, 1e5), 1.0]
+    Z = np.r_[np.zeros((1000, 2)), np.ones((10, 2)), [[0.0, 1.0]]]
+    c = np.r_[np.zeros(1000, dtype=int), np.ones(11, dtype=int)]
+    n = np.r_[np.full(1000, 1000), np.ones(11, dtype=int)]
+    d, T = 1e6, 1000 * float(np.sum(x[:1000]))
+    return {"x": x, "Z": Z, "c": c, "n": n}, d / T, d * np.log(d / T) - d
+
+
+@pytest.mark.parametrize("off", [0.0, 1e-7])
+def test_a_slope_that_is_small_beside_the_others_is_not_nothing(off):
+    # At (w, -w, 0), the best without the last unit, all the slope that is
+    # left is that unit's life of 1, a billionth of the others' and nothing
+    # curves the likelihood along it. It is worth 1 in the log-likelihood
+    data, w, greatest = _with_a_brief_group()
+    m = quietly(
+        sp.ExponentialAH.fit, **data, init=[w, -w * (1 - 10 * off), off]
+    )
+    short = greatest + m.neg_ll()
+    assert m.maximum == "verified" and m.maximum_gap <= PROVEN_WITHIN
+    # (the log-likelihood is about 1e6: 1e-9 is its rounding)
+    assert short <= m.maximum_gap + 1e-9
+    region = linear_region(lr_search(m, False))
+    region.estimate = np.array([w, -w * (1 - 10 * off), off])
+    found = _proof.ceiling_over(region)
+    assert found is None or found.gap > 0.999
+
+
+def test_a_curvature_that_is_small_beside_the_others_is_not_nothing():
+    # A covariate far from 0: two groups at 1e9 and 1e9 + 1. The search stops
+    # 3.3 short, where the likelihood curves in one direction ten billion
+    # times less than in the other
+    x = [1.0, 2.0, 3.0, 0.2, 0.3, 0.1]
+    Z = 1e9 + np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])[:, None]
+    m = quietly(sp.ExponentialAH.fit, x, Z)
+    greatest = 3 * np.log(3 / 6) + 3 * np.log(3 / 0.6) - 6
+    short = greatest + m.neg_ll()
+    assert m.maximum != "verified" or short <= m.maximum_gap
+
+
+@pytest.mark.parametrize("ratio", [1e4, 1e6, 1e8])
+def test_two_groups_whose_hazards_are_far_apart(ratio):
+    # The search stopped 23 to 46 short, with "No finite maximum"
+    x = np.array([0.5, 1.0, 1.5, 0.7, 1.3])
+    other = ratio * np.array([0.4, 1.0, 1.6, 0.6, 1.4])
+    Z = np.repeat([0.0, 1.0], 5)[:, None]
+    m = quietly(sp.ExponentialAH.fit, np.r_[x, other], Z)
+    assert m.maximum == "verified"
+    greatest = -5 * np.log(ratio) - 10  # (each group's mean is 1 or ratio)
+    # (a hazard of 1 / ratio is a difference of two of about 1)
+    assert greatest + m.neg_ll() <= m.maximum_gap + 1e-15 * ratio
+    np.testing.assert_allclose(np.sum(m.params) * ratio, 1.0, rtol=1e-3)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_ceiling_is_above_the_maximum_from_anywhere(seed):
+    # The best of the data without some of the units, and points on the way
+    # from it, are on the boundary or close to it, and not the maximum
+    rng = np.random.default_rng(8800 + seed)
+    group = rng.integers(0, 3, 60)
+    Z = np.array([[0.0, 0.0], [1.0, 1.0], [0.0, 1.0]])[group]
+    x = 10 * rng.exponential(1.0, 60) + 0.05
+    x = np.where(group == 2, 10.0 ** -(2 * seed) * x, x)
+    c = np.where(group == 0, 0, 1)
+    d, T = np.sum(c == 0), np.sum(x[group == 0])
+    greatest = d * np.log(d / T) - d
+    best = np.array([d / T, 0.0, -d / T])
+    model = quietly(sp.ExponentialAH.fit, x, Z, c=c)
+    region = linear_region(lr_search(model, False))
+    proven = 0
+    for there in ([d / T, -d / T, 0.0], [d / T, 0.0, 0.0], 1.1 * best):
+        for share in 10.0 ** -np.arange(0.0, 9.0):
+            at = best + share * (np.array(there) - best)
+            level = _log_likelihood("Exponential", x, Z, c, at)[0]
+            region.estimate = at
+            found = _proof.ceiling_over(region)
+            if found is not None and np.isfinite(level):
+                proven += found.near
+                assert greatest - level <= found.gap + 1e-10
+    assert proven
+
+
 def test_the_proof_is_of_the_maximum_alone():
     x, Z, c, best, _ = _edge_data("8 units")
     model = quietly(sp.ExponentialAH.fit, x, Z, c=c)

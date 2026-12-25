@@ -832,7 +832,9 @@ class AdditiveHazardsFitter(
             x = np.asarray(to_search(there), dtype=float)[free]
             there = np.asarray(params_of(x), dtype=float)
             res = OptimizeResult(x=x, fun=float(neg_ll(x)), success=True)
-            if not np.isfinite(res.fun):
+            # (there and back through the search's scale: proven as it is)
+            found = prove(self, data, there, free, res.fun)
+            if found is None or found.params is not there:
                 return None
         if not found.held:
             return res, found.gap, None

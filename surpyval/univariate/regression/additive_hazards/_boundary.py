@@ -104,20 +104,18 @@ def on_the_boundary(models: Iterable[tuple[str, Any]]) -> str:
     """What puts one of the fitted regressions ``models``, each with its name
     (``""`` or ``"of cause 2"``), on the boundary of its support, in words:
     an observation that holds it, or a baseline estimated at 0. ``""`` where
-    none is on it."""
+    none is on it, and for a restored one, which has no likelihood to search.
+    """
     why = []
     for name, model in models:
         of = name + " " if name else ""
         additive = getattr(model, "_is_additive", None)
+        if getattr(model, "data", None) is None or not callable(additive):
+            continue
         at = getattr(model, "held_at", None)
         if at is not None:
             why.append(f"held by the observation {of}at x = {at:.4g}")
-        elif (
-            getattr(model, "data", None) is not None
-            and callable(additive)
-            and additive()
-            and _no_baseline(model)
-        ):
+        elif additive() and _no_baseline(model):
             why.append(f"the baseline hazard {of}is estimated at 0")
     return " and ".join(why)
 

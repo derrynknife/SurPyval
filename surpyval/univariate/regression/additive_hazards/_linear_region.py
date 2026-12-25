@@ -170,6 +170,13 @@ class LinearRegion:
             - data.n_t @ H(entry, data.Z_t)
         )
         self.lived, self.n_lived = total[self.free], float(total @ held)
+        #: The size of the terms of ``lived``
+        self.lived_through = (
+            data.n_o @ np.abs(H(data.x_o, data.Z_o))
+            + data.n_r @ np.abs(H(data.x_r, data.Z_r))
+            + data.n_i @ np.abs(before)
+            + data.n_t @ np.abs(H(entry, data.Z_t))
+        )[self.free]
         limits = [np.eye(1, held.size)]
         for x, Z, observed in fitter._observed_points(data):
             limits.append(H(x, Z))
