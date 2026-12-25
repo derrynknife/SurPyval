@@ -1052,11 +1052,16 @@ worth knowing what they are, because they explain the warnings you may see.
 
    One option at a time changes what the data must show:
 
-   - With ``lfp=True`` one failure time must not explain every unit that
-     failed: those still running may never fail. With ``zi=True`` the rows
-     that may be zeros (left censored ones, and intervals from 0) are left
-     out in the same way. Both need an exact failure, and hold for the first
-     seven families (``zi`` for the three of positive times).
+   - With ``lfp=True``, for the first seven families, one failure time must
+     not explain every unit that failed: those still running may never fail.
+     With no exact failure the fit must instead beat the best law whose units
+     fail at one age or never, which can be the same chance of failure at
+     every age. If no law of any kind beats that one, the data are refused.
+     So are data seen at only one or two ages: a whole curve of parameters
+     fits them equally well, and there is no single best answer.
+   - With ``zi=True``, for the Weibull, LogNormal and LogLogistic with an
+     exact failure above 0, one failure time must not explain every row that
+     cannot be a zero (left censored rows, and intervals from 0, can).
    - With ``offset=True`` an Exponential or a Rayleigh needs a unit that
      lasted beyond the first failure, a Gompertz two distinct failure times,
      and an InverseGaussian on complete data at least three failures for each

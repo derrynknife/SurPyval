@@ -31,6 +31,9 @@ likelihood rises from there, for rows read as ranges of failure times
   the rest never. It matters where no unit is known to have failed after
   1, and the likelihood rises from it where the units found failed have a
   higher mean ``1 + 1/2 + ... + 1/(k - 1)`` than those still running.
+
+A limited failure population runs to another kind of law, whose units
+fail at one age or never (:func:`one_step`).
 """
 
 from __future__ import annotations
@@ -397,3 +400,164 @@ def rises_from_one_or_never(rows: Ranges) -> bool:
     failed = np.average(h(r.left), weights=r.n_left)
     running = np.average(h(r.right), weights=r.n_right)
     return bool(failed - running > 1e-12 * max(failed, running, 1.0))
+
+
+# -- a limited failure population ---------------------------------------------
+
+
+class Step(NamedTuple):
+    """The best law whose units fail at one age or never."""
+
+    log_likelihood: float
+    #: The age, and the shares of the units that fail by it and at all. A
+    #: law that gathers there can have any part of its mass at or below it
+    age: float
+    by: float
+    able: float
+    #: The latest age in the rows below it, after which the failures can
+    #: be anywhere up to it where they all come by it
+    after: float
+    #: How many ages the rows have
+    ages: int
+    #: Whether no law of any kind, rising or not, has a higher likelihood
+    unbeaten: bool
+
+
+def _two_shares(
+    a: float, b: float, c: float, d: float, e: float
+) -> tuple[float, float]:
+    """``v`` and ``w``, ``0 <= v <= w <= 1``, at the highest point of
+    ``v^a (w - v)^b w^c (1 - v)^d (1 - w)^e``, with ``a > 0``."""
+    if b == 0:
+        v = a / (a + d)
+        w = c / (c + e) if c + e > 0 else v
+        if v > w:
+            v = w = (a + c) / (a + c + d + e)
+        return v, w
+
+    def part(w: float) -> float:
+        # v / w, the lower root of the quadratic
+        half = 0.5 * (a + b + (a + d) * w)
+        under = max(half**2 - a * (a + b + d) * w, 0.0)
+        return a / (half + float(np.sqrt(under)))
+
+    if e == 0:
+        return part(1.0), 1.0
+
+    def slope(w: float) -> float:
+        return (b / (1.0 - part(w)) + c) / w - e / (1.0 - w)
+
+    w = optimize.brentq(slope, 1e-300, 1.0 - 2.0**-53, xtol=1e-15)
+    return part(w) * w, w
+
+
+def one_step(rows: Ranges, rounding: float) -> Step | None:
+    r"""The best law on rows with no exact failure, some of them found
+    failed, whose units fail at one age or never; ``None`` where every
+    such law gives some row no chance. Ages closer than ``rounding`` of
+    their size are one age.
+
+    With ``G`` the share failed by an age, a unit found failed in
+    ``(a, b]`` has the probability ``G(b) - G(a)`` and one running at
+    ``a`` has ``1 - G(a)``. The likelihood is a continuous function of
+    ``G`` at the ages in the data. For a family of a position and a
+    spread times a share ``p``, those values tend to ``p`` times 0, 1 and
+    at most one number between them, in order, as the spread falls to 0
+    (the number at the age on which the position closes), and to the same
+    share at every age as the spread grows, the position runs off or
+    ``p`` falls to 0. So every limit is a law with one step, the last a
+    step at the youngest age.
+
+    A step at ``m`` explains the units found failed only between the
+    latest start and the earliest end of their ranges. The earliest end
+    is as good as any other: the units running below it are certain, and
+    those running from there on may never fail. With ``v`` the share by
+    it and ``w`` the share in all, the likelihood is
+
+    .. math:: v^A (w - v)^B w^C (1 - v)^D (1 - w)^E
+
+    for ``A`` units whose range ends at ``m``, ``B`` whose range starts
+    there, ``C`` found failed around it, and ``D`` and ``E`` running at
+    and beyond it. It is log-concave. ``v`` solves a quadratic for a given
+    ``w``; without ``B`` the shares are ``A / (A + D)`` and ``C / (C + E)``,
+    pooled where the first is the higher (:func:`_two_shares`).
+
+    It is the best of all laws where moving mass anywhere is no gain: the
+    log-likelihood is concave in the masses between the ages, so none is
+    higher by more than the largest of the sums of ``1 / probability``
+    over the rows that a mass between two ages would help, less the
+    number of units.
+
+    No member of the family ties with it then, on three ages or more. The
+    probabilities of the rows are the same in every best law, and a member
+    has mass between every two ages, so in a tie each of those sums would
+    be the number of units. From one to the next they change by the units
+    whose range starts at the age between less those whose range ends
+    there, which would have to balance at each age. None is found failed
+    before ``m``, so no range would start there: ``m`` would be the
+    youngest age. The units found failed all start before or at ``m``, so
+    those that end at a later age would be balanced by units running from
+    it, whose probability is ``1 - w``: the member's share would be ``w``
+    at each later age, and it rises, so there would be one. On two ages,
+    with ``0 < v < w < 1``, and on one a whole curve of members does tie.
+    """
+    rows = type(rows)(*(value[rows.weight > 0] for value in rows))
+    failed = np.isfinite(rows.end)
+    ends = np.concatenate([rows.start, rows.end])
+    known = np.isfinite(ends)
+    ages, place = np.unique(ends[known], return_inverse=True)
+    apart = np.diff(ages) > rounding * np.abs(ages[1:])
+    # The number of each age, from 1, with 0 for a range open below and
+    # last + 1 for one that has no end
+    number = np.append(1, 1 + np.cumsum(apart))
+    last = int(number[-1])
+    at = np.where(ends < 0, 0, last + 1)
+    at[known] = number[place]
+    first, end = np.split(at, 2)
+    w = rows.weight
+    m = int(np.min(end[failed]))
+    if np.max(first[failed]) > m:
+        return None
+
+    def units(those: npt.NDArray) -> float:
+        return float(np.sum(w[those]))
+
+    a = units(failed & (end == m) & (first < m))
+    b = units(failed & (first == m))
+    c = units(failed & (first < m) & (end > m))
+    d, e = units(~failed & (first == m)), units(~failed & (first > m))
+    by, able = _two_shares(a, b, c, d, e)
+    log_likelihood = float(
+        special.xlogy(a, by)
+        + special.xlogy(b, able - by)
+        + special.xlogy(c, able)
+        + special.xlog1py(d, -by)
+        + special.xlog1py(e, -able)
+    )
+
+    # What a little mass between each two ages would gain
+    chance = np.select(
+        [
+            failed & (first == m),
+            failed & (end == m),
+            failed,
+            first < m,
+            first == m,
+        ],
+        [able - by, by, able, 1.0, 1.0 - by],
+        1.0 - able,
+    )
+    gain = np.zeros(last + 2)
+    np.add.at(gain, first, w / chance)
+    np.add.at(gain, end, -w / chance)
+    total = float(np.sum(w))
+    most = float(np.max(np.cumsum(gain)[: last + 1])) - total
+    return Step(
+        log_likelihood,
+        float(np.max(ages[number == m])),
+        by,
+        able,
+        float(np.max(ages[number == m - 1])) if m > 1 else -np.inf,
+        last,
+        most <= 1e-9 * max(1.0, abs(log_likelihood)),
+    )
