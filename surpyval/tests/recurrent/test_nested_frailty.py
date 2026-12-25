@@ -517,7 +517,7 @@ def _horizon_of(model, expected):
 
 
 @pytest.mark.parametrize("theta", [0.05, 0.59, 1.75, 6.0])
-@pytest.mark.parametrize("expected", [30, 300, 3000, 30_000])
+@pytest.mark.parametrize("expected", [30, 300, 1000, 3000, 30_000])
 def test_a_long_forecast_is_the_negative_binomial(model, theta, expected):
     # (one variance at 0: a second reader found the ends up to 7% out)
     ends = stats.nbinom.ppf(
