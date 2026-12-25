@@ -42,14 +42,43 @@ class CuredShareBounds:
 
     if TYPE_CHECKING:
         _parameter_at_rows_cb: Any
+        distribution: Any
+
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        """The cured share where the parameter is ``value``."""
+        raise NotImplementedError
 
     def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
         """The cured share where the parameter is ``eta`` on its link's
         scale."""
         raise NotImplementedError
 
+    def _wald_cure_problem(self) -> str | None:
+        """Why this fit has no Wald bound on the cured share, or None."""
+        return None
+
     def _check_cure_bound(self, method: str) -> None:
-        """Refuse a ``method`` that means nothing for this fit."""
+        """Refuse the Wald bound where it means nothing."""
+        from .._bootstrap import bound_method
+
+        if bound_method(self, "cure_probability_cb", method, True) != "wald":
+            return
+        restored = getattr(self, "_restored", False)
+        why = self._wald_cure_problem()
+        if why is not None:
+            raise ValueError(
+                f"No Wald bounds for this {self.distribution.name} fit: "
+                f"{why}, so its standard errors mean nothing. "
+                + (
+                    "Refit the model to its data for the likelihood-ratio "
+                    "(method='lr') or bootstrap bounds, which a model "
+                    "restored from a dict cannot compute."
+                    if restored
+                    else "Use method='lr' (the likelihood-ratio bounds, which "
+                    "follow the likelihood to the limit) or "
+                    "method='bootstrap'."
+                )
+            )
 
     def cure_probability_cb(
         self,
@@ -76,7 +105,13 @@ class CuredShareBounds:
         They say how well the data settle the share *in this model*. Where
         the follow-up is too short to show the survival levelling off, the
         share is read from the shape of the fitted distribution past the
-        last failure: see :meth:`follow_up`.
+        last failure (:meth:`follow_up`), and the Wald bound is too
+        narrow: on 200 units with a share of 0.3, a nominal 95% bound held it
+        for 84% of fits where the study ended with 40% of :math:`F_0` seen,
+        91% with 60% and the full 95% from 80% on. It puts the share too high,
+        and nothing in such a fit shows it: the fits that miss are those whose
+        curve looks complete. Prefer ``method="lr"`` unless the units were
+        followed well past the last failures.
 
         Parameters
         ----------

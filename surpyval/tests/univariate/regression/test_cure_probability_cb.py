@@ -158,12 +158,23 @@ def test_refusals(fitted, data):
         restored.cure_probability_cb(ROWS, method="lr")
 
 
-def test_no_wald_bound_where_the_share_is_at_its_limit():
-    # No plateau: the share that can fail runs to 1
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullMixtureCure, sp.WeibullPromotionTimeCure]
+)
+def test_no_wald_bound_where_nobody_is_cured(fitter):
+    # Every unit failed, so the share runs to 0. The promotion-time model's
+    # bound was [0, 0], with no warning
     rng = np.random.default_rng(3)
-    x, z = 10 * rng.weibull(2.0, 80), rng.normal(size=80)
+    x, z = 10 * rng.weibull(2.0, 60), rng.binomial(1, 0.5, 60)
     with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
-        model = sp.WeibullMixtureCure.fit(x, z)
-    with pytest.raises(ValueError, match="No Wald bounds"):
-        model.cure_probability_cb([[0.0]])
+        model = fitter.fit(x, z)
+        assert model.maximum == "no finite maximum"
+        with pytest.raises(ValueError, match="No Wald bounds.*method='lr'"):
+            model.cure_probability_cb([[0.0]])
+        restored = sp.from_dict(model.to_dict())
+        with pytest.raises(ValueError, match="Refit|restored"):
+            restored.cure_probability_cb([[0.0]])
+        lower, upper = model.cure_probability_cb([[0.0]], method="lr")[0]
+    # (the likelihood-ratio bound says how large the share can be)
+    assert lower < 1e-6 and 0 < upper < 0.2
