@@ -751,6 +751,30 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=50,
     ),
+    # The default bounds people read most, every replicate on every core
+    # (process_pool), so without xdist. On four local cores (25 December
+    # 2026, from a few replicates): the everyday curves 4 minutes and the
+    # degradation processes 2; every function of twelve regressions 21;
+    # the credible intervals of functions 16. A runner's core is 2.5 to 4
+    # times slower.
+    Group(
+        "everyday-bounds",
+        (
+            _c("test_coverage_everyday_curves.py"),
+            _c("test_coverage_degradation_processes.py"),
+            _c("test_coverage_credible_functions.py"),
+        ),
+        workers="0",
+        test_timeout=3600,
+        job_timeout=130,
+    ),
+    Group(
+        "regression-functions",
+        (_c("test_coverage_regression_functions.py"),),
+        workers="0",
+        test_timeout=3600,
+        job_timeout=130,
+    ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
     # copulas of several series' recovery 20 and 17, so three groups.
