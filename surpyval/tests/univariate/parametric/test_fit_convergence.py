@@ -210,8 +210,9 @@ def test_data_that_disagree_are_fitted():
 def test_an_accelerated_life_fit_from_a_far_start(life_model):
     # InversePower from its first life parameter x1e6 ended 14.7 below
     # the maximum; Linear 0.13 below. No warning either way. The
-    # log-likelihood is -1e16 at InversePower's start, too low for a search
-    # to see its way: the default start takes its place, and the fit says so.
+    # log-likelihood is -1e16 at InversePower's start. A regression's start
+    # below -1e10 gives way to the default one, and the fit says so: some
+    # cannot find their way from there (this one can, to the same maximum).
     data = stress_data(1)
     fitter = sp.AcceleratedLife(
         sp.Weibull, getattr(sp.life_models, life_model)

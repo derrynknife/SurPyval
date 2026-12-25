@@ -9,8 +9,10 @@ import numpy as np
 import pytest
 from scipy import stats
 from scipy.optimize import minimize
+from scipy.special import gammaln
 
 import surpyval as surv
+from surpyval.univariate.regression import _likelihood
 from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
     runoff_direction,
@@ -139,6 +141,9 @@ def test_a_unit_watched_from_age_0_does_not_stop_the_proof():
         ("LogNormalAFT", {"sigma": 0.8}),
         ("ExponentialPH", {"failure_rate": 0.05}),
         ("GumbelPH", {"mu": 20.0}),
+        # (any censoring, once the shape is held)
+        ("GammaAFT", {"alpha": 1.4}),
+        ("GammaAFT", {"alpha": 1.4, "coef_1": -0.1}),
     ],
 )
 def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(name, fixed):
@@ -164,6 +169,61 @@ def test_nothing_is_claimed_where_nothing_is_proven(fit):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert getattr(fit(x[:, 0], Z, c), "maximum_gap", None) is None
+
+
+@pytest.mark.parametrize("fixed", [{}, {"coef_0": 0.2}])
+def test_a_gammas_failures_are_proven(fixed):
+    """Against the likelihood written out in 40 digits, by Newton's method
+    from the fit, and searches from elsewhere."""
+    mp = pytest.importorskip("mpmath")
+    from surpyval.tests.univariate.regression._exact_rise import rise_near
+
+    rng = np.random.default_rng([20261225, 77, len(fixed)])
+    for shape in (0.4, 1.0, 5.0, 60.0):
+        Z = np.c_[rng.normal(size=14).round(2), rng.integers(0, 2, 14)]
+        x = rng.gamma(shape, 10.0 / shape, 14) * np.exp(-0.4 * Z[:, 0])
+        m = surv.GammaAFT.fit(x, Z, fixed=fixed)
+        assert m.maximum == "verified"
+        assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+        free = [i for i in range(4) if not (fixed and i == 2)]
+
+        def value(q, lib, log_gamma):
+            out = 0
+            for age, row in zip(x, Z):
+                age = lib.mpf(age) if lib is mp else age
+                eta = lib.log(q[1]) + row[0] * q[2] + row[1] * q[3]
+                out += q[0] * eta + (q[0] - 1) * lib.log(age)
+                out -= age * lib.exp(eta) + log_gamma(q[0])
+            return out
+
+        assert value(m.params, np, gammaln) == pytest.approx(-m.neg_ll())
+
+        def moved(u, lib, root):
+            """The parameters ``u`` standard errors away."""
+            q = [lib.mpf(float(v)) if lib is mp else v for v in m.params]
+            for i, row in zip(free, root):
+                step = sum(a * b for a, b in zip(row, u))
+                q[i] = q[i] * lib.exp(step) if i < 2 else q[i] + step
+            return q
+
+        logs = np.r_[1 / m.params[:2], 1.0, 1.0][free]
+        V = np.asarray(m.covariance())[np.ix_(free, free)]
+        root = np.linalg.cholesky(V * np.outer(logs, logs)).tolist()
+        with mp.workdps(40):
+            short = rise_near(
+                lambda u: value(moved(u, mp, root), mp, mp.loggamma),
+                len(free),
+            )
+        assert 0 <= short <= m.maximum_gap
+        for start in 3 * rng.normal(size=(3, len(free))):
+            with np.errstate(all="ignore"):
+                found = minimize(
+                    lambda u: -value(moved(u, np, root), np, gammaln),
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-8, "fatol": 1e-10, "maxiter": 4000},
+                )
+            assert m.neg_ll() - found.fun <= m.maximum_gap + 1e-9
 
 
 def test_the_gap_is_saved():
@@ -313,6 +373,30 @@ def close_lives_and_an_early_one():
     return {"x": x, "Z": np.append(0.0, z)[:, None], "c": [2] + [0] * 20}
 
 
+@pytest.fixture
+def no_far_tail(monkeypatch):
+    """The regressions without their distribution's own ``log F`` where
+    ``F`` underflows, as one whose distribution has none is."""
+    monkeypatch.setattr(_likelihood, "_has_far", lambda functions: False)
+
+
+@pytest.mark.parametrize("name", sorted(CLOSE))
+def test_a_row_too_unlikely_for_floating_point_is_still_known(name):
+    """From its distribution's own log: a poor start may stop short, but
+    says "verified" at the maximum alone."""
+    data = close_lives_and_an_early_one()
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, **data)
+    started = quiet_fit(fitter, **data, init=CLOSE[name])
+    if started.maximum == "verified":
+        assert started.neg_ll() == pytest.approx(best.neg_ll(), abs=2e-6)
+    else:
+        assert started.neg_ll() >= best.neg_ll() - 1e-6
+    if name in PROVEN:
+        assert best.maximum == started.maximum == "verified"
+
+
+@pytest.mark.usefixtures("no_far_tail")
 @pytest.mark.parametrize("name", sorted(CLOSE))
 def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
     """An interval row far down the lower tail stands at the log of the
@@ -358,11 +442,14 @@ def test_a_start_too_low_to_search_from_is_not_used():
     assert found.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
 
 
-def test_which_rows_have_a_probability_that_is_known():
+@pytest.mark.parametrize("far", [False, True])
+def test_which_rows_have_a_probability_that_is_known(far, monkeypatch):
     """A Weibull of scale 1 and shape 100 has ``F(x) = x ** 100`` far down
     its tail: known in full down to 2.2e-308, to a few digits below that
     and not at all below 4.9e-324, for each kind of row that ends in the
-    tail."""
+    tail; and all the way (``far``) from the distribution's own log."""
+    if not far:
+        monkeypatch.setattr(_likelihood, "_has_far", lambda functions: False)
     Z = np.zeros((6, 1))
     Z[::2] = 1.0
     others = [1.0, 2.0, 0.7, 1.4, 1.2]
@@ -379,7 +466,7 @@ def test_which_rows_have_a_probability_that_is_known():
             data.add_covariates(Z)
             at = (1.0, 100.0, 0.0)
             fitter = surv.WeibullPH
-            assert tail_is_known(fitter, data, 1e-6, *at) is known
+            assert tail_is_known(fitter, data, 1e-6, *at) is (known or far)
 
 
 @pytest.mark.parametrize("kind", ["AFT", "PH"])
@@ -399,3 +486,126 @@ def test_windows_that_all_open_at_the_start_are_known(name, kind):
     assert tail_is_known(fitter, model.data, PROVEN_WITHIN, *model.params)
     assert model.maximum == own.maximum
     np.testing.assert_allclose(model.neg_ll(), own.neg_ll(), rtol=1e-9)
+
+
+@pytest.mark.parametrize("name", ["NormalPH", "NormalAFT", "LogNormalPH"])
+@pytest.mark.parametrize("window", [(-37.6775, -37.677), (-37.68, -37.51)])
+def test_a_window_across_the_last_float_of_a_normal_tail(name, window):
+    """The normal ``F`` is exactly 0 from -37.68 down, where it is still
+    5e-311: a window from there to -37.677 was 3.98 too likely in the log,
+    and one to -37.51 was 1.7e-3, with a slope to match. Both are the
+    distribution's own logs now, and against 60 digits."""
+
+    mp = pytest.importorskip("mpmath")
+    low, high = window
+    # (two standard deviations to a unit, so that -37.7 is a mean of 100)
+    lives = np.array([1000.0 + 20.0 * low, 1000.0 + 20.0 * high])
+    params = (1000.0, 20.0, 0.0)
+    if name == "LogNormalPH":
+        lives, params = np.exp(lives / 100.0), (10.0, 0.2, 0.0)
+
+    def at(x):
+        x = mp.mpf(float(x))
+        x = mp.log(x) if name == "LogNormalPH" else x
+        return mp.ncdf((x - mp.mpf(params[0])) / mp.mpf(params[1]))
+
+    fitter = getattr(surv, name) if hasattr(surv, name) else None
+    if fitter is None:
+        fitter = getattr(surv, name[-3:])(getattr(surv, name[:-3]))
+    with mp.workdps(60):
+        true = float(mp.log(at(lives[1]) - at(lives[0])))
+    Z = np.zeros((1, 1))
+    got = _likelihood.model_log_window(
+        fitter, lives[:1], lives[1:], Z, *params
+    )
+    assert got[0] == pytest.approx(true, abs=1e-7)
+    off = _likelihood.model_log_window_error(
+        fitter, lives[:1], lives[1:], Z, *params
+    )
+    assert off[0] < 1e-6
+
+
+def test_a_lost_lower_end_is_not_called_known(no_far_tail):
+    """Without the distribution's own log the same window is off by as much
+    as what lies below it, and says so."""
+    fitter = surv.AFT(surv.Normal)
+    ends = 1000.0 + 20.0 * np.array([[-37.68], [-37.51]])
+    off = _likelihood.model_log_window_error(
+        fitter, *ends, np.zeros((1, 1)), 1000.0, 20.0, 0.0
+    )
+    assert off[0] > 1e-3
+
+
+@pytest.mark.usefixtures("no_far_tail")
+@pytest.mark.parametrize("kind", ["life", "penalised"])
+def test_no_fit_passes_with_a_row_at_the_floor(kind):
+    """Each fit that sets its own ``maximum`` asks whether the rows are
+    known where it stopped."""
+    data = close_lives_and_an_early_one()
+    if kind == "life":
+        fitter = surv.AcceleratedLife(surv.Normal, surv.life_models.Linear)
+        fit, init = fitter.fit, [1.0, 1.0, 1000.0, 0.0]
+    elif kind == "penalised":
+        # (it takes no init, and its own start is near the maximum: the
+        # state is what is asked for at an answer made to be there)
+        from surpyval.univariate.regression._fit_skeleton import below_floats
+
+        m = surv.WeibullPH.fit(**data, penalizer=0.1)
+        assert m.maximum == "not proven"
+        assert below_floats(m.model, m.data, m.params) is None
+        assert "too small" in below_floats(m.model, m.data, CLOSE["WeibullPH"])
+        return
+    with pytest.warns(UserWarning, match="too small for floating point"):
+        m = fit(**data, init=init)
+    assert m.maximum == "unverified"
+
+
+def test_a_distributional_fit_knows_a_row_far_down_the_tail():
+    """It reads the distribution's own log F, however far down."""
+    from surpyval.univariate.regression._fit_skeleton import below_floats
+
+    data = close_lives_and_an_early_one()
+    m = quiet_fit(surv.WeibullDistributional, **data)
+    far = np.zeros(len(m.params))
+    far[:2] = 1000.0, 1000.0
+    assert below_floats(m.model, m.data, far) is None
+    row = m.model.log_window(
+        np.array([0.5]), np.array([1.0]), np.zeros((1, 1)), *far
+    )
+    assert row[0] == pytest.approx(-1000 * np.log(1000), rel=1e-12)
+
+
+@pytest.mark.parametrize("name", ["LogNormalAFT", "LogNormalPH", "WeibullAFT"])
+def test_a_narrow_window_far_down_the_tail_is_known(name):
+    """Its probability is the density times its width, and the density had
+    underflowed: the window's log was -inf, and called known."""
+
+    mp = pytest.importorskip("mpmath")
+    low, high = 0.4825523405161177, 0.4825523405219458
+    Z = np.array([[-1.0]])
+    shape = 0.006731958574397218
+    params = {
+        "LogNormalAFT": (1.0, shape, -1.45),
+        "LogNormalPH": (-0.45, shape, 0.3),
+        "WeibullAFT": (2.0, 700.0, -0.1),
+    }[name]
+    a, b, g = map(mp.mpf, params)
+    with mp.workdps(60):
+
+        def share(x):
+            x = mp.mpf(x)
+            if name == "WeibullAFT":
+                return -mp.expm1(-((mp.exp(-g) * x / a) ** b))
+            if name == "LogNormalAFT":
+                return mp.ncdf((mp.log(x) - g - a) / b)
+            F = mp.ncdf((mp.log(x) - a) / b)
+            return -mp.expm1(mp.exp(-g) * mp.log1p(-F))
+
+        with mp.workdps(900):
+            true = float(mp.log(share(high) - share(low)))
+    assert true < -745
+    fitter = getattr(surv, name)
+    ends = np.array([low]), np.array([high]), Z, *params
+    got = _likelihood.model_log_window(fitter, *ends)
+    assert got[0] == pytest.approx(true, abs=1e-6)
+    assert _likelihood.model_log_window_error(fitter, *ends)[0] < 1e-6

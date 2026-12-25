@@ -40,7 +40,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, rows_of, tightens
 
 from .._aliasing import fit_columns
-from .._no_maximum import COVARIATES, _refuse_one_age, refuse_no_maximum
+from .._no_maximum import COVARIATES, refuse_no_maximum, refuse_one_age
 from ..kinds import ACCELERATED_FAILURE_TIME
 from . import _links, _one_shape
 from ._concave import groups_of, layout_of
@@ -127,7 +127,7 @@ def _in_the_common_words(
         zero = (x[:, 0] if x.ndim == 2 else x) == 0
         data = data[~(zero & (onp.asarray(data.c) == 0))]
         failures += " after 0"
-    _refuse_one_age(bound.latency, data, COVARIATES, failures, cured)
+    refuse_one_age(bound.latency, data, COVARIATES, failures, cured)
 
 
 def _tightening(bound: Any, covariates: bool, free: str) -> str:

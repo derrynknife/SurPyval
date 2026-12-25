@@ -32,8 +32,10 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
+    in_the_set,
     prove_in,
     regression_coordinates,
+    spline_coordinates,
 )
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
@@ -41,11 +43,7 @@ from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     runaways_in_units,
     search_derivatives,
 )
-from surpyval.univariate.parametric.parametric_fitter import (
-    Boxable,
-    Numeric,
-    unboxed,
-)
+from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
 from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -59,6 +57,7 @@ from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    UNPROVEN,
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_warnings_quiet,
@@ -2044,12 +2043,40 @@ def judge_search(
     return SearchVerdict(res, reached(verified), derivatives, [])
 
 
-#: What is said of an answer that the checks at it take for a maximum,
-#: where the likelihood is concave and the proof of one fails.
-_UNPROVEN = (
-    "for this model and these data a maximum can be proven where there is "
-    "one, and here it could not be"
-)
+def inside_and_known(
+    known: Any, fitter: Any, data: SurpyvalData
+) -> "Callable[[npt.NDArray], bool]":
+    """The convex set of ``known`` coordinates, less the points at which a
+    row's probability is not known (``tail_is_known``): a row at the floor of
+    its probability gives no slope to go by. The proof asks this of the
+    answer, of every point it takes a slope at, and of the corners of the
+    region that is left for the maximum."""
+
+    def inside(t: npt.NDArray) -> bool:
+        if not in_the_set(known.positive, t):
+            return False
+        return tail_is_known(fitter, data, PROVEN_WITHIN, *known.back(t))
+
+    return inside
+
+
+def _log_linear_coordinates(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    params: npt.NDArray,
+    held: dict,
+) -> Any:
+    """The coordinates in which the likelihood of a log-linear regression
+    is concave, for :func:`prove_verdict`."""
+    from .royston_parmar_regression import SplineBaseline
+
+    dist = fitter.dist
+    if type(dist) is SplineBaseline:
+        return spline_coordinates(dist.knots, dist.scale, data, params, held)
+    return regression_coordinates(
+        kind, dist, data, params.size - fitter.k_dist, held
+    )
 
 
 #: What is said of an answer at which a row's probability is not known.
@@ -2061,19 +2088,54 @@ _BELOW_FLOATS = (
 )
 
 
+def at_known_tail(
+    verdict: SearchVerdict,
+    fitter: Any,
+    data: SurpyvalData,
+    params: npt.ArrayLike,
+) -> SearchVerdict:
+    """``verdict``, "unverified" with the reason where a row of ``data`` is
+    so far down the lower tail at the answer, ``params``, that its
+    probability is not known (``tail_is_known``): the checks that the answer
+    passed were made of a likelihood that is not the data's. Every fit that
+    takes interval- or left-censored rows or windows asks this before it
+    says what it reached (a fit of exact and running units, as a frailty or
+    a time-varying one, has no such row)."""
+    if verdict.maximum not in (*PASSED_CHECKS, "unverified"):
+        return verdict
+    if below_floats(fitter, data, params) is None:
+        return verdict
+    return verdict._replace(
+        maximum="unverified", reason=_BELOW_FLOATS, gap=None
+    )
+
+
+def below_floats(
+    fitter: Any, data: SurpyvalData, params: npt.ArrayLike
+) -> "str | None":
+    """What to say of an answer at which :func:`at_known_tail` finds such a
+    row; ``None`` for any other."""
+    with np.errstate(all="ignore"):
+        at = np.asarray(params, dtype=float)
+        known = tail_is_known(fitter, data, PROVEN_WITHIN, *at)
+    return None if known else _BELOW_FLOATS
+
+
 def prove_verdict(
     fun: Callable,
     verdict: SearchVerdict,
     fitter: Any,
-    kind: str,
+    coordinates_of: "Callable[[npt.NDArray, dict], Any]",
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
-    likelihood, over every parameter value there is, where the regression
-    of ``kind`` is one whose likelihood is concave on ``data``
-    (``parametric.fitters.concave``); as it is, for any other.
+    likelihood, over every parameter value there is, where the likelihood of
+    ``fitter`` is concave on ``data``: in the coordinates
+    ``coordinates_of(params, held)`` of its parameters, ``params`` at the
+    answer, with those ``held`` (by position) at their values
+    (``parametric.fitters.concave``); as it is, where that is ``None``.
 
     ``maps`` are the search's ``(transform, natural)``: from the
     parameters to its scale, one by one, and from the search vector to all
@@ -2084,6 +2146,9 @@ def prove_verdict(
     that: only its estimates are used. Where a row is so far down the lower
     tail that its probability is not known, nothing is proven, and the
     answer has passed no check worth the name: ``"unverified"``."""
+    if verdict.reason == _LEVEL:
+        # (one of many with the highest likelihood there is)
+        return verdict
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -2092,16 +2157,9 @@ def prove_verdict(
         return verdict
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
-    if verdict.maximum in (*PASSED_CHECKS, "unverified"):
-        with np.errstate(all="ignore"):
-            if not tail_is_known(fitter, data, PROVEN_WITHIN, *params):
-                verdict = verdict._replace(
-                    maximum="unverified", reason=_BELOW_FLOATS
-                )
+    verdict = at_known_tail(verdict, fitter, data, params)
     held = {i: params[i] for i in range(params.size) if i not in free}
-    known = regression_coordinates(
-        kind, fitter.dist, data, params.size - fitter.k_dist, held
-    )
+    known = coordinates_of(params, held)
     if known is None or not free:
         return verdict
     covariance = None
@@ -2113,16 +2171,9 @@ def prove_verdict(
             except np.linalg.LinAlgError:
                 pass
 
-    def neg_ll(p: Any) -> Any:
-        value = fitter.neg_ll(data, *p)
-        at = [float(unboxed(v)) for v in p]
-        # (a row at the floor of its probability gives no slope to go by)
-        known_there = tail_is_known(fitter, data, PROVEN_WITHIN, *at)
-        return value if known_there else value * np.nan
-
     proven = prove_in(
-        neg_ll,
-        (known.to, known.back, known.positive),
+        lambda p: fitter.neg_ll(data, *p),
+        (known.to, known.back, inside_and_known(known, fitter, data)),
         flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
         params,
         covariance,
@@ -2130,7 +2181,7 @@ def prove_verdict(
     if proven is None or not proven[0].holds:
         if verdict.maximum not in PASSED_CHECKS:
             return verdict
-        return verdict._replace(maximum="unverified", reason=_UNPROVEN)
+        return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
     res, derivatives = verdict.res, verdict.derivatives
     if proof.moved:
@@ -2388,6 +2439,35 @@ def newton_finish(
     out = copy.copy(res)
     out.x, out.fun = x, f
     return out, at
+
+
+def finish_by_slopes(
+    fun: Callable,
+    res: Any,
+    derivatives: "tuple[npt.NDArray, npt.NDArray]",
+    one_sided: "tuple[int, ...]" = (),
+) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray]]":
+    """``(res, derivatives)``: the answer ``res``, at the maximum to the
+    rounding of the log-likelihood, taken on by Newton steps for as long as
+    the gain left, read from the slopes alone, falls (three at most). The
+    slopes have digits left there: a parameter of a tiny unit can still be
+    where they are far from 0 in units of 1."""
+    keep = list(range(np.size(res.x)))
+    out = res
+    for _ in range(3):
+        step = _newton_step(out.x, derivatives, keep, one_sided)
+        if step is None:
+            break
+        point, gain = step
+        there = search_derivatives(fun, point)
+        if (
+            there is None
+            or not newton_gain(point, there, keep, one_sided) < 0.5 * gain
+        ):
+            break
+        out = copy.copy(res)
+        out.x, out.fun, derivatives = point, float(fun(point)), there
+    return out, derivatives
 
 
 #: Why a fit that others equal is not the maximum, where it is not refused.
@@ -3010,7 +3090,9 @@ def fit_log_linear(
                 fun,
                 verdict,
                 fitter,
-                kind,
+                lambda params, held: _log_linear_coordinates(
+                    kind, fitter, data, params, held
+                ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
