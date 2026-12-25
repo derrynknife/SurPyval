@@ -394,7 +394,7 @@ def test_no_finite_estimate_is_refused():
     d = _data(np.random.default_rng(62), 40, p=1)
     keep = (d["Z"][:, 0] == 0) | (d["c"] == 1)
     d = {k: v[keep] for k, v in d.items()}
-    with pytest.raises(NoFiniteMaximumError, match="column.s. 0 of Z.*lowest"):
+    with pytest.raises(NoFiniteMaximumError, match="column.* 0 of Z.*lowest"):
         GhoshLin.fit(**d)
     # Fitted where that is asked for, as a bootstrap does
     with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):

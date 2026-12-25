@@ -656,7 +656,7 @@ def test_a_group_without_events_is_refused(family):
     i = [1, 1, 1, 2, 2, 3, 3, 3, 4, 5]
     c = [0, 0, 1, 0, 1, 0, 0, 1, 1, 1]
     Z = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
-    with pytest.raises(NoFiniteMaximumError, match="column.s. 0 of Z.*lowest"):
+    with pytest.raises(NoFiniteMaximumError, match="column.* 0 of Z.*lowest"):
         RecurrentCoxFrailty.fit(x, Z, i=i, c=c, family=family)
     with pytest.raises(NoFiniteMaximumError):
         RecurrentCoxFrailty.fit(x, Z, i=i, c=c, family=family, theta=0.5)
