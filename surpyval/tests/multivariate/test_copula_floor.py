@@ -298,3 +298,46 @@ def test_a_t_fit_keeps_its_logs():
     dims = prepared(StudentT, np.array([[U, V]]))
     got = float(StudentT._rows_loglik([1 - 1e-12, 200.0], dims)[0])
     assert got < np.log(_LOG_FLOOR)
+
+
+def test_a_t_rectangle_too_far_out_for_its_mass_is_not_known():
+    """Three series, a small ``nu``: the limits' squares overflow and the
+    mass is worked out in logs. Where two conditions rule each other out
+    nothing is left of it, and the floor under it is said to be one."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import (
+        _log_mass_of_far,
+    )
+
+    corr = np.array([[1.0, -1 + 1e-14], [-1 + 1e-14, 1.0]])
+    # both above 1e3, with a correlation of nearly -1; and both free
+    signs = [np.array([[1.0, 1.0], [-1.0, -1.0]]), np.ones((2, 2))]
+    logs = [
+        np.array([[np.log(1e3), np.log(1e3)], [np.inf, np.inf]]),
+        np.full((2, 2), np.inf),
+    ]
+    value, lost = _log_mass_of_far(signs, logs, corr, 200.0)
+    assert lost.tolist() == [True, False]
+    assert value[1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_fit_resting_on_an_unknown_far_mass_is_not_verified(monkeypatch):
+    from surpyval.multivariate.parametric.copula import elliptical_nd
+
+    three = elliptical_nd.for_axes("StudentT", 3, "unstructured")
+    x = np.array([[1e-9, 0.5, 0.6], [0.5, 0.4, 0.3]])
+    data = MultivariateSurpyvalData(x, c=np.array([[0, 0, 1], [0, 0, 0]]))
+    dims = [
+        three._prepare_dim(Uniform(), *data.dimension(d)) for d in range(3)
+    ]
+    # (nu = 0.05: the quantile at 1e-9 is about -1e170)
+    at = [0.3, 0.2, 0.1, 0.05]
+    assert three._tail_is_known(at, dims, np.ones(2))
+    real = elliptical_nd._log_mass_of_far
+
+    def nothing(*args):
+        value, lost = real(*args)
+        return value, np.ones_like(lost)
+
+    monkeypatch.setattr(elliptical_nd, "_log_mass_of_far", nothing)
+    assert not three._tail_is_known(at, dims, np.ones(2))
+    assert three._tail_is_known(at, dims, np.array([0, 1]))
