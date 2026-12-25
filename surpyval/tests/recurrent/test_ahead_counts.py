@@ -153,7 +153,9 @@ def test_a_new_unit_has_the_chances_of_count(name):
 def test_a_fleet_of_exponential_lives_is_poisson():
     """Whose repairs make no difference."""
     model = ARA.from_params([0.3], 0.4, m=2, dist=sp.Exponential)
-    result = sp.forecast(model, age=np.arange(12.0), horizon=[2.0, 7.0])
+    result = sp.forecast(
+        model, age=np.arange(12.0), horizon=[2.0, 7.0], uncertainty=None
+    )
     mean = 12 * 0.3 * np.array([2.0, 7.0])
     np.testing.assert_allclose(result.expected, mean, rtol=1e-4)
     np.testing.assert_allclose(result.variance, mean, rtol=1e-3)
@@ -170,7 +172,11 @@ def test_a_fleet_of_exponential_lives_is_poisson():
 
 def test_a_forecast_is_that_of_many_simulated_futures():
     model = ARA.from_params([10.0, 2.0], 0.4, m=2)
-    ask = {"age": np.linspace(0, 12, 9), "horizon": [5.0, 10.0, 20.0]}
+    ask = {
+        "age": np.linspace(0, 12, 9),
+        "horizon": [5.0, 10.0, 20.0],
+        "uncertainty": None,
+    }
     found = sp.forecast(model, **ask, limit=25.0)
     items = 50_000
     drawn = sp.forecast(model, **ask, limit=25.0, items=items, random_state=7)
@@ -186,7 +192,11 @@ def test_a_forecast_is_that_of_many_simulated_futures():
 def test_a_forecast_does_not_depend_on_the_seed():
     """Its numbers were those of 1000 simulated futures."""
     model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
-    ask = {"age": [0.0, 4.0, 4.0, 30.0], "horizon": [5.0, 20.0]}
+    ask = {
+        "age": [0.0, 4.0, 4.0, 30.0],
+        "horizon": [5.0, 20.0],
+        "uncertainty": None,
+    }
     one = sp.forecast(model, **ask, random_state=1)
     two = sp.forecast(model, **ask, random_state=2)
     assert one.to_dict() == two.to_dict()
@@ -202,7 +212,9 @@ def test_a_forecast_does_not_depend_on_the_seed():
 
 def test_a_forecast_left_to_simulation_says_so():
     model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
-    result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
+    result = sp.forecast(
+        model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+    )
     assert result.expected_simulated
     assert "(10000 simulated futures per unit)" in repr(result)
 
@@ -214,13 +226,15 @@ def test_a_calculation_that_does_not_settle_warns(monkeypatch):
     monkeypatch.setattr(_ahead_counts, "expected_ahead", unsettled)
     model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
     with pytest.warns(UserWarning, match="did not settle"):
-        result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
+        result = sp.forecast(
+            model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+        )
     assert result.expected_simulated and result.expected[0] > 0
 
 
 def test_a_unit_with_very_many_failures_ahead_is_simulated():
     model = ARI.from_params([1.0, 1.0], 0.0, m=1)
-    ask = {"age": [3.0], "random_state": 1}
+    ask = {"age": [3.0], "random_state": 1, "uncertainty": None}
     few = sp.forecast(model, **ask, horizon=49.0)
     many = sp.forecast(model, **ask, horizon=51.0)
     assert few.simulations is None and many.simulations == 10_000
@@ -237,5 +251,7 @@ def test_chances_that_do_not_settle_are_simulated(monkeypatch):
     monkeypatch.setattr(_ahead_counts, "chances_ahead", unsettled)
     model = GeneralizedRenewal.from_params([10.0, 1.8], 0.4)
     with pytest.warns(UserWarning, match="variance and the intervals did not"):
-        result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
+        result = sp.forecast(
+            model, age=[5.0], horizon=20.0, random_state=1, uncertainty=None
+        )
     assert result.simulations == 10_000 and not result.expected_simulated

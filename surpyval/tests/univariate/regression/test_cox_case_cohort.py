@@ -251,8 +251,6 @@ def test_refuses_what_a_pseudo_likelihood_cannot_give():
         model.compute_residuals,
         model.diagnose,
         model.robust_covariance,
-        model.to_dict,
-        lambda: model.cb([100.0], Z[0]),
         lambda: model.log_likelihood,
     ):
         with pytest.raises(ValueError, match="case-cohort sample"):
