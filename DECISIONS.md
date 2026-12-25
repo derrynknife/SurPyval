@@ -325,6 +325,18 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
+### Calculated in place of sampled (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A value that can be calculated is not sampled by default: a sampled one carries an error the caller does not see, and can change from call to call. | maintainer | The error was 0.1% to 3% in the functions measured. | done |
+| `mcf` of a proportional intensity model is its `cif` at `Z`. `items=` or `random_state=` still simulates, as for the repair models' `mcf`. | maintainer | Its events are a Poisson process, whose expected number is the cumulative intensity. | done |
+| `forecast` of a repair model calculates the expected numbers from each unit's state (`_ahead_counts.py`: the solvers of `mcf`, started from the unit's failure time, virtual age or intensity reduction; G1 averages its count from new over the unit's next failure). | maintainer | The solvers `mcf` has needed only another start. | done |
+| Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | open |
+| `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
+| A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |
+| `mcf` and `count` of a Bayesian repair model stay sampled. | proposed | The posterior is 40,000 to 1,000,000 parameter points. Averages over 20, 56 and 117 points that match its moments up to degree 3, 5 and 7 still differed by 2% to 9% on 9 failures: no better than the sampling. | open |
+
 ### ARI's likelihood under a falling baseline, and simulations in any unit (25 Dec 2026)
 
 | Decision | By | Reason | Status |

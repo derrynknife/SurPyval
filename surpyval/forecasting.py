@@ -25,10 +25,10 @@ models) a unit at age :math:`a_i` has a Poisson number of failures over
 the next :math:`h`, with mean :math:`\\Lambda(a_i + h) - \\Lambda(a_i)`, and
 the fleet's count is Poisson with the sum of those means. For a renewal or
 imperfect-repair model (``GeneralizedRenewal``, ``GeneralizedOneRenewal``,
-``ARA``, ``ARI``) the future depends on each unit's own history: each unit
-is simulated forward from its current state (its virtual age now, or the
-intensity reduction in force), and the counts are read off the
-simulations.
+``ARA``, ``ARI``) the future depends on each unit's own history, so each
+starts from its current state (its virtual age now, or the intensity
+reduction in force). The expected numbers are calculated from it, and the
+variance and the intervals are read off simulated futures.
 """
 
 from __future__ import annotations
@@ -101,9 +101,12 @@ class Forecast:
     #: The labels of the units (the fitted data's items), when they were
     #: taken from the model's data; ``None`` otherwise.
     units: npt.NDArray | None = None
-    #: The number of simulated futures per unit behind the counts (a
-    #: renewal model); ``None`` where they are exact.
+    #: The number of simulated futures per unit behind ``variance`` and
+    #: the intervals (a renewal model); ``None`` where they are exact.
     simulations: int | None = None
+    #: Whether the expected numbers are averages over those futures too:
+    #: a renewal model whose expected number is not calculated.
+    expected_simulated: bool = False
 
     @property
     def unit_expected(self) -> npt.NDArray:
@@ -192,7 +195,8 @@ class Forecast:
         if self.per_unit is not None:
             head += "; every failure counted"
         if self.simulations is not None:
-            head += f" ({self.simulations} simulated futures per unit)"
+            what = "" if self.expected_simulated else "intervals from "
+            head += f" ({what}{self.simulations} simulated futures per unit)"
         columns = [
             ("horizon", self.horizon),
             ("expected", self.expected),
@@ -257,11 +261,17 @@ def forecast(
       method takes one type as ``event``).
     - a renewal or imperfect-repair model (``GeneralizedRenewal``,
       ``GeneralizedOneRenewal``, ``ARA``, ``ARI``): each unit's future
-      depends on its own history, so each is simulated ``items`` times
-      from its current state (see :meth:`RenewalModel.unit_states
-      <surpyval.recurrent.renewal.renewal_model.RenewalModel.unit_states>`)
-      and the expected counts, their variance and the interval are those
-      of the simulated counts.
+      depends on its own history, and starts from its current state (see
+      :meth:`RenewalModel.unit_states
+      <surpyval.recurrent.renewal.renewal_model.RenewalModel.unit_states>`).
+      The expected numbers are calculated from it, as the model's ``mcf``
+      is from new; the variance and the intervals are those of ``items``
+      simulated futures of each unit. For the few models whose expected
+      number is not calculated (``ARA`` and ``ARI`` with a finite memory
+      of 2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a
+      discrete lifetime, and a lifetime with a longest value) it is the
+      average over those futures too, and the result's
+      ``expected_simulated`` is ``True``.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
       from ``fit(..., frailty=...)``): the units of a cluster share an
       unobserved factor on their intensity, so their counts are not
@@ -313,7 +323,8 @@ def forecast(
         a 95% interval).
     items : int, optional
         For a renewal model only: the number of simulated futures of
-        each unit (default 1000). Keyword only.
+        each unit behind the variance and the intervals (default 1000).
+        Keyword only.
     random_state : int or numpy.random.Generator, optional
         The seed of a renewal model's simulation. Keyword only. Every
         other model's forecast is exact, with nothing to simulate, so it
@@ -345,7 +356,7 @@ def forecast(
         model, or ``alpha_ci`` is not strictly between 0 and 1; if ``age``
         is left out for a model that is not a recurrent-event model fitted
         to data; if ``n`` is given to a renewal model (each unit is
-        simulated from its own state: give one age per unit), or ``items``
+        forecast from its own state: give one age per unit), or ``items``
         to a model that is not one.
 
     Warns
@@ -354,6 +365,9 @@ def forecast(
         If the model gives some units a survival of 0 at their age (they
         cannot be in service under it): their probability, and the
         totals, are ``nan``.
+    UserWarning
+        If the calculation of a renewal model's expected numbers does not
+        settle: they are then the averages of the simulated futures.
 
     Notes
     -----
@@ -927,15 +941,16 @@ def _renewal_forecast(
     items: int | None,
     random_state: Any,
 ) -> Forecast:
-    """:func:`forecast` for a renewal model: each unit simulated forward
-    from its current state."""
+    """:func:`forecast` for a renewal model: the expected numbers
+    calculated from each unit's current state, and the rest from each unit
+    simulated forward from it."""
     if Z is not None:
         raise ValueError(
             "A renewal model takes no covariates, so Z cannot be used"
         )
     if n is not None:
         raise ValueError(
-            "n is not taken for a renewal model: each unit is simulated "
+            "n is not taken for a renewal model: each unit is forecast "
             "from its own state, so give one age per unit"
         )
     items = 1000 if items is None else int(items)
@@ -970,23 +985,56 @@ def _renewal_forecast(
     p_lower, p_upper = np.quantile(
         period, level, axis=0, method="inverted_cdf"
     )
+    per_unit = _calculated_counts(model, states, span)
+    simulated = per_unit is None
+    if per_unit is None:
+        per_unit = counts.mean(axis=1)
+    expected = per_unit.sum(axis=0)
     units = None if states.units is None else np.asarray(states.units)
     return Forecast(
         horizon=h,
         probability=prob,
         n=np.ones(k),
-        expected=totals.mean(axis=0),
+        expected=expected,
         variance=totals.var(axis=0, ddof=1),
         lower=lower.astype(float),
         upper=upper.astype(float),
-        period_expected=period.mean(axis=0),
+        period_expected=np.diff(expected, prepend=0.0),
         period_lower=p_lower.astype(float),
         period_upper=p_upper.astype(float),
         alpha_ci=float(alpha_ci),
-        per_unit=counts.mean(axis=1),
+        per_unit=per_unit,
         units=units,
         simulations=items,
+        expected_simulated=simulated,
     )
+
+
+def _calculated_counts(
+    model: Any, states: Any, span: npt.NDArray
+) -> npt.NDArray | None:
+    """A renewal model's expected number of failures of each unit over
+    each ``span`` ahead, or ``None`` where it has to be simulated."""
+    from surpyval.recurrent.renewal._ahead_counts import (
+        expected_ahead,
+        refusal,
+    )
+    from surpyval.recurrent.renewal._repair_counts import NotResolved
+
+    if refusal(model):
+        return None
+    try:
+        return expected_ahead(model, states, span)
+    except NotResolved:
+        warnings.warn(
+            "The calculation of the expected numbers did not settle, so "
+            "they are averages over the simulated futures. The horizon is "
+            "long, or the lifetime or baseline changes very fast; more "
+            "items makes the averages closer.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return None
 
 
 def _takes_covariates(model: Any) -> bool:
