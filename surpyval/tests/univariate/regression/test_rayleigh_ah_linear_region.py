@@ -92,6 +92,42 @@ def test_a_group_that_never_failed_may_never_fail():
     np.testing.assert_array_equal(_lr(model.rmst_cb, 4.0, [0.0])[1], 4)
 
 
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.01])
+def test_a_group_with_no_failures_in_closed_form(alpha_ci):
+    # d failures and T = sum x^2 / 2 in the first group; n units of the
+    # second, all alive at the age t. The hazard there is w x + b, and its
+    # integral to t, H = w t^2 / 2 + b t, is 0 at the estimate, on the edge.
+    # The likelihood is a line in it, d log w - w T - n H, with no curvature
+    # in b: the search took its scale from that alone, and found nothing
+    x = [10.95, 3.14, 10.95, 10.95, 1.42, 3.81, 7.42, 10.11, 2.64]
+    c = [1, 0, 1, 0, 0, 0, 0, 0, 0]
+    t, n, d, T = 10.95, 2, 7, np.sum(np.square(x)) / 2
+    model = quietly(
+        RayleighAH.fit,
+        np.r_[x, t, t],
+        np.r_[np.zeros(9), np.ones(2)][:, None],
+        c=np.r_[c, 1, 1],
+    )
+    crit = chi2.ppf(1 - alpha_ci, 1)
+
+    def off(r):
+        return 2 * d * (r - 1 - np.log(r)) - crit
+
+    ends = np.array([brentq(off, 1e-9, 1), brentq(off, 1, 50)])
+    # b = H / t - w t / 2: least with H at 0 and the greatest w, and most
+    # where what is left of the drop is spent best on the two
+    r = max(1 / (1 + n * t**2 / (2 * T)), ends[0])
+    most = -off(r) / (2 * n * t) - r * d / T * t / 2
+    want = [-ends[1] * d / T * t / 2, most]
+    got = _lr(model.param_cb, "coef_0", alpha_ci=alpha_ci)
+    np.testing.assert_allclose(got, want, rtol=1e-7)
+    got = _lr(model.cb, t, [1.0], on="Hf", alpha_ci=alpha_ci)
+    np.testing.assert_allclose(got, [0, crit / (2 * n)], rtol=1e-7)
+    got = _lr(model.param_cb, "sigma", alpha_ci=alpha_ci)
+    want = (ends[::-1] * d / T) ** -0.5
+    np.testing.assert_allclose(got, want, rtol=1e-7)
+
+
 # -- against a constrained search written here -----------------------------
 
 
@@ -123,22 +159,28 @@ class _Search:
         log = np.log(low) + np.minimum(h - low, 0) / least
         return float(np.sum(log) - np.sum(H))
 
-    def drop_with_no_baseline(self):
-        """Twice the drop in the log-likelihood with ``w`` held at 0."""
-        q = np.r_[60.0, 1.05 * self.at[1:] + 1e-3]  # (sigma at e^60)
-        with np.errstate(all="ignore"):
-            res = minimize(
-                lambda b: -self._log_lik(np.r_[q[0], b]),
-                q[1:],
-                method="SLSQP",
-                constraints={
-                    "type": "ineq",
-                    "fun": lambda b: self._parts(np.r_[q[0], b])[0] * self.T,
-                },
-                options={"ftol": 1e-13, "maxiter": 400},
-            )
-        assert np.min(self._parts(np.r_[q[0], res.x])[0]) * self.T > -1e-9
-        return 2 * (self.top + res.fun)
+    def drop(self, sigma):
+        """Twice the drop in the log-likelihood with ``sigma`` held."""
+        far = min(np.log(sigma / self.sigma), 60.0)  # (as good as infinite)
+
+        def support(b):
+            h, H = self._parts(np.r_[far, b])
+            return np.r_[h * self.T, H]
+
+        found = []
+        for start in (1.05 * self.at[1:] + 1e-3, 0 * self.at[1:], self.at[1:]):
+            with warnings.catch_warnings(), np.errstate(all="ignore"):
+                warnings.simplefilter("ignore")
+                res = minimize(
+                    lambda b: -self._log_lik(np.r_[far, b]),
+                    start,
+                    method="SLSQP",
+                    constraints={"type": "ineq", "fun": support},
+                    options={"ftol": 1e-13, "maxiter": 400},
+                )
+            if np.min(support(res.x)) > -1e-9:
+                found.append(res.fun)
+        return 2 * (self.top + min(found))
 
     def ends(self, f, *kept):
         size = abs(f(self.at)) or 1.0
@@ -267,7 +309,7 @@ def test_every_bound_against_a_search(seed, alpha_ci, center):
         pairs["cb_tvc, a path"] = got, s.ends(wave)
     if pairs["sigma"][0][1] == np.inf:
         # (which a search over log(sigma) does not come to)
-        assert s.drop_with_no_baseline() < s.crit
+        assert s.drop(np.inf) < s.crit
         pairs["sigma"][1][1] = np.inf
     for name, (got, want) in pairs.items():
         if name in ("hf", "Hf") or name.startswith("cb_tvc"):
@@ -402,6 +444,48 @@ def test_lives_of_every_kind_against_the_edge_of_the_region(tvc, alpha_ci):
         np.testing.assert_allclose(
             got, want, rtol=0, atol=1e-6 * (want[1] - want[0]), err_msg=name
         )
+
+
+@pytest.mark.parametrize("center", [False, True])
+@pytest.mark.parametrize("seed, alpha_ci", [(31, 0.05), (32, 0.01), (33, 0.2)])
+def test_a_group_with_no_failures_against_a_search(seed, alpha_ci, center):
+    # The last five units are a group of their own, alive at their ages
+    x, Z, c = _random(seed)
+    Z[:, 1] = np.arange(25) >= 20
+    c[20:] = 1
+    model = quietly(RayleighAH.fit, x, Z, c=c, center=center)
+    s = _Search(model, x, Z, c, chi2.ppf(1 - alpha_ci, 1))
+    z, t = np.array([2.0, 1.0]), 8.0
+
+    def H(q):
+        w, b = s.own(q)
+        return w * t**2 / 2 + t * float(b @ (z - s.mid))
+
+    asked = {"alpha_ci": alpha_ci}
+    pairs = {
+        "coef_0": (
+            _lr(model.param_cb, "coef_0", **asked),
+            s.ends(lambda q: q[1] / s.T),
+        ),
+        "coef_1": (
+            _lr(model.param_cb, "coef_1", **asked),
+            s.ends(lambda q: q[2] / s.T),
+        ),
+        "Hf": (
+            quietly(model.cb, t, z, on="Hf", method="lr", **asked).ravel(),
+            np.maximum(s.ends(H), 0),
+        ),
+    }
+    for name, (got, want) in pairs.items():
+        np.testing.assert_allclose(
+            got, want, rtol=0, atol=1e-5 * (want[1] - want[0]), err_msg=name
+        )
+    # (sigma can end where next to nothing is left of the baseline)
+    for end in _lr(model.param_cb, "sigma", **asked):
+        if end == np.inf:
+            assert s.drop(end) < s.crit
+        else:
+            np.testing.assert_allclose(s.drop(end), s.crit, rtol=1e-5)
 
 
 # -- where they are not offered, and what is said --------------------------
