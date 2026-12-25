@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
+from surpyval.univariate.parametric.fitters import mle as mle_module
 
 
 def test_an_offset_exponential_starts_at_the_first_failure():
@@ -215,3 +216,66 @@ def test_a_quantile_still_warns_of_a_share_estimated_at_its_end(extra, asked):
         # quantile smaller; the share that can fail only smaller, which
         # only makes it larger
         assert told is (bound != ("upper" if extra == "zi" else "lower"))
+
+
+#: Every Wald bound, as asked of a model at the ages ``t``. (Not ``cs_cb``:
+#: beside the end it depends on where the search happened to stop, 0.02 or
+#: 0.89 for the same data.)
+_WALD = {
+    **{
+        f"cb {on}": lambda m, t, side, on=on: m.cb(t, on=on, bound=side)
+        for on in ("sf", "ff", "hf", "Hf")
+    },
+    "quantile_cb": lambda m, t, side: m.quantile_cb([0.1, 0.95], bound=side),
+    "mean_cb": lambda m, t, side: m.mean_cb(bound=side),
+    "mrl_cb": lambda m, t, side: m.mrl_cb(t, bound=side),
+    "rmst_cb": lambda m, t, side: m.rmst_cb(t[0], bound=side),
+    "param_cb own": lambda m, t, side: m.param_cb(
+        m.dist.parameter_names[0], bound=side
+    ),
+    "param_cb lfp_p": lambda m, t, side: m.param_cb("lfp_p", bound=side),
+    "param_cb f0": lambda m, t, side: m.param_cb("f0", bound=side),
+}
+
+
+@pytest.mark.parametrize("extra", ["lfp", "zi", "lfp zi"])
+@pytest.mark.parametrize("family", ["Weibull", "LogNormal", "Exponential"])
+def test_no_wald_bound_at_an_end_is_short_in_silence(
+    family, extra, monkeypatch
+):
+    """Against the same fit stopped just beside the end, as the search
+    leaves it: no bound is further in, and no warning is lost, unless the
+    bound says something for itself."""
+    x = np.random.default_rng([20261226, 2]).weibull(2.0, 40) * 10
+    c = (x > 13).astype(int)
+    x, dist = np.minimum(x, 13), getattr(surv, family)
+    options = dict.fromkeys(extra.split(), True)
+    at = dist.fit(x, c=c, **options)
+    monkeypatch.setattr(
+        mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
+    )
+    beside = dist.fit(x, c=c, **options)
+    ends = {"lfp": ("lfp_p", 1), "zi": ("f0", 0)}
+    for name, end in (ends[option] for option in options):
+        assert getattr(at, name) == end
+        assert 0 < abs(getattr(beside, name) - end) < 1e-3
+    t = [4.0, 12.0]
+    for name, bound in _WALD.items():
+        if name[9:] in ("lfp_p", "f0") and name[9:] not in [
+            ends[option][0] for option in options
+        ]:
+            continue
+        for side in ("lower", "upper"):
+            got, told = _said(bound, at, t, side)
+            was, told_then = _said(bound, beside, t, side)
+            assert told or not told_then, (name, side, told_then)
+            if told:
+                continue
+            assert np.all(np.isfinite(got) | np.isinf(got)), (name, side)
+            size = 1e-4 * np.where(np.isinf(was), 0, np.abs(was) + 1e-3)
+            if side == "upper":
+                assert np.all(got >= was - size), (name, got, was)
+            elif name not in ("mean_cb", "mrl_cb"):
+                # (the lower bound of a mean was infinite: the mean of the
+                # fit beside the end is)
+                assert np.all(got <= was + size), (name, got, was)
