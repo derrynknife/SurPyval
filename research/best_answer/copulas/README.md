@@ -140,6 +140,11 @@ they would pass `L(p) + 5e-7` a new start is made just before, from two values
 a value above `L(p)` turns up, and the search goes on from there; or the
 parabolas are stuck, cells are split, and at last nothing is said.
 
+**Work.** A proof may take about as much work as the fit (rows times points,
+counted and not timed, so that the label does not depend on the machine).
+Then it is given up, and nothing is said. `share.py` measured medians of 0.02
+to 0.54 of the fit's time and at most 0.7.
+
 Rounding: every value of `L` is allowed an error of `1e-13` of one more than
 its size, row by row, and that goes into every top and slope. This is the one
 assumption that is not proven: it is what the package's functions keep to
