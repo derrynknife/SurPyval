@@ -3996,10 +3996,17 @@ def _first_argument(methods, name, own=()):
 
 
 def _covariates_second(sigs):
-    # Covariates are Z, right after the times (or the size of a draw).
+    # Covariates are Z, right after the times (or the size of a draw). The
+    # two-clock fits took covariates after their methods had arguments by
+    # position (on= of cb, rate= of random), so there Z is by name only.
+    by_name = ("EquivalenceModel",)
     out = []
     for o, m, ps in sigs:
         names = [p.name for p in ps]
+        if o in by_name and all(
+            p.kind is p.KEYWORD_ONLY for p in ps if p.name == "Z"
+        ):
+            continue
         if m in _TIME_FUNCTIONS + ("random", "qf") and "Z" in names:
             if names.index("Z") != 1:
                 out.append(f"{o}.{m}({', '.join(names[:3])}, ...)")
@@ -4034,13 +4041,19 @@ def _how(sigs):
 
 CONVENTIONS = {
     # The Cox summary's level defaults to None: 0.05, or a Firth fit's own
-    # level, whose profile-likelihood intervals were found at fit time.
+    # level, whose profile-likelihood intervals were found at fit time (and
+    # so on the models of sampled cohorts, which have it from that class).
     "alpha_ci": (
         "the level of an interval is alpha_ci=0.05",
         lambda sigs: [
             o
             for o in _level_name(sigs)
-            if o != "SemiParametricRegressionModel.summary(alpha_ci=None)"
+            if o
+            not in (
+                "SemiParametricRegressionModel.summary(alpha_ci=None)",
+                "CaseCohortModel.summary(alpha_ci=None)",
+                "NestedCaseControlModel.summary(alpha_ci=None)",
+            )
         ],
     ),
     "bound": (
