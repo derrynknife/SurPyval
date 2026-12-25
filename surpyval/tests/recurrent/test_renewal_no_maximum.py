@@ -252,6 +252,49 @@ def test_a_failure_at_the_same_instant_shows_a_repair(fitter):
     assert model.params[0] < 1e-6 and model.maximum in PASSED_CHECKS
 
 
+@pytest.mark.parametrize("fitter", [KIJIMA, ARA, ARI])
+@pytest.mark.parametrize("ages", [(9, 9), (9, 6)], ids=["one", "by group"])
+def test_every_failure_at_the_end_and_a_repair_seen_at_once(fitter, ages):
+    """It was an error about the support of the Weibull, or a fit that ran
+    to a shape in the hundreds."""
+    a, b = ages
+    x, item, z = [a, a, a, b, b], [1, 1, 2, 3, 4], [0, 0, 0, 1, 1]
+    said = refusal(fitter, x, z, item, [0] * 5)
+    assert "concentrates on the end of the watch" in said
+    assert "second failure of an item at the same instant" in said
+    assert ("but for 'coef_0'" in said) == (a != b)
+    # What is said to be so, at no repair: against the definition
+    history = [
+        np.array([a, 0, a, b, b], dtype=float),
+        np.zeros(5),
+        np.array([0, 1, 0, 0, 0]),
+        np.array(z, dtype=float),
+        np.array(item),
+    ]
+    # (no repair is rho = 0, and q = 1)
+    name, none = ("ari", 0.0) if fitter is ARI else ("kijima", 1.0)
+    values = [
+        log_likelihood(
+            name,
+            history,
+            [none, np.log(a), np.log(k), -k * np.log(b / a)],
+        )
+        for k in (2.0, 8.0, 32.0, 128.0)
+    ]
+    assert np.all(np.diff(values) > 4)
+
+
+def test_a_kijima_repair_seen_at_once_runs_off():
+    x, item, c = [5, 5, 7, 9, 12, 6], [1, 1, 2, 3, 4, 5], [0, 0, 0, 0, 1, 0]
+    z = [0, 0, 1, 0, 1, 1]
+    said = refusal(KIJIMA, x, z, item, c)
+    assert "no upper limit as q runs off" in said
+    # An Exponential's hazard is the same at every age
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        KIJIMA.fit(x, z, item, c, dist=Exponential)
+
+
 # -- G1's proof -------------------------------------------------------------
 
 

@@ -19,11 +19,18 @@ the proportional hazards regression of the times between failures, and that
 is one of their members. Where the covariates explain every time between
 failures exactly and no item ran longer without one, a life that is ever more
 concentrated there has a likelihood without an upper limit
-(:mod:`surpyval.utils.no_maximum_proof`), and so has the repair model. (ARI
-is a proportional intensity process at no repair, which runs off so only where
-every failure is at the end of what was watched. No item was then watched after
-a failure, which is refused below, unless one failed again at that instant,
-which is left to the search.)
+(:mod:`surpyval.utils.no_maximum_proof`), and so has the repair model.
+
+**A failure again at the same instant.** The repair can be seen in nothing
+else: no item was watched on after a failure, and some failed twice at once.
+Then two more things are proven. At no repair (``rho = 0``, or ``q = 1``) the
+Kijima, ARA and ARI models are a proportional intensity process in the items'
+ages, whose events have the rate of the life's hazard. Where the covariates
+explain the age of every failure exactly, and nothing was watched past it, a
+life ever more concentrated there makes those rates grow without limit. And a
+Kijima ``q`` enters the likelihood through the hazard at the age ``q x`` alone,
+at the second failure: for a life whose hazard has no upper limit neither has
+the likelihood as ``q`` grows.
 
 **A trend that runs off (G1).** The ``j``-th gap of an item is stretched by
 ``(1 + q)**j``. With a Weibull, Exponential or Rayleigh baseline of shape
@@ -67,6 +74,10 @@ POWER_LIVES = {"Weibull": None, "Exponential": 1.0, "Rayleigh": 2.0}
 #: The lives whose proportional hazards regression is linear in all its
 #: parameters, and whether in the log of the time.
 _TIGHTENS = {"Weibull": True, "Gumbel": False}
+
+#: Lives whose hazard grows without limit with the age (a Weibull's with a
+#: shape above 1).
+_WEARS_OUT = ("Weibull", "Rayleigh", "Gumbel", "Normal")
 
 #: The other lives that can concentrate on any one time, with part of them
 #: on each side of it.
@@ -170,6 +181,10 @@ def run_off(
         moved = _moving(still, age, Z, scaled)
         if moved is not None:
             return _covariates([n for n, m in zip(names, moved) if m])
+    if family != "GeneralizedOneRenewal" and not np.any((j > 0) & (gap > 0)):
+        at_once = _at_once(data, dist, kept, names, scaled, family, life)
+        if at_once is not None:
+            return at_once
     if family == "ARI":
         return None
     if family == "GeneralizedOneRenewal":
@@ -185,6 +200,60 @@ def run_off(
     if moved is None:
         return None
     return _tightens([n for n, m in zip(names, moved) if m])
+
+
+def _at_once(
+    data: Any,
+    dist: Any,
+    kept: npt.NDArray,
+    names: list[str],
+    scaled: bool,
+    family: str,
+    life: str,
+) -> RunOff | None:
+    """What :func:`run_off` finds where a repair is seen only through a
+    second failure at the same instant."""
+    advice = (
+        "Give each item's rows on from its first failure (and a c=1 row for "
+        "the end of its observation), or make the failures of one instant "
+        "one row and fit the times to first failure with a regression such "
+        "as WeibullPH"
+    )
+    only = (
+        "a repair is seen only through a second failure of an item at the "
+        "same instant"
+    )
+    age = np.asarray(data.x, dtype=float)
+    until = np.where(np.asarray(data.c) == 0, age, np.inf)
+    Z = np.asarray(data.Z, dtype=float)[:, kept]
+    line = getattr(dist, "_log_intensity_line", None)
+    if family == "ARI":
+        log = True if line == "log time" else None
+    else:
+        log = _TIGHTENS.get(life)
+    moved = None
+    if log is not None:
+        moved = _moving(until, age, Z, scaled, True, log)
+    elif life in _GATHERS and one_age(rows_of(age, until, Z)):
+        moved = np.zeros(Z.shape[1], dtype=bool)
+    if moved is not None:
+        gone = [n for n, m in zip(names, moved) if m]
+        also = f" but for {', '.join(map(repr, gone))}" if gone else ""
+        return RunOff(
+            "it has no upper limit as the baseline concentrates on the end "
+            f"of the watch (every failure is at the same age{also}, no item "
+            f"was watched past it, and {only})",
+            advice,
+            gone,
+        )
+    if family == "GeneralizedRenewal" and life in _WEARS_OUT:
+        return RunOff(
+            f"it has no upper limit as q runs off ({only}, and that is the "
+            "likelier the older the repair leaves the item)",
+            advice,
+            ["q"],
+        )
+    return None
 
 
 def _trend(
