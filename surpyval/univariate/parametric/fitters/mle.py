@@ -57,6 +57,7 @@ from surpyval.univariate.parametric.fitters.share_proof import prove_shares
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
@@ -2499,7 +2500,18 @@ def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
 
+    The rows that say nothing about the life are left out of the likelihood,
+    its derivatives and the proof of its maximum (``utils.silent_rows``).
     """
+    given = model.surv_data
+    model.surv_data = telling(given, model.dist, model.offset, model.zi)
+    try:
+        return _mle(model)
+    finally:
+        model.surv_data = given
+
+
+def _mle(model: "Parametric") -> Any:
     const = model.fitting_info["const"]
     inv_trans = model.fitting_info["inv_trans"]
     # Initial guess

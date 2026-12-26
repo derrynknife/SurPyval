@@ -103,6 +103,7 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.rng import as_generator
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -345,6 +346,13 @@ class AdditiveHazardsFitter(
         """The likelihood without the limit to the support."""
         return super().neg_ll(data, *params)
 
+    def _without_limits(self, data: SurpyvalData) -> Callable[[Any], Any]:
+        """The likelihood of ``data`` without the limits of the support, as
+        a function of the parameters. The rows that say nothing are left out
+        of it (``utils.silent_rows``), and of nothing else: their hazard is
+        still not below 0."""
+        return functools.partial(self._neg_ll_anywhere, telling(data, self))
+
     def neg_ll(self, data: SurpyvalData, *params: Boxable) -> Boxable:
         value = super().neg_ll(data, *params)
         # Every observed point must lie inside the model's support, where
@@ -367,7 +375,9 @@ class AdditiveHazardsFitter(
         times (where only the cumulative hazard is checked: a window may
         open where the hazard of a protective row is still negative, as
         at 0), an interval's bound that is one of them included
-        (:mod:`._window_ends`)."""
+        (:mod:`._window_ends`). A row that says nothing of the life
+        still has a hazard, and is among them (``utils.silent_rows``)."""
+        data = getattr(data, "given", data)
         points = [
             (data.x_o, data.Z_o, True),
             (data.x_r, data.Z_r, True),
@@ -811,7 +821,7 @@ class AdditiveHazardsFitter(
         steps before it stopped. ``params`` is the parameters as a function
         of the search's coordinates, which of them move, and their bounds."""
         params_of, free, bounds = params
-        free_ll = functools.partial(self._neg_ll_anywhere, data)
+        free_ll = self._without_limits(data)
 
         def climbed(res: Any) -> tuple[Any, bool, float | None]:
             found = along_the_limit(
@@ -901,7 +911,7 @@ class AdditiveHazardsFitter(
             arrived = level - now <= _LOST
         if not held:
             return res, arrived, gap, None
-        free_ll = functools.partial(self._neg_ll_anywhere, data)
+        free_ll = self._without_limits(data)
         at = held_at(self, data, free_ll, there, free, bounds, floor, n_obs)
         if at is None:
             _, at = least_share(self, data, there)
@@ -1071,8 +1081,7 @@ class AdditiveHazardsFitter(
         start[0] = 0.0
         known = rate_coordinates(rows, params, held, no_rate=True)
 
-        def negative(p: Any) -> Any:
-            return self._neg_ll_anywhere(data, p)
+        negative = self._without_limits(data)
 
         found = prove_in(
             negative,
