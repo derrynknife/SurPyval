@@ -907,13 +907,17 @@ class AdditiveHazardsFitter(
         level = np.zeros(2 + (np.shape(Z)[1] if np.ndim(Z) == 2 else 1))
         level[:2] = np.mean(np.asarray(x, dtype=float)), 1.0
         data, prep = prepare(init=level)
-        rows = _other_shapes.rows_from(self, data, prep[6])
+        looked = _other_shapes.rows_from(self, data, prep[6], prep[2])
         there = None
-        if rows is not None:
-            there = _other_shapes.higher_peak(rows, level, -np.inf)
+        if looked is not None:
+            rows, moving = looked
+            there = _other_shapes.higher_peak(rows, level[moving], -np.inf)
         if there is None:
             raise ValueError(refusal)
-        return data, (prep[3](there), *prep[1:])
+        whole = _other_shapes.all_of(there, moving)
+        # (in the search's coordinates, of what is searched alone)
+        free = free_parameters(self, prep[6], prep[2])
+        return data, (prep[3](whole)[free], *prep[1:])
 
     def _at_another_shape(
         self,
@@ -925,10 +929,12 @@ class AdditiveHazardsFitter(
         floor: npt.ArrayLike,
         params: tuple[Any, Any, list[int], Any],
         fixed: dict,
+        pmap: dict,
     ) -> tuple[tuple[Any, bool, float | None] | None, float | None]:
         """The answer of a search from a higher peak over the shapes than the
         one ``found``, where there is one (``_other_shapes``: with late entry,
-        on a Weibull or a Gompertz baseline), as :meth:`_derivative_free`'s;
+        on a Weibull or a Gompertz baseline, up to ``MOST_UNITS`` units, or
+        any number if the search left a doubt), as :meth:`_derivative_free`'s;
         ``None`` where there is none. And how much higher the likelihood is
         there, where the search did not end at a peak and the first answer
         stays.
@@ -940,17 +946,22 @@ class AdditiveHazardsFitter(
         taken as not verified. ``params`` is as :meth:`_proven`'s. A
         bootstrap's refits go the same way."""
         to_search, params_of, free, bounds = params
-        rows = _other_shapes.rows_from(self, data, fixed)
-        if rows is None:
+        looked = _other_shapes.rows_from(self, data, fixed, pmap)
+        if looked is None:
             return None, None
-        here = np.asarray(params_of(found[0].x), dtype=float)
+        rows, moving = looked
+        doubt = not found[1] and found[2] is None
+        if rows.x.size > _other_shapes.MOST_UNITS and not doubt:
+            return None, None
+        here = np.asarray(params_of(found[0].x), dtype=float)[moving]
         level = -float(true_neg_ll(found[0].x))
         if not (np.all(np.isfinite(here)) and np.isfinite(level)):
             return None, None
         there = _other_shapes.higher_peak(rows, here, level)
         if there is None:
             return None, None
-        start = np.asarray(to_search(there), dtype=float)[free]
+        whole = _other_shapes.all_of(there, moving)
+        start = np.asarray(to_search(whole), dtype=float)[free]
         rise = -float(true_neg_ll(start)) - level
         if not rise > 0:
             return None, None
@@ -968,7 +979,7 @@ class AdditiveHazardsFitter(
                 floor,
                 (params_of, free, bounds),
             )
-        end = np.asarray(params_of(res.x), dtype=float)
+        end = np.asarray(params_of(res.x), dtype=float)[moving]
         height = -float(true_neg_ll(res.x))
         if height > level and _other_shapes.is_peak(rows, end, height):
             return (res, converged, held), None
@@ -1437,6 +1448,7 @@ class AdditiveHazardsFitter(
                 floor,
                 (transform, lambda u: inv_trans(const(u)), free, bounds),
                 fixed,
+                pmap,
             )
             if other is not None:
                 res, converged, held = other

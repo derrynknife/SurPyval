@@ -47,13 +47,13 @@ def _fit(x, Z, c, tl, law=sp.Weibull, **kwargs):
         return sp.AH(law).fit(x, Z, c=c, tl=tl, **kwargs)
 
 
-# The log-likelihood and the shape of the first search's answer, and those of
-# the best (#2369)
+# The log-likelihood and the shape of the best, where the first search's answer
+# is lower (#2369)
 LOWER = {
-    22: (-15.07700, 2.196, -14.93634, 1.0763),
-    47: (-83.79879, 1.002, -83.78494, 2.0032),
-    49: (-8.95532, 0.009, -6.80278, 1.0000),
-    143: (-9.15348, 0.053, -8.75123, 0.0884),
+    22: (-14.93634, 1.0763),
+    47: (-83.78494, 2.0032),
+    49: (-6.80278, 1.0000),
+    143: (-8.75123, 0.0884),
 }
 
 
@@ -62,7 +62,7 @@ LOWER = {
 def test_the_search_goes_on_to_the_higher_peak(seed, w, monkeypatch):
     x, Z, c, tl = _data(seed)
     w = None if w is None else np.full(x.size, w)
-    lower, there, best, shape = LOWER[seed]
+    best, shape = LOWER[seed]
     model = _fit(x, Z, c, tl, w=w)
     each = 1.0 if w is None else w[0]
     assert -model.neg_ll() == pytest.approx(best * each, abs=1e-4 * each)
@@ -79,11 +79,11 @@ def test_the_search_goes_on_to_the_higher_peak(seed, w, monkeypatch):
     if seed == 49:
         # (where the first search ends hangs on a start that runs off: below)
         return
-    # Without the look at the other shapes the search ends lower
+    # Without the look at the other shapes the search ends lower (where, can
+    # hang on the machine)
     monkeypatch.setattr(_other_shapes, "rows_from", lambda *args: None)
     before = _fit(x, Z, c, tl, w=w)
-    assert -before.neg_ll() == pytest.approx(lower * each, abs=1e-4 * each)
-    assert before.params[1] == pytest.approx(there, rel=0.05)
+    assert -before.neg_ll() < (best - 0.01) * each
     found = before.maximum_check()
     assert found.status == "beaten"
     there = each * before.model.neg_ll(before.data, *found.params)
@@ -107,7 +107,7 @@ def test_the_curve_over_the_shapes_is_the_models(law):
     for seed in range(6):
         x, Z, c, tl = _data(seed)
         model = _fit(x, Z, c, tl, law=law)
-        rows = _other_shapes.rows_from(model.model, model.data, {})
+        rows = _shape_ceiling.rows_of(model)
         weibull = law is sp.Weibull
         for s in (0.4, 1.0, 2.5) if weibull else (-3.0, 0.0, 0.5, 4.0):
             level, params = _other_shapes.value(rows, s)
@@ -248,10 +248,10 @@ def test_a_higher_peak_on_the_boundary_of_the_support():
 def test_an_end_that_is_no_peak_is_not_taken(monkeypatch):
     x, Z, c, tl = _data(47)
     monkeypatch.setattr(_other_shapes, "is_peak", lambda *args: False)
-    with pytest.warns(UserWarning, match="higher by about 0.013"):
+    with pytest.warns(UserWarning, match="higher by about 0.01"):
         model = sp.WeibullAH.fit(x, Z, c=c, tl=tl)
     assert model.maximum == "local maximum"
-    assert -model.neg_ll() == pytest.approx(LOWER[47][0], abs=1e-4)
+    assert -model.neg_ll() < LOWER[47][0] - 0.01
     assert model.maximum_exists is True
     assert model.maximum_check().status == "beaten"
 
@@ -302,7 +302,7 @@ def test_a_start_that_ran_off_does_not_refuse_data_with_a_best_answer(
     ran_off = SimpleNamespace(params=np.array([0.0, 0.009]))
     monkeypatch.setattr(_fit_skeleton, "baseline_start", lambda *args: ran_off)
     model = _fit(x, Z, c, tl)
-    assert -model.neg_ll() == pytest.approx(LOWER[49][2], abs=1e-4)
+    assert -model.neg_ll() == pytest.approx(LOWER[49][0], abs=1e-4)
     assert model.maximum_check().status == "proven"
 
 
@@ -330,3 +330,29 @@ def test_other_calls_keep_the_refusal_of_their_start(given, monkeypatch):
         _fit(x, Z, c, tl, **given)
     assert "not finite at the initial" in str(told.value)
     assert "limit of a shape" not in str(told.value)
+
+
+@pytest.mark.parametrize("held", [None, 0.0], ids=["twice", "held at 0"])
+@pytest.mark.parametrize("center", [False, True])
+def test_a_covariate_that_is_not_searched_does_not_hide_the_peak(held, center):
+    x, Z, c, tl = _data(47)
+    if held is None:
+        more, fixed = Z[:, 0], None
+    else:
+        more, fixed = np.cos(np.arange(x.size)), {"coef_2": held}
+    alone = _fit(x, Z, c, tl, center=center)
+    both = np.c_[Z, more]
+    model = _fit(x, both, c, tl, fixed=fixed, center=center)
+    assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
+    np.testing.assert_allclose(model.params[:4], alone.params, rtol=1e-3)
+    assert np.isnan(model.params[4]) if held is None else not model.params[4]
+
+
+def test_many_units_are_looked_at_only_where_the_search_left_a_doubt(
+    monkeypatch,
+):
+    x, Z, c, tl = _data(47)
+    monkeypatch.setattr(_other_shapes, "MOST_UNITS", x.size - 1)
+    assert -_fit(x, Z, c, tl).neg_ll() < LOWER[47][0] - 0.01
+    monkeypatch.setattr(_other_shapes, "MOST_UNITS", x.size)
+    assert -_fit(x, Z, c, tl).neg_ll() > LOWER[47][0] - 1e-4

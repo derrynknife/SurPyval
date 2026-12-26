@@ -43,8 +43,8 @@ Array = npt.NDArray
 
 #: What the multipliers of the limits cost, in all, in log-likelihood
 _COST = 1e-7
-#: Ranges of shapes looked at before giving up (some 25 s; most fits take
-#: fewer than 500, and the most that one of 380 proven took is 3,426)
+#: Ranges of shapes looked at before giving up, fewer with many units (most
+#: fits take fewer than 500, and the most that one of 380 proven took is 3,426)
 RANGES = 5_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
@@ -1163,7 +1163,7 @@ def ceiling(
 
 def _most(rows: Rows) -> int:
     """How many ranges are looked at before giving up: fewer with many units,
-    where each is more work, so that all of them take some 30 seconds."""
+    where each is more work, so that all of them take less than a minute."""
     return int(RANGES / np.sqrt(1.0 + rows.x.size / 20.0))
 
 
