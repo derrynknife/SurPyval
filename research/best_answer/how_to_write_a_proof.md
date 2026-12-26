@@ -75,6 +75,8 @@ about a model nobody fitted. So
 
 - at the head of each function that makes a claim, ask for every hypothesis of its
   theorem; where one is not met the answer is "not known", never the theorem's;
+- a law is known by its class and not by its name: a user's own `Weibull` with
+  another density is another law (one shared function asks that for every model);
 - the page names, for each theorem, which of these it allows;
 - one test for each: a fit that breaks one hypothesis, and the claim is not made.
 
