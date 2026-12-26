@@ -124,6 +124,12 @@ def test_two_answers_that_disagree_are_not_passed_on(plugged):
         (None, MaximumCheck.not_known("too wide"), "not known", None),
         (True, MaximumCheck.not_known("too wide"), "exists", True),
         ((False, "it rises"), None, "none", False),
+        ((False, "it rises"), MaximumCheck.not_known("?"), "none", False),
+        ((False, "it rises"), MaximumCheck.none("it rises"), "none", False),
+        ((False, "it rises"), MaximumCheck.peak(1e-4), "peak", False),
+        ((False, "it rises"), MaximumCheck.beaten([1, 2], 1), "beaten", False),
+        (None, MaximumCheck.peak(1e-4), "peak", None),
+        (True, MaximumCheck.peak(1e-4), "peak", True),
         (True, None, "exists", True),
         (None, None, "not known", None),
     ],
@@ -219,3 +225,90 @@ def test_a_saved_answer_of_another_kind_is_refused():
     saved = {**not_proven().to_dict(), "maximum_exists": "yes"}
     with pytest.raises(ValueError, match="'maximum_exists' must be"):
         sp.from_dict(saved)
+
+
+def test_a_proven_peak_of_a_likelihood_with_no_highest_point(plugged):
+    """An offset fit: no best answer, and the fit is at a peak all the
+    same. The printed text says both."""
+    region = "with the offset not within 0.01 of the first failure"
+    plugged(None, MaximumCheck.peak(1e-4, "a slope that points in", region))
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+    model = sp.Weibull.fit(x, offset=True)
+    assert model.maximum_exists is False
+    answer = model.maximum_check()
+    assert (answer.status, answer.maximum_exists) == ("peak", False)
+    assert (answer.distance, answer.region) == (1e-4, region)
+    text = repr(answer)
+    assert "proven to be at a peak, within 0.0001 standard errors" in text
+    assert f"The highest      : {region}, proven" in text
+    assert "A best one exists: no, proven" in text
+    assert "a slope that points in; the likelihood has no highest" in text
+
+
+def _equations(plugged, said=None, slow=None):
+    plugged(said, slow, measures=("estimating equations",))
+    mc_entry = mc.PROOFS[0]._replace(model="BuckleyJamesModel")
+    mc.PROOFS = (mc_entry, *mc.PROOFS[1:])
+    return sp.BuckleyJames.fit(X, Z=[[0], [1], [0], [1], [1]])
+
+
+def test_estimating_equations_have_a_root(plugged):
+    model = _equations(plugged, True, MaximumCheck.root("solved", 0.0))
+    answer = model.maximum_check()
+    assert (answer.status, answer.maximum_exists) == ("root", True)
+    assert "A root exists    : yes, proven" in repr(answer)
+    ANSWERS["check"] = MaximumCheck.not_a_root("it jumps past 0")
+    assert model.maximum_check().status == "not a root"
+    ANSWERS["check"] = MaximumCheck.proven(1e-9)
+    with pytest.raises(RuntimeError, match="no answer about"):
+        model.maximum_check()
+
+
+def test_a_likelihood_has_no_root(plugged):
+    plugged(None, MaximumCheck.root("solved"))
+    with pytest.raises(RuntimeError, match="no answer about"):
+        not_proven().maximum_check()
+
+
+def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
+    model = sp.Weibull.fit(X, how="MPS")
+    model._proof = MaximumCheck.proven(1e-9, "concave")
+    for each in (model, sp.from_dict(json.loads(model.to_json()))):
+        assert each.maximum == "not applicable"
+        assert each.maximum_exists is True
+        answer = each.maximum_check()
+        assert (answer.status, answer.gap) == ("proven", 1e-9)
+        assert (answer.measure, answer.why) == ("MPS", "concave")
+
+
+def fails(model):
+    raise ZeroDivisionError("a bug in a proof")
+
+
+def test_a_model_is_saved_and_printed_whatever_a_proof_does(monkeypatch):
+    model = not_proven()
+    entry = ProofEntry("Parametric", exists=f"{HERE}:fails")
+    monkeypatch.setattr(mc, "PROOFS", (entry,))
+    with pytest.raises(ZeroDivisionError):
+        model.maximum_exists
+    assert "maximum_exists" not in model.to_dict()
+    assert repr(model) and model.to_json()
+    assert sp.fit_best(X).params is not None
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_parts_at_a_peak(plugged):
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
+    part = model.models["b"]
+    part.maximum, part.maximum_gap = "not proven", None
+    plugged((False, "it rises"), MaximumCheck.peak(1e-4, region="inside"))
+    answer = model.maximum_check()
+    assert (answer.status, answer.maximum_exists) == ("peak", False)
+    assert (answer.distance, answer.region) == (1e-4, "of 'b', inside")
+
+
+@pytest.mark.parametrize("distance", [-1.0, float("nan")])
+def test_a_peak_needs_a_distance(distance):
+    with pytest.raises(ValueError, match="distance must be"):
+        MaximumCheck.peak(distance)

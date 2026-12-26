@@ -2072,6 +2072,9 @@ class SerialisableMixin:
     #: ``maximum_exists``, with the reason.
     _read_back: bool = False
     _saved_existence: tuple[bool, str] | None = None
+    #: What was proven when the model was fitted by another measure than a
+    #: likelihood, of which ``maximum`` does not speak.
+    _proof: "MaximumCheck | None" = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -2126,18 +2129,20 @@ class SerialisableMixin:
         """Try to prove that the fit is the best there is, by an argument
         that is too slow to make at every fit, and say what came of it.
 
-        The answer is one of: proven the best, within how much; proven that
-        there is a best one, but not that the fit is it; beaten, with the
-        better parameters; proven that there is none; or not known, and
-        why. A fit that is ``"verified"`` was proven when it was made, and
-        is not proven again. The model is not changed: to use better
-        parameters, fit again from them.
+        The answer is one of: proven the best, within how much; proven to be
+        at a peak, though it is not known to be the highest or there is no
+        highest; proven that there is a best one, but not that the fit is
+        it; beaten, with the better parameters; proven that there is none;
+        or not known, and why. Of a fit that solves equations it is whether
+        the fit is a root of them. A fit that is ``"verified"`` was proven
+        when it was made, and is not proven again. The model is not changed:
+        to use better parameters, fit again from them.
 
         Returns
         -------
         MaximumCheck
             The answer (``status``), with ``maximum_exists``, ``gap``,
-            ``by``, ``params`` and ``why``.
+            ``by``, ``params``, ``distance``, ``region`` and ``why``.
 
         Raises
         ------

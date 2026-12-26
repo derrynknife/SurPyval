@@ -56,9 +56,13 @@ def _held_to(model, row):
         ), "the model says what it reached now: take silent off its row"
         return
     assert measure_of(model) == row["measure"]
-    verified = model.maximum == "verified"
+    if row["measure"] in ("likelihood", "partial likelihood"):
+        verified = model.maximum == "verified"
+    else:
+        # (maximum is a word about the likelihood)
+        verified = model.maximum_check().status in ("proven", "root")
     if row["proven"] == "yes":
-        assert verified, f"proven by the record, and {model.maximum!r}"
+        assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
         assert not verified, "the fit is proven, and not by the record"
     expected = {

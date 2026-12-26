@@ -25,18 +25,27 @@ a search, and it changes nothing on the model.
 
 A function for ``check`` may take its time. It returns a
 :class:`MaximumCheck`, made by one of :meth:`MaximumCheck.proven`,
-:meth:`~MaximumCheck.exists`, :meth:`~MaximumCheck.beaten`,
-:meth:`~MaximumCheck.none` and :meth:`~MaximumCheck.not_known`. Its work is
+:meth:`~MaximumCheck.peak`, :meth:`~MaximumCheck.exists`,
+:meth:`~MaximumCheck.beaten`, :meth:`~MaximumCheck.none` and
+:meth:`~MaximumCheck.not_known`; of estimating equations, which have no best
+value, :meth:`~MaximumCheck.root` or :meth:`~MaximumCheck.not_a_root` in place
+of the first. It is asked where there is proven to be no best value too, as the
+fit can still be proven to be at a peak. Its work is
 limited by a count, never by a clock, so that it says the same on any
 computer.
 
 Both are asked only of a model fitted by one of the entry's ``measures``: a
 proof about the likelihood says nothing of a fit by spacings.
+
+A fit by another measure than a likelihood keeps ``maximum`` at ``"not
+applicable"``, which is a word about the likelihood. One that is proven when it
+is made sets ``model._proof``, a :class:`MaximumCheck`, which both answers read
+and which is saved with the model.
 """
 
 import math
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from importlib import import_module
 from typing import Any, NamedTuple
 
@@ -71,35 +80,80 @@ class ProofEntry(NamedTuple):
 _HERE = "surpyval.utils.maximum_check"
 _ANY = tuple(MEASURES)
 
-#: The proofs, by the class of the model. Several entries may name one
-#: class: they are asked in this order, and the first that knows answers.
-PROOFS: tuple[ProofEntry, ...] = (
+# The proofs, by the class of the model, in a group for each kind of model:
+# add a line to the end of its group. Several lines may name one class: they
+# are asked in this order, and the first that knows answers.
+
+# -- one sample (likelihood)
+_ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
-        "surpyval.univariate.parametric._existence:one_sample_exists",
+        exists="surpyval.univariate.parametric._existence:one_sample_exists",
     ),
-    # Models fitted a part at a time, each part with parameters of its own
-    *(
-        ProofEntry(name, f"{_HERE}:parts_exist", f"{_HERE}:check_parts", _ANY)
-        for name in (
-            "CauseSpecificAndersenGill",
-            "CauseSpecificNHPP",
-            "CauseSpecificProportionalIntensity",
-            "CompetingRisksProportionalHazards",
-            "LandmarkCox",
-            "MultiStateProportionalHazards",
-            "ParametricCompetingRisks",
-            "ParametricCompetingRisksRegression",
-            "ParametricMultiState",
-            "ParametricMultiStateRegression",
-            "RecurrentCoxModel",
-        )
-    ),
+)
+
+# -- regression, parametric and semi-parametric
+_REGRESSION: tuple[ProofEntry, ...] = ()
+
+# -- frailty, of lives and of recurrent events
+_FRAILTY: tuple[ProofEntry, ...] = ()
+
+# -- non-parametric
+_NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
+
+# -- recurrent events
+_RECURRENT: tuple[ProofEntry, ...] = ()
+
+# -- competing risks and multi-state
+_MULTI_STATE: tuple[ProofEntry, ...] = ()
+
+# -- copulas and other multivariate models
+_COPULAS: tuple[ProofEntry, ...] = ()
+
+# -- degradation and joint models
+_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
+
+# -- other measures: MPS, MSE, MPP, MOM, estimating equations
+_OTHER_MEASURES: tuple[ProofEntry, ...] = ()
+
+# -- models fitted a part at a time, each part with parameters of its own
+_IN_PARTS: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(name, f"{_HERE}:parts_exist", f"{_HERE}:check_parts", _ANY)
+    for name in (
+        "CauseSpecificAndersenGill",
+        "CauseSpecificNHPP",
+        "CauseSpecificProportionalIntensity",
+        "CompetingRisksProportionalHazards",
+        "LandmarkCox",
+        "MultiStateProportionalHazards",
+        "ParametricCompetingRisks",
+        "ParametricCompetingRisksRegression",
+        "ParametricMultiState",
+        "ParametricMultiStateRegression",
+        "RecurrentCoxModel",
+    )
+)
+
+#: Every proof, in the order asked.
+PROOFS: tuple[ProofEntry, ...] = (
+    *_ONE_SAMPLE,
+    *_REGRESSION,
+    *_FRAILTY,
+    *_NON_PARAMETRIC,
+    *_RECURRENT,
+    *_MULTI_STATE,
+    *_COPULAS,
+    *_DEGRADATION_AND_JOINT,
+    *_OTHER_MEASURES,
+    *_IN_PARTS,
 )
 
 #: What :attr:`MaximumCheck.status` can be, in words.
 STATUSES = {
     "proven": "the fit is proven to be the best",
+    "peak": "the fit is proven to be at a peak",
+    "root": "the fit is proven to be at a root of the equations",
+    "not a root": "the fit is not at a root of the equations, proven",
     "exists": (
         "there is a best answer, proven; that the fit is it is not proven"
     ),
@@ -107,6 +161,13 @@ STATUSES = {
     "none": "there is no best answer, proven",
     "not known": "not known",
 }
+
+
+#: The answers that say of the fit itself what it is.
+SETTLED = ("proven", "peak", "root")
+#: Those that only estimating equations have, and those that they do not.
+_ROOTS = ("root", "not a root")
+_NO_ROOTS = ("proven", "peak", "beaten")
 
 
 @dataclass(frozen=True, repr=False)
@@ -118,6 +179,13 @@ class MaximumCheck:
     status : str
         - ``"proven"``: no parameter values are better than the fit's by
           more than ``gap``.
+        - ``"peak"``: a peak, better than everything about it, is proven to
+          be within ``distance`` of the fit. It is not said to be the best,
+          but for what ``region`` says; ``maximum_exists`` says whether
+          there is a best at all.
+        - ``"root"``, ``"not a root"``: of estimating equations, which have
+          no best value: the fit solves them, to within ``distance``, or
+          does not.
         - ``"exists"``: it is proven that some parameter values are the
           best, but not that the fit's are.
         - ``"beaten"``: ``params`` are better than the fit's, by ``by``.
@@ -127,7 +195,8 @@ class MaximumCheck:
           way. It is no sign that anything is wrong with the fit.
     maximum_exists : bool or None
         Whether some parameter values are the best (``True``) or none are
-        (``False``), where that is proven; else ``None``.
+        (``False``), where that is proven; else ``None``. Of estimating
+        equations, whether they have a root.
     gap : float or None
         With ``"proven"``, the most that any parameter values can be better
         by, in the units of ``measure``.
@@ -136,6 +205,13 @@ class MaximumCheck:
     params : object
         With ``"beaten"``, the better parameters, in the order of the
         model's own; by part, a dictionary, for a model fitted in parts.
+    distance : float or None
+        With ``"peak"`` and ``"root"``, the most that any estimate can be
+        from it, in standard errors, where that is proven.
+    region : str
+        With ``"peak"``, where the peak is proven to be the highest, in words
+        that follow "the highest": ``"with the shape between 0.5 and 5"``.
+        Empty where that is not proven of any region.
     why : str
         The argument in a sentence, or what is in its way.
     measure : str
@@ -158,6 +234,8 @@ class MaximumCheck:
     params: Any = None
     why: str = ""
     measure: str = "likelihood"
+    distance: "float | None" = None
+    region: str = ""
 
     @classmethod
     def proven(
@@ -180,6 +258,49 @@ class MaximumCheck:
                 "Without one nothing is proven: use exists or not_known."
             )
         return cls("proven", exists, gap=float(gap), why=why)
+
+    @classmethod
+    def peak(
+        cls,
+        distance: float,
+        why: str = "",
+        region: str = "",
+        exists: "bool | None" = None,
+    ) -> "MaximumCheck":
+        """A peak is within ``distance`` standard errors of the fit, the
+        highest in the ``region`` named, if any.
+
+        Examples
+        --------
+        >>> from surpyval.utils.maximum_check import MaximumCheck
+        >>> check = MaximumCheck.peak(1e-4, region="with beta above 1")
+        >>> check.status, check.maximum_exists
+        ('peak', None)
+        """
+        return cls(
+            "peak",
+            exists,
+            distance=_checked_distance(distance),
+            region=region,
+            why=why,
+        )
+
+    @classmethod
+    def root(
+        cls, why: str = "", distance: "float | None" = None
+    ) -> "MaximumCheck":
+        """The fit solves its estimating equations."""
+        if distance is not None:
+            distance = _checked_distance(distance)
+        return cls("root", True, distance=distance, why=why)
+
+    @classmethod
+    def not_a_root(
+        cls, why: str, exists: "bool | None" = None
+    ) -> "MaximumCheck":
+        """The fit does not solve its estimating equations; ``exists`` is
+        whether anything does."""
+        return cls("not a root", exists, why=why)
 
     @classmethod
     def exists(cls, why: str) -> "MaximumCheck":
@@ -218,19 +339,34 @@ class MaximumCheck:
             answer += f", within {self.gap:.3g}"
         if self.by is not None:
             answer += f", by {self.by:.6g}"
+        if self.distance is not None:
+            answer += f", within {self.distance:.3g} standard errors"
         known = {True: "yes, proven", False: "no, proven", None: "not known"}
+        equations = self.measure == "estimating equations"
+        a_best = "A root exists    " if equations else "A best one exists"
         lines = [
             header,
             "=" * len(header),
             f"Measure          : {MEASURES.get(self.measure, self.measure)}",
             f"Answer           : {answer}",
-            f"A best one exists: {known[self.maximum_exists]}",
+            f"{a_best}: {known[self.maximum_exists]}",
         ]
+        if self.region:
+            lines.insert(4, f"The highest      : {self.region}, proven")
         if self.params is not None:
             lines.append(f"Better parameters: {self.params}")
         if self.why:
             lines.append(f"Why              : {self.why}")
         return "\n".join(lines)
+
+
+def _checked_distance(distance: float) -> float:
+    if not (math.isfinite(distance) and distance >= 0):
+        raise ValueError(
+            f"distance must be a finite number of at least 0; got "
+            f"{distance!r}. Without one nothing is proven: use not_known."
+        )
+    return float(distance)
 
 
 class Existence(NamedTuple):
@@ -313,6 +449,9 @@ def existence(model: Any) -> Existence:
     measure = measure_of(model)
     if measure is None:
         return Existence(None, "its parameters do not come from a fit")
+    proof = getattr(model, "_proof", None)
+    if proof is not None and proof.maximum_exists is not None:
+        return Existence(proof.maximum_exists, proof.why)
     state = model.maximum
     if state == "verified":
         return Existence(True, "the fit is proven to be the maximum")
@@ -378,13 +517,20 @@ def maximum_check(model: Any) -> MaximumCheck:
         )
     known = existence(model)
     gap = getattr(model, "maximum_gap", None)
+    proof = getattr(model, "_proof", None)
     if model.maximum == "verified" and gap is not None:
         answer = MaximumCheck.proven(gap, "proven when the model was fitted")
-    elif known.exists is False:
-        answer = MaximumCheck.none(known.why)
+    elif proof is not None and proof.status in SETTLED:
+        answer = proof
     else:
-        answer = _agreed(_slow(model, measure), known)
-    return replace(answer, measure=measure)
+        answer = _slow(model, measure)
+    equations = measure == "estimating equations"
+    if answer.status in (_NO_ROOTS if equations else _ROOTS):
+        raise RuntimeError(
+            f"{answer.status!r} is no answer about {MEASURES[measure]}. "
+            "Please report it, with the data."
+        )
+    return replace(_agreed(answer, known), measure=measure)
 
 
 def _slow(model: Any, measure: str) -> MaximumCheck:
@@ -413,18 +559,25 @@ def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     if known.exists is None:
         if answer.status != "not known":
             return answer
-        why = "; ".join(w for w in (known.why, answer.why) if w)
-        return replace(answer, why=why)
-    if answer.maximum_exists is False:
+        return replace(answer, why=_both(known.why, answer.why))
+    if answer.maximum_exists is (not known.exists):
+        there_is = "one" if known.exists else "none"
         raise RuntimeError(
-            "maximum_exists says that there is a maximum, and "
-            "maximum_check that there is none: one of them is wrong. "
-            "Please report it, with the data."
+            f"maximum_exists says that there is {there_is}, and "
+            "maximum_check says otherwise: one of them is wrong. Please "
+            "report it, with the data."
         )
     if answer.status != "not known":
-        return replace(answer, maximum_exists=True)
-    why = "; ".join(w for w in (known.why, answer.why) if w)
-    return MaximumCheck.exists(why)
+        # (a peak that is not the highest there is: say both)
+        why = answer.why if known.exists else _both(answer.why, known.why)
+        return replace(answer, maximum_exists=known.exists, why=why)
+    if known.exists:
+        return MaximumCheck.exists(_both(known.why, answer.why))
+    return MaximumCheck.none(known.why)
+
+
+def _both(*reasons: str) -> str:
+    return "; ".join(dict.fromkeys(w for w in reasons if w))
 
 
 # -- models fitted a part at a time -----------------------------------------
@@ -500,9 +653,15 @@ def check_parts(model: Any) -> MaximumCheck:
 
     found = {check.status for check in checks.values()}
     exist = [check.maximum_exists for check in checks.values()]
-    every = True if all(exist) else None
+    every: bool | None = True if all(exist) else None
+    if False in exist:
+        every = False
     if "none" in found:
         return MaximumCheck.none(named("none"))
+    if "not a root" in found:
+        return MaximumCheck.not_a_root(named("not a root"), exists=every)
+    if found == {"root"}:
+        return MaximumCheck.root("each part is at a root of its equations")
     if "beaten" in found:
         better = {k: c for k, c in checks.items() if c.status == "beaten"}
         return MaximumCheck.beaten(
@@ -517,6 +676,18 @@ def check_parts(model: Any) -> MaximumCheck:
             "each part is proven, and what they can be short by adds up",
             exists=every,
         )
+    if found == {"peak"} or found == {"peak", "proven"}:
+        peaks = {k: c for k, c in checks.items() if c.status == "peak"}
+        return MaximumCheck.peak(
+            max(float(check.distance or 0.0) for check in peaks.values()),
+            _both(named("peak"), named("proven")),
+            region="; ".join(
+                f"of {name!r}, {check.region}"
+                for name, check in peaks.items()
+                if check.region
+            ),
+            exists=every,
+        )
     if every:
         return MaximumCheck.exists(named("exists"))
     return MaximumCheck.not_known(named("not known") or named("exists"))
@@ -528,8 +699,9 @@ def check_parts(model: Any) -> MaximumCheck:
 def existence_entry(model: Any) -> dict:
     """What a model's ``to_dict`` writes: ``{"maximum_exists": bool}``,
     with ``"maximum_exists_why"``, where that is known and ``maximum`` does
-    not say it already (``"verified"``); else nothing. An older reader
-    ignores both.
+    not say it already (``"verified"``); a proof made with the fit
+    (``model._proof``) in its place, as ``"maximum_check"``; else nothing.
+    An older reader ignores them.
 
     Examples
     --------
@@ -540,8 +712,24 @@ def existence_entry(model: Any) -> dict:
     """
     if getattr(model, "maximum", "verified") == "verified":
         return {}
-    known = existence(model)
-    if known.exists is None:
+    proof = getattr(model, "_proof", None)
+    if proof is not None:
+        kept = {
+            field.name: value
+            for field in fields(proof)
+            if (value := getattr(proof, field.name)) not in (None, "")
+            and field.name not in ("params", "measure")
+        }
+        return {"maximum_check": kept}
+    try:
+        known = existence(model)
+    except Exception:
+        # A good model is saved whatever a proof does. (The conformance
+        # suite asks for maximum_exists itself, where it would raise.)
+        return {}
+    said = model.maximum == "local maximum" and _no_highest_point(model)
+    if known.exists is None or said:
+        # (of the second the dictionary says so already)
         return {}
     return {"maximum_exists": known.exists, "maximum_exists_why": known.why}
 
@@ -555,8 +743,13 @@ def restore_existence(model: Any, model_dict: dict) -> None:
             "The serialised 'maximum_exists' must be true or false; got "
             f"{exists!r}."
         )
+    proof = model_dict.get("maximum_check")
     try:
         model._read_back = True
+        if proof is not None:
+            names = {field.name for field in fields(MaximumCheck)}
+            kept = {k: v for k, v in proof.items() if k in names}
+            model._proof = MaximumCheck(**{"maximum_exists": None, **kept})
         if exists is not None:
             why = str(model_dict.get("maximum_exists_why", ""))
             model._saved_existence = (exists, why)
