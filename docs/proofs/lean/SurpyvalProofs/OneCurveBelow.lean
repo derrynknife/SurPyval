@@ -140,6 +140,98 @@ theorem middleRule_exact {x r n beta : ℝ} (hx : 0 < x) (hxr : x < r) (hb : 0 <
   rw [h1, le_div_iff₀ hl, ← div_le_iff₀ (by positivity), ← div_rpow hr.le hx.le,
     ← log_le_log_iff (by positivity) two_pos, log_rpow (by positivity)]
 
+/-- **At some shape or at none.** A row whose range `[a, b]` is not its whole window `[l, r]` has the rule
+at some shape exactly if `l = 0 < a`, or `l > 0` and `a * b > l * r`. -/
+theorem middleRule_somewhere {row : Row} (h : row.Legal) {q r : ℝ} (hq : row.stop = q)
+    (hr : row.r = r) (hne : row.l < row.start ∨ q < r) :
+    (∃ beta, 0 < beta ∧ row.MiddleRule beta) ↔
+      (row.l = 0 ∧ 0 < row.start) ∨ (0 < row.l ∧ row.l * r < row.start * q) := by
+  obtain ⟨h0, h1, h2, h3⟩ := Row.ordered h hq hr
+  set l := row.l with hl
+  set a := row.start with ha
+  have rule : ∀ beta, row.MiddleRule beta ↔ l ^ beta + r ^ beta ≤ a ^ beta + q ^ beta := by
+    intro beta
+    constructor
+    · exact fun hm => hm q r hq hr
+    · intro hm q' r' hq' hr'
+      rw [hq] at hq'; rw [hr] at hr'
+      obtain rfl := WithTop.coe_injective hq'
+      obtain rfl := WithTop.coe_injective hr'
+      exact hm
+  simp only [rule]
+  have lt : ∀ x y b : ℝ, 0 ≤ x → x < y → 0 < b → x ^ b < y ^ b := fun x y b hx hxy hb =>
+    rpow_lt_rpow hx hxy hb
+  have le : ∀ x y b : ℝ, 0 ≤ x → x ≤ y → 0 < b → x ^ b ≤ y ^ b := fun x y b hx hxy hb =>
+    rpow_le_rpow hx hxy hb.le
+  have hr0 : 0 < r := by
+    rcases hne with h4 | h4 <;> linarith
+  constructor
+  · rintro ⟨b, hb, hm⟩
+    rcases h0.eq_or_lt with h4 | h4
+    · left
+      refine ⟨h4.symm, lt_of_le_of_ne (h0.trans h1) fun h5 => ?_⟩
+      rw [← h4, ← h5, zero_rpow hb.ne', zero_add, zero_add] at hm
+      have h6 : q < r := hne.resolve_left (by rw [← h4, ← h5]; exact lt_irrefl _)
+      exact absurd (lt q r b ((h0.trans h1).trans h2) h6 hb) (not_lt.mpr hm)
+    · right
+      refine ⟨h4, ?_⟩
+      by_contra hcon
+      -- with the product no greater the sum is smaller
+      have ha0 : 0 < a := h4.trans_le h1
+      have hq0 : 0 < q := ha0.trans_le h2
+      have p1 : a ^ b * q ^ b ≤ l ^ b * r ^ b := by
+        rw [← mul_rpow ha0.le hq0.le, ← mul_rpow h4.le hr0.le]
+        exact rpow_le_rpow (by positivity) (not_lt.mp hcon) hb.le
+      have hA : 0 < a ^ b := rpow_pos_of_pos ha0 _
+      have k1 := le l a b h4.le h1 hb
+      have k2 := le a q b ha0.le h2 hb
+      have k3 := le q r b hq0.le h3 hb
+      have k4 : 0 ≤ (a ^ b - l ^ b) * (r ^ b - a ^ b) := mul_nonneg (by linarith) (by linarith)
+      rcases hne with h5 | h5
+      · have k5 := lt l a b h4.le h5 hb
+        rcases (h2.trans h3).eq_or_lt with h6 | h6
+        · have e : q = r := le_antisymm h3 (h6 ▸ h2)
+          rw [h6, e] at p1
+          have := rpow_pos_of_pos hr0 b
+          have k6 : r ^ b ≤ l ^ b := le_of_mul_le_mul_right p1 this
+          rw [h6] at k5; linarith
+        · have k6 := lt a r b ha0.le h6 hb
+          have k7 : 0 < (a ^ b - l ^ b) * (r ^ b - a ^ b) := mul_pos (by linarith) (by linarith)
+          nlinarith
+      · have k5 := lt q r b hq0.le h5 hb
+        nlinarith
+  · rintro (⟨h4, h5⟩ | ⟨h4, h5⟩)
+    · have hq0 : 0 < q := h5.trans_le h2
+      have cont : ∀ x : ℝ, 0 < x → Tendsto (fun b : ℝ => x ^ b) (𝓝[>] 0) (𝓝 1) := by
+        intro x hx
+        have h6 : ContinuousAt (fun b : ℝ => x ^ b) 0 :=
+          continuousAt_const.rpow continuousAt_id (Or.inl hx.ne')
+        have h7 := h6.tendsto
+        rw [rpow_zero] at h7
+        exact h7.mono_left nhdsWithin_le_nhds
+      obtain ⟨b, hb, hb0⟩ := (((cont r hr0).eventually_lt ((cont a h5).add (cont q hq0))
+        (by norm_num)).and self_mem_nhdsWithin).exists
+      have hb0 : 0 < b := hb0
+      refine ⟨b, hb0, ?_⟩
+      rw [h4, zero_rpow hb0.ne', zero_add]; exact hb.le
+    · have ha0 : 0 < a := h4.trans_le h1
+      have hq0 : 0 < q := ha0.trans_le h2
+      have d : ∀ x : ℝ, 0 < x → HasDerivAt (fun b : ℝ => x ^ b) (log x) 0 := by
+        intro x hx
+        simpa using (hasStrictDerivAt_const_rpow hx 0).hasDerivAt
+      have d1 := ((d a ha0).add (d q hq0)).sub ((d l h4).add (d r hr0))
+      have hpos : 0 < log a + log q - (log l + log r) := by
+        rw [← log_mul ha0.ne' hq0.ne', ← log_mul h4.ne' hr0.ne', sub_pos]
+        exact log_lt_log (by positivity) h5
+      have h6 := (hasDerivAt_iff_tendsto_slope.mp d1).mono_left
+        (nhdsWithin_mono (0:ℝ) (show Ioi (0:ℝ) ⊆ {0}ᶜ from fun x hx => ne_of_gt hx))
+      obtain ⟨b, hb, hb0⟩ := ((h6.eventually_const_lt hpos).and self_mem_nhdsWithin).exists
+      have hb0 : 0 < b := hb0
+      refine ⟨b, hb0, ?_⟩
+      simp only [slope_def_field, Pi.add_apply, Pi.sub_apply, rpow_zero, sub_zero] at hb
+      have h7 := (div_pos_iff_of_pos_right hb0).mp hb
+      linarith
+
 /-! ## One row that has the rule, far out -/
 
 /-- What is known ends sooner than the window, and the window has no end. -/
@@ -335,6 +427,18 @@ theorem best_iff_middleRule {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.L
       (eventually_gt_atTop 0)).exists
     exact ⟨t, ht0, ht⟩
 
+/-- So there is a best at every shape up to one at which every row has the rule, or at none of them. -/
+theorem best_below {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) (hf : FullRank rows)
+    {beta₁ : ℝ} (hm : ∀ r ∈ rows, r.row.MiddleRule beta₁) :
+    (∀ beta, 0 < beta → beta ≤ beta₁ → beta ∈ bestPHShapes rows) ∨
+      ∀ beta, 0 < beta → beta ≤ beta₁ → beta ∉ bestPHShapes rows := by
+  have iff : ∀ beta, 0 < beta → beta ≤ beta₁ → (beta ∈ bestPHShapes rows ↔ NotSeparatedOpen rows) :=
+    fun beta hb hle => best_iff_middleRule h hf hb fun r hr =>
+      middleRule_mono (h r hr) hb hle (hm r hr)
+  by_cases hsep : NotSeparatedOpen rows
+  · exact Or.inl fun beta hb hle => (iff beta hb hle).mpr hsep
+  · exact Or.inr fun beta hb hle hc => hsep ((iff beta hb hle).mp hc)
+
 /-! ## The curve below a shape -/
 
 /-- Only what is near counts for a peak. -/
@@ -419,5 +523,7 @@ end Surpyval
 
 #print axioms Surpyval.middleRule_shapes
 #print axioms Surpyval.middleRule_exact
+#print axioms Surpyval.middleRule_somewhere
 #print axioms Surpyval.best_iff_middleRule
+#print axioms Surpyval.best_below
 #print axioms Surpyval.ph_peaks_of_curve_below
