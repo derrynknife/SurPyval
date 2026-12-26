@@ -20,10 +20,10 @@
      - Condition checked, fit argued
    * - Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins
      - One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is *none* where some row is seen in both series, but for rare ties (proven: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`).
-     - Condition checked, fit for most data (written, not read: :doc:`Theorem 5 </proofs/copulas>`)
+     - Condition checked, fit for most data (proven: :doc:`Theorem 5 </proofs/copulas>`)
    * - Clayton, Gumbel, Frank and Joe copulas of more series, given the margins
      - One row that cannot have the same fitted probability in all its series. Without it there is *none* where some row is seen in two series or more, but for rare ties (proven: :doc:`Theorem 1 </proofs/copulas>`).
-     - Condition checked, fit for complete rows (written, not read: :doc:`Theorem 5 </proofs/copulas>`); for most others with ``maximum_check()``
+     - Condition checked, fit for complete rows (proven: :doc:`Theorem 5 </proofs/copulas>`); for most others with ``maximum_check()``
    * - Gaussian copula of more series, given the margins
      - As many complete rows as series, whose normal scores are not all in one plane through the origin. *Enough* (proven: :doc:`Theorem 6 </proofs/copulas>`).
      - Fit where few rows are censored (proven: :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>`)

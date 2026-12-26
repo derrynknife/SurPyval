@@ -37,7 +37,7 @@ not proven is called "not proven" in its place.
      - More than one, the most not known. One best answer under Theorem 7
      - Theorems 7 and 8, but for the rounding of the slopes
    * - Student-t, two series
-     - Theorem 9: none, or one with the Gaussian counted in. Data between are open
+     - Theorems 9 and 15: none, or one with the Gaussian counted in. Data between are open
      - More than one at a fixed :math:`\nu`; otherwise not known
      - Not proven
    * - Vines
@@ -971,6 +971,15 @@ So :math:`(1 + y^2/\nu)^{\nu/2}` is bounded. For a plain row, name the series so
 For :math:`\rho_n \le 0` turn one series: :math:`O` takes the place of :math:`T`. So the points as good as a given one are closed and bounded, with
 :math:`\nu = \infty` counted in. The last sentence is clear. :math:`\blacksquare`
 
+**Theorem 15.** *If the rows are those of Theorem 1(c), towards* :math:`u = v` *or, with one series turned, towards* :math:`u + v = 1`, *no
+Student-t copula is the best.*
+
+*Proof.* Each row is a chance: that of a range given one series, or that both series are in their ranges. The density is above 0 everywhere, so the
+steps of Theorem 1(c) hold word for word at every :math:`\nu`: each row is below its limit, which is 1 or the length shared and does not depend on
+:math:`\nu`. At a fixed :math:`\nu`, as :math:`\rho \to 1`, the other score given :math:`x` has the centre :math:`\rho x` and a scale that tends to 0
+as :math:`\sqrt e`. So the law gathers at :math:`u = v`, and every row tends to its limit. The sum comes near the sum of the limits and is
+below it everywhere. :math:`\blacksquare`
+
 *Open.* Data that neither (a) nor (b) covers, and truncation in (b). A best answer at a finite :math:`\nu` where the Gaussian is as good as any
 that the search found: *not proven* either way. Three series or more: nothing is proven.
 
@@ -1185,6 +1194,10 @@ A row seen in one series adds at most :math:`C - \kappa |z_d| - \log \sigma_d` t
 
 So :math:`\ell` tends to :math:`-\infty` along a part of every sequence that leaves the closed and bounded sets, and it is continuous.
 :math:`\blacksquare`
+
+*For the AMH the two laws may be of different kinds.* The term in :math:`\Delta` is absent, so step 4 needs no line, and step 3 is wanted for
+:math:`r = 0` only: for :math:`u < v < \frac12`, :math:`\varphi_1(z_1) \le C p_1 (1 + \log(1/p_1))` and :math:`\varphi_2(z_2) / v \le C (1 +
+\log(1/p_2))` with :math:`p_1 \le p_2`, each by its own law; and for :math:`v \ge \frac12` the bound :math:`1/v \le 2` is enough.
 
 **The condition cannot simply be dropped.** *The Clayton with Weibull margins has no best answer for the three log ages* :math:`(0, 0)`, :math:`(1, 1)`, :math:`(2, 2.05)`, *where*
 :math:`N = 3` *and* :math:`m = 2`.

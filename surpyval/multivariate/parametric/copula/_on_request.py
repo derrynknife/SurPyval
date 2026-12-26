@@ -10,11 +10,13 @@ can have more than one peak.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils import maximum_check as shared
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_check import maximum_check as check_of
 from surpyval.utils.maximum_check import measure_of
@@ -95,7 +97,7 @@ def check(model: Any) -> Checked:
     """
     if hasattr(model, "_dependence"):
         return _regression(model)
-    exists, why = _existence.maximum_exists(model)
+    exists, why, _ = _existence.maximum_exists(model)
     if model.data is None or model.method != "IFM":
         return Checked(exists, None, None, why)
     family, n = model.copula, model.data.n
@@ -167,7 +169,7 @@ def _regression(model: Any) -> Checked:
 
     with np.errstate(all="ignore"):
         if W is None:
-            exists, why = _existence.copula_stage(family, dims, n, params)
+            exists, why, _ = _existence.copula_stage(family, dims, n, params)
             if exists is False or not _proof.covers(family):
                 return Checked(exists, None, None, why)
             one = _one_number(family, dims, n, float(params[0]))
@@ -199,9 +201,9 @@ def maximum_check(model: Any) -> MaximumCheck:
     """``model.maximum_check()`` of a copula model or a ``CopulaRegression``,
     for ``surpyval.utils.maximum_check``: :func:`check`, and of each margin
     that was fitted what it says of itself."""
-    exists, why = _existence.exists(model)
+    exists, why, known_by = _existence.exists(model)
     if exists is False:
-        return MaximumCheck.none(why)
+        return replace(MaximumCheck.none(why), theorem=known_by)
     found = check(model)
     given = "" if model.method == "MLE" else " given the fitted margins"
     if found.likelier is not None:
@@ -214,12 +216,14 @@ def maximum_check(model: Any) -> MaximumCheck:
         )
     if found.short_by is None:
         return (
-            MaximumCheck.exists(why)
+            replace(MaximumCheck.exists(why), theorem=known_by)
             if exists
             else MaximumCheck.not_known(why or found.why)
         )
-    gap = found.short_by
-    for margin in model.margins if model.method == "IFM" else ():
+    gap, named = found.short_by, {}
+    if np.size(model.params):  # (else the copula has nothing to prove)
+        named["the copula"] = _theorem_of(model)
+    for d, margin in enumerate(model.margins if model.method == "IFM" else ()):
         if not hasattr(margin, "maximum") or measure_of(margin) is None:
             continue  # (given, or with no likelihood of its own)
         own = check_of(margin)
@@ -229,9 +233,42 @@ def maximum_check(model: Any) -> MaximumCheck:
                 f"of a margin: {own.why}"
             )
         gap += own.gap
-    return MaximumCheck.proven(
+        named[f"margin {d + 1}"] = own.theorem
+    answer = MaximumCheck.proven(
         gap, f"the best{given}: no other copula of the family is likelier"
     )
+    best = shared._of_every_part(named) if named else ""
+    return replace(
+        answer, theorem=best, exists_theorem=known_by if exists else best
+    )
+
+
+def theorems(model: Any) -> str:
+    """The theorems by which a fit that was found to be the best is it: the
+    copula's, and those of the margins that were fitted."""
+    named = {"the copula": _theorem_of(model)} if np.size(model.params) else {}
+    for d, margin in enumerate(model.margins):
+        measure = measure_of(margin) if hasattr(margin, "maximum") else None
+        if measure is not None:
+            named[f"margin {d + 1}"] = shared._theorem(margin, measure)
+    return shared._of_every_part(named) if named else ""
+
+
+def _theorem_of(model: Any) -> str:
+    """The theorem by which a copula, or a dependence, is the best."""
+    by = _existence.by
+    if hasattr(model, "_dependence"):
+        W = model._dependence.W
+        if W is None:
+            return by(5)
+        rows = np.unique(W, axis=0)
+        return by(11, 5) if rows.shape[0] == W.shape[1] else by(12, 13)
+    family = model.copula
+    if hasattr(family, "edges"):
+        return by(10, 5)
+    if _proof.covers(family) or _proof_nd.covers(family):
+        return by(5)
+    return by(7) if np.all(np.asarray(model.data.c) == 0) else by(8)
 
 
 def _fitted_value(model: Any) -> Any:

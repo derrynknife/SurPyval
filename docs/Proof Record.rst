@@ -30,8 +30,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 28
-     - 4
+     - 26
+     - 6
      - 135
      - 129
    * - How many peaks?
@@ -45,8 +45,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 2
      - 268
    * - Is the fit in hand it?
-     - 2
-     - 27
+     - 15
+     - 14
      - 115
      - 152
 
@@ -1270,7 +1270,7 @@ Copulas and other multivariate models
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`
      - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - No, *proven*: :doc:`Theorem 4 </proofs/copulas>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </proofs/copulas>` (most data, where the fits of the margins are verified too)
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/copulas>` (most data, where the fits of the margins are verified too)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_powers.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
    * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
@@ -1278,7 +1278,7 @@ Copulas and other multivariate models
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/copulas>`
      - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - No, *proven*: :doc:`Theorem 4 </proofs/copulas>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </proofs/copulas>` (up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are verified too; other data with ``maximum_check()``, most of them for three series)
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/copulas>` (up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are verified too; other data with ``maximum_check()``, most of them for three series)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
    * - The Gaussian copula of more series
      - ``how="IFM"``, given the fitted margins
@@ -1307,7 +1307,7 @@ Copulas and other multivariate models
    * - The Student-t copula
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - None on some data, *proven*: :doc:`Theorem 9 </proofs/copulas>`
+     - None on some data, *written, not read*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`
      - More than one, the most not known, with the degrees of freedom held; not known with both free, *argued*
      - Open
      - Open
@@ -1368,7 +1368,7 @@ Copulas and other multivariate models
 
 - **The Student-t copula** (``how="IFM"``, given the fitted margins)
 
-  - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/copulas>`) Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
+  - *There is none where:* (*written, not read*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`) Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
 
 Degradation and joint models
 ----------------------------

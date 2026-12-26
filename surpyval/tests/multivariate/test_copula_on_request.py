@@ -16,7 +16,10 @@ from surpyval.multivariate import (
     StudentT,
 )
 from surpyval.multivariate.parametric.copula import _proof
-from surpyval.multivariate.parametric.copula._on_request import check
+from surpyval.multivariate.parametric.copula._on_request import (
+    check,
+    maximum_check,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 W = surv.Weibull
@@ -132,6 +135,22 @@ def test_a_better_parameter_is_reported():
     model = Gumbel.fit(x, margins=[W, W])
     model.maximum, model.maximum_gap = "not proven", None
     best, model.params = model.params, np.array([1.1])
-    found = model.maximum_check()
+    # (the model itself says only that its parameters were changed)
+    assert model.maximum_check().status == "exists"
+    found = maximum_check(model)
     assert found.status == "beaten" and found.by > 1
     assert found.params == pytest.approx(best, rel=1e-3)
+
+
+def test_an_answer_names_its_theorems():
+    margins = [surv.Weibull.from_params([10 * (d + 1), 2]) for d in (0, 1)]
+    x = Clayton.from_params([1.5], margins).random(40, random_state=1)
+    # one that is found to be the best as it is made, margins included
+    found = Clayton.fit(x, margins=[surv.Weibull] * 2).maximum_check()
+    assert found.status == "proven"
+    assert "proofs/copulas: Theorem 5" in found.theorem
+    assert "of 'margin 2', Proofs That a Fit" in found.theorem
+    assert "proofs/copulas: Theorem 1" in found.exists_theorem
+    # and margins and copula together
+    found = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE")
+    assert found.maximum_check().theorem == "proofs/copulas: Theorem 14"

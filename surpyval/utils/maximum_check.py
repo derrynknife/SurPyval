@@ -141,6 +141,7 @@ _COPULAS: tuple[ProofEntry, ...] = tuple(
         check=(
             "surpyval.multivariate.parametric.copula._on_request:maximum_check"
         ),
+        theorem="surpyval.multivariate.parametric.copula._on_request:theorems",
     )
     for name in ("CopulaModel", "CopulaRegressionModel")
 )

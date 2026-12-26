@@ -93,6 +93,7 @@ read = [
     "proofs/copulas: Theorem 2",
     "proofs/copulas: Theorem 3",
     "proofs/copulas: Theorem 4",
+    "proofs/copulas: Theorem 5",
     "proofs/copulas: Theorem 6",
     "proofs/copulas: Theorem 7",
     "proofs/copulas: Theorem 8",
@@ -2114,7 +2115,7 @@ peaks = "more than one"
 peaks_on = "with the degrees of freedom held; not known with both free"
 
 [row.proofs]
-existence = ["proofs/copulas: Theorem 9"]
+existence = ["proofs/copulas: Theorem 9", "proofs/copulas: Theorem 15"]
 
 [[row]]
 section = "Copulas and other multivariate models"

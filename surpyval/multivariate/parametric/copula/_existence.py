@@ -57,6 +57,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils import maximum_check
 from surpyval.utils.maximum_check import Existence, existence, measure_of
 
 from . import _powers, _proof, _proof_dependence, _proof_gaussian, _proof_nd
@@ -111,6 +112,12 @@ def rules_out(dims: list, weights: Any, turned: tuple = ()) -> bool:
     return bool((apart[counted] > _proof._APART).any())
 
 
+def by(*numbers: int) -> str:
+    """The theorems of ``docs/proofs/copulas.rst`` by which a claim holds."""
+    named = " and ".join(str(n) for n in numbers)
+    return f"proofs/copulas: Theorem{'s' * (len(numbers) > 1)} {named}"
+
+
 _RULED_OUT = "some row cannot be where the dependence is perfect"
 _FEWER = (
     "towards perfect dependence the rows whose likelihood falls outweigh "
@@ -130,10 +137,10 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
     """For a family of two series with one number."""
     way = _proof.runs_off(family, dims, weights)
     if way is not None:
-        return Existence(False, f"the likelihood keeps rising: {way}")
+        return Existence(False, f"the likelihood keeps rising: {way}", by(1))
     base = getattr(family, "base", family)
     if base.name == "AMH":
-        return Existence(True, "the parameter's range is closed")
+        return Existence(True, "the parameter's range is closed", by(2))
     # Each end of the family that is no copula of it, by a row that it rules
     # out, or else by values
     open_, fewer = [], False
@@ -146,7 +153,7 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
             continue
         open_.append(sign)
     if not open_:
-        return Existence(True, _FEWER if fewer else _RULED_OUT)
+        return Existence(True, _FEWER if fewer else _RULED_OUT, by(1))
     mirrored = base.name == "Frank" and theta < 0
     problem = _proof.Problem(family, dims, weights, mirrored)
     problem.work.left = np.inf
@@ -169,7 +176,7 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
                     _proof._far_end(other, 0.0, 1, level)
         except _proof._Stopped:
             return Existence(None, "no value is shown to be above the limit")
-    return Existence(True, "the likelihood is lower towards every end")
+    return Existence(True, "the likelihood is lower towards every end", by(5))
 
 
 def mostly_tied(family: Any, dims: list, weights: Any) -> str | None:
@@ -201,7 +208,8 @@ def student_t(
         family, dims, weights
     )
     if way is not None:
-        return Existence(False, f"the likelihood keeps rising: {way}")
+        why = f"the likelihood keeps rising: {way}"
+        return Existence(False, why, by(15 if way[:5] == "limit" else 9))
     if any(d["has_trunc"] for d in dims):
         return Existence(None, "a truncation window")
     both = counted & (dims[0]["c"] == 0) & (dims[1]["c"] == 0)
@@ -229,6 +237,7 @@ def student_t(
                 True,
                 "a Student-t copula is likelier than every Gaussian, and the "
                 "likelihood is lower towards every other end",
+                by(9, 5),
             )
     return Existence(
         None,
@@ -344,6 +353,7 @@ def joint(family: Any, margins: list, data: Any) -> Existence:
             True,
             "fewer than half of the rows observed in both series are on any "
             "one line",
+            by(14),
         )
     return Existence(
         None, "half or more of the rows observed in both are on one line"
@@ -351,7 +361,7 @@ def joint(family: Any, margins: list, data: Any) -> Existence:
 
 
 # -- a fitted model ----------------------------------------------------------
-def exists(model: Any) -> tuple[bool | None, str]:
+def exists(model: Any) -> Existence:
     """``maximum_exists`` of a copula model or a ``CopulaRegression``, for
     ``surpyval.utils.maximum_check``: of a two-step fit, whether each step has
     a best answer, the copula's given the fitted margins."""
@@ -359,24 +369,34 @@ def exists(model: Any) -> tuple[bool | None, str]:
         found = _stage(model)
         if found.exists:
             # (two series at one probability but for the accuracy of a fit)
-            return (
-                None,
-                "the fit ran off, and its rows are too near to say why",
+            return Existence(
+                None, "the fit ran off, and its rows are too near to say why"
             )
         return found
+    theorems = {}
     if model.method == "IFM":
-        for margin in model.margins:
+        for d, margin in enumerate(model.margins):
             if not hasattr(margin, "maximum"):
                 continue  # (it has no likelihood of its own)
             if measure_of(margin) is None:
                 continue  # (it was given)
             own = existence(margin)
             if own.exists is not True:
-                return own.exists, f"of a margin: {own.why}"
+                return own._replace(why=f"of a margin: {own.why}")
+            # (a fit that was found to be the best names none itself)
+            theorems[f"margin {d + 1}"] = (
+                own.theorem or maximum_check.asked(margin).theorem
+            )
     found = _stage(model)
-    if model.method == "IFM" and found.exists is not None:
-        return found.exists, f"given the fitted margins, {found.why}"
-    return found
+    if model.method != "IFM" or found.exists is None:
+        return found
+    why = f"given the fitted margins, {found.why}"
+    if found.exists is False:
+        return found._replace(why=why)
+    if np.size(model.params):  # (else the copula has nothing to prove)
+        theorems["the copula"] = found.theorem
+    named = maximum_check._of_every_part(theorems) if theorems else ""
+    return Existence(True, why, named)
 
 
 def _stage(model: Any) -> Existence:
@@ -390,7 +410,9 @@ def _stage(model: Any) -> Existence:
     if W is None:
         return copula_stage(family, dims, model.data.n, params)
     if _proof_dependence.far_out(family, dims, model.data.n, W, params):
-        return Existence(True, "the likelihood falls without bound far out")
+        return Existence(
+            True, "the likelihood falls without bound far out", by(12)
+        )
     return Existence(None, "coefficients without end are not ruled out")
 
 
@@ -459,6 +481,7 @@ def copula_stage(
                 False: "the likelihood keeps rising as theta grows",
                 None: "no value is shown to be above the limit",
             }[found],
+            "" if found is None else by(1),
         )
     if type(family) is StudentTCopula:
         return student_t(family, dims, weights, params)
@@ -468,6 +491,7 @@ def copula_stage(
                 True,
                 "the scores of the rows observed in every series are in no "
                 "one plane",
+                by(6),
             )
         return Existence(None, "too few rows observed in every series")
     return Existence(None, f"the {family.name} copula: not known")
