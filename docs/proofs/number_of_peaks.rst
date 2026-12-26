@@ -29,13 +29,14 @@ take the largest of finitely many numbers at the end. The same goes for the orde
 The *parameters* are :math:`\theta`, a fixed number :math:`p` of real numbers, in a set
 :math:`\Theta_D` that may depend on the data. It holds those at which the model gives the data a
 likelihood above 0 and finite, with the edges that belong to the model, such as a variance or a
-rate of 0. :math:`\ell_D(\theta)` is the log-likelihood, continuous on :math:`\Theta_D`.
+rate of 0. :math:`\ell_D(\theta)` is the log-likelihood, a finite number at each point of :math:`\Theta_D`. It need not
+be continuous: it jumps where a time that is estimated passes an event.
 
 - A *strict peak* is a :math:`\theta \in \Theta_D` with an :math:`\epsilon > 0` such that
   :math:`\ell_D(\theta') < \ell_D(\theta)` for every other :math:`\theta' \in \Theta_D` with
   :math:`|\theta' - \theta| < \epsilon`.
 - With :math:`\le` in its place :math:`\theta` is a *top*. A *flat top* is a connected
-  piece of the set of all tops. (A strict peak is one, of a single point: Lemma 1.)
+  piece of the set of all tops. (Where :math:`\ell_D` is continuous a strict peak is one, of a single point: Lemma 1.)
 
 The theorems that are used
 --------------------------
@@ -79,14 +80,14 @@ of (K3). It is one o-minimal structure, and all models below are judged in it.
 Three lemmas
 ------------
 
-**Lemma 1.** *For given data there are at most countably many strict peaks. The tops have at most
-countably many different values, and* :math:`\ell_D` *is constant on each flat top. A strict peak is a
-flat top by itself.*
+**Lemma 1.** *(a) For given data there are at most countably many strict peaks, and the tops have at most
+countably many different values. (b) Where* :math:`\ell_D` *is continuous it is constant on each flat top, and a strict
+peak is a flat top by itself.*
 
-*Proof.* For a top :math:`\theta` take a ball with a rational centre and radius that holds
+*Proof.* (a) For a top :math:`\theta` take a ball with a rational centre and radius that holds
 :math:`\theta` and in which no point is higher. Its highest value is :math:`\ell_D(\theta)`: so there are no more
 values than such balls. For a strict peak take one in which every other point is lower: two strict peaks
-have different balls. On a connected piece the values of the continuous :math:`\ell_D` are an
+have different balls. (b) On a connected piece the values of a continuous :math:`\ell_D` are an
 interval, which is countable only if it is one point. So near a strict peak its flat top has no
 other point, and as that is connected it has none at all. :math:`\blacksquare`
 
@@ -126,13 +127,15 @@ One number for all data
 **Theorem 1.** *Let* :math:`\Theta_D` *and* :math:`\ell_D(\theta)`, *as a set and a function of*
 :math:`(D, \theta)`, *be definable in* :math:`\mathcal S`. *Then for each number of rows* :math:`N`
 *there is a number* :math:`P(N)` *such that for all data of* :math:`N` *rows the likelihood has at most*
-:math:`P(N)` *flat tops, and so at most* :math:`P(N)` *strict peaks.*
+:math:`P(N)` *strict peaks, and at most* :math:`P(N)` *flat tops. It need not be continuous.*
 
 *Proof.* The set of all :math:`(D, \theta)` for which :math:`\theta` is a top is described by a formula:
 :math:`\theta \in \Theta_D`, and for some :math:`\epsilon > 0` and every :math:`\theta' \in \Theta_D` with
 :math:`|\theta' - \theta| < \epsilon`, :math:`\ell_D(\theta') \le \ell_D(\theta)`. So it is definable, and
-by (K1) one number bounds the connected pieces for every :math:`D`. Strict peaks are among them, by
-Lemma 1. :math:`\blacksquare`
+by (K1) one number bounds the connected pieces for every :math:`D`. The set of all :math:`(D, \theta)` for which
+:math:`\theta` is a strict peak is definable by a formula of the same kind. For each :math:`D` it is countable, by Lemma 1 (a). A
+cell of a dimension of 1 or more is not countable, so for each :math:`D` it is finite, and by (K1) one number bounds the
+points for all :math:`D`. Take the larger of the two numbers. :math:`\blacksquare`
 
 Nothing is asked of the edges of the range, and no parameter is kept in a box. The ages, limits, covariates
 and weights are real numbers here; whole counts are some of these, so the number holds for them.
@@ -149,7 +152,8 @@ highest value over some of the parameters:*
    *and for fixed* :math:`a_0, b_0` *the incomplete Beta function;*
 5. *the chances* :math:`e^{Q t}` *of going from state to state in a time* :math:`t`, *at constant
    intensities* :math:`Q`, *where no* :math:`Q` *of the model has an eigenvalue that is not real. That is so of two
-   states, of states of which none can be come back to, and of states in a row with moves between neighbours only.*
+   states, of states of which none can be come back to, of states in a row with moves between neighbours only, and of
+   groups of such states where no group can be come back to, as well, ill and dead with a way back from ill.*
 
 *Proof.* 1 and 2: (K2) and (K3), with :math:`B(a, b) = \Gamma(a) \Gamma(b) / \Gamma(a + b)`. 3: Lemma 3.
 4: Lemma 2, as the slope in :math:`x` is definable by 1. That an inverse or a highest value of a
@@ -168,13 +172,16 @@ quotients. So there is one formula for each way in which some can be equal, and 
 ways. *Real:* two states have the eigenvalues 0 and minus the sum of the two intensities. If none can be come
 back to, :math:`Q` is triangular in some order of the states. For states in a row the matrix is tridiagonal, with products
 of opposite entries that are not below 0; if they are above 0 it is similar to a symmetric one, and the real
-matrices with real eigenvalues only are a closed set. :math:`\blacksquare`
+matrices with real eigenvalues only are a closed set. With groups of which none can be come back to, :math:`Q` is block-triangular, and
+its eigenvalues are those of the blocks: such matrices as above, less a diagonal one with numbers of 0 or more, for which the same
+holds. :math:`\blacksquare`
 
-**A parameter that is a whole number** (the faults ``N`` of ``JelinskiMoranda``). *If the likelihood is
-definable, and continuous, in* :math:`N` *as a real number, there are at most as many whole* :math:`N` *that are strictly better than
-both neighbours as it has flat tops.*
+**A parameter that is a whole number** (the faults ``N`` of ``JelinskiMoranda``). *Let* :math:`h(N)` *be the highest
+log-likelihood over the other parameters, definable and continuous in* :math:`N` *as a real number. There are at most as many whole*
+:math:`N` *with two neighbours that are strictly better than both as* :math:`h` *has flat tops. (The smallest* :math:`N` *has one neighbour
+only, and can be one more.)*
 
-*Proof.* Two such :math:`N` are at least 2 apart. Between :math:`N - 1` and :math:`N + 1` the likelihood has
+*Proof.* Two such :math:`N` are at least 2 apart. Between :math:`N - 1` and :math:`N + 1` :math:`h` has
 a highest value above those at the two ends, so there is a flat top that stays strictly between them.
 :math:`\blacksquare`
 
@@ -195,7 +202,10 @@ dimension of 1 or more: it is finite. (b) Take that part for :math:`K`. (c) Take
 not above the highest value. The points with :math:`\ell \ge c` are then closed and bounded. :math:`\blacksquare`
 
 That number depends on the data. The theorem does not say that all peaks together are finitely many: lower and lower ones
-could come closer and closer to an edge.
+could come closer and closer to an edge. Nor does it say anything next to a point at which :math:`\ell` is not known to be
+analytic. There are such points in ranges that SurPyval uses: the value ``Q = 0`` of the GeneralizedGamma, which is the
+LogNormal and lies *inside* its range (the density is smooth there, but :math:`\Gamma(1 / Q^2)` has only a series that
+diverges), the like limits of the GeneralizedF, and a variance of 0 of a random effect, which is an edge.
 
 **What it is for.** The incomplete Gamma and Beta functions are analytic in the shape and the age together, both
 above 0. So is the distribution function of Student's t in :math:`\nu` and :math:`x`. Whether they are
@@ -292,8 +302,9 @@ The models
 ----------
 
 "One number" means Theorem 1: for each number of rows, one bound for all data. "Given data" means Theorem 3: finitely
-many peaks in each closed and bounded part of the range, and no bound for all data known. "Any rows" are exact,
-censored, in ranges and truncated ones, with any weights. The knots, stages, stresses, states, periods, cluster memberships and columns are fixed in number.
+many peaks in each closed and bounded part of the open range in which the likelihood is analytic, and no bound for all data known. "Any rows" are exact,
+censored, in ranges and truncated ones, with any weights. "And each highest count" means that a formula has as many terms as some
+count in the data, so that there is one bound for each number of rows and each highest value of that count. The knots, stages, stresses, states, periods, cluster memberships and columns are fixed in number.
 
 .. list-table::
    :header-rows: 1
@@ -323,21 +334,33 @@ censored, in ranges and truncated ones, with any weights. The knots, stages, str
      - one number
    * - the same
      - with others among them
-     - one number for each :math:`N` and each highest count (the chances are sums of as many terms)
+     - one number for each :math:`N` and each highest count
    * - an offset, a limited share, zeros, a mixture of a given number of parts, a known hazard ratio, on any of
        these
      - as for the family
      - as for the family
-   * - proportional hazards, accelerated life, proportional odds, additive hazards, distributional and cure regressions, competing
-       risks and Royston-Parmar splines on these
+   * - proportional hazards, accelerated life, proportional odds, additive hazards, distributional and cure regressions, and
+       Royston-Parmar splines on these
      - as for the family
      - as for the family
-   * - Cox models (Breslow, Efron, exact ties) and binomial regressions with a logit, probit or cloglog link
+   * - competing risks on these
+     - exact and running; ranges whose cause is not known
+     - as for the family
+   * - the same
+     - with ranges whose cause is known (an integral over the range of one cause's density and the others' survival)
+     - given data; for all data **not known** (one number where all hazards are constant)
+   * - Cox models with the ties of Breslow and Efron, and binomial regressions with a logit, probit or cloglog link
      - any
      - one number (most have one peak, by a proof of their own)
-   * - gamma, inverse Gaussian and positive stable frailty, whose likelihood is a formula
+   * - Cox models with exact ties
+     - any
+     - one number, and each highest count of tied failures
+   * - gamma frailty, whose likelihood is a formula
+     - exact and running, late entry
      - as for the baseline
+   * - inverse Gaussian and positive stable frailty; any of the three with counted rows in ranges
      - as for the baseline
+     - as for the baseline, and each highest count of failures in a cluster
    * - log-normal frailty, joint models and other integrals over a random effect
      - any
      - given data, where the integral is analytic; for all data **not known**
