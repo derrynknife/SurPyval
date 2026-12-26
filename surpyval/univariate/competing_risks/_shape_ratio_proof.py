@@ -455,11 +455,13 @@ def _highest(
     r0: float,
     r1: float,
     beyond: "tuple[npt.NDArray, float] | None" = None,
+    enough: float = -np.inf,
 ) -> "tuple[float, npt.NDArray] | None":
     """No less than the highest that the log-likelihood can be where ``r0 <=
     b_2 / b_1 <= r1``, and ``v @ theta >= c`` with ``beyond = (v, c)``; and
     where that bound is highest. ``None`` where none was found. ``theta`` is
-    where the search for it starts.
+    where the search for it starts. A bound below ``enough`` is not
+    sharpened.
 
     A concave function over a range cut out by ``v_i @ theta >= c_i`` is no
     higher than its sum with the ``nu_i (v_i @ theta - c_i)``, ``nu_i >= 0``,
@@ -492,7 +494,8 @@ def _highest(
             for v, c in walls
         ]
         out = [0.0 if i in active else o for i, o in enumerate(out)]
-        if out and min(out) < -1e-13:
+        # (short of its other walls it is a bound all the same)
+        if value >= enough and out and min(out) < -1e-13:
             active.append(int(np.argmin(out)))
             if _apart([walls[i] for i in active]):
                 return -np.inf, theta  # (there are no such parameters)
@@ -688,7 +691,7 @@ def _least_information(
         base = [*bases[0], *bases[1]]
         mean = [np.sum(p * u, axis=1, keepdims=True) for u in g1]
         weigh = large / low[:, None]
-        share = 0.25
+        share = 0.6 * R
         for i in range(4):
             for m in range(4):
                 q = weigh * (g1[i] - mean[i]) * (g1[m] - mean[m])
@@ -715,7 +718,7 @@ def _concave_box(
     concave where every ``|u| <= R``, ``theta + S u``."""
     inside = _inside(lik)
     slopes = [s.slope for s in lik.sides if s.given is None]
-    for R in (3.0, 2.0, 1.5, 1.0, 0.7, 0.5, 0.35, 0.25, 0.15, 0.1, 0.05):
+    for R in (3.0, 2.0, 1.5, 1.0, 0.7, 0.5, 0.35, 0.25, 0.15, 0.1, 0.05, 0.02):
         reach = R * np.abs(S[slopes]).sum(axis=1)
         if not inside(theta) or np.any(theta[slopes] <= 1.05 * reach):
             continue
@@ -777,7 +780,7 @@ def _over_every_ratio(
     def above(start: npt.NDArray, r0: float, r1: float) -> tuple:
         """The most above ``level`` over a range, outside of the box; and
         where the search of the next one starts."""
-        found = _highest(lik, start, r0, r1)
+        found = _highest(lik, start, r0, r1, None, level)
         if found is None:
             return np.inf, start
         most, at = found[0] - level, found[1]
@@ -789,7 +792,7 @@ def _over_every_ratio(
             for sign in (1.0, -1.0):
                 v = sign * into[i]
                 wall = (v, float(v @ theta) + R)
-                found = _highest(lik, at, r0, r1, wall)
+                found = _highest(lik, at, r0, r1, wall, level)
                 if found is None or found[0] - level > room:
                     return np.inf, at
         return 0.0, at
@@ -1050,3 +1053,34 @@ def regression_gap(
         return None
     lik = Likelihood(rows, sides, len(theta))
     return _checked(lik, np.array(theta), found[2], neg_ll)
+
+
+def of_fit(model: Any) -> "float | None":
+    """The ``maximum_gap`` that a ``ParametricCompetingRisks``, or its
+    regression, fitted to windows can be shown to have, by this proof (which
+    takes some seconds); ``None`` where it is not proven, or the model does
+    not hold its data."""
+    from surpyval.utils.maximum_proof import not_below_rounding
+
+    if model._joint is None or getattr(model, "_fit_rows", None) is None:
+        return None
+    neg_ll = float(model.neg_ll())
+    rows = model._fit_rows["rows"]
+    likelihood = getattr(model, "_joint_likelihood", None)
+    if likelihood is not None:
+        x, Z, e, c, n, tl = rows
+        params = likelihood.split(likelihood.estimate)
+        gap = regression_gap(
+            likelihood.causes, params, (x, c, n, e, tl), Z, neg_ll
+        )
+    else:
+        x, c, n, e, t = rows
+        fits = [model.models[k] for k in model.causes]
+        gap = gap_of(
+            model.causes,
+            [m.dist for m in fits],
+            [m.params for m in fits],
+            (x, c, n, e, t[:, 0]),
+            neg_ll,
+        )
+    return None if gap is None else not_below_rounding(gap, neg_ll)
