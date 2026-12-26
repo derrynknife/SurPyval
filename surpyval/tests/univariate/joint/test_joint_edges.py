@@ -276,7 +276,7 @@ class _Stub:
         self.layout = layout
 
 
-def _rule(monkeypatch, first, nested_value, off_value):
+def _rule(monkeypatch, first, nested_value, off_value, **edge):
     """:func:`jp._held_or_off` with the searches stubbed: the first
     answer's value ``first``, the fit on the edge's ``nested_value``,
     and the whole model's search off it reaching ``off_value``; returns
@@ -304,7 +304,7 @@ def _rule(monkeypatch, first, nested_value, off_value):
     nested = _Stub(layout)
     got = ((u1 - 1.0, nested_value, None, "verified"), [])
     chosen = jp._held_or_off(
-        _Stub(layout), None, (u1, first), nested, got, off_u
+        _Stub(layout), None, (u1, first), nested, got, off_u, **edge
     )
     return chosen, starts[0], u1, off_u
 
@@ -449,3 +449,19 @@ def test_issue_1602_ages_below_zero_name_x_or_tl():
     with pytest.raises(ValueError) as caught:
         sp.WeibullJointPH.fit(x, markers=markers, tl=late)
     assert "'tl'" in str(caught.value) and "'tr'" not in str(caught.value)
+
+
+def test_a_search_off_an_edge_that_goes_back_to_it_is_held_there(monkeypatch):
+    # with a spread of 7.6e-12 the arithmetic reads a likelihood 1.6e-4 above
+    # that of 0, on some processors: the fit was then "unverified", off the
+    # edge, and had no bounds
+    def edge_at(u):
+        return "a spread of 0"
+
+    chosen, _, _, _ = _rule(
+        monkeypatch, 101.0, 100.0, 100.0 - 1.6e-4, edge_at=edge_at
+    )
+    assert chosen[1][1] == 100.0 and chosen[1][3] == "verified"
+    assert chosen[2] == []  # (and nothing is said of it)
+    chosen, _, _, _ = _rule(monkeypatch, 101.0, 100.0, 100.0 - 1.6e-4)
+    assert chosen[1][1] == 100.0 - 1.6e-4

@@ -1,8 +1,8 @@
 Changelog
 =========
 
-v0.36 (unreleased)
-------------------
+v0.36 (26 December 2026)
+------------------------
 
 **Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
 best there is, or that the data have no best fit. So some fits are refused, and some words
@@ -1789,7 +1789,7 @@ described below.
   failed in two intervals that share an end, no longer ends in a ``MemoryError`` where
   ``mpmath`` is installed: ``Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001,
   -inf]).cb([3.0], method="lr")`` is 0.038 to 0.962. That of a ``Gamma`` was ``nan``, after
-  minutes; it is found.
+  minutes, or its check, at a shape of 1e16 or more, could run for ever; it is found.
 - **Likelihood-ratio bounds on a quantile of go/no-go data** (each unit only known to have
   failed by its age or not) are infinite, or 0, where the data set no end. They were numbers
   such as -1e300.
