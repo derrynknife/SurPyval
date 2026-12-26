@@ -510,10 +510,10 @@ def test_other_methods_keep_the_count(how):
         (sp.InverseGaussian, dict(lfp=True)),
         (sp.Weibull, dict(offset=True, lfp=True)),
         (sp.Weibull, dict(tl=[0, 10, 0])),
-        (sp.ExpoWeibull, {}),
+        (sp.ExpoWeibull, dict(lfp=True)),
         (sp.GeneralizedF, {}),
         (sp.Discretize(sp.Beta), {}),
-        (sp.Discretize(sp.ExpoWeibull), {}),
+        (sp.Discretize(sp.ExpoWeibull), dict(lfp=True)),
     ],
 )
 def test_a_fit_the_tests_do_not_cover_is_not_read(dist, options):
@@ -521,6 +521,30 @@ def test_a_fit_the_tests_do_not_cover_is_not_read(dist, options):
     data = sp.SurpyvalData(**_ONE, **truncation)
     given = {k: v for k, v in options.items() if k != "tl"}
     assert read_data(dist, data, **given) is None
+
+
+@pytest.mark.parametrize(
+    "dist", [sp.ExpoWeibull, sp.Discretize(sp.ExpoWeibull)]
+)
+def test_an_expo_weibull_is_held_to_its_limit_laws(dist):
+    """One failure and two running units, which a count refused: it proves
+    nothing. The fit has to be above every law that the family tends to
+    (Theorem 1 of the page on the larger families). This one is not, and says
+    no more than that."""
+    answer = read_data(dist, sp.SurpyvalData(**_ONE))
+    assert answer.refusal is None
+    assert (
+        "power laws that stop at an age and the Frechet" in answer.limit.what
+    )
+    with pytest.warns(UserWarning, match="No finite maximum found") as said:
+        model = dist.fit(**_ONE)
+    assert len(said) == 1
+    assert "whether these data have a maximum is not known" in str(
+        said[0].message
+    )
+    assert not answer.limit.beaten_by(model.log_likelihood)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
 
 
 def test_a_custom_distribution_is_not_read_by_its_name():

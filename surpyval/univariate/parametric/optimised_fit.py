@@ -1464,7 +1464,9 @@ turnbull_estimator, hr
         """The block in which a fit's warning claims that there is no maximum
         only on a proof, for the families that ``_shown_to_have_none`` asks
         about."""
-        if type(self).__name__ not in _ASKED_FOR_A_PROOF:
+        # (or a ``Discretize`` of one)
+        base = getattr(self, "dist", self)
+        if type(base).__name__ not in _ASKED_FOR_A_PROOF:
             return contextlib.nullcontext()
         return none_only_if(
             lambda: _shown_to_have_none(self, surv_data, options, hr)
