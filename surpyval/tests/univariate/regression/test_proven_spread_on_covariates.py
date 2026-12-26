@@ -14,7 +14,6 @@ from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.regression.distributional import (
-    _by_groups,
     _normal_spread,
     _spread_lines,
 )
@@ -512,7 +511,10 @@ def test_a_class_of_the_users_own_is_not_refused_by_our_theorems():
     # A group whose failures are all at one age has no best answer with ours
     ours = type(sp.WeibullDistributional)
     own = type("Own", (ours,), {"__module__": "mine"})(sp.Weibull)
-    data = sp.SurpyvalData([4, 7, 5, 5], Z=np.array([[0.0], [0], [1], [1]]))
+    x, Z = [4, 7, 5, 5], np.array([[0.0], [0], [1], [1]])
     with pytest.raises(NoFiniteMaximumError):
-        _by_groups.refuse(sp.WeibullDistributional, data, {})
-    _by_groups.refuse(own, data, {})
+        sp.WeibullDistributional.fit(x, Z=Z)
+    # The search runs, and warns
+    with pytest.warns(UserWarning):
+        model = own.fit(x, Z=Z)
+    assert model.maximum not in ("verified", "not proven")
