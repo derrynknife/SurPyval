@@ -1178,6 +1178,8 @@ turnbull_estimator, hr
         plain = seeks and not (offset or zi or lfp or fixed)
         if unverified or (plain and maximum in PASSED_CHECKS and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
+        if how == "MLE" and maximum in PASSED_CHECKS and warning is None:
+            self._warn_as_of_ours(surv_data, offset, lfp, zi, fixed, hr)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
         # (nothing is proven of an answer that is not the maximum)

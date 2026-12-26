@@ -6,6 +6,7 @@ import dataclasses
 import inspect
 import json
 import pickle
+import warnings
 
 import autograd.numpy as anp
 import numpy as np
@@ -19,13 +20,17 @@ from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
+from surpyval.utils.aliases import ours_behind
 from surpyval.utils.maximum_check import (
     MEASURES,
     PROOFS,
     MaximumCheck,
     ProofEntry,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 HERE = __name__
 X = [4, 7, 9, 12, 15]
@@ -985,6 +990,66 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert (model.maximum_gap is not None) == ours
         assert model.maximum_exists is (True if ours else None)
         assert ("proven" in repr(model.maximum_check())) <= ours
+
+
+OF_OURS = "With SurPyval's {} the likelihood has no maximum on this data: "
+
+#: Data on which SurPyval's law has no maximum, by each of the checks that
+#: say so, and a fit that finds nothing wrong
+NONE_WITH_OURS = {
+    "times that meet": (
+        "Normal",
+        {"x": [[1, 5], [5, 8], [2, 5]], "tl": [0, 1, 1]},
+        "every observation's interval ends at 5",
+    ),
+    "ages in step": (
+        "Beta",
+        {"x": [0.2, 0.1, 0.4], "c": [-1, 1, 1]},
+        "every observation only says that a unit had failed by an age",
+    ),
+    "at its own limit": (
+        "Uniform",
+        {"x": [1, 2, 3], "tr": [1, 5, 5]},
+        "a failure at the end of its own window",
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore:All-NaN slice")
+@pytest.mark.parametrize("which", NONE_WITH_OURS)
+def test_a_users_own_law_is_told_what_is_proven_of_ours(which):
+    """The proof is not about theirs, so the fit is made; but not in
+    silence."""
+    name, data, reason = NONE_WITH_OURS[which]
+    law = _users(getattr(sp, name))
+    law.name = "Mine"
+    with pytest.warns(UserWarning) as said:
+        model = law.fit(**data)
+    texts = [str(w.message) for w in said]
+    (text,) = [t for t in texts if t.startswith(OF_OURS.format(name))]
+    assert text.removeprefix(OF_OURS.format(name)).startswith(reason)
+    assert "Whether Mine, a distribution of your own, has one" in text
+    assert model.maximum == "not proven" and model.maximum_exists is None
+    # (a refit whose caller reads the label says nothing)
+    with warnings.catch_warnings(), quiet_maximum_warnings():
+        warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", "All-NaN slice")
+        law.fit(**data)
+
+
+def test_a_users_own_law_that_warns_itself_says_so_once():
+    law = _users(sp.Weibull)
+    with pytest.warns(UserWarning, match="did not reach a verified") as said:
+        model = law.fit([2, 3, 4], tr=[2, 3, 4])
+    assert len(said) == 1 and model.maximum == "unverified"
+    # and one with nothing against it, or with no law of ours behind it, none
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for windows in ({}, {"tl": [1, 2, 3, 4, 5]}):
+            assert law.fit(X, **windows).maximum == "not proven"
+    assert ours_behind(law) is sp.Weibull
+    assert ours_behind(sp.Discretize(law)).dist is sp.Weibull
+    assert ours_behind(object()) is None
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")

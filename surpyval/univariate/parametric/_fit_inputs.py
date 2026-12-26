@@ -11,13 +11,15 @@ initial guesses the searches start from
 
 from __future__ import annotations
 
+import re
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy.typing as npt
 
 import surpyval
-from surpyval.utils.aliases import canonical_name, is_own
+from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -30,7 +32,11 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
@@ -261,6 +267,60 @@ def _check_mps_data(surv_data: SurpyvalData) -> None:
             "MPS: one tr for every row. Use how='MLE', which takes one per "
             "row."
         )
+
+
+def _why_ours_has_none(
+    ours: Any,
+    surv_data: SurpyvalData,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str | None:
+    """Why ``ours``, a distribution of SurPyval's, has no maximum on the
+    data, in the words of its refusal or its warning; ``None`` where it says
+    nothing of the kind. It is fitted only where the data, or a limit it has
+    on them, leave that open."""
+    options = {"offset": offset, "lfp": lfp, "zi": zi, "fixed": fixed}
+    try:
+        ours._validate_fit_inputs(
+            surv_data,
+            "MLE",
+            offset,
+            lfp,
+            zi,
+            fixed,
+            "Nelson-Aalen",
+            "Fleming-Harrington",
+            hr,
+        )
+        lower, upper, _ = _row_sets(surv_data)
+        if not (
+            np.all(np.isposinf(upper))
+            or np.all(lower <= ours.support[0])
+            or ours._abutting_limit(surv_data, offset) is not None
+            or limit_to_beat(ours, surv_data, offset, lfp, zi, fixed, hr)
+        ):
+            return None
+        with collecting_warnings() as caught:
+            fit = ours._fit_from_surpyval_data(
+                surv_data, how="MLE", hr=hr, **options
+            )
+    except NoFiniteMaximumError as refusal:
+        said = str(refusal)
+    except (ValueError, ArithmeticError):
+        return None
+    else:
+        lead = "No finite maximum: "
+        texts = [str(w.message) for w in caught]
+        texts = [text for text in texts if text.startswith(lead)]
+        if fit.maximum != "no finite maximum" or not texts:
+            return None
+        said = texts[0].removeprefix(lead)
+    # (the reason alone: not what it leads with, nor its advice)
+    said = said.partition("on this data: ")[2] or said
+    return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
 
 
 class FitInputsMixin:
@@ -703,6 +763,38 @@ class FitInputsMixin:
             f"exact failure, or intervals that overlap)",
         )
         return True
+
+    def _warn_as_of_ours(
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
+    ) -> None:
+        """Warn, of a fit that says nothing itself, where the distribution is
+        the user's own and the one of SurPyval's that it is derived from has
+        no maximum on the data. The proofs are about ours: the fit is made,
+        and nothing is claimed of it."""
+        if maximum_warnings_quiet() or is_own(self):
+            return
+        ours = ours_behind(self)
+        if ours is None:
+            return
+        reason = _why_ours_has_none(
+            ours, surv_data, offset, lfp, zi, fixed, hr
+        )
+        if reason is None:
+            return
+        warnings.warn(
+            f"With SurPyval's {ours.name} the likelihood has no maximum on "
+            f"this data: {reason}. Whether {self.name}, a distribution of "
+            "your own, has one is not known; the reported parameters may "
+            "mean nothing.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _validate_fit_inputs(
         self,
@@ -1426,8 +1518,9 @@ class FitInputsMixin:
         search can go that way from the other starts, past a maximum that
         is at ``p = 1``. ``None`` where that fit has no maximum.
         """
+        # (a start, and no claim: of a user's own law as of ours behind it)
         if np.any(np.asarray(surv_data.c) == 0) or not covered(
-            self, surv_data, lfp=True
+            ours_behind(self) or self, surv_data, lfp=True
         ):
             return None
         try:
