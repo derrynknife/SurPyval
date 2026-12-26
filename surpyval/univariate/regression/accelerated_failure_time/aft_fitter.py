@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
@@ -301,4 +302,5 @@ def AFT(distribution: Any) -> AFTFitter:
     >>> model.params.round(3)
     array([9.629, 1.751, 0.473])
     """
+    require_distribution(distribution, "AFT", "AFT({})")
     return AFTFitter(distribution)

@@ -585,8 +585,7 @@ class MultiState(SerialisableMixin):
             scale, :math:`\hat{p}^{\exp(\pm z\,\hat{\sigma} / (\hat{p}
             \log \hat{p}))}`, which keeps it within [0, 1]; ``'plain'``
             is :math:`\hat{p} \pm z\,\hat{\sigma}`, which can leave it.
-            (``'exp'`` and ``'normal'`` until v0.30, still accepted with
-            a warning.)
+            (The names ``'exp'`` and ``'normal'`` were removed in v0.31.)
         variance : ('greenwood', 'aalen', 'robust'), str, optional
             The variance; see :meth:`occupancy_se`.
         method : ('wald', 'bootstrap'), str, optional

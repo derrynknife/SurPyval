@@ -529,15 +529,58 @@ def test_a_covariate_far_from_0_gives_the_posterior_of_the_centred_one(
     assert far.target.centre == pytest.approx([50.5])
 
 
-def test_a_baseline_at_0_past_double_precision_is_refused_saying_centre():
-    """At 2000 spreads from 0 the rate at covariates of 0 is about
-    e^-645, and much of its posterior below the smallest double, where
-    it rounds to 0: the fit at the means is fine, but the parameters it
-    reports, and the predictions made from them, would not be."""
+def test_a_baseline_at_0_with_no_number_is_held_at_the_means():
+    """At 2000 spreads from 0 the rate at covariates of 0 is about e^-645,
+    much of its posterior below the smallest double (the normal
+    approximation) or too spread out for the grid's accuracy. The fit is
+    held at the covariates' means, as the regressions': ``lambda`` keeps
+    its name with no number, ``lambda_at_means`` is the posterior's, and
+    every prediction is the centred fit's."""
+    import surpyval
+
     x, Z, i, c = fleet(7)
+    far_Z = np.asarray(Z) + 1000.0
+    near = rc.ProportionalIntensityHPP.fit_bayes(x, far_Z - 1000.5, i, c)
+    for method, cause in (("auto", "grid"), ("laplace", "double precision")):
+        with pytest.warns(UserWarning, match="'lambda_at_means'") as said:
+            far = rc.ProportionalIntensityHPP.fit_bayes(
+                x, far_Z, i, c, method=method
+            )
+        assert any(cause in str(w.message) for w in said)
+        assert far.center == pytest.approx([1000.5])
+        assert far.parameter_names == ["lambda", "coef_0"]
+        assert far.posterior.parameter_names == ["lambda_at_means", "coef_0"]
+        assert np.isnan(far.params[0]) and np.isfinite(far.params[1])
+        with pytest.raises(ValueError, match="'lambda_at_means' is"):
+            far.param_cri("lambda")
+        share = 0.01 if method == "auto" else 0.1
+        for a, b in (
+            (near.param_cri("lambda"), far.param_cri("lambda_at_means")),
+            (near.cri(300.0, [0.5]), far.cri(300.0, [1001.0])),
+        ):
+            assert np.max(np.abs(b - a)) < share * (a[1] - a[0])
+        lo, hi = far.cri(300.0, [1001.0])
+        assert lo < far.at_params().cif(300.0, [1001.0]) < hi
+        drawn = far.draw_models(20, random_state=1)
+        assert all(np.isfinite(m.cif(300.0, [1001.0])) for m in drawn)
+        assert "lambda_at_means" in str(far)
+        back = surpyval.from_dict(json.loads(json.dumps(far.to_dict())))
+        np.testing.assert_allclose(
+            back.cri(300.0, [1001.0]), far.cri(300.0, [1001.0])
+        )
+        assert back.posterior.parameter_names == ["lambda_at_means", "coef_0"]
+        with pytest.raises(ValueError, match="param="):
+            far.as_prior()
+        far.as_prior(param="coef_0")
+    # A prior on the baseline at 0 is about it: refused there, not moved
     with pytest.raises(ValueError, match="Centre the covariates"):
         rc.ProportionalIntensityHPP.fit_bayes(
-            x, np.asarray(Z) + 1000.0, i, c, method="laplace"
+            x,
+            far_Z,
+            i,
+            c,
+            method="laplace",
+            priors={"lambda": sp.LogNormal.from_params([-645.0, 50.0])},
         )
 
 
@@ -605,3 +648,70 @@ def test_duane_s_laplace_fit_follows_the_expected_events_by_the_end():
     for z in ([0.0], [1.0]):
         a, b = grid.cri(300.0, z), laplace.cri(300.0, z)
         assert np.max(np.abs(b - a)) < 0.1 * (a[1] - a[0])
+
+
+_BASELINES = (
+    "HPP",
+    "CrowAMSAA",
+    "Duane",
+    "CoxLewis",
+    "GoelOkumoto",
+    "YamadaDelayedS",
+    "InflectionS",
+    "MusaOkumoto",
+)
+
+
+def _outcome(name, x, Z, i, c, method):
+    """The fit, or the refusal, of one baseline's proportional intensity
+    model (no other exception is caught)."""
+    if name == "HPP":
+        fitter, kw = rc.ProportionalIntensityHPP, {}
+    else:
+        fitter, kw = rc.ProportionalIntensityNHPP, {
+            "baseline": getattr(rc, name)
+        }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return fitter.fit_bayes(x, Z, i, c, method=method, **kw)
+        except ValueError as error:
+            return error
+
+
+@pytest.mark.parametrize("method", ["auto", "laplace"])
+@pytest.mark.parametrize("name", _BASELINES)
+def test_a_far_covariate_fits_as_a_centred_one_or_refuses_saying_so(
+    name, method
+):
+    """Every baseline, with a covariate of 50 or 51 and of 2020 or 2021
+    (100 and 4040 of its spreads from 0): the fit is the one with the
+    covariate centred (0.5 either side of 0), held at the means where the
+    baseline at 0 has no number; or, where that one refuses too (data a
+    finite-fault model does not fit), the same refusal; or, for a baseline
+    with no form at the means, the normal approximation's refusal saying
+    to centre the covariate. Never numpy's LinAlgError or another error
+    (Musa-Okumoto's grid fit raised one at 50 and 51)."""
+    import re
+
+    x, Z, i, c = fleet(2)
+    Z = np.asarray(Z, dtype=float)
+    centred = _outcome(name, x, Z - 0.5, i, c, method)
+
+    def words(error):
+        return re.sub(r"[\d.]+", "#", str(error))
+
+    for offset in (50.0, 2020.0):
+        far = _outcome(name, x, Z + offset, i, c, method)
+        if isinstance(far, Exception):
+            assert type(far).__name__ != "LinAlgError", (offset, far)
+            said_centre = "entre" in str(far)
+            if isinstance(centred, Exception):
+                assert said_centre or words(far) == words(centred), far
+            else:
+                assert said_centre, (offset, far)
+            continue
+        assert not isinstance(centred, Exception), (offset, centred)
+        a, b = centred.param_cri("coef_0"), far.param_cri("coef_0")
+        share = 0.02 if far.method == "grid" else 0.2
+        assert np.max(np.abs(b - a)) < share * (a[1] - a[0]), offset

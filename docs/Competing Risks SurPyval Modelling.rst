@@ -564,6 +564,18 @@ scalar time:
     print("all-cause ff at 100:", pmodel.ff(100.0))
     print("hazard of shock    :", pmodel.hf(100.0, event="shock"))
 
+Causes that can fail at the same instant (two distributions on counts, two
+with a mass at 0) have their hazards added there: each cause's fit counts a
+unit that another cause failed at that instant as at risk and not failed.
+The estimates, ``cif``, ``sf`` and the Wald and bootstrap bounds follow that
+rule, and ``covariance`` has the terms between such causes.
+``method="lr"`` is refused for them, and ``neg_ll``, ``aic`` and ``bic`` are
+still the sums that the fits maximise, which are not the likelihood of the
+data there: for 200 units drawn from two Geometric causes with hazards 0.5
+and 0.4, ``neg_ll`` is 355.9 where the model's own is 293.8. Compare such
+models by those only against others fitted to the same causes in the same
+way.
+
 Because the joint likelihood is the product of the per-cause likelihoods,
 ``neg_ll`` and ``aic`` are sums over causes. ``bic`` is the joint criterion
 ``2 neg_ll + K ln(n)``, with ``K`` the parameters of every cause and ``n`` the
@@ -2132,7 +2144,7 @@ smooth curve, at any covariate values, that carries on past the data:
 Each cause gets its own regression of its hazard on the covariates: a
 Weibull proportional hazards model by default (``model=WeibullPH``), or any
 of the parametric regressions (``ExponentialPH``, ``WeibullAFT``,
-``LogNormalAFT``, ``LogLogisticPO`` and the rest), the same for every cause
+``LogNormalAFT``, ``LogNormalPO`` and the rest), the same for every cause
 or one per cause in a dict. Each cause is fitted with the failures of the
 other causes treated as censored; that is the maximum-likelihood fit of the
 whole model, and it does not assume the causes are independent (the theory

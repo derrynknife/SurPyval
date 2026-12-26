@@ -694,8 +694,8 @@ class CompetingRisks(SerialisableMixin):
             :math:`\hat{F} \pm z\,\hat{\sigma}`, which can leave it. For
             ``sf``, ``ff`` and ``Hf`` it is the single-event ``cb``'s
             ``bound_type``, which also takes 'log', 'logit', 'arcsine',
-            'peto' and 'rothman' (see ``KaplanMeier.cb``). ('exp' and
-            'normal' until v0.30, still accepted with a warning.)
+            'peto' and 'rothman' (see ``KaplanMeier.cb``). (The names
+            'exp' and 'normal' were removed in v0.31.)
         n_boot, random_state : optional
             The number of bootstrap resamples (default 1000) and their seed
             (``None``, the default, seeds from numpy's global RNG), with
@@ -1014,14 +1014,15 @@ class CompetingRisks(SerialisableMixin):
         """The refusal of the time lost for a weighted fit, by any
         method."""
         if self.weighted:
-            raise ValueError(
+            from surpyval.utils.weights import WeightedRefusal
+
+            raise WeightedRefusal(
                 "The restricted mean time lost of a model fitted with "
                 "weights w has no standard error here: its variance would "
                 "be the robust (infinitesimal jackknife) one, which needs "
                 "each unit's influence and is not built. Nor is a weighted "
-                "bootstrap. Fit without "
-                "weights, or use pseudo-observations (surpyval's "
-                "pseudo_cif) for weighted inference."
+                "bootstrap. Fit without weights, or use pseudo-observations "
+                "(surpyval's pseudo_cif) for weighted inference."
             )
 
     def _rmtl_estimate(

@@ -115,7 +115,10 @@ from ..proportional_hazards._cox_bootstrap import (
     curve_draws,
     on_scale,
 )
-from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
+)
 from ..regression_data import (
     NoLikelihoodMixin,
     check_covariate_width,
@@ -960,18 +963,19 @@ class AalenAdditiveModel(
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
+        bound_type: str = "mixed",
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on a unit's predicted ``sf``, ``ff``
         or ``Hf``. The standard error of ``H(x | Z) = B_0(x) + B(x)'Z`` is
         ``sqrt(X' C(x) X)``, ``X = [1, Z]`` and ``C`` the optional-variation
         covariance of ``B`` (the robust covariance for a fit with weights
-        ``w``); the bound is a Wald bound on ``log H`` about
-        the predicted ``Hf``, so that ``H`` stays positive and ``sf`` in
-        ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Before the first
-        event both bounds are 0. Where the estimate has not risen above 0
-        since, its logarithm has no bound, and that of ``Hf`` is from 0 to
-        ``z`` standard errors.
+        ``w``); the bound is a Wald bound about the predicted ``Hf`` on the
+        scale ``bound_type``, inside ``[0, 1]`` for ``sf`` and ``ff``, which
+        are taken from it. Before the first event both bounds are 0. Where
+        the estimate has not risen above 0 since, those of ``Hf`` are from 0
+        to ``e z`` standard errors (``z`` of them by ``"log-log"`` and
+        ``"log"``).
 
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
@@ -1016,6 +1020,13 @@ class AalenAdditiveModel(
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
+        bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
+            The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
+            ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
+            It does not apply to the bootstrap.
 
         Returns
         -------
@@ -1027,6 +1038,7 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_cb_method(method)
         if method == "bootstrap":
             return self._bootstrap_cb(
@@ -1041,7 +1053,7 @@ class AalenAdditiveModel(
             shape = t.shape
         se = self._H_se(t, rows)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
-        lo, hi = survival_bounds(H_star, se, z, "log-log")
+        lo, hi = survival_bounds(H_star, se, z, bound_type)
         if bound != "two-sided":
             # The side of H that gives the side asked for: sf falls as H
             # rises, so a lower bound on sf is an upper bound on H.
@@ -1463,9 +1475,12 @@ class AalenAdditiveModel(
     # -- concordance --------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        # The mean cumulative hazard over the ages of failure. At the last
+        # of them alone it is mostly the noise of the last few units at
+        # risk, and could rank the units backwards.
         rows, (B, _) = self._design(self._rows(Z)), self._curves()
-        last = B[-1] if self.B.shape[0] else 0.0
-        return np.broadcast_to(rows @ np.atleast_1d(last), x.shape)
+        mean = B.mean(axis=0) if self.B.shape[0] else 0.0
+        return np.broadcast_to(rows @ np.atleast_1d(mean), x.shape)
 
     def _concordance_data(self) -> tuple | None:
         if self._fit_data is None:

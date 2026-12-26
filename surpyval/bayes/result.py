@@ -552,21 +552,21 @@ def _search_scales(
 #: 0.019), 0.74 at 10 and 2.9 at 50. The cut keeps the engine's own
 #: accuracy (0.1 of the width): a covariate about 3 of its spreads from 0
 #: is refused.
-_COLLINEAR = 5e-2
+COLLINEAR = 5e-2
 
 
-def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
+def refuse_collinear(target: Any, bound: BoundPriors) -> None:
     """Refuse a fit the engines would get wrong for want of a centring
     (:meth:`~surpyval.bayes.target.Target.reparam`): where the target's
     collinearity (for a regression whose family has no closed-form
-    baseline at the means, the design's) is below ``_COLLINEAR``."""
+    baseline at the means, the design's) is below ``COLLINEAR``."""
     worst = target.collinearity(bound)
-    if worst is None or worst >= _COLLINEAR:
+    if worst is None or worst >= COLLINEAR:
         return
     raise ValueError(
         "The baseline at covariates of 0 and the coefficients are nearly "
         "collinear (the smallest eigenvalue of the design's correlation "
-        f"matrix, with its constant, is {worst:.2g}, below {_COLLINEAR:g}), "
+        f"matrix, with its constant, is {worst:.2g}, below {COLLINEAR:g}), "
         "and this family has no closed form for its baseline at the "
         "covariates' means, so the normal approximation would miss the "
         "posterior. This is a covariate far from 0: centre it (subtract "
@@ -625,9 +625,9 @@ def _search_setup(
     reparameterisation that keeps some of phi's coordinates, phi's (for
     the peak on phi, :func:`phi_mode`); and, with no
     reparameterisation, the Laplace engine's refusal of a fit too
-    collinear for it (:func:`_refuse_collinear`)."""
+    collinear for it (:func:`refuse_collinear`)."""
     if rp is None and method == "laplace":
-        _refuse_collinear(target, bound)
+        refuse_collinear(target, bound)
     scales = _engine_scales(target, bound, log_post, work, start, rp)
     phi_scales = (
         _search_scales(target, bound, log_post, rp.inverse(start[None])[0])

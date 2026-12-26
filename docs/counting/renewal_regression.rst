@@ -31,6 +31,13 @@ fixed for each item: an item whose rows differ is refused by name. The fits retu
 methods take one item's covariates. ``mcf`` and ``count`` are calculated
 where the plain model's are.
 
+The chance that an item runs a further ``x`` without a failure, and the time to
+its next failure, are predicted from its history and its covariates:
+``next_failure_sf(x)`` and ``next_failure_qf(p)``, with the confidence bounds
+``next_failure_sf_cb(x)`` and ``next_failure_qf_cb(p)``. For units that are not in
+the data, give their ages and covariates:
+``next_failure_sf_cb(x, age=[0, 100], Z=[[0], [1]])``.
+
 Data proven to have no best estimate are refused with a
 ``NoFiniteMaximumError`` (a ``ValueError``) that names the covariates and
 says what to do: a group of items without a failure, no item watched after a
