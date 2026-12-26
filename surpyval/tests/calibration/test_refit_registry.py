@@ -62,13 +62,14 @@ RoystonParmar) one to two minutes each: five to six minutes with
 import math
 import warnings
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import pytest
 
+from surpyval.recurrent import SplineNHPP
 from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
@@ -148,7 +149,11 @@ def check_curve(
 
 
 def check_params(
-    estimates: np.ndarray, truth: np.ndarray, label: str, slack: float
+    estimates: np.ndarray,
+    truth: np.ndarray,
+    label: str,
+    slack: float,
+    recorded: Mapping[str, tuple[float, str]] | None = None,
 ) -> None:
     """``check_bias`` for the parameters that vary between refits; a
     parameter held fixed by the model (the unit scale of an accelerated
@@ -165,7 +170,13 @@ def check_params(
             label, k, est[0, k], truth[k]
         )
     if (~fixed).any():
-        check_bias(est[:, ~fixed], truth[~fixed], label, slack=slack)
+        check_bias(
+            est[:, ~fixed],
+            truth[~fixed],
+            label,
+            slack=slack,
+            recorded=recorded,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +211,11 @@ class Plan:
     xfail: str = ""
     # The model simulated from, given the fixture's fit (the default).
     truth: Callable[[Any], Any] | None = None
+    # The refit of one data set, given the truth too, when it is not the
+    # case's own fit.
+    fit: Callable[[Any, dict], Any] | None = None
+    # Lines of the parameters' check known to miss (``check_bias``).
+    recorded: Mapping[str, tuple[float, str]] | None = None
 
 
 def _censor(t: np.ndarray, t1: np.ndarray, t2: np.ndarray) -> dict:
@@ -430,7 +446,9 @@ def _inverse(S, scale, step=False, size=6000):
             return np.where(
                 k < s.size, grid[np.minimum(k, s.size - 1)], np.inf
             )
-        return np.interp(u, s[::-1], grid[::-1])
+        t = np.interp(u, s[::-1], grid[::-1])
+        # A curve held above 0 is never at or below a smaller u
+        return np.where(np.asarray(u) < s[-1], np.inf, t)
 
     return inv
 
@@ -588,6 +606,77 @@ def _interpolated_residuals_curve(case, truth, grid):
             for row in _z_rows(case)
         ]
     )
+
+
+def _interpolated_hazard(case, model, t, row, kw=None):
+    """``sf`` of a Cox model at one row with its cumulative hazard
+    interpolated linearly between its jumps (from 0 at time 0; held after
+    the last). Every row's cumulative hazard is the baseline's times a
+    constant, so this is a Cox model still, with the fit's coefficients
+    and a continuous baseline: data drawn from it have no ties, on which
+    the likelihoods of a sampled cohort differ."""
+    d = case.data()
+    x = np.asarray(d["x"], dtype=float)
+    events = np.unique(x[np.asarray(d["c"]) == 0] if "c" in d else x)
+    H = -np.log(_sf_at(case, model, events, row, kw))
+    return np.exp(-np.interp(t, np.r_[0.0, events], np.r_[0.0, H]))
+
+
+def _interpolated_hazard_curve(case, truth, grid):
+    """The true curve of the draws of :func:`_interpolated_hazard`, in
+    :func:`default_curve`'s order of rows."""
+    return np.concatenate(
+        [_interpolated_hazard(case, truth, grid, row) for row in _z_rows(case)]
+    )
+
+
+def _case_cohort(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which a
+    third (the fixture's share) at random are the subcohort; the fit is
+    given the subcohort and every case."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        size = d["x"].size
+        sub = np.zeros(size, dtype=bool)
+        sub[rng.choice(size, size // 3, replace=False)] = True
+        keep = sub | (d["c"] == 0)
+        out = {key: value[keep] for key, value in d.items()}
+        return {**out, "subcohort": sub[keep], "cohort_size": size}
+
+    return draw
+
+
+def _nested_case_control(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which
+    the fit is given each case with two others (as the fixture's) drawn at
+    random from those at risk at its time, and how many were at risk."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        x, unit, sets, size = d["x"], [], [], []
+        for s, i in enumerate(np.flatnonzero(d["c"] == 0)):
+            at = np.flatnonzero(x >= x[i])
+            others = at[at != i]
+            own = [i, *rng.choice(others, min(2, others.size), False)]
+            unit += own
+            sets += [s] * len(own)
+            size += [at.size] * len(own)
+        labels = np.array(sets)
+        first = np.r_[True, np.diff(labels) > 0]
+        return {
+            "Z": d["Z"][unit],
+            "case": first.astype(int),
+            "sets": labels,
+            "x": x[unit][first][labels],
+            "at_risk": np.array(size),
+        }
+
+    return draw
 
 
 def _positive_additive_rows(truth, Z):
@@ -1645,6 +1734,24 @@ for _name in ("CoxPH", "CoxPH[strata]"):
         _REG_REPS,
         note=_SEMI,
     )
+# Cox fits to a sample of a cohort: a cohort of 900 drawn from the fit and
+# sampled as the fixture was, so the coefficients are what is estimated
+# (their only recovery from simulated samples; the coverage of the curves'
+# bounds is calibration/test_coverage_cox_sampled.py's).
+for _name, _sample in (
+    ("CoxPH[case-cohort]", _case_cohort),
+    ("CoxPH[nested case-control]", _nested_case_control),
+):
+    PLANS[_name] = Plan(
+        _sample,
+        900,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+        truth_curve=_interpolated_hazard_curve,
+        note="a cohort drawn with the cumulative hazard interpolated "
+        "linearly between its jumps, a Cox model with a continuous "
+        "baseline (see _interpolated_hazard), and then sampled",
+    )
 # The residual-Kaplan-Meier AFT models: drawn from the fixture's fit with
 # its residual distribution made continuous (see _interpolated_residuals).
 for _name in ("BuckleyJames", "RankAFT", "RankAFT[logrank]"):
@@ -1737,7 +1844,6 @@ for _name in (
     "CrowAMSAA",
     "Duane",
     "CoxLewis",
-    "SplineNHPP",
     "GoelOkumoto",
     "YamadaDelayedS",
     "InflectionS",
@@ -1751,6 +1857,19 @@ for _name in (
     PLANS[_name] = Plan(
         _recurrent_own, 40, 100, params=lambda m: np.asarray(m.params)
     )
+# A spline's coefficients mean the same thing only on the same knots, and a
+# fit places its own at its data's failures. Compared across knots they
+# were off by 1.4 and 1.5 standard deviations (200 replicates), and by 0.15
+# at most with the knots held (400).
+PLANS["SplineNHPP"] = Plan(
+    _recurrent_own,
+    40,
+    100,
+    params=lambda m: np.asarray(m.params),
+    fit=lambda truth, d: SplineNHPP(knots=truth.dist.knots).fit(**d),
+    note="each refit is given the simulated model's knots, on which its "
+    "coefficients depend",
+)
 for _name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
     PLANS[_name] = Plan(_pi_own, 42, 60, params=lambda m: np.asarray(m._mle))
 
@@ -1868,6 +1987,25 @@ for _name in (
         params=_renewal_params(boundary=True),
         curve=_mcf_regression_curve(N_MCF),
         note=_AT_BOUND.format("q = 0, rho = 1"),
+    )
+# Known misses (the maintainer, 26 Dec 2026; DECISIONS.md).
+_SHAPE_BIAS = (
+    "A small-sample bias with the restoration on its edge: over 900 "
+    "replicates of other seeds {}, a shape of 2.18 for 2.13; the draws of "
+    "this seed land above it"
+)
+for _name, _was, _over in (
+    ("ProportionalIntensityRenewal", 0.8348, "0.37"),
+    ("ProportionalIntensityRenewal[kijima ii]", 0.9075, "0.40"),
+):
+    PLANS[_name] = replace(
+        PLANS[_name],
+        recorded={
+            f"{_name} standardised bias [1]": (
+                _was,
+                _SHAPE_BIAS.format(_over),
+            )
+        },
     )
 
 
@@ -2034,6 +2172,18 @@ for _name in (
         _copula, 300, 60, params=_copula_params, grid=_copula_grid_nd
     )
 
+# A known miss (the maintainer, 26 Dec 2026; DECISIONS.md)
+PLANS["FrankCopula[D=3]"] = replace(
+    PLANS["FrankCopula[D=3]"],
+    recorded={
+        "FrankCopula[D=3] standardised bias [2]": (
+            0.5982,
+            "The draws of this seed: over 1,200 replicates of another it is "
+            "0.10, the small-sample bias of a Weibull shape",
+        )
+    },
+)
+
 
 def _vine_curve(case, model, grid):
     # A vine has no joint sf or CDF (refused, saying to estimate them from
@@ -2177,15 +2327,6 @@ EXCLUDED: dict[str, str] = {
     "checked. Its estimate is the product-limit estimator in reversed "
     "time, checked in closed form and against R survival in "
     "tests/univariate/regression/test_cox_npmle_wald.py",
-    **dict.fromkeys(
-        ("CoxPH[case-cohort]", "CoxPH[nested case-control]"),
-        "a sample of a cohort, with weights or matched sets that a model "
-        "draw does not give: its own study, "
-        "calibration/test_coverage_cox_sampled.py, simulates cohorts, "
-        "samples them by each design and checks the coverage of the "
-        "survival curves' bounds; the coefficients are held to R's in "
-        "univariate/regression/test_cox_case_cohort.py",
-    ),
     "FineGray[strata]": "the competing-risks simulator draws every unit "
     "from one baseline and one censoring distribution; recovery and "
     "coverage of the stratified fit are checked by its own study "
@@ -2490,18 +2631,18 @@ EXCLUDED: dict[str, str] = {
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
     ),
-    **dict.fromkeys(
-        (
-            "CrowAMSAA[frailty=gamma,nested]",
-            "ProportionalIntensityNHPP[frailty=gamma,nested]",
-        ),
-        "a fleet whose items and clusters each have a frailty, which a "
-        "model draw does not give (the model has no simulator): its own "
-        "study, calibration/test_coverage_nested_frailty.py, simulates "
-        "fleets from the definition and checks the parameters' bias and "
-        "coverage. With covariates, the likelihood fitted is held to the "
-        "definition's in recurrent/test_nested_frailty.py",
-    ),
+    "ProportionalIntensityNHPP[frailty=gamma,nested]": "a fleet whose "
+    "clusters and items each have a frailty, which a model draw does not "
+    "give (the model has no simulator): recurrent/test_nested_frailty.py "
+    "simulates fleets from the definition and checks the recovery of every "
+    "parameter, the coefficient among them; the coverage of the bounds is "
+    "studied without covariates, in "
+    "calibration/test_coverage_nested_frailty.py",
+    "CrowAMSAA[frailty=gamma,nested]": "a fleet whose items and clusters "
+    "each have a frailty, which a model draw does not give (the model has "
+    "no simulator): its own study, "
+    "calibration/test_coverage_nested_frailty.py, simulates fleets from "
+    "the definition and checks the parameters' bias and coverage",
     **dict.fromkeys(
         ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
         "groups which each have a frailty, which a model draw does not give "
@@ -2659,7 +2800,9 @@ def test_refit(name):
                 if r:
                     data = draw(rng)
                 try:
-                    model = case.fit(data)
+                    model = (
+                        plan.fit(truth, data) if plan.fit else case.fit(data)
+                    )
                 except Exception as error:  # a refit that fails is a finding
                     failures.append(repr(error))
                     continue
@@ -2680,9 +2823,19 @@ def test_refit(name):
         check_rate(len(failures), plan.reps, 0.01, label, 0.0, "upper")
     else:
         assert len(failures) <= plan.reps // 100, failures[:3]
+    # (a recorded miss ends the test, so the curve is checked before it)
+    if plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
     if plan.params is not None:
-        check_params(np.array(estimates), plan.params(truth), name, plan.slack)
-    check_curve(np.array(curves), true_curve, name, plan.curve_slack)
+        check_params(
+            np.array(estimates),
+            plan.params(truth),
+            name,
+            plan.slack,
+            plan.recorded,
+        )
+    if not plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
 
 
 @pytest.mark.parametrize("name", [f"{base}AH" for base in _REAL_LINE])
