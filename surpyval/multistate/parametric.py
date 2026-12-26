@@ -1667,6 +1667,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         added = [
             (m, n) for m, n in zip(self._models(), names) if is_additive(m)
         ]
+        if not added:
+            self._warn_no_value(count, size)
+            return
         named = " and ".join(repr(n) for _, n in added)
         later = (
             ""
@@ -1683,6 +1686,37 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             "fit a proportional hazards model"
             f"{ph_model_named(added[0][0].distribution)}, which has no such "
             "limit.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _warn_no_value(self, count: int, size: int) -> None:
+        """The warning that the prediction is ``nan`` at ``count`` of the
+        ``size`` times with no additive hazard to be outside the support
+        of: a hazard goes from almost 0 to past the largest float between
+        two instants, and no grid of times can follow it."""
+        from surpyval.utils.warnings import caller_stacklevel
+
+        names = [
+            repr(n)
+            for m, n in zip(
+                self._models(), self.transitions.transition_names()
+            )
+            if getattr(m, "maximum", None) == "no finite maximum"
+        ]
+        which = (
+            f" The fit of {' and '.join(names)} has no finite maximum: "
+            "its warning says what to do."
+            if names
+            else ""
+        )
+        warnings.warn(
+            f"The prediction could not be worked out at {count} of the "
+            f"{size} queried times, and is nan there: the hazard of a "
+            "transition goes from almost 0 to past the largest number a "
+            f"float holds within an instant.{which} Query earlier times, or "
+            "fit that transition with a distribution of fewer parameters, "
+            "such as the Exponential.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
