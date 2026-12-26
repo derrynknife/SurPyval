@@ -31,6 +31,24 @@ READ = frozenset(
         f"{_AGEING}: Theorem 4b",
         f"{_AGEING}: Proposition 1",
         *(f"{_GROWTH}: Theorem {k}" for k in (*range(1, 24), "4a", "19a")),
+        *(
+            f"proofs/semiparametric: {k}"
+            for k in (
+                "Theorem 1",
+                "Theorem 2",
+                "Theorem 3",
+                "Theorem 3a",
+                "Theorem 3b",
+                "Theorem 4",
+                "Theorem 5",
+                "Theorem 5a",
+                "Theorem 6",
+                "Theorem 7",
+                "Theorem 8",
+                "Theorem 9",
+                "Theorem 10",
+            )
+        ),
     }
 )
 

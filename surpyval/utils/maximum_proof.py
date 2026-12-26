@@ -119,7 +119,7 @@ def not_below_rounding(gap: float, size: float) -> float:
     return max(gap, min(least, PROVEN_WITHIN))
 
 
-def _corners(d: int) -> npt.NDArray:
+def simplex_corners(d: int) -> npt.NDArray:
     """``d + 1`` directions in ``d`` dimensions, evenly spread, each of
     length 1 (the corners of a regular simplex)."""
     basis = np.linalg.qr(np.c_[np.ones(d + 1), np.eye(d + 1)[:, 1:]])[0]
@@ -212,7 +212,7 @@ def ceiling(
     None
     """
     d = at.size
-    corners = _corners(d)
+    corners = simplex_corners(d)
     # Everything below is in standard errors from ``at``
     g = S.T @ (slope(at) if slope_at is None else slope_at)
     if not float(g @ g) <= PROVEN_WITHIN:

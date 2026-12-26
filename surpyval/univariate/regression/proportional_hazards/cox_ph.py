@@ -49,6 +49,7 @@ from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
+    SIZES,
     ceiling,
     inverse_root,
     log_sum_exp_shortfall,
@@ -91,6 +92,7 @@ from .cox_likelihood import (  # noqa: F401
     log_baseline_sums,
     newton_raphson,
     not_yet_entered,
+    slope_errors,
     strata_labels,
 )
 from .cox_separation import (
@@ -321,6 +323,8 @@ def _solve_beta_and_p_values(
             Zk - covariate_center(Zk, n),
             (tie_method, _most_tied(x, c, n)),
             n_events,
+            1.0,
+            kept,
         )
         gap = proof[3]
         if gap is not None and not np.array_equal(proof[0], res.x):
@@ -397,6 +401,7 @@ def prove_partial_maximum(
     ties: "tuple[str, float]",
     n_events: float,
     weight: float = 1.0,
+    kept: "npt.NDArray | None" = None,
 ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
     """``(beta, score, information, gap)``: the coefficients that maximise
     a partial likelihood, and the most that it can be below its maximum
@@ -421,8 +426,12 @@ def prove_partial_maximum(
     others in some order, the log-likelihood is concave too (a log-concave
     law's probability of a convex set, Prekopa 1973) but not of that form,
     and its tangent planes prove it
-    (:func:`~surpyval.utils.maximum_proof.ceiling`). A fit that is short
-    takes a few more Newton steps first."""
+    (:func:`~surpyval.utils.maximum_proof.ceiling`). Their slopes are
+    integrals taken by the trapezoid rule, and nothing is proven unless the
+    bound on its error (``cox_likelihood.slope_errors``) is below
+    :func:`_slopes_allow`; ``kept`` are the columns of the covariates that
+    ``jac`` is in, of those the likelihood has (all, if not given). A fit
+    that is short takes a few more Newton steps first."""
     beta, score, info = (np.array(part, dtype=float) for part in at)
     tie_method, tied = ties
     planes = tie_method == "exact" and tied > 1
@@ -439,13 +448,26 @@ def prove_partial_maximum(
         S = inverse_root(info)
         if S is None:
             return None
-        return ceiling(
-            lambda b: -np.atleast_1d(jac(b)[0]) / weight,
-            beta,
-            S,
-            lambda _: True,
-            -score,
-        )
+        worst = 0.0
+
+        def slope(b: npt.NDArray) -> npt.NDArray:
+            nonlocal worst
+            with slope_errors() as errors:
+                found = -np.atleast_1d(jac(b)[0]) / weight
+            if errors:
+                wrong = np.sum(errors, axis=0) / weight
+                wrong = wrong if kept is None else wrong[kept]
+                off = float(np.linalg.norm(np.abs(S.T) @ wrong))
+                # (one that is not a number is not a bound)
+                worst = max(worst, off if off >= 0 else np.inf)
+            return found
+
+        top = ceiling(slope, beta, S, lambda _: True, -score)
+        if top is None or top > PROVEN_WITHIN:
+            return top
+        # (the slope at the fit was worked out before)
+        slope(beta)
+        return top if worst < _slopes_allow(beta.size) else None
 
     with np.errstate(all="ignore"):
         for _ in range(_PROOF_STEPS + 1):
@@ -461,6 +483,15 @@ def prove_partial_maximum(
             score, info = jac(beta)
             score, info = np.atleast_1d(score), np.atleast_2d(info)
     return at[0], at[1], at[2], None
+
+
+def _slopes_allow(p: int) -> float:
+    """How far the integration may put a slope of the exact-ties likelihood
+    wrong, in standard errors, for its ceiling to stand with ``p``
+    coefficients. The slopes at points a distance ``size`` apart may be off
+    by ``size / (4 p)``; half of that is left for the rounding of the sums,
+    and the least of the sizes is taken."""
+    return min(SIZES) / (8 * p)
 
 
 #: The most Newton steps taken from a partial-likelihood fit that is not
