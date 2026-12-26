@@ -251,3 +251,26 @@ def test_a_narrow_window_has_the_width_that_its_ages_give():
             want += np.log(rate) + np.log(hi - lo)
     # (the hazard over a window is 1e-10 of the rest)
     assert lik(theta, *proof.ITSELF)[0] == pytest.approx(want, abs=1e-8)
+
+
+def test_a_bound_above_the_fit_outside_the_box_proves_nothing(monkeypatch):
+    """Not even one within 1e-6 of it: the likelihood could be highest at an
+    edge there, which no parameters reach."""
+    from surpyval import ParametricCompetingRisks
+
+    x = np.array([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9.0]])
+    causes = ["a", "b", "a", "b", "b", "a", None]
+    model = ParametricCompetingRisks.fit(
+        x, causes, c=[2, 2, 0, 2, 0, 2, 1], dist=Weibull
+    )
+    assert proof.of_fit(model) <= 1e-6
+    highest = proof._highest
+
+    def nearly(lik, theta, r0, r1, beyond=None, enough=-np.inf):
+        found = highest(lik, theta, r0, r1, beyond, enough)
+        if found is None or beyond is None:
+            return found
+        return max(found[0], enough + 5e-7), found[1]
+
+    monkeypatch.setattr(proof, "_highest", nearly)
+    assert proof.of_fit(model) is None

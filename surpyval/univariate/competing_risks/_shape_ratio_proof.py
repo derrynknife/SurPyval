@@ -45,12 +45,13 @@ in the range and leaves it concave.
 **Every ratio.** The ranges cover :math:`[0, \infty]`. (For :math:`r_0 = 0`
 the first bound needs nothing of :math:`r_1`, and for :math:`r_1 = \infty`
 nothing is lost by taking the first, or :math:`S_j \le 1`.) If :math:`U` is
-nowhere above the fit's log-likelihood by more than 1e-6 on any of them, the
-fit is proven. Far from the fit a wide range is enough; close to it
+below the fit's log-likelihood on all of them, but for a box about the fit in
+which the likelihood itself is concave, planes in the box prove the fit. Far
+from the fit a wide range is enough; close to it
 :math:`U` is above the likelihood by some multiple of the width of the
 range and the likelihood below its maximum by a multiple of the square of
 the distance, so that the ranges have to be narrow only next to the fit.
-There is a maximum then, as each :math:`U` has one.
+There is a maximum then, as whatever is as good as the fit is in the box.
 
 **The integrals** are taken by Gauss-Legendre quadrature on panels set by
 both causes' scales, over the width that the ages give a window (not the
@@ -861,7 +862,9 @@ def _over_every_ratio(
     """The most that the log-likelihood can be above ``level``, at any ratio,
     or ``None`` where that is not proven to be at most ``room``: in the box
     about ``theta`` where it is concave by planes, and outside of it from
-    ``ratio`` outwards, each range as wide as the one before allows."""
+    ``ratio`` outwards, each range as wide as the one before allows. Outside of
+    the box every bound is asked to be below ``level``: so what is as good as
+    the fit is in the box, which is closed, and there is a maximum."""
     _, g, H = lik(theta, *ITSELF)
     S = inverse_root(H)
     R = None if S is None else _concave_box(lik, theta, S)
@@ -876,25 +879,29 @@ def _over_every_ratio(
     if worst is None or worst > room:
         return None
 
-    def above(start: npt.NDArray, r0: float, r1: float) -> tuple:
-        """The most above ``level`` over a range, outside of the box; and
-        where the search of the next one starts."""
+    below = -2.0 * lik.rounding - 1e2 * np.finfo(float).eps * (
+        1.0 + abs(level)
+    )
+
+    def is_below(start: npt.NDArray, r0: float, r1: float) -> tuple:
+        """Whether the log-likelihood is below ``level`` over a range,
+        outside of the box; and where the search of the next one starts."""
         found = _highest(lik, start, r0, r1, None, level)
         if found is None:
-            return np.inf, start
-        most, at = found[0] - level, found[1]
-        if most <= room:
-            return most, at
+            return False, start
+        at = found[1]
+        if found[0] - level <= below:
+            return True, at
         if not in_box(at):
-            return np.inf, at
+            return False, at
         for i in range(lik.size):
             for sign in (1.0, -1.0):
                 v = sign * into[i]
                 wall = (v, float(v @ theta) + R)
                 found = _highest(lik, at, r0, r1, wall, level)
-                if found is None or found[0] - level > room:
-                    return np.inf, at
-        return 0.0, at
+                if found is None or found[0] - level > below:
+                    return False, at
+        return True, at
 
     used = 0
     for up in (True, False):
@@ -914,9 +921,9 @@ def _over_every_ratio(
                 if up
                 else (ratio * np.exp(-far), ratio * np.exp(-edge))
             )
-            most, at = above(start, r0, r1)
-            if most <= room:
-                worst, start = max(worst, most), at
+            fine, at = is_below(start, r0, r1)
+            if fine:
+                start = at
                 if rest:
                     break
                 # (wider by less where this one was at first too wide)

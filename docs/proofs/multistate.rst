@@ -769,7 +769,8 @@ S_j(y)`; a unit still running, :math:`\prod_j S_j(y)`; a failure from :math:`k` 
 
     I_k = \int_{y_1}^{y_2} f_k(y) \prod_{j \ne k} S_j(y) \, dy ,
 
-and one in a window from a cause not known, :math:`\prod_j S_j(y_1) - \prod_j S_j(y_2)`. No unit entered late.
+and one in a window from a cause not known, :math:`\prod_j S_j(y_1) - \prod_j S_j(y_2)`. No unit entered late. (A failure at a known
+age from a cause not known is not in this list: SurPyval refuses such a row, and Theorems 19 and 20 are not about it.)
 
 *The rows of the cause* :math:`k` *alone* are: its own failures, as they are, and every other unit as still running, at its known age, or at the age at which its window
 opened.
@@ -797,8 +798,8 @@ another cause's window. SurPyval says that there is none only by
 
 1. *its failures at a known age are all at one age* :math:`\tau` *inside the support, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
    of another cause opens at* :math:`\tau` *or later;*
-2. *it has no failure at a known age, all its windows open at one age* :math:`\tau_0`, *and there is a* :math:`\tau > \tau_0` *that all its windows, and those of a cause not
-   known, hold, while every other unit was last known to be running, or had its window end, at* :math:`\tau_0` *or before;*
+2. *it has no failure at a known age, all its windows open at one age* :math:`\tau_0`, *and there is a* :math:`\tau > \tau_0` *that all its windows hold, and those of a cause not
+   known, which open at* :math:`\tau_0` *or before, hold too, while every other unit was last known to be running, or had its window end, at* :math:`\tau_0` *or before;*
 3. *all its failures were found at a first look, no cause is not known, every other cause's windows open after the start, and the rows alone have no best answer by the second
    part of the first page's Theorem 3 (the units found failed have a mean* :math:`y` *not above that of those still running), their ages not all one.*
 
@@ -855,7 +856,7 @@ a_k` the right sides are linear in the parameters and :math:`z`, and the proof o
 Where a window opens at the start, :math:`y_1 = -\infty`, or :math:`\rho_1 = \infty`, the code puts 1 for :math:`S_j`, or uses the other bound. For each window it takes the one of
 the two that is lower at the first point looked at, and keeps to it for the range, so that :math:`U` is one concave function. It finds the highest point of :math:`U` in the range,
 with :math:`\nu` the multiplier there, and bounds :math:`U + \nu(\dots)` from above by Theorem 6 of the first page. Ranges that cover all ratios from 0 to infinity prove a fit whose
-log-likelihood is at most :math:`10^{-6}` below every one of these numbers. But next to the fit that would need ranges without end, as :math:`U` is above :math:`\ell` by some multiple of the
+log-likelihood is at most :math:`10^{-6}` below every one of these numbers, if there is a best answer. But next to the fit that would need ranges without end, as :math:`U` is above :math:`\ell` by some multiple of the
 width of the range, and :math:`\ell` below its peak only by the square of the distance. So
 
 **Theorem 23.** (Next to the fit.) *Let* :math:`\theta = \theta_0 + S u`, *and let* :math:`Q` *be the box of all* :math:`u` *with every* :math:`|u_i| \le R`. *For a window let* :math:`g(y; \theta)` *be
@@ -882,10 +883,11 @@ squares. To these the code adds the rows that are not windows, and the :math:`\l
 
 If the sum is positive definite for some :math:`R`, :math:`\ell` is concave in :math:`Q`, and Theorem 6 of the first page, with its points in :math:`Q`, bounds it there. Outside of :math:`Q` one of
 the :math:`2 d` conditions :math:`\pm u_i \ge R` holds. So where the highest point of :math:`U` over a range is in :math:`Q`, the code bounds :math:`U` in each of those half spaces in its place, by
-one more multiplier. If all these numbers are at most :math:`10^{-6}` above the fit, it is proven to be that near to the best; and there is a best answer, as each :math:`U`, with a point below which it
-falls on all sides, has its values above the fit's on a closed and bounded set.
+one more multiplier. All these numbers, of what is outside of :math:`Q`, are asked to be *below* the fit. So what is as good as the fit is in :math:`Q`, which is closed and bounded and in which every slope is above 0:
+there is a best answer, and the fit is below it by no more than the ceiling in :math:`Q`.
 
-*What rests on a computation.* The integrals are taken by quadrature, and are taken to be right to :math:`10^{-10}` of themselves, for each window: an estimate, which is added to the ceiling.
+*What rests on a computation.* The integrals are taken by quadrature, and are taken to be right to :math:`10^{-10}` of themselves, for each window: an estimate, which holds near the fit and not at every
+parameter value (far off, where the other cause has ended all but every life before the window's own law starts, they can be worse), and which is added to the ceiling.
 So are the ends beyond which an integral is cut, where less than :math:`e^{-40}` of it is left, and the rounding of the matrix. These are not proven step by step.
 
 *Covariates* that act on :math:`z_k` linearly (proportional hazards of a Weibull, accelerated life, proportional odds of a LogLogistic) change nothing in Theorems 21 to 23: :math:`a_k` is a linear function of
