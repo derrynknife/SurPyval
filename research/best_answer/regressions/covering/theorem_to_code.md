@@ -20,7 +20,7 @@ row): its values at the points and its slopes along the directions. The weights
 | Lemma 8 (c) | `_range(..., with_it)` | `f <= 1` |
 | Lemma 9 | `at_the_best` | rho at the largest `b`, raised for rounding |
 | Lemma 10 | `Natural.ceilings` (`window`), `_corners`, `_steepest`, `_log_integral`, `_means` | |
-| Lemma 11 | `_normal_hazard` | |
+| Lemma 11 | `_normal_hazard` | beyond 5 by the continued fraction |
 | Lemma 12 | `Natural._ran` | `I0` at least 0; the pieces of `short` with one `z0` each |
 | Lemma 13 | `Natural._fails`, `_normal_between` | the factor T^2 / q (it was left out once) |
 | Theorem 1 | `Law._summed`, `_Search._highest` | |
