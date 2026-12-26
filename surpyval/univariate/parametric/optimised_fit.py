@@ -1379,8 +1379,9 @@ turnbull_estimator, hr
         """Whether a better one was looked for, and the best that was found:
         a fit from another start than that of ``results``, which ended at a
         limit of the family though there is shown to be a best answer. It is
-        higher than that, and the ``init`` that is at it comes with it. (Seen through windows the likelihood of a law far
-        from the data can be rounding alone. It is worked out with care,
+        higher than that, and comes with the ``init`` that is at it. (Seen
+        through windows the likelihood of a law far from the data can be
+        rounding alone. It is worked out with care,
         ``_truncated_maximum.likelihood_at``, and nothing is looked for where
         that does not know the family.)"""
         offset, zi, lfp = options
