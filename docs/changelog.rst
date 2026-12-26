@@ -434,6 +434,9 @@ described below.
     a ``WeibullAH`` of shape 2 or 3 and for ``AH(Rayleigh)``. The Wald interval is not
     too narrow there, but wide. ``AH(Gompertz)`` keeps its level, as do all of them away
     from 0.
+  - ``WeibullEquivalence`` and the others: ``quantile_cb_at_usage(p, 0, method="lr")``
+    has the upper bound ``inf`` where the data allow a life without end. It gave 4.5e307,
+    or a number that depended on the processor.
 
 - **How well the new bounds hold**, simulated at 90%: in 85 to 95 of 100 samples, but for
   these. The bootstrap bounds of ``CoxMixedEffects`` held in 83 to 86. On
@@ -490,6 +493,8 @@ described below.
     says "no finite maximum" where it is no better than one of them. This covers
     ``Weibull``, ``LogNormal``, ``LogLogistic``, ``Normal``, ``Logistic``, ``Gumbel``,
     ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
+    The answer is then within 0.01 of that law's log-likelihood. With the times in
+    another unit a ``Weibull`` could stop 0.21 short of it.
   - **Late-entry data whose failures came early are refused by a** ``Weibull``,
     ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a
     ``tl`` on each) and the failures' mean age (its log for the first two) is below the

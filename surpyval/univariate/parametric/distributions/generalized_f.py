@@ -894,6 +894,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     #: The least P that the likelihood-ratio searches go to
     #: (``ParametricSearches._lr_raw_neg_ll``).
     _LR_LEAST = {3: 1e-300}
+    #: The P that those for a bound on a function start from, where the
+    #: coordinate it is searched in does not tell the fit's from 0
+    #: (``ParametricSearches._lr_of_functions``)
+    _LR_FROM_THE_EDGE = {3: 1e-8}
 
     def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
         """The family's limit as P falls to 0, the generalised gamma with

@@ -46,6 +46,7 @@ from surpyval._function_bounds import (
 )
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._refit_bounds import RefitBounds
 
 if TYPE_CHECKING:
@@ -141,6 +142,36 @@ def _lr_function(
     return profile_bounds(search, psi, alpha_ci, bound)
 
 
+def _without_the_first_clock(model: EquivalenceModel) -> float:
+    """The deviance of the fit's limit as ``k`` runs to infinity, where the
+    first clock adds nothing and the life on it, at no use of the second,
+    is ever longer: infinite where a unit failed (or may have) with nothing
+    on the second. Worked out far enough out that it is the limit's to
+    1e-9 a unit: the distributions are closed under a change of scale."""
+    from surpyval.univariate.equivalence import _profile
+
+    d = _data(model, "Likelihood-ratio")
+    if ((d.s == 0) & (d.c != 1)).any():
+        return np.inf
+    far, _ = _profile(model.dist, d, 1e10 * d.k_ref())
+    return float(2.0 * (-model._neg_ll - far))
+
+
+def _open_above(
+    model: EquivalenceModel, rate: npt.NDArray, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """Which of the lives at the rates of use ``rate`` have no upper
+    likelihood-ratio bound: those at a rate of 0, where the region runs on
+    to an infinite ``k``. A search for the end of one stopped where the
+    arithmetic did, at 6e13 on one processor and at infinity on another."""
+    at_none = np.asarray(rate, dtype=float) == 0.0
+    alpha_ci, side = signed_side(alpha_ci, bound)
+    if side == "lower" or not at_none.any():
+        return np.zeros(at_none.shape, dtype=bool)
+    inside = _without_the_first_clock(model) < critical_value(alpha_ci, side)
+    return at_none & inside
+
+
 def lr_sf_band(
     model: EquivalenceModel,
     t: npt.NDArray,
@@ -194,7 +225,8 @@ def lr_life_band(
     dist = model.dist
     rows = []
     at, covariates = model._k_at, model._rows(Z, p.size)
-    for prob, r, z in zip(p, rate, covariates):
+    open_above = _open_above(model, rate, alpha_ci, bound)
+    for prob, r, z, endless in zip(p, rate, covariates, open_above):
 
         def psi(
             phi: npt.NDArray,
@@ -205,7 +237,13 @@ def lr_life_band(
             q = float(dist.qf(prob, *phi[:at]))
             return float(np.log(q) - np.log1p(phi[at] * r) - z @ phi[at + 1 :])
 
-        rows.append(_lr_function(model, psi, alpha_ci, bound))
+        if not endless:
+            rows.append(_lr_function(model, psi, alpha_ci, bound))
+        elif bound == "two-sided":
+            lower = _lr_function(model, psi, alpha_ci / 2.0, "lower")
+            rows.append(np.append(lower, np.inf))
+        else:
+            rows.append(np.array([np.inf]))
     return np.exp(np.array(rows, dtype=float))
 
 
@@ -415,23 +453,39 @@ def mean_life_band(
         far = past_a_mean(lambda t: dist.Hf(t, *phi[:k]))
         return np.full(at.size, far)
 
-    return function_bounds(
-        Source(
-            model._estimated(),
-            model._estimated_covariance,
-            lambda: region(model),
-            over_refits(
-                lambda: refit_bounds(model), lambda fit: _params(fit)[kept]
+    names = [f"rate {r:g}" for r in rate]
+
+    def bounds(rows: npt.NDArray, alpha_ci: float, bound: str) -> npt.NDArray:
+        return function_bounds(
+            Source(
+                model._estimated(),
+                model._estimated_covariance,
+                lambda: region(model),
+                over_refits(
+                    lambda: refit_bounds(model), lambda fit: _params(fit)[kept]
+                ),
             ),
-        ),
-        mean,
-        rate.size,
-        life_scale(method, 0.0, float(np.ravel(model._base.qf(0.5))[0])),
-        method,
-        alpha_ci,
-        bound,
-        n_boot,
-        random_state,
-        [f"rate {r:g}" for r in rate],
-        past,
+            lambda phi, at: mean(phi, rows[at]),
+            rows.size,
+            life_scale(method, 0.0, float(np.ravel(model._base.qf(0.5))[0])),
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            [names[i] for i in rows],
+            past,
+        )
+
+    every = np.arange(rate.size)
+    if method != "lr":
+        return bounds(every, alpha_ci, bound)
+    endless = _open_above(model, rate, alpha_ci, bound)
+    out = np.full(
+        (rate.size, 2) if bound == "two-sided" else rate.size, np.inf
     )
+    if not endless.all():
+        out[~endless] = bounds(every[~endless], alpha_ci, bound)
+    if endless.any() and bound == "two-sided":
+        out[endless, 0] = bounds(every[endless], alpha_ci / 2.0, "lower")
+    return out

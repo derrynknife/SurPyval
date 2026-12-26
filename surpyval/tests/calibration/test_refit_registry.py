@@ -1456,6 +1456,9 @@ for _base in ("Weibull", "Exponential", "Gamma", "LogNormal"):
         PLANS[f"{_base}[{_variant}]"] = Plan(
             _uni_random_data, 300, 60, params=_parametric_params
         )
+PLANS["PromotionTime(Weibull)"] = Plan(
+    _uni_random_data, 300, 60, params=_parametric_params
+)
 # A threshold (offset) where the density is positive or has a shape
 # below 2 is an endpoint too (Smith 1985): Exponential and Weibull with
 # the fixture's shape of 1.79. Gamma (shape 4) and LogNormal are regular.
@@ -1477,11 +1480,6 @@ PLANS["Weibull[xcnt]"] = Plan(
 # calibration/test_coverage_pivotal.py's business).
 for _base in ("Weibull", "LogNormal"):
     PLANS[f"{_base}[MPP]"] = _CENSORED
-# A cure fraction written another way: drawn and refitted as the
-# limited-failure models above
-PLANS["PromotionTime(Weibull)"] = Plan(
-    _uni_random_data, 300, 60, params=_parametric_params
-)
 # The fixture's 1000 units, 3% of which fail within the 24 months
 PLANS["Weibull[lfp-counts]"] = Plan(
     _lfp_counts, 1000, 100, params=_parametric_params
@@ -2441,6 +2439,21 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **dict.fromkeys(
+        (
+            "JelinskiMoranda[bayes]",
+            "LittlewoodVerrall[bayes]",
+            "ParametricPanelMultiState[bayes]",
+            "ParametricPanelMultiStateRegression[bayes]",
+        ),
+        "a posterior, not a point estimate to recover: its calibration is "
+        "the simulation-based calibration study "
+        "(calibration/test_sbc_region_bayes.py)",
+    ),
+    "DegradationAnalysis[bayes]": "a posterior, not a point estimate to "
+    "recover: the coverage of its credible intervals on simulated fleets "
+    "is the calibration study "
+    "calibration/test_coverage_degradation_bayes.py",
     **{
         case: "a posterior, not a point estimate to recover: the fit is "
         "compared with the grid engine's exact posterior on small data in "
@@ -2479,24 +2492,6 @@ EXCLUDED: dict[str, str] = {
             ),
         )
     },
-    **dict.fromkeys(
-        (
-            "ParametricPanelMultiState[bayes]",
-            "ParametricPanelMultiStateRegression[bayes]",
-        ),
-        "a posterior, not a point estimate to recover, of states seen only "
-        "at visits: its calibration is the simulation-based calibration "
-        "study (calibration/test_sbc_region_bayes.py)",
-    ),
-    **dict.fromkeys(
-        ("JelinskiMoranda[bayes]", "LittlewoodVerrall[bayes]"),
-        "a posterior, not a point estimate to recover: its calibration is "
-        "the simulation-based calibration study "
-        "(calibration/test_sbc_region_bayes.py)",
-    ),
-    "DegradationAnalysis[bayes]": "a posterior, not a point estimate to "
-    "recover: its calibration, and the coverage of its predictions, are "
-    "calibration/test_coverage_degradation_bayes.py's",
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "
@@ -2636,12 +2631,6 @@ EXCLUDED: dict[str, str] = {
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
     ),
-    "CrowAMSAA[frailty=gamma,nested]": "a fleet whose clusters and items "
-    "each have a frailty, which a model draw does not give (the model has "
-    "no simulator): its own study, "
-    "calibration/test_coverage_nested_frailty.py, simulates fleets from "
-    "the definition and checks the parameters' bias and coverage, the "
-    "bands, the forecast interval and the size of the tests of no frailty",
     "ProportionalIntensityNHPP[frailty=gamma,nested]": "a fleet whose "
     "clusters and items each have a frailty, which a model draw does not "
     "give (the model has no simulator): recurrent/test_nested_frailty.py "
@@ -2649,6 +2638,11 @@ EXCLUDED: dict[str, str] = {
     "parameter, the coefficient among them; the coverage of the bounds is "
     "studied without covariates, in "
     "calibration/test_coverage_nested_frailty.py",
+    "CrowAMSAA[frailty=gamma,nested]": "a fleet whose items and clusters "
+    "each have a frailty, which a model draw does not give (the model has "
+    "no simulator): its own study, "
+    "calibration/test_coverage_nested_frailty.py, simulates fleets from "
+    "the definition and checks the parameters' bias and coverage",
     **dict.fromkeys(
         ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
         "groups which each have a frailty, which a model draw does not give "

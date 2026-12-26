@@ -21,7 +21,13 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
-from ._beta4_limits import Differences, FarLimit, best_member, far_limits
+from ._beta4_limits import (
+    Differences,
+    FarLimit,
+    best_member,
+    far_limits,
+    rounding,
+)
 
 
 def _power_log(k: Boxable, z: Boxable) -> Boxable:
@@ -650,6 +656,8 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         if not limits:
             return results
         margin = 1e-9 * max(1.0, abs(limits[0].neg_ll))
+        # (far out a member can seem better than the limit by its rounding)
+        margin += rounding(results["params"], float(np.sum(surv_data.n)))
         if reached < limits[0].neg_ll - margin:
             return results
         start = best_member(neg_ll, limits[0])

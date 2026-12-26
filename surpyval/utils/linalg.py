@@ -33,7 +33,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 
 def _only_finite(m: Any) -> None:
-    if min(np.shape(m)) > 2 and not np.all(np.isfinite(m)):
+    if not np.all(np.isfinite(m)):
         raise np.linalg.LinAlgError(
             "The matrix has an entry that is infinite or not a number."
         )
@@ -42,14 +42,15 @@ def _only_finite(m: Any) -> None:
 def finite_pinv(m: Any, *args: Any, **kwargs: Any) -> npt.NDArray:
     """
     ``numpy.linalg.pinv(m, ...)``, raising ``LinAlgError`` at once where
-    ``m`` has an entry that is infinite or ``nan`` and three or more rows
-    and columns. LAPACK's search for the singular vectors of such a matrix
-    mostly ends in that error too, but for 20 of 500 random ones it never
-    returned, and it cannot be interrupted (numpy 2.5.3 with OpenBLAS).
-    With one or two rows or columns it always returns (24,000 random ones),
-    and numpy's answer is given. The package calls this, ``finite_lstsq``
-    and ``finite_svd`` in place of numpy's own; singular values alone
-    (``matrix_rank``, ``cond``, ``compute_uv=False``) do not hang.
+    ``m`` has an entry that is infinite or ``nan``. LAPACK's search for the
+    singular vectors of such a matrix mostly ends in that error too, but
+    for 20 of 500 random ones of three or more rows it never returned, and
+    it cannot be interrupted (numpy 2.5.3 with OpenBLAS). With one or two
+    rows the answer depends on the version: numpy 2.5.3 gives zeros, which
+    as a covariance would say that the estimate is exact, and 2.5.5 raises.
+    The package calls this, ``finite_lstsq`` and ``finite_svd`` in place of
+    numpy's own; singular values alone (``matrix_rank``, ``cond``,
+    ``compute_uv=False``) do not hang.
 
     Examples
     --------

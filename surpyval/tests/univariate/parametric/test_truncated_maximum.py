@@ -1890,12 +1890,41 @@ def test_newtons_method_is_not_run_on_the_way_to_a_law(monkeypatch):
     lives, codes, tl, tr = zip(*SLOW)
     x = [v if isinstance(v, tuple) else (v, v) for v in lives]
     model, said = fitted("Weibull", x=x, c=codes, tl=tl, tr=tr)
-    assert "Newton-CG" not in ran and ran[-1] == "Nelder-Mead"
+    assert "Newton-CG" not in ran
     assert model.maximum == "no finite maximum" and len(said) == 1
     limit = tm.best_limit(model.dist, model.surv_data)
     assert limit.kind == "power"
     at = tm.likelihood_at(model.dist, model.surv_data, model.params)
-    assert at == pytest.approx(limit.log_likelihood, abs=1e-6)
+    if ran[-1] == "Nelder-Mead":
+        assert at == pytest.approx(limit.log_likelihood, abs=1e-6)
+    else:
+        # (on some processors the second gets as near as a search has to)
+        assert ran[-1] == "TNC"
+        assert 0 <= limit.log_likelihood - at < mle._NEAR_A_LAW
+
+
+@pytest.mark.parametrize("seed", [4, 5, 12, 29, 45, 60])
+def test_no_unit_of_time_leaves_a_fit_short_of_its_law(seed):
+    """The rows in another order and the times in another unit: with a tenth
+    of these a search came to a shape of 2e-15, where the likelihood is
+    rounding, 1.06 above the law; that was the answer, 0.21 below it."""
+    rng = np.random.default_rng(seed)
+    rows = [SLOW[i] for i in rng.permutation(len(SLOW))]
+    unit = float(rng.uniform(0.9, 1.1))
+    lives, codes, tl, tr = zip(*rows)
+    x = [v if isinstance(v, tuple) else (v, v) for v in lives]
+    model, said = fitted(
+        "Weibull",
+        x=[(low * unit, high * unit) for low, high in x],
+        c=codes,
+        tl=np.array(tl) * unit,
+        tr=np.array(tr) * unit,
+    )
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    limit = tm.best_limit(model.dist, model.surv_data)
+    at = tm.likelihood_at(model.dist, model.surv_data, model.params)
+    assert -1e-6 < limit.log_likelihood - at < mle._NEAR_A_LAW
+    assert -model.neg_ll() == pytest.approx(at, abs=1e-6)
 
 
 #: For the families that units all looked at once leave with no single best
