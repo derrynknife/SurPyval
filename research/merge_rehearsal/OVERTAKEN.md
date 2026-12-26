@@ -1,7 +1,8 @@
 # Expectations that another branch has overtaken
 
-Each passes on its own branch and fails once both are merged. In every case the
-new answer is the right one, and the text of the test or of the record is old.
+Each passes on its own branch and fails once both are merged. The new
+answer rests on the proof of the branch named under *Why*; the text of the test or
+of the record is older than it.
 The branch that is merged **second** makes the change. All of them are made, and
 pass, on this branch: copy them from there.
 
