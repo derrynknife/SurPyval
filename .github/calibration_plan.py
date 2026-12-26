@@ -762,9 +762,8 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
-    # The bootstraps of the semi-parametric regressions' curves: about 65
-    # minutes on four cores, estimated from one replicate; not yet timed
-    # on a runner.
+    # The bootstraps of the semi-parametric regressions' curves: 43 minutes
+    # on four local cores (26 Dec 2026).
     Group(
         "resampled-curves",
         (_c("test_coverage_resampled_curves.py"),),
@@ -828,10 +827,8 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=80,
     ),
     # The default bounds people read most, every replicate on every core
-    # (process_pool), so without xdist. Minutes on four local cores (25
-    # December 2026; a runner's core is 2.5 to 4 times slower): the
-    # everyday curves about 10 and the degradation processes 3; every
-    # function of twelve regressions 29.
+    # (process_pool), so without xdist: 25 minutes on four local cores (26
+    # Dec 2026), and every function of twelve regressions 29.
     Group(
         "everyday-bounds",
         (
@@ -849,10 +846,9 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=3600,
         job_timeout=175,
     ),
-    # The additive hazards likelihood-ratio bounds, from a few replicates
-    # on one local core: 80 core-minutes for the Gompertz baseline and 90
-    # for the others, so 20 to 25 minutes each on four, and up to four
-    # times that on a runner.
+    # The additive hazards likelihood-ratio bounds: 22 minutes for the
+    # Gompertz baseline and 24 for the others, on four local cores (26 Dec
+    # 2026).
     Group(
         "additive-hazards-lr-gompertz",
         tuple(
