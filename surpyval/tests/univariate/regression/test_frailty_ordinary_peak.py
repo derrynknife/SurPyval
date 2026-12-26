@@ -204,10 +204,7 @@ APART = {"x": np.arange(1.0, 41.0), "groups": np.repeat(np.arange(4), 10)}
 #: And ages near 1, near 100 and near 9,000
 WORLDS_APART = {
     "x": np.concatenate(
-        [
-            np.linspace(*ends, 8)
-            for ends in ((1, 1.1), (100, 110), (9e3, 9.9e3))
-        ]
+        [np.linspace(low, 1.1 * low, 8) for low in (1.0, 100.0, 9e3)]
     ),
     "groups": np.repeat(np.arange(3), 8),
 }
