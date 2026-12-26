@@ -418,6 +418,14 @@ def _windowed(dist: Any, tl: float, tr: float, offset: bool) -> bool:
     return bool(tl > low or tr < high)
 
 
+#: The families of two parameters that have, at any age above 0, any chance of
+#: failure between 0 and 1, whatever one of the two is
+_ANY_CHANCE = {name for name, line in _LINES.items() if line.only is None} | {
+    "Gamma_",
+    "InverseGaussian_",
+    "BirnbaumSaunders_",
+}
+
 #: Why there are best answers and no single one
 _MANY = (
     "every row is at one age and no failure is tied there: every law with "
@@ -484,7 +492,7 @@ def best_exists(
         return None, "the offset can fall without bound"
     from .._maximum_exists import read_data
 
-    if _one_age(rows):
+    if family_of(dist) in _ANY_CHANCE and _one_age(rows):
         if fixed:
             return None, "every row is at one age"
         return True, _MANY

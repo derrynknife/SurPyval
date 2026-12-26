@@ -535,3 +535,39 @@ def test_a_piece_is_concave_from_its_start(name):
                     if np.isfinite(there):
                         most = value + slope @ (v - at)
                         assert there <= most + 1e-9 * abs(most)
+
+
+@pytest.mark.parametrize("name", WITH_OFFSET)
+def test_the_slope_at_the_best_limit_law_is_bounded(name):
+    # From a point as far off it as a search can leave. Every other sample is
+    # symmetric, where a row can be at its best place exactly
+    dist, checked = getattr(sp, name), 0
+    rng = np.random.default_rng(14)
+    for k in range(30):
+        x = np.unique(np.round(rng.normal(50, 8, 6), 1))
+        n = np.r_[1.0, rng.integers(1, 20, x.size - 1)]
+        if k % 2:
+            x = np.unique(np.r_[x, 100 - x])
+            n = np.ones(x.size)
+        over = offset_spacings._Offsets(
+            dist, spacings_of(x, np.zeros(x.size), n)
+        )
+        with np.errstate(all="ignore"):
+            near = over.best_at(1.0, over.start(1.0))[2]
+            piece = over.piece(1.0, 0.95)
+            found = over.slope_at_the_best(piece, near)
+            for _ in range(5):
+                _, slope, info = over.above(piece, np.r_[near, 0.0])
+                near = near + np.linalg.solve(info[:2, :2], slope[:2])
+            _, slope, info = over.above(piece, np.r_[near, 0.0])
+        wide = np.sqrt(info[2, 2])
+        assert slope[2] - 1e-9 * wide <= found <= slope[2] + 1e-5 * wide
+        checked += 1
+    assert checked == 30
+
+
+def test_one_age_for_other_families():
+    rows = spacings_of([5.0], [0], [1])
+    assert best_exists(sp.Exponential, rows) == (True, "")
+    assert best_exists(sp.Gamma, rows)[0]
+    assert best_exists(sp.ExpoWeibull, rows)[0] is None

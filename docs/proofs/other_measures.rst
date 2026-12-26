@@ -685,11 +685,60 @@ whose value falls with the lower one. So the slope of :math:`U` in the direction
 faster than its slope there: :math:`U \le M_0 + g t`, and members have
 :math:`t > 0`. Then Theorem 12. :math:`\blacksquare`
 
-**Not proven:** the last step in rounded numbers. The best limit law is known
-only to some digits, so the slope is worked out beside it. The code asks for a
-slope below 0 by more than ten times the first-order effect of what is left of
-the search. That is a margin and no bound. What is proven without it is that no
-member is above :math:`M_0` by more than :math:`10^{-6}`.
+The best limit law is known only to some digits, and the slope is wanted at the
+very best. The next theorem bounds it from slopes taken near by.
+
+**Theorem 15.** *Let* :math:`\theta^* = (a_0, b_0)` *be the best limit law and*
+:math:`g` *the slope of Theorem 14.*
+
+1. *Let* :math:`p_1, p_2, p_3` *be three points* :math:`(a, b)` *at which the
+   slopes* :math:`g_j` *of the limit laws' measure have 0 inside their triangle.
+   Then* :math:`\theta^*` *is in the triangle* :math:`K` *of all* :math:`\theta`
+   *with* :math:`g_j^{\mathsf T} (\theta - p_j) \ge 0` *for each* :math:`j`.
+2. *Put each range and each tied failure on one of its two linear functions: the
+   upper one if its value rises with its place at* :math:`\theta^*`, *the lower
+   one if it falls. Let* :math:`V` *be the sum so made. Then for any* :math:`q`
+   *and any* :math:`\tau > 0` *for which* :math:`V` *is finite at*
+   :math:`(q, -\tau)`
+
+   .. math::
+
+       g \le V_t(q, -\tau) + \frac{1}{\tau} \max_{\theta \in K}
+       V_{ab}(q, -\tau)^{\mathsf T} (\theta - q) ,
+
+   *with* :math:`V_{ab}` *and* :math:`V_t` *its slopes in* :math:`(a, b)` *and
+   in* :math:`t`. *The highest value is at a corner of* :math:`K`.
+
+*Proof.* For a concave function :math:`f` and two points :math:`x, y` the
+tangent planes at both give :math:`(\nabla f(x) - \nabla f(y))^{\mathsf T} (x -
+y) \le 0`.
+
+*1.* Take the limit laws' measure, :math:`x = p_j` and :math:`y = \theta^*`,
+where the slope is 0. As 0 is inside the triangle of the :math:`g_j`, no
+direction has :math:`g_j^{\mathsf T} u \ge 0` for all three, so :math:`K` is
+bounded, and it is a triangle.
+
+*2.* Each row of :math:`V` is a concave function of linear functions, for
+:math:`t` below 0 as well. At :math:`t = 0` the two linear functions of a row
+are equal, so there :math:`V` is the limit laws' measure, and its slope in
+:math:`(a, b)` at :math:`\theta^*` is 0. By the proof of Theorem 14 its slope in
+:math:`t` there is :math:`g`. With :math:`x = (q, -\tau)` and
+:math:`y = (\theta^*, 0)`
+
+.. math::
+
+    V_{ab}(x)^{\mathsf T} (q - \theta^*) - \tau \left( V_t(x) - g \right) \le 0 ,
+
+which is the claim, as :math:`\theta^*` is in :math:`K`. :math:`\blacksquare`
+
+The code takes :math:`q` near the best for :math:`t = -\tau`, where
+:math:`V_{ab}` is next to 0, so that little is lost. Whether the value of a row
+rises with its place depends on whether the place is below its best one, and
+both are found at the corners of :math:`K`, between which they are linear or go
+one way. Where :math:`K` leaves it open, both linear functions are tried, and
+the higher bound is kept: at :math:`\theta^*` one of them is the right one.
+"None" is said only where the bound is below :math:`-10^{-7}`. **Not proven:** a
+bound on the rounding of the slopes.
 
 
 Least squares (``MSE``)
@@ -724,7 +773,7 @@ then a member that is no worse has it.
 The other way round, every flat law and every step is a limit of members, so a
 best answer is no worse than any. :math:`\blacksquare`
 
-**Theorem 15.** *For the seven families:*
+**Theorem 16.** *For the seven families:*
 
 1. *If all the* :math:`p_i` *are the same there is no best answer.*
 2. *If they are not, and* :math:`p_1 > 0`, *there is one.*
@@ -804,7 +853,7 @@ In case 4 with the other distances, and for a Weibull or Gumbel, whose
 member beats the step depends on the ages and has to be shown by the fit. **Not
 proven:** a condition read from the data for these.
 
-**Theorem 16.** *For a Gamma, cases 1, 2 and 3 of Theorem 15 hold, and in case 4
+**Theorem 17.** *For a Gamma, cases 1, 2 and 3 of Theorem 16 hold, and in case 4
 there is a best answer if and only if some member has* :math:`S \le S_j`.
 
 *Proof.* Let :math:`F(x)` be the chance that a unit Gamma of shape
@@ -858,7 +907,7 @@ it.
 members are the :math:`u < v`, and :math:`z_i = (1 - \rho_i) u + \rho_i v` with
 fixed :math:`0 \le \rho_i \le 1`.
 
-**Theorem 17.** *Let* :math:`K` *be a rectangle of* :math:`(u, v)`.
+**Theorem 18.** *Let* :math:`K` *be a rectangle of* :math:`(u, v)`.
 
 1. *For ranges* :math:`[\underline z_i, \overline z_i]` *that hold the*
    :math:`z_i` *of every member in* :math:`K`,
@@ -904,7 +953,7 @@ bounded by 1. Around the fit 3 is used. A rectangle whose bound is within a
 millionth of :math:`S` at the best member met (or :math:`10^{-12}`) is done, and
 the others are halved. When none is left, no member is lower than the best one
 met by more than that. Whether there is a best answer is a question for Theorem
-15.
+16.
 
 *This is a proof by computation.* **Not proven:** a bound on its rounding. The
 numbers :math:`Q_i` are at most the highest value of
@@ -926,7 +975,7 @@ Lin and Ying's equations are :math:`A \beta = b`, with
     A = \int \sum_{\text{at risk}} (Z_i - \bar Z(t)) (Z_i - \bar Z(t))^{\mathsf T} dt , \qquad
     b = \sum_{\text{events}} (Z_i - \bar Z(t_i)) .
 
-**Theorem 18.** *They always have a solution. It is the only one if and only if*
+**Theorem 19.** *They always have a solution. It is the only one if and only if*
 :math:`A` *has full rank. The solutions are the lowest points of the parabola*
 :math:`P(\beta) = \frac 12 \beta^{\mathsf T} A \beta - b^{\mathsf T} \beta`.
 *With* :math:`A` *of full rank and* :math:`r = A \beta - b`, :math:`P(\beta) -
@@ -964,7 +1013,7 @@ above 0, of
 
 No covariate, and no mix of them, is constant (the fit leaves such ones out).
 
-**Theorem 19.** *The loss has a lowest point if and only if there is no
+**Theorem 20.** *The loss has a lowest point if and only if there is no
 direction* :math:`c` *in which every failure has the lowest value of*
 :math:`c^{\mathsf T} Z` *among all units, and some unit a higher one. There is
 then exactly one, and no other point with a slope of zero.*
@@ -992,7 +1041,7 @@ failure :math:`i` and all :math:`j`. A :math:`c` that it takes to 0 has
 By the proof of Theorem 4 of the likelihood page a climb (downhill) reaches it
 from any start.
 
-**Theorem 20 (the fit in hand).** *Let* :math:`U` *be the slope and* :math:`H`
+**Theorem 21 (the fit in hand).** *Let* :math:`U` *be the slope and* :math:`H`
 *the second derivative of the loss at a point,* :math:`k = -H^{-1} U` *and*
 :math:`\kappa^2 = k^{\mathsf T} \Gamma^{-1} k`. *If*
 :math:`\kappa \le 2.5 \cdot 10^{-5}` *and no pair has*
@@ -1033,7 +1082,7 @@ the loss at the point is above the number by at most
 :math:`\varphi(q) < 10^{-347}`, which the code takes as 0. Nor is a bound on the
 rounding of :math:`U` and :math:`H`.
 
-*Log-rank weights.* The same direction :math:`c` as in Theorem 19 leaves the
+*Log-rank weights.* The same direction :math:`c` as in Theorem 20 leaves the
 smoothed equations without a root: the product of their function with :math:`c`
 is a sum of terms :math:`c^{\mathsf T} (Z_i - Z_j) \le 0` with weights above 0,
 and one below 0. **Not proven:** that there is a root otherwise, how many there
@@ -1043,7 +1092,7 @@ slope of a loss.
 CoxAalen
 ~~~~~~~~
 
-**Theorem 21.** *Let the additive covariates only divide the units into groups.
+**Theorem 22.** *Let the additive covariates only divide the units into groups.
 Then the equations for* :math:`\beta` *are the slope of the log partial
 likelihood of a Cox model stratified by the groups, with Breslow's rule for
 ties.*
@@ -1079,7 +1128,7 @@ At each level the coefficients minimise
 
 with :math:`a_i, c_i \ge 0` and :math:`g` from the levels before.
 
-**Theorem 22.** *A level has a best answer if and only if there are* :math:`l_i`
+**Theorem 23.** *A level has a best answer if and only if there are* :math:`l_i`
 *with* :math:`-c_i \le l_i \le a_i` *and* :math:`\sum l_i x_i = g`. *For any
 such* :math:`l`, :math:`G \ge \sum l_i y_i` *everywhere, and for the best one*
 :math:`\min G = \sum l_i y_i`. *The best answer is the only one if the*
@@ -1112,7 +1161,7 @@ age its mean beyond that age under the Kaplan-Meier estimate of the residuals,
 and fits a line, whose slopes are :math:`\gamma'`. A solution has
 :math:`\gamma' = \gamma`.
 
-**Theorem 23.** *While no two residuals change places* :math:`\gamma'` *is a
+**Theorem 24.** *While no two residuals change places* :math:`\gamma'` *is a
 linear function of* :math:`\gamma`, *with a constant. So on such a piece the
 solutions are those of one linear system that lie in the piece.*
 
@@ -1146,11 +1195,11 @@ What is not proven here
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
 - *Spacings:* the most peaks over the offsets; data with fewer than three ages
-  and an offset; the strict fall at the limit law in rounded numbers (Theorem
-  14); any family in a window but the Exponential and the Rayleigh; the
-  BirnbaumSaunders, Gamma, Beta and Gompertz, which are left to their
-  likelihood; the families with three parameters or more.
-- *Least squares:* the most valleys; case 4 of Theorem 15 for the Weibull and
+  and an offset; a bound on rounding in the ceilings; any family in a window but
+  the Exponential and the Rayleigh; the BirnbaumSaunders, Gamma, Beta and
+  Gompertz, which are left to their likelihood; the families with three
+  parameters or more.
+- *Least squares:* the most valleys; case 4 of Theorem 16 for the Weibull and
   the Gumbel, and for the others at the distances left open; rounding, and the
   numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
   families not named.

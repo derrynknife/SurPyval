@@ -85,18 +85,43 @@ chances that it is a bound of are taken from 0 there, which is above them.
 touch at the limit law. Where the ceiling falls as ``t`` rises from 0 at the
 best ``(a, b)`` it is, being concave, below the limit law's measure all over
 the piece, and no offset in the piece reaches it.
+
+A search finds that ``(a, b)``, ``p``, to some digits only, and the slope is
+wanted at the very best, ``p*``. Two facts give a bound on it
+(:meth:`_Offsets.slope_at_the_best`). For a concave function ``V`` and any two
+points, :math:`(\nabla V(x) - \nabla V(y)) \cdot (x - y) \le 0`.
+
+- With ``y`` the best at the limit law, where the slope is 0, and ``x`` one of
+  three points around ``p``: :math:`g_j \cdot (p^* - p_j) \ge 0`. If 0 is
+  inside the triangle of the slopes :math:`g_j`, these three hold ``p*`` in a
+  triangle.
+- Put each row on the one of its two linear functions that holds it as ``t``
+  rises from 0. That function ``V`` is concave for ``t`` below 0 as well, and
+  has the slope wanted, ``s``, at :math:`y = (p^*, 0)`, and 0 in ``(a, b)``.
+  With :math:`x = (q, -\tau)` this gives :math:`s \le V_t(x) + V_{ab}(x) \cdot
+  (p^* - q) / \tau`, at most its value at a corner of the triangle. With ``q``
+  near the best for :math:`t = -\tau` the last term is next to nothing. (Where
+  the triangle leaves open which of the two holds a row, both are tried.)
+
+What is left to trust is the rounding of the slopes, as in every proof by
+planes.
 """
 
 from __future__ import annotations
 
 import heapq
+import itertools
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.linalg import finite_lstsq
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, prove
+from surpyval.utils.maximum_proof import (
+    PROVEN_WITHIN,
+    inverse_root,
+    prove,
+)
 
 from . import _line_laws as laws
 from .concave import family_of
@@ -279,15 +304,25 @@ class _Offsets:
         )
 
     def above(
-        self, piece: _Piece, at: _Array
+        self,
+        piece: _Piece,
+        at: _Array,
+        held: "tuple[_Array, _Array] | None" = None,
     ) -> "tuple[float, _Array, _Array]":
         """The concave function above the measure on a piece, for ``t`` of 0
         and above, its gradient (at ``t = 0``, into the piece) and minus its
-        second derivative."""
+        second derivative. With ``held`` each range and each tie is put on its
+        upper linear function (true) or its lower one: a function that is
+        concave on both sides of ``t = 0``."""
         law = self.law
 
-        def placed(low: _Array, high: _Array, best: _Array) -> tuple:
+        def placed(
+            low: _Array, high: _Array, best: _Array, on: "_Array | None"
+        ) -> tuple:
             """Where a row is, and the linear function that holds it there."""
+            if on is not None:
+                by = np.where(on[:, None], high, low)
+                return by @ at, by
             below, over = low @ at, high @ at
             z = np.clip(best, below, np.maximum(below, over))
             # (where the two meet, at t = 0, the one that holds the row for
@@ -297,9 +332,10 @@ class _Offsets:
             return z, np.where(free[:, None], 0.0, by)
 
         w = piece.width @ at
-        z, by = placed(piece.low, piece.high, _best_place(law, w))
+        on, on_t = (None, None) if held is None else held
+        z, by = placed(piece.low, piece.high, _best_place(law, w), on)
         zt, by_t = placed(
-            piece.tie_low, piece.tie_high, np.zeros(piece.n_tied.size)
+            piece.tie_low, piece.tie_high, np.zeros(piece.n_tied.size), on_t
         )
         # The rows as they are held, each a linear function plus a number:
         # the engine takes a fourth coordinate, held at 1, for that number
@@ -407,8 +443,6 @@ class _Offsets:
                 bent = info + np.diag([0.0, 0.0, 2.0 * bend / low[2][1]])
                 spread = np.linalg.inv(bent)
                 along = 1.0 / float(np.sqrt(spread[2, 2]))
-                off = np.linalg.solve(info[:2, :2], grad[:2])
-                cross = np.linalg.solve(info[:2, :2], info[:2, 2])
             except np.linalg.LinAlgError:
                 return None
             if not np.isfinite(along):
@@ -418,15 +452,8 @@ class _Offsets:
             top = settled(with_push(push, 0.0), begin)
             if top is None:
                 return None
-            # How far the slope can be from that at the very best (a, b): the
-            # Newton step left times the mixed derivative, and 10 for what
-            # is of higher order
-            wrong = 10.0 * abs(float(info[:2, 2] @ off))
-            wrong += 10.0 * float(
-                np.sqrt(abs(grad[:2] @ off))
-                * np.sqrt(abs(info[:2, 2] @ cross))
-            )
-            return top, slope + wrong < -_BENT
+            falls = e == 1.0 and slope < -_BENT
+            return top, falls and self.falls(piece, low[2])
 
         # On the other end
         def on_end(v: _Array) -> tuple:
@@ -448,6 +475,85 @@ class _Offsets:
             begin[2] *= 0.5
             top = settled(with_push(0.0, 0.0), begin)
         return None if top is None else (top, False)
+
+    def slope_at_the_best(self, piece: _Piece, near: _Array) -> float:
+        """A number that the slope in ``t`` of the ceiling of a piece, into
+        the piece at the very best ``(a, b)`` of its start, is not above;
+        ``near`` is what a search found for that. Infinite where there is no
+        such number. See *None* in the module's docstring."""
+        # (within 1e-6 in the measure is not near enough)
+        for _ in range(3):
+            _, slope, info = self.above(piece, np.r_[near, 0.0])
+            near = near + np.linalg.solve(info[:2, :2], slope[:2])
+        if not (np.all(np.isfinite(near)) and near[1] > 0):
+            return np.inf
+        first = np.r_[near, 0.0]
+        S = inverse_root(self.above(piece, first)[2][:2, :2])
+        if S is None:
+            return np.inf
+        # The triangle that holds the best
+        turn = 2.0 * np.pi * np.arange(3) / 3.0
+        points = 1e-4 * np.column_stack([np.cos(turn), np.sin(turn)]) @ S.T
+        slopes = np.array(
+            [self.above(piece, first + np.r_[q, 0.0])[1][:2] for q in points]
+        )
+        if not np.all(np.isfinite(slopes)):
+            return np.inf
+        G, sides = slopes @ S, np.sum(slopes * points, axis=1)
+        mix = np.linalg.solve(np.vstack([G.T, [1e-4] * 3]), [0.0, 0.0, 1e-4])
+        if not np.min(mix) > 1e-3:
+            return np.inf
+        pairs = [[1, 2], [0, 2], [0, 1]]
+        holds = np.array([np.linalg.solve(G[k], sides[k]) for k in pairs])
+        holds = near + holds @ S.T
+
+        # On which side of its best place each row can be at the best
+        def side(row: _Array, best: _Array) -> "tuple[_Array, _Array]":
+            z = holds @ row[:, :2].T
+            above, below = best.min(axis=0), best.max(axis=0)
+            return above > z.max(axis=0), below < z.min(axis=0)
+
+        w = holds @ piece.width[:, :2].T
+        if not np.all(w > 0):
+            return np.inf
+        ties = np.zeros((3, piece.n_tied.size))
+        up, down = (
+            np.concatenate(pair)
+            for pair in zip(
+                side(piece.low, _best_place(self.law, w)),
+                side(piece.tie_low, ties),
+            )
+        )
+        open_ = np.flatnonzero(~np.logical_or(up, down))
+        if open_.size > 4:
+            return np.inf
+        most = -np.inf
+        for choice in itertools.product([False, True], repeat=open_.size):
+            on = up.copy()
+            on[open_] = choice
+            held = (on[: len(w[0])], on[len(w[0]) :])
+            _, slope, info = self.above(piece, first, held)
+            inner = info[:2, :2]
+            cross = np.linalg.solve(inner, info[:2, 2])
+            bend = max(float(info[2, 2] - info[:2, 2] @ cross), 0.0)
+            back = 1e-6 / max(np.sqrt(bend), 1.0 / near[1])
+            # (beside the best for t = -back, where the slope in (a, b) is
+            # next to nothing)
+            at = near + np.linalg.solve(inner, slope[:2]) + back * cross
+            slope = self.above(piece, np.r_[at, -back], held)[1]
+            if not np.all(np.isfinite(slope)):
+                return np.inf
+            more = float(np.max((holds - at) @ slope[:2])) / back
+            most = max(most, float(slope[2]) + more)
+        return most
+
+    def falls(self, piece: _Piece, near: _Array) -> bool:
+        """Whether the ceiling falls into the piece from the very best
+        ``(a, b)`` of its start."""
+        try:
+            return self.slope_at_the_best(piece, near) < -_BENT
+        except np.linalg.LinAlgError:
+            return False
 
     def params(self, e: float, v: _Array) -> _Array:
         """The parameters, the offset first, at ``e < 1``."""
