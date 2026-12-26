@@ -8,7 +8,7 @@ module's own text has, and which it leaves out.
 
 `R` is a product of closed bounded intervals in `d` parameters, and `L` a
 function on `R` with values in `[-inf, inf)`, given by a formula. (Where the
-formula divides by a quantity that is 0, `L` is not defined, and "every point"
+formula divides by a quantity that is 0, or adds `inf` and `-inf`, `L` is not defined, and "every point"
 below is every point where it is.) `e_i` is the unit step in parameter `i`.
 
 **What is enclosed.** For a closed box `B` in `R` the code works out numbers with
@@ -121,18 +121,15 @@ be a drop towards the other end, and the slope in `j` at `x_n` would have two si
 can take a highest point `z` of `R` itself, and step 3 is two lines: `z` cannot be in a
 dropped box, inside or on the far face, as the slope there is not 0.
 
-**Where the supposition holds.** All functions of `enclosures` are smooth inside their
-domains and `-inf`, or without an upper bound, beyond, but for three.
-`0 times -inf` (`w log v` at `w = v = 0`): the product is not defined there, or 0 by a rule, and as `v` falls to 0 with a `w > 0` it is `-inf`. `L` can jump up along `w`. This was missing here (the prover's author found it); the code has to give no slope with a sign over a box that holds such a point.
-`1/x`: over a box that holds `x = 0` the slope has no bound in any parameter that `x`
-depends on, so `G_i` has no sign there; in the other parameters `x` does not move.
-`x^p` at `x = 0` (at `p = 1` its slopes have a bound and are not continuous, so (E2) has to be refused there too; Lemma 1 asks for it): as a function of `p` it is `inf`, 1, 0 for `p` below, at and above 0. It
-jumps, but only downwards, and the range of its slope in `p` reaches `-inf` over a box
-that holds the point. So if `G_i` has a sign, that is the sign of the jump, and step 1 holds with
-"does not fall" across it. In (c), the two boxes on either side of `p = 0`
-cannot be dropped towards each other: with a factor above 0 the one with `p < 0` has no
-finite upper end, with a factor below 0 the one with `p > 0` has a slope with no upper
-bound.
+**Where the supposition holds.** Step 1 asks that `L` does not jump against a signed slope along a line in `i`. Step 3 (b) asks besides that two boxes that hold a point do not have slopes of opposite signs in the same `i`, also where `L` is finite there and has no slope. All functions of `enclosures` are smooth inside their domains and `-inf`, or without an upper bound, beyond, but for three. For each it is enough that
+*every* box that holds the point has a slope whose range reaches the same infinity, in each `i` along which there is a jump: then no box there has a sign against the jump (step 1), and no two have opposite signs (step 3).
+
+- *0 times infinity* (`w log v` at `w = v = 0`): the product is not defined there, or 0 by a rule, and is `-inf` for `v = 0`, `w > 0`. At `v = 0` every box in which `w` moves has a slope that reaches the same infinity. (To refuse a sign there is more than is needed, and enough.)
+- *`1/x`:* over a box that holds `x = 0` the slope has no bound in any parameter that `x` depends on, on either side, so there is no sign there; in the other parameters `x` does not move.
+- *`x^p` at `x = 0`:* as a function of `p` it is `inf`, 1, 0 for `p` below, at and above 0. At `p = 0` it is finite and has no slope in `p`, so (E1) says nothing of that point. Every box that holds it has a range of the slope in `p` that reaches `-inf` with a factor above 0, and `inf` with one below: the same for all of them. If the factor is 0 there, the term is 0 along `p`, and (E1) holds.
+  (At `p = 1`, `x = 0` its slopes have a bound and are not continuous: (E2) has to be refused there, as Lemma 1 asks.)
+
+`L` is also not defined where a formula adds `inf` and `-inf`, as `logaddexp(a, b) = b + softplus(a - b)` does at `b = -inf` (a weight of 0). The incomplete functions of `enclosures_special.py` (`P(a, x)` jumps at `a = x = 0`) are **not** covered by this paragraph.
 
 ## Theorem 2 (the peak)
 
