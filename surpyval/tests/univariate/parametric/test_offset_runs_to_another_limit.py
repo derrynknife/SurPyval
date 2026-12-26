@@ -16,6 +16,7 @@ from scipy.optimize import minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.parametric.optimised_fit import OptimisedFitMixin
+from surpyval.utils.no_maximum import fit_anyway
 
 X = [23.368, 20.749, 22.988, 19.58, 28.374, 44.667, 35.45, 23.301, 20.062]
 X += [38.834, 67.422, 33.872, 55.209, 25.072, 24.025, 19.239, 20.366, 21.394]
@@ -97,11 +98,17 @@ def test_no_other_family_is_named_where_the_limit_is_a_power_law():
     assert reference == pytest.approx(limit, abs=1e-6)
 
 
+def _anyway(dist, x):
+    """Data proven to have no peak, fitted all the same."""
+    with fit_anyway():
+        return dist.fit(x, offset=True)
+
+
 def test_the_familys_limit_is_named_where_it_fits_as_well():
     # A long left tail, which no LogNormal has
     share = (np.arange(1, 41) - 0.5) / 40
     x = np.round(50 + 5 * np.log(-np.log1p(-share)), 3)
-    model, text = _said(lambda: sp.LogNormal.fit(x, offset=True))
+    model, text = _said(lambda: _anyway(sp.LogNormal, x))
     assert model.maximum == "no finite maximum"
     assert "run on" in text or "runs on" in text
     assert "fit surpyval.Normal instead" in text

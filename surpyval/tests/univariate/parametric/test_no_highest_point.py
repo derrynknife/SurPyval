@@ -15,6 +15,7 @@ from surpyval.univariate.parametric.fitters.no_ceiling import (
     _WITH_AN_OFFSET,
     _WITH_AN_OFFSET_FREE,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 #: Ten lives from the first of them on, so that an offset can be any
 #: distance below it that floating point has.
@@ -263,7 +264,7 @@ def test_the_fits_whose_likelihood_has_an_upper_limit_are_not(fit):
 
 def test_a_fit_that_warned_keeps_its_state():
     """An offset run onto the first failure has no maximum at all."""
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = surv.Weibull.fit(
             [1.0, 1.01, 1.02, 1.5, 3.0, 8.0, 20.0], offset=True
         )

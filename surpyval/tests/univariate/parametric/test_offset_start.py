@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -99,7 +100,9 @@ def test_622_a_left_skewed_weibull_offset_fit_is_not_a_garbage_point():
     x = gamma + sp.Weibull.random(n, 10, beta, random_state=rng)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
-        model = sp.Weibull.fit(x, offset=True)
+        # (refused, as it is proven to have no peak)
+        with fit_anyway():
+            model = sp.Weibull.fit(x, offset=True)
     gumbel = sp.Gumbel.fit(x)
     assert model.maximum == "no finite maximum"
     assert len(rec) == 1
