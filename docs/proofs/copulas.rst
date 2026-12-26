@@ -1204,10 +1204,12 @@ ceiling over all five is known.
 What the code does with the conditions
 --------------------------------------
 
-Probabilities are computed, so "at one probability" and "has room" are asked with a margin of :math:`10^{-12}`. A fit is refused only where Theorem 1 with
-:math:`B^* = \infty` or 1(c), or Theorem 9(a), shows that there is no best answer, and not in every such case: rows that touch are left undecided. A refusal is the theorem's answer for those numbers. Where
-only the margins' rounding made two probabilities equal, the exact ones could have a best answer. Where neither side is proven
-for a fit, ``maximum_exists`` answers ``None``.
+Probabilities are computed. Two count as different where they are more than :math:`10^{-12}` apart, and as one only where they
+are the same number, neither cut off next to 0 or 1 nor rounded in turning a series. Where they are neither, nothing is said. A fit is refused
+only where Theorem 1 with :math:`S > 0`, or 1(c), or Theorem 9(a), shows that there is no best answer. A refusal is the
+theorem's answer for the computed numbers: where only the margins' rounding made two probabilities equal, the exact ones could have
+a best answer. For :math:`S = 0` the fit is compared with bounds on what lies further out, as past :math:`x_m` above, and where these are not low
+enough ``maximum_exists`` answers ``None``, as it does wherever neither side is proven.
 
 Sources
 -------

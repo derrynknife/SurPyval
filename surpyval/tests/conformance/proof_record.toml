@@ -1858,7 +1858,7 @@ models = "The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copula
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "tested"
-exists_on = "but where no row is ruled out and the rows seen in both series do not outnumber those with one series found failed and the other still running (or intervals) that share one probability only: if they are outnumbered there is one, and else the values decide, and the model says what is known. A window is open"
+exists_on = "but where no row is ruled out and the rows seen in both series do not outnumber those with one series found failed and the other still running (or intervals) that share one probability only: outnumbered, there is one; as many, and the values decide, and the model says what is known. A window is open"
 needs = "One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing."
 needs_is = "exact"
 just_enough = [
@@ -1876,6 +1876,7 @@ on = "most data, where the fits of the margins are proven too"
 where = [
     "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
+    "multivariate/parametric/copula/_powers.py",
     "multivariate/parametric/copula/_existence.py",
     "Parametric Estimation",
 ]
@@ -1906,7 +1907,7 @@ models = "The Clayton, Gumbel, Frank and Joe copulas of more series"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "tested"
-exists_on = "but where no row is ruled out and few are seen in two series or more: there it is a count of the rows, or their values, that decides, and the model says what is known. A window is open"
+exists_on = "but where no row is ruled out and few are seen in two series or more: there a count of the rows decides, or where that is even their values, and the model says what is known. A window is open"
 needs = "One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough."
 needs_is = "exact"
 just_enough = [

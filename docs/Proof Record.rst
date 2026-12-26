@@ -1238,7 +1238,7 @@ Copulas and other multivariate models
      - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *proven*
      - No, *proven*
      - At the fit, *argued* (most data, where the fits of the margins are proven too)
-     - :doc:`proofs/copulas` (Theorem 1, Theorem 2, Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
+     - :doc:`proofs/copulas` (Theorem 1, Theorem 2, Theorem 4); :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_powers.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
    * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
