@@ -19,7 +19,7 @@ checked them yet.
 | `SplineNHPP`, any system watched late | open | open: `exp(s)` at the start is given back, which is convex |
 | `CauseSpecificFrailty` | as gamma | proven at every fit |
 | `RecurrentCoxFrailty` | always, unless a coefficient runs off | proven on request; at a given `theta` at every fit |
-| nested gamma | yes, with one event before the end of its item's watch | open: two variances |
+| nested gamma | yes, with one event before the end of its item's watch | proven on request, unless a variance is 0 |
 | `JointFrailty` | log-normal, every terminal event seen: a condition that is enough, see below | open |
 | `pooled_rate`, rates | yes, with one event | proven at every fit |
 | `pooled_rate`, probabilities | yes, exactly where one source has both events and trials without | proven at every fit, up to 100,000 trials a source |
@@ -60,11 +60,12 @@ effects it is an ordinary point, and the slope there is 0 only by chance.
 
 ## Nested
 
-The ceiling that touches the best likelihood needs, for each cluster, the
-highest of `psi(l_1, .., l_J) + sum m_j l_j` over its items' exposures, as a
-function of two variances. The easy bound (each item's best at each `v`) does
-not touch. A covering of two variances by such ceilings, each with bounds on
-its second derivatives, is what is missing.
+Both variances are covered by cells (Lemmas 9 and 10 and Theorem 25 of the
+page): in `1 / theta` the best likelihood, less the gammas' constants, is convex,
+so a cell is bounded by its corners; next to 0 Jensen's inequality carries the
+bound over. 320 to 490 ceilings and under a second for 15 to 24 items. On
+request (`_nested_frailty_proof.check_nested`). A best variance of 0 is open:
+the bound next to 0 rises by `n theta / 2`, faster than the likelihood falls.
 
 ## What the data need
 
