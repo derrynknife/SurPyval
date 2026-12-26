@@ -7,6 +7,7 @@ docstrings of the modules named here. Nothing in this folder is imported.
 |---|---|---|---|---|
 | `Discretize(F)`, F a Weibull, LogNormal, LogLogistic, Exponential, Rayleigh, BirnbaumSaunders | any censoring, weights; zeros, limited share, a fixed parameter as F has them; windows for the Exponential and Rayleigh | F's tests on interval data | proven, as F on intervals | `fitters/count_rows.py` |
 | `NegativeBinomial` | any censoring, weights, zeros | exactly when a member is above the Poisson and, with no count known to be past 1, the one-or-never law. Refused: complete data no more dispersed than a Poisson, flat data | proven, `r` free or fixed | `_negative_binomial_maximum.py` |
+| `NegativeBinomial` | late entry, right truncation or both; any censoring, weights | exactly when a member is above the best law at each edge (Poisson, log-series, `p = 0`, a share that never fails). Refused: every row allows the first value of its window, or every row the last | proven, `r` and `p` free | `_negative_binomial_windows.py` |
 | `BetaGeometric` | the same, and late entry | the same with the Geometric. Refused: flat data | proven | `_beta_geometric_maximum.py` |
 | `Hypoexponential`, two stages | any censoring, zeros | exactly when two rates are above the best Exponential; always on failures and running units | proven | `_hypoexponential_maximum.py` |
 | `PromotionTime(F0)`, F0 a Rayleigh, Gamma, LogNormal, InverseGaussian | failures, running units, zeros | exactly when the slope at the law with no ceiling is above 0; else refused | proven, with late entry too | `fitters/promotion_time_proof.py` |
@@ -21,15 +22,12 @@ docstrings of the modules named here. Nothing in this folder is imported.
   ExpoWeibull, and of a Gamma until its proof for intervals is joined.
   Missing: a proof of the family on intervals. Whatever is added for them to
   `fitters/concave.py`, or as a family's `_ceiling_above_fit`, is taken over.
-- `NegativeBinomial` in windows. Missing: concavity in the log odds at a given
-  size, as the log of the window's probability is taken off. No second peak in
-  3,014 random samples of 3 to 7 late entries (`peaks_search.py nb`), which
-  proves nothing.
 - `NegativeBinomial` with `p` fixed, `BetaGeometric` with `a` or `b` fixed. The
   chord ceiling should do: one number is left, and the bends are known. Not
   written. With `r` fixed and every count 1 the best `p` is 1, as for the
   Geometric, and the fit still says "unverified".
-- `BetaGeometric` with right truncation: the same as the windows above.
+- `BetaGeometric` with right truncation. The way of `_negative_binomial_windows`
+  should do (below).
 - Counts above 3,000 (a sum over every count below).
 - That there is *no* maximum, for a `NegativeBinomial` or `BetaGeometric` on
   censored data that the present rules do not refuse: a ceiling can say that
@@ -47,6 +45,30 @@ docstrings of the modules named here. Nothing in this folder is imported.
 - `PromotionTime` of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or
   ExpoWeibull, of a Weibull with late entry, and with left censored rows or
   intervals.
+
+## A difference of two convex functions
+
+Every row of a `NegativeBinomial` in a window is a ratio of two sums with no
+negative coefficient in `a = r (1 - p)` and `q = 1 - p`. So its log is a convex
+function of `(log a, log q)` less another, and over a box it is at most the
+first at a corner less a tangent of the second. No shape of the likelihood is
+needed. That was found after the odds at a given `r` had failed: for `r` below 1
+a late failure is not log-concave in them (second derivative 0.116 at `r =
+0.01`, entry at 30), and in `log(1 - p)` a late unit still running is not.
+
+About 1,000 boxes settle a fit whatever the sample's size. 300 units with late
+entry: 30 of the fit's 84 ms, more than the fifth aimed at. Two thirds of it is
+the last ten halvings around the fit, 16 boxes each time; a proof that the
+likelihood is concave in a small box around it would save them.
+
+Not proven, but so in all of 60 random samples with late entry: there is a
+maximum exactly when the likelihood rises from the better of the two best edge
+laws. From the Poisson it does where the mean of `y^2` over the rows is above
+that of the fitted law in the windows.
+
+The same holds of a `BetaGeometric`: its masses are products of `b + j` over
+products of `a + b + j`, so each sum, on one denominator, is again a ratio with
+no negative coefficient.
 
 ## Two peaks of a `PO(DiscreteWeibull)`
 
