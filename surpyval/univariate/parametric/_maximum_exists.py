@@ -97,6 +97,9 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rate cannot run off, and every unit gains as the larger one comes back
   from infinity.
 
+A ``Discretize`` of a family is that family on interval data
+(``fitters.count_rows``), and is read as it: each count is a range.
+
 **One option at a time** (or a limited share with zeros) changes what the
 rows ask of the law, with the rest of the argument as above:
 
@@ -172,6 +175,7 @@ from surpyval.utils.no_maximum import (
 )
 
 from . import _edge_laws
+from .fitters.count_rows import continuous_law
 from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
@@ -1116,6 +1120,26 @@ def _split_reader(
     return partial(_with_zeros, split, reader)
 
 
+def _split_counts(
+    name: str, dist: Any, surv_data: SurpyvalData, lfp: bool
+) -> _Reader | None:
+    """How the counts of a discrete family (``name``, or that behind a
+    ``Discretize``) with zeros are read: those that are not zeros by
+    themselves, where the zeros split off. (A count of 1 is no zero, though
+    its range ``(0, 1]`` would be read as one that may be.)"""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    if lfp and continuous_law(dist) is None:
+        return None
+    reader = _share_reader(name, False) if lfp else _READERS.get(name)
+    rows = failure_ranges(dist, split.rest)
+    if reader is None or not rows.start.size:
+        return None
+    counts = partial(_with_zeros, split, reader)
+    return lambda dist, _: counts(dist, rows)
+
+
 _GENERALIZED_GAMMA = _Family("log", "sigma")
 
 
@@ -1220,12 +1244,18 @@ def _option_reader(
     fixed: dict[str, float] | None,
 ) -> _Reader | None:
     """How a fit of ``dist`` with one option is read, if it is."""
-    name = type(dist).__name__
+    behind = continuous_law(dist)
+    name = type(dist if behind is None else behind).__name__
     c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
     exact = c == 0
     first = x if x.ndim == 1 else x[:, 0]
-    if zi and (dist.discrete or not np.any(~exact | (first > 0))):
+    if zi and not np.any(~exact | (first > 0)):
         return None
+    if zi and dist.discrete:
+        return _split_counts(name, dist, surv_data, lfp)
+    if behind is not None:
+        # (each count is a range, and none an exact failure)
+        exact = np.zeros_like(exact)
     if lfp and zi:
         reader = _share_reader(name, bool(np.any(exact & (first > 0))))
         return _split_reader(reader, dist, surv_data)
@@ -1257,7 +1287,7 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    family = _POSITION_SPREAD.get(type(dist).__name__)
+    family = _POSITION_SPREAD.get(type(continuous_law(dist) or dist).__name__)
     return family is not None and list(fixed or {}) == [family.position]
 
 

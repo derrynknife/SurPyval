@@ -39,6 +39,9 @@ derivative show, and planes finish it.
 Zeros next to units found failed by some age are the mirror image: ``1 -
 f0`` stands for ``p``, and the survival function for ``F``.
 
+A ``Discretize`` of a family is that family on interval data
+(:mod:`.count_rows`), once its zeros are split off.
+
 What is not proven: late entry with a limited share, windows that end, both
 options with units found failed by an age, and other families.
 """
@@ -65,6 +68,7 @@ from .concave import (
     flat_of,
     prove_in,
 )
+from .count_rows import as_ranges, continuous_law
 
 _Array = npt.NDArray
 
@@ -1647,6 +1651,9 @@ def _prove_limited(
     cov: Any,
 ) -> "tuple[_Array, float, float | None, bool, bool] | None":
     """The proof of a fit with a limited ``share``, without zeros."""
+    behind = continuous_law(dist)
+    if behind is not None:
+        dist, data = behind, as_ranges(data)
     family = family_of(dist)
     if not data.x_r.size and not np.any(np.isfinite(data.tr_unique)):
         # Every unit failed: each term rises with the share
@@ -1792,6 +1799,14 @@ def _prove_mirrored(
     """The proof of a fit with zeros and units found failed by some age,
     without windows."""
     nothing = ShareProof(params, 1.0, f0, None)
+    behind = continuous_law(dist)
+    if behind is not None:
+        if np.any(data.x_o == 1):
+            # (a count of 1 is not a zero; its range would be read as one)
+            return nothing
+        x = np.asarray(data.x, dtype=float)
+        zero = (x if x.ndim == 1 else x[:, 0]) == 0
+        dist, data = behind, as_ranges(data, zero & (np.asarray(data.c) == 0))
     family = family_of(dist)
     if family in _LINEAR_HAZARD:
         short = _zeros_with_linear_hazard(dist, data, params, f0)

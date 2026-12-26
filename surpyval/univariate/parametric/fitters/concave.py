@@ -33,6 +33,8 @@ parameter at a value is, where it is a linear equation in them.
   failures*: exponential families in their natural parameters.
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
+- *Discretize of any of these that has intervals above*: the same
+  log-likelihood, each count a range (:mod:`.count_rows`).
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
   path with drift ``nu`` that has stayed below ``h``, a convex set of paths,
   drifts and levels.
@@ -59,6 +61,8 @@ from autograd import hessian, jacobian, value_and_grad
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
+
+from .count_rows import continuous_law
 
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
@@ -319,10 +323,14 @@ def coordinates(
     """The coordinates in which the log-likelihood of ``dist`` on ``data``
     is concave, with the parameters ``fixed`` (by position) held at their
     values; ``None`` where none are known."""
-    known = _FAMILIES.get(family_of(dist))
+    behind = continuous_law(dist)
+    known = _FAMILIES.get(family_of(dist if behind is None else behind))
     if known is None:
         return None
     kinds = kinds_of_data(data, dist.support)
+    if behind is not None and "exact" in kinds:
+        # (a count is a range of the continuous law's, never an exact age)
+        kinds = kinds - {"exact"} | {"interval"}
     for each in known:
         if kinds <= each.data and set(fixed) <= set(each.held):
             return each
