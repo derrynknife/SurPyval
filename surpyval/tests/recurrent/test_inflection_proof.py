@@ -356,3 +356,29 @@ def test_what_is_not_judged():
     data = handle_xicn([1, 2, 4], as_recurrent_data=True)
     assert cover.prove_inflection(GoelOkumoto, data, params) is None
     assert cover.closest(GoelOkumoto, np.ones(2), np.ones(2)) is None
+
+
+def test_a_rising_rate_is_proven_better_than_any_curve():
+    rng = np.random.default_rng([SEED, 7])
+    refused = 0
+    for _ in range(25):
+        n = int(rng.integers(5, 25))
+        x = np.sort(10 * rng.random(n) ** rng.choice([0.25, 0.4]))
+        rows = [(0, a, b, None) for a, b in zip(np.append(0, x[:-1]), x)] + [
+            (0, x[-1], 10.0, 0)
+        ]
+        data = data_of(rows)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                InflectionS.fit(data)
+            continue
+        except NoFiniteMaximumError:
+            refused += 1
+        assert cover.no_best_inflection(InflectionS, data, 100_000)
+        # The rising rate's likelihood, by a grid of its slope
+        s = np.linspace(1e-6, 8, 200_001)
+        rising = n * np.log(n * s / np.expm1(10 * s)) + s * x.sum() - n
+        most = log_likelihoods(rows, *shapes(rng, 20_000, 10.0)).max()
+        assert most < rising.max() + 1e-9
+    assert refused > 2

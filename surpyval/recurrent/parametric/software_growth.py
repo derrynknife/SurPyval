@@ -51,16 +51,22 @@ from surpyval.utils.event_history_data import (
     EventHistoryData,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
-from ._growth_proof import no_best_curve
+from ._growth_proof import best_answer, best_curve, no_best_curve
 from ._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
     gathered,
     has_counts,
+    log_linear_edge,
     one_watch,
     order_of_counts,
     run_offs_are_kept,
@@ -70,6 +76,9 @@ from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 #: What ``LIMIT_MARGIN`` is to the log-likelihood, by least squares: a share
 #: of the MCF's own sum of squares.
 CURVE_MARGIN = 1e-9
+#: The most cells looked at to prove that no ``InflectionS`` is the best (a
+#: second or so; it usually takes a thousand).
+_LOOKED = 100_000
 
 
 def _power_gain(start: np.ndarray, end: np.ndarray, p: int) -> np.ndarray:
@@ -329,11 +338,14 @@ def fit_against_limits(
     fitter: Any, data: Any, how: str, init: Any, fit: Callable
 ) -> Any:
     """``fit(data, how, init)``, the fit of a growth model (``fitter``, on
-    its own clock), refused where it does no better than the model's
+    its own clock), looked at again where it does no better than the model's
     limit: a search that ran to the edge of the parameters stops at the
     limit's likelihood, to the searches' tolerance, and a maximum inside is
-    above it. Its warnings are held until then: where it is refused, one
-    that the search found no verified maximum would only repeat it."""
+    above it. By maximum likelihood it is refused where no curve is proven to
+    be as likely as the limit; where one is proven to be better the search is
+    run from it, and where neither is known the fit warns. Its warnings are
+    held until then: where it is refused, one that the search found no
+    verified maximum would only repeat it."""
 
     def run(start: Any) -> tuple:
         with collecting_warnings() as said:
@@ -349,14 +361,65 @@ def fit_against_limits(
         limits = fitter._limit_log_likelihoods(data)
         model, said = _at_the_highest_peak(fitter, data, limits, first, run)
         if limits and not _log_likelihood(model) > max(limits) + LIMIT_MARGIN:
-            if not (_too_steep(fitter, limits) and run_offs_are_kept()):
+            if run_offs_are_kept():
+                if not _too_steep(fitter, limits):
+                    raise NoFiniteMaximumError(
+                        _at_a_limit(fitter, data, limits)
+                    )
+                model.maximum = "no finite maximum"
+                return _warned(model, said)
+            none = _none_is_best(fitter, data)
+            if none:
                 raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
-            model.maximum = "no finite maximum"
+            if none is None:
+                model.maximum = "no finite maximum"
+                _warn_at_the_limit(fitter)
+                return model
+            # A curve is better than the limit: the search is run from it
+            start = best_curve(fitter, data)
+            if start is not None:
+                other, again = run(start)
+                if other.maximum_gap is not None or not (
+                    _log_likelihood(other) < _log_likelihood(model)
+                ):
+                    model, said = other, again
+            if model.maximum_gap is None and not said:
+                model.maximum = "unverified"
+                warn_unverified(f"The {fitter.name} fit")
     else:
         model, said = run(None)
         if not _closer_than_limit(fitter, data, model.params):
             raise ValueError(fitter._no_growth_curve())
     return _warned(model, said)
+
+
+def _none_is_best(fitter: Any, data: Any) -> bool | None:
+    """Whether no curve of the growth model ``fitter`` is the most likely on
+    ``data`` (``True``), or one is (``False``); ``None`` where neither is
+    proven."""
+    from ._inflection_cover import is_inflection, no_best_inflection
+
+    if is_inflection(fitter):
+        s = fitter._on_clock(data.split_for_nhpp_likelihood())
+        if log_linear_edge(s) in ("end", "last"):
+            return True
+        return no_best_inflection(fitter, data, _LOOKED) or None
+    exists = best_answer(fitter, data).exists
+    return None if exists is None else not exists
+
+
+def _warn_at_the_limit(fitter: Any) -> None:
+    """Warn of a fit that is no more likely than the model's limit, where it is
+    not proven that none is."""
+    names = " and ".join(fitter.parameter_names)
+    warn_no_maximum(
+        f"the {fitter.name} likelihood is no higher anywhere the search went "
+        "than in the model's limit",
+        f"The reported {names} are only where the search stopped, and their "
+        "standard errors and bounds mean nothing",
+        "fit HPP (a constant rate) or CrowAMSAA (a power law) and compare "
+        "them with aic(), or test for longer, until the failures slow",
+    )
 
 
 def _warned(model: Any, said: list) -> Any:

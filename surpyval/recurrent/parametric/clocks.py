@@ -51,14 +51,16 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
-from ._change_point_proof import prove_change
+from ._change_point_proof import no_best_change, prove_change
 from ._change_point_search import ChangeTimes, failures
+from ._no_best_fit import run_offs_are_kept
 from .hpp import HPP
 from .nhpp_fitter import NHPPFitter
 from .software_growth import (
     LIMIT_MARGIN,
     GrowthNHPPFitter,
     _power_law_limit,
+    _warn_at_the_limit,
     fit_against_limits,
     limit_centroids,
     refuse_late,
@@ -839,15 +841,23 @@ class ChangePoint(_ClockFitter):
         return best
 
     def _check_beats_limit(self, data: Any, model: Any) -> None:
-        """Refuse a fit that does not beat the model's limit, as the
-        growth models do: the search then ran to the edge of the
-        parameters, and stopped anywhere."""
+        """Refuse a fit that does not beat the model's limit where no change
+        is proven to be as likely as that, and warn elsewhere: the search
+        then ran to the edge of the parameters, and stopped anywhere."""
         if not isinstance(self.base, GrowthNHPPFitter):
             return
         if not self.base._limit_powers():
             return
         limit = self._limit_log_likelihood(data, float(model.params[-1]))
+        if model.maximum_gap is not None:
+            return
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
+            return
+        if not run_offs_are_kept() and not no_best_change(
+            self.base, data, tau=self._tau()
+        ):
+            model.maximum = "no finite maximum"
+            _warn_at_the_limit(self)
             return
         raise NoFiniteMaximumError(
             self.base._no_growth(None, None)

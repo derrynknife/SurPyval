@@ -302,6 +302,20 @@ def _below_a_limit(fit: _Fit | None) -> bool:
         return below_the_near_ends(fit.charts)
 
 
+def best_curve(dist: Any, data: Any) -> NDArray | None:
+    """The parameters of the most likely curve found over every shape of the
+    model ``dist``, to start a search from (``None`` where it is not
+    judged)."""
+    fit = _likelihood(dist, data)
+    if fit is None:
+        return None
+    with np.errstate(all="ignore"):
+        found = [(*_top_of(chart), k) for k, chart in enumerate(fit.charts)]
+        _, s, k = max(found)
+        params = _scaled(fit, (k, s))
+    return params if np.all(np.isfinite(params)) else None
+
+
 def _limits(fit: _Fit) -> dict[str, float]:
     """What the likelihood tends to as the shape goes to each end that is no
     curve of the model."""
@@ -326,8 +340,13 @@ def _limits(fit: _Fit) -> dict[str, float]:
 
 
 def _highest(chart: Chart) -> float:
-    """The greatest value found on a chart, by a grid and then Newton-like
-    steps within it."""
+    """The greatest value found on a chart."""
+    return _top_of(chart)[0]
+
+
+def _top_of(chart: Chart) -> tuple[float, float]:
+    """The greatest value found on a chart, by a grid that is made finer about
+    its best, and the shape it is at."""
     of = chart.of
     if chart.upto == np.inf:
         s = of.unit * 2.0 ** np.arange(-30.0, 40.0, 0.25)
@@ -338,8 +357,9 @@ def _highest(chart: Chart) -> float:
         value = C.at - D.at
         value[~np.isfinite(value)] = -np.inf
         k = int(np.argmax(value))
+        best = float(value[k]), float(s[k])
         s = np.linspace(s[max(k - 1, 0)], s[min(k + 1, s.size - 1)], 33)
-    return float(value[k])
+    return best
 
 
 # ---------------------------------------------------------------------------

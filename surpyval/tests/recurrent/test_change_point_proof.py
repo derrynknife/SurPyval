@@ -15,6 +15,7 @@ from surpyval.recurrent import (
 )
 from surpyval.recurrent.parametric._change_point_proof import (
     cover,
+    no_best_change,
     prove_change,
     times_of,
     value_at,
@@ -187,3 +188,33 @@ def test_what_is_not_judged():
         as_recurrent_data=True,
     )
     assert prove_change(CoxLewis, two, -20.0, tau=4.5) is None
+
+
+def test_a_refusal_is_proven():
+    rng = np.random.default_rng([SEED, 5])
+    refused = 0
+    for _ in range(30):
+        x = np.sort(100 * rng.random(int(rng.integers(8, 25))) ** 0.5)
+        data = data_of(x, 0.0, 100.0)
+        ends = ChangeTimes(GoelOkumoto, data).stretches
+        try:
+            model = ChangePoint(GoelOkumoto).fit(data)
+        except NoFiniteMaximumError:
+            refused += 1
+            assert no_best_change(GoelOkumoto, data, ends)
+            # A constant rate that changes, at the best of the times
+            top = max(
+                k * np.log(k / tau)
+                + (x.size - k) * np.log((x.size - k) / (100 - tau))
+                - x.size
+                for a, b in ends
+                for tau, k in ((a, np.sum(x <= a)), (b, np.sum(x <= a)))
+            )
+            for tau in ends.ravel()[:: max(1, ends.size // 8)]:
+                for b, c in rng.exponential(0.03, (60, 2)):
+                    value = log_likelihood(x, 0.0, 100.0, tau, b, c)
+                    assert value < top
+            continue
+        assert model.maximum == "verified"
+        assert not no_best_change(GoelOkumoto, data, ends)
+    assert 3 < refused < 27

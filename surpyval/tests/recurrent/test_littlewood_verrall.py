@@ -346,8 +346,8 @@ def test_from_params_refusals():
 
 
 def test_data_refusals(gaps):
-    with pytest.raises(ValueError, match="at least 5 failures"):
-        LittlewoodVerrall.fit([1.0, 3.0, 7.0, 15.0])
+    with pytest.raises(ValueError, match="at least 2 failures"):
+        LittlewoodVerrall.fit([1.0, 3.0], c=[0, 1])
     with pytest.raises(ValueError, match="times between failures are 0"):
         LittlewoodVerrall.fit([1.0, 3.0, 3.0, 7.0, 15.0, 40.0])
     with pytest.raises(ValueError, match="Littlewood-Verrall"):

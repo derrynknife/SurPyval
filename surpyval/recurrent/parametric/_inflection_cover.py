@@ -84,6 +84,12 @@ which is not above 0. That of ``log S`` falls with ``\beta`` too. So on a
 triangle the slope of each part has its bounds at two corners of the rectangle
 around it, that starts at ``\beta = 0``.
 
+Or it is highest for the exponentially rising rate, ``q = 1 / \psi = 0``. In
+``q``, a failure adds ``-2 \log(1 + q e^{b x})`` and an integral ``-\log(1 + q
+e^{b l}) - \log(1 + q e^{b r})``, whose slopes are the ``-e^{b t} / (1 + q e^{b
+t})``: smaller in size as ``q`` grows and larger as ``b`` does. So on a
+rectangle that starts at ``q = 0`` they have their bounds at two corners too.
+
 **Least squares.** The curve is ``F(t) = S(t) / y(t)``, ``s = 0``, or in the
 late chart ``(exp(b t) - 1) / b`` over ``exp(L(t))``. The log of ``sum(y_i
 F_i)`` is below that of the upper planes' exponentials, which is convex, so
@@ -260,6 +266,8 @@ class _Shapes:
                 along**2,
                 (share * (1.0 - share) + 1e-3) * self.weight,
             )
+            # (and that of the integrals' own part, in b alone)
+            bend = bend + 0.05 * np.sum(self.weight) * sides[..., 0] ** 2
         side, rows = np.argmax(bend, axis=1), np.arange(len(cells))
         p, q = cells[rows, side], cells[rows, (side + 1) % 3]
         r, mid = cells[rows, (side + 2) % 3], 0.5 * (p + q)
@@ -328,6 +336,10 @@ class Likely(_Shapes):
         """Whether the likelihood is proven to fall in ``beta``, from 0 to the
         farthest corner of each of ``cells`` of the early chart, at every
         ``sigma`` of it (the docstring's "No best curve")."""
+        if self.chart.convex:
+            least = np.exp(-np.min(cells[..., 1], axis=1))
+            b = cells[..., 0]
+            return self.sinks(np.min(b, axis=1), np.max(b, axis=1), least)
         w = self.watch
         far = np.max(cells[..., 0], axis=1)
         low, high = np.min(cells[..., 1], axis=1), np.max(
@@ -357,6 +369,33 @@ class Likely(_Shapes):
         part = most[:, self.first] + most[:, self.last] - spans[1][..., 0]
         drop = self.n * np.sum(share * part, axis=1)
         return rise + drop < -1e-11 * (np.abs(rise) + drop)
+
+    def sinks(self, low: NDArray, high: NDArray, q: NDArray) -> NDArray:
+        """Whether the likelihood is proven to fall in ``1 / psi`` from 0, the
+        exponentially rising rate, to ``q``, for each ``b`` from ``low`` to
+        ``high`` (the docstring's "No best curve")."""
+        w = self.watch
+
+        def each(b: NDArray, q: NDArray, t: NDArray) -> NDArray:
+            grown = np.exp(b[:, None] * t)
+            return grown / (1.0 + q[:, None] * grown)
+
+        def rise(b: NDArray, q: NDArray) -> NDArray:
+            logs = Late.spans(b[:, None], self.width)[0]
+            logs = logs + b[:, None] * self.begin + np.log(w.times)
+            for t in (w.start, w.end):
+                logs = logs - np.log1p(q[:, None] * np.exp(b[:, None] * t))
+            return np.exp(logs)
+
+        zero = np.zeros(low.size)
+        down = each(low, q, self.times) @ self.events
+        share = np.ones((low.size, 1))
+        if w.times.size > 1:
+            share = rise(high, zero)
+            share = share / np.sum(rise(low, q), axis=1)[:, None]
+        up = each(high, zero, w.start) + each(high, zero, w.end)
+        up = self.n * np.sum(share * up, axis=1)
+        return down * (1.0 - 1e-11) > up
 
     def value(self, z: NDArray) -> NDArray:
         """The log-likelihood at each row of ``z``."""
@@ -480,7 +519,7 @@ def cover(
         done = ceiling <= np.where(limit, value - slack, value + margin)
         top = max(top, float(np.max(ceiling[done], initial=-np.inf)))
         cells = cells[~done]
-        if falling and not late and len(cells):
+        if falling and len(cells):
             cells = cells[~of.falls(cells)]
         if len(cells):
             cells = of.halved(of.halved(cells))
@@ -712,7 +751,7 @@ def _setup(dist: Any, data: Any) -> Any:
     """What a proof needs of the data: the plain model, the watch, each
     failure's own, the first time watched and the likelihood on each chart;
     ``None`` where they are not judged."""
-    if not _is_inflection(dist):
+    if not is_inflection(dist):
         return None
     s = dist._on_clock(data.split_for_nhpp_likelihood())
     watch = watch_of(s)
@@ -730,9 +769,9 @@ def _setup(dist: Any, data: Any) -> Any:
 
 
 def no_best_inflection(dist: Any, data: Any, most: int = _CELLS) -> bool:
-    """Whether it is proven that no ``InflectionS`` on ``data`` is as likely as
-    the limit as ``b`` falls to 0, the rate ``1 / (k + t)**2`` with its best
-    ``k``."""
+    """Whether it is proven that no ``InflectionS`` on ``data`` is as likely
+    as a limit: that as ``b`` falls to 0, the rate ``1 / (k + t)**2`` with its
+    best ``k``, or an exponentially rising rate."""
     setup = _setup(dist, data)
     if setup is None:
         return False
@@ -749,8 +788,13 @@ def no_best_inflection(dist: Any, data: Any, most: int = _CELLS) -> bool:
             sigma = np.linspace(*near, 33)
         if not np.isfinite(value[k]):
             return False
-        highest = float(value[k])
-        regions = _regions(watch, own, highest, first)
+        rising = _highest_rise(
+            Chart(Tilted(watch, "rising", False), np.inf, False)
+        )
+        highest = max(float(value[k]), rising)
+        regions = _regions(
+            watch, own, highest, first, likely[Late], rising == highest
+        )
         if regions is None:
             return False
         for chart in (Early, Late):
@@ -768,7 +812,7 @@ def no_best_inflection(dist: Any, data: Any, most: int = _CELLS) -> bool:
     return True
 
 
-def _is_inflection(dist: Any) -> bool:
+def is_inflection(dist: Any) -> bool:
     from .clocks import EffortClock
     from .inflection_s import InflectionS
 
@@ -777,18 +821,30 @@ def _is_inflection(dist: Any) -> bool:
 
 
 def _regions(
-    watch: Watch, own: Own, value: float, first: float
+    watch: Watch,
+    own: Own,
+    value: float,
+    first: float,
+    late: Likely | None = None,
+    rises: bool = False,
 ) -> tuple[float, dict[Any, NDArray]] | None:
     """The triangles that both charts have to be covered with, and the
     greatest ceiling of what is beyond them, which is below ``value``; or
-    ``None`` where that has none."""
+    ``None`` where that has none. With ``rises``, ``value`` is that of the best
+    exponentially rising rate, and what is beyond the ``late`` chart is below
+    it where it falls from each such rate, or that rate is less likely."""
     goal = value - 1e-9 * (1.0 + abs(value))
     b = 4.0
     while not (top := steep(own, b)) < goal:
         b *= 2.0
         if b > 1e6:
             return None
-    beta = 0.25 * b * b
+    if rises:
+        assert late is not None
+        beyond = _sinking(watch, late, value, b)
+        if beyond is None:
+            return None
+        return _with_early(watch, value, goal, top, b, beyond, first)
     # The exponentially rising rate
     rising = Chart(Tilted(watch, "rising", False), np.inf, False)
     highest = _highest_rise(rising)
@@ -801,6 +857,51 @@ def _regions(
     share = float(np.expm1(0.4 * (value - between) / watch.n))
     beyond = max(1.0, -float(np.log(share)))
     top = max(top, between + 2.0 * watch.n * float(np.log1p(np.exp(-beyond))))
+    return _with_early(watch, value, goal, top, b, beyond, first)
+
+
+def _sinking(
+    watch: Watch, late: Likely, value: float, last: float
+) -> float | None:
+    """An ``M`` such that every curve of the late chart with ``b`` up to
+    ``last`` and ``m >= b + M`` is less likely than ``value``, that of the best
+    exponentially rising rate."""
+    rate = Tilted(watch, "rising", False)
+    for beyond in (4.0, 8.0, 14.0, 20.0):
+        edge = np.linspace(0.0, last, 33)
+        a, b = edge[:-1], edge[1:]
+        gain = 2.0 * watch.n * float(np.log1p(np.exp(-beyond)))
+        for _ in range(40):
+            # A ceiling of the rising rate from a to b (``_shape_cover``)
+            mid, half = 0.5 * (a + b), 0.5 * (b - a)
+            D = rate.values(mid)[1]
+            ends = [rate.values(at)[0].at for at in (a, b)]
+            top = np.maximum(
+                ends[0] + D.slope * half, ends[1] - D.slope * half
+            )
+            size = 4.0 * (np.abs(ends[1]) + np.abs(D.at)) + D.size
+            top = top - D.at + _ROUNDING * size
+            left = ~(top + gain < value)
+            left &= ~late.sinks(a, b, np.exp(-beyond - a))
+            if not left.any():
+                return beyond
+            a, b = np.append(a[left], mid[left]), np.append(mid[left], b[left])
+            if a.size > 4000:
+                break
+    return None
+
+
+def _with_early(
+    watch: Watch,
+    value: float,
+    goal: float,
+    top: float,
+    b: float,
+    beyond: float,
+    first: float,
+) -> tuple[float, dict[Any, NDArray]] | None:
+    """:func:`_regions`, once the late chart's is known."""
+    beta = 0.25 * b * b
     if first > 0:
         C, S, *_ = _swing(np.array([beta]), np.array([first]))
         sigma = float((C / S)[0, 0]) * (1.0 + 1e-9)
@@ -894,7 +995,7 @@ def prove_closest_inflection(
     """
     from ._growth_proof import CLOSE_WITHIN
 
-    if not _is_inflection(dist):
+    if not is_inflection(dist):
         return None
     setup = _mcf_of(dist, data)
     if setup is None:
@@ -1011,7 +1112,7 @@ def closest_hyperbola(dist: Any, q: NDArray, mcf: NDArray) -> float | None:
     True
     """
     after = q > 0
-    if not _is_inflection(dist) or not after.any() or not mcf[-1] > 0:
+    if not is_inflection(dist) or not after.any() or not mcf[-1] > 0:
         return None
     t, y = np.asarray(dist._curve_times(q[after]), dtype=float), mcf[after]
     line = Close(Early, t / t.max(), y)
@@ -1043,7 +1144,7 @@ def closest(
     >>> round(error, 5), params.round(4)
     (0.0112, array([1.29480e+01, 8.57000e-02, 1.17491e+04]))
     """
-    if not _is_inflection(dist):
+    if not is_inflection(dist):
         return None
     t = np.asarray(dist._curve_times(q), dtype=float)
     after = t > 0

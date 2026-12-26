@@ -88,6 +88,7 @@ convex, and the same cells prove a least-squares fit.
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -112,7 +113,7 @@ class Value(NamedTuple):
 
 
 class Watch(NamedTuple):
-    """What the likelihood needs of the data, in units of the last time."""
+    """What the likelihood needs of the data, in units of ``last``."""
 
     #: The events with a time.
     x: NDArray
@@ -124,7 +125,7 @@ class Watch(NamedTuple):
     start: NDArray
     end: NDArray
     times: NDArray
-    #: The last time.
+    #: The least power of 2 that no time is after.
     last: float
 
     @property
@@ -165,7 +166,9 @@ def watch_of(s: dict) -> Watch | None:
     pairs, many = np.unique(
         np.column_stack([start, end]), axis=0, return_counts=True
     )
-    last = float(end.max())
+    # (a power of 2, by which times are divided without rounding: a watch
+    # that starts late is short beside them)
+    last = 2.0 ** np.ceil(np.log2(float(end.max())))
     return Watch(
         x / last,
         low[seen] / last,
@@ -279,6 +282,9 @@ class Tilted:
         #: The unit of ``s``: one over how far ``z`` goes
         reach = np.where(np.isinf(self.all_width), 1.0, self.all_width)
         self.unit = 1.0 / float(max(reach.max(), 1e-300))
+        #: The greatest size of ``z``, and so of the means of it
+        most = np.concatenate([self.all_top, self.all_top - reach])
+        self.most = float(np.max(np.abs(most)))
 
     def values(self, s: NDArray) -> tuple[Value, Value]:
         """``C`` and ``D`` at the shapes ``s``."""
@@ -363,7 +369,7 @@ def late_mean(z: NDArray) -> NDArray:
 class Bent:
     """The shapes ``s >= 0`` of the rate ``1 / (1 + s t)``."""
 
-    open, unit, falls = False, 1.0, True
+    open, unit, falls, most = False, 1.0, True, 1.0
 
     def __init__(self, watch: Watch) -> None:
         self.watch, self.n = watch, watch.n
@@ -409,6 +415,49 @@ class Bent:
             np.abs(d) + self.n,
         )
 
+    def falls_from_a_tie(self) -> float:
+        """A shape up to which ``P`` is proven to fall from 0 on, where its
+        slope there is 0 or just below, as it is where the events' mean time is
+        just that of a constant rate (0 for none).
+
+        That the slope is not above 0 is worked out in fractions. Then ``P``
+        falls as far as its second derivative is below 0. That of the log of an
+        integral of ``g = 1 / (1 + s t)`` is ``2 E(t**2 g**2) - E(t g)**2``,
+        ``E`` the mean with the weights ``g``. From 0 to ``h``, ``g`` is from
+        ``1 / (1 + h)`` to 1 at every time, so the means are within factors of
+        ``1 + h`` of those of a constant rate."""
+        w = self.watch
+        if w.x.size + w.low.size + w.start.size > 2000:
+            return 0.0
+
+        def exact(times: NDArray) -> list[Fraction]:
+            return [Fraction(float(t)) for t in times]
+
+        seen = sum(exact(w.x), Fraction(0))
+        for a, b, n in zip(exact(w.low), exact(w.high), exact(w.counts)):
+            seen += n * (a + b) / 2
+        length = area = Fraction(0)
+        for a, b, n in zip(exact(w.start), exact(w.end), exact(w.times)):
+            length += n * (b - a)
+            area += n * (b * b - a * a) / 2
+        if seen * length < Fraction(self.n) * area:
+            return 0.0
+
+        def moments(a: NDArray, b: NDArray) -> tuple[NDArray, NDArray]:
+            return (a + b) / 2.0, (a * a + a * b + b * b) / 3.0
+
+        one, two = moments(w.low, w.high)
+        span = (w.end - w.start) * w.times
+        whole = [part @ span / span.sum() for part in moments(w.start, w.end)]
+        for h in 2.0 ** -np.arange(3.0, 15.0):
+            more = 1.0 + h
+            rise = float(w.x @ w.x)
+            rise += float((2.0 * two * more - (one / more**2) ** 2) @ w.counts)
+            fall = 2.0 * whole[1] / more**3 - (whole[0] * more) ** 2
+            if rise < self.n * float(fall) * (1.0 - 1e-12):
+                return float(h)
+        return 0.0
+
 
 class Steep(Bent):
     """The shapes ``s >= 0`` of the rate ``1 / (s + t)``."""
@@ -416,6 +465,8 @@ class Steep(Bent):
     def __init__(self, watch: Watch) -> None:
         super().__init__(watch)
         self.open = bool(np.any(watch.start == 0))
+        with np.errstate(divide="ignore"):
+            self.most = float(1.0 / watch.start.min())
 
     @staticmethod
     def _logs(
@@ -729,6 +780,8 @@ def _falling(chart: Chart) -> float:
     of = chart.of
     steps = min(of.unit, chart.upto) * 2.0 ** -np.arange(0.0, 40.0, 2.0)
     slopes, D = of.values(steps)[0], of.values(np.zeros(1))[1]
-    rounding = _ROUNDING * (slopes.size + D.size[0]) / of.unit
+    rounding = _ROUNDING * (slopes.size + D.size[0] + of.n) * of.most
     falls = np.flatnonzero(slopes.slope - D.slope[0] < -rounding)
-    return float(steps[falls[0]]) if falls.size else 0.0
+    if falls.size:
+        return float(steps[falls[0]])
+    return of.falls_from_a_tie() if type(of) is Bent else 0.0

@@ -18,6 +18,8 @@ from surpyval.recurrent.software._gap_cover import (
 from surpyval.recurrent.software.littlewood_verrall import _Gaps
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
+SEED = 20261226
+
 
 def campaign(rng):
     """Gaps from a model with a random shape, some shrinking, and the time
@@ -58,6 +60,20 @@ def grid(gaps, since, power):
     return best.max() - n * np.log(unit), limit.max() - n * np.log(unit)
 
 
+def ends(gaps, power, last):
+    """The greatest log-likelihood with ``psi`` at the next gap ``last`` times
+    that at the first, over a grid of that."""
+    n, unit = gaps.size, gaps.mean()
+    number = np.arange(1.0, n + 2) ** power
+    place = (number - 1) / (number[-1] - 1)
+    first = np.exp(np.linspace(-9, 9, 4001))[:, None]
+    shape = first * (1 - place + last * place)[:-1]
+    t = gaps / unit
+    best = n * np.log(n / np.sum(np.log1p(t / shape), axis=1)) - n
+    best = best - np.sum(np.log(shape + t), axis=1)
+    return best.max() - n * np.log(unit)
+
+
 def test_a_fit_is_proven_or_refused_and_nothing_is_higher():
     rng = np.random.default_rng(20261226)
     said = {"verified": 0, "alpha": 0, "psi": 0}
@@ -71,12 +87,19 @@ def test_a_fit_is_proven_or_refused_and_nothing_is_higher():
             said["alpha" if alpha else "psi"] += 1
             if alpha:
                 assert best <= limit + 0.02
+            else:
+                # (it rises as psi falls to 0 at the next gap)
+                last = np.geomspace(1, 1e-9, 10)
+                rise = [ends(gaps, power, v) for v in last]
+                assert since == 0 and np.all(np.diff(rise) > -1e-9)
+                assert best <= rise[-1] + 0.02
             continue
         said[model.maximum] += 1
         assert 0 <= model.maximum_gap <= 1e-6
         assert best <= model.log_likelihood + model.maximum_gap + 1e-9
         assert model.log_likelihood > limit
-    # (as many of each as say something)
+    # Every one is proven to be the best, or refused
+    assert sum(said.values()) == 70
     assert min(said["verified"], said["alpha"]) > 10
 
 
@@ -187,4 +210,44 @@ def test_the_limit_can_have_two_peaks():
     assert limit - 1e-9 <= found <= limit + 0.01
     assert first < last
     with pytest.raises(NoFiniteMaximumError):
+        fit(gaps, 0.0, 1)
+
+
+def test_two_to_four_failures_can_have_a_best_fit():
+    # They were refused for their number
+    rng = np.random.default_rng(SEED)
+    said = {"verified": 0, "refused": 0, "not proven": 0}
+    for k in range(90):
+        gaps = rng.exponential(1 / rng.gamma(0.8, 1.0, 2 + k % 3))
+        since = float(rng.exponential(1.0)) if k % 2 else 0.0
+        best, limit = grid(gaps, since, 1)
+        try:
+            model = fit(gaps, since, 1)
+        except NoFiniteMaximumError as error:
+            said["refused"] += 1
+            if "alpha has no estimate" in str(error):
+                assert best <= limit + 0.02
+            continue
+        said[model.maximum] += 1
+        assert best <= model.log_likelihood + 1e-6
+    # (a gap 2,000 times another can take more cells than a fit looks at)
+    assert said["not proven"] < 5
+    assert min(said["verified"], said["refused"]) > 5
+
+
+def test_what_has_no_best_fit_whatever_the_rest():
+    # (one gap over psi is u, and log(1 + u) (1 + u) / u only rises with it)
+    u = np.geomspace(1e-6, 1e6, 500)
+    assert np.all(np.diff(np.log1p(u) * (1 + u) / u) > 0)
+    with pytest.raises(ValueError, match="at least 2 failures"):
+        fit(np.array([3.0]), 1.0, 1)
+    # With a gap of 0 the likelihood has no bound
+    gaps = np.array([3.0, 0.0, 5.0])
+    small = [
+        np.sum(np.log(a) + a * np.log(p) - (a + 1) * np.log(p + gaps))
+        for p in 10.0 ** -np.arange(10, 300, 40)
+        for a in [3 / np.sum(np.log1p(gaps / p))]
+    ]
+    assert np.all(np.diff(small) > 50)
+    with pytest.raises(NoFiniteMaximumError, match="between failures are 0"):
         fit(gaps, 0.0, 1)

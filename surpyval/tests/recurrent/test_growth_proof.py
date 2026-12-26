@@ -393,3 +393,62 @@ def test_a_curve_that_is_not_the_closest():
         for p in ([3.0, 2.0], closer, model.params)
     ]
     assert errors[0] > errors[1] >= errors[2] - 1e-9
+
+
+# ---------------------------------------------------------------------------
+# What was once refused, or missed
+# ---------------------------------------------------------------------------
+def test_a_late_start_whose_rise_is_rounding():
+    # Far out the cumulative intensity is 1e18, and its rise over the last
+    # inspection the rounding of that: the search took it for 0, and went there
+    x = [123.28, 123.74, 124.41, 124.68, 125.25, 125.53, 126.01]
+    rows = [[v, v] for v in x] + [[126.01, 126.24]]
+    model = CoxLewis.fit(rows, c=[0] * 7 + [2], n=[1] * 7 + [0], tl=123.21)
+    same = CoxLewis.fit([*x, 126.24], c=[0] * 7 + [1], tl=123.21)
+    assert model.maximum == same.maximum == "verified"
+    assert model.neg_ll() == pytest.approx(same.neg_ll(), abs=1e-6)
+    assert model.params[1] == pytest.approx(-0.0327, abs=1e-3)
+
+
+def test_no_fit_is_refused_that_has_a_maximum():
+    # One failure soon after a very late start: a curve is 0.28 above the
+    # limit, and the search did not find it
+    x, start, end = 31372986.048601434, 31372984.968641583, 31372988.6921194
+    data = handle_xicn([x, end], c=[0, 1], tl=start, as_recurrent_data=True)
+    assert best_answer(RayleighDefects, data).exists
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = RayleighDefects.fit(data)
+    # (its likelihood has no digits left there, so that nothing is proven)
+    assert model.maximum in ("unverified", "verified", "not proven")
+
+
+@pytest.mark.parametrize(
+    "system, times", [((0, 2), [1]), ((0, 2), [1, 1]), ((1, 6), [3, 4])]
+)
+def test_a_tie_with_a_constant_rate(system, times):
+    # The failures' mean time is just that of a constant rate: the likelihood
+    # falls from it by the square of the bend
+    rows = [
+        (0, a, b, n)
+        for a, b, n in zip(
+            [system[0], *times], [*times, system[1]], [None] * len(times) + [0]
+        )
+    ]
+    value = log_likelihoods(MusaOkumoto, rows)
+    assert np.all(np.diff(value[:2000]) < 0)
+    assert best_answer(MusaOkumoto, data_of(rows)).exists is False
+
+
+def test_truncated_data_at_the_limit_warn():
+    # No proof covers them, so they are not refused
+    late = dict(x=[8.0, 9.0, 9.5, 9.9], i=[1, 2, 3, 4], tr=10.0)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = GoelOkumoto.fit(**late)
+    assert model.maximum == "no finite maximum"
+    assert (
+        best_answer(
+            GoelOkumoto, handle_xicn(**late, as_recurrent_data=True)
+        ).exists
+        is None
+    )

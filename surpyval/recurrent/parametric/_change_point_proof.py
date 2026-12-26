@@ -153,11 +153,16 @@ def value_at(at: Times, v: NDArray) -> NDArray:
 
 
 def cover(
-    at: Times, value: float, margin: float, limit: bool
+    at: Times,
+    value: float,
+    margin: float,
+    limit: bool,
+    start: NDArray | None = None,
 ) -> tuple[float | None, tuple[int, float] | None]:
     """A ceiling of the log-likelihood at every time and ``v``, at most
     ``value + margin``, and with ``limit`` below ``value`` at ``v = 0``; or a
-    time and a ``v`` where it is above ``value + margin``; or neither."""
+    time and a ``v`` where it is above ``value + margin``; or neither.
+    ``start`` is the least ``v`` to look from at each time (0)."""
     top, seen = -np.inf, 0
     n = at.n1 + at.n2
     last = n / np.minimum(at.a1, at.a2) * (1.0 + 1e-9)
@@ -166,8 +171,10 @@ def cover(
     # Quarters, halves, ... of the way to ``last``
     share = np.append(0.0, 2.0 ** np.arange(-6.0, 1.0))
     which = np.repeat(np.arange(at.tau.size), share.size - 1)
-    a = (last[:, None] * share[:-1]).ravel()
-    b = (last[:, None] * share[1:]).ravel()
+    begin = np.zeros((last.size, 1)) if start is None else start[:, None]
+    end = np.maximum(last[:, None], begin * 2.0)
+    a = (begin + (end - begin) * share[:-1]).ravel()
+    b = (begin + (end - begin) * share[1:]).ravel()
     while a.size:
         seen += a.size
         if seen > _CELLS:
@@ -197,6 +204,34 @@ def cover(
     return top, None
 
 
+def no_best_change(
+    base: Any, data: Any, ends: NDArray | None = None, tau: float | None = None
+) -> bool:
+    """Whether it is proven that no change in ``base`` is as likely as a
+    constant rate that changes, its limit at ``v = 0``, at the best of the
+    times (as :func:`prove_change` takes them).
+
+    From 0 to some ``v`` the slope of ``h`` is at most that at its far end, as
+    it is convex, and that of ``n w`` at most ``n / 2``. Where their sum is
+    below 0 the likelihood falls there; elsewhere the cover does."""
+    problem = _problem(base, data, ends, tau)
+    if problem is None or not problem[1]:
+        return False
+    at = problem[0]
+    n = at.n1 + at.n2
+    with np.errstate(all="ignore"):
+        value = float(np.max(value_at(at, np.zeros(at.tau.size))))
+        start = np.zeros(at.tau.size)
+        for k in range(30, -1, -1):
+            v = np.full(at.tau.size, 2.0 ** (4 - k))
+            _, p, _ = _convex(at, v)
+            slope = 0.5 * n - (p * at.a1 + (1.0 - p) * at.a2)
+            start = np.where(slope < -1e-11 * n, v, start)
+        slack = 2.0 * _ROUNDING * (1.0 + abs(value))
+        found = cover(at, value, -slack, False, start)
+    return found[0] is not None
+
+
 def _problem(base: Any, data: Any, ends: NDArray | None, tau: Any) -> Any:
     """The :class:`Times`, and whether ``v = 0`` is a limit; ``None`` for a
     model or data that are not judged."""
@@ -214,7 +249,8 @@ def _problem(base: Any, data: Any, ends: NDArray | None, tau: Any) -> Any:
     if watch.times[0] != 1:
         return None
     x = watch.x * watch.last
-    start, end = float(watch.start[0] * watch.last), watch.last
+    start = float(watch.start[0] * watch.last)
+    end = float(watch.end[0] * watch.last)
     if ends is None:
         ends = np.array([[tau, tau]], dtype=float)
     if not (np.all(ends > start) and np.all(ends < end)):

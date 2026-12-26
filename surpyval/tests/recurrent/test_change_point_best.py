@@ -337,6 +337,12 @@ def test_no_other_change_is_better(name, s):
     fitted = _log_likelihood(model)
     assert fitted >= _best_curve(name, x) - 1e-7
     # what the fit says of itself
+    if model.maximum == "no finite maximum":
+        # (it is no better than the curve it tends to, and warned of it: that
+        # no change is as good is proven for some curves only)
+        power = 2 if name in ("YamadaDelayedS", "RayleighDefects") else 1
+        assert fitted <= _best_limit(x, power) + 1e-5
+        return
     if name in ("CoxLewis", "GoelOkumoto"):
         assert model.maximum == "verified" and model.maximum_gap <= 1e-6
         return

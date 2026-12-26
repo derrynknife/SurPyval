@@ -57,6 +57,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     reached,
+    warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
@@ -405,23 +406,27 @@ def _no_alpha(
     return refusal
 
 
-def _proven(data: _Gaps, res: Any, objective: Any) -> tuple[Any, float | None]:
+def _proven(
+    data: _Gaps, res: Any, objective: Any
+) -> tuple[Any, float | None, bool | None]:
     """The search's answer, and the most that its log-likelihood can be below
     the greatest there is, where that is proven (``_gap_cover``). Where a
     model that is more likely turns up, the search is run again from
-    there."""
+    there; last comes whether what it found passed the checks of a maximum
+    (``None`` where it was not run)."""
+    passed = None
     for again in (True, False):
         gap, better = prove_gaps(data, np.exp(res.x))
         if better is None or not again:
             break
         other = minimize(objective, np.log(better), method="Nelder-Mead")
-        other, _ = verify_or_polish(
+        other, checked = verify_or_polish(
             objective, other, float(data.n), numerical=True
         )
         if not other.fun < res.fun:
             break
-        res = other
-    return res, gap
+        res, passed = other, checked
+    return res, gap, passed
 
 
 def _read(x: Any, c: Any, gaps: bool) -> tuple:
@@ -436,20 +441,15 @@ def _read(x: Any, c: Any, gaps: bool) -> tuple:
             str(error)
             .replace("Jelinski-Moranda", "Littlewood-Verrall")
             .replace("fit GoelOkumoto", "fit GoelOkumoto (an NHPP)")
+            .replace("has two parameters", "has three parameters")
         ) from None
-    if failures.size < 5:
-        raise ValueError(
-            "The Littlewood-Verrall model has three parameters and needs "
-            "at least 5 failures; the data have {}. Test for longer, or "
-            "fit a model with fewer parameters (JelinskiMoranda, "
-            "GoelOkumoto).".format(failures.size)
-        )
     spans = np.diff(failures, prepend=0.0)
     if np.any(spans <= 0):
-        raise ValueError(
+        raise NoFiniteMaximumError(
             "{} of the times between failures are 0 (failures at the "
-            "same time, or one at time 0), where a Pareto density has no "
-            "likelihood to compare. Record each failure's own "
+            "same time, or one at time 0): the likelihood has no greatest "
+            "value, as it rises without end as psi(i) falls to 0. "
+            "Record each failure's own "
             "time.".format(int(np.sum(spans <= 0)))
         )
     return spans, float(end - failures[-1]), failures
@@ -517,7 +517,8 @@ class LittlewoodVerrall(FitterRepr):
         x : array_like
             The failure times, from the start of testing; or, with
             ``gaps=True``, the times between failures in the order they
-            happened. At least five failures, at different times.
+            happened. At least two failures, at different times; with few
+            of them there is often no estimate of ``alpha``.
         c : array_like, optional
             0 for a failure and 1 for the end of testing (one row, after
             the last failure; with ``gaps=True`` the last value of ``x``
@@ -560,21 +561,41 @@ class LittlewoodVerrall(FitterRepr):
         )
         gap = None
         if not plain:
-            res, gap = _proven(data, res, objective)
+            res, gap, again = _proven(data, res, objective)
+            verified = verified if again is None else again
+        state = reached(verified, proven=gap is not None)
         if gap is None:
             limit = data.limit_fit() if limit is None else limit
-            if not fitted > limit[0] + LIMIT_MARGIN:
+            at_limit = not -float(res.fun) > limit[0] + LIMIT_MARGIN
+            if at_limit and plain:
                 raise _no_alpha(fitted, limit)
-            if not (plain or verified) and (no_best_gaps(data) == "psi"):
-                raise NoFiniteMaximumError(_NO_PSI)
-            if not verified:
+            if at_limit or not (plain or verified):
+                runs = no_best_gaps(data)
+                if runs == "alpha":
+                    raise _no_alpha(fitted, limit)
+                if runs == "psi":
+                    raise NoFiniteMaximumError(_NO_PSI)
+            if at_limit:
+                # (not proven: no fit is refused for it)
+                state = "no finite maximum"
+                warn_no_maximum(
+                    "the Littlewood-Verrall likelihood is no higher anywhere "
+                    "the search went than in the limit as alpha grows without "
+                    "bound",
+                    "The reported alpha, beta0 and beta1 are only where the "
+                    "search stopped, and their standard errors and bounds "
+                    "mean nothing",
+                    "fit MusaOkumoto or GoelOkumoto and compare them with "
+                    "aic()",
+                )
+            elif not verified:
                 warn_unverified("The Littlewood-Verrall fit")
         return self._fitted_model(
             data,
             res.x,
             psi,
             failures,
-            reached(verified) if gap is None else "verified",
+            state,
             gap,
         )
 
