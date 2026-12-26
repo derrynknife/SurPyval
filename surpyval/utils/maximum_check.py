@@ -68,7 +68,7 @@ import numpy as np
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_quoting, is_read
 
 #: What a fit can optimise, or solve, with the words for it.
 MEASURES = {
@@ -110,6 +110,7 @@ OPTIONS = {
     "fixed": "a parameter held at a value",
     "link": "a covariate link of the user's own",
     "distribution": "a distribution of the user's own",
+    "bounds": "bounds of the user's own on its coefficients",
 }
 
 _HERE = "surpyval.utils.maximum_check"
@@ -218,12 +219,18 @@ STATUSES = {
 _NO_DATA = "not known, as the model was saved without its data"
 
 
+#: What some proofs rest on besides
+QUOTED = "a quoted theorem not yet compared with its source"
+
+
 def _grounds(theorem: str) -> str:
     """How a claim is known, in words: *proven* only by a theorem."""
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
     if theorem:
-        return "proven" if is_read(theorem) else "written, not read yet"
+        if not is_read(theorem):
+            return "written, not read yet"
+        return "proven" + (f", given {QUOTED}" if is_quoting(theorem) else "")
     return "argued: the proof is not written out yet"
 
 
@@ -526,6 +533,9 @@ def options_of(model: Any) -> "set[str]":
     """
     from surpyval.univariate.regression._covariate_link import CovariateLink
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+    from surpyval.univariate.regression.accelerated_life.lifemodel import (
+        LifeModel,
+    )
 
     found = set()
     # (a penalty of 0 is none; AalenAdditive keeps the number alone)
@@ -546,21 +556,69 @@ def options_of(model: Any) -> "set[str]":
         LogLinearPhi.phi,
     ):
         found.add("link")
-    if not all(is_own(law) for law in _laws(model)):
+    if isinstance(link, LifeModel) and not _in_the_package(link):
+        found.add("link")
+    if _is_bounded(model):
+        found.add("bounds")
+    if not _is_ours(model):
         found.add("distribution")
     return found
 
 
+def _in_the_package(value: Any) -> bool:
+    module = f"{type(value).__module__}."
+    return module.startswith("surpyval.") and not module.startswith(
+        "surpyval.tests."
+    )
+
+
+def _is_bounded(model: Any) -> bool:
+    """Whether the coefficients of a regression were kept within bounds
+    (``phi_bounds``, of a fitter of the user's own making)."""
+    bounds = getattr(getattr(model, "model", None), "phi_bounds", None)
+    if callable(bounds):
+        names = getattr(model.reg_model, "phi_param_map", {})
+        try:
+            bounds = bounds(np.zeros((1, len(names))))
+        except Exception:
+            return True  # (bounds that cannot be told are no claim's)
+    return any(end is not None for pair in bounds or () for end in pair)
+
+
 def _laws(model: Any) -> Iterator[Any]:
     """The distributions that ``model`` keeps, under whatever name, itself
-    or on the model of a life within it."""
-    within = [getattr(model, name, None) for name in ("model", "life_model")]
-    for holder in (model, *within):
+    or on a fit or a fitter of SurPyval's within it."""
+    seen, within = {id(model)}, [(model, 0)]
+    while within:
+        holder, depth = within.pop()
         kept = [*getattr(holder, "__dict__", {}).values()]
         kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
-        for law in kept:
-            if hasattr(law, "canonical_name") and hasattr(law, "log_df"):
-                yield law
+        for value in list(kept):
+            if isinstance(value, dict):
+                value = list(value.values())
+            if isinstance(value, (list, tuple)) and len(value) <= 100:
+                kept += value
+        for value in kept:
+            kind = type(value)
+            if id(value) in seen or isinstance(value, type):
+                continue
+            seen.add(id(value))
+            if hasattr(value, "canonical_name") and hasattr(value, "log_df"):
+                yield value
+            elif (
+                depth < 3
+                and kind.__module__.startswith("surpyval.")
+                and hasattr(value, "__dict__")
+            ):
+                within.append((value, depth + 1))
+
+
+def _is_ours(model: Any) -> bool:
+    """Whether every law that ``model`` keeps is SurPyval's own. The proofs
+    are about those: a fit of another that calls itself ``"verified"`` went
+    by its name. (``SerialisableMixin.__setattr__`` takes the word back where
+    the law is known by then.)"""
+    return all(is_own(law) for law in _laws(model))
 
 
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
@@ -683,6 +741,8 @@ def existence(model: Any) -> Existence:
         named = proof.theorem if named is None else named
         return Existence(proof.maximum_exists, proof.why, named)
     state = model.maximum
+    if state == "verified" and not _is_ours(model):
+        state = "not proven"
     if state == "verified":
         return Existence(True, "the fit was found to be the maximum")
     if state == "unknown":
@@ -762,7 +822,7 @@ def maximum_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.not_known(_TWO_MEASURES)
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
-    elif model.maximum == "verified" and gap is not None:
+    elif model.maximum == "verified" and gap is not None and _is_ours(model):
         answer = MaximumCheck.proven(
             gap, "worked out when the model was fitted", exists=None
         )
