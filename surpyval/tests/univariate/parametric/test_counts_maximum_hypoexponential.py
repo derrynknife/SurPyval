@@ -342,3 +342,21 @@ def test_equal_rates_can_be_a_lower_peak():
     model = sp.Hypoexponential.fit(data, stages=2)
     assert model.maximum == "verified"
     assert -model.neg_ll() > one_stage > equal + 1.9
+
+
+def test_putting_the_stages_in_order_keeps_the_proof():
+    """The rates are ordered once the fit is proven, which is no change of the
+    law; another rate is."""
+    model = sp.Hypoexponential.fit([5, 8], stages=2)
+    assert model.maximum == "verified"
+    assert model.maximum_check().status == "proven"
+    model.params = np.array(model.params) * [1.0, 1.5]
+    assert model.maximum_check().status != "proven"
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_check_agrees_with_every_verified_fit(seed):
+    x = np.random.default_rng([20291, seed]).gamma(1.5, 2.0, 8)
+    model = sp.Hypoexponential.fit(x, stages=2)
+    assert model.maximum == "verified"
+    assert model.maximum_check().status == "proven"

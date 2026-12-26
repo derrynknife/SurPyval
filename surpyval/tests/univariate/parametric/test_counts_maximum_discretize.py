@@ -318,7 +318,9 @@ def test_zeros_with_a_limited_share_on_one_other_value(family, discrete):
     ],
 )
 def test_a_likelihood_that_is_level_is_not_said_to_rise(dist, c, held):
-    with pytest.raises(ValueError, match="no single best answer.*whatever"):
+    with pytest.raises(
+        ValueError, match="no single best answer.*equally well"
+    ):
         dist.fit([1, 1, 1], [c] * 3, fixed=held)
 
 

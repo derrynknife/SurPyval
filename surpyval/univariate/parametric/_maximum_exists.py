@@ -182,8 +182,8 @@ from surpyval.utils.no_maximum import (
     estimates_only_active,
     few_ages_refusal,
     flat_law_refusal,
-    level_refusal,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
@@ -266,6 +266,9 @@ class Answer(NamedTuple):
 
     refusal: str | None = None
     limit: LimitLaw | None = None
+    #: Whether the data are refused though there is a best value, as a whole
+    #: curve of parameters has it and the data cannot choose among them
+    level: bool = False
 
 
 class Ranges(NamedTuple):
@@ -274,6 +277,10 @@ class Ranges(NamedTuple):
     start: npt.NDArray
     end: npt.NDArray
     weight: npt.NDArray
+    #: Whether its unit is known to have failed. A range can have no end for
+    #: one that did, up to the end of the support, which with a limited share
+    #: is not a unit that is still running
+    failed: npt.NDArray
 
     @property
     def one_sided(self) -> bool:
@@ -308,7 +315,7 @@ def failure_ranges(
     # A weighted likelihood's rows count by their weights
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(start[says], end[says], weight[says])
+    return Ranges(start[says], end[says], weight[says], c[says] != 1)
 
 
 def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
@@ -317,7 +324,8 @@ def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
     weight = np.asarray(surv_data.n, dtype=float)
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(x, np.where(surv_data.c == 1, np.inf, x), weight)
+    running = np.asarray(surv_data.c) == 1
+    return Ranges(x, np.where(running, np.inf, x), weight, ~running)
 
 
 def rounding_share(scale: str | None) -> float:
@@ -495,7 +503,10 @@ def _one_time(
     above = float(np.sum(rows.weight[starts]))
     share = below / (below + above)
     if rows.one_sided and np.all(ends | starts):
-        return Answer(refusal=one_age_refusal(dist.name, first, share, spread))
+        return Answer(
+            refusal=one_age_refusal(dist.name, first, share, spread),
+            level=True,
+        )
     return Answer(
         refusal=touching_refusal(
             dist.name, first, share, spread, dist.discrete
@@ -669,7 +680,7 @@ def _two_stages(dist: Any, rows: Ranges) -> Answer:
         return beyond
     if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
         return Answer()
-    found, best, rate = beats_an_exponential(*rows)
+    found, best, rate = beats_an_exponential(*rows[:3])
     if found:
         return Answer()
     return Answer(
@@ -815,7 +826,8 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
                 / np.sum(rows.weight)
             )
             return Answer(
-                refusal=one_age_refusal(dist.name, ages[0], share, spread)
+                refusal=one_age_refusal(dist.name, ages[0], share, spread),
+                level=True,
             )
         if is_flat(rows):
             return _flat(dist, rows, _FLAT, spread)
@@ -865,10 +877,9 @@ _FAILED_OR_NEVER = (
 
 
 def _limited_share(family: _Family, dist: Any, rows: Ranges) -> Answer:
-    failed = np.isfinite(rows.end)
     gathers = _one_time(
         dist,
-        Ranges(*(v[failed] for v in rows)),
+        Ranges(*(v[rows.failed] for v in rows)),
         family,
         _FAILED_OR_NEVER,
     )
@@ -919,7 +930,9 @@ def _limited_share_inspected(
         return Answer(limit=limit)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
         # The family reaches it, for as many shapes as there are
-        return Answer(refusal=few_ages_refusal(dist.name, step.ages))
+        return Answer(
+            refusal=few_ages_refusal(dist.name, step.ages), level=True
+        )
     if anywhere and np.isfinite(step.after):
         return Answer(
             refusal=one_time_refusal(
@@ -951,7 +964,9 @@ def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
     ages = np.where(np.isneginf(rows.start), rows.end, rows.start)
     if np.ptp(ages) <= ROUNDING * np.max(np.abs(ages)):
         # Every rate that is high enough, with a share of its own
-        return Answer(refusal=few_ages_refusal(dist.name, 1, "a second"))
+        return Answer(
+            refusal=few_ages_refusal(dist.name, 1, "a second"), level=True
+        )
     limit = flat_law(rows)
     why = edge_law_refusal(
         dist.name,
@@ -1027,7 +1042,6 @@ def _position_fixed(
     log_ff, log_sf = np.log(family.chance), np.log1p(-family.chance)
     if np.all((rows.start <= age + near) & (rows.end >= age - near)):
         ends, starts = rows.end <= age + near, rows.start >= age - near
-        level = bool(np.all(ends != starts))
         law = f"one with all of its mass at {fixed}"
         why = edge_law_refusal(
             dist.name,
@@ -1035,21 +1049,26 @@ def _position_fixed(
             f"a failure at {age:g} is consistent with every observation",
             advice,
         )
-        if level:
-            # (each row only asks on which side of the position it failed)
-            why = level_refusal(
-                dist.name,
-                f"every observation only says whether a unit failed by "
-                f"{age:g}, and with {fixed} the chance of that is "
-                f"{family.chance:.3g} whatever {family.spread} is",
-                advice,
-            )
         # A range that only reaches the age has the chance on that side
         # of it; an exact failure there has no upper limit
         if np.any(ends & starts):
             return Answer(refusal=why)
+        level = False
+        if np.all(ends | starts):
+            # (each unit was only seen to fail by it or to outlast it, whose
+            # chance is the same whatever the spread)
+            why = no_maximum_refusal(
+                dist.name,
+                f"every unit was only seen to have failed by {age:g} or to "
+                f"have lasted past it, whose chance is {family.chance:.3g} "
+                f"with {fixed}, so every {family.spread} fits equally well",
+                f"Provide observations at another age, or leave "
+                f"{family.position} free",
+                "has no single best answer",
+            )
+            level = True
         ll = np.sum(rows.weight * (ends * log_ff + starts * log_sf))
-        return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+        return Answer(refusal=why, limit=LimitLaw(float(ll), law), level=level)
     if not rows.one_sided:
         return Answer()
     failed = np.isneginf(rows.start)
@@ -1498,7 +1517,9 @@ def covered(
     if np.any(tl > (-np.inf if offset else low)):
         return None
     if options:
-        if hr != 1:
+        if hr != 1 or (lfp and np.any(np.isfinite(tr))):
+            # (seen only as it failed by the end of the support, a unit is
+            # one that can fail)
             return None
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
@@ -1571,4 +1592,8 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    return None if answer is None else answer.limit
+    if answer is None or answer.level:
+        # (of a level likelihood the best value is reached, and any refit
+        # made all the same is at it)
+        return None
+    return answer.limit
