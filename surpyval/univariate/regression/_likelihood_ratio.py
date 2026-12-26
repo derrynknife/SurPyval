@@ -69,7 +69,7 @@ from ._prediction import _baseline_kind
 from ._second_peak import HIGHER
 
 if TYPE_CHECKING:
-    from ._linear_region import _Held
+    from ._linear_region import _Held, _Level
     from .additive_hazards._linear_region import LinearRegion as AdditiveRegion
     from .parametric_regression_model import ParametricRegressionModel
 
@@ -562,6 +562,9 @@ class StableHalfLimit:
 _PATIENCE, _SOLVED = 3000, 100
 
 
+#: How far past a bound along a path a survival is that shows it to be short:
+#: this share of the bound's tail, and of itself at the least
+_PATH_SAME = 1e-3
 #: The logs between which an end of a rate is searched for
 _RATE_ENDS = (_LN_TINY, _LN_MAX)
 
@@ -877,8 +880,25 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return self._rates_by_look(
                 region, x, rows, on, crit, want, psi_of, searched
             )
+        with np.errstate(all="ignore"):
+            time = region.f.time(x)
+
+        def hold(i: int, on: str) -> _Held | None:
+            if not np.isfinite(time[i]):
+                return None
+            return region.level(float(time[i]), rows[i], on)
+
         return self._survival_by_level(
-            region, x, rows, on, crit, want, psi_of, value, searched
+            region,
+            len(x),
+            on,
+            crit,
+            want,
+            hold,
+            key_of,
+            psi_of,
+            value,
+            searched,
         )
 
     def _one_side(
@@ -989,22 +1009,24 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     def _survival_by_level(
         self,
         region: LinearRegion,
-        x: npt.NDArray,
-        rows: npt.NDArray,
+        n: int,
         on: str,
         crit: float,
         want: tuple[bool, bool],
+        hold: Callable[[int, str], _Held | None],
+        key_of: Callable[[int], tuple],
         psi_of: Callable[[int, npt.NDArray], float],
         value: Callable[[Any], Any],
         searched: Callable[[npt.NDArray, tuple[bool, bool]], tuple],
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """``band`` on ``sf``, ``ff`` or ``Hf`` from the ``region`` in the
-        coordinates in which it is straight, one of which is the level at
-        the time and the covariates asked for (``LinearRegion.level``). A
-        side whose end is seen there is that end, or the one of the searches
-        on the logit of the survival (``psi_of``, ``value``) where the two
-        are the same; the others are those of ``searched``."""
-        n, f = len(x), region.f
+        coordinates in which it is straight, one of which is the level of
+        the survival asked for: ``hold(i, on)``, known by ``key_of(i)``
+        (``LinearRegion.level``, ``LinearRegion.path``; ``None`` where there
+        is none). A side whose end is seen there is that end, or the one of
+        the searches on the logit of the survival (``psi_of``, ``value``)
+        where the two are the same; the others are those of ``searched``."""
+        f = region.f
 
         def search(i: int, way: float) -> _Searched:
             """The end that the searches come to on the side ``way`` of the
@@ -1013,7 +1035,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 i,
                 int(way < 0),
                 psi_of,
-                (float(x[i]), rows[i].tobytes()),
+                key_of(i),
                 "survival",
                 crit,
                 (_LN_TINY, -_LN_TINY),
@@ -1032,13 +1054,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         lower, upper = np.full(n, np.nan), np.full(n, np.nan)
         shown: dict[tuple[int, int], float] = {}
         asked = [side for side in (0, 1) if want[side]]
-        with np.errstate(all="ignore"):
-            time = f.time(x)
 
         def look(i: int, way: float, on: str) -> tuple[Any, bool] | None:
             return self._straight_side(
-                (on, float(x[i]), rows[i].tobytes()),
-                partial(region.level, float(time[i]), rows[i], on),
+                (on, *key_of(i)),
+                partial(hold, i, on),
                 crit,
                 way,
                 partial(search, i, way),
@@ -1052,8 +1072,6 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return "sf" if on == "sf" and way < 0 else "ff"
 
         for i, side in product(range(n), asked):
-            if not np.isfinite(time[i]):
-                continue
             way = rising[side]
             found = look(i, way, scale_of(way))
             if found is None:
@@ -1081,7 +1099,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             want,
             crit,
             searched,
-            lambda i, way: (scale_of(way), float(x[i]), rows[i].tobytes()),
+            lambda i, way: (scale_of(way), *key_of(i)),
             rising,
             level_at,
         )
@@ -1386,13 +1404,20 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         crit: float,
         want: tuple[bool, bool],
         given: float | None = None,
+        steps: tuple[npt.NDArray, npt.NDArray, npt.NDArray] | None = None,
+        exactly: Callable[[npt.NDArray], npt.NDArray] | None = None,
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """The likelihood-ratio bounds on ``on`` (``sf``, ``ff`` or
         ``Hf``) at each time ``x[i]`` along a covariate path:
         ``H_of(theta)`` is the cumulative hazard at every ``x`` along the
         path, from ``given`` where it is not ``None``, at the parameters
         ``theta`` (``cb_tvc``'s). Searched, and
-        returned, as ``band`` searches the bounds at a covariate row; the
+        returned, as ``band`` searches the bounds at a covariate row, and
+        looked at as there where the path is one of ``steps``: their starts,
+        ends and covariates (centred as the searches' are). Where these are
+        only near the path, ``exactly(theta)`` gives the cumulative hazards
+        for any ``theta``, and a bound that the region is seen to go past
+        is in doubt (``_path_checked``). The
         bounds of one call are not kept for the next (a path has no key
         to keep them by), but the region they search is."""
         additive = self.fitted._is_additive()
@@ -1414,11 +1439,15 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
         self._path_calls += 1
         kind = f"path-{self._path_calls}"
-        try:
+
+        def searched(
+            at: npt.NDArray, want: tuple[bool, bool]
+        ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+            """The bounds at the positions ``at`` by the searches alone."""
             found = self._side_by_side(
-                psi_of,
-                x,
-                key_of,
+                lambda i, theta: psi_of(at[i], theta),
+                x[at],
+                lambda i: key_of(at[i]),
                 kind,
                 crit,
                 ends,
@@ -1427,8 +1456,42 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 falling=on in ("ff", "Hf"),
             )
             if on == "Hf" and not additive:
-                return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
+                return self._Hf_tail(
+                    found,
+                    lambda i, theta: H_at(at[i], theta),
+                    x[at],
+                    lambda i: key_of(at[i]),
+                    kind,
+                    crit,
+                    want,
+                )
             return found
+
+        region = None if steps is None else self._straight_region(crit)
+        try:
+            if region is None or not self._free() or steps is None:
+                return searched(np.arange(len(x)), want)
+            time, held = region.f.time, region.steps
+            along = [held(float(t), *steps, given) for t in x]
+
+            def hold(i: int, on: str) -> _Level:
+                return region.path(float(time(x[i])), along[i], on)
+
+            if exactly is not None:
+                found = searched(np.arange(len(x)), want)
+                return self._path_checked(found, on, crit, want, hold, exactly)
+            return self._survival_by_level(
+                region,
+                len(x),
+                on,
+                crit,
+                want,
+                hold,
+                lambda i: (kind, int(i)),
+                psi_of,
+                value,
+                searched,
+            )
         finally:
             # This call's bounds, which no later call can ask for again
             bands = self.__dict__.get("_lr_bands", {})
@@ -1436,6 +1499,52 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             for key in [k for k in bands if k[0].split("/")[0] == kind]:
                 del bands[key]
                 unsure.discard(key)
+
+    def _path_checked(
+        self,
+        found: tuple[npt.NDArray, npt.NDArray, list[int], list[int]],
+        on: str,
+        crit: float,
+        want: tuple[bool, bool],
+        hold: Callable[[int, str], _Level],
+        exactly: Callable[[npt.NDArray], npt.NDArray],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """The bounds ``found`` of the searches along a path that is not made
+        of steps, with those in doubt that the region goes past: the points
+        furthest out that a look along steps near the path has been at
+        (``hold(i, on)``) are tried along the path itself (``exactly``)."""
+        lower, upper, failed, unsettled = found
+        short, least = set(unsettled), self._lr_neg_ll(self.params)
+
+        def survival(value: float) -> float:
+            """(or what is one less it, whichever is the smaller)"""
+            if on == "Hf":
+                return float(np.exp(-value))
+            return float(value if on == "sf" else 1.0 - value)
+
+        for i, side in product(range(len(lower)), (0, 1)):
+            bound = survival((lower, upper)[side][i])
+            # (the lower side of the survival is the upper one of the level)
+            way = (-1.0, 1.0)[side] * (-1.0 if on == "sf" else 1.0)
+            if not want[side] or not np.isfinite(bound) or i in short:
+                continue
+            with np.errstate(all="ignore"):
+                held = hold(i, "sf" if way < 0 else "ff")
+                held.end(way, crit)
+                for theta in held.furthest(way, crit):
+                    off = 2.0 * (self._lr_neg_ll(theta) - least)
+                    there = float(np.exp(-exactly(theta)[i]))
+                    past = way * (bound - there) > _PATH_SAME * max(
+                        min(bound, 1.0 - bound), _PATH_SAME
+                    )
+                    if off < crit and past:
+                        note("witness")
+                        short.add(i)
+                        break
+        region = self._straight_region(crit)
+        if region is not None:
+            self._warn_higher(region)
+        return lower, upper, failed, sorted(short)
 
     def _linear_path(
         self,
@@ -1865,7 +1974,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     def _straight_side(
         self,
         query: tuple,
-        hold: Callable[[], _Held],
+        hold: Callable[[], _Held | None],
         crit: float,
         way: float,
         searched: Callable[[], _Searched],
@@ -1889,6 +1998,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return kept[key]
         with np.errstate(all="ignore"):
             held = hold()
+        if held is None:
+            return None
         found: list[_Searched] = []
 
         def by_search() -> _Searched:
@@ -3057,6 +3168,8 @@ def cb_tvc_lr(
     alpha_ci: float,
     bound: str,
     given: float | None = None,
+    steps: tuple[npt.NDArray, npt.NDArray, npt.NDArray] | None = None,
+    exactly: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> npt.NDArray:
     """``cb_tvc(method="lr")``: at each time ``x`` along a covariate path,
     the extreme of ``on`` (``sf``, ``ff`` or ``Hf``) over the likelihood
@@ -3065,7 +3178,9 @@ def cb_tvc_lr(
     .path_band``). ``H_of(theta)`` is the cumulative hazard along the
     path at every ``x`` (``cb_tvc``'s, in the parameterisation of
     ``search``), from ``given`` where there is one, and ``H_hat`` its value
-    at the estimate. Where nothing can
+    at the estimate; ``steps`` are those of the path, or near
+    it, and ``exactly`` is then ``H_of`` for any ``theta`` (``path_band``).
+    Where nothing can
     have happened yet (``H_hat`` is 0: at or before ``given``, or the
     start of the support), and where ``sf`` is 0 at the estimate, the
     bound is the estimate, as the Wald bound's; a missing time is
@@ -3088,8 +3203,20 @@ def cb_tvc_lr(
         def H_inside(theta: npt.NDArray) -> npt.NDArray:
             return np.asarray(H_of(theta), dtype=float).reshape(-1)[inside]
 
+        def H_there(theta: npt.NDArray) -> npt.NDArray:
+            assert exactly is not None
+            H = np.asarray(exactly(theta), dtype=float)
+            return H.reshape(-1)[inside]
+
         lo, hi, bad, unsure = search.path_band(
-            H_inside, t[inside], on, crit, want, given
+            H_inside,
+            t[inside],
+            on,
+            crit,
+            want,
+            given,
+            steps,
+            None if exactly is None else H_there,
         )
         lower[inside], upper[inside] = lo, hi
         failed = [float(t[inside][i]) for i in bad]

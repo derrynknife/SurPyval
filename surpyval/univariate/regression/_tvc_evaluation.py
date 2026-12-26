@@ -47,6 +47,10 @@ if TYPE_CHECKING:
         ParametricFitter,
     )
 
+# How many steps a path is cut into, about, for a look at a bound along it,
+# and the most stretches between its breakpoints that one has.
+_CUT_INTO, _MOST_STRETCHES = 8, 24
+
 # The cumulative hazard past which a survival (1e-13) no longer moves a
 # mean: mean_tvc looks for a brief change of a path up to there.
 _FELT_HAZARD = 30.0
@@ -268,6 +272,49 @@ class TVCEvaluationMixin:
         from .tvc_schedule import segments_from
 
         return segments_from(schedule, lo, t_max)
+
+    def _tvc_steps(
+        self,
+        xq: npt.NDArray,
+        Z: Any,
+        xl: Any,
+        given: float | None,
+        center: Any,
+    ) -> tuple[tuple | None, bool]:
+        """The starts, ends and covariates (less ``center``) of the steps
+        along which ``Hf_tvc`` measures from the start of the baseline's
+        support, or from the age ``given``, up to the last of ``xq``, and
+        whether the covariates are these steps: a ``CovariatePath`` that is
+        not made of any is cut into some. No steps where it measures from 0
+        on a baseline defined below that, or for too long a path."""
+        from .tvc_path import CovariatePath
+
+        times = xq[np.isfinite(xq)]
+        below = self._tvc_real_line()
+        if not times.size or (below and not self._tvc_from_minus_inf()):
+            return None, False
+        schedule, last, exact = self._to_schedule(Z, xl), np.max(times), True
+        if isinstance(schedule, CovariatePath):
+            start = given if below else max(schedule.start, 0.0)
+            if start is None or last <= start:
+                return None, False
+            stretches = schedule._n_breakpoints(last) + 1
+            if stretches > _MOST_STRETCHES:
+                return None, False
+            each = max(_CUT_INTO // stretches, 2)
+            path, cut = schedule, schedule.to_steps
+            schedule = cut(last, steps=each, start=start)
+            # (one made of steps comes back as these, however it is cut)
+            again = cut(last, steps=each + 1, start=start)
+            same = np.array_equal(schedule.edges, again.edges)
+            exact = same and not path._unmarked
+            first = start
+        else:
+            first = self._tvc_reach(schedule, times)
+        starts, ends, rows = self._tvc_segments(schedule, float(last), first)
+        rows = np.asarray(rows, dtype=float)
+        rows = rows if center is None else rows - center
+        return (starts, ends, rows), exact
 
     def _tvc_real_line(self) -> bool:
         """Whether the baseline is defined below 0 (Normal, Gumbel,
@@ -2964,8 +3011,23 @@ class TVCEvaluationMixin:
             xq, H, Z, g if on_path else None, accuracy, (params, center)
         )
         if lr:
+            steps, exact = self._tvc_steps(xq, Z, xl, g, center)
+
+            def H_exactly(p: npt.NDArray) -> npt.NDArray:
+                """(on a mesh of its own)"""
+                return self._hf_tvc(xq, Z, xl, g, (p, center), {})[0]
+
             found = cb_tvc_lr(
-                search, xq, H_of, H_of(params), on, alpha_ci, bound, g
+                search,
+                xq,
+                H_of,
+                H_of(params),
+                on,
+                alpha_ci,
+                bound,
+                g,
+                steps,
+                None if exact else H_exactly,
             )
             warn_on_the_boundary(self, found)
             return found

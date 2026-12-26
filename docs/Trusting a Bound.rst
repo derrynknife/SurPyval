@@ -444,11 +444,17 @@ it can matter, unless its entry says otherwise:
   starts at a threshold, just before the first failure, and the likelihood can
   then grow without limit. The region has no end that means anything there: the
   bound is the one near the estimate, with a warning.
+  Along covariates that change in steps, ``cb_tvc`` is looked at in the same way:
+  on 78 random fits none of 454 ends without a warning was short, where 37 of 484
+  had been. (From an age, ``given=``, far out in the tail of a ``Logistic`` or
+  ``LogLogistic`` life the bound is the search's own, and says that it is not
+  confirmed.) Along a path that changes continuously the bound is the search's
+  own: it is compared with a look along a few steps near the path, and warns where
+  that shows it to be short. A path with more than 24 stretches is not compared.
   Another bound of a regression on truncated data (``mean_cb``, ``rmst_cb``, a
-  coefficient, along a covariate path, a ``Gamma`` baseline) can stop short along
-  such a ridge, often with no warning. Compare these with
-  ``method="bootstrap"``, or use ``quantile_cb`` or ``cb`` instead, where it
-  matters.
+  coefficient, a ``Gamma`` baseline) can stop short along such a ridge, often with
+  no warning. Compare these with ``method="bootstrap"``, or use ``quantile_cb`` or
+  ``cb`` instead, where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
