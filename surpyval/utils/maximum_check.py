@@ -47,7 +47,10 @@ import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, fields, replace
 from importlib import import_module
+from numbers import Real
 from typing import Any, NamedTuple
+
+import numpy as np
 
 from surpyval.utils.errors import NotAvailable
 
@@ -89,6 +92,10 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
+    ),
+    ProofEntry(
+        "MixtureModel",
+        exists="surpyval.univariate.parametric._existence:mixture_exists",
     ),
 )
 
@@ -427,6 +434,11 @@ def measure_of(model: Any) -> "str | None":
     own = getattr(model, "_optimises", None)
     if state != "not applicable":
         return own or "likelihood"
+    parts = _fitted_apart(model)
+    if parts:
+        # (of a model whose parts were fitted by another measure, its own)
+        found = {measure_of(part) for part in parts.values()}
+        return found.pop() if len(found) == 1 else None
     for name in ("method", "how"):
         how = getattr(model, name, None)
         if isinstance(how, str) and how in MEASURES:
@@ -444,6 +456,46 @@ def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
     for entry in PROOFS:
         if entry.model in names and measure in entry.measures:
             yield entry
+
+
+def _fitted_apart(model: Any) -> "dict | None":
+    """The parts of a model of :data:`_IN_PARTS`; else ``None``."""
+    names = {cls.__name__ for cls in type(model).__mro__}
+    if any(entry.model in names for entry in _IN_PARTS):
+        return _parts(model)
+    return None
+
+
+def _of_two_measures(model: Any) -> bool:
+    """Whether the parts of ``model`` were fitted by different measures, so
+    that there is no one measure of which it could be the best."""
+    parts = _fitted_apart(model) or {}
+    return len({measure_of(part) for part in parts.values()}) > 1
+
+
+def _changed(model: Any) -> bool:
+    """Whether the parameters of ``model`` are no longer those that were
+    proven (``SerialisableMixin.__setattr__``)."""
+    proven = getattr(model, "_proven_params", None)
+    if proven is None:
+        return False
+    now = vars(model).get("params")
+    return now is not None and not _same(proven, now)
+
+
+def _same(one: Any, other: Any) -> bool:
+    if isinstance(one, dict) or isinstance(other, dict):
+        return bool(
+            isinstance(one, dict)
+            and isinstance(other, dict)
+            and one.keys() == other.keys()
+            and all(_same(one[key], other[key]) for key in one)
+        )
+    try:
+        one, other = np.asarray(one, float), np.asarray(other, float)
+    except (TypeError, ValueError):
+        return True  # (not numbers: nothing to compare)
+    return np.array_equal(one, other, equal_nan=True)
 
 
 def _without_data(model: Any) -> bool:
@@ -477,6 +529,8 @@ def existence(model: Any) -> Existence:
     measure = measure_of(model)
     if measure is None:
         return Existence(None, "its parameters do not come from a fit")
+    if _of_two_measures(model):
+        return Existence(None, _TWO_MEASURES)
     proof = getattr(model, "_proof", None)
     if proof is not None and proof.maximum_exists is not None:
         return Existence(proof.maximum_exists, proof.why)
@@ -503,6 +557,13 @@ def existence(model: Any) -> Existence:
             "one, so one of them is wrong: please report it, with the data",
         )
     return found
+
+
+_TWO_MEASURES = "its parts were fitted by different measures"
+_CHANGED = (
+    "the parameters were changed after the fit, and what was proven is not "
+    "about them"
+)
 
 
 def asked(model: Any, measure: "str | None" = None) -> Existence:
@@ -536,6 +597,8 @@ def maximum_check(model: Any) -> MaximumCheck:
     'proven'
     """
     measure = measure_of(model)
+    if measure is None and _of_two_measures(model):
+        return MaximumCheck.not_known(_TWO_MEASURES)
     if measure is None:
         raise NotAvailable(
             f"{type(model).__name__} has no maximum to check: these "
@@ -546,7 +609,11 @@ def maximum_check(model: Any) -> MaximumCheck:
     known = existence(model)
     gap = getattr(model, "maximum_gap", None)
     proof = getattr(model, "_proof", None)
-    if model.maximum == "verified" and gap is not None:
+    if _of_two_measures(model):
+        answer = MaximumCheck.not_known(_TWO_MEASURES)
+    elif _changed(model):
+        answer = MaximumCheck.not_known(_CHANGED)
+    elif model.maximum == "verified" and gap is not None:
         answer = MaximumCheck.proven(gap, "proven when the model was fitted")
     elif proof is not None and proof.status in SETTLED:
         answer = proof
@@ -740,26 +807,74 @@ def existence_entry(model: Any) -> dict:
     """
     if getattr(model, "maximum", "verified") == "verified":
         return {}
+    out: dict = {}
     proof = getattr(model, "_proof", None)
     if proof is not None:
-        kept = {
+        out["maximum_check"] = {
             field.name: value
             for field in fields(proof)
             if (value := getattr(proof, field.name)) not in (None, "")
             and field.name not in ("params", "measure")
         }
-        return {"maximum_check": kept}
     try:
         known = existence(model)
     except Exception:
         # A good model is saved whatever a proof does. (The conformance
         # suite asks for maximum_exists itself, where it would raise.)
-        return {}
+        return out
+    of_proof = None if proof is None else proof.maximum_exists
     said = model.maximum == "local maximum" and _no_highest_point(model)
-    if known.exists is None or said:
-        # (of the second the dictionary says so already)
-        return {}
-    return {"maximum_exists": known.exists, "maximum_exists_why": known.why}
+    if known.exists is not None and known.exists is not of_proof and not said:
+        # (else the dictionary says so already)
+        out["maximum_exists"] = known.exists
+        out["maximum_exists_why"] = known.why
+    return out
+
+
+def _read_check(entry: Any) -> MaximumCheck:
+    """The ``"maximum_check"`` of a dictionary, refused where it is not one
+    that :func:`existence_entry` writes: a claim of a proof without what
+    makes it one."""
+
+    def refuse(what: str) -> ValueError:
+        return ValueError(
+            f"The serialised 'maximum_check' {what}. Leave the entry out to "
+            "read the model without it."
+        )
+
+    if not isinstance(entry, dict):
+        raise refuse(f"must be a dictionary; got {type(entry).__name__}")
+    status, exists = entry.get("status"), entry.get("maximum_exists")
+    if status not in STATUSES:
+        raise refuse(f"has the status {status!r}, none of {list(STATUSES)}")
+    if not (exists is None or isinstance(exists, bool)):
+        raise refuse(
+            f"must say true or false of maximum_exists; got {exists!r}"
+        )
+    for name, least in (("gap", 0.0), ("distance", 0.0), ("by", 0.0)):
+        value = entry.get(name)
+        good = isinstance(value, Real) and not isinstance(value, bool)
+        if value is not None and not (
+            good and math.isfinite(value) and value >= least
+        ):
+            raise refuse(f"has a {name} that is no number from 0: {value!r}")
+    needed = {"proven": "gap", "peak": "distance", "beaten": "by"}.get(status)
+    if needed is not None and entry.get(needed) is None:
+        raise refuse(f"says {status!r} without its {needed}")
+    settled = {"exists": True, "root": True, "none": False}
+    if status in settled and exists is not settled[status]:
+        raise refuse(f"says {status!r} and maximum_exists {exists!r}")
+    texts = {name: entry.get(name, "") for name in ("why", "region")}
+    if not all(isinstance(text, str) for text in texts.values()):
+        raise refuse("must have its why and region as text")
+    return MaximumCheck(
+        status,
+        exists,
+        gap=entry.get("gap"),
+        by=entry.get("by"),
+        distance=entry.get("distance"),
+        **texts,
+    )
 
 
 def restore_existence(model: Any, model_dict: dict) -> None:
@@ -772,14 +887,14 @@ def restore_existence(model: Any, model_dict: dict) -> None:
             f"{exists!r}."
         )
     proof = model_dict.get("maximum_check")
+    check = None if proof is None else _read_check(proof)
     try:
         model._read_back = True
-        if proof is not None:
-            names = {field.name for field in fields(MaximumCheck)}
-            kept = {k: v for k, v in proof.items() if k in names}
-            model._proof = MaximumCheck(**{"maximum_exists": None, **kept})
+        if check is not None:
+            model._proof = check
         if exists is not None:
             why = str(model_dict.get("maximum_exists_why", ""))
             model._saved_existence = (exists, why)
     except AttributeError:
+        # (a class that takes no attributes)
         pass

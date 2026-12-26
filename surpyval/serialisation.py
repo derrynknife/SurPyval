@@ -28,6 +28,7 @@ records its meaning under ``"non_finite"`` -- ``{"inf": [...], "-inf":
 puts the original values back; see :func:`encode_non_finite`.
 """
 
+import copy
 import functools
 import inspect
 import itertools
@@ -2075,6 +2076,22 @@ class SerialisableMixin:
     #: What was proven when the model was fitted by another measure than a
     #: likelihood, of which ``maximum`` does not speak.
     _proof: "MaximumCheck | None" = None
+    #: The parameters that a proof is about, as they were when both were
+    #: first there; see :meth:`__setattr__`.
+    _proven_params: Any = None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set an attribute, and keep a copy of the parameters that a proof
+        (``maximum_gap``, ``_proof``) is about: ``maximum_check`` does not
+        repeat it of parameters that were changed since."""
+        super().__setattr__(name, value)
+        if name not in ("params", "maximum_gap", "_proof"):
+            return
+        own = self.__dict__
+        proven = own.get("maximum_gap"), own.get("_proof")
+        if own.get("_proven_params") is None and proven != (None, None):
+            if own.get("params") is not None:
+                own["_proven_params"] = copy.deepcopy(own["params"])
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
