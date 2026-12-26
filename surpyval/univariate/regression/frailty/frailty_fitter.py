@@ -88,6 +88,7 @@ from .._fit_skeleton import (
     require_finite_fit,
 )
 from .._no_maximum import (
+    COVARIATES,
     FRAILTY,
     baseline_start,
     refusal_wanted,
@@ -101,6 +102,7 @@ from ._entry_interval import (
     check_entry_selects,
     check_interval_family,
 )
+from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
     NOT_COMPARED,
     OTHER_BASELINE,
@@ -110,6 +112,7 @@ from ._variance_proof import (
     prove_gamma,
     proven_name,
     refuse_tied,
+    tied_words,
     watched,
     without_is_higher,
 )
@@ -360,18 +363,24 @@ def why_no_frailty(n_groups: int, than: str) -> str:
 def _warn_boundary(family: str, n_groups: int) -> None:
     """Say that ``theta`` is on its boundary 0 (no detectable frailty) and
     what that means for its inference."""
+    # (with one group there is no frailty to test for)
+    test = ""
+    if n_groups > 1:
+        test = (
+            " Test theta = 0 by the likelihood ratio against the fit without "
+            "frailty, whose null distribution on the boundary is a 50:50 "
+            "mixture of 0 and chi-square(1) (Self and Liang 1987): halve "
+            "chi-square(1)'s p-value."
+        )
     warnings.warn(
         "The {} frailty's theta is estimated at its boundary 0: {}, so "
         "the fit is that model (every frailty 1). theta has no Wald "
         "standard error or interval there (nan), and those of the other "
         "parameters take it as known; use method='lr', whose interval "
-        "starts at 0. Test theta = 0 by the "
-        "likelihood ratio against the fit without frailty, whose null "
-        "distribution on the boundary is a 50:50 mixture of 0 and "
-        "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
-        "p-value.".format(
+        "starts at 0.{}".format(
             family.replace("_", " "),
             why_no_frailty(n_groups, "the model without frailty allows"),
+            test,
         ),
         UserWarning,
         stacklevel=caller_stacklevel(),
@@ -892,6 +901,35 @@ class _Search:
                 return *other, self.prove(*other)
         return verdict, held, proof
 
+    def ordinary(self, nat: npt.NDArray, tied: "tuple[str, str]") -> tuple:
+        """:meth:`start_from` the highest ordinary peak, near the natural
+        parameters ``nat``, of a likelihood that ``tied`` says has no highest
+        point; refused where it has none."""
+        at = variances(self.fitter.family)
+
+        def scaled(theta: float) -> npt.NDArray:
+            return self.to_unc(np.r_[nat[:-1], theta], self.n_beta)
+
+        def reached_by(found: tuple) -> "tuple[str, float, float]":
+            res = found[0].res
+            theta = self.to_nat(res.x, self.n_beta)[-1]
+            return found[0].maximum, float(res.fun), float(theta)
+
+        found = ordinary_peak(
+            self.traced,
+            self.start_from,
+            reached_by,
+            scaled(1.0 if at[-1] > 1 else 0.5)[:-1],
+            np.array([scaled(t)[-1] for t in at]),
+            np.asarray(self.floor)[:-1],
+            float(at[-1]),
+        )
+        if found is None:
+            refuse_tied(tied)
+        warn_ordinary(*tied)
+        verdict, held = found
+        return verdict._replace(maximum="local maximum"), held
+
     def prove(self, verdict: Any, held: tuple) -> Ceiling:
         nat = self.to_nat(verdict.res.x, self.n_beta)
         return self.fitter._prove(nat, self.data, held)
@@ -1216,8 +1254,10 @@ class FrailtyFitter(FitterRepr):
         A Weibull baseline with a gamma, lognormal or positive stable
         frailty has none either where all failures of every group come at
         the group's last age, two or more of them together in some group,
-        and is refused: the shape and the spread of the frailty grow
-        without end.
+        as the shape and the spread of the frailty can grow without end. The
+        fit is then at a peak at a usual variance, if there is one: its
+        ``maximum`` is ``"local maximum"``, and it warns. Data without one
+        are refused.
 
         Returns
         -------
@@ -1299,12 +1339,18 @@ class FrailtyFitter(FitterRepr):
         data = rows.fit_data(Zc, self.dist.support, self.family)
 
         refuse = refusal_wanted()
+        weibull = proven_name(self.dist) == "Weibull"
         if refuse and n_beta:
             start = self.dist.support[0]
+            # (with late entry nothing is shown of the shape)
+            late = rows.tl is not None and bool(np.any(rows.tl > start))
+            by_law = weibull and not late
             refuse_separated(
                 rows_of(*rows.ends(start), Zc, w, start=start),
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
                 [coefs[j] for j in kept],
+                FRAILTY if by_law else COVARIATES,
+                law="Weibull" if by_law else "",
             )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
@@ -1339,9 +1385,9 @@ class FrailtyFitter(FitterRepr):
                 )
 
         # (after the baseline's own refusal, of failures all at one age)
-        weibull = proven_name(self.dist) == "Weibull"
+        tied = None
         if refuse and weibull and "rows" not in data:
-            refuse_tied(
+            tied = tied_words(
                 data["x"],
                 c == 0,
                 w,
@@ -1353,7 +1399,11 @@ class FrailtyFitter(FitterRepr):
         # (each coefficient named by its column of Z)
         columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
         found = _Search(self, data, Zc, list(columns), to_unc, to_nat)
-        verdict, held, proof = found.highest(to_unc(init_nat, n_beta))
+        if tied is None:
+            verdict, held, proof = found.highest(to_unc(init_nat, n_beta))
+        else:
+            verdict, held = found.ordinary(init_nat, tied)
+            proof = Ceiling(None)
         res = verdict.res
         no_maximum, derivatives = verdict.no_maximum, verdict.derivatives
         nat = to_nat(res.x, n_beta)
@@ -1397,7 +1447,7 @@ class FrailtyFitter(FitterRepr):
             theta = 0.0
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
-            if verdict.maximum in PASSED_CHECKS:
+            if verdict.maximum in (*PASSED_CHECKS, "local maximum"):
                 _warn_boundary(self.family, n_groups)
 
         if len(aliased):

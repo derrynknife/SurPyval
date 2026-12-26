@@ -1044,28 +1044,38 @@ def tied_at_the_end(
     return int(np.sum(D > 1))
 
 
-def refuse_tied(
+def tied_words(
     x: npt.NDArray,
     failed: npt.NDArray,
     n: npt.NDArray,
     inv: npt.NDArray,
     family: str,
     instead: str,
-) -> None:
-    """Refuse (:class:`NoFiniteMaximumError`) what :func:`tied_at_the_end`
-    proves to have no maximum. ``instead`` is what else can be fitted."""
+) -> "tuple[str, str] | None":
+    """What :func:`tied_at_the_end` proves of a Weibull, in words, and what
+    to do, ``instead`` being what else can be fitted; ``None`` where it
+    proves nothing."""
     if family not in ("gamma", "lognormal", "positive_stable"):
-        return
+        return None
     tied = tied_at_the_end(x, failed, n, inv)
     if not tied:
-        return
+        return None
+    return (
+        "in every group with a failure, all of its failures are at the "
+        "group's last age, and {} group{} two or more there together. No "
+        "difference is left within the groups, so the likelihood keeps "
+        "increasing as the Weibull shape and the spread of the frailty grow "
+        "without end".format(tied, " has" if tied == 1 else "s have"),
+        "where a row's count n is of units that share no frailty, give each "
+        f"unit a group of its own; {instead}",
+    )
+
+
+def refuse_tied(words: "tuple[str, str]") -> None:
+    """Refuse (:class:`NoFiniteMaximumError`) what ``words``
+    (:func:`tied_words`) say has no maximum."""
+    what, advice = words
     raise NoFiniteMaximumError(
-        "No finite maximum: in every group with a failure, all of its "
-        "failures are at the group's last age, and {} group{} two or more "
-        "there together. No difference is left within the groups, so the "
-        "likelihood keeps increasing as the Weibull shape and the spread of "
-        "the frailty grow without end. Where a row's count n is of units "
-        "that share no frailty, give each unit a group of its own; {}.".format(
-            tied, " has" if tied == 1 else "s have", instead
-        )
+        f"No finite maximum: {what}, and it has no peak at a usual variance "
+        f"either. {advice[0].upper()}{advice[1:]}."
     )

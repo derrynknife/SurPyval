@@ -1082,7 +1082,7 @@ Frailty
 - **Shared frailty, gamma: WeibullFrailty** (Failures and right censored rows)
 
   - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0.
-  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. It is refused. With one failure to a group, at its end, nothing is known.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused. With one failure to a group, at its end, nothing is known.
   - *Just enough:* ``sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])``, ``sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])``
   - *Just short:* ``sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``
 
@@ -1095,7 +1095,7 @@ Frailty
 - **Shared frailty, lognormal, with a Weibull or an Exponential baseline** (Failures and right censored rows)
 
   - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what its row says.
-  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma. It is refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma, with the same said.
 
 - **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Failures and right censored rows)
 
@@ -1104,7 +1104,7 @@ Frailty
 - **Shared frailty, positive stable, with a Weibull or an Exponential baseline** (Failures and right censored rows)
 
   - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what its row says.
-  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma. It is refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma, with the same said.
 
 - **Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
 
@@ -1436,7 +1436,7 @@ Competing risks and multi-state
 - **CompetingRisksFrailty, every cause a Weibull or an Exponential** (Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units")
 
   - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)
-  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. It is refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused.
   - *Just enough:* ``sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])``
   - *Just short:* ``sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])``
 
