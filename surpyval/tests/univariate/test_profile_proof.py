@@ -8,6 +8,7 @@ seeds were fixed before any result was seen."""
 import json
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy import special
@@ -954,3 +955,76 @@ def test_a_theorem_is_named_only_for_the_data_it_covers():
         said, page = model.maximum_check(), "proofs/equivalence_ageing: "
         assert said.status == "proven" and said.theorem == page + fit
         assert said.exists_theorem == (page + there_is if there_is else "")
+
+
+# -- what a claim is about: each hypothesis that is not met -------------------
+class _Another(type(sp.Weibull)):
+    """A life with a density of its own, by the name of Weibull: with a
+    constant hazard beside the Weibull's, so not one of the theorems'."""
+
+    def Hf(self, x, alpha, beta):
+        return (x / alpha) ** beta + 0.3 * x / alpha
+
+    def hf(self, x, alpha, beta):
+        return beta / alpha * (x / alpha) ** (beta - 1) + 0.3 / alpha
+
+    def log_sf(self, x, *params):
+        return -self.Hf(x, *params)
+
+    def log_df(self, x, *params):
+        return anp.log(self.hf(x, *params)) - self.Hf(x, *params)
+
+
+@pytest.mark.parametrize("build", [sp.Equivalence, sp.ServiceAgeing])
+def test_nothing_is_claimed_of_another_life_by_the_same_name(build):
+    """Not that it is the maximum, nor that there is one or none: the data
+    here are refused for a Weibull, by a theorem about a Weibull."""
+    if build is sp.Equivalence:
+        data, refused = ([10, 4, 7, 9, 12], [3, 1, 2.5, 8, 1]), (
+            [10, 4],
+            [1, 3],
+        )
+    else:
+        data = [8.0, 10, 7, 12], [[4.0], [2, 4, 6, 8.0], [3.5], []]
+        refused = [8.0, 10], [[4.0], [2, 4, 6, 8.0]]
+    with pytest.raises(NoFiniteMaximumError):
+        build(sp.Weibull).fit(*refused)
+    another = build(_Another("Weibull"))
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        model = another.fit(*data)
+        assert model.maximum != "verified" and model.maximum_exists is None
+        said = model.maximum_check()
+        assert said.status == "not known" and "another class" in said.why
+        try:
+            another.fit(*refused)
+        except NoFiniteMaximumError as error:
+            pytest.fail(f"refused by a theorem that is not about it: {error}")
+        except ValueError:
+            pass
+    # Another name of SurPyval's own is its own
+    assert proof.is_own(sp.Galton) and not proof.is_own(another.dist)
+
+
+def test_what_is_held_is_what_is_said():
+    """With both of the power rate's numbers held, neither is said to be
+    free; with one, the proof is of the fit with that one held."""
+    fitter = sp.WeibullServiceAgeing
+    data = [8.0, 10, 7, 12], [[4.0], [2, 4, 6, 8.0], [3.5], []]
+    both = fitter.fit(*data, rate="power", fixed={"theta": 3, "p": 1})
+    said = both.maximum_check()
+    assert said.status == "not known" and "both held" in said.why
+    # (the one with the longest gap still runs: else there is none, by Theorem 9)
+    d = ServiceData(*data, [0, 0, 0, 1])
+    for fixed, words in (
+        ({}, "both free"),
+        ({"theta": 3.0}, "theta held"),
+        ({"theta": 3.0, "p": 1.0}, "both held"),
+    ):
+        found = service.maximum_exists(fitter, d, "power", fixed)
+        assert found.exists is None and words in found.reason
+    # The likelihood at the theta that the data like best is higher than at
+    # the one that is held, and the held fit is not refused for it
+    held = fitter.fit(*data, rate="power", fixed={"p": 1})
+    assert held.maximum == "verified"
+    assert held.neg_ll() <= both.neg_ll() + held.maximum_gap

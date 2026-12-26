@@ -54,6 +54,7 @@ from surpyval.univariate._late_entry_proof import judge as judge_late
 from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
+    OTHER_LIFE,
     SLACK,
     WHY_PROVEN,
     Existence,
@@ -69,6 +70,7 @@ from surpyval.univariate._profile_proof import (
     cover,
     fit_nodes,
     from_z,
+    is_own,
     lowest,
     rows_of,
     settle,
@@ -492,7 +494,7 @@ def refuse_every_k(dist: Any, d: Any) -> None:
     readings, and the rest is linear. If those are all in one proportion,
     and the linear part's total is in the same one, only one combination of
     ``u`` and ``v`` counts."""
-    if canonical_name(dist) != "Exponential" or d.names:
+    if canonical_name(dist) != "Exponential" or d.names or not is_own(dist):
         return
     end, start = np.column_stack([d.h, d.s]), np.column_stack([d.h_lo, d.s_lo])
     entry = np.column_stack([d.hl, d.sl])
@@ -539,6 +541,8 @@ def judge(
     """What is proven of the fit with the distribution's parameters ``own``,
     ``k`` and the coefficients ``beta``. ``full`` takes as long as it needs,
     for a proof asked for and not made at every fit."""
+    if not is_own(dist):
+        return Verdict()
     family = canonical_name(dist)
     if family == "Exponential" and not d.names:
         concave = _exponential(d, float(own[0]), k)
@@ -569,6 +573,8 @@ def judge(
 def maximum_exists(name: str, dist: Any, d: Any) -> Existence:
     """Whether the log-likelihood of ``dist`` on the two clocks of ``d`` has
     a highest value, with no fit made first."""
+    if not is_own(dist):
+        return Existence(None, OTHER_LIFE)
     try:
         refuse_one_age(name, dist, d)
     except NoFiniteMaximumError as refused:
@@ -870,7 +876,7 @@ def refuse_one_age(name: str, dist: Any, d: Any) -> None:
 
     *With none*, and the age inside every range, the probability of each row
     goes to 1, which no parameters give."""
-    if fitted_anyway():
+    if fitted_anyway() or not is_own(dist):
         return
     _refuse_certain_at_an_end(name, d)
     exact = d.i_obs.size > 0
@@ -1015,4 +1021,6 @@ def model_check(model: Any) -> MaximumCheck:
         by = float(value) + float(model.neg_ll())
         if by > 0:
             return MaximumCheck.beaten(there, by)
-    return MaximumCheck.not_known(NO_PATH)
+    return MaximumCheck.not_known(
+        NO_PATH if is_own(model.dist) else OTHER_LIFE
+    )

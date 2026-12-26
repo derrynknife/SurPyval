@@ -76,6 +76,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     not_below_rounding,
@@ -1100,6 +1101,22 @@ def concave_verdict(
             gap = rise + float(proof.short_by or 0.0)
             return Verdict(gap=gap if gap <= PROVEN_WITHIN else None)
     return Verdict(gap=proof.short_by)
+
+
+#: Why nothing is said of a life of the user's own.
+OTHER_LIFE = (
+    "the proofs are about SurPyval's own distributions, and this one is "
+    "another class by the same name"
+)
+
+
+def is_own(dist: Any) -> bool:
+    """Whether ``dist`` is SurPyval's own distribution of its name, which is
+    the one that the theorems are about; a subclass can have any density."""
+    import surpyval
+
+    own = getattr(surpyval, str(canonical_name(dist)), None)
+    return type(dist) is type(own)
 
 
 class Existence(NamedTuple):

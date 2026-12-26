@@ -74,6 +74,7 @@ from surpyval.univariate._late_entry_proof import judge as judge_late
 from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
+    OTHER_LIFE,
     SLACK,
     WHY_PROVEN,
     Existence,
@@ -88,6 +89,7 @@ from surpyval.univariate._profile_proof import (
     concave_verdict,
     fitted,
     from_z,
+    is_own,
     lowest,
     rows_of,
     settle,
@@ -112,7 +114,11 @@ if TYPE_CHECKING:
 _Array = npt.NDArray
 
 #: What is not covered of a power rate.
-ONE_NUMBER = "with theta and p both free there is no proof yet"
+NO_RATE_PROOF = (
+    "with theta and p both free there is no proof yet",
+    "with theta held it is known only by the proof of a fit",
+    "with theta and p both held there is no proof yet",
+)
 
 #: How clear of a tie two effective ages must be for a proof to use their
 #: order, relative to their size.
@@ -134,7 +140,7 @@ def refuse_no_maximum(
     upper limit but may have a peak (fact 3), the refusal to give if the
     search finds none; else ``None``."""
     name = fitter.name
-    if d.i_obs.size == 0:
+    if d.i_obs.size == 0 or not is_own(fitter.dist):
         return None
     since = d.since[d.i_obs]
     at_longest = since >= d.longest
@@ -852,6 +858,8 @@ def judge_power(
 ) -> Verdict:
     """What is proven of a fit with a power rate whose ``p`` was held, of
     the distribution's parameters ``own`` and ``kappa``."""
+    if not is_own(dist):
+        return Verdict()
     family = canonical_name(dist)
     if family == "Weibull" and d.i_tl.size:
         return _power_with_late_entry(d, own, kappa, p, full)
@@ -889,6 +897,8 @@ def judge_p(
 ) -> Verdict:
     """What is proven of a fit with a power rate whose ``theta`` was
     held."""
+    if not is_own(dist):
+        return Verdict()
     made = _points(dist, d)
     if made is None:
         return Verdict()
@@ -985,6 +995,8 @@ def judge(
 ) -> Verdict:
     """What is proven of a fit with an exponential rate, of the
     distribution's parameters ``own`` and ``b`` (``held`` where it was)."""
+    if not is_own(dist):
+        return Verdict()
     family = canonical_name(dist)
     if family == "Exponential" and not (held or d.i_left.size or d.i_int.size):
         concave = _exponential(d, float(own[0]), b)
@@ -1013,6 +1025,8 @@ def maximum_exists(
     """Whether the log-likelihood of a life that ages since a service has a
     highest value, with no fit made first."""
     dist = fitter.dist
+    if not is_own(dist):
+        return Existence(None, OTHER_LIFE)
     try:
         endless = refuse_no_maximum(fitter, d, shape, fixed)
     except NoFiniteMaximumError as refused:
@@ -1036,7 +1050,7 @@ def maximum_exists(
         made = power_path_of(dist, d, 1.0, fixed["p"])
         path = None if made is None else made[0]
     else:
-        return Existence(None, ONE_NUMBER)
+        return Existence(None, NO_RATE_PROOF[len(fixed)])
     if path is None:
         return Existence(None, NO_PATH)
     done = climbed(path)
@@ -1151,7 +1165,7 @@ def model_check(model: Any) -> MaximumCheck:
     elif held == ["theta"]:
         found = judge_p(model.dist, d, own, rate[0], rate[1], True)
     else:
-        return MaximumCheck.not_known(ONE_NUMBER)
+        return MaximumCheck.not_known(NO_RATE_PROOF[len(held)])
     if found.refusal is not None:
         by = theorem_of_existence(
             model.dist, d, model.rate_shape, model.fixed, False
@@ -1176,4 +1190,6 @@ def model_check(model: Any) -> MaximumCheck:
         by = float(value) + float(model.neg_ll())
         if by > 0:
             return MaximumCheck.beaten(there, by)
-    return MaximumCheck.not_known(NO_PATH)
+    return MaximumCheck.not_known(
+        NO_PATH if is_own(model.dist) else OTHER_LIFE
+    )

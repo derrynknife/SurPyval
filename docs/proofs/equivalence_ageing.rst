@@ -246,7 +246,7 @@ changes the highest by :math:`-22 \log c`.
   than 11.3. :math:`\blacksquare`
 
 So with these families a climb can stop on either side. Change the weight of one of the two far units a little, and
-one of the two peaks is lower than the other and still a peak, as the highest at each :math:`k` moves continuously with the weights:
+both are still peaks and one can be lower than the other, as the highest at each :math:`k` moves continuously with the weights:
 no climb is sure of the best of two peaks in general.
 
 Ageing since a service
