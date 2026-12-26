@@ -29,6 +29,7 @@ CASES = [
     (sp.Exponential, "gamma"),
     (sp.Exponential, "inverse_gaussian"),
     (sp.Weibull, "gamma"),
+    (sp.Weibull, "lognormal"),
     (sp.LogNormal, "gamma"),
     (sp.LogNormal, "inverse_gaussian"),
 ]
@@ -105,14 +106,16 @@ def test_a_fit_that_did_not_run_off_is_silent():
 
 
 def test_large_groups_reach_large_sums_with_ordinary_hazards():
-    """A hazard of 1 a unit at entry, 3,000 units a group."""
-    rng = np.random.default_rng([2026122750])
-    x = 10 + rng.exponential(10, 24000)
-    groups = np.repeat(np.arange(8), 3000)
+    """A hazard of 1 a unit at entry, 30,000 units a group: the best is at
+    a rate of 0.1, and the search stops short of it, as it says."""
+    rng = np.random.default_rng([9004, 1])
+    x = 10 + rng.exponential(1, 240000) / 0.1
+    groups = np.repeat(np.arange(8), 30000)
     model, said = told(
         lambda: sp.ExponentialFrailty.fit(x, groups=groups, tl=10.0)
     )
-    assert not said and model.maximum != "no finite maximum"
+    assert not said and model.maximum == "unverified"
+    assert np.all(np.isfinite(model.param_cb("failure_rate")))
 
 
 def _asked(hazard, limit, late=True, baseline=sp.Exponential):
@@ -155,3 +158,25 @@ def test_it_is_asked_with_the_variance_free(family):
         )
     )
     says_so(model, said)
+
+
+def _alive_at_10(seed):
+    """Ten groups of three, all alive at the age 10."""
+    x = []
+    rng = np.random.default_rng([seed])
+    while len(x) < 30:
+        ages = 10 * rng.exponential(1, 3) / rng.gamma(0.5, 2.0)
+        x += list(ages) if np.all(ages > 10) else []
+    fitter = FrailtyFitter.create(sp.Weibull, "positive_stable")
+    groups = np.repeat(np.arange(10), 3)
+    return told(lambda: fitter.fit(x, groups=groups, tl=10.0))
+
+
+def test_a_positive_stable_frailty_with_and_without_a_best():
+    says_so(*_alive_at_10(2026122754))
+    # large hazards are no sign of it for this law, whose mean is infinite:
+    # far out the likelihood is lower than at this fit
+    model, said = _alive_at_10(2026122756)
+    assert not said and model.maximum == "not proven"
+    alpha, beta = model.dist_params
+    assert (10 / alpha) ** beta > ASKED_PAST

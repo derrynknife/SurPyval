@@ -147,6 +147,14 @@ def ran_off(
             at[i] = value
         return neg_ll(anp.array(at))
 
+    # The frailty's variance is searched again as the likelihood may tend to
+    # its limit only as that moves too. With H and A a group's hazards to its
+    # exits and its entries, both raised alike: for a gamma the limit is at
+    # any variance, (A / H)^nu for a group without a failure. An inverse
+    # Gaussian has exp(-(sqrt(1 + 2 theta H) - sqrt(1 + 2 theta A)) / theta),
+    # which goes to 0 but where theta grows with H; so do the positive
+    # stable's exp(A^alpha - H^alpha) but where alpha falls to 0 (theta to
+    # 1), and the lognormal's but where its variance grows.
     slope = grad(lower)
     limit = float(neg_ll(np.asarray(u, dtype=float))) + _AS_HIGH
     with np.errstate(all="ignore"):
