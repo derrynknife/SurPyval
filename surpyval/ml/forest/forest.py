@@ -57,7 +57,7 @@ from surpyval.utils.surpyval_data import (
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 
 def _warn_zero_probability(
@@ -297,6 +297,10 @@ class RandomSurvivalForest(
         )
 
     @classmethod
+    @refuses_arguments(
+        penalizer="A forest has no coefficients to penalise: keep its trees "
+        "small by max_depth, min_leaf_samples and min_leaf_failures."
+    )
     @takes_unit
     @refuses_surpyval_data_with(
         "RandomSurvivalForest.fit takes arrays, not a SurpyvalData: pass "

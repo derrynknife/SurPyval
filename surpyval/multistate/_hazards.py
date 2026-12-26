@@ -20,7 +20,10 @@ class TransitionHazards:
     asks, not a prediction. ``reset``: the times are times in a state, so
     that no later start of a prediction avoids the first of them.
     ``signed``: an additive hazard is given as it is where it is below 0,
-    and what comes of it is judged by the caller."""
+    and what comes of it is judged by the caller. With ``jumps``
+    (:class:`~surpyval.multistate._jumps.Jumps`), the hazards given are
+    those between its instants, and the solver steps over each with its
+    matrix."""
 
     def __init__(
         self,
@@ -30,6 +33,7 @@ class TransitionHazards:
         fitting: bool = False,
         reset: bool = False,
         signed: bool = False,
+        jumps: Any = None,
     ) -> None:
         self.values = values
         self.models = models
@@ -37,9 +41,12 @@ class TransitionHazards:
         self.fitting = fitting
         self.reset = reset
         self.signed = signed
+        self.jumps = jumps
 
     def __call__(self, t: npt.NDArray, rate: bool) -> npt.NDArray:
-        return self.values(t, rate)
+        if self.jumps is None:
+            return self.values(t, rate)
+        return self.jumps.continuous(self.values(t, rate), t, rate)
 
     def undefined(self, t: float, j: int) -> str:
         """That transition ``j`` has no hazard at ``t``, why, and what

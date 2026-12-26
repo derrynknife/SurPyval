@@ -55,7 +55,11 @@ from surpyval.utils.surpyval_data import (
 )
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
-from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_arguments,
+    who_takes,
+)
 
 Random = np.random.Generator | np.random.RandomState
 
@@ -486,6 +490,10 @@ class SurvivalTree(
         )
 
     @classmethod
+    @refuses_arguments(
+        penalizer="A tree has no coefficients to penalise: keep it small by "
+        "max_depth, min_leaf_samples and min_leaf_failures."
+    )
     @takes_unit
     @refuses_surpyval_data_with(
         "SurvivalTree.fit takes arrays, not a SurpyvalData: pass x=data.x, "

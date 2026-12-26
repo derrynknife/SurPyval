@@ -11,7 +11,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
-from surpyval import Weibull, WeibullPH
+from surpyval import Geometric, Poisson, Weibull, WeibullPH
 from surpyval.multistate import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -348,3 +348,64 @@ def test_the_products_and_exponentials_of_a_grid():
     sizes = 10.0 ** r.uniform(-12, 1, 400)
     A = sizes[:, None, None] * r.uniform(-0.3, 0.3, (400, 3, 3))
     assert_allclose(_exponentials(A), expm(A), rtol=0, atol=1e-13)
+
+
+@pytest.mark.parametrize("covariates", [False, True])
+def test_the_gradient_of_the_truncated_likelihood(covariates, monkeypatch):
+    """The adjoint of the product integrals, with the hazards' own
+    derivatives, against central differences of the likelihood at ten points
+    about the fit."""
+    from surpyval.multistate import _truncation
+
+    df = _register(40, 1)
+    kept = {}
+    exact = _truncation.TruncatedLikelihood.gradient
+
+    def keep(self, pack, theta):
+        kept["at"] = (self, pack, theta.copy())
+        return exact(self, pack, theta)
+
+    monkeypatch.setattr(_truncation.TruncatedLikelihood, "gradient", keep)
+    kw = dict(tl=df["tl"], i=df["i"], transitions=list(PARS), tr=df["tr"])
+    args = (df["x"], df["e"], df["state"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if covariates:
+            Z = pd.DataFrame({"z": (df["i"] % 2).to_numpy(dtype=float)})
+            ParametricMultiStateRegression.fit(args[0], Z, *args[1:], **kw)
+        else:
+            ParametricMultiState.fit(*args, **kw)
+    like, pack, theta = kept["at"]
+
+    def value(at):
+        return like.neg_ll(pack.rebuild(pack.from_search(at)))
+
+    rng = np.random.default_rng(3)
+    for _ in range(10):
+        at = theta + rng.normal(0.0, 0.15, theta.size)
+        steps = 2e-5 * np.eye(at.size)
+        expected = [(value(at + e) - value(at - e)) / 4e-5 for e in steps]
+        assert_allclose(exact(like, pack, at), expected, rtol=1e-6, atol=1e-6)
+
+
+def test_right_truncation_on_counts_is_refused_naming_the_way_out():
+    rng = np.random.default_rng(1)
+    x = rng.poisson(1.7, 3000).astype(float)
+    tr = rng.integers(1, 6, 3000).astype(float)
+    seen = (x <= tr) & (x > 0)
+    x, tr = x[seen], tr[seen]
+    n = x.size
+    for dist in (Poisson, Geometric):
+        with pytest.raises(ValueError, match=r"own fit\(x, tr=...\)"):
+            ParametricMultiState.fit(
+                x,
+                ["b"] * n,
+                ["a"] * n,
+                i=np.arange(n),
+                tr=tr,
+                tl=np.zeros(n),
+                dist=dist,
+            )
+    # the way the refusal names recovers the mean
+    own = Poisson.fit(x, tl=np.zeros(n), tr=tr)
+    assert_allclose(own.params[0], 1.7, rtol=0.1)

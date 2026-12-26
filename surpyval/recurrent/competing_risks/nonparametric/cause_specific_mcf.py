@@ -27,7 +27,7 @@ from surpyval.recurrent.nonparametric.mcf import (
     NonParametricCounting,
     _lawless_nadeau_var,
     _observation_origin,
-    _set_jackknife,
+    set_jackknife,
 )
 from surpyval.serialisation import (
     Codec,
@@ -86,7 +86,7 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
-    _set_jackknife(model, data, counted=label_mask(data.e, cause))
+    set_jackknife(model, data, counted=label_mask(data.e, cause))
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.
@@ -206,6 +206,9 @@ class CauseSpecificMCF(SerialisableMixin):
     >>> model.mcf([4, 10], "seal")
     array([1.5, 2. ])
     """
+
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty

@@ -35,6 +35,7 @@ from surpyval.utils.ways_out import by_own_fit, kind_of, who_takes
 from surpyval.utils.weights import (
     BAYES_INSTEAD,
     BAYES_WHY,
+    TAKES_WEIGHTS,
     refuse_weighted_data,
 )
 
@@ -3807,11 +3808,7 @@ def lost_message(
         by_fit, forms = by_own_fit(bayesian, forms, kind, "data")
     takes += [who_takes(form, kind).removesuffix(".") for form in forms]
     if "weights" in lost:
-        takes.append(
-            "weights w are taken by KaplanMeier, NelsonAalen, "
-            "FlemingHarrington, the parametric distributions (MLE), the "
-            "parametric regressions, CoxPH and CompetingRisks"
-        )
+        takes.append(f"weights w are taken by {TAKES_WEIGHTS}")
     if "time_varying_covariates" in parts:
         takes.append(
             "fit_tvc takes the time-varying covariates (fit(data) calls it "
