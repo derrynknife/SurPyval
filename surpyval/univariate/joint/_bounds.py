@@ -246,13 +246,13 @@ def region(model: JointModel) -> Any:
         )
         return lik.layout.unpack(u)
 
-    def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
-        """Each item's nodes at the reported parameters ``own`` of the
-        likelihood's model ``lik``, with the likelihood by them, and its
-        mode and root (searched from ``start``, or from the prior's mean
-        where that is better for the item)."""
+    def placement(lik: Any, own: dict, start: tuple) -> tuple:
+        """Each item's nodes at the parameters ``own`` of the likelihood's
+        model ``lik``, with the likelihood by them, and its mode and root
+        (searched from ``start``, or from the prior's mean where that is
+        better for the item)."""
         _, found, placed = settled_nodes(
-            internal(lik, own), lik, arrays, start, far=True, beyond=beyond
+            own, lik, arrays, start, far=True, beyond=beyond
         )
         return placed, found
 
@@ -277,7 +277,8 @@ def region(model: JointModel) -> Any:
     at_fit = at_prior
     with np.errstate(all="ignore"):
         try:
-            own, entry = placement(fitted, estimate[mask], at_prior)[-1]
+            at_estimate = internal(fitted, estimate[mask])
+            own, entry = placement(fitted, at_estimate, at_prior)[-1]
             at_fit = (own[0], None if entry is None else entry[0])
         except (ValueError, np.linalg.LinAlgError, ArithmeticError):
             # (no likelihood there: every search fails, and warns)
@@ -315,30 +316,29 @@ def region(model: JointModel) -> Any:
 
     # The last point whose nodes were held against others and stand all around
     # it (``Placed.sure``), of each of the edges' models: where, how far
-    # around, its modes and its split
+    # around, and its split; and the modes of the last point next to it
     beside: dict[bytes, tuple] = {}
 
     def placed_at(lik: Any, mask: npt.NDArray, theta: npt.NDArray) -> tuple:
         """:func:`placement` at ``theta``, from the last sure point if that is
         next to it."""
-        own = theta[mask]
-        kept = beside.get(mask.tobytes())
+        key = mask.tobytes()
+        own = internal(lik, theta[mask])
+        kept = beside.get(key)
         if kept is not None:
-            where, around, modes, finer = kept
+            where, around, finer, modes = kept
             if np.all(np.abs(theta - where) <= around):
-                near = near_nodes(
-                    internal(lik, own), lik, arrays, modes, finer
-                )
+                near = near_nodes(own, lik, arrays, modes, finer)
                 if near is not None:
-                    return near[2], near[1]
+                    _, found, placed = near
+                    modes = whitened_modes(own, lik, arrays, found)
+                    beside[key] = where, around, finer, modes
+                    return placed, found
         start = at_fit if lik is fitted else at_prior
         placed, found = placement(lik, own, start)
         if placed.sure:
-            modes = whitened_modes(internal(lik, own), lik, arrays, found)
-            beside[mask.tobytes()] = (
-                *(theta.copy(), room(theta)),
-                *(modes, placed.finer),
-            )
+            modes = whitened_modes(own, lik, arrays, found)
+            beside[key] = theta.copy(), room(theta), placed.finer, modes
         return placed, found
 
     # The last point's modes, for its gradient, which a search asks for
