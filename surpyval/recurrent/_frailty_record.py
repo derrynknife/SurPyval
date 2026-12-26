@@ -42,8 +42,6 @@ def shared_exists(model: Any) -> "tuple[bool | None, str, str]":
         return exists, why, ""
     if not exists:
         return False, why, f"{_PAGE} {20 if 'limit' in why else 5}"
-    if isinstance(model.dist, SplineNHPP):
-        return True, why, ""
     if _nested(model):
         return True, why, f"{_PAGE} 18"
     if model.family == "inverse_gaussian":
@@ -107,6 +105,8 @@ def _higher(model: Any) -> "Callable[[Any], float]":
 
 def fit_theorem(model: Any) -> str:
     """The theorem behind a fit that is proven as it is made."""
+    if getattr(model, "theta_given", False):
+        return f"{_PAGE} 16"
     if isinstance(getattr(model, "dist", None), SplineNHPP):
         return f"{_PAGE} 17"
     return f"{_PAGE} 9"
@@ -126,4 +126,5 @@ def check_causes_fit(model: Any) -> MaximumCheck:
 
 def check_cox_fit(model: Any) -> MaximumCheck:
     """Of a ``RecurrentCoxFrailtyModel``."""
-    return _said(check_recurrent_cox_frailty(model), f"{_PAGE}s 9 and 16")
+    by = f"{_PAGE} 16" if model.theta_given else f"{_PAGE}s 9 and 16"
+    return _said(check_recurrent_cox_frailty(model), by)

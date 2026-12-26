@@ -110,6 +110,7 @@ from surpyval.univariate.regression.frailty.families import (
     whole_counts,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.frailty_proof import Verdict
 from surpyval.utils.linalg import no_wald_at_an_end
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.model_data import RecurrentData
@@ -746,6 +747,7 @@ def fit_shared_frailty(
     cluster: Any = None,
     init: ArrayLike | None = None,
     regression: bool = False,
+    _part: bool = False,
 ) -> SharedFrailtyModel:
     """
     Fit a shared-frailty Poisson process with the baseline intensity
@@ -837,7 +839,7 @@ def fit_shared_frailty(
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
     ran_off = ran_off or refuse_or_flag(
-        no_best_shape(dist, layout, Zk / sd, family)
+        no_best_shape(dist, layout, Zk / sd, family, _part)
     )
     lik_s = _Likelihood(dist, layout, Zk / sd, family)
     units = (
@@ -919,14 +921,20 @@ def fit_shared_frailty(
         (search, best),
         (null, res0),
         n_obs,
-        lambda at: prove_shared(
-            dist,
-            layout,
-            Zk / sd,
-            at,
-            family,
-            in_fit=True,
-            neg_ll=_FloatLikelihood(lik_s),
+        # (an end of a nested frailty is where its search starts: a proof
+        # that follows the likelihood out would only take the start too far)
+        lambda at: (
+            Verdict(None, None, "an end of a nested frailty")
+            if _part
+            else prove_shared(
+                dist,
+                layout,
+                Zk / sd,
+                at,
+                family,
+                in_fit=True,
+                neg_ll=_FloatLikelihood(lik_s),
+            )
         ),
         ran_off,
     )

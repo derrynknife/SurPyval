@@ -390,10 +390,14 @@ def has_maximum(
     if found is None:
         return None, "the log intensity is not known to be a line"
     h, lines = found
+    if h.rises is not None:
+        return None, "of a spline it is only known where the fit is proven"
+    nested = getattr(lik, "n_frailty", 1) == 2
     phi, edges = _coordinates(h, dists, lines, bases, coefs, span)
     if edges:
         with np.errstate(all="ignore"):
-            none = len(dists) == 1 and proves_none(law(h, edges), phi)
+            none = not nested and len(dists) == 1
+            none = none and proves_none(law(h, edges), phi)
         if none:
             return False, "the likelihood rises as the shape falls to 0"
         return None, (
@@ -401,7 +405,7 @@ def has_maximum(
             "highest as the shape goes to 0"
         )
     family = law(h)
-    if h.at_end and runs_to_the_end(family, phi):
+    if h.at_end and not nested and runs_to_the_end(family, phi):
         return False, (
             "the likelihood only rises to a limit as the shape and the "
             "variance run off"
@@ -413,7 +417,7 @@ def has_maximum(
         off = None if some is None else family.runs_off(some.phi[0])
     if some is None:
         return None, "without a frailty there may be no maximum"
-    if off is None and _skewed_to_the_left(family):
+    if off is None and not nested and _skewed_to_the_left(family):
         return True, (
             "the logs of the ends are skewed to the left, so that some "
             "point is above the limit as the shape and the variance run off"
@@ -508,7 +512,7 @@ def tied_at_the_end(dist: Any, layout: Any, family: str) -> "str | None":
 
 
 def no_best_shape(
-    dist: Any, layout: Any, Z: NDArray, family: str
+    dist: Any, layout: Any, Z: NDArray, family: str, part: bool = False
 ) -> "str | None":
     """Why a shared-frailty process has no maximum with ``dist`` as its
     intensity, where that is proven: :func:`tied_at_the_end`; or a power law
@@ -517,6 +521,11 @@ def no_best_shape(
     one event at most to a cluster, at its end, and a gamma frailty
     (:func:`surpyval.utils.frailty_proof.runs_to_the_end`). It needs no
     fit.
+
+    With ``part`` the model is one end of a nested frailty, where the other
+    variance is 0. That the likelihood has no bound there, or that it rises
+    in one direction whatever the frailty, is so of the nested model too. That
+    it stays below a limit is not, and is not asked.
     """
     tied = tied_at_the_end(dist, layout, family)
     if tied is not None:
@@ -532,7 +541,7 @@ def no_best_shape(
                 "watched). Watch for longer, or fit HPP."
             )
     law = _LAWS.get(family)
-    found = shared_histories(dist, layout, Z)
+    found = None if part else shared_histories(dist, layout, Z)
     if law is None or found is None:
         return None
     h, _ = found

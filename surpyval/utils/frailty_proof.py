@@ -1357,9 +1357,10 @@ class Verdict(NamedTuple):
     #: The most that the log-likelihood is anywhere above the fit's, or
     #: ``None`` where that is not proven.
     gap: "float | None"
-    #: Coordinates and a variance that are better than the fit's, by more
-    #: than :data:`PROVEN_WITHIN`, where they turned up.
-    better: "tuple[NDArray, float] | None"
+    #: Coordinates and a variance (both, of a nested frailty) that are
+    #: better than the fit's, by more than :data:`PROVEN_WITHIN`,
+    #: where they turned up.
+    better: "tuple[NDArray, Any] | None"
     #: Why there is no proof.
     why: str = ""
     #: How many ceilings it took.
