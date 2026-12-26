@@ -1131,6 +1131,7 @@ proven = "yes"
 where = [
     "univariate/_equivalence_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "WeibullEquivalence",
@@ -1161,6 +1162,7 @@ proven = "yes"
 where = [
     "univariate/_equivalence_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "ExponentialEquivalence",
@@ -1184,6 +1186,7 @@ proven = "yes"
 where = [
     "univariate/_equivalence_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 needs = "As for a Weibull."
 needs_is = "exact"
@@ -1208,6 +1211,7 @@ proven = "no"
 where = [
     "univariate/_equivalence_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "GammaEquivalence",
@@ -1225,6 +1229,7 @@ on = "those, but for a Gamma with rows that are not failures"
 where = [
     "univariate/_equivalence_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "WeibullEquivalence[covariates]",
@@ -1242,15 +1247,16 @@ on = "nearly all; not some small samples with intervals, whose two ends come tog
 where = [
     "univariate/_service_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "WeibullServiceAgeing",
     "LogNormalServiceAgeing",
     "LogLogisticServiceAgeing",
 ]
-needs = "With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failures had different numbers of services before them; and no rate puts every failure at one effective age that every other item allows (two failures of different histories can be, three only by chance)."
+needs = "With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failed items differ in that longest time; two differ in their number of services; and no rate puts every failure at one effective age that every other item allows."
 needs_is = "enough"
-none_where = "Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item."
+none_where = "Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say."
 
 [[row]]
 section = "Parametric regression"
@@ -1263,6 +1269,7 @@ on = "nearly all, as above"
 where = [
     "univariate/_service_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "ExponentialServiceAgeing",
@@ -1282,6 +1289,7 @@ proven = "no"
 where = [
     "univariate/_service_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "GammaServiceAgeing",
@@ -1298,6 +1306,7 @@ proven = "yes"
 where = [
     "univariate/_service_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 cases = [
     "WeibullServiceAgeing[power]",
@@ -1316,6 +1325,7 @@ proven = "no"
 where = [
     "univariate/_service_proof.py",
     "univariate/_profile_proof.py",
+    "proofs/equivalence_ageing",
 ]
 none_where = "Some failure is at the longest time since a service of any item; or some rate puts every failure at one effective age."
 peak = "no"

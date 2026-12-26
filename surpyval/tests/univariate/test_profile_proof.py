@@ -749,3 +749,24 @@ def test_a_fitted_model_says_what_is_proven():
         best = sp.WeibullServiceAgeing.fit(x, **given)
     assert model.neg_ll() - there.neg_ll() >= check.by - 1e-6 > 0
     assert best.neg_ll() <= there.neg_ll()
+
+
+def test_failures_that_draw_together_as_b_runs_off():
+    """No finite rate gives them one effective age, and there is no upper
+    limit all the same: Theorem 8 of docs/proofs/equivalence_ageing.rst."""
+    fit = sp.LogNormalServiceAgeing.fit
+    # gaps (3, 10) and (10, 1): 2 x 7 is more than the 9 taken back
+    with pytest.raises(NoFiniteMaximumError, match="as b grows"):
+        fit([13.0, 11.0], [[3.0], [10.0]])
+    # gaps (3, 1) and (5, 1): 2 x 3 is more than 1 + 1
+    with pytest.raises(NoFiniteMaximumError, match="as b falls"):
+        fit([4.0, 6.0], [[3.0], [5.0]])
+
+    def highest(b, gaps):
+        y = np.log([np.sum(np.expm1(b * np.array(g))) / b for g in gaps])
+        last = sum(g[-1] for g in gaps)
+        return -2 * np.log(np.std(y)) + b * last - y.sum()
+
+    up = [highest(b, [(3, 10), (10, 1)]) for b in (0.5, 1.0, 2.0, 4.0)]
+    down = [highest(-b, [(3, 1), (5, 1)]) for b in (1.0, 2.0, 4.0, 8.0)]
+    assert np.all(np.diff(up) > 0) and np.all(np.diff(down) > 0)

@@ -54,6 +54,8 @@ whose ends come together as ``b`` goes to minus infinity.
 
 from __future__ import annotations
 
+from collections import Counter
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -138,6 +140,25 @@ def refuse_no_maximum(
     refusal = None
     if canonical_name(fitter.dist) != "Exponential":
         refusal = _one_effective_age(name, d, shape, fixed)
+    if (
+        refusal is None
+        and shape == "exponential"
+        and "b" not in fixed
+        and canonical_name(fitter.dist) != "Exponential"
+    ):
+        end = _drawn_together(d)
+        if end is not None:
+            way = "grows" if end > 0 else "falls"
+            refusal = no_maximum_refusal(
+                name,
+                f"as b {way} without end the effective ages of all the "
+                "failures draw together, faster than their rates of ageing "
+                "take back, so a life ever more concentrated there explains "
+                "the data ever better",
+                "Give the fit failures that differ more in their services, "
+                "or units still running, or hold b with fixed={'b': ...}",
+                wrong="has no upper limit",
+            )
     if refusal is None and grows and exact and at_longest.all():
         what = "b" if shape == "exponential" else "p"
         refusal = no_maximum_refusal(
@@ -166,6 +187,52 @@ def refuse_no_maximum(
             "line), or use rate='exponential'",
             wrong="has no upper limit",
         )
+    return None
+
+
+def _drawn_together(d: ServiceData) -> float | None:
+    """Of failures alone: the end, ``inf`` or ``-inf``, that ``b`` can go to
+    with their effective ages drawing together so fast that a life closing on
+    them has no upper limit; ``None`` where neither is.
+
+    The log ages come together like ``exp(-|b| w)``, which lets the shape
+    grow to give ``R |b| w`` for ``R`` failures; the rates and ages at the
+    failures take back ``|b| sum n (m - s)`` as ``b`` rises and ``|b| sum n
+    s`` as it falls, and add ``R log |b|``. So there is no limit where the
+    first is no less than the second. As ``b`` rises that takes one longest
+    gap ``m`` for all, as often in each; ``w`` is ``m`` less the longest gap
+    that is not as often in each. As it falls it takes one number of gaps for
+    all, and ``w`` is the shortest gap that is not as often in each. In
+    fractions, of the times as they are given (Theorem 8 of
+    docs/proofs/equivalence_ageing.rst)."""
+    if d.i_obs.size != d.x.size or d.i_tl.size:
+        return None
+    lists = []
+    for end, times in zip(d.x, d.services):
+        edges = [Fraction(0), *(Fraction(float(t)) for t in times)]
+        edges.append(Fraction(float(end)))
+        lists.append([b - a for a, b in zip(edges, edges[1:])])
+    n = [int(v) for v in d.n]
+    R = sum(n)
+    counts = [Counter(gaps) for gaps in lists]
+    apart = {
+        gap
+        for gap in set().union(*counts)
+        if len({count[gap] for count in counts}) > 1
+    }
+    longest = [max(gaps) for gaps in lists]
+    since = [gaps[-1] for gaps in lists]
+    if len(set(longest)) == 1 and (longest[0] not in apart or not apart):
+        m = longest[0]
+        w = m - max(apart) if apart else m
+        if R * w >= sum(k * (m - s) for k, s in zip(n, since)):
+            return np.inf
+    if len(set(longest)) == 1 and all(s == longest[0] for s in since):
+        # (as long after a service as any, but not as often: R log b is left)
+        return np.inf
+    if len({len(gaps) for gaps in lists}) == 1 and apart:
+        if R * min(apart) >= sum(k * s for k, s in zip(n, since)):
+            return -np.inf
     return None
 
 

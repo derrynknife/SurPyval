@@ -634,70 +634,70 @@ Parametric regression
      - Tested before the fit
      - Yes
      -
-     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of an Exponential
      - Any censoring, with or without late entry, no covariates
      - Likelihood
      - Known where the fit is proven
      - Yes
      -
-     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of a Gamma
      - Failures alone, no late entry
      - Likelihood
      - Tested before the fit
      - Yes
      -
-     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of a Gamma
      - With units running, or found failed
      - Likelihood
      - Not known: data proven to have none are refused
      - No
      -
-     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scales
      - Covariates; or no failure seen, and inspections alone; or a Weibull with failures and units running of which some entered late (no covariates)
      - Likelihood
      - Known where the fit is proven
      - On some data: those, but for a Gamma with rows that are not failures
      -
-     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate
      - Any censoring, no late entry
      - Likelihood
      - Known where the fit is proven
      - On some data: nearly all; not some small samples with intervals, whose two ends come together as b falls
      -
-     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Service ageing of an Exponential, exponential rate
      - Any censoring; failures and items running with late entry
      - Likelihood
      - Known where the fit is proven
      - On some data: nearly all, as above
      -
-     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Service ageing of a Gamma, exponential rate
      - With items running, or found failed
      - Likelihood
      - Not known: with failures alone it is known, and proven, as for a Weibull
      - No
      -
-     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Service ageing, power rate with p held
      - Any censoring, no late entry (a Weibull's failures and items running with it); of a Gamma, failures alone
      - Likelihood
      - Known where the fit is proven
      - Yes
      -
-     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Service ageing, power rate with both parameters free
      - Any
      - Likelihood
      - The data decide it: there is none where a failure is at the longest time since a service of any item; else not known
      - No
      - No
-     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - ``ExcessHazard``
      - Any
      - Likelihood
@@ -801,8 +801,8 @@ Parametric regression
 
 - **Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate** (Any censoring, no late entry)
 
-  - *Enough:* With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failures had different numbers of services before them; and no rate puts every failure at one effective age that every other item allows (two failures of different histories can be, three only by chance).
-  - *There is none where:* Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item.
+  - *Enough:* With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failed items differ in that longest time; two differ in their number of services; and no rate puts every failure at one effective age that every other item allows.
+  - *There is none where:* Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say.
 
 - **Service ageing of an Exponential, exponential rate** (Any censoring; failures and items running with late entry)
 
