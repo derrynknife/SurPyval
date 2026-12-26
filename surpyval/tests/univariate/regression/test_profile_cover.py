@@ -199,3 +199,18 @@ def test_what_it_does_not_cover_it_says():
             if few.boxes:
                 break
     assert (few.gap, few.why) == (None, "too many boxes were needed")
+
+
+def test_a_gap_past_the_limit_is_not_a_proof(monkeypatch):
+    """The cover's gap and what the fit is short by can each be within the
+    limit, and together past it."""
+    model = IntervalCoxPH.fit(**TWO_PEAKS)
+    beta = np.asarray(model.beta, dtype=float)
+    for gap, short, status in (
+        (0.4 * PROVEN_WITHIN, 0.4 * PROVEN_WITHIN, "proven"),
+        (0.8 * PROVEN_WITHIN, 0.8 * PROVEN_WITHIN, "exists"),
+    ):
+        found = profile.Cover(beta, model.log_likelihood + short, gap, 1)
+        monkeypatch.setattr(profile, "check", lambda _, found=found: found)
+        assert profile.maximum_check(model).status == status
+        assert model.maximum == "not proven"

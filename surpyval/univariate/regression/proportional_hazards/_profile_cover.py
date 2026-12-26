@@ -515,9 +515,15 @@ def maximum_check(model: Any) -> MaximumCheck:
         return MaximumCheck.beaten(better, short, why, exists=exists)
     if found.gap is None:
         return MaximumCheck.not_known(found.why)
+    gap = max(found.gap + short, 0.0)
+    if not gap <= PROVEN_WITHIN:
+        # (each is within the limit, and the two together are not)
+        return MaximumCheck.exists(
+            f"nothing is higher than the fit by more than {gap:.2g}, which "
+            f"is above the {PROVEN_WITHIN:.0e} that counts as proven"
+        )
     return MaximumCheck.proven(
-        max(found.gap + short, 0.0),
-        "a ceiling on the likelihood over every value of the coefficients",
+        gap, "a ceiling on the likelihood over every value of the coefficients"
     )
 
 
