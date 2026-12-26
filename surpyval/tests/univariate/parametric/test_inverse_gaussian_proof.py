@@ -7,7 +7,6 @@ import warnings
 
 import numpy as np
 import pytest
-from mpmath import mp
 from scipy import special
 from scipy.optimize import minimize
 
@@ -297,6 +296,7 @@ def test_the_best_law_with_an_infinite_mean():
 def test_the_rounding_of_a_unit_all_but_sure_to_have_failed():
     """The chance is then the difference of two Mills' ratios close
     together."""
+    mp = pytest.importorskip("mpmath").mp
     v, h, x = 0.0013, 7.9e-6, 0.023
     none = np.zeros(0)
     rows = inverse_gaussian_proof.Rows(

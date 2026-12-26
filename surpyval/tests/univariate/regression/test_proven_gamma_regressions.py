@@ -7,7 +7,6 @@ import warnings
 
 import numpy as np
 import pytest
-from mpmath import mp
 from scipy import special
 from scipy.optimize import minimize
 
@@ -173,6 +172,7 @@ def test_a_coefficient_held(last):
 def least_bend(kind, k, first, last):
     """The size of the second derivative of a row's log-likelihood: the mean
     less the variance of a Gamma known to be in the row's range."""
+    mp = pytest.importorskip("mpmath").mp
     ends = {
         "running": (first, mp.inf),
         "found failed": (0, first),
@@ -188,6 +188,7 @@ def test_the_second_derivatives_near_a_point(kind, monkeypatch):
     """While no ``v`` moves by more than ``move`` the size of each row's
     second derivative is at least the one that the rise is worked out from,
     and that is close to it for a small ``move``."""
+    mp = pytest.importorskip("mpmath").mp
     rng = np.random.default_rng([20261226, 11, len(kind)])
     lines, none = np.zeros((0, 2)), np.zeros(0)
     X, n = np.eye(2), np.ones(2)
