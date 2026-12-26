@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._no_best_fit import order_of_counts
 from ._shape_cover import (
@@ -29,6 +29,7 @@ from ._shape_cover import (
     Watch,
     below_the_near_ends,
     cover,
+    gap_of,
     watch_of,
 )
 
@@ -197,7 +198,7 @@ def prove_shape(
             usable = np.all(np.isfinite(better)) and _held(fit, better)
             return None, better if usable else None
     size = float(np.sum(fit.watch.counts)) + fit.watch.x.size + abs(value)
-    return not_below_rounding(max(found.top - value, 0.0), size), None
+    return gap_of(found.top, value, size), None
 
 
 def _held(fit: _Fit, params: NDArray) -> bool:

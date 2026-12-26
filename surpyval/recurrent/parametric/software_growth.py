@@ -414,6 +414,13 @@ def fit_against_limits(
             none = _none_is_best(fitter, data)
             if none:
                 raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+            start = (
+                _better_curve(fitter, data, model) if none is None else None
+            )
+            if start is not None:
+                other, again = run(start)
+                if _log_likelihood(other) > max(limits):
+                    return _warned(other, again)
             if none is None:
                 model.maximum = "no finite maximum"
                 _warn_at_the_limit(fitter)
@@ -449,6 +456,18 @@ def _none_is_best(fitter: Any, data: Any) -> bool | None:
         return no_best_inflection(fitter, data, _LOOKED) or None
     exists = best_answer(fitter, data).exists
     return None if exists is None else not exists
+
+
+def _better_curve(fitter: Any, data: Any, model: Any) -> Any:
+    """The parameters of an ``InflectionS`` that the cover finds to be more
+    likely than ``model``, a fit that is no better than the limit; ``None``
+    where it finds none. (For the other models ``best_curve`` does this.)"""
+    from ._inflection_cover import is_inflection, prove_inflection
+
+    if not is_inflection(fitter):
+        return None
+    found = prove_inflection(fitter, data, model.params, _LOOKED)
+    return None if found is None else found[1]
 
 
 def _warn_at_the_limit(fitter: Any) -> None:

@@ -158,3 +158,41 @@ def test_a_lloyd_lipow_is_proven_on_its_edges_too():
 def test_the_plane_is_no_proof_away_from_the_best(params):
     failures, trials = np.array([6.0, 5, 4, 3, 3, 2]), np.full(6, 10.0)
     assert prove_line(failures, trials, np.arange(1.0, 7), params) is None
+
+
+@pytest.mark.parametrize(
+    "failures, trials, chance",
+    [
+        # Two chances, two parameters: each its own share
+        ([1, 2], [3, 2], [1 / 3, 1.0]),
+        ([11, 8], [11, 27], [1.0, 8 / 27]),
+        ([0, 1, 1, 2, 1, 2], [3, 2, 2, 3, 1, 2], None),
+        ([3, 3, 1], [3, 4, 9], None),
+    ],
+)
+def test_no_chance_of_failure_is_above_1(failures, trials, chance):
+    # Every trial of a configuration failed. The likelihood was the same at
+    # any chance from 1 up there, and the fit had chances to 2.04
+    failures, trials = np.array(failures, float), np.array(trials, float)
+    with pytest.warns(UserWarning, match="edge of the parameters"):
+        model = CrowAMSAADiscrete.fit(failures, trials)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    fitted = 1.0 - model.reliability(np.arange(1, failures.size + 1))
+    assert fitted.max() == pytest.approx(1.0, abs=1e-9)
+    assert fitted.max() <= 1.0 + 1e-12
+    if chance is not None:
+        assert fitted == pytest.approx(chance, abs=1e-6)
+    # Against the likelihood written out, over the models there are
+    rng = np.random.default_rng([SEED, 9])
+    beta = np.exp(rng.uniform(-4, 3, 50_000))
+    lam = -np.expm1(-rng.exponential(1.0, 50_000)) * trials[0] ** (1 - beta)
+    value = log_likelihood(configurations(lam, beta, trials), failures, trials)
+    assert value.max() <= model.log_likelihood + 1e-6
+
+
+def test_a_configuration_that_all_failed_and_the_best_inside():
+    failures, trials = np.array([4, 7, 0]), np.array([12, 9, 1])
+    with_all = np.array([5, 1, 3, 4]), np.array([14, 1, 15, 20])
+    for F, N in ((failures, trials), with_all):
+        model = CrowAMSAADiscrete.fit(F, N)
+        assert np.all(model.reliability(np.arange(1, F.size + 1)) >= -1e-12)

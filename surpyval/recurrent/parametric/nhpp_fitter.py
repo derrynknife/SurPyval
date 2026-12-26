@@ -517,34 +517,10 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
         maximum, gap = "not applicable", None
         if how == "MLE":
-            # Nelder-Mead's tolerances are absolute, and its answer is
-            # accepted only as a verified maximum: polished where it is
-            # not one (the likelihood is in plain numpy, so by central
-            # differences), and said otherwise (principle 13).
             verified = searched and self._is_peak(data, param_init)
-            if not verified and res.fun < 1e300:
-                res, verified = verify_or_polish(
-                    search_ll, res, bic_sample_size(data), numerical=True
-                )
-            maximum = reached(verified)
-            ran_off = self._ran_off(data)
-            beyond = False
-            if not ran_off and not (verified and estimates_only_active()):
-                res, gap, beyond, passed = self._proven(
-                    data, res, units, (to_natural, to_search), search_ll
-                )
-                if passed is not None:
-                    # (a search from a better curve has taken its place)
-                    verified = passed
-                    maximum = reached(verified)
-            if gap is not None:
-                maximum = "verified"
-            elif ran_off:
-                maximum = "no finite maximum"
-            elif not self._beats_its_limits(data, -float(res.fun)):
-                maximum = "no finite maximum"
-            elif not verified:
-                warn_unverified(what, **beyond_a_float(self, beyond))
+            res, maximum, gap = self._judged(
+                data, res, units, (to_natural, to_search), search_ll, verified
+            )
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)
         params = to_natural(res.x * units if how == "MLE" else res.x)
@@ -573,6 +549,41 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             model._mle = np.asarray(params, dtype=float)
             model._n_obs = bic_sample_size(data)
         return model
+
+    def _judged(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+        verified: bool,
+    ) -> "tuple[OptimizeResult, str, float | None]":
+        """The search's answer ``res``, polished or replaced by a better one,
+        with ``maximum`` and ``maximum_gap``. Nelder-Mead's tolerances are
+        absolute, and its answer is accepted only as a verified maximum:
+        polished where it is not one (the likelihood is in plain numpy, so by
+        central differences), and said otherwise (principle 13)."""
+        if not verified and res.fun < 1e300:
+            res, verified = verify_or_polish(
+                fun, res, bic_sample_size(data), numerical=True
+            )
+        ran_off, beyond, gap = self._ran_off(data), False, None
+        if not ran_off and not (verified and estimates_only_active()):
+            res, gap, beyond, passed = self._proven(
+                data, res, units, maps, fun
+            )
+            if passed is not None:
+                # (a search from a better curve has taken its place)
+                verified = passed
+        if gap is not None:
+            return res, "verified", gap
+        if ran_off or not self._beats_its_limits(data, -float(res.fun)):
+            return res, "no finite maximum", None
+        if not verified:
+            what = "The {} fit".format(getattr(self, "name", "NHPP"))
+            warn_unverified(what, **beyond_a_float(self, beyond))
+        return res, reached(verified), None
 
     def _proven(
         self,

@@ -667,10 +667,11 @@ class ChangePoint(_ClockFitter):
 
     With ``tau`` estimated, ``maximum`` is ``"verified"`` for ``HPP`` (a
     constant rate), ``GoelOkumoto`` and ``CoxLewis``, whose estimate is
-    proven the best of all times and parameters, and ``"not
-    proven"`` for the other models: the best that a search of every stretch
-    has found. For ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` it is
-    ``"local maximum"``, as their likelihood has no highest point where
+    proven the best of all parameters and of all times that leave 3
+    failures on each side, and ``"not proven"`` for the other models: the
+    best that a search of every stretch has found. For ``MusaOkumoto``,
+    ``CrowAMSAA`` and ``Duane`` it is ``"local maximum"``, as their
+    likelihood has no highest point where
     ``tau`` is unknown, whatever the data: it rises without limit for a
     change just before a failure as ``ratio`` goes to infinity, a burst at
     that instant. The estimate is the best peak with a ``ratio`` below
@@ -916,7 +917,10 @@ class ChangePoint(_ClockFitter):
     def _ceiling_of(self, data: Any, params: Any) -> tuple | None:
         """As the base class's, at this ``tau`` (``_change_point_proof``)."""
         value = -float(self.create_negll_func(data)(params))
-        found = prove_change(self.base, data, value, tau=self._tau())
+        tau = self._tau()
+        found = prove_change(
+            self.base, data, value, tau=tau, fit=(tau, params)
+        )
         if found is None or found[1] is None:
             return found
         return None, found[1][1]
@@ -1071,20 +1075,26 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
         lambda: chosen._fitted(data, "MLE", params, searched=True),
     )
     if not search._closed:
+
+        def proven(model: Any) -> Any:
+            return prove_change(
+                base,
+                data,
+                _log_likelihood(model),
+                search.stretches,
+                fit=(model.dist.tau, model.params),
+            )
+
         # (its gap is that at this time alone)
         model.maximum_gap = None
-        proof = prove_change(
-            base, data, _log_likelihood(model), search.stretches
-        )
+        proof = proven(model)
         if proof is not None and proof[1] is not None:
             tau, params = proof[1]
             chosen = ChangePoint(base, tau=tau)
             other = chosen._fitted(data, "MLE", params)
             if _log_likelihood(other) > _log_likelihood(model):
                 model, other.maximum_gap = other, None
-                proof = prove_change(
-                    base, data, _log_likelihood(model), search.stretches
-                )
+                proof = proven(model)
             tau = float(model.dist.tau)
         if proof is not None and proof[0] is not None:
             model.maximum, model.maximum_gap = "verified", proof[0]

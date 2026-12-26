@@ -55,9 +55,9 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
-from ._shape_cover import _ROUNDING
+from ._shape_cover import _ROUNDING, gap_of
 
 #: The most cells looked at, over all the times.
 _CELLS = 400_000
@@ -264,19 +264,39 @@ def _problem(base: Any, data: Any, ends: NDArray | None, tau: Any) -> Any:
     return at, kind == "GoelOkumoto", start, end, kind
 
 
+def _at_the_fit(
+    at: Times, start: float, end: float, kind: str, tau: float, params: Any
+) -> float:
+    """The log-likelihood by :func:`value_at` at a change's ``tau`` and the
+    ``v`` of its parameters, the others at their best; ``nan`` where ``tau``
+    is none of the times."""
+    _, b, ratio = (float(v) for v in params)
+    rises = kind == "CoxLewis" and b > 0
+    v = abs(b) * ((tau - start) + ratio * (end - tau))
+    k = np.flatnonzero((at.tau == tau) & (at.rises == rises))
+    if not k.size:
+        return float("nan")
+    here = Times(*(part[k] for part in at))
+    return float(np.max(value_at(here, np.full(k.size, v))))
+
+
 def prove_change(
     base: Any,
     data: Any,
     log_likelihood: float,
     ends: NDArray | None = None,
     tau: float | None = None,
+    fit: tuple[float, Any] | None = None,
 ) -> tuple[float | None, tuple[float, NDArray] | None] | None:
     """The most that the log-likelihood of any change in the model ``base`` on
     ``data`` can be above ``log_likelihood``, at the times ``ends`` (each row
     the two ends of a stretch between failures) or at ``tau`` alone; or a time
     and the parameters (with ``ratio``) of one that is more likely by over
     1e-6. ``(None, None)`` where neither was shown, and ``None`` for a model
-    or data that are not judged here.
+    or data that are not judged here. ``fit`` is the time and the parameters
+    that have ``log_likelihood``: where the likelihood as it is worked out
+    here is less there, the two are not of the same data, and nothing is
+    proven.
 
     Examples
     --------
@@ -302,8 +322,11 @@ def prove_change(
         top, better = cover(at, log_likelihood, PROVEN_WITHIN, limit)
         if top is not None:
             size = float(at.n1[0] + at.n2[0]) + abs(log_likelihood)
-            gap = max(top - log_likelihood, 0.0)
-            return not_below_rounding(gap, size), None
+            if fit is not None:
+                here = _at_the_fit(at, start, end, kind, *fit)
+                if not here > log_likelihood - PROVEN_WITHIN:
+                    return None, None
+            return gap_of(top, log_likelihood, size), None
         if better is None:
             return None, None
         k, v = better

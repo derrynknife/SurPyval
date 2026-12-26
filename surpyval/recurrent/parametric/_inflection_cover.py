@@ -106,7 +106,7 @@ from numpy.typing import NDArray
 from scipy.ndimage import maximum_filter
 from scipy.optimize import minimize
 
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._shape_cover import (
     _ROUNDING,
@@ -116,7 +116,7 @@ from ._shape_cover import (
     _moments,
 )
 from ._shape_cover import cover as cover_line
-from ._shape_cover import watch_of
+from ._shape_cover import gap_of, watch_of
 
 #: The most triangles looked at, and the most numbers in a table of them.
 _CELLS = 400_000
@@ -744,7 +744,7 @@ def prove_inflection(
                 return None, None
             top = max(top, found.top)
     size = 4.0 * watch.n + abs(value)
-    return not_below_rounding(max(top - value, 0.0), size), None
+    return gap_of(top, value, size), None
 
 
 def _setup(dist: Any, data: Any) -> Any:

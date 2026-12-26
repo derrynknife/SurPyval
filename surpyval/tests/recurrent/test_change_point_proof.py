@@ -218,3 +218,26 @@ def test_a_refusal_is_proven():
         assert model.maximum == "verified"
         assert not no_best_change(GoelOkumoto, data, ends)
     assert 3 < refused < 27
+
+
+def test_a_failure_at_the_time_of_the_change():
+    # Times divided by the last and multiplied by it again come back changed
+    # (30.87 / 50 * 50 > 30.87), and the failure was counted after the change:
+    # the ceiling, of another function, was 0.7 below the fit
+    x = [16.98, 20.39, 20.63, 23.57, 28.45, 28.96, 29.06, 30.56, 30.87]
+    x += [36.28, 39.04, 39.78, 39.89, 46.71, 50.0]
+    model = ChangePoint(CoxLewis).fit(x, c=[0] * 14 + [1])
+    assert model.maximum == "verified" and model.dist.tau == 30.87
+    data = handle_xicn(x, c=[0] * 14 + [1], as_recurrent_data=True)
+    value = -model.neg_ll()
+    gap, better = prove_change(CoxLewis, data, value, tau=30.87)
+    assert gap <= 1e-6 and better is None
+    assert prove_change(CoxLewis, data, value - 1e-5, tau=30.87)[1] is not None
+    # A fit that has less by the proof's own likelihood is not of these data
+    fit = (30.87, model.params)
+    assert prove_change(CoxLewis, data, value, tau=30.87, fit=fit) == (
+        gap,
+        None,
+    )
+    over = prove_change(CoxLewis, data, value + 0.7, tau=30.87, fit=fit)
+    assert over == (None, None)

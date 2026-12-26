@@ -382,3 +382,17 @@ def test_a_rising_rate_is_proven_better_than_any_curve():
         most = log_likelihoods(rows, *shapes(rng, 20_000, 10.0)).max()
         assert most < rising.max() + 1e-9
     assert refused > 2
+
+
+def test_a_best_curve_that_the_search_runs_past():
+    # The search ends at the exponentially rising limit (-8.365067), and the
+    # data were refused; the cover comes upon the curve that is better
+    edges = np.linspace(0.0, 1.0, 7)
+    model = InflectionS.fit(
+        np.column_stack([edges[:-1], edges[1:]]),
+        c=[2] * 6,
+        n=[0, 2, 0, 1, 4, 4],
+    )
+    assert model.params == pytest.approx([207.65, 2.98461, 334.7], rel=1e-3)
+    assert -model.neg_ll() == pytest.approx(-8.364597, abs=1e-6)
+    assert model.maximum_check().status == "proven"

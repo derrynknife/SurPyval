@@ -19,6 +19,8 @@ times the upper plane, and ``S_i \log(1 - f_i)``, which is at most ``S_i
 \log(1 - e^{l_i})``. That is concave, and so below its own tangent plane at the
 middle. The sum of all these planes is highest at a corner, a ceiling for the
 triangle. Where ``l_i`` is above 0 all over it no model is there.
+A chance of 1 is allowed where every trial of the configuration failed: the
+parameters are a closed set, and the best can be on its edge.
 
 Beyond a rectangle, with every ``\log(1 - f_i)`` at most 0:
 
@@ -43,10 +45,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from surpyval.recurrent.parametric._inflection_cover import triangles
-from surpyval.recurrent.parametric._shape_cover import tilted
+from surpyval.recurrent.parametric._shape_cover import gap_of, tilted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
+#: How far above 0 rounding can leave the log of a chance of 1.
+_EDGE = 1e-12
 #: The most triangles looked at.
 _CELLS = 40_000
 
@@ -87,6 +91,8 @@ class Configurations:
         logs, _ = self.logs(z[:, 1])
         logs = logs + z[:, :1]
         logs[:, 1:] += np.log(z[:, 1:])
+        # (a chance of 1, which is allowed, is over it by rounding)
+        logs = np.where((logs > 0) & (logs <= _EDGE), 0.0, logs)
         good = np.where(self.S > 0, self.S * self._alive(logs), 0.0)
         bad = np.where(self.F > 0, self.F * logs, 0.0)
         value = np.sum(good + bad, axis=1)
@@ -129,7 +135,7 @@ class Configurations:
                 times = (each[:, j] - each[:, k]) / (line[:, j] - line[:, k])
                 times = np.where(times > 0, times, 0.0)[:, None]
                 ceiling = np.fmin(ceiling, np.max(each - times * line, axis=1))
-        nowhere = np.any(np.min(lower, axis=1) > 1e-12, axis=1)
+        nowhere = np.any(np.min(lower, axis=1) > _EDGE, axis=1)
         return np.where(nowhere, -np.inf, ceiling)
 
     def halved(self, cells: NDArray) -> NDArray:
@@ -239,7 +245,7 @@ def prove_configurations(
             cells = cells[~done]
             if len(cells):
                 cells = of.halved(of.halved(cells))
-    return not_below_rounding(max(top - value, 0.0), of.n), None
+    return gap_of(top, value, of.n), None
 
 
 def prove_line(

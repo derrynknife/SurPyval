@@ -66,8 +66,8 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from surpyval.recurrent.parametric._shape_cover import late_mean
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.recurrent.parametric._shape_cover import gap_of, late_mean
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
 #: The most triangles looked at, and the most numbers in a table of them.
@@ -317,7 +317,7 @@ def prove_gaps(
         found = cover(plane, value, PROVEN_WITHIN, False, most)
     if found.top is not None:
         size = plane.n * 4.0 + abs(value)
-        return not_below_rounding(max(found.top - value, 0.0), size), None
+        return gap_of(found.top, value, size), None
     if found.better is None or not found.better[2] > 0:
         return None, None
     first, last = found.better[:2] / found.better[2] * plane.unit

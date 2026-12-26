@@ -94,6 +94,8 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+
 #: The last places of the sum of its terms' sizes that a ceiling is raised by.
 _ROUNDING = 32.0 * float(np.finfo(float).eps)
 #: The most cells looked at.
@@ -110,6 +112,16 @@ class Value(NamedTuple):
     at: NDArray
     slope: NDArray
     size: NDArray
+
+
+def gap_of(top: float, value: float, size: float) -> float | None:
+    """How far above ``value``, a fit's log-likelihood, that of any model can
+    be, for a ceiling ``top`` over them all and terms of the ``size``. The fit
+    is one of them: a ceiling below it is not of the same likelihood, and
+    proves nothing (``None``)."""
+    if not top > value - PROVEN_WITHIN:
+        return None
+    return not_below_rounding(max(top - value, 0.0), size)
 
 
 class Watch(NamedTuple):

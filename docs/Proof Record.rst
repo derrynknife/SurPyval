@@ -946,7 +946,7 @@ Recurrent events
      - Failures and trials by configuration
      - Likelihood
      - Tested before the fit
-     - No: ``maximum_check()`` proves most, but not all where every trial of a configuration failed
+     - No: ``maximum_check()`` proves most; where every trial of a configuration failed the fit itself is proven
      -
      - ``recurrent/discrete_growth.py``, ``recurrent/_stage_proof.py``
    * - ``GompertzGrowth``, ``ModifiedGompertzGrowth``
