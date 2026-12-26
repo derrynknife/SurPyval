@@ -47,10 +47,11 @@ The line :math:`Y = s X + c` is fitted by
 :math:`S(s, c) = \sum_i (Y_i - s X_i - c)^2`. (With ``rr="x"`` change the names
 of :math:`X` and :math:`Y`.)
 
-**Theorem 1.** *If there are failures at two different ages,* :math:`S` *has one
+**Theorem 1.** *Let there be failures at two different ages.* :math:`S` *has one
 lowest point, no other point with a slope of zero, and there* :math:`s > 0`, *so
-that the line is a member of the family. With one age there is a whole line of
-lowest points. For any* :math:`(s, c)` *with residuals*
+that the line is a member of the family. This holds too if the ages of units
+still running are plotted with the position of the failure before them*
+(``on_d_is_0=True``). *For any* :math:`(s, c)` *with residuals*
 :math:`e_i = Y_i - s X_i - c`
 
 .. math::
@@ -59,29 +60,37 @@ lowest points. For any* :math:`(s, c)` *with residuals*
     + \frac{\left\{ \sum_i (X_i - \bar X) \, e_i \right\}^2}
     {\sum_i (X_i - \bar X)^2} .
 
-*Proof.* Changing :math:`(s, c)` changes :math:`e` by a mix of the vectors
-:math:`(1, \dots, 1)` and :math:`(X_i - \bar X)_i`. These are at right angles,
-and neither is 0 with two different ages. The least of :math:`|e|^2` over such
-changes is reached once, by taking away the parts of :math:`e` along the two.
-The squares of those parts are the right side. The best :math:`s` is :math:`\sum
-(X_i - \bar X)(Y_i - \bar Y) / \sum (X_i - \bar X)^2`, above 0 by Lemma A. With
-one age the second vector is 0: every line through one point of the plot is as
-good. :math:`\blacksquare`
+*With failures at one age no single member is best. For the Exponential and the
+Rayleigh, whose line goes through the origin,* :math:`Y = s X`, *failures at one
+age above 0 are enough for all of this, with*
+:math:`S(s) - \min S = (\sum X_i e_i)^2 / \sum X_i^2`.
 
-If the ages of units still running are plotted too (``on_d_is_0=True``), each
-has the position of the failure before it. With failures at two different ages
-or more the same proof holds. With failures at one age the plot is level: the
-best line has :math:`s = 0` and is no member, and with ``rr="x"`` every line
-through the mean point is as good. The fit is then refused.
+*Proof.* *Two ages.* Changing :math:`(s, c)` changes :math:`e` by a mix of the
+vectors :math:`(1, \dots, 1)` and :math:`(X_i - \bar X)_i`. These are at right
+angles, and neither is 0 with two different ages. The least of :math:`|e|^2`
+over such changes is reached once, by taking away the parts of :math:`e` along
+the two. The squares of those parts are the right side. The best :math:`s` is
+:math:`\sum (X_i - \bar X)(Y_i - \bar Y) / \sum (X_i - \bar X)^2`, above 0 by
+Lemma A.
 
-*The Exponential and the Rayleigh.* Without an offset the line goes through the
-origin: a parabola in one number, with one lowest point if some age is not 0.
-With an offset it is the line of Theorem 1 against the age, and the offset is
-where it crosses 0, :math:`\gamma = -c / s`. If that is not below :math:`E`, the
-earliest age by which some unit is known to have failed, there is no best
-offset. For the lines with :math:`s E + c > 0` are a half plane without its
-edge, the only point with a slope of zero is outside, and so the best point of
-the closed half plane is on the edge.
+*One age.* If only the failures are plotted, the second vector is 0, and every
+line through one point of the plot is as good. If units still running are
+plotted beside them all positions are the same: the best line has :math:`s = 0`,
+which is no member, or with ``rr="x"`` every line through the mean point is as
+good. The fit is refused.
+
+*Through the origin.* :math:`S` is a parabola in :math:`s`, with one lowest
+point at :math:`s = \sum X_i Y_i / \sum X_i^2`. The positions of these families
+are minus the log of a chance of survival, or its root, and so above 0, as are
+the :math:`X_i`: :math:`s > 0`. The difference is completing the square.
+:math:`\blacksquare`
+
+*An offset of the Exponential and the Rayleigh.* The line is that of Theorem 1
+against the age, and the offset is where it crosses 0, :math:`\gamma = -c / s`.
+If that is not below :math:`E`, the earliest age by which some unit is known to
+have failed, there is no best offset. For the lines with :math:`s E + c > 0` are
+a half plane without its edge, the only point with a slope of zero is outside,
+and so the best point of the closed half plane is on the edge.
 
 There is nothing to climb: the line is a formula. The equation is also the
 ceiling for the fit in hand, exact but for rounding.
@@ -173,7 +182,7 @@ offset of -67.1, 0.94243 at -0.436 and 0.94699 at 0.392, with 0.93322 and
 0.94204 at the lowest points between them. **Convergence** is therefore false: a
 climb can stop at a lower peak.
 
-**Theorem 3 (the fit in hand).** *Take a piece* :math:`[s_0, s_1]` *of the*
+**Theorem 3.** (The fit in hand.) *Take a piece* :math:`[s_0, s_1]` *of the*
 :math:`s`, *of length* :math:`T`. *Let* :math:`A` *be* :math:`u(s_0)` *and*
 :math:`B` *be* :math:`u(s_1) - u(s_0)`, *each about its mean. Let* :math:`R`
 *have the elements* :math:`\frac{T}{4} | y'_{s_1}(d_i) - y'_{s_0}(d_i) |`, *as
@@ -455,18 +464,32 @@ and a climb reaches it from any start in cases 1 and 2, and in case 3 from any
 start better than every flat law (Theorem 4 there). **The fit in hand** is
 proven by Theorems 5 and 6 there, on the made-up rows.
 
-**Theorem 8.** *For the Exponential and the Rayleigh, with some failure and none
-at age 0, there is exactly one best answer, the only peak.*
+**Theorem 8.** *For the Exponential and the Rayleigh there is a best answer if
+and only if some unit is known to have failed (exactly or by some age) and some
+unit to have lasted past an age above 0, as one exact failure at an age above 0
+shows of both. There is then exactly one, the only peak. (A unit known to have
+failed by age 0 is refused.)*
 
 *Proof.* Let :math:`y` be the age, or half its square, and :math:`\lambda > 0`
-with :math:`1 - F = e^{-\lambda y}`. A range from :math:`p` to :math:`q` adds
-:math:`-\lambda p + \log(1 - e^{-\lambda (q - p)})`, an exact failure
-:math:`\log \lambda - \lambda y` and a constant, a running unit
-:math:`-\lambda y`. All are concave in :math:`\lambda`, and the first row,
-:math:`\log(1 - e^{-\lambda y_1})`, is strictly so. It goes to :math:`-\infty`
-as :math:`\lambda \to 0`, while no other term grows. As
-:math:`\lambda \to \infty` the last row is :math:`-\lambda y_k`, and nothing
-else grows faster than :math:`\log \lambda`. :math:`\blacksquare`
+with :math:`1 - F = e^{-\lambda y}`. Among the made-up rows of Theorem 6 a unit
+found failed adds :math:`\log(1 - e^{-\lambda y})`, one still running
+:math:`-\lambda y`, a range from :math:`p` to :math:`q`
+:math:`-\lambda p + \log(1 - e^{-\lambda (q - p)})`, and an exact failure
+:math:`\log \lambda - \lambda y` and a constant. All are concave in
+:math:`\lambda`. An exact failure gives a row found failed and one still
+running, both at its age.
+
+*If both are there.* The row found failed is strictly concave, and goes to
+:math:`-\infty` as :math:`\lambda \to 0`, while no other term grows. As
+:math:`\lambda \to \infty` the row still running past :math:`y > 0` adds
+:math:`-\lambda y`, and nothing else grows faster than :math:`\log \lambda`. So
+there is a highest point, and only one.
+
+*If not,* there is no exact failure. If no unit is known to have failed, the
+measure is :math:`-\lambda` times a sum of ages: it rises as
+:math:`\lambda \to 0`, or is 0 throughout. If none is known to have lasted past
+an age above 0, every row that says anything is one found failed, and rises with
+:math:`\lambda`. :math:`\blacksquare`
 
 **Theorem 9.** *For a Uniform on* :math:`N` *failures alone, with the range*
 :math:`r > 0`, *there is exactly one best answer: it reaches*
@@ -486,7 +509,7 @@ the failures at one age there is no best Uniform if :math:`N > 1`, as the
 measure is :math:`(1 - N) \log t` along :math:`p = q`, and a whole line of them
 if :math:`N = 1`.
 
-**Theorem 25 (a window).** *Let the ages of an Exponential or a Rayleigh be seen
+**Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be seen
 only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age, or
 half its square, and* :math:`y_l < y_r \le \infty` *its values at the two ends,
 and let there be some exact failure inside. The measure has one peak at most.
@@ -679,7 +702,7 @@ at an offset of -113, and rises to -230.513 at -4.84. So **convergence** is
 false: a climb from an offset below -113 runs off, though there is a best
 answer.
 
-**Theorem 13 (the fit in hand).** *Take a piece* :math:`[l, h]` *of the*
+**Theorem 13.** (The fit in hand.) *Take a piece* :math:`[l, h]` *of the*
 :math:`s` *and write* :math:`t = b (s - l) / (h - l)`. *There is a function*
 :math:`U(a, b, t)`, *concave where* :math:`b > 0` *and* :math:`t \ge 0`, *that
 is at least the measure at every member with* :math:`s` *in the piece. At*
@@ -734,7 +757,7 @@ best member met by more than :math:`5 \cdot 10^{-7}` are halved. When none is
 left, no member is better than the best one met by more than that, and if that
 one is above :math:`M_0` Theorem 12 gives existence.
 
-**Theorem 14 (that there is none).** *Let no offset of the first piece, from*
+**Theorem 14.** (That there is none.) *Let no offset of the first piece, from*
 :math:`s = 0`, *be at or past the age of a unit still running, and let*
 :math:`(a_0, b_0)` *be the best limit law. If the slope of* :math:`U` *in*
 :math:`t` *at* :math:`(a_0, b_0, 0)` *is below 0, every member with* :math:`s`
@@ -1132,7 +1155,7 @@ failure :math:`i` and all :math:`j`. A :math:`c` that it takes to 0 has
 By the proof of Theorem 4 of the likelihood page a climb (downhill) reaches it
 from any start.
 
-**Theorem 21 (the fit in hand).** *Let* :math:`U` *be the slope and* :math:`H`
+**Theorem 21.** (The fit in hand.) *Let* :math:`U` *be the slope and* :math:`H`
 *the second derivative of the loss at a point,* :math:`k = -H^{-1} U` *and*
 :math:`\kappa^2 = k^{\mathsf T} \Gamma^{-1} k`. *If*
 :math:`\kappa \le 2.5 \cdot 10^{-5}` *and no pair has*

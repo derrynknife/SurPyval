@@ -92,8 +92,58 @@ def test_a_whole_curve_of_best_answers_is_not_called_none():
     model = _fit(sp.Weibull, X)
     model.surv_data = SurpyvalData(x=[5, 5, 5], c=[-1, 1, 1])
     answer = one_sample_exists(model)
-    assert answer.exists is None
-    assert "no single best answer" in answer.why
+    assert answer.exists is True
+    assert "whole curve" in answer.why
+
+
+@pytest.mark.parametrize(
+    "dist, name", [(sp.Weibull, "alpha"), (sp.Normal, "mu")]
+)
+def test_at_the_fixed_position_every_spread_is_the_best(dist, name):
+    data = dict(x=[5, 5, 5], c=[-1, 1, 1], fixed={name: 5.0})
+    with pytest.raises(NoFiniteMaximumError, match="no single best answer"):
+        dist.fit(**data)
+    with fit_anyway():
+        model = _fit(dist, **data)
+    assert model.maximum_exists is True
+
+
+def test_weights_are_those_of_the_fit():
+    """Above the flat law with its weights, and also once it was saved with
+    its data; without them it would be told that there is none."""
+    x, c, w = [4.0, 7.0, 3.0, 8.0], [1, -1, -1, 1], [4.0, 3.5, 1.6, 1.4]
+    for scale in (1, 1000):
+        model = _fit(sp.Gompertz, x, c=c, w=np.multiply(w, scale))
+        assert model.maximum_exists is True
+        saved = model.to_dict(with_data=True)
+        saved.pop("maximum_exists")
+        assert sp.from_dict(saved).maximum_exists is True
+    unweighted = one_sample_exists(_fit(sp.Logistic, X, tl=1))
+    weighted = _fit(sp.Logistic, X, tl=1, w=[1, 2, 1, 1, 3])
+    assert unweighted.exists is weighted.maximum_exists is True
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_an_offset_with_no_ceiling_says_so_whatever_the_search_found(seed):
+    x = np.round(np.random.default_rng(seed).weibull(1.5, 8) * 10 + 2, 1)
+    model = _fit(sp.Weibull, x, c=[0] * 6 + [1] * 2, offset=True)
+    # (no unit is known to have failed by the first failure)
+    assert model.maximum_exists is False
+
+
+def _mixture(x, dist):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.MixtureModel.fit(x, dist=dist, m=2)
+
+
+def test_a_mixture_that_can_shrink_says_so():
+    x = [1, 2, 3, 4, 6, 9, 20, 30, 33, 40]
+    model = _mixture(x, sp.Weibull)
+    model.maximum, model._no_highest_point = "unverified", False
+    assert model.maximum_exists is False
+    model = _mixture(x, sp.Exponential)
+    assert model.maximum_exists is None
 
 
 def test_an_estimate_that_stands_for_a_limit():

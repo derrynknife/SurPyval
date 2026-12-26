@@ -47,6 +47,7 @@ likelihood, as a Cox fit is held to. Else only that there is a root is said.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -55,6 +56,8 @@ import numpy.typing as npt
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import log_sum_exp_shortfall
+
+from .._other_theorems import named
 
 _Array = npt.NDArray[np.float64]
 
@@ -440,13 +443,22 @@ def cox_aalen_gap(model: Any) -> "float | None":
 _CLOSE = 1e-9
 
 
-def _root(gap: "float | None", size: float, why: str) -> MaximumCheck:
+def _root(
+    gap: "float | None",
+    size: float,
+    why: str,
+    exists_by: str = "",
+    fit_by: str = "",
+) -> MaximumCheck:
     """A root where the fit is within ``gap`` of the least of the loss that
     the equations are the slope of, and that is next to nothing beside the
-    ``size`` of the loss; else only that there is one."""
+    ``size`` of the loss; else only that there is one. ``exists_by`` and
+    ``fit_by`` are the theorems of the two."""
     if gap is None or not gap <= _CLOSE * size:
-        return MaximumCheck.exists(f"{why}; that the fit is it is not shown")
-    return MaximumCheck.root(f"{why}; the fit is within {max(gap, 0.0):.2g}")
+        said = MaximumCheck.exists(f"{why}; that the fit is it is not shown")
+        return replace(said, theorem=exists_by)
+    said = MaximumCheck.root(f"{why}; the fit is within {max(gap, 0.0):.2g}")
+    return replace(said, theorem=fit_by, exists_theorem=exists_by)
 
 
 def additive_hazards_exists(model: Any) -> Existence:
@@ -456,6 +468,7 @@ def additive_hazards_exists(model: Any) -> Existence:
     return Existence(
         True,
         "the equations are the slope of a parabola, with one lowest point",
+        named(19),
     )
 
 
@@ -476,7 +489,8 @@ def check_additive_hazards(model: Any) -> MaximumCheck:
     A, b = model._A[np.ix_(kept, kept)], model._b[kept]
     # (the loss at its lowest is -b' A^-1 b / 2)
     size = quadratic_gap(A, b, np.zeros(kept.size)) if kept.size else 1.0
-    return _root(additive_hazards_gap(model), size or 1e-300, known.why)
+    gap = additive_hazards_gap(model)
+    return _root(gap, size or 1e-300, known.why, known.theorem, named(19))
 
 
 def aalen_exists(model: Any) -> Existence:
@@ -501,7 +515,9 @@ def rank_aft_exists(model: Any) -> Existence:
             "where the search settled, and other roots are not ruled out",
         )
     return Existence(
-        True, "the smoothed Gehan loss is convex, with one lowest point"
+        True,
+        "the smoothed Gehan loss is convex, with one lowest point",
+        named(20),
     )
 
 
@@ -512,11 +528,11 @@ def check_rank_aft(model: Any) -> MaximumCheck:
         return MaximumCheck.not_known(known.why)
     found = rank_aft_gap(model)
     if found is None:
-        return _root(None, 0.0, known.why)
+        return _root(None, 0.0, known.why, known.theorem)
     if found.above == 0.0:
         # (no covariate left to estimate, or nothing above it)
-        return MaximumCheck.root(known.why)
-    return _root(found.above, found.loss, known.why)
+        return replace(MaximumCheck.root(known.why), theorem=known.theorem)
+    return _root(found.above, found.loss, known.why, known.theorem, named(21))
 
 
 def check_cox_aalen(model: Any) -> MaximumCheck:
@@ -548,7 +564,9 @@ def quantiles_exist(model: Any) -> Existence:
     """Each level that a ``QuantileRegression`` has is the best answer of a
     linear programme: the process stops where one has none."""
     return Existence(
-        True, "a linear programme at each level, given the levels below it"
+        True,
+        "a linear programme at each level, given the levels below it",
+        named(23),
     )
 
 
@@ -556,14 +574,15 @@ def check_quantiles(model: Any) -> MaximumCheck:
     """A fitted ``QuantileRegression``, by the dual of each level."""
     why = quantiles_exist(model).why
     if model._data is None:
-        return MaximumCheck.exists(why)
+        return replace(MaximumCheck.exists(why), theorem=named(23))
     levels = level_gaps(model)
     gaps = [v.above for v in levels if v.above is not None]
     others = sum(not v.only for v in levels)
     if others:
         why += f"; at {others} of {len(levels)} levels others can be as good"
     size = float(np.sum(model._data[3]))
-    return _root(max(gaps) if len(gaps) == len(levels) else None, size, why)
+    gap = max(gaps) if len(gaps) == len(levels) else None
+    return _root(gap, size, why, named(23), named(23))
 
 
 #: How far a fit can be from a root, in the largest change of a linear

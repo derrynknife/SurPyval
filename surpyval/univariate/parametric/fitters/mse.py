@@ -1,5 +1,6 @@
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -174,6 +175,13 @@ def _prove(
     return res, None
 
 
+def _theorems(dist: Any) -> "tuple[str, str]":
+    # (that module reads the families of this package)
+    from ..._other_theorems import of_squares
+
+    return of_squares(dist)
+
+
 #: More plotted points than this and the proof is left for later: it would
 #: take longer than the fit
 _MOST_PROVEN = 500
@@ -242,8 +250,12 @@ def mse(model: "Parametric") -> Any:
     res, gap = _prove(model, np.asarray(x), np.asarray(F), res, args)
     if gap is not None:
         results = results_of(res, inv_trans(const(res.x)), offset)
-        results["_proof"] = MaximumCheck.proven(
+        proof = MaximumCheck.proven(
             gap, "by a bound on every member of the family"
+        )
+        exists_by, fit_by = _theorems(dist)
+        results["_proof"] = replace(
+            proof, theorem=fit_by, exists_theorem=exists_by
         )
         return results
 
@@ -283,7 +295,8 @@ def mse(model: "Parametric") -> Any:
 
     results = results_of(res, params, offset)
     if none:
-        results["_proof"] = MaximumCheck.none(
+        proof = MaximumCheck.none(
             f"the squares keep falling towards a law with {law}"
         )
+        results["_proof"] = replace(proof, theorem=_theorems(dist)[0])
     return results

@@ -1,5 +1,6 @@
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -662,17 +663,39 @@ def mps(model: "Parametric") -> Any:
         )
 
     results = results_of(res, params, offset)
+    proof = None
     if gap is not None:
-        results["_proof"] = MaximumCheck.proven(
+        proof = MaximumCheck.proven(
             gap, "the product of spacings is concave, with one highest point"
         )
     elif none is not None:
-        results["_proof"] = MaximumCheck.none(
-            f"it keeps rising towards {none}"
-        )
+        proof = MaximumCheck.none(f"it keeps rising towards {none}")
     elif there_is is False:
-        results["_proof"] = MaximumCheck.none(
+        proof = MaximumCheck.none(
             "by a ceiling over every offset: no member is above the law that "
             "the family tends to as the offset falls without bound"
         )
+    if proof is not None:
+        results["_proof"] = _by_theorem(model, proof, there_is is False)
     return results
+
+
+def _by_theorem(
+    model: "Parametric", proof: MaximumCheck, by_ceiling: bool
+) -> MaximumCheck:
+    """``proof`` with the written theorems that it rests on."""
+    from ..._other_theorems import named, of_spacings
+    from .mle import _held_values
+
+    data = model.data
+    rows = spacings_of(data["x"], data["c"], data["n"])
+    window = (model.tl, model.tr)
+    held = bool(_held_values(model))
+    exists, fit = of_spacings(
+        model.dist, rows, bool(model.offset), held, window
+    )
+    if proof.status == "proven":
+        return replace(proof, theorem=fit, exists_theorem=exists)
+    if by_ceiling and exists == named(12):
+        exists = named(14, 15)
+    return replace(proof, theorem=exists)

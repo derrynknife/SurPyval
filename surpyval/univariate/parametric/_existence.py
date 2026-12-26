@@ -14,15 +14,21 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence
+from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
-from ._maximum_exists import Answer, read_data
+from ._maximum_exists import _POSITION_SPREAD, Answer, read_data
 from ._start_stop import joined_rows
 from .fitters._truncated_maximum import (
     best_limit,
     limits_bound,
+    truncated_rows,
     windows_decide,
     windows_prove_none,
+)
+from .fitters.no_ceiling import (
+    mixture_has_no_ceiling,
+    offset_has_no_ceiling,
 )
 
 _ROWS_SAY = "the data rule out every edge that the family could run to"
@@ -30,15 +36,46 @@ _BEATS = (
     "the fit is more likely than every simpler law that the family tends to"
 )
 
-#: Of data that a whole curve of parameters fits equally well: they are
-#: refused, but not because there is no best value.
-_LEVEL = "no single best answer"
+_EQUAL = (
+    "a whole curve of parameters has the best value, and the data cannot "
+    "choose among them"
+)
+_NO_CEILING = (
+    "the likelihood rises without limit as the law closes on an observation"
+)
 
 
-def _said(refusal: str) -> Existence:
-    if _LEVEL in refusal:
-        return Existence(None, refusal)
-    return Existence(False, refusal)
+def _said(answer: Answer) -> Existence:
+    """What a refusal says of whether there is a best value."""
+    if answer.level:
+        return Existence(True, _EQUAL)
+    return Existence(False, str(answer.refusal))
+
+
+def _log_likelihood(model: Any) -> float:
+    """The log-likelihood that the fit searched: with weights scaled to a
+    mean of 1, as the simpler laws' are."""
+    data = model.surv_data
+    return -float(model.neg_ll()) / mean_weight(data.n, data.w)
+
+
+def mixture_exists(model: Any) -> Existence:
+    """Whether the likelihood that a ``MixtureModel`` was fitted by has a
+    highest value: not where a component can shrink onto one failure.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import mixture_exists
+    >>> x = [1, 2, 3, 4, 6, 9, 20, 30, 33, 40]
+    >>> model = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+    >>> mixture_exists(model).exists
+    False
+    """
+    data = getattr(model, "data", None)
+    if data is not None and mixture_has_no_ceiling(model.dist, data, model.m):
+        return Existence(False, _NO_CEILING)
+    return Existence(None)
 
 
 def one_sample_exists(model: Any) -> Existence:
@@ -66,9 +103,15 @@ def one_sample_exists(model: Any) -> Existence:
     data = model.surv_data
     joined = joined_rows(dist, data, offset)
     data = data if joined is None else joined
+    if offset and offset_has_no_ceiling(dist, data, fixed, zi):
+        # (whatever the search reached)
+        return Existence(False, _NO_CEILING)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
     if answer is not None:
-        return _read(answer, model)
+        found = _read(answer, model)
+        if found.exists is None or answer.level or not _on_the_page(model):
+            return found
+        return found._replace(theorem=f"{_PROOFS_PAGE}: Theorems 2 and 3")
     if offset or fixed:
         return Existence(None)
     if lfp or zi:
@@ -79,25 +122,66 @@ def one_sample_exists(model: Any) -> Existence:
         return Existence(None)
     answer = windows_prove_none(dist, data, hr)
     if answer is not None and answer.refusal is not None:
-        return _said(answer.refusal)
+        return _said(answer)
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
     if limit.passed or limit.log_likelihood == -np.inf:
         return Existence(True, _ROWS_SAY)
-    if not model.weighted and limit.beaten_by(-float(model.neg_ll())):
+    if limit.beaten_by(_log_likelihood(model)):
         return Existence(True, _BEATS)
     return Existence(None)
+
+
+_PROOFS_PAGE = "Proofs That a Fit Has a Solution"
+
+
+def _on_the_page(model: Any) -> bool:
+    """Whether the theorems of the first page of proofs cover ``model``: the
+    families that are a location and a scale, on data without windows and
+    with no option."""
+    name = type(model.dist).__name__
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if name not in (*_POSITION_SPREAD, "DiscreteWeibull_") or not plain:
+        return False
+    if model._user_fixed_idx() or model.data is None:
+        return False
+    model._ensure_surv_data()
+    data = model.surv_data
+    return (
+        truncated_rows(model.dist, data) is None
+        or joined_rows(model.dist, data) is not None
+    )
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorem that a ``"verified"`` fit is the best by, with its page:
+    for the families that are a location and a scale, on data without
+    windows and with no option. ``""`` for any other.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import theorem_of_fit
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
+    ''
+    """
+    if not _on_the_page(model):
+        return ""
+    if model.maximum_gap == 0:
+        # (a formula for the one point where the slope is zero)
+        return f"{_PROOFS_PAGE}: Theorem 1"
+    return f"{_PROOFS_PAGE}: Theorems 5 and 6"
 
 
 def _read(answer: Answer, model: Any) -> Existence:
     """``answer`` with the fit's own log-likelihood where it asks for it."""
     if answer.refusal is not None:
-        return _said(answer.refusal)
+        return _said(answer)
     if answer.limit is None:
         return Existence(True, _ROWS_SAY)
-    # (the law is as likely as the scaled weights make it, and a weighted
-    # model's neg_ll has them as given)
-    if not model.weighted and answer.limit.beaten_by(-float(model.neg_ll())):
+    if answer.limit.beaten_by(_log_likelihood(model)):
         return Existence(True, _BEATS)
     return Existence(None, f"the family can run to {answer.limit.what}")

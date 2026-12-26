@@ -15,6 +15,7 @@ the squared distance between the moments.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -22,6 +23,7 @@ import numpy as np
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
+from .._other_theorems import named, of_moments, of_spacings, of_squares
 from .fitters import (
     moments_proof,
     offset_spacings,
@@ -43,10 +45,18 @@ def _held(model: Any) -> "dict[int, float] | None":
     return _held_values(model)
 
 
-def _said(known: "bool | None", why: str) -> MaximumCheck:
+def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
     if known is None:
         return MaximumCheck.not_known(why)
-    return MaximumCheck.exists(why) if known else MaximumCheck.none(why)
+    said = MaximumCheck.exists(why) if known else MaximumCheck.none(why)
+    return replace(said, theorem=theorem)
+
+
+def _spacings_theorems(model: Any, rows: Any, held: dict) -> "tuple[str, str]":
+    window = (model.tl, model.tr)
+    return of_spacings(
+        model.dist, rows, bool(model.offset), bool(held), window
+    )
 
 
 def data_have_one(
@@ -119,8 +129,10 @@ def spacings_exist(model: Any) -> Existence:
     known, why = spacings_proof.best_exists(
         model.dist, rows, offset, held, window
     )
+    theorem = _spacings_theorems(model, rows, held)[0]
     if known is False:
-        return Existence(False, f"the product keeps rising towards {why}")
+        why = f"the product keeps rising towards {why}"
+        return Existence(False, why, theorem)
     if known is None and _free_offset(model, held):
         if offset_spacings.beats_the_limit(
             model.dist, rows, _with_offset(model)
@@ -129,8 +141,9 @@ def spacings_exist(model: Any) -> Existence:
                 True,
                 "the fit spaces the data better than any law that the "
                 "family tends to",
+                theorem,
             )
-    return Existence(known, why)
+    return Existence(known, why, "" if known is None else theorem)
 
 
 def _free_offset(model: Any, held: dict) -> bool:
@@ -155,14 +168,16 @@ def check_spacings(model: Any) -> MaximumCheck:
     if held is None or known.exists is False:
         return _said(*known)
     rows = _rows(model)
+    exists_by, fit_by = _spacings_theorems(model, rows, held)
     if not model.offset:
         proof = spacings_proof.prove_in_window(
             model.dist, rows, model.params, (model.tl, model.tr), held
         )
         if proof is not None and proof.holds and not proof.moved:
-            return MaximumCheck.proven(
+            said = MaximumCheck.proven(
                 float(proof.short_by or 0.0), "it is concave"
             )
+            return replace(said, theorem=fit_by, exists_theorem=exists_by)
         return _said(*known)
     if not _free_offset(model, held):
         return _said(*known)
@@ -171,7 +186,10 @@ def check_spacings(model: Any) -> MaximumCheck:
     if found is None:
         return _said(*known)
     if found.short_by is None:
-        return _said(found.exists, found.reason)
+        said_by = "" if found.exists is None else exists_by
+        if found.exists is False and said_by == named(12):
+            said_by = named(14, 15)
+        return _said(found.exists, found.reason, said_by)
     if found.better is not None:
         # (more than PROVEN_WITHIN better, by the ceiling's own arithmetic)
         by = _spaced(model, found.better) - _spaced(model, params)
@@ -180,10 +198,12 @@ def check_spacings(model: Any) -> MaximumCheck:
                 found.better, by, "another offset spaces the data better"
             )
     if found.better is not None or not found.short_by <= 2 * PROVEN_WITHIN:
-        return _said(found.exists, "the fit is not within 2e-6 of the best")
-    return MaximumCheck.proven(
+        why = "the fit is not within 2e-6 of the best"
+        return _said(found.exists, why, exists_by)
+    said = MaximumCheck.proven(
         found.short_by, "by a ceiling over every offset", exists=found.exists
     )
+    return replace(said, theorem=fit_by, exists_theorem=exists_by)
 
 
 def _spaced(model: Any, params: Any) -> float:
@@ -236,7 +256,8 @@ def squares_exist(model: Any) -> Existence:
     )
     if known is False:
         why = f"the squares keep falling towards a law with {why}"
-    return Existence(known, why)
+    by = "" if known is None else of_squares(model.dist)[0]
+    return Existence(known, why, by)
 
 
 def check_squares(model: Any) -> MaximumCheck:
@@ -264,8 +285,13 @@ def check_squares(model: Any) -> MaximumCheck:
                 f"{found.short_by:.2g}, but whether one is the lowest is "
                 f"open: {known.why}"
             )
-        return MaximumCheck.proven(
+        said = MaximumCheck.proven(
             found.short_by, "by a bound on every member of the family"
+        )
+        return replace(
+            said,
+            theorem=of_squares(model.dist)[1],
+            exists_theorem=known.theorem,
         )
     if found.better is None:
         return _said(*known)
@@ -296,13 +322,12 @@ def moments_exist(model: Any) -> Existence:
         info = getattr(model, "fitting_info", None) or {}
         if "fixed_idx" in info and not info["fixed_idx"]:
             n = np.asarray(model.data["n"], dtype=int)
-            return Existence(
-                *moments_proof.solution_exists(
-                    model.dist,
-                    np.repeat(model.data["x"], n),
-                    bool(model.offset),
-                )
+            offset = bool(model.offset)
+            known, why = moments_proof.solution_exists(
+                model.dist, np.repeat(model.data["x"], n), offset
             )
+            by = "" if known is None else of_moments(model.dist, offset)
+            return Existence(known, why, by)
     return Existence(None, _NO_RULE)
 
 
@@ -315,5 +340,7 @@ def check_moments(model: Any) -> MaximumCheck:
     res = getattr(model, "res", None)
     off = 0.0 if res is None else float(res.fun)
     if known.exists and off <= _MATCHED:
-        return MaximumCheck.proven(off, known.why)
+        # (that the moments agree is seen, to a tolerance, and no theorem)
+        said = MaximumCheck.proven(off, known.why)
+        return replace(said, exists_theorem=known.theorem)
     return _said(*known)

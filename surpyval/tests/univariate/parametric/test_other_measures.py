@@ -52,11 +52,12 @@ def test_an_offset(how):
 def test_a_better_member_is_shown():
     model, _ = _fit("Weibull", RIGHT, how="MSE")
     model._proof = None
-    model.params = model.params * 1.2
+    # (set past the model, which would say that they were changed)
+    vars(model)["params"] = model.params * 1.2
     found = model.maximum_check()
     assert found.status == "beaten"
     assert found.by > 1e-4
-    model.params = found.params
+    vars(model)["params"] = found.params
     assert model.maximum_check().status == "proven"
 
 

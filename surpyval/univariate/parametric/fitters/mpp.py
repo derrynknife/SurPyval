@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -180,7 +181,11 @@ def mpp_from_ecfd(
 
 
 #: What is known of a line by least squares through points at two ages or more
-_EXACT = MaximumCheck.proven(0.0, "a line by least squares is exact")
+_EXACT = replace(
+    MaximumCheck.proven(0.0, "a line by least squares is exact"),
+    theorem="proofs/other_measures: Theorem 1",
+)
+_WITH_OFFSET = "proofs/other_measures: Theorem 2"
 
 
 def _best_offset(
@@ -198,12 +203,18 @@ def _best_offset(
         return gamma, None
     if found.exists is False:
         _warn_no_best_offset(dist, gamma)
-        return gamma, MaximumCheck.none(found.reason)
+        none = MaximumCheck.none(found.reason)
+        return gamma, replace(none, theorem=_WITH_OFFSET)
     if found.short_by is None or found.better is not None:
         # (a second look that still meets a better one settles nothing)
-        return gamma, MaximumCheck.exists(found.reason)
+        said = MaximumCheck.exists(found.reason)
+        return gamma, replace(said, theorem=_WITH_OFFSET)
     why = "by a ceiling on the correlation over every offset"
-    return gamma, MaximumCheck.proven(found.short_by, why)
+    return gamma, replace(
+        MaximumCheck.proven(found.short_by, why),
+        theorem="proofs/other_measures: Theorem 3",
+        exists_theorem=_WITH_OFFSET,
+    )
 
 
 def _warn_no_best_offset(dist: Any, gamma: float) -> None:
