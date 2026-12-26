@@ -9,8 +9,10 @@ import SurpyvalProofs.ManyPeaks
 import SurpyvalProofs.ThreePeaks
 import SurpyvalProofs.NoWindows
 import SurpyvalProofs.LateEntry
+import SurpyvalProofs.Existence
 import SurpyvalProofs.RidgeConcave
 import SurpyvalProofs.LogRate
 import SurpyvalProofs.Covariates
 import SurpyvalProofs.OneCurvePH
 import SurpyvalProofs.Separation
+import SurpyvalProofs.OnePeakPH
