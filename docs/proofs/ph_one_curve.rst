@@ -13,8 +13,8 @@ looked for along a line, and counted. This page says for which data that is so.
   make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5).
 - **Covariates that name groups**, each with a rate of its own: always one curve, any rows, any windows; it is the sum of the groups' curves (Theorem 6).
 - **A LogNormal or a Normal** regression has none of these exceptions: one curve in the spread for any rows, any windows and any covariates, or no best answer at any spread (Theorem 7). What the
-  curve tends to at both ends is known too (Theorems 7a and 7b).
-- **More groups than coefficients:** nothing is certain any more, already with one group more. The sum of the groups' curves is then a ceiling (Theorem 6a).
+  curve tends to at its two ends is known in most cases (Theorems 7a and 7b).
+- **More groups than coefficients:** with right truncation, and without the inequality of Theorem 4, one curve is no longer certain, already with one group more. The sum of the groups' curves is then a ceiling (Theorem 6a).
 - **Other baselines in proportional hazards** (LogLogistic, LogNormal): Theorems 2, 3, 4 and 6 carry over with *both* numbers of the baseline held, so the peaks lie on a surface over those two. With the
   shape alone held it is false, with failures alone and no windows (Theorems 9 and 10).
 
@@ -96,7 +96,7 @@ the ends. So its highest value is that on the ball. It is reached, and by strict
 
 (d) The theorem on implicit functions, for analytic functions. The zeros of the slope of an analytic function that is not level are isolated, so next to a top it rises strictly before and falls strictly after. :math:`\blacksquare`
 
-In all that follows (c) and (d) can be used at each :math:`\beta > 0` (or :math:`\sigma > 0`): the likelihoods are analytic in all their numbers, and each proof of strict concavity shows that :math:`\ell_{kk}` is negative definite. (a) and (b) use nothing about :math:`I` but that it is a set in
+In all that follows, but for the baseline of Theorem 9, (c) and (d) can be used at each :math:`\beta > 0` (or :math:`\sigma > 0`): the likelihoods are analytic in all their numbers, and each proof of strict concavity shows that :math:`\ell_{kk}` is negative definite. (a) and (b) use nothing about :math:`I` but that it is a set in
 some :math:`\mathbb R^q`. So they hold as well with several numbers held.
 
 (As on the counting page, a count of peaks does not say that the highest is the best answer: the curve can be higher at an end.)
@@ -247,7 +247,7 @@ if each term has. Theorem 1. The slopes add. :math:`\blacksquare`
 .. math:: \sup_k \ell(\beta, k) \; \le \; \sum_j \sup_\theta \ell_j(\beta, \theta) .
 
 *If each group has a best rate and some* :math:`k` *has* :math:`x_j' k = \log \theta_j(\beta)` *for every* :math:`j`, *the two are equal and that* :math:`k` *is the one highest point. If each group has a best rate and no* :math:`k` *has that, each* :math:`k` *is below the right side. (b) If each group has (3), there is
-one curve all the same (Theorem 4). (c) Without (3) Theorem 6 is false from the first group too many on: for each* :math:`p \ge 1` *there are data with* :math:`p + 2` *groups and two highest points at one shape.*
+one curve all the same, or no best answer (Theorem 4). (c) Without (3) Theorem 6 is false from the first group too many on: for each* :math:`p \ge 1` *there are data with* :math:`p + 2` *groups and two highest points at one shape.*
 
 *Proof.* (a) :math:`\ell(\beta, k) = \sum \ell_j(\beta, e^{x_j' k})`, and each term is at most its highest value, with equality only at :math:`\theta_j(\beta)`. By the full rank only one :math:`k` can have all the equalities. (c) For :math:`p = 1` it is Theorem 5: three groups, two coefficients. For :math:`p > 1` give each of the
 three units 0 for :math:`p - 1` further covariates, and for each of these add one failure at 1, without a window, that has 1 for it and 0 for all others. Its rate is :math:`e^{u + \gamma_j}`, with a :math:`\gamma_j` that is in no other row. It adds at most :math:`-1`, reached at :math:`\gamma_j = -u` alone, whatever the other
