@@ -484,8 +484,71 @@ chance tends to 0. So Lemma 1 applies.
 (c) At two times :math:`\alpha` can take any two values above 0, and :math:`(-b \log \alpha_1, - b \log \alpha_2, b)` any values with
 :math:`b > 0`. In these :math:`W` is linear, and Theorem 11 (a) and (b) hold. :math:`\blacksquare`
 
-*Open:* the data that (a) and (b) leave out; the number of peaks with three times or more; every other response, such as a
-Gamma, whose likelihood is not one of a location and a scale. Convergence is proven where (c) and (b) both hold.
+**What Theorem 12 leaves out.** Below, a path is a line that is above 0 at every time in the data. A *closed* one is above 0 at some time and nowhere below 0, so it can be 0 at the first or at the last time
+only, and explains a row there if its reading is known only to be at most a value. A time :math:`e` is an **open end** if it is the first or the last and every reading at it is known only to be at most a value. For an open end
+let :math:`u_i = y_i / |\varphi_i - \varphi_e|` for the rows at other times, let :math:`M_e` be the best log-likelihood of these :math:`u_i`, with their censoring, as one sample of the family, less :math:`\sum \log |\varphi_i - \varphi_e|` over the
+exact ones, and :math:`\hat m, \hat b` the scale and shape there. (All log-likelihoods are of the readings, with the same terms in each.) With :math:`\ell_i` the part of a row and :math:`\alpha_i = \hat m |\varphi_i - \varphi_e|` let
+
+.. math::
+
+    D_e = \sum_{i \text{ not at } e} \frac{1}{\alpha_i} \, \frac{\partial \ell_i}{\partial \log \alpha_i} ,
+
+the slope at which the likelihood of the other rows rises as that path, which is 0 at :math:`e`, is lifted by the same amount everywhere.
+
+**Theorem 26.** (A Weibull or LogLogistic response, any exact reading.) *Let one reading at least be exact, and units be broken at two times or more.*
+
+*(a) If a closed path explains every row, there is no best answer.*
+
+*(b) If all exact readings are at one time, and those at every later time are known only to be at least a value and those at every earlier time only to be at most one, or the other way round, there is none.*
+
+*(c) If neither is so and there is no open end, there is one.*
+
+*(d) If neither is so and there are open ends, each* :math:`M_e` *is reached, once, and there is a best answer if and only if some path and* :math:`b` *have a log-likelihood of at least every* :math:`M_e`.
+
+*(e) In (d) let* :math:`e` *be an open end with the greatest* :math:`M_e`. *If* :math:`D_e > 0` *there is one, for a Weibull response, and for a LogLogistic one if* :math:`\hat b > 1`.
+
+*(f) In (d), with three times in all or two, there is none if* :math:`D_e \le 0` *at an open end* :math:`e`.
+
+*Proof.* As in Theorem 12, :math:`W = b \log(y / \alpha)`, an exact row adds :math:`\log b + h(W)` with :math:`h` bounded above, and the chance of a censored row rises or falls strictly with :math:`\alpha`.
+
+*(a)* Let the closed path be moved by as little as makes it a path, with :math:`b \to \infty` after that: for each :math:`b` so little that at the times where it was above 0 no :math:`W` moves by more than 1, and at :math:`e` that :math:`(y / \alpha)^b \to \infty`. Exact rows add :math:`\log b` and a bounded number, and no
+chance goes to 0.
+
+*(b)* Let the exact readings be at :math:`\varphi_0`. From any path, a small turn about its point at :math:`\varphi_0`, up on the side of the readings that are at least a value and down on the other, is a path, leaves the exact rows alone, and raises the chance of every other row. There is one, as there are two times. So no path is best.
+
+*What is left at the edges.* Suppose now that (a) and (b) are not so, and let paths and :math:`b` leave every closed and bounded part of their set. Take a part of the sequence on which :math:`b` and each :math:`\alpha_i` have limits in :math:`[0, \infty]`.
+
+- :math:`b \to 0`: the exact rows add :math:`\log b` and at most a constant, the others at most 0. The sum goes to :math:`- \infty`.
+- :math:`b \to \infty`. Some row does not suit the limits of the :math:`\alpha_i`. For suppose that all do. At an exact row the limit is then its reading. If every limit is finite they are a closed path that explains every row, against (a). If not, there is one time
+  :math:`\varphi_0` of exact readings, as lines with finite limits at two times have a finite one everywhere; and as the lines are above 0 at all times and one of them runs to :math:`\infty`, :math:`\varphi_0` is the first or the last time and the limits at all others are :math:`\infty`. So
+  those rows are all known to be at least a value, which is (b). So a row is off by at least some :math:`\delta > 0` in :math:`\log(y / \alpha)`, on the wrong side, from some point on, and by Lemma 2 of the page cited it adds at most :math:`C + \log^+ b - B \delta b`. The others add at most a constant and a multiple of :math:`\log b`. The sum goes
+  to :math:`- \infty`.
+- :math:`b` *tends to a number above 0.* If :math:`\alpha_i` at an exact row tends to 0 or :math:`\infty`, that row goes to :math:`- \infty`. Else the limits are finite, or, as above, :math:`\infty` at every time but one, where, as (b) is not so, some reading is known to be at most a value, and its chance goes to 0. If they are finite,
+  they are a closed path that is 0 at the first or the last time :math:`e`, as otherwise nothing has left. No exact reading is there, and if one there is known to be at least a value its chance goes to 0. So :math:`e` is an open end, the chances of its rows tend to 1, and the sum tends to that of the other rows with :math:`\alpha_i = m |\varphi_i - \varphi_e|`,
+  :math:`m > 0`.
+
+*(c)* So without an open end the log-likelihood goes to :math:`- \infty` at every edge. Lemma 1.
+
+*(d)* With :math:`\alpha_i = m |\varphi_i - \varphi_e|`, :math:`W_i = b \log(u_i / m)`: one sample with the scale :math:`m` and shape :math:`b`. No one value of :math:`m` explains all :math:`u_i`, or the closed path :math:`m |\varphi - \varphi_e|` would explain every row. There is an exact row. So by Theorems P1 and P2 there is one best pair, and it gives :math:`M_e`. The
+log-likelihood comes as near to :math:`M_e` as one likes. So a best answer is at least every :math:`M_e`. If on the other hand some point has a value :math:`L_0` of at least every :math:`M_e`, take a sequence whose values tend to the least upper limit. If a part of it stays in a closed and bounded part of the set, there is a best answer. If not, that limit is at most some
+:math:`M_e`, so at most :math:`L_0`, and that point is best.
+
+*(e)* Lift the path of :math:`M_e` by :math:`\varepsilon`, with :math:`\hat b` kept. The other rows change by :math:`D_e \varepsilon + O(\varepsilon^2)`. A row at :math:`e` loses :math:`- \log(1 - e^{-(y / \varepsilon)^{\hat b}})` for a Weibull response and :math:`\log(1 + (\varepsilon / y)^{\hat b})` for a LogLogistic one: less than any part of :math:`\varepsilon`, for
+the second if :math:`\hat b > 1`. So a small :math:`\varepsilon` gives more than :math:`M_e`. Use (d).
+
+*(f)* Let :math:`\ell'` be the log-likelihood without the rows at :math:`e`. With one other time only, all exact readings are at it, and (b) is so. So there are two, at which let the path have the values :math:`\alpha_1, \alpha_2`. In :math:`p_1 = - b \log \alpha_1, p_2 = - b \log \alpha_2` and :math:`b` each :math:`W` is linear, so :math:`\ell'` is concave on all :math:`p_1, p_2, b > 0`, as in Theorem 12 (c).
+The paths that are 0 at :math:`e` have one ratio :math:`\alpha_1 / \alpha_2 = r`: that is the plane :math:`p_1 - p_2 + b \log r = 0`, and those above 0 at :math:`e` lie on one side of it. On the plane :math:`\ell'` is highest, :math:`M_e`, at a point where its slope along the plane is 0. Its slope from there to the side of the paths has the sign of :math:`D_e`, so it is not above 0, and as :math:`\ell'` is
+concave it is at most :math:`M_e` on that whole side. A row at :math:`e` has a chance below 1, so the log-likelihood is below :math:`M_e` everywhere. Use (d). :math:`\blacksquare`
+
+*In plain words.* The only thing that can go wrong, but for a path through everything and a path that can turn freely, is readings at the first or the last time that are all known only to be at most a value, as below what can be detected. The best path may then want to be at 0 there or below, where a Weibull or LogLogistic law has none. With three times in all
+and a Weibull response the rule is short: leave those readings out, and take the best value at each of the other two times by itself, with one shape for both. If the line through the two is above 0 at the time left out there is a best answer, and otherwise there is none. (If those two values are not reached, use the sign of :math:`D_e`.)
+
+*An example.* The readings 10, 9 and 11 at time 1, 4.2, 3.6 and 5 at time 2, and one of at most 1 at time 3. For a Weibull response :math:`\hat b = 8.98` and :math:`D_e = -1.36`: none. With 6, 5.5 and 7 at time 2 and at most 4 at time 3 :math:`D_e = 1.24`: there is one. (Computations.) In 120 random sets of three times the best of a direct search was above :math:`M_e` where
+:math:`D_e > 0`, 72 times, and not where :math:`D_e \le 0`, 48 times.
+
+*Open:* with four times or more and :math:`D_e \le 0`, or a LogLogistic response with :math:`\hat b \le 1` and :math:`D_e > 0`, only the comparison in (d) decides, and it needs the highest value over all paths, of which there may be several peaks. *With no exact reading at all* there is no best answer if a closed path is strictly on the right side of every row, by :math:`b \to
+\infty`: every chance tends to 1, and none is 1. Else it is open: there :math:`b \to 0` does not take the likelihood to 0. Also open: the number of peaks with three times or more; every other response, such as a
+Gamma, whose likelihood is not one of a location and a scale. Convergence is proven where (c) and (b) of Theorem 12 both hold.
 
 The path of a unit
 ------------------
@@ -858,8 +921,8 @@ What is open
   Wiener process in the tie of Theorem 8 with several covariates, or with one where no better clock was found.
 - Gamma process: the number of peaks with increments of 0; a ceiling with increments of 0 and a stress; all of ``gauge=``.
 - Wiener process: the most peaks with several covariates.
-- Destructive degradation: a Weibull or LogLogistic response with an exact reading at fewer than two times, or a reading known to be below a value outside the exact
-  ones' times; its peaks with three times or more; every other response.
+- Destructive degradation: a Weibull or LogLogistic response with no exact reading, or, with four times or more, with readings at the first or last time that are all known only to be at most a value, where Theorem 26 (d) leaves a
+  comparison; its peaks with three times or more; every other response.
 - Paths: Gompertz; whether two peaks do happen for Michaelis-Menten and the offset exponential.
 - The population of paths: peaks, convergence, the fit in hand; all four with paths that are not linear, a stress on some of their parameters only, or on the clock.
 - Joint models: existence over all parameters but for the data of Theorems 18, 19, 22, 23 and 25, which have no best answer; peaks, convergence and the fit in hand.
