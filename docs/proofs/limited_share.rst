@@ -54,7 +54,7 @@ there is a highest point if and only if no single time explains every failed row
 If no failed row is an exact failure, but some is a range with two finite ends,
 there is one if no single time explains every failed row.*
 
-The running rows have no say: their units may be ones that never fail.
+(The running rows have no say: their units may be ones that never fail.)
 
 *Proof that there is one if no time does.* The first page's Theorem 2 applies to
 the failed rows, and its proof shows that :math:`C \to -\infty` along every sequence

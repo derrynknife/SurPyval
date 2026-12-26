@@ -28,7 +28,7 @@ So a proof of existence is a proof that nothing is gained by running off. Go
 always to a part of the sequence on which each of finitely many numbers tends to
 a limit, :math:`\pm \infty` included.
 
-**Lemma 2** (zeros of sums of exponentials). *If the* :math:`\lambda_k` *are
+**Lemma 2.** (Zeros of sums of exponentials.) *If the* :math:`\lambda_k` *are
 different and not all* :math:`c_k` *are 0,* :math:`\sum_{k=1}^{T} c_k e^{\lambda_k
 x}` *has at most* :math:`T - 1` *real zeros.*
 
@@ -75,7 +75,7 @@ in :math:`k`, from 1 at 0 to 1/2 at infinity. So the slope of :math:`\rho(\theta
 :math:`\theta \to -\infty` the slope is below :math:`-1/2`, so :math:`\rho \to
 \infty`. :math:`\blacksquare`
 
-**Lemma 4** (the likelihood in three parts). *Let* :math:`K = \sum_A k_j`,
+**Lemma 4.** (The likelihood in three parts.) *Let* :math:`K = \sum_A k_j`,
 :math:`Y = \sum_A y_j`, :math:`p_j = k_j / K`, :math:`q_j = y_j / Y` *and* :math:`r =
 \beta Y / K`. *But for the constant* :math:`\sum_A \log y_j` *the negative
 log-likelihood is*
@@ -101,7 +101,7 @@ terms. :math:`D` is a relative entropy, and :math:`r - 1 - \log r \ge 0`.
 *Proof.* For :math:`h > 0`, :math:`P(k, x) \le e^{h x} E e^{- h X} = e^{h x} (1 +
 h)^{-k}`. Take :math:`1 + h = k / x`. :math:`\blacksquare`
 
-**Theorem 1 (existence).** *The gamma process has a best answer if and only if the data
+**Theorem 1.** (Existence.) *The gamma process has a best answer if and only if the data
 are not noise-free and have no standstill.*
 
 *Proof that there is none otherwise.* Noise-free: keep the clock and let :math:`\alpha \to
@@ -170,7 +170,7 @@ times, or two units read twice. With increments of 0, and the others all of one 
 increment of 0 must have lasted long enough for that rate to give more than
 :math:`\delta`. A standstill needs a stress.
 
-**Theorem 2 (peaks).** *(a) Without stress and without increments of 0 there is one peak
+**Theorem 2.** (Peaks.) *(a) Without stress and without increments of 0 there is one peak
 at most, and no other point with a slope of 0. (b) With one covariate there can be more
 than one; the most is not known.*
 
@@ -190,14 +190,18 @@ Two can be equally good: with 1338.139... in the place of 341.4 they are both at
 Open: how many peaks there can be with increments of 0 and no stress (whether more than one
 is not known), and with several covariates.
 
-**Theorem 3 (convergence).** *Without stress and without increments of 0, where the rates
+**Theorem 3.** (Convergence.) *Without stress and without increments of 0, where the rates
 are not all the same, a climb as in Theorem P4 converges to the best answer from any
-start.* *Proof.* The points as good as the start are closed and bounded (Lemma 1 and the
+start.*
+
+*Proof.* The points as good as the start are closed and bounded (Lemma 1 and the
 proof of Theorem 1), and one point has a slope of 0. The proof of Theorem P4 uses no more.
-:math:`\blacksquare` With stress this is false, by Theorem 2 (b): a climb that starts next
+:math:`\blacksquare`
+
+With stress this is false, by Theorem 2 (b): a climb that starts next
 to the lower peak stays there.
 
-**Theorem 4 (the fit in hand, without stress and increments of 0).** *At any*
+**Theorem 4.** (The fit in hand, without stress and increments of 0.) *At any*
 :math:`\kappa` *let* :math:`b = - \sum \rho'(\kappa + \log p_j)` *and* :math:`x = K D /
 b`. *With* :math:`r = 1` *no parameters have a log-likelihood more than* :math:`b (x - 1 -
 \log x)` *above the one there.*
@@ -207,7 +211,7 @@ b`. *With* :math:`r = 1` *no parameters have a log-likelihood more than* :math:`
 :math:`\kappa'`, at :math:`e^{\kappa'} D = b`, is :math:`R + b - b \log(b / (K D))`.
 :math:`N(\kappa) = R + K D`. Subtract. :math:`\blacksquare`
 
-**Theorem 5 (the fit in hand, with stress, no increments of 0).** *With the best* :math:`r =
+**Theorem 5.** (The fit in hand, with stress, no increments of 0.) *With the best* :math:`r =
 1`, *and at each* :math:`g` *the best* :math:`K`, *call the least value*
 :math:`N^*(g)`. *Let a simplex of values of* :math:`g` *have the corners* :math:`v_i` *and the
 centre* :math:`c`, :math:`\varrho` *the greatest* :math:`|v_i - c|`, :math:`w` *the greatest
@@ -256,7 +260,7 @@ Its least value over :math:`\kappa'` is :math:`a + b (1 - \log b + \kappa) + h \
 b \log l(g)`. That is concave in :math:`g`, and on a simplex a concave function is least at a
 corner. :math:`\blacksquare`
 
-**Theorem 6 (far away).** *Group the increments by their stress, with* :math:`P_i` *and*
+**Theorem 6.** (Far away.) *Group the increments by their stress, with* :math:`P_i` *and*
 :math:`Q_i` *the sums of the* :math:`p_j` *and* :math:`q_j` *of a group. Let* :math:`0 < c_i <
 Q_i`, *let* :math:`e` *be the least over the groups of* :math:`c_i \log(c_i / Q_i) + (1 - c_i)
 \log((1 - c_i) / (1 - Q_i))`, *and* :math:`\tilde N(g)` *the least over* :math:`\kappa` *of*
@@ -280,7 +284,7 @@ halves each on which the bound of Theorem 5 is more than :math:`5 \cdot 10^{-7}`
 If all are done within the count allowed, the fit is proven. *Not proven:* that this always ends.
 It says so when it does not.
 
-**Theorem 7 (the fit in hand, with increments of 0, without stress).** *Let* :math:`J_j = \log
+**Theorem 7.** (The fit in hand, with increments of 0, without stress.) *Let* :math:`J_j = \log
 \int_0^\delta e^{(\alpha t_j - 1) \log u - \beta u} du` *for* :math:`j \in Z`, *and let* :math:`C` *be*
 :math:`N` *plus the sum of the* :math:`J_j`. :math:`C` *and every* :math:`J_j` *are convex in*
 :math:`(\alpha, \beta)`. *So on a triangle* :math:`N` *is at least the least, over the corners*
@@ -323,7 +327,7 @@ The likelihood in :math:`\sigma` rises up to :math:`S / n` and falls after it. T
 is a constant as :math:`\sum s_j = 0`. If :math:`S = 0` it rises without end as :math:`\sigma \to 0`.
 :math:`\blacksquare`
 
-**Theorem 8 (existence).** *Suppose that* :math:`S > 0` *everywhere (else there is no best answer, by Lemma 6). Let* :math:`F` *be the
+**Theorem 8.** (Existence.) *Suppose that* :math:`S > 0` *everywhere (else there is no best answer, by Lemma 6). Let* :math:`F` *be the
 increments that are not 0, and* :math:`G` *those of them,* :math:`j`, *for which some numbers* :math:`\lambda_i \ge 0`, :math:`i \in F`, *have*
 :math:`\sum_F \lambda_i s_i = 0` *and* :math:`\lambda_j > 0`.
 
@@ -369,7 +373,7 @@ is above :math:`Y_H^2` by some fixed number, and :math:`S > a^*` everywhere for 
 the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a), and (b) where the
 stresses in :math:`F` span. It says "not known" for the others.
 
-**Theorem 9 (peaks).** *Without stress there is one peak at most. With one covariate let* :math:`M` *be the number
+**Theorem 9.** (Peaks.) *Without stress there is one peak at most. With one covariate let* :math:`M` *be the number
 of different values of* :math:`s_i - s_j + s_l`. *There are at most* :math:`M / 2` *peaks. There can be two.*
 
 *Proof.* Without stress Lemma 6 gives the one point with a slope of 0. With one covariate each peak has the
@@ -387,7 +391,7 @@ Two stresses give :math:`M = 4`: two peaks at most. With several covariates the 
 
 **Convergence.** Without stress the answer is a formula. With stress a climb can end at a lower peak, by Theorem 9.
 
-**Theorem 10 (the fit in hand).** *Let* :math:`u = n \log A` *and* :math:`h = \log(A T / Y^2)`. *Both are convex, and*
+**Theorem 10.** (The fit in hand.) *Let* :math:`u = n \log A` *and* :math:`h = \log(A T / Y^2)`. *Both are convex, and*
 :math:`Q = u + n \phi(h)` *with* :math:`\phi(h) = \log(1 - e^{-h})`. *On a simplex with the centre* :math:`c` *and the
 corners* :math:`v_i` *let* :math:`u_i` *and* :math:`h_i` *be the values at* :math:`v_i` *of the tangent planes at*
 :math:`c`. *If every* :math:`h_i > 0`, *then* :math:`Q \ge \min_i (u_i + n \phi(h_i))` *on it. And if on the whole boundary
@@ -398,7 +402,9 @@ of a simplex around* :math:`g_0` :math:`u \ge u(g_0)`, :math:`h \ge h(g_0)` *and
 :math:`Q` is at least the first tangent plane plus :math:`n \phi` of the second, which is concave on the simplex, and
 least at a corner. Outside, the line from :math:`g_0` crosses the boundary at some :math:`x`. A convex function that is no
 lower at :math:`x` than at :math:`g_0` is no lower beyond: so :math:`u \ge u(x)`, :math:`h \ge h(x)`, and :math:`Q \ge
-Q(x) \ge L`. :math:`\blacksquare` The code covers with it as for the gamma process (a computation).
+Q(x) \ge L`. :math:`\blacksquare`
+
+The code covers with it as for the gamma process (a computation).
 
 *Rounding, for Theorems 4 to 7 and 10.* Each bound is lowered by 64 units in the last place of the sum of the sizes of the
 terms that it is worked out from, and the value at the fit is raised by as much. *Assumed, and not proven:* that the
@@ -455,7 +461,7 @@ from any start above the best with :math:`b = 0` in (c), by the proof of Theorem
 
 **The fit in hand.** Theorems P5 and P6 with :math:`d = 3`.
 
-**Theorem 12 (a Weibull or LogLogistic response).** *Here* :math:`W = b \log(y / \alpha)`, *and* :math:`\alpha = \beta_0 + \beta_1
+**Theorem 12.** (A Weibull or LogLogistic response.) *Here* :math:`W = b \log(y / \alpha)`, *and* :math:`\alpha = \beta_0 + \beta_1
 \varphi` *itself follows the path, above 0 at every time in the data. (a) If a path is above 0 at all of them, passes through every
 exact reading, of which there is one, and is at or above every reading known to be at least a value and at or below
 those known to be at most one, there is no best answer. (b) If the exact readings are at two times or more and lie on no
@@ -486,17 +492,21 @@ The path of a unit
 
 :math:`m` different times :math:`x_i`, readings :math:`y_i`; least squares.
 
-**Theorem 13 (paths that are linear in their parameters).** *There is always a best one. It is the only one if and only if the columns of
+**Theorem 13.** (Paths that are linear in their parameters.) *There is always a best one. It is the only one if and only if the columns of
 the design are independent. For the linear, logarithmic, Lloyd-Lipow and quadratic paths that is so exactly with readings at as
-many different times as there are parameters.* *Proof.* The nearest point of a flat; Vandermonde's determinant in :math:`x`,
-:math:`\log x` or :math:`1 / x`. :math:`\blacksquare` The answer is a formula, so the other statements need no more. (A spline needs
+many different times as there are parameters.*
+
+*Proof.* The nearest point of a flat; Vandermonde's determinant in :math:`x`,
+:math:`\log x` or :math:`1 / x`. :math:`\blacksquare`
+
+The answer is a formula, so the other statements need no more. (A spline needs
 readings spread among its knots; the code looks at the rank.)
 
 For the others write :math:`v(c)` for the values at the times of the path with the parameter :math:`c` that is not linear, and
 :math:`\vartheta(c)` for the angle between :math:`y` and the line along :math:`v(c)`. The least sum of squares is
 :math:`|y|^2 \sin^2 \vartheta(c)`.
 
-**Theorem 14 (exponential and power paths).** *Let every reading be above 0, at* :math:`m \ge 2` *different times. There is a best path*
+**Theorem 14.** (Exponential and power paths.) *Let every reading be above 0, at* :math:`m \ge 2` *different times. There is a best path*
 :math:`a e^{c x}`, *and at most* :math:`m (m - 1) / 2` *peaks of the fit; with* :math:`m = 2` *one. There can be more than one, and two that are equally good. The same for* :math:`a
 x^c`, *with* :math:`\log x` *for* :math:`x`.
 
@@ -537,7 +547,7 @@ above 0 so is :math:`P` for :math:`b > 0`, and :math:`3 m - 5` is left. For the 
 exponentials and :math:`R`, the sum of squares about the mean, at most :math:`m (m + 1) / 2`, so :math:`2 P' R - P R'` at most :math:`m^2 (m + 1) /
 2`. By Lemma 2 the zeros are at most :math:`m^2 (m + 1) / 2 - 1 + m - 1`. :math:`\blacksquare`
 
-**Theorem 16 (the fit in hand).** *Let* :math:`X` *be the greatest difference of two times (of two* :math:`\log x` *for a power path), and*
+**Theorem 16.** (The fit in hand.) *Let* :math:`X` *be the greatest difference of two times (of two* :math:`\log x` *for a power path), and*
 :math:`\varrho` *the root of the last time over the first. Then* :math:`|\vartheta(c) - \vartheta(c')| \le \Lambda |c - c'|` *with*
 :math:`\Lambda = X / 2` *for the exponential and power paths,* :math:`\frac12 (\varrho - 1) / (\varrho + 1)` *for Michaelis-Menten in*
 :math:`c = \log b`, *and* :math:`X` *for the offset exponential, with the means taken out of* :math:`y` *and* :math:`v`.
@@ -603,7 +613,7 @@ value, slope or area (weighted, or with a lag) with the coefficients :math:`\zet
 
 This section is about :math:`L` itself, not about the numbers that a rule of integration gives for it.
 
-**Theorem 18 (none: a marker without noise).** *Suppose that there are* :math:`\theta_i` *and one* :math:`C` *with* :math:`y_i = X_i \theta_i + V_i C`
+**Theorem 18.** (None: a marker without noise.) *Suppose that there are* :math:`\theta_i` *and one* :math:`C` *with* :math:`y_i = X_i \theta_i + V_i C`
 *for every item, and that some* :math:`n_i` *is above the rank* :math:`r_i` *of* :math:`X_i`. *Then* :math:`L` *has no upper limit. So too with late
 entry and right truncation, and with several markers if one is so.*
 
@@ -613,7 +623,7 @@ readings' density is at least a multiple of :math:`\sigma^{-n_i}`, and :math:`\l
 and never 0. So :math:`L_i \ge c \, \sigma^{r_i - n_i}`, and :math:`\sum (n_i - r_i) > 0`. The chance of being in the data divides by at most 1.
 Another marker's density is bounded below there as well. :math:`\blacksquare`
 
-**Theorem 19 (none: separation, and one law).** *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
+**Theorem 19.** (None: separation, and one law.) *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
 failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
 and one Weibull law put every failure at its own age (or in its interval), and no item outlived the age that they give it, there is none.*
 
@@ -631,7 +641,7 @@ than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. *Proportional hazards:* :math:`h
 \kappa}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
 an unknown one, the sum. :math:`\blacksquare`
 
-**Theorem 20 (only the lifetime's parameters can run off).** *Let the paths of all markers* :math:`l = 1, \dots, m` *be as in Lemma 7, with no late entry
+**Theorem 20.** (Only the lifetime's parameters can run off.) *Let the paths of all markers* :math:`l = 1, \dots, m` *be as in Lemma 7, with no late entry
 and no truncation. Marker* :math:`l` *has the noise* :math:`\sigma_l`, *the common parameters* :math:`C_l`, *and* :math:`N_l` *readings in all. The varying
 parameters* :math:`\theta_i` *of all markers have one covariance* :math:`\mathcal D`. *Let* :math:`\mathcal M` *be the items whose readings of every marker
 determine their varying parameters (independent columns),* :math:`M` *their number,* :math:`F` *the number of items that failed at a known age, and*

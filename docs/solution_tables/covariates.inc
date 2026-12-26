@@ -10,13 +10,13 @@
      - What the data need
      - In the package
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
-     - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*
+     - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*
      - Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
-     - As above. *Exact.*
+     - As above. *Exact, argued.*
      - Condition checked, fit argued: any censoring. Truncation: open
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``
-     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*
+     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
      - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
    * - ``GammaAFT``, and ``AcceleratedLife`` of a Gamma
      - *None* where there is such a direction
@@ -37,10 +37,10 @@
      - *None* where the covariates explain every failure age, or no unit was still running
      - Fit argued with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open
    * - ``BinomialRegression``, ``DiscreteTimeRegression``
-     - No combination of the coefficients separates the outcomes. *Exact.*
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
    * - ``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models
-     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*
+     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact, argued.*
      - Condition checked, fit argued
    * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
      - As for ``CoxPH``, but not worked out in advance
