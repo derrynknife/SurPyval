@@ -1188,6 +1188,93 @@ density. So by summation by parts the slope is not 0 where the partial sums of
 :math:`n_g - A_g`, in the order of the :math:`y_g`, are never of both signs; they
 end at 0. The package asks for that.
 
+The nested fit in hand
+----------------------
+
+Let there be :math:`C` clusters and :math:`N` items, and let
+:math:`P(\theta_c, \theta_i)` be the highest log-likelihood at held variances.
+There the log-likelihood is concave in :math:`\phi`, so tangent planes give a
+number just above :math:`P`, as in Theorem 9. With :math:`a = 1 / \theta` let
+:math:`c(a) = a \log a - \log \Gamma(a)`, and let :math:`F` be the digamma
+function.
+
+**Lemma 9** (between). :math:`P - C \, c(1 / \theta_c) - N c(1 / \theta_i)` *is
+convex in* :math:`(1 / \theta_c, 1 / \theta_i)`. *So for* :math:`a_1 \le 1 /
+\theta_c \le a_2` *and* :math:`b_1 \le 1 / \theta_i \le b_2`, :math:`P` *is at
+most its highest value at the four corners plus*
+
+.. math::
+
+    \frac{(a_2 - a_1)^2}{8} C \Big( F'(a_1) - \frac 1{a_1} \Big) +
+    \frac{(b_2 - b_1)^2}{8} N \Big( F'(b_1) - \frac 1{b_1} \Big) .
+
+*Proof.* The log :math:`y` of a gamma factor has the log density
+:math:`c(a) + a (y - e^y)`. So the likelihood is
+:math:`e^{C c(a) + N c(b)}` times the integral, over all the factors' logs, of a
+number that is not negative and does not depend on :math:`(a, b)`, times
+:math:`e^{a s + b t}`, with :math:`s` and :math:`t` sums of :math:`y - e^y`. By
+Hölder's inequality the log of that integral is convex in :math:`(a, b)`, at each
+:math:`\phi`. The supremum over :math:`\phi` of convex functions is convex. A
+convex function on a rectangle is at most the bilinear mean of its values at the
+corners. In that mean the :math:`c` make up their chords.
+:math:`c'' = 1 / a - F'(a)` is below 0, so :math:`c` is above its chord, by at most
+the square of the length over 8 times the largest :math:`|c''|`. By
+:math:`F'(a) - 1 / a = \int_0^\infty e^{-a t} \big( \frac t{1 - e^{-t}} - 1 \big)
+dt` that is at the lower end. :math:`\blacksquare`
+
+**Lemma 10** (next to 0). *Let* :math:`\kappa(\theta) = \log(1 / \theta) - F(1 /
+\theta)`, *which is above 0 and tends to 0 with* :math:`\theta`. *For*
+:math:`\theta_c \le \delta` *and any* :math:`\theta_i`, :math:`P(\theta_c,
+\theta_i) \le P(\delta, \theta_i) + n \kappa(\delta)`. *The same holds for*
+:math:`\theta_i`, *and for both with both terms.*
+
+*Proof.* Let :math:`0 < \theta < \delta`. A gamma variable of shape
+:math:`1 / \delta` is one of shape :math:`1 / \theta` times an independent beta
+variable. So the factor of variance :math:`\delta` is that of variance
+:math:`\theta` times an independent :math:`\beta` of mean 1, and
+:math:`E \log \beta = \kappa(\theta) - \kappa(\delta)`.
+
+Take one factor, that of a cluster or of an item, with :math:`k` events under it.
+Let :math:`h(\epsilon)` be the log of the integral with the factor multiplied by
+:math:`e^\epsilon` in the exponents :math:`e^{-u A}` alone. With :math:`x` the sum
+of the :math:`u A` under the factor, :math:`h' = -E x` and
+:math:`h'' = \operatorname{Var} x - E x \ge -E x = h'`, given the data. So
+:math:`-h'(\epsilon)` is at most :math:`-h'(0) e^\epsilon` for
+:math:`\epsilon \ge 0` and at least that for :math:`\epsilon \le 0`, and in both
+cases
+
+.. math:: h(\epsilon) \ge h(0) + h'(0) (e^\epsilon - 1) .
+
+The likelihood at :math:`\delta` is the mean over :math:`\beta` of
+:math:`\beta^k e^{h(\log \beta)}`. By Jensen's inequality its log is at least
+:math:`k E \log \beta + h(0) + h'(0) E(\beta - 1) = h(0) + k E \log \beta \ge h(0)
+- k \kappa(\delta)`. Do this for one factor of the level after the other: the
+:math:`k` add up to :math:`n`. It holds at each :math:`\phi`, so for the suprema,
+and as :math:`\theta \to 0` for a variance of 0. :math:`\blacksquare`
+
+**Theorem 25** (the fit in hand). *Let there be a best answer by Theorem 18. If
+the best variances are both above 0, then for every* :math:`\epsilon > 0`
+*finitely many ceilings show that nothing is more than* :math:`\epsilon` *above a
+fit that is best.*
+
+*Proof.* *Large variances.* By the proof of Theorem 18 there are
+:math:`\Theta_c` and :math:`\Theta_i` past which :math:`L` is below the fit. The
+bounds there are numbers that fall as the variance grows.
+
+*The rest.* Cut :math:`[0, \Theta_c] \times [0, \Theta_i]` into cells. A cell off
+0 has the bound of Lemma 9; one that has a side at 0 has the term :math:`n
+\kappa` of Lemma 10 in the place of that of Lemma 9, and the corners on the other
+side alone. Split a cell whose bound is above the fit by more than
+:math:`\epsilon`. Every corner is at most as high as the fit but for the height of
+its planes, which is as small as we like. Off 0 the term of Lemma 9 tends to 0
+with the size of the cell. At a side at 0, :math:`P` is below the fit by a fixed
+number, as it is continuous and no best variance is 0, and :math:`\kappa(\delta)
+\to 0`. So the splitting ends. :math:`\blacksquare`
+
+It takes a few hundred ceilings, on request. Where a best variance is 0 it does
+not end: :math:`P` falls from there more slowly than :math:`n \kappa` rises, or
+may. That a nested fit at a variance of 0 is the best is not proven.
+
 What is not proven
 ------------------
 
@@ -1201,8 +1288,7 @@ What is not proven
   Theorem 5. It is decided for each sample, by the ceilings.
 - *Peaks*: the most there can be, for any of these models; whether there can be
   two for the log-normal and the inverse Gaussian; how many can be equally good.
-- *Nested frailty*: that a fit is the best. A ceiling has to cover two
-  variances.
+- *Nested frailty*: that a fit with a variance of 0 is the best.
 - *Positive stable frailty*: everything. The law of :math:`\log u` has a
   log-concave density only for an index of a half or less (Simon 2012), so
   Lemma 2 does not hold as it stands.
