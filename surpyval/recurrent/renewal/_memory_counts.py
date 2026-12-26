@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import cached_property, lru_cache
+from itertools import combinations
 
 import numpy as np
 from scipy.interpolate import BPoly
@@ -58,6 +59,11 @@ LEVELS = (
 TOL = 2e-5
 #: The same for the chances of the numbers where units can run away.
 AWAY_TOL = 1e-4
+#: The answers whose spread is the error where no refinement settles a count.
+#: (Of 174 runs of a repaired Uniform the last answer was further off than the
+#: largest of the last three moves in 5%, than the spread of the last four
+#: answers in 1%, and than that of five in none.)
+_LAST = 5
 #: The most moments kept at once, and the most where an ARI baseline falls
 #: (which takes more of them, for fewer failures): past it a refinement is
 #: not made. The time it takes grows with their cube.
@@ -1302,7 +1308,7 @@ def settled(
 
     Where three refinements or more do not settle it, the error does not fall
     like that (a life with a corner leaves 1e-4 or so at every level, up or
-    down): it is then how far any of the last three moved it."""
+    down): it is then how far apart the last ``_LAST`` answers lie."""
     tol = max(tol, TOL)
     start = 1
     try:
@@ -1311,7 +1317,7 @@ def settled(
         start = 0
         found = solve(start)
     change = before = np.inf
-    steps: list[float] = []
+    seen = [found]
     for level in range(start + 1, len(LEVELS)):
         try:
             finer = solve(level)
@@ -1322,9 +1328,11 @@ def settled(
         if change <= tol and np.isfinite(before):
             return finer, change
         found, before = finer, moved
-        steps.append(moved)
-    if len(steps) > 2:
-        change = max(change, *steps[-3:])
+        seen.append(finer)
+    if len(seen) > 3:
+        change = max(
+            change, *(_apart(a, b) for a, b in combinations(seen[-_LAST:], 2))
+        )
     if start and np.isinf(change):
         # (none finer could be reached: the one before it is the check)
         change = _apart(found, solve(start - 1))
