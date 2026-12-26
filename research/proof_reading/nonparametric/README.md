@@ -6,3 +6,12 @@ They ask whether the code does what the theorems say; they prove nothing.
 - `pan.py SEED COUNT`: panel mean functions and regressions.
 - `pub.py FILE`: public Turnbull fits, to compare two versions.
 - `both.py`: what fits with windows closed on both sides say.
+
+Against `docs/proofs/nonparametric.rst` (f944a16e):
+
+- `verdicts_by_brute_force.py SEED`: `npmle_existence` against Theorems 9, 10
+  and 11, with every closed set enumerated.
+- `two_lifetimes_every_cell.py`, `competing_risks_every_cell.py`: Theorem 3's
+  ceiling over every cell there is, not only those that the search kept.
+- `level_run_off.py`: `_panel_proof.has_maximum` says False on data with best
+  answers (a level run-off, and no events).
