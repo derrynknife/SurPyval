@@ -1138,7 +1138,7 @@ Recurrent events
      - Enough, *proven*: :doc:`Theorem 20 </proofs/growth>`
      - One, *proven*: :doc:`Theorem 20 </proofs/growth>`
      - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 20 </proofs/growth>`
      - ``recurrent/_stage_proof.py``
    * - ``CrowAMSAADiscrete``
      - Failures and trials by configuration

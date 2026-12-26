@@ -146,6 +146,7 @@ _RECURRENT: tuple[ProofEntry, ...] = (
         "DiscreteGrowthModel",
         exists="surpyval.recurrent._maximum_checks:stages_exist",
         check="surpyval.recurrent._maximum_checks:stages_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_stages",
     ),
 )
 

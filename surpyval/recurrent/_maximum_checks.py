@@ -219,6 +219,18 @@ def theorem_of_fit(model: Any) -> str:
     return f"{_PAGE}: Theorems 6 and 7"
 
 
+def theorem_of_stages(model: Any) -> str:
+    """The same for a growth model of trials. A ``LloydLipow`` fit is proven by
+    tangent planes at points about it, or on an edge by the one at the fit."""
+    name = type(model._fitter).__name__.rstrip("_")
+    if name == "LloydLipow":
+        return (
+            "Proofs That a Fit Has a Solution: Theorems 5 and 6; "
+            f"{_PAGE}: Theorem 20"
+        )
+    return f"{_PAGE}: Theorem 22" if name == "CrowAMSAADiscrete" else ""
+
+
 def theorem_of_gaps(model: Any) -> str:
     """The same for a Littlewood-Verrall model."""
     return f"{_PAGE}: Theorems 17 and 18"

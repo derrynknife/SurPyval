@@ -533,7 +533,7 @@ class Closeness:
 
     def __init__(self, chart: Any, t: NDArray, y: NDArray) -> None:
         self.chart, self.t, self.y = chart, t, y
-        self.unit = chart.unit
+        self.unit, self.n, self.most = chart.unit, 1.0, chart.most
         self.level = isinstance(chart, Tilted) and chart.clock == "log"
         #: (the power law's curve is ``t**s``, 1 everywhere at ``s = 0``)
         self.open = chart.open and not self.level

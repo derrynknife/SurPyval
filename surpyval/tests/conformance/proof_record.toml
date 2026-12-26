@@ -1872,7 +1872,7 @@ examples = [
 needs = "Nothing more than the fit asks: its parameters are a closed set."
 needs_is = "enough"
 peaks = "one"
-proofs = { existence = ["proofs/growth: Theorem 20"], peaks = ["proofs/growth: Theorem 20"] }
+proofs = { existence = ["proofs/growth: Theorem 20"], peaks = ["proofs/growth: Theorem 20"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/growth: Theorem 20"] }
 
 [[row]]
 section = "Recurrent events"
