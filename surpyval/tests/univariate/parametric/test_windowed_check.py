@@ -24,6 +24,7 @@ from surpyval.univariate.parametric.fitters.share_proof import (
 from surpyval.univariate.parametric.fitters.windowed_proof import (
     check_fit_with_zeros,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 INF = np.inf
 LATE = {"x": [4, 7, 9, 12, 15], "tl": [0, 2, 2, 3, 5]}
@@ -158,11 +159,34 @@ def test_a_gompertz_with_one_distinct_failure_and_no_peak(x, c, tl, tr):
             sp.Gompertz.fit(x, c=c, tl=tl, tr=tr)
 
 
-def test_a_gompertz_that_a_law_of_entry_explains_has_no_best_answer():
-    model = quietly(
-        sp.Gompertz, x=[2, 3, 5], c=[-1, -1, 1], tl=0, tr=[6, 6, INF]
-    )
+def test_a_gompertz_that_a_law_of_entry_explains_is_refused():
+    """Its search ends at no peak."""
+    data = {"x": [2, 3, 5], "c": [-1, -1, 1], "tl": 0, "tr": [6, 6, INF]}
+    with pytest.raises(NoFiniteMaximumError, match="falls ever faster"):
+        sp.Gompertz.fit(**data)
+    # a caller that asks for one all the same gets it
+    with fit_anyway():
+        model = quietly(sp.Gompertz, **data)
+    assert model.maximum == "no finite maximum"
     assert model.maximum_exists is False
+
+
+def test_a_gompertz_at_a_peak_that_is_not_the_best_says_so():
+    """The same law explains every row, but the search ends at a peak: it is
+    kept, told as a lower one, and its bounds say so too."""
+    entry = [4.4, -INF, -INF, 0.3, -INF, 0.8, 0.6, 0.7]
+    x = [6.4, 8.3, 4.4, 4.4, 7.1, 1.1, 4.9, 1.9]
+    with pytest.warns(UserWarning) as said:
+        model = sp.Gompertz.fit(x, [1, -1, -1, 1, -1, 1, 1, 1], tl=entry)
+    (told,) = [str(one.message) for one in said]
+    assert told.startswith("A local maximum: the likelihood has no maximum")
+    assert "fails at its entry or never" in told
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert model.maximum_check().status == "none"
+    assert_allclose(model.params, [0.4615, 0.0254], atol=1e-3)
+    with pytest.warns(RuntimeWarning, match="rose above the fitted maximum"):
+        model.param_cb("shape", method="lr")
 
 
 def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():
