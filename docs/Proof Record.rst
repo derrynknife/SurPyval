@@ -30,13 +30,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 15
-     - 10
+     - 21
+     - 4
      - 135
      - 136
    * - How many peaks?
-     - 13
-     - 6
+     - 16
+     - 3
      - 5
      - 272
    * - Does a climb with halved steps reach it?
@@ -1103,15 +1103,15 @@ Recurrent events
    * - ``GeneralizedRenewal`` (Kijima I and II), ``ARA``
      - A Weibull or Rayleigh life; an Exponential, for which every repair is as good
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 6 </proofs/repair>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 6 </proofs/repair>`
      - Open
-     - At the fit; on request: any number of rows, *written, not read*: :doc:`Theorem 8 </proofs/repair>`, :doc:`Theorem 9 </proofs/repair>`, :doc:`Theorem 10 </proofs/repair>`, :doc:`Theorem 11 </proofs/repair>`, :doc:`Theorem 14 </proofs/repair>` (up to 20 rows (Kijima) or 40 (``ARA``))
+     - At the fit; on request: any number of rows, *written, not read*: :doc:`Theorem 8 </proofs/repair>`, :doc:`Theorem 9 </proofs/repair>`, :doc:`Theorem 10 </proofs/repair>`, :doc:`Theorem 11 </proofs/repair>`, :doc:`Theorem 14 </proofs/repair>`, :doc:`Theorem 15 </proofs/repair>` (up to 20 rows (Kijima) or 40 (``ARA``))
      - ``recurrent/renewal/_repair_ceiling.py``, ``recurrent/renewal/_repair_proof.py``
    * - ``ProportionalIntensityRenewal``, ``ProportionalIntensityARA``
      - A Weibull life (with covariates that only name groups: as the row above)
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
      - More than one, the most not known, *argued*
      - Open
      - On request: one covariate that is a number, for most data, *argued* (one covariate that is a number: on request)
@@ -1187,13 +1187,13 @@ Recurrent events
 
 - **GeneralizedRenewal (Kijima I and II), ARA** (A Weibull or Rayleigh life; an Exponential, for which every repair is as good)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`) No item failed twice at one time, and no repair would put every failure at one age with no item watched to a higher one. For Kijima I and II also: some values of the parameters are at least as likely as the best law of constant rates, one for the first time to failure and another after a repair (Kijima I), or one multiplied by the same number at every repair (Kijima II); where no item failed twice, a renewal process with a hazard that does not fall has to be as likely as the first times to failure can be under one that does not rise. For a Rayleigh life with no two failures at one time nothing is needed.
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`) No item failed twice at one time, and no repair would put every failure at one age with no item watched to a higher one. For Kijima I and II also: some values of the parameters are at least as likely as the best law of constant rates, one for the first time to failure and another after a repair (Kijima I), or one multiplied by the same number at every repair (Kijima II); where no item failed twice, a renewal process with a hazard that does not fall has to be as likely as the first times to failure can be under one that does not rise. For a Rayleigh life with no two failures at one time nothing is needed.
   - *Just enough:* ``sp.GeneralizedRenewal.fit([10, 20, 40], c=[0, 0, 1])``, ``sp.ARA.fit([10, 40], c=[0, 1])``, ``sp.ARA.fit([0.3, 0.5, 0.7], i=[1, 1, 2], c=[0, 0, 1])``
   - *Just short:* ``sp.ARA.fit([0.3, 0.5])``, ``sp.GeneralizedRenewal.fit([0.3, 0.5])``, ``sp.GeneralizedRenewal.fit([10, 40], c=[0, 1])``, ``sp.ARA.fit([5, 5, 7, 9, 12], i=[1, 1, 2, 3, 4], c=[0, 0, 0, 0, 1])``
 
 - **ProportionalIntensityRenewal, ProportionalIntensityARA** (A Weibull life (with covariates that only name groups: as the row above))
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`) As the row above, with the age, and the rates, of each item times a factor that its covariates give; and no combination of the covariates separates the items that failed from the others, as a group without a failure does.
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`) As the row above, with the age, and the rates, of each item times a factor that its covariates give; and no combination of the covariates separates the items that failed from the others, as a group without a failure does.
 
 - **ARI, ProportionalIntensityARI** (Any of its baselines)
 

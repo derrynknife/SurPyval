@@ -31,7 +31,7 @@
      - Not known in advance
      - Fit argued, with its weights held as estimated
    * - Renewal and imperfect repair
-     - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known. *Exact*, written, not read: :doc:`Theorem 1 </proofs/repair>`, :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`, :doc:`Theorem 12 </proofs/repair>`
+     - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known. *Exact*, proven: :doc:`Theorem 1 </proofs/repair>`, :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`, :doc:`Theorem 12 </proofs/repair>`
      - Condition checked with a Weibull or Rayleigh life, and for ``ARI``; open for the others
    * - Panel counts
      - Not known
