@@ -553,9 +553,21 @@ def test_excess_hazard_rises_as_a_group_with_no_events_runs_off():
         assert np.all(np.diff(values) > 0)
 
 
-def test_excess_hazard_refuses_an_interval_without_events():
-    with pytest.raises(ValueError, match="has no events"):
-        sp.ExcessHazard.fit(**_excess_sample(200), breaks=[7.99])
+def test_an_interval_without_events_has_no_excess_hazard():
+    # (it was refused, with a best answer: the likelihood falls as the excess
+    # hazard there rises from 0)
+    d = _excess_sample(200)
+    assert np.all(d["c"][d["x"] > 7.99] == 1)
+    with pytest.warns(UserWarning, match=r"rate_1' is 0"):
+        model = sp.ExcessHazard.fit(**d, breaks=[7.99])
+    assert model.rates[1] == 0 and model.maximum == "not proven"
+    assert model.maximum_check().status == "proven"
+    with pytest.warns(UserWarning, match="rate_0' is 0"):
+        none = sp.ExcessHazard.fit(**{**d, "c": np.ones(200)})
+    assert none.maximum == "verified" and none.rates[0] == 0
+    # Where nobody was watched any value does
+    with pytest.raises(ValueError, match="no unit was watched"):
+        sp.ExcessHazard.fit(**d, breaks=[9.0])
 
 
 def test_excess_hazard_units_do_not_matter():

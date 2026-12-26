@@ -23,8 +23,10 @@ ch. 13; Davison & Hinkley 1997, section 3.5) through
 time, censoring, covariates and its population's rates (age, year and
 stratum), and the model refitted to each resample on the fit's
 intervals (the parameters are each interval's rate, so the intervals
-are the fit's). A resample with an interval with no events, or in which
-a covariate the fit estimates is constant (its coefficient has no
+are the fit's). An interval with no events in a resample has an excess
+hazard of 0 there. A resample with an interval that no unit was watched in,
+or with no excess hazard at all (its coefficients then have no estimate), or
+in which a covariate the fit estimates is constant (its coefficient has no
 estimate there) cannot be fitted, and is left out and counted. Where
 the constant column is all 0 (no unit at the level a dummy marks), that
 coefficient is absent from the resample's likelihood and the other

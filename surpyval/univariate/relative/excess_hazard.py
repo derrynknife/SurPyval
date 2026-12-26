@@ -162,7 +162,9 @@ def _cuts(breaks: Any, data: RelativeData) -> npt.NDArray:
                 f"excess hazard is constant on, at least 1; got {breaks}."
             )
         q = np.arange(1, int(breaks)) / int(breaks)
-        cuts = np.unique(np.quantile(events, q)) if q.size else np.zeros(0)
+        if not (q.size and events.size):
+            return np.zeros(0)
+        cuts = np.unique(np.quantile(events, q))
         return cuts[(cuts > 0) & (cuts < events.max())]
     try:
         cuts = np.asarray(breaks, dtype=float)
@@ -736,7 +738,9 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             constant on. ``None`` (the default, as R's relsurv): one
             interval, a constant excess hazard. A number ``k``: ``k``
             intervals with equal numbers of events. An array: the times
-            at which the hazard may change. Every interval needs events.
+            at which the hazard may change. Some unit has to be watched in
+            each; the excess hazard of one with no more events than the
+            population's rates explain is 0.
         init : array_like, optional
             A start: the baseline rates, then the coefficients. The fit is
             also started from its own default start, and the better kept.
@@ -799,17 +803,15 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         ``fit`` runs, and what a bootstrap refit runs on a resample."""
         assert data.Z is not None
         p = data.Z.shape[1]
-        events = np.bincount(
-            _interval(data.x[data.c == 0], cuts),
-            weights=data.n[data.c == 0],
-            minlength=cuts.size + 1,
-        )
-        if np.any(events == 0):
-            k = int(np.flatnonzero(events == 0)[0])
+        watched = np.any(_exposure(data.x, cuts) > 0, axis=0)
+        if not np.all(watched):
+            # (without an event the excess hazard is 0, but with no unit
+            # there any value does)
+            k = int(np.flatnonzero(~watched)[0])
             raise ValueError(
-                f"'breaks': the interval {_describe(cuts, k)} has no events, "
-                "so its excess hazard cannot be estimated. Merge it with a "
-                "neighbour (fewer or other breaks)."
+                f"'breaks': no unit was watched in the interval "
+                f"{_describe(cuts, k)}, so nothing tells its excess hazard. "
+                "Merge it with a neighbour (fewer or other breaks)."
             )
         kept = cls._kept_columns(data)
         rate_names = [f"rate_{k}" for k in range(cuts.size + 1)]
