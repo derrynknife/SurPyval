@@ -242,10 +242,10 @@ def far_start(
     if len(params) == 1:
         down = np.array([_DEEP, 0.0])
         with np.errstate(all="ignore"):
-            deep, _ = _member(kind, dist, params, down, t, logs)
-            if deep is None:
+            below, _ = _member(kind, dist, params, down, t, logs)
+            if below is None:
                 return None
-            slope = _level_and_slope(kind, dist, deep, t, logs)[1]
+            slope = _level_and_slope(kind, dist, below, t, logs)[1]
         held = {close.dist.parameter_names[1]: float(np.exp(slope))}
     # (not in ``quiet_maximum_warnings``: a baseline with no maximum is then
     # the start, at its limit, and the search can end there)
