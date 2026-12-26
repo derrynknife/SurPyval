@@ -366,8 +366,8 @@ all* :math:`v`,
 
 - (a) :math:`|\psi(v)| \ge |v| - C` *for the odds, and for the hazards where*
   :math:`v \le 0`;
-- (b) :math:`\lambda(v) \le C + \log(1 + |\psi(v)|)`, *for the hazards where*
-  :math:`v \le 1`;
+- (b) :math:`\lambda(v) \le C + \log(1 + |\psi(v)|)` *for the odds, and for the hazards
+  where* :math:`v \le 1`;
 - (c) *for the hazards and* :math:`v \ge 1`: :math:`|\psi(v) - \kappa \log v| \le C`
   *and* :math:`|\lambda(v) + \log v| \le C`, *with* :math:`\kappa = 2` *for the
   normal law and 1 for the other two;*
@@ -528,7 +528,8 @@ F(\theta) > n_1 \min(1, 1 - \theta)` *for every* :math:`\theta < 1`, *then*
 :math:`m = 1` at every age, with some :math:`\gamma`, a way out. On :math:`\theta \le 1` the function :math:`\kappa F` is
 convex and piecewise linear, and above :math:`n_1 \min(1, 1 - \theta)`, which is
 concave. The gap does not go to 0 as :math:`\theta \to -\infty`: both are straight
-there, the second level, and :math:`F \ge 0` does not fall as :math:`\theta` does. So
+there, the second level, and :math:`F \ge 0` does not fall as :math:`\theta` does. Both
+have finitely many straight pieces, so the gap has a least value above 0. So
 some line :math:`\kappa (P - Q \theta)` is at most :math:`\kappa F` and above the second
 for every :math:`\theta \le 1`. From :math:`\theta \to -\infty`, :math:`\theta = 0` and
 :math:`\theta = 1`: :math:`Q \ge 0`, :math:`\kappa P > n_1` and :math:`P \ge Q`.
@@ -724,6 +725,12 @@ whose bracket moves by at most :math:`\sup|\psi''''| (v_2 - v_1) |V_1| + \sup|\p
 *Proof.* :math:`B_s` does not rise along any ray. The rows left out add at most 0 to
 :math:`\ell`. :math:`\blacksquare`
 
+On the arc, :math:`\psi` and :math:`\lambda` are taken at the end of the range of
+:math:`v_i` where they are highest: :math:`\psi` rises, and :math:`\lambda`
+falls (the hazards, and the largest under the odds), rises (the smallest under the odds)
+or falls up to :math:`v = 0` and then rises (the normal under the odds), by the signs of
+:math:`\lambda'` in Lemma 6. So the highest :math:`\lambda` is at an end too.
+
 The inequality is shown for all :math:`r \ge r_0` at once in one of two ways.
 
 *By size.* On each side of 0, :math:`F` is :math:`\pm |v|^p`, or :math:`\pm |v| e^{|v|}`,
@@ -732,8 +739,8 @@ or 0, and a rest in a known range, and :math:`v \lambda'(v)` is at most a known 
 :math:`r^p` times a number; if that is at most 0 and makes up for the constants at
 :math:`r_0`, it does so further out. For the exponentials, take the rows with a negative
 term whose :math:`|c|` is nowhere in the wedge below that of a row with a positive one.
-Over their sum every other term falls with :math:`r`. So the inequality at :math:`r_0`
-gives it for every :math:`r \ge r_0`.
+Over their sum every other term above 0 falls as :math:`r` grows, and a rest below 0 is
+counted as 0. So the inequality at :math:`r_0` gives it for every :math:`r \ge r_0`.
 
 *By order.* :math:`F` rises, and :math:`v` rises with :math:`y`. Number the ages upwards
 and let :math:`T_k` be the sum of :math:`n_i s_i` from age :math:`k` on. Then
@@ -790,7 +797,12 @@ below.)
 - *Logistic and largest, hazards,* :math:`v > 0`. :math:`H > v`, and :math:`\psi' = q / H`
   with :math:`q < 1`, so :math:`F < 1`. :math:`\lambda' = q'/q - q/H` with :math:`0 < q'/q
   \le e^{-v}`. So :math:`1 + v \lambda' > 1 - F > 0`, and :math:`v \lambda' < 0` as
-  :math:`H e^{-v} < q`. *Logistic,* :math:`v < 0`: :math:`0 < 1 - \psi' < e^v` and :math:`0
+  :math:`H e^{-v} < q`. And :math:`v \lambda' = v q'/q - F` falls where :math:`v \ge 12`:
+  :math:`F` rises, as :math:`F' = F (1 + v \lambda')/v > 0`, and :math:`v q'/q` falls. For
+  the logistic :math:`q'/q = 1/(1 + e^v)`. For the largest it is :math:`x/(1 - e^{-x}) - 1`
+  with :math:`x = e^{-v}`, a convex function of :math:`x` that is 0 at 0, so that its log
+  falls by at least 1 for each unit of :math:`v`, and that of :math:`v` rises by at most
+  :math:`1/12`. *Logistic,* :math:`v < 0`: :math:`0 < 1 - \psi' < e^v` and :math:`0
   < -\lambda' < e^v`.
 - *Normal,* :math:`v < 0`, :math:`m = |v| \ge 8`, :math:`\varphi / \Phi` between :math:`m`
   and :math:`m + 1/m - 2/m^3 + 10/m^5` (by the series :math:`1 - 1/m^2 + 3/m^4 - \dots` for
