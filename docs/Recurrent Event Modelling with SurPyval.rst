@@ -1712,7 +1712,7 @@ counts are then negative binomial for the gamma frailty, not Poisson):
     :hide-code:
     :hide-output:
 
-    assert frail.maximum == "not proven" and frail.theta > 0.3
+    assert frail.maximum == "verified" and frail.theta > 0.3
     assert frail.frailty_test()["p"].iloc[0] < 0.01
     assert frail.standard_errors()[0] > plain.standard_errors()[0]
     assert table["frailty"][6] > 2 and table["frailty"][1] < 0.5
