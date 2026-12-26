@@ -1,9 +1,11 @@
 """``maximum_exists`` and ``maximum_check()``: what the table of proofs
 (``utils.maximum_check.PROOFS``) makes of a proof that is plugged in."""
 
+import copy
 import dataclasses
 import inspect
 import json
+import pickle
 
 import autograd.numpy as anp
 import numpy as np
@@ -13,6 +15,8 @@ import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
 from surpyval.utils.maximum_check import (
@@ -692,7 +696,7 @@ def test_a_proof_is_not_asked_of_another_likelihood(
     """A theorem speaks of one likelihood: a line of the table that does not
     allow an option gives such a fit neither an answer nor a theorem."""
     model = fit([9, 4, 12, 7, 5, 15])
-    assert mc.options_of(model) == {option}
+    assert option in mc.options_of(model)
     measure = mc.measure_of(model)
     entry = ProofEntry(
         type(model).__name__,
@@ -706,7 +710,7 @@ def test_a_proof_is_not_asked_of_another_likelihood(
     assert mc.asked(model).exists is None
     answer = model.maximum_check()
     assert answer.theorem == "" and not answer.exists_theorem
-    allowed = entry._replace(allows=(option,))
+    allowed = entry._replace(allows=tuple(mc.options_of(model)))
     monkeypatch.setattr(mc, "PROOFS", (allowed,))
     assert mc.asked(model).exists is True
 
@@ -793,6 +797,8 @@ FIRST = "Proofs That a Fit Has a Solution"
         f"{FIRST}: Theorem 5 and more",
         f"{FIRST}: Theorems 5 and 60",
         f"see {FIRST}: Theorem 5",
+        f"{FIRST}: Theorem 5; ",
+        f"{FIRST}: Theorem 5; and more",
         "",
     ],
 )
@@ -803,7 +809,8 @@ def test_a_text_taken_up_in_part_is_not_read(text):
 def test_what_is_read_is_named_whole():
     for text in (f"{FIRST}: Theorem 5", f"{FIRST}: Theorems 1, 2 and 3"):
         assert theorems.is_read(text)
-        assert theorems.is_read(f"of 'a', {text}; of 'b', {text}")
+        for name in ("a", ("healthy", "ill (1)"), "a; b, c", "it's", 3):
+            assert theorems.is_read(f"of {name!r}, {text}; of 'b', {text}")
     for name in theorems.READ:
         assert theorems.theorems_in(name) == {name}
 
@@ -831,3 +838,235 @@ Y, S = [9, 7, 8, 5, 6, 3], [1, 1, 2, 2, 3, 3]
 def test_an_option_is_one_that_the_user_gave(fit, options):
     model = fit(sp.AcceleratedLife(sp.Weibull, sp.life_models.Power))
     assert mc.options_of(model) == options
+
+
+AROUND_0 = [[-1], [1], [-1], [1], [1], [-1]]
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda law: sp.GeneralizedRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.GeneralizedOneRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.ProportionalIntensityRenewal.fit(
+            [1, 3, 4, 8, 9, 2, 3, 7, 8, 10],
+            Z=[[-1]] * 5 + [[1]] * 5,
+            i=[1] * 5 + [2] * 5,
+            dist=law,
+        ),
+        lambda law: sp.PH(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.AFT(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.PO(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.DegradationAnalysis.fit(
+            np.tile([1.0, 2.0, 3.0], 5),
+            np.outer([0.5, 0.7, 0.9, 1.2, 1.4], [1, 2, 3]).ravel(),
+            np.repeat(np.arange(5), 3),
+            threshold=10,
+            distribution=law,
+        ),
+        lambda law: sp.MixtureModel.fit([*X, 30, 33, 40], dist=law, m=2),
+    ],
+)
+def test_the_law_of_a_model_is_found_wherever_it_is_kept(fit):
+    assert mc.options_of(fit(Halved("Weibull"))) == {"distribution"}
+    assert mc.options_of(fit(sp.Weibull)) == set()
+
+
+def test_the_list_of_those_read_is_spelled_out():
+    assert f"{FIRST}: Lemma 2" in theorems.READ
+    for name in ("A11", "E2", "L4"):
+        page = "proofs/additive_distributional"
+        assert f"{page}: Theorem {name}" in theorems.READ
+    assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
+    assert "proofs/semiparametric: Lemma C" in theorems.READ
+    assert "proofs/multistate: Theorem 25" not in theorems.READ
+    assert theorems.QUOTING <= theorems.READ
+
+
+def test_a_proof_by_a_quoted_theorem_says_so(plugged):
+    plugged((True, "closed", "proofs/copulas: Theorem 3"), None)
+    text = repr(not_proven().maximum_check())
+    assert "there is a best answer, proven, given a quoted theorem" in text
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_the_word_of_a_fit_that_went_by_a_name_is_taken_back():
+    """A fit that calls itself verified for a law of the user's own."""
+    model = Halved("Weibull").fit(X)
+    model.maximum, model.maximum_gap = "verified", 1e-9
+    assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    assert model.maximum_exists is None
+    # or that got past that
+    model.__dict__.update(maximum="verified", maximum_gap=1e-9)
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+    ours = sp.Weibull.fit(X)
+    assert ours.maximum == "verified" and ours.maximum_gap is not None
+
+
+def _bounded_ph(bounds):
+    ours = sp.PH(sp.Weibull)
+    return sp.ProportionalHazardsFitter(
+        "Bounded",
+        sp.Weibull,
+        LogLinearPhi.phi,
+        ours.phi_name,
+        phi_bounds=bounds,
+        phi_param_map=lambda Z: {f"b{i}": i for i in range(Z.shape[1])},
+        phi_init=lambda Z: np.full(Z.shape[1], 0.5),
+    )
+
+
+class OwnPower(Power_):
+    """A life model of the user's own."""
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "fitter, options",
+    [
+        (lambda: _bounded_ph(lambda Z: ((0, None),) * Z.shape[1]), "bounds"),
+        (lambda: _bounded_ph(((0, 5),)), "bounds"),
+        (lambda: _bounded_ph(lambda Z: ((None, None),) * Z.shape[1]), ""),
+        (lambda: sp.PH(sp.Weibull), ""),
+        (lambda: sp.AFT(sp.Weibull), ""),
+        (lambda: sp.PO(sp.Weibull), ""),
+        (lambda: sp.AH(sp.Weibull), ""),
+    ],
+)
+def test_bounds_on_the_coefficients_are_an_option(fitter, options):
+    """The one regression that takes any is a proportional hazards fitter
+    of the user's own making."""
+    model = fitter().fit([9, 4, 12, 7, 5, 15], Z=AROUND_0)
+    assert mc.options_of(model) == ({options} if options else set())
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_life_model_of_the_users_own_is_a_link_of_theirs():
+    ours = sp.life_models.Power
+    own = OwnPower.__new__(OwnPower)
+    own.__dict__.update(ours.__dict__)
+    for life, options in ((own, {"link"}), (ours, set())):
+        model = sp.AcceleratedLife(sp.Weibull, life).fit(Y, Z=S)
+        assert mc.options_of(model) == options
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_bounds_silence_a_claim_from_the_data(monkeypatch):
+    entry = ProofEntry("ParametricRegressionModel", exists=f"{HERE}:exists")
+    monkeypatch.setattr(mc, "PROOFS", (entry,))
+    monkeypatch.setitem(ANSWERS, "exists", (True, "closed", "a: Theorem 1"))
+    monkeypatch.setitem(ANSWERS, "spares", False)
+    for bounds, exists in ((((0, 5),), None), (((None, None),), True)):
+        model = _bounded_ph(bounds).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0)
+        assert mc.asked(model).exists is exists
+
+
+def _users(base):
+    """A law, or a process of events, of the user's own that kept the name
+    of SurPyval's class, and what it inherits."""
+    kind = type(base)
+    own = type(kind.__name__, (kind,), {"__module__": "users"})
+    law = own.__new__(own)
+    law.__dict__.update(base.__dict__)
+    return law
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "name",
+    ["LogNormal", "Normal", "InverseGaussian", "Exponential", "Weibull"],
+)
+def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
+    for law, ours in ((_users(getattr(sp, name)), False), (None, True)):
+        model = (law or getattr(sp, name)).fit(X)
+        assert (model.maximum == "verified") == ours
+        assert (model.maximum_gap is not None) == ours
+        assert model.maximum_exists is (True if ours else None)
+        assert ("proven" in repr(model.maximum_check())) <= ours
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", ["HPP", "CrowAMSAA", "Duane"])
+@pytest.mark.parametrize("change", [False, True])
+def test_a_process_of_the_users_own_is_not_known_by_its_name(name, change):
+    x = [2, 5, 9, 13, 14, 15, 15.5, 16, 16.4, 17, 18, 20]
+    ours = getattr(sp.recurrent, name)
+    known = []
+    for process in (ours, _users(ours)):
+        fitter = sp.recurrent.ChangePoint(process) if change else process
+        model = fitter.fit(x)
+        known.append((mc.options_of(model), model.maximum_exists))
+    assert known[0][0] == set()
+    assert known[0][1] is not None or change
+    assert known[1] == ({"distribution"}, None)
+
+
+# Ten units with a covariate, and one beside it that the data cannot tell
+T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
+T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+T_E = ["a", "b", None, "a", "b", None, "a", "b", "a", None]
+ONE = np.array([0, 1, 0, 1, 0, 1, 1, 0, 1, 0.0])
+BESIDE = {"twice": ONE, "constant": np.ones(10), "zero": np.zeros(10)}
+# Four items, two events each and then watched to 10
+R_X = [1, 4, 10, 2, 5, 10, 3, 4, 10, 2, 7, 10]
+R_C = [0, 0, 1] * 4
+R_I = np.repeat([1, 2, 3, 4], 3)
+R_ONE = np.repeat([0.0, 1.0, 1.0, 0.0], 3)
+R_BESIDE = {"twice": R_ONE, "constant": np.ones(12), "zero": np.zeros(12)}
+ALIASED = {
+    "CoxPH": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C),
+    "CoxPH strata": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C, strata=[0, 1] * 5),
+    "WeibullPH": lambda Z: sp.WeibullPH.fit(T, Z=Z, c=T_C),
+    "WeibullAFT": lambda Z: sp.WeibullAFT.fit(T, Z=Z, c=T_C),
+    "PO": lambda Z: sp.PO(sp.LogLogistic).fit(T, Z=Z, c=T_C),
+    "ExponentialAH": lambda Z: sp.ExponentialAH.fit(T, Z=Z, c=T_C),
+    "Distributional": lambda Z: sp.WeibullDistributional.fit(T, Z=Z, c=T_C),
+    "FineGray": lambda Z: sp.FineGray.fit(T, Z=Z, e=T_E, event="a"),
+    "causes": lambda Z: sp.CompetingRisksProportionalHazards.fit(
+        T, Z=Z, e=T_E
+    ),
+    "DiscreteTime": lambda Z: sp.DiscreteTimeRegression.fit(
+        [1, 2, 3, 1, 2, 3, 1, 2, 3, 2], Z=Z, c=T_C
+    ),
+}
+ALIASED_EVENTS = {
+    "AndersenGill": lambda Z: sp.AndersenGill.fit(R_X, Z=Z, i=R_I, c=R_C),
+    "PWP": lambda Z: sp.PrenticeWilliamsPeterson.fit(R_X, Z=Z, i=R_I, c=R_C),
+    "HPP": lambda Z: sp.ProportionalIntensityHPP.fit(R_X, Z=Z, i=R_I, c=R_C),
+}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("name", [*ALIASED, *ALIASED_EVENTS])
+def test_a_coefficient_that_cannot_be_told_changes_no_answer(name, beside):
+    """It is written as nan once the fit is judged, which is the same fit."""
+    if name in ALIASED:
+        model = ALIASED[name](np.c_[ONE, BESIDE[beside]])
+    else:
+        model = ALIASED_EVENTS[name](np.c_[R_ONE, R_BESIDE[beside]])
+    assert not mc.changed(model)
+    if model.maximum == "verified":
+        assert model.maximum_check().status == "proven"
+    saved = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    copied = pickle.loads(pickle.dumps(model))
+    for each in (saved, copied, copy.deepcopy(model)):
+        assert each.maximum == model.maximum
+        assert each.maximum_gap == model.maximum_gap
+        assert each.maximum_exists is model.maximum_exists
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_coefficient_that_the_user_changes_is_seen():
+    # (0 in place of nan is where the fit was judged: the proof is of that)
+    for at, value in ((0, 0.3), (0, 0.0), (1, 0.5)):
+        for in_place in (False, True):
+            model = sp.CoxPH.fit(T, Z=np.c_[ONE, np.ones(10)], c=T_C)
+            assert np.isnan(model.beta[1]) and not mc.changed(model)
+            beta = model.beta if in_place else model.beta.copy()
+            beta[at] = value
+            if not in_place:
+                model.beta = beta
+            assert mc.changed(model), (at, value, in_place)
