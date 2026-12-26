@@ -30,7 +30,7 @@ value of it is as good: there is a best answer, and no single one.
 ## Two peaks
 
 - Hazards, one cause, late entry with intervals: `ph_example.py`, seven units.
-  The search stops 0.90 below the maximum, which the cover finds and proves.
+  The first peak is 0.90 below the maximum, which the cover finds and proves.
 - Odds with late entry: `po_example.py`, five units, by hand. At a coefficient of
   -10 the baseline has two peaks; and the profile's highest value, at 0, is
   tended to again as the coefficient goes to infinity.
@@ -50,9 +50,20 @@ value of it is as good: there is a best answer, and no single one.
 The 14 of 8 units that are not proven have no bound on the coefficient from the
 units compared.
 
+## Fits at a lower peak (lower_peaks.py: 5 to 10 units, seeds fixed first)
+
+| Covariates | Sets, seed | Not concave, settled by the cover | Lower, first peak only | Lower, with the look along the profile |
+|---|---|---|---|---|
+| 1 | 2500, 20270203 | 356 and 354 | 3 | 0 |
+| 2 | 60, 20270202 | 5 | 0 | 0 |
+
+Of the three, one was a second peak (0.038 lower) and two were searches that had
+stopped 1.6e-4 and 1e-5 short, and said so. A first run of 400 sets (seed
+20270201) had 43 to settle and none lower.
+
 ## Open
 
 - A cover for three covariates or more, for several causes and for right
   truncation: the last two are not known to be concave in the baseline.
-- Whether the fit should look further than its first peak where the likelihood is
-  not concave.
+- The fit looks for other peaks only where rows times atoms are at most 5000 and
+  the coefficients are bounded, and along each covariate's line alone.
