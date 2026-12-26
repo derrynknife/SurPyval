@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 from surpyval.univariate.parametric._maximum_exists import limit_to_beat
@@ -22,6 +23,7 @@ from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
 from surpyval.utils.aliases import ours_behind
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.maximum_check import (
     MEASURES,
     PROOFS,
@@ -1014,6 +1016,12 @@ USERS_FITS = {
         i=np.repeat([1, 2], 4),
         threshold=9,
     ),
+    "DiscreteTimeRegression": lambda f: f.fit(
+        [1, 2, 3, 1, 2, 3, 1, 2, 3, 2], Z=ONE[:, None], c=T_C
+    ),
+    "BivariateTurnbull": lambda f: f.fit(
+        [[1, 2], [2, 1], [3, 4], [4, 3], [2, 5]]
+    ),
     "ParametricCompetingRisks": lambda f: f.fit(
         [1, 2, 3, 4, 6, 8, 9, 11], list("abababab"), dist=sp.Weibull
     ),
@@ -1024,7 +1032,8 @@ USERS_FITS = {
 @pytest.mark.parametrize("name", USERS_FITS)
 def test_a_class_of_the_users_own_gets_none_of_our_proofs(name):
     """Any formula can be another in it, on our distributions too."""
-    ours = getattr(sp, name, None) or getattr(sp.recurrent, name)
+    where = (sp, sp.recurrent, sp.multivariate)
+    ours = next(getattr(m, name) for m in where if hasattr(m, name))
     theirs = _users(ours)
     fit = USERS_FITS[name]
     assert fit(ours).maximum == "verified"
@@ -1035,6 +1044,36 @@ def test_a_class_of_the_users_own_gets_none_of_our_proofs(name):
         assert each.maximum_check().status == "not known"
     # and ours are as they were
     assert fit(ours).maximum == "verified"
+
+
+#: Fitters whose class says nothing of a user's own derived from it: their
+#: models make no claim by a proof, or keep the fitter or the copula, which
+#: tells. One that gets a proof has to go under ``ToldApart``.
+NOT_TOLD_APART = {
+    *("BinomialRegression_", "EquivalenceFitter", "ServiceAgeingFitter"),
+    *("CrowAMSAADiscrete_", "GompertzGrowth_", "ModifiedGompertzGrowth_"),
+    *("LloydLipow_", "WeibullEffort", "CopulaRegression", "VineFitter"),
+    "Dabrowska",
+}
+
+
+def test_every_fitter_tells_a_class_of_the_users_own_apart():
+    """A fitter under ``ToldApart``, or a model that is its own fitter."""
+    found = set()
+    for module in (sp, sp.recurrent, sp.multivariate):
+        for name in {*dir(module), *getattr(module, "_LAZY", ())}:
+            fitter = getattr(module, name)
+            kind = fitter if isinstance(fitter, type) else type(fitter)
+            if hasattr(fitter, "fit") and not name.startswith("_"):
+                if kind.__module__.startswith("surpyval."):
+                    found.add(kind)
+    assert len(found) > 80
+    left = {
+        kind.__name__
+        for kind in found
+        if not issubclass(kind, (ToldApart, SerialisableMixin))
+    }
+    assert left == NOT_TOLD_APART
 
 
 def _own(name):

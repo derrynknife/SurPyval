@@ -2224,6 +2224,11 @@ class SerialisableMixin:
         ``"verified"`` was checked when it was made, and is not again. The
         model is not changed: to use better parameters, fit again from them.
 
+        The proofs are about SurPyval's own formulas. A distribution, or a
+        class of fitter, of your own derived from one of ours gets none of
+        them; a class that writes its own ``fit`` answers for what that
+        returns.
+
         Returns
         -------
         MaximumCheck
