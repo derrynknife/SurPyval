@@ -651,7 +651,9 @@
    "param_cb": "wald bca lr bootstrap",
    "quantile_cb:qf": "wald bca lr bootstrap",
    "cs_cb": "bootstrap bca",
-   "mean_cb": "bootstrap bca"
+   "mean_cb": "bootstrap bca",
+   "mrl_cb:mrl": "wald bootstrap bca lr",
+   "rmst_cb": "wald bootstrap bca lr"
   },
   "RoystonParmar": {
    "cb:sf": "wald bca lr bootstrap",
@@ -659,6 +661,8 @@
    "cb:Hf": "wald bca lr bootstrap",
    "quantile_cb:qf": "bca",
    "mean_cb": "bca",
+   "mrl_cb:mrl": "wald bootstrap bca lr",
+   "rmst_cb": "wald bootstrap bca lr",
    "param_cb": "bca"
   },
   "WeibullPH": {

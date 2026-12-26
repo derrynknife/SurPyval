@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,849 of the 6,816 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,849 of the 6,832 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 2005
+     - 2009
      - 577
      - 72
-     - 1356
+     - 1360
    * - Likelihood ratio
-     - 1745
+     - 1749
      - 301
      - 22
-     - 1422
+     - 1426
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 2260
+     - 2264
      - 150
      - 9
-     - 2101
+     - 2105
    * - BCa
-     - 1892
+     - 1896
      - 27
      - 0
-     - 1865
+     - 1869
    * - Credible
      - 143
      - 110
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 8129
+     - 8145
      - 1193
      - 120
-     - 6816
+     - 6832
 
 .. list-table::
    :header-rows: 1
@@ -74,15 +74,15 @@ Totals
      - The same as one
      - No study yet
    * - parametric univariate
-     - 2465
+     - 2473
      - 671
      - 21
-     - 1773
+     - 1781
    * - regression
-     - 3007
+     - 3015
      - 140
      - 38
-     - 2829
+     - 2837
    * - non-parametric
      - 116
      - 18
@@ -124,10 +124,10 @@ Totals
      - 0
      - 202
    * - **All**
-     - 8129
+     - 8145
      - 1193
      - 120
-     - 6816
+     - 6832
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -206,6 +206,13 @@ Parametric univariate
      - 0 of 1
      - 0 of 1
    * -
+     - ``mrl_cb``: mrl
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
@@ -214,6 +221,13 @@ Parametric univariate
      - 0 of 1
    * -
      - ``quantile_cb``: qf
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``rmst_cb``
      - 0 of 1
      - 0 of 1
      -
@@ -526,6 +540,12 @@ Regression
      - 1 of 1
      - 0 of 1
    * -
+     - ``mrl_cb``: mrl
+     - 0 of 1
+     - 0 of 1
+     - 0 of 1
+     - 0 of 1
+   * -
      - ``param_cb``
      - 1 of 1
      - 1 of 1
@@ -536,6 +556,12 @@ Regression
      - 1 of 1
      - 1 of 1
      - 1 of 1
+     - 0 of 1
+   * -
+     - ``rmst_cb``
+     - 0 of 1
+     - 0 of 1
+     - 0 of 1
      - 0 of 1
 
 Non-parametric
