@@ -2032,7 +2032,45 @@ def _search_nonparametric(model, data):
     np.testing.assert_allclose(slope[p > 1e-9] / n.sum(), 0, atol=1e-6)
 
 
+def _search_shares(model, data):
+    """No search: at each time the multinomial likelihood of what happened
+    to the units at risk is highest at their shares, which the estimate is
+    the product of."""
+    if type(model).__name__ == "MultiState":
+        for g in range(model.r.shape[0]):
+            at = model.r[g] > 0
+            np.testing.assert_allclose(
+                np.delete(model.dA[at, g], g, axis=1).T * model.r[g][at],
+                np.delete(model.d[g], g, axis=0)[:, at],
+                atol=1e-12,
+            )
+        return
+    alive = np.r_[1.0, 1.0 - model.CIF.sum(axis=0)][:-1]
+    np.testing.assert_allclose(
+        model.IIF * model.r, alive * model.d_e, atol=1e-9 * model.r.max()
+    )
+
+
+def _search_interval_causes(model, data):
+    """The Karush-Kuhn-Tucker conditions, from the rows and the masses: no
+    mass's derivative above ``N``, and ``N`` where there is mass."""
+    a = np.r_[model.atom_lower, np.inf]
+    b, cause = np.r_[model.atom_upper, np.inf], np.r_[model.atom_cause, -1]
+    p = np.r_[model.atom_mass, model.beyond]
+    left, right = model.data_xl[:, None], model.data_xr[:, None]
+    kind = model.data_cause[:, None]
+    inside = (left <= a) & (b <= right) & (b > left)
+    inside |= (left == a) & (b == right) & (a == b)
+    held = inside & ((kind == cause) | (kind == -1))
+    slope = (model.data_n / (held @ p)) @ held / model.data_n.sum()
+    assert slope.max() <= 1 + 1e-6
+    np.testing.assert_allclose(slope[p > 1e-9], 1, atol=1e-6)
+
+
 SEARCHES: dict[str, Callable] = {
+    "CompetingRisks": _search_shares,
+    "MultiState": _search_shares,
+    "_IntervalCompetingRisks": _search_interval_causes,
     "NonParametric": _search_nonparametric,
     "BivariateTurnbullModel": _search_bivariate_turnbull,
     "EquivalenceModel": _search_equivalence,

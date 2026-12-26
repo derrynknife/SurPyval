@@ -945,9 +945,9 @@ def prove(
     >>> from surpyval.univariate.nonparametric._npmle_proof import prove
     >>> at, end = np.array([0, 1, 2]), np.array([2, 2, 2])
     >>> wl, n = np.array([0, 1, 0]), np.ones(3)
-    >>> prove(at, at, wl, end, n, np.array([2, 1, 1]) / 4).gap < 1e-6
+    >>> prove(at, at, wl, end, n, np.ones(3) / 3, move=False).gap < 1e-6
     False
-    >>> answer = prove(at, at, wl, end, n, np.array([1, 1, 1]) / 3)
+    >>> answer = prove(at, at, wl, end, n, np.ones(3) / 3)
     >>> answer.p.round(4)
     array([0.5 , 0.25, 0.25])
     >>> answer.gap < 1e-12, answer.moved

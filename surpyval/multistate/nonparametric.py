@@ -105,6 +105,9 @@ class MultiState(SerialisableMixin):
     estimators of integrated transition hazards for non-Markov models",
     *Statistics & Probability Letters*, 55(4), 403-411.
 
+    Johansen, S. (1978), "The product limit estimator as maximum likelihood
+    estimator", *Scandinavian Journal of Statistics*, 5(4), 195-199.
+
     de Wreede, L. C., Fiocco, M. and Putter, H. (2010), "The mstate
     package for estimation and prediction in non- and semi-parametric
     multi-state and competing risks models", *Computer Methods and
@@ -130,6 +133,16 @@ class MultiState(SerialisableMixin):
     #: Whether units were labelled (``i``): the robust variance then sums
     #: each unit's spells.
     ids_given: bool = False
+    #: The estimate is the most likely Markov process there is, by its
+    #: formula: at each time the transitions out of a state, among the units
+    #: in it just before, have a multinomial likelihood, highest at their
+    #: shares, and the likelihood of the data is the product of those over
+    #: the times and states (Johansen 1978). Each unit's part is given the
+    #: state it was in when it entered, so there is always a maximum. Where no
+    #: unit is at risk the chances are not determined; they are taken as 0.
+    maximum: str = "verified"
+    #: The most that any process's log-likelihood can be above it.
+    maximum_gap: float | None = 0.0
     _data: SpellData
     _table: _core.EventTable
     _cache: dict

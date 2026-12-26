@@ -45,6 +45,9 @@ from surpyval.univariate.competing_risks.rmtl import (
     aalen_johansen_rmtl,
     rmtl_result,
 )
+from surpyval.univariate.nonparametric._npmle_proof import (
+    ends_before_an_entry,
+)
 from surpyval.univariate.nonparametric._scales import survival_bound
 from surpyval.univariate.nonparametric._support import (
     check_support,
@@ -70,6 +73,12 @@ from surpyval.utils.data_formats import _get_idx, xcnt_handler, xcnt_to_xrd
 from surpyval.utils.dataframe import frame_column
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+    warn_no_maximum,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data, needs_data
 from surpyval.utils.units import axis_label, takes_unit
@@ -268,6 +277,18 @@ class CompetingRisks(SerialisableMixin):
     cif_var: np.ndarray
     log_sf_var: np.ndarray
     log_sf_var_km: np.ndarray
+    #: What the cumulative incidences are among all distributions of the
+    #: time and the cause, one of ``utils.no_maximum.MAXIMUM_STATES``.
+    #: ``"verified"``: none gives the data a higher probability. With exact
+    #: and right-censored rows that is so of the Aalen-Johansen estimate by
+    #: its formula, but for ``"no finite maximum"``, where every unit at risk
+    #: failed before others entered. (``sf`` is one less their sum with
+    #: ``how="Kaplan-Meier"``; with ``how="Nelson-Aalen"`` it is another
+    #: estimate.)
+    maximum: str = "unknown"
+    #: The most that any distribution's log-likelihood can be above theirs,
+    #: where ``maximum`` is ``"verified"``.
+    maximum_gap: float | None = None
     #: The rows an unweighted Aalen-Johansen estimate was fitted to
     #: (``x``, ``c``, ``n``, each event's cause index or -1, and the
     #: ``(N, 2)`` truncation bounds or None), which the bootstrap
@@ -326,6 +347,7 @@ class CompetingRisks(SerialisableMixin):
                 out[name] = np.asarray(
                     getattr(self, name), dtype=float
                 ).tolist()
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -363,6 +385,8 @@ class CompetingRisks(SerialisableMixin):
             out.effective_n = float(model_dict["effective_n"])
             for name in cls._WEIGHTED_ARRAYS:
                 setattr(out, name, np.array(model_dict[name], dtype=float))
+        out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         support = support_from_dict(model_dict)
         if support is not None:
             out.set_support(*support)
@@ -1901,7 +1925,27 @@ class CompetingRisks(SerialisableMixin):
         model.CIF = model.IIF.cumsum(axis=1)
         # The rows, for the bootstrap (cb and rmtl, method='bootstrap').
         model._rows = (x, c, n, cause, t)
+        model._say_what_it_reached()
         return model
+
+    def _say_what_it_reached(self) -> None:
+        """The Aalen-Johansen incidences are the most likely ones, but where
+        the survival is 0 before a later unit enters (the argument is in
+        ``univariate.nonparametric._npmle_proof``)."""
+        at = ends_before_an_entry(self.r, self.d)
+        if at < 0:
+            self.maximum, self.maximum_gap = "verified", 0.0
+            return
+        self.maximum = "no finite maximum"
+        when = f"{self.x[at]:.4g}"
+        warn_no_maximum(
+            f"every unit at risk at t = {when} failed then, and others enter "
+            "only later, so the cumulative incidences add to 1 before they "
+            "enter and no distribution is the most likely one",
+            f"The incidences rise no further after t = {when}, and say "
+            "nothing of the units that enter later",
+            "fit the units that entered later on their own",
+        )
 
     @classmethod
     def _fit_npmle(
@@ -2013,4 +2057,5 @@ class CompetingRisks(SerialisableMixin):
         model.cif_var = cif_var
         model.weighted = True
         model.effective_n = effective_sample_size(n, w)
+        model._say_what_it_reached()
         return model

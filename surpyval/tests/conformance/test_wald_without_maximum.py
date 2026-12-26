@@ -136,6 +136,15 @@ STAYS = {
     "IndependenceCopula": "it has no parameter to run off",
     "KaplanMeier": "Greenwood's variance is of the shares that failed at "
     "each time, which are what they are whatever happens later",
+    **dict.fromkeys(
+        (
+            "CompetingRisks[Nelson-Aalen]",
+            "CompetingRisks[Kaplan-Meier]",
+            "CompetingRisks[tl]",
+            "MultiState",
+        ),
+        "as KaplanMeier",
+    ),
 }
 
 
