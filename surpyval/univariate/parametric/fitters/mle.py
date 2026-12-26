@@ -2390,6 +2390,14 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
 
+def _over_the_valley() -> npt.NDArray | None:
+    """The parameters of a more likely member that the family's own proof met
+    on its way to another peak (a Gompertz's, found failed by some ages and
+    running at others, can have two), to search again from; else ``None``."""
+    memo = _ONE_FIT.get()
+    return None if memo is None else memo.pop("higher", None)
+
+
 def _over_an_entry(
     model: "Parametric",
     search: _Search,
@@ -2549,11 +2557,12 @@ def mle(model: "Parametric") -> Any:
         results["_unproven"] = (
             known is not None and not known.quiet and not proven
         )
-        results["_higher_peak"] = (
-            None
-            if proven
-            else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
-        )
+        above = _over_the_valley()
+        if above is None and not proven:
+            above = _over_an_entry(
+                model, search, fun, args, u_full, neg_ll_val
+            )
+        results["_higher_peak"] = above
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

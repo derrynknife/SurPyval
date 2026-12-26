@@ -440,6 +440,8 @@ def _above(rows: Rows, at: float, most: float) -> "float | None":
     away = [float(np.sqrt(1.5 * _ALLOWED / pull))]
     while away[-1] < min(6.0 / np.sqrt(bend), 2.0):
         away.append(away[-1] * ratio)
+        if len(away) > _MOST:
+            return None
     steps = np.array(away)
     logs = np.concatenate([-steps[::-1], steps])
     far: "Best | None" = None

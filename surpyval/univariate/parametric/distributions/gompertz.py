@@ -371,13 +371,14 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         """How far below the maximum the fit ``params`` is at most, on any
         rows without windows that end, where a ceiling over the shape shows
         it to be within ``PROVEN_WITHIN`` of it for little work
-        (``fitters.gompertz_proof``)."""
+        (``fitters.gompertz_proof``). Another peak that is higher, if the
+        ceiling meets it, is left in ``memo`` for the fit to go on from."""
         from surpyval.univariate.parametric.fitters.gompertz_proof import (
             AT_A_FIT,
             gap,
         )
 
-        return gap(surv_data, params, AT_A_FIT)
+        return gap(surv_data, params, AT_A_FIT, memo)
 
     def sf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""

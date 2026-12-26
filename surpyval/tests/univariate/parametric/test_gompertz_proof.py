@@ -188,6 +188,78 @@ def test_with_zeros_and_with_the_shape_held():
     assert held.maximum == "not proven"
 
 
+def test_a_fit_goes_on_to_the_higher_peak():
+    """Of two peaks, the ceiling meets the higher one on its way."""
+    rng = np.random.default_rng([31, 20250])
+    size = int(rng.integers(3, 7))
+    x = np.sort(np.exp(rng.normal(size=size) * 1.2))
+    c = rng.choice([-1, 1], size)
+    if rng.random() < 0.3:
+        c[rng.integers(size)] = 0
+    n = np.round(np.exp(rng.uniform(0, 5, size))).astype(int)
+    data = sp.SurpyvalData(x, c, n)
+    model = sp.Gompertz.fit(data)
+    assert model.maximum == "verified"
+
+    def at_best_rate(shape, near):
+        found = minimize_scalar(
+            lambda u: -by_hand(data, shape, np.exp(u)),
+            bracket=(near - 0.1, near + 0.1),
+        )
+        return -found.fun, found.x
+
+    # The profile over the shape has another peak, well below
+    shapes = model.params[0] + np.linspace(-1, 1, 401) * 40 / x[-1]
+    values = np.full(shapes.size, np.nan)
+    for way in (range(200, 401), range(200, -1, -1)):
+        near = np.log(model.params[1])
+        for i in way:
+            values[i], near = at_best_rate(shapes[i], near)
+    inner = values[1:-1]
+    peaks = inner[(inner > values[:-2]) & (inner > values[2:])]
+    assert peaks.size == 2
+    assert np.min(peaks) < np.max(peaks) - 1
+    assert np.max(peaks) <= -model.neg_ll() + PROVEN_WITHIN
+
+    # From the lower one the ceiling gives where to go on
+    lower = 1 + int(np.flatnonzero(values[1:-1] == np.min(peaks))[0])
+    near = np.log(model.params[1])
+    for i in range(200, lower, 1 if lower > 200 else -1):
+        near = at_best_rate(shapes[i], near)[1]
+    found = minimize_scalar(
+        lambda a: -at_best_rate(a, near)[0],
+        bounds=(shapes[lower - 1], shapes[lower + 1]),
+        method="bounded",
+        options=dict(xatol=1e-9),
+    )
+    met = {}
+    start = [found.x, np.exp(at_best_rate(found.x, near)[1])]
+    assert gap(data, start, met=met) is None
+    assert by_hand(data, *met["higher"]) > np.min(peaks)
+
+
+@pytest.mark.parametrize(
+    "x, c, n",
+    [
+        ([0.117, 0.586, 0.947, 7.169], [1, -1, 1, -1], [16, 3, 14, 76]),
+        ([0.268, 0.67, 1.88, 7.736], [-1, 1, -1, -1], [1, 5, 99, 13]),
+    ],
+)
+def test_inspections_that_only_large_shapes_settle(x, c, n):
+    """The hazard at the last age is above every number at those shapes."""
+    assert sp.Gompertz.fit(x, c, n).maximum == "verified"
+
+
+def test_a_profile_that_is_level_to_the_last_places():
+    """The first shapes are no more than are looked at in all."""
+    data = sp.SurpyvalData(
+        xl=[0.12546244506880785, 0, 0.5323450613957592, 0.44192756937922484],
+        xr=[np.inf, 1, np.inf, 0.6274639923524498],
+        n=[1, 91, 1, 17],
+    )
+    assert gap(data, [1237.3293523480793, 1e-323]) is None
+
+
 def test_what_is_not_proven():
     x, c = [1, 2, 3, 3, 4, 5], [-1, 0, 1, -1, 1, 1]
     data = sp.SurpyvalData(x, c)
