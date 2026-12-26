@@ -15,3 +15,5 @@ and in the code.
 - `peaks.py`, `peaks2.py`: samples whose likelihood has two peaks or more, a
   value above a ceiling on either side of it, and one of each family again in
   40 digits.
+- `ewpk.py`: two ExpoWeibull samples walked at 90 digits, with two peaks each.
+  `peaks3.py`: which of the peaks the fit ends at.

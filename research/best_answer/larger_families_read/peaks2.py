@@ -11,7 +11,7 @@ def gg(x,n,Q):  # failures alone: the profile of the log-likelihood on the log a
 def walk(f,q): v=[f(t) for t in q]; return [(float(q[i]),mp.nstr(v[i],10),'peak' if v[i]>v[i-1] and v[i]>v[i+1] else 'valley') for i in range(1,len(q)-1) if (v[i]-v[i-1])*(v[i+1]-v[i])<0]
 x,n=[1.577,3.027,.259,.202,.104],[8,2,3,5,2]
 print('GG',walk(lambda q:gg(x,n,q),[mp.mpf(i)/20 for i in range(-160,161) if i]))
-m=sp.GeneralizedGamma.fit(x,n=n); J=sum(a*np.log(b) for a,b in zip(n,x)); print('  fit Q',m.params[2],'ll on the log ages',-m.neg_ll()+J,m.maximum)
+
 def ew(x,n,lam): # profile over (beta, alpha) at log mu, concave: Newton by nested golden search in doubles is enough to see it, values in mp
     from surpyval.univariate.parametric import _expo_weibull_maximum as E
     from surpyval.univariate.parametric._maximum_exists import failure_ranges
@@ -22,4 +22,6 @@ def ew(x,n,lam): # profile over (beta, alpha) at log mu, concave: Newton by nest
     return out
 x,n=[.745,2.163,2.461,.278,.261,.7563,.7569,.7515,.7561],[3,4,1,5,8,4,3,2,8]
 print('EW',*ew(x,n,[-7.,-5.,-3.2,-1.5,-1.,-.5,2.,8.3,60.,130.]),sep='\n   ')
-m=sp.ExpoWeibull.fit(x,n=n); print('  fit',m.params,'log mu',np.log(m.params[2]),-m.neg_ll()+sum(a*np.log(b) for a,b in zip(n,x)),m.maximum)
+try: m=sp.ExpoWeibull.fit(x,n=n)
+except ValueError as e: print('refused:',str(e)[:200])
+else: print('  fit',m.params,'log mu',np.log(m.params[2]),-m.neg_ll()+sum(a*np.log(b) for a,b in zip(n,x)),m.maximum)
