@@ -646,18 +646,10 @@ def _over_every_shape(model: Any) -> "MaximumCheck | None":
         return None
     found = check_shapes(model)
     if found.gap is not None:
-        why = "no shape, scale and coefficients are above a ceiling"
+        answer = MaximumCheck.proven(
+            found.gap, "no shape, scale and coefficients are above a ceiling"
+        )
         weibull = rows.law is WEIBULL
-        if rows.e is not None:
-            # (where every unit entered late, a Weibull's likelihood can have
-            # its upper limit at a shape of 0, less than the gap above it)
-            last = weibull and bool(np.all(rows.e > 0))
-            return replace(
-                MaximumCheck.proven(found.gap, why, None if last else True),
-                theorem=f"{SHAPES}: "
-                + ("Theorem 17" if last else "Theorems 15 and 17"),
-            )
-        answer = MaximumCheck.proven(found.gap, why)
         named = "Theorems 5 and 6" if weibull else "Theorem 10"
         return replace(answer, theorem=f"{SHAPES}: {named}")
     if found.reason != "higher" or found.shape is None:
@@ -676,24 +668,16 @@ def _better(model: Any, rows: Rows, s: float) -> "MaximumCheck | None":
     if best is None:
         return None
     # (the parameters, and the baseline's cumulative hazard at ``last`` by
-    # them; that of a falling hazard with late entry is times ``lag``, as it
-    # is counted from the first entry)
-    lag = 1.0
+    # them)
     if weibull:
-        with np.errstate(all="ignore"):
-            scale = float(last * np.exp(-np.log(best[0]) / np.float64(s)))
-        if not 0 < scale < np.inf:
-            # (a shape too near 0 for its scale to be a number)
-            return None
+        scale = float(last * np.exp(-np.log(best[0]) / s))
         first, t = [scale, s], float((last / scale) ** s)
     else:
         per = last if s == 0 else float(np.expm1(s * last)) / s
-        if s < 0 and rows.e is not None:
-            lag = float(np.exp(s * np.min(rows.e)))
-        rate = float(best[0]) / per / lag
+        rate = float(best[0]) / per
         first, t = [s, rate], rate * per
     beta = best[1:]
-    there = log_likelihood(rows, at, t * lag, beta).lo
+    there = log_likelihood(rows, at, t, beta).lo
     unit = as_weighted(1.0, model.data.n, model.data.w)
     own = -float(model._neg_ll)
     by = float(there) * unit - own - 1e-9 * max(abs(own), 1.0)
