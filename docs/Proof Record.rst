@@ -1091,7 +1091,7 @@ Copulas and other multivariate models
      - ``how="IFM"``, given the fitted regressions: one dependence for every row
      - Likelihood
      - Tested before the fit: with the exceptions of the copulas of two series
-     - On some data: most data, where the fits of the regressions are proven too. A dependence that follows covariates: where they only name groups; for the Frank and the Gaussian also with ``maximum_check()``
+     - No: with ``maximum_check()``: most data. A dependence that follows covariates: where they only name groups, and for the Frank and the Gaussian any covariate, without intervals
      -
      - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
    * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
@@ -1151,6 +1151,8 @@ Copulas and other multivariate models
 - **CopulaRegression** (``how="IFM"``, given the fitted regressions: one dependence for every row)
 
   - *Exactly when:* As for the copulas of two series, each age at its row's own covariates.
+  - *Just enough:* ``sp.multivariate.CopulaRegression.fit([[9, 8, 1, 8], [1, 2, 9, 2]], c=[[0, 0, 1, 0], [1, 1, 0, -1]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')``
+  - *Just short:* ``sp.multivariate.CopulaRegression.fit([[9, 8, 1, 2], [1, 2, 9, 8]], c=[[0, 0, 1, 1], [1, 1, 0, 0]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')``
 
 - **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
 

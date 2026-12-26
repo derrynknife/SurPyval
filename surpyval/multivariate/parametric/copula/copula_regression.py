@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
@@ -657,8 +657,6 @@ class _Fit:
         self.entries = onp.empty(0)
         self.maximum = "unverified"
         self.maximum_gap: float | None = None
-        #: What the dependence is proven to be short by, with the margins held
-        self.gap: float | None = None
 
     @property
     def params(self) -> npt.NDArray:
@@ -686,13 +684,14 @@ class _Fit:
         if self.how == "IFM":
             held[layout.n_cop :] = True
             if self.dependence.W is None:
+                # (a proof that the fit is the best takes too long here:
+                # ``maximum_check``)
                 self.dependence.family._refuse_rows_that_run_off(
                     dims, self.data.n
                 )
         found = search(layout, self.data, layout.values, cov, held)
         found, at_end = self._at_an_end(layout, found, cov, held)
         self.entries, values = layout.split(found.values)
-        self._prove(dims)
         if self.how == "MLE" and not (
             at_end and self._independent(self.entries)
         ):
@@ -793,27 +792,6 @@ class _Fit:
                 return there, True
         return found, False
 
-    def _prove(self, dims: list) -> None:
-        """Whether the dependence is proven to be the likeliest for the margins
-        held (``how="IFM"``): one parameter for every row, or as many
-        coefficients as there are different rows of its covariates. The first
-        may be moved to the top of its peak, or to a higher one."""
-        from . import _proof, _proof_dependence
-
-        dep, n = self.dependence, self.data.n
-        if self.how != "IFM" or not onp.isfinite(self.entries).all():
-            return
-        if dep.W is None:
-            found = _proof.prove(dep.family, dims, n, float(self.entries[0]))
-            if found is not None and found.short_by is not None:
-                self.entries = onp.array([found.theta])
-                self.gap = found.short_by
-            return
-        theta = onp.broadcast_to(dep.theta(self.entries), n.shape)
-        self.gap = _proof_dependence.by_group(
-            dep.family, dims, n, dep.W, theta
-        )
-
     def _say(self, found: Found, dims: list) -> None:
         """Set ``maximum``, with the one warning it calls for."""
         states = [self.margins_reached] if self.how == "IFM" else []
@@ -821,10 +799,6 @@ class _Fit:
             states = [self.margins_reached]
         states.append(self._dependence_reached(found, dims))
         self.maximum = combined_maximum(states)
-        if self.maximum == "verified":
-            self.maximum_gap = combined_gap(
-                [*self.fitted, _Stage(self.maximum, self.gap)]
-            )
 
     def _dependence_reached(self, found: Found, dims: list) -> str:
         dep, family = self.dependence, self.dependence.family
@@ -847,13 +821,13 @@ class _Fit:
             return "no finite maximum"
         if dep.W is None and self._perfect(dims, theta):
             return "no finite maximum"
-        if not found.verified and self.gap is None:
+        if not found.verified:
             warn_unverified(f"The CopulaRegression fit ({family.name})")
             return "unverified"
         if self._independent(self.entries):
             self._warn_independent()
-        # (without a proof, the checks at the answer alone)
-        return reached(True, proven=self.gap is not None)
+        # (the checks at the answer: no proof that nothing fits better)
+        return reached(True)
 
     def _perfect(self, dims: list, theta: npt.NDArray) -> bool:
         """Warn where the regressions leave the two series perfectly
@@ -896,13 +870,6 @@ class _Fit:
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-
-
-class _Stage(NamedTuple):
-    """One stage of the fit, as ``combined_gap`` reads it."""
-
-    maximum: str
-    maximum_gap: float | None
 
 
 class _Pairs:

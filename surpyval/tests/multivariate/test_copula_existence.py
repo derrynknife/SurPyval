@@ -332,7 +332,7 @@ def regression(family, x, groups, **options):
 
 
 @pytest.mark.parametrize("family", [Clayton, Gumbel, Frank, Gaussian])
-def test_the_two_stage_regressions_are_proven(family):
+def test_the_two_stage_regressions_are_proven_on_request(family):
     x = np.r_[
         Clayton.from_params([1.0], MARGINS[:2]).random(60, random_state=1),
         Clayton.from_params([3.0], MARGINS[:2]).random(60, random_state=2),
@@ -346,12 +346,13 @@ def test_the_two_stage_regressions_are_proven(family):
         margins=[surv.WeibullPH] * 2,
         how="IFM",
     )
-    assert model.maximum == "verified"
-    assert 0 <= model.maximum_gap < 5 * PROVEN_WITHIN
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    found = model.maximum_check()
+    assert found.status == "proven" and found.gap < 5 * PROVEN_WITHIN
     # two groups, each with its own
     group = np.repeat([[0.0], [1.0]], 60, axis=0)
     model = regression(family, x, group)
-    assert model.maximum == "verified"
+    assert model.maximum_check().status == "proven"
     dims = [
         family._prepare_dim(m, *model.data.dimension(d))
         for d, m in enumerate(model.margins)

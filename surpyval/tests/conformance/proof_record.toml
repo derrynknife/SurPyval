@@ -1809,8 +1809,14 @@ exists = "tested"
 exists_on = "with the exceptions of the copulas of two series"
 needs = "As for the copulas of two series, each age at its row's own covariates."
 needs_is = "exact"
-proven = "some"
-on = "most data, where the fits of the regressions are proven too. A dependence that follows covariates: where they only name groups; for the Frank and the Gaussian also with ``maximum_check()``"
+just_enough = [
+    "sp.multivariate.CopulaRegression.fit([[9, 8, 1, 8], [1, 2, 9, 2]], c=[[0, 0, 1, 0], [1, 1, 0, -1]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
+]
+just_short = [
+    "sp.multivariate.CopulaRegression.fit([[9, 8, 1, 2], [1, 2, 9, 8]], c=[[0, 0, 1, 1], [1, 1, 0, 0]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
+]
+proven = "no"
+on = "with ``maximum_check()``: most data. A dependence that follows covariates: where they only name groups, and for the Frank and the Gaussian any covariate, without intervals"
 where = [
     "multivariate/parametric/copula/_proof.py",
     "multivariate/parametric/copula/_existence.py",

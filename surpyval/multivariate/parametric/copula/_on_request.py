@@ -90,7 +90,7 @@ def check(model: Any) -> Checked:
     >>> model.maximum
     'not proven'
     >>> found = check(model)
-    >>> found.exists, found.short_by < 1e-6
+    >>> found.exists, bool(found.short_by < 1e-6)
     (True, True)
     """
     if hasattr(model, "_dependence"):
