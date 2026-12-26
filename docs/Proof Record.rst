@@ -691,7 +691,7 @@ Parametric regression
      - More than one, the most not known, for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others, *proven*
      - Open
      - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*
-     - :doc:`proofs/regressions` (Theorem 9, Theorem 10, Theorem 16, Theorem 15); ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+     - :doc:`proofs/regressions` (Theorem 9, Theorem 10, Theorem 16, Theorem 15); ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - Any censoring, with a failure at a known age
      - Likelihood
@@ -699,7 +699,7 @@ Parametric regression
      - More than one, the most not known, *argued*
      - No, *argued*
      - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*
-     - :doc:`proofs/regressions` (Theorem 10, Theorem 11, Theorem 12, Theorem 15); ``univariate/regression/_baseline_exists.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
+     - :doc:`proofs/regressions` (Theorem 10, Theorem 11, Theorem 12, Theorem 15); ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood

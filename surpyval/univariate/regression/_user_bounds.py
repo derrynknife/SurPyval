@@ -29,9 +29,10 @@ _Array = npt.NDArray
 _STEPS, _FARTHEST = 60, 3.0
 #: How much of the log-likelihood a further step may promise at the end.
 _LEFT = 1e-12
-#: The largest standard error, of a baseline parameter's log (or in units of
-#: the others' own size) or a coefficient's in units of one over its
-#: covariate's range, of an answer: a likelihood that is level so far has none.
+#: The largest standard error of an answer: a likelihood that is level so far
+#: has none. A baseline parameter's is of its log, or as a share of one that is
+#: large (a scale in hours has a large one); a coefficient's in units of one
+#: over its covariate's range.
 _WIDEST = 1e3
 
 
@@ -79,15 +80,26 @@ def off_the_limits(params: _Array, bounds: Any, k: int, Z: Any) -> _Array:
     return out
 
 
-def near_a_limit(params: _Array, bounds: Any, k: int, Z: Any) -> bool:
-    """Whether a coefficient is so near a limit that the search, by the log
-    of the distance, can take it for a peak."""
+def near_a_limit(params: _Array, bounds: Any, k: int, Z: Any) -> list[int]:
+    """The coefficients (numbered from 0) so near a limit that the search, by
+    the log of the distance, can take it for a peak."""
     units = units_of(Z, len(params) - k)
-    for value, bound, unit in zip(params[k:], bounds[k:], units):
+    near = []
+    for j, (value, bound) in enumerate(zip(params[k:], bounds[k:])):
         low, high = _ends(bound)
-        if min(value - low, high - value) < 1e-2 * min(unit, high - low):
-            return True
-    return False
+        if min(value - low, high - value) < 1e-2 * min(units[j], high - low):
+            near.append(j)
+    return near
+
+
+def run_off_still(
+    verdict: Any, params: _Array, bounds: Any, k: int, Z: Any
+) -> list[int]:
+    """The coefficients of ``verdict.runaway`` but for those at a limit,
+    where anything else of the fit ran off."""
+    near = near_a_limit(params, bounds, k, Z)
+    rest = [j for j in verdict.runaway if j not in near]
+    return rest if rest or verdict.baseline else list(verdict.runaway)
 
 
 def _ends(bound: Any) -> tuple[float, float]:
@@ -155,6 +167,7 @@ def best_within(
     if not np.isfinite(here):
         return None
     on = np.zeros(free.size, dtype=int)
+    base = ~coefficient[free]
     for _ in range(_STEPS):
         derivatives = search_derivatives(fun, u)
         if derivatives is None:
@@ -170,7 +183,8 @@ def best_within(
             if wrong.any():
                 on[np.argmax(np.where(wrong, np.abs(g), -1.0))] = 0
                 continue
-            if np.any(errors > _WIDEST):
+            size_of = np.maximum(1.0, np.abs(u[move]))
+            if np.any(errors > _WIDEST * np.where(base[move], size_of, 1.0)):
                 return None
             full = np.asarray(whole(u), dtype=float)
             for j in np.flatnonzero(on):
@@ -178,7 +192,6 @@ def best_within(
                 full[free[j]] = ends[free[j], 1 if on[j] > 0 else 0]
             sides = {int(free[j]): int(on[j]) for j in np.flatnonzero(on)}
             return Within(full, value_of(neg_ll, full), sides)
-        base = ~coefficient[free]
         # (as a share of a value that is large: a positive parameter's scale
         # is its own there, and it can have orders of magnitude to go)
         shares = np.abs(step) / np.maximum(1.0, np.abs(u))

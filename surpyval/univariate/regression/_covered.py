@@ -23,8 +23,8 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.weights import as_weighted
 
 from ._baseline_cover import BETWEEN, EXACT, FAILED, RUNNING, Problem, cover
-from ._baseline_exists import data_say, no_upper_limit
 from ._baseline_scan import best_of_all
+from ._data_say import data_say, no_upper_limit
 from ._grouped_ages import grouped_ages_say, lost_quietly
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -321,7 +321,7 @@ _NOT_ABOUT = (
 
 def rises_without_limit(model: Any) -> bool:
     """Whether the likelihood of a proportional hazards fit is proven to have
-    no upper limit (:func:`._baseline_exists.no_upper_limit`), so that the fit
+    no upper limit (:func:`._data_say.no_upper_limit`), so that the fit
     is at a local maximum at best. Asked at every fit: a linear programme in
     the rows, not asked of more than :data:`_MOST_ROWS`.
 
@@ -356,7 +356,7 @@ def rises_without_limit(model: Any) -> bool:
 
 def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
     """Whether the data of a fitted regression have a maximum under it, where
-    the data alone say (:mod:`._baseline_exists`, and
+    the data alone say (:mod:`._data_say`, and
     :func:`._grouped_ages.grouped_ages_say`), for ``model.maximum_exists``.
 
     Examples

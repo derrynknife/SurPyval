@@ -118,6 +118,7 @@ from ._user_bounds import (
     best_within,
     near_a_limit,
     off_the_limits,
+    run_off_still,
     warn_on_its_bounds,
 )
 from .kinds import (
@@ -3996,6 +3997,13 @@ def fit_log_linear(
 
     if params is None:
         params = inv_trans(const(res.x))
+    if not nothing_bounded(phi_bounds, data.Z) and verdict.runaway:
+        # (a coefficient at its limit goes nowhere: the rest runs off)
+        verdict = verdict._replace(
+            runaway=run_off_still(
+                verdict, params, bounds, fitter.k_dist, data.Z
+            )
+        )
 
     model = assemble_regression_model(
         fitter,

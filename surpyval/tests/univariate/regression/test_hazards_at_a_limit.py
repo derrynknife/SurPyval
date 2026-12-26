@@ -12,6 +12,11 @@ from scipy.optimize import minimize
 
 import surpyval as sp
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+from surpyval.univariate.regression._user_bounds import (
+    best_within,
+    near_a_limit,
+    off_the_limits,
+)
 
 # Every unit with a covariate of 1 failed, before any other
 X = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -264,3 +269,186 @@ def test_a_baseline_a_long_way_off():
     assert model.params[2] == 0.337
     assert model.maximum != "no finite maximum"
     assert any("beta_1 <= 0.337" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize("by", [1e-6, 1e2, 1e3, 1e6])
+@pytest.mark.parametrize("phi", [_ratio, LogLinearPhi.phi])
+def test_the_unit_of_the_ages_changes_nothing(phi, by):
+    """Of a scale in hours the standard error is a large number, and no sign
+    that the likelihood is level."""
+
+    def fit(by):
+        fitter = sp.ProportionalHazardsFitter(
+            "limited",
+            sp.Weibull,
+            phi,
+            "mine",
+            phi_bounds=((-1, 0.2),),
+            phi_param_map={"beta_0": 0},
+            phi_init=lambda Z: np.zeros(1),
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            x = np.array([2, 3, 4, 5, 6, 8, 9, 12]) * by
+            z = np.array([[1, 1, 0, 1, 0, 0, 1, 0.0]]).T
+            model = fitter.fit(x, Z=z)
+        return model, [str(w.message) for w in caught]
+
+    (model, said), (one, _) = fit(by), fit(1.0)
+    assert len(said) == 1 and "ends on a bound you gave" in said[0]
+    assert model.maximum == one.maximum
+    np.testing.assert_allclose(
+        model.params, one.params * [by, 1, 1], rtol=1e-5
+    )
+
+
+def test_a_best_just_inside_a_limit_at_minus_400():
+    x = [3.368, 21.116, 8.416, 6.538, 10.347, 1.56, 1.843, 3.988, 13.277]
+    x += [16.862, 7.008, 9.775, 1.061, 7.502, 9.066, 12.027, 8.918, 8.51]
+    x += [10.296, 8.965, 21.195, 13.598, 7.779, 5.104, 22.738, 3.452]
+    x += [10.391, 5.318, 4.479, 7.004, 1.888, 16.359, 2.987, 11.181]
+    x += [13.884, 18.145, 18.508, 9.198, 22.488, 10.608, 2.895, 11.477]
+    c = np.zeros(42, dtype=int)
+    c[[3, 6, 9, 10, 15, 16, 17, 18, 21, 22, 23, 27, 30, 31]] = 1
+    u = [-0.046914, 0.513954, -0.562489, 0.268654, 0.868074, -0.14608]
+    u += [-0.158628, 0.042716, 0.044671, 0.851371, -0.627444, 0.095406]
+    u += [0.396036, 0.694096, -0.510214, -0.513498, 0.577393, -0.471642]
+    u += [-0.570282, -1.054754, -0.118682, 0.570271, -0.849505, -0.233757]
+    u += [0.583604, -0.83782, 0.642124, 0.593494, -0.304072, -0.415428]
+    u += [-1.418535, 0.992521, -0.056715, 1.216001, 0.930078, -0.858487]
+    u += [-0.264386, -0.202325, 0.726962, -0.4157, 0.518196, -0.22463]
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Weibull,
+        LogLinearPhi.phi,
+        "mine",
+        phi_bounds=((-400, 400),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.zeros(1),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(x, Z=0.001 * np.array(u)[:, None], c=c)
+    assert model.params[2] == pytest.approx(-397.4207, rel=1e-5)
+    assert model.neg_ll() == pytest.approx(96.928807, abs=1e-6)
+    assert model.maximum in ("verified", "not proven")
+
+
+def test_only_what_runs_off_is_said_to():
+    """The baseline runs off, with the coefficient at its limit."""
+    rng = np.random.default_rng([5, 0])
+    z = rng.normal(size=(12, 1))
+    tl = rng.normal(10, 2, 12)
+    x = tl + rng.exponential(2, 12) * np.exp(-z[:, 0])
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Normal,
+        _ratio,
+        "mine",
+        phi_bounds=((-0.3, 0.3),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.zeros(1),
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fitter.fit(x, Z=z, tl=tl)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    assert "the Normal baseline's mu" in said
+    assert "coefficient(s)" not in said
+
+
+def test_a_search_that_stops_beside_a_limit_is_on_it():
+    """By the log of the distance the search calls it a peak 5e-9 from the
+    limit, with a covariate in the hundred thousands beside."""
+    x = [11.38, 12.41, 3.09, 11.26, 4.99, 5.54, 5.51, 2.18, 19.13, 5.48]
+    x += [0.43, 10.51, 14.65, 14.09, 9.63, 25.9, 42.09, 5.48, 7.39, 4.53]
+    x += [2.45, 7.01, 19.66, 12.2, 26.08, 3.33, 9.96, 11.28, 4.69, 23.84]
+    x += [8.57, 2.62, 28.54, 4.64, 13.4, 3.82, 7.92, 12.14, 21.97, 14.69]
+    a = [-1.01, -0.39, 1.23, -0.34, 1.14, 0.47, 1.65, 0.49, -1.12, 0.68]
+    a += [1.7, 0.23, -0.51, 0.15, 0.24, -1.37, -1.26, 1.51, -0.11, 1.24]
+    a += [-0.26, -0.64, -1.55, -0.46, -2.01, -0.41, 0.74, -0.4, 0.06, -0.66]
+    a += [0.19, 1.34, -0.88, 0.33, -0.29, 0.54, 0.81, 0.3, -1.04, 0.26]
+    b = [1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1]
+    b += [1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0]
+    c = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1]
+    c += [0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0]
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Rayleigh,
+        _ratio,
+        "mine",
+        phi_bounds=((-0.57e-5, None), (-0.0556, 0.0556)),
+        phi_param_map={"beta_0": 0, "beta_1": 1},
+        phi_init=lambda Z: np.zeros(2),
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fitter.fit(x, Z=np.c_[1e5 * np.array(a), b], c=c)
+    assert model.params[2] == 0.0556
+    assert "beta_1 <= 0.0556" in str(caught[0].message)
+
+
+# The steps by themselves
+
+
+def _within(neg_ll, params, bounds, k=0, Z=None):
+    def same(u):
+        return u
+
+    return best_within(
+        neg_ll,
+        np.array(params, dtype=float),
+        bounds,
+        k,
+        (same, same),
+        (),
+        np.zeros((0, 0)) if Z is None else Z,
+    )
+
+
+def test_a_limit_is_let_go_of():
+    """The way from (-1, 0) to the best, at (2, exp(-4)), goes along the limit
+    of the second at 1: held there for good it would end at (0.693, 1)."""
+
+    def neg_ll(a, b):
+        return (a - 2.0) ** 2 / 4.0 + (b - anp.exp(-(a**2))) ** 2
+
+    found = _within(neg_ll, [-1.0, 0.0], ((None, None), (-1.0, 1.0)))
+    assert found.on == {}
+    np.testing.assert_allclose(found.params, [2.0, np.exp(-4)], atol=1e-6)
+
+
+def test_no_answer_where_the_likelihood_only_levels():
+    assert _within(lambda a: anp.exp(-a), [0.0], ((None, None),)) is None
+    found = _within(lambda a: anp.exp(-a), [0.0], ((None, 3.0),))
+    assert found.on == {0: 1} and found.params[0] == 3.0
+
+
+def test_a_distance_from_a_limit_is_in_the_covariates_unit():
+    for size in (1e-4, 1.0, 1e4):
+        Z = np.array([[0.0], [size]])
+        bounds = ((0, None), (-5 / size, 5 / size))
+        near = near_a_limit([1.0, 4.999 / size], bounds, 1, Z)
+        assert near == [0]
+        assert not near_a_limit([1.0, 4.9 / size], bounds, 1, Z)
+        off = off_the_limits([1.0, 5 / size], bounds, 1, Z)
+        assert off[1] * size == pytest.approx(4.999)
+        off = off_the_limits([1.0, -5 / size], bounds, 1, Z)
+        assert off[1] * size == pytest.approx(-4.999)
+
+
+def test_a_start_on_a_limit():
+    def fit(at):
+        fitter = sp.ProportionalHazardsFitter(
+            "limited",
+            sp.Weibull,
+            _ratio,
+            "mine",
+            phi_bounds=((-1, 5),),
+            phi_param_map={"beta_0": 0},
+            phi_init=lambda Z: np.full(1, at),
+        )
+        return fitter.fit(X, Z=np.tile([0.0, 1.0], 4)[:, None])
+
+    np.testing.assert_allclose(fit(-1.0).params, fit(0.1).params, rtol=1e-4)
