@@ -244,6 +244,7 @@ def test_two_groups_of_a_growth_model(baseline, p, m):
         exists = slope is not None and slope > 0
         counts[exists] += 1
         assert (said(baseline, systems) is None) == exists, systems
+    # (39 of these histories have a best fit for Goel-Okumoto)
     assert min(counts.values()) > 20
     assert ties > 5 or p == 2
 
