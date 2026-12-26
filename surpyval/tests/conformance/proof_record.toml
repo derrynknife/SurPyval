@@ -1566,36 +1566,109 @@ cases = ["GhoshLin"]
 
 [[row]]
 section = "Recurrent events"
-models = "Renewal and imperfect repair"
-data = "Any that they take"
+models = "``GeneralizedOneRenewal``, ``ProportionalIntensityG1Renewal``"
+data = "A Weibull, Exponential or Rayleigh life; without covariates also a LogNormal or LogLogistic"
 measure = "likelihood"
-exists = "not known"
-exists_on = "some data proven to have none are refused"
-proven = "no"
-where = ["recurrent/renewal/_no_maximum.py"]
-cases = [
-    "GeneralizedRenewal",
-    "GeneralizedRenewal[kijima ii]",
-    "GeneralizedOneRenewal",
-    "ARA",
-    "ARI",
-    "ProportionalIntensityRenewal",
-    "ProportionalIntensityRenewal[kijima ii]",
-    "ProportionalIntensityARA",
-    "ProportionalIntensityARI",
+exists = "tested"
+proven = "yes"
+peaks = "one"
+climb = "yes"
+proofs = { existence = ["proofs/repair: Theorem 1"], peaks = ["proofs/repair: Theorem 1"], fit = ["proofs/repair: Theorem 2"] }
+where = ["recurrent/renewal/_g1_proof.py", "recurrent/renewal/_no_maximum.py"]
+cases = ["GeneralizedOneRenewal", "ProportionalIntensityG1Renewal"]
+examples = [
+    "sp.GeneralizedOneRenewal.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.LogNormal)",
+    "sp.GeneralizedOneRenewal.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Rayleigh)",
 ]
-none_where = "With covariates: some combination of them separates the items, as a group without a failure does; or the covariates explain every time between failures exactly, and no item ran longer without one."
+needs = "The times between failures that ended in one are not told apart from those that did not by how many failures came before them (as they are where no item failed twice), nor by that and the covariates; and no repair makes every one that ended in a failure the same stretched life, with none that did not running longer. (An Exponential or Rayleigh needs the first alone.)"
+needs_is = "exact"
+just_enough = ["sp.GeneralizedOneRenewal.fit([10, 20, 40], c=[0, 0, 1])"]
+just_short = [
+    "sp.GeneralizedOneRenewal.fit([4, 6, 7])",
+    "sp.GeneralizedOneRenewal.fit([3, 10, 5, 10], i=[1, 1, 2, 2], c=[0, 1, 0, 1])",
+]
 
 [[row]]
 section = "Recurrent events"
-models = "``ProportionalIntensityG1Renewal``"
-data = "Any that it takes"
+models = "``GeneralizedRenewal`` (Kijima I and II), ``ARA``"
+data = "A Weibull or Rayleigh life; an Exponential, for which every repair is as good"
 measure = "likelihood"
 exists = "when proven"
+exists_on = "``maximum_exists`` says it of every fit; it is False where the fit is at an ordinary peak that a limit of the model is above, which it warns of"
 proven = "some"
-on = "where the regression of the gaps that it is fitted by is, in the rows above"
-where = ["recurrent/renewal/renewal_regression.py"]
-cases = ["ProportionalIntensityG1Renewal"]
+on = "up to 20 rows (Kijima) or 40 (``ARA``)"
+on_request = "any number of rows"
+peaks = "more than one"
+proofs = { existence = ["proofs/repair: Theorem 3", "proofs/repair: Theorem 4", "proofs/repair: Theorem 5"], peaks = ["proofs/repair: Theorem 6"], fit = ["proofs/repair: Theorem 8", "proofs/repair: Theorem 9", "proofs/repair: Theorem 10", "proofs/repair: Theorem 11"] }
+where = ["recurrent/renewal/_repair_ceiling.py", "recurrent/renewal/_repair_proof.py"]
+cases = ["GeneralizedRenewal", "GeneralizedRenewal[kijima ii]", "ARA"]
+needs = "No item failed twice at one time, and no repair would put every failure at one age with no item watched to a higher one. For Kijima I and II also: some values of the parameters are at least as likely as the best law of constant rates, one for the first time to failure and another after a repair (Kijima I), or one multiplied by the same number at every repair (Kijima II); where no item failed twice, a renewal process with a hazard that does not fall has to be as likely as the first times to failure can be under one that does not rise. For a Rayleigh life with no two failures at one time nothing is needed."
+needs_is = "exact"
+just_enough = [
+    "sp.GeneralizedRenewal.fit([10, 20, 40], c=[0, 0, 1])",
+    "sp.ARA.fit([10, 40], c=[0, 1])",
+    "sp.ARA.fit([0.3, 0.5, 0.7], i=[1, 1, 2], c=[0, 0, 1])",
+]
+just_short = [
+    "sp.ARA.fit([0.3, 0.5])",
+    "sp.GeneralizedRenewal.fit([0.3, 0.5])",
+    "sp.GeneralizedRenewal.fit([10, 40], c=[0, 1])",
+    "sp.ARA.fit([5, 5, 7, 9, 12], i=[1, 1, 2, 3, 4], c=[0, 0, 0, 0, 1])",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``ProportionalIntensityRenewal``, ``ProportionalIntensityARA``"
+data = "A Weibull life (with covariates that only name groups: as the row above)"
+measure = "likelihood"
+exists = "when proven"
+proven = "no"
+on = "one covariate that is a number: on request"
+on_request = "one covariate that is a number, for most data"
+peaks = "more than one"
+proofs = { existence = ["proofs/repair: Theorem 3", "proofs/repair: Theorem 4", "proofs/repair: Theorem 5"] }
+where = ["recurrent/renewal/_repair_boxes.py", "recurrent/renewal/_no_maximum.py"]
+cases = [
+    "ProportionalIntensityRenewal",
+    "ProportionalIntensityRenewal[kijima ii]",
+    "ProportionalIntensityARA",
+]
+needs = "As the row above, with the age, and the rates, of each item times a factor that its covariates give; and no combination of the covariates separates the items that failed from the others, as a group without a failure does."
+needs_is = "exact"
+
+[[row]]
+section = "Recurrent events"
+models = "``ARI``, ``ProportionalIntensityARI``"
+data = "Any of its baselines"
+measure = "likelihood"
+exists = "tested"
+exists_on = "a CoxLewis baseline with some, not all, failures at age 0 is open"
+proven = "no"
+on_request = "without covariates, with ones that name groups, or with one that is a number"
+peaks = "more than one"
+proofs = { existence = ["proofs/repair: Theorem 12"] }
+where = ["recurrent/renewal/_ari_proof.py"]
+cases = ["ARI", "ProportionalIntensityARI"]
+examples = ["sp.ARI.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], baseline=sp.HPP)"]
+needs = "Some failure came before the last age that any item was watched to. With covariates: some failure came before the last age that its own item was watched to (or these ages are not explained by the covariates), and no combination of the covariates separates the items that failed from the others. A constant baseline needs the last alone."
+needs_is = "exact"
+just_enough = ["sp.ARI.fit([9, 9, 8, 9], i=[1, 1, 2, 2], c=[0, 0, 0, 1])"]
+just_short = ["sp.ARI.fit([9, 9, 9, 7], i=[1, 1, 2, 3], c=[0, 0, 0, 1])"]
+
+[[row]]
+section = "Recurrent events"
+models = "``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with covariates"
+data = "Any other life"
+measure = "likelihood"
+exists = "not known"
+exists_on = "for ``GeneralizedOneRenewal`` some data proven to have none are refused"
+proven = "no"
+where = ["recurrent/renewal/_g1_proof.py"]
+cases = []
+examples = [
+    "sp.ARA.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Gamma)",
+    "sp.GeneralizedOneRenewal.fit(x=[3, 5.5, 9, 10, 4, 6, 11, 12], i=[1, 1, 1, 1, 2, 2, 2, 2], c=[0, 0, 0, 1, 0, 0, 0, 1], dist=sp.Gamma)",
+]
 
 [[row]]
 section = "Recurrent events"
@@ -2439,8 +2512,8 @@ state = "Proven, with its weights held as estimated"
 [[line]]
 table = "recurrent"
 models = "Renewal and imperfect repair"
-needs = "Not known. With covariates, *none* where they separate the items or explain every time between failures"
-state = "Open (``ProportionalIntensityG1Renewal``: proven where the regression of the times between failures is)"
+needs = "With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known"
+state = "Proven with a Weibull or Rayleigh life, and for ``ARI``; open for the others"
 
 [[line]]
 table = "recurrent"
@@ -2586,7 +2659,7 @@ covers = "The answer, or that there is none"
 [[line]]
 table = "checking"
 models = "``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI`` with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)"
-covers = "The condition, and the answer, for most data"
+covers = "The condition, and the answer, for most data; with at most one covariate that is a number"
 
 [[line]]
 table = "checking"

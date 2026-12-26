@@ -31,8 +31,8 @@
      - Not known in advance
      - Proven, with its weights held as estimated
    * - Renewal and imperfect repair
-     - Not known. With covariates, *none* where they separate the items or explain every time between failures
-     - Open (``ProportionalIntensityG1Renewal``: proven where the regression of the times between failures is)
+     - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known
+     - Proven with a Weibull or Rayleigh life, and for ``ARI``; open for the others
    * - Panel counts
      - Not known
      - Open

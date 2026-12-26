@@ -29,21 +29,21 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 0
-     - 159
-     - 137
+     - 10
+     - 150
+     - 136
    * - How many peaks?
-     - 0
-     - 0
-     - 296
+     - 5
+     - 5
+     - 286
    * - Does a climb reach it?
      - 0
-     - 0
-     - 296
+     - 2
+     - 294
    * - Is the fit in hand it?
-     - 0
-     - 140
-     - 156
+     - 5
+     - 144
+     - 147
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -994,22 +994,46 @@ Recurrent events
      - Open
      - At the fit, *argued* (with the weights of the units that had the terminal event held as estimated)
      - ``recurrent/regression/ghosh_lin.py``, :doc:`Parametric Estimation`
-   * - Renewal and imperfect repair
-     - Any that they take
+   * - ``GeneralizedOneRenewal``, ``ProportionalIntensityG1Renewal``
+     - A Weibull, Exponential or Rayleigh life; without covariates also a LogNormal or LogLogistic
      - Likelihood
-     - None on some data, *argued*
+     - Exact condition, *proven*
+     - One, *proven*
+     - Yes, *argued*
+     - At the fit, *proven*
+     - :doc:`proofs/repair` (Theorem 1, Theorem 2); ``recurrent/renewal/_g1_proof.py``, ``recurrent/renewal/_no_maximum.py``
+   * - ``GeneralizedRenewal`` (Kijima I and II), ``ARA``
+     - A Weibull or Rayleigh life; an Exponential, for which every repair is as good
+     - Likelihood
+     - Exact condition, *proven*
+     - More than one, *proven*
      - Open
+     - At the fit; on request: any number of rows, *proven* (up to 20 rows (Kijima) or 40 (``ARA``))
+     - :doc:`proofs/repair` (Theorem 3, Theorem 4, Theorem 5, Theorem 6, Theorem 8, Theorem 9, Theorem 10, Theorem 11); ``recurrent/renewal/_repair_ceiling.py``, ``recurrent/renewal/_repair_proof.py``
+   * - ``ProportionalIntensityRenewal``, ``ProportionalIntensityARA``
+     - A Weibull life (with covariates that only name groups: as the row above)
+     - Likelihood
+     - Exact condition, *proven*
+     - More than one, *argued*
      - Open
+     - On request: one covariate that is a number, for most data, *argued* (one covariate that is a number: on request)
+     - :doc:`proofs/repair` (Theorem 3, Theorem 4, Theorem 5); ``recurrent/renewal/_repair_boxes.py``, ``recurrent/renewal/_no_maximum.py``
+   * - ``ARI``, ``ProportionalIntensityARI``
+     - Any of its baselines
+     - Likelihood
+     - Exact condition, *proven*
+     - More than one, *argued*
      - Open
-     - ``recurrent/renewal/_no_maximum.py``
-   * - ``ProportionalIntensityG1Renewal``
-     - Any that it takes
+     - On request: without covariates, with ones that name groups, or with one that is a number, *argued*
+     - :doc:`proofs/repair` (Theorem 12); ``recurrent/renewal/_ari_proof.py``
+   * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with covariates
+     - Any other life
      - Likelihood
      - Open
      - Open
      - Open
-     - At the fit, *argued* (where the regression of the gaps that it is fitted by is, in the rows above)
-     - ``recurrent/renewal/renewal_regression.py``
+     - Open
+     - ``recurrent/renewal/_g1_proof.py``
    * - ``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
      - Any that they take
      - Likelihood
@@ -1057,9 +1081,27 @@ Recurrent events
 
   - *Exactly when:* What ``CoxPH`` needs, of the start-stop rows.
 
-- **Renewal and imperfect repair** (Any that they take)
+- **GeneralizedOneRenewal, ProportionalIntensityG1Renewal** (A Weibull, Exponential or Rayleigh life; without covariates also a LogNormal or LogLogistic)
 
-  - *There is none where:* With covariates: some combination of them separates the items, as a group without a failure does; or the covariates explain every time between failures exactly, and no item ran longer without one.
+  - *Exactly when:* The times between failures that ended in one are not told apart from those that did not by how many failures came before them (as they are where no item failed twice), nor by that and the covariates; and no repair makes every one that ended in a failure the same stretched life, with none that did not running longer. (An Exponential or Rayleigh needs the first alone.)
+  - *Just enough:* ``sp.GeneralizedOneRenewal.fit([10, 20, 40], c=[0, 0, 1])``
+  - *Just short:* ``sp.GeneralizedOneRenewal.fit([4, 6, 7])``, ``sp.GeneralizedOneRenewal.fit([3, 10, 5, 10], i=[1, 1, 2, 2], c=[0, 1, 0, 1])``
+
+- **GeneralizedRenewal (Kijima I and II), ARA** (A Weibull or Rayleigh life; an Exponential, for which every repair is as good)
+
+  - *Exactly when:* No item failed twice at one time, and no repair would put every failure at one age with no item watched to a higher one. For Kijima I and II also: some values of the parameters are at least as likely as the best law of constant rates, one for the first time to failure and another after a repair (Kijima I), or one multiplied by the same number at every repair (Kijima II); where no item failed twice, a renewal process with a hazard that does not fall has to be as likely as the first times to failure can be under one that does not rise. For a Rayleigh life with no two failures at one time nothing is needed.
+  - *Just enough:* ``sp.GeneralizedRenewal.fit([10, 20, 40], c=[0, 0, 1])``, ``sp.ARA.fit([10, 40], c=[0, 1])``, ``sp.ARA.fit([0.3, 0.5, 0.7], i=[1, 1, 2], c=[0, 0, 1])``
+  - *Just short:* ``sp.ARA.fit([0.3, 0.5])``, ``sp.GeneralizedRenewal.fit([0.3, 0.5])``, ``sp.GeneralizedRenewal.fit([10, 40], c=[0, 1])``, ``sp.ARA.fit([5, 5, 7, 9, 12], i=[1, 1, 2, 3, 4], c=[0, 0, 0, 0, 1])``
+
+- **ProportionalIntensityRenewal, ProportionalIntensityARA** (A Weibull life (with covariates that only name groups: as the row above))
+
+  - *Exactly when:* As the row above, with the age, and the rates, of each item times a factor that its covariates give; and no combination of the covariates separates the items that failed from the others, as a group without a failure does.
+
+- **ARI, ProportionalIntensityARI** (Any of its baselines)
+
+  - *Exactly when:* Some failure came before the last age that any item was watched to. With covariates: some failure came before the last age that its own item was watched to (or these ages are not explained by the covariates), and no combination of the covariates separates the items that failed from the others. A constant baseline needs the last alone.
+  - *Just enough:* ``sp.ARI.fit([9, 9, 8, 9], i=[1, 1, 2, 2], c=[0, 0, 0, 1])``
+  - *Just short:* ``sp.ARI.fit([9, 9, 9, 7], i=[1, 1, 2, 3], c=[0, 0, 0, 1])``
 
 Competing risks and multi-state
 -------------------------------
