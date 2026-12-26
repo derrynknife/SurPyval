@@ -13,6 +13,8 @@ of ``z0`` and grows without end on the other. The log-likelihood
   each unit still running there;
 - does not change with the steepness at ``z0`` itself.
 
+An entry divides by a probability, which can only raise it.
+
 So it has no limit where the first sum is more than the second. The further
 off ``z0`` the better, so it is best at the next value of the covariate that
 the line of the locations cannot serve. A line serves the failures at two
@@ -111,16 +113,18 @@ def _a_line_serves(
     y: npt.NDArray, z: npt.NDArray, failed: npt.NDArray, slopes: bool
 ) -> bool:
     """Whether a line (level, unless it ``slopes``) goes through every
-    failure and above every unit still running."""
+    failure and through or above every unit still running."""
     if not np.any(failed):
         return True
+    # (ages are compared as they are; with a line of other ages, clear of its
+    # rounding)
     clear = _CLEAR * float(np.max(np.abs(y)))
     at, first = np.unique(z[failed], return_index=True)
     ages = y[failed][first]
     running, level = z[~failed], y[~failed]
     if np.any(y[failed] != ages[np.searchsorted(at, z[failed])]):
         return False
-    if np.all(ages == ages[0]) and np.all(level < ages[0] - clear):
+    if np.all(ages == ages[0]) and np.all(level <= ages[0]):
         return True
     if not slopes or at.size > 2:
         return False
@@ -131,7 +135,7 @@ def _a_line_serves(
     # Through the failures at one value, above the units on either side
     away = running - at[0]
     rise = level - ages[0]
-    if np.any(rise[away == 0] >= -clear):
+    if np.any(rise[away == 0] > 0):
         return False
     past, before = away > 0, away < 0
     least = np.max(rise[past] / away[past], initial=-np.inf)
