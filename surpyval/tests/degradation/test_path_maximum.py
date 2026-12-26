@@ -145,3 +145,11 @@ def test_the_paths_of_a_fitted_model():
     s = 10 * np.exp(-3 * np.exp(-0.5 * x)) * np.exp(rng.normal(0, 0.02, 32))
     model = dg.DegradationAnalysis.fit(x, s, i, threshold=9.0, path="gompertz")
     assert paths_of(model)[0].exists is None
+
+
+def test_a_saturating_path_with_b_below_0_is_not_said_to_be_the_best():
+    # through every reading, but rising ever faster to a pole at 5
+    x = np.array([1.0, 2.0, 3.0])
+    y = -4.0 * x / (-5.0 + x)
+    found = path_answer(dg.MichaelisMentenPath, x, y, [-4.0, -5.0])
+    assert found.exists is None and not found.reached

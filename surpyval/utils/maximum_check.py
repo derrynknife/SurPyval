@@ -118,7 +118,12 @@ _COPULAS: tuple[ProofEntry, ...] = ()
 # -- degradation and joint models
 _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
     ProofEntry(
-        "FirstPassageProcessModel",
+        "WienerProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+    ),
+    ProofEntry(
+        "GammaProcessModel",
         exists="surpyval.degradation._maximum_answers:process_exists",
         check="surpyval.degradation._maximum_answers:process_check",
     ),

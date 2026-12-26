@@ -198,9 +198,9 @@ def _warn_if_noise_free(model: Any, x: npt.NDArray) -> bool:
 
 def _refusal(
     dist: Any, transform: str, x: npt.NDArray, y: npt.NDArray, c: npt.NDArray
-) -> "NoFiniteMaximumError | None":
+) -> "tuple[str, NoFiniteMaximumError] | None":
     """Why there is no maximum with this ``transform``, where that is proven
-    (``_destructive_proof``)."""
+    (``_destructive_proof``): in a word, and the error to raise."""
     found, why = exists(dist, transform, _TRANSFORMS[transform][0](x), x, y, c)
     if found is not False:
         return None
@@ -251,7 +251,7 @@ def _refusal(
             "Provide exact measurements (c = 0), or check that c = 1 marks "
             "the measurements that are above y and c = -1 those below it"
         )
-    return NoFiniteMaximumError(
+    return why, NoFiniteMaximumError(
         no_maximum_refusal(
             "destructive degradation", said, advice, wrong=wrong
         )
@@ -1306,7 +1306,7 @@ class DestructiveDegradation_(FitterRepr):
         if wanted and np.unique(x).size < 2:
             none = _refusal(dist, "linear", x, y, c)
             if none is not None:
-                raise none
+                raise none[1]
         if direction == "auto":
             # Direction from the sign of the (raw-time) trend in the data.
             obs = c == 0
@@ -1328,7 +1328,10 @@ class DestructiveDegradation_(FitterRepr):
                     continue  # e.g. log(t) or 1/t with a time of zero
                 none = _refusal(dist, name, x, y, c) if wanted else None
                 if none is not None:
-                    refused.append(none)
+                    if none[0] == "law":
+                        # it fits better than any other transform can
+                        raise none[1]
+                    refused.append(none[1])
                     continue
                 try:
                     beta, sigma, nll, res, fun = self._fit_one(
@@ -1366,7 +1369,7 @@ class DestructiveDegradation_(FitterRepr):
                 )
             none = _refusal(dist, transform, x, y, c) if wanted else None
             if none is not None:
-                raise none
+                raise none[1]
             beta, sigma, nll, res, fun = self._fit_one(
                 dist, transform, x, y, c
             )

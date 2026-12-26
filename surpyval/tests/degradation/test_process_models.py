@@ -558,7 +558,6 @@ def test_564_noise_free_gamma_has_no_finite_maximum():
 @pytest.mark.parametrize("fitter", [WienerProcess, GammaProcess])
 def test_564_an_unverified_process_fit_says_so(fitter, monkeypatch):
     import surpyval.degradation._maximum as maximum_module
-
     from surpyval.degradation import process_models as process_module
 
     x, y, i, Z = _stressed_gamma()

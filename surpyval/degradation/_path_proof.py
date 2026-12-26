@@ -212,11 +212,11 @@ def _one_parameter(
     residuals = y - model.path(x, *params)
     here = float(np.linalg.norm(residuals)) / curve.size
     n = len(y)
-    if here <= 1e-12:
-        # through every reading, to rounding: no path is nearer
-        return Answer(True, short_by=0.0)
     at = _c_of(model, params)
     fitted = float(np.arcsin(min(here, 1.0)))
+    if at is not None and here <= 1e-12:
+        # through every reading, to rounding: no path is nearer
+        return Answer(True, short_by=0.0)
     if at is None or not (np.isfinite(at) and here < 1.0):
         # (a pole inside the times or beyond, not a path that saturates)
         return Answer(True if always else None, "b is not above 0")

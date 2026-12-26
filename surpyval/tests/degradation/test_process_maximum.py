@@ -497,3 +497,26 @@ def test_the_exact_covariance_is_that_of_the_likelihood():
     each = np.r_[model.alpha, model.beta, 1 / scale]
     right = process_models._covariance_of(neg_ll, at, each)
     np.testing.assert_allclose(model.covariance(), right, rtol=1e-3)
+
+
+def test_how_far_apart_the_stresses_are_is_not_said_too_small():
+    rng = np.random.default_rng(3)
+    for q, size in ((1, 50), (2, 50), (2, 400), (3, 400)):
+        s = rng.normal(size=(size, q))
+        gaps = np.linalg.norm(s[:, None] - s[None], axis=2).max()
+        assert gaps * (1 - 1e-12) <= proof._across(s) <= 2 * gaps
+
+
+def test_a_stress_that_never_repeats_takes_little_memory():
+    # a table of each of 20,000 stresses against each other is 3.2 GB
+    import tracemalloc
+
+    rng = np.random.default_rng(2)
+    s = rng.normal(size=(20_000, 1))
+    dt, dy = np.ones(20_000), rng.gamma(2.0, 0.5, 20_000)
+    tracemalloc.start()
+    likelihood = proof.Gamma(dt, dy, s)
+    assert proof.lower_start(likelihood, np.zeros(1)) is None
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 300e6

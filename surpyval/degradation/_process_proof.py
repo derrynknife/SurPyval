@@ -238,6 +238,19 @@ def _grouped(s: "Array | None", n: int) -> _Groups:
     return _Groups(rows - s.mean(axis=0), of.reshape(-1))
 
 
+def _across(s: Array) -> float:
+    """How far apart two of the stresses ``s`` are, at most: exactly with one
+    covariate or few stresses, else no more than twice as far as they are (a
+    table of each against each would not fit in memory)."""
+    if s.shape[1] < 2:
+        return float(np.ptp(s)) if s.size else 0.0
+    if len(s) <= 300:
+        gaps = s[:, None, :] - s[None, :, :]
+        return float(np.sqrt(np.max(np.sum(gaps**2, axis=2))))
+    middle = 0.5 * (s.max(axis=0) + s.min(axis=0))
+    return 2.0 * float(np.max(np.linalg.norm(s - middle, axis=1)))
+
+
 class Gamma:
     """The gamma process's negative log-likelihood of increments above 0
     (without its constant ``sum log dy``), with the best ``alpha`` and
@@ -273,8 +286,7 @@ class Gamma:
         self.at = atoms[:, 0].astype(int)
         self.log_t = np.log(atoms[:, 1])
         self.count = count.astype(float)
-        gaps = self.s[:, None, :] - self.s[None, :, :]
-        self.across = float(np.sqrt(np.max(np.sum(gaps**2, axis=2))))
+        self.across = _across(self.s)
 
     def _entropy(self, g: Array) -> tuple:
         """At each row of ``g``: ``log p`` of the groups, ``f``, ``D``, its
@@ -724,7 +736,16 @@ def cover(likelihood: Any, at: Array, most: int = _CELLS) -> Proof:
             if looked > most:
                 return Proof(None)
             centres = cells.mean(axis=1)
-            floors = likelihood.floor(centres, cells, level)
+            # (so many at a time that each table stays below 40 MB)
+            some = max(1, 5_000_000 // max(len(likelihood.s), 1))
+            floors = np.concatenate(
+                [
+                    likelihood.floor(
+                        centres[k : k + some], cells[k : k + some], level
+                    )
+                    for k in range(0, len(cells), some)
+                ]
+            )
             done = floors >= level
             if np.any(done):
                 lowest = min(lowest, float(np.min(floors[done])))

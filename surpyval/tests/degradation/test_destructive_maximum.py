@@ -240,3 +240,14 @@ def test_all_the_ways_of_censoring_four_readings():
             )
             assert model.maximum == "verified", c
     assert count[True] > 20 and count[False] > 20
+
+
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Weibull"])
+def test_the_best_transform_is_not_passed_over_for_fitting_exactly(name):
+    # on a line in the age: the root of the age, the next best, was returned
+    # as the best, with a proof, and a mean life of 36 for one of 25
+    x = np.repeat([1.0, 4.0, 9.0, 16.0], 3)
+    with pytest.raises(NoFiniteMaximumError, match=r"beta1\*t \(noise-free"):
+        DestructiveDegradation.fit(
+            x, 60 - 2 * x, 10.0, distribution=name, transform="best"
+        )
