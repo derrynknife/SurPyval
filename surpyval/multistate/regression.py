@@ -122,6 +122,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
     Programs in Biomedicine*, 99(3), 261-274.
     """
 
+    _optimises = "partial likelihood"
+
     #: The states and the allowed transitions.
     transitions: TransitionMatrix
     #: The distinct event times (of any transition).

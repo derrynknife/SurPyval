@@ -3188,6 +3188,7 @@ class Parametric(
             c=self.data["c"],
             n=self.data["n"],
             t=self.data["t"],
+            w=self.data.get("w"),
         )
 
     def _no_maximum(self) -> tuple[str, str] | None:
