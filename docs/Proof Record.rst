@@ -1009,7 +1009,7 @@ Recurrent events
      - More than one, *proven*
      - Open
      - At the fit; on request: any number of rows, *proven* (up to 20 rows (Kijima) or 40 (``ARA``))
-     - :doc:`proofs/repair` (Theorem 3, Theorem 4, Theorem 5, Theorem 6, Theorem 8, Theorem 9, Theorem 10, Theorem 11); ``recurrent/renewal/_repair_ceiling.py``, ``recurrent/renewal/_repair_proof.py``
+     - :doc:`proofs/repair` (Theorem 3, Theorem 4, Theorem 5, Theorem 6, Theorem 8, Theorem 9, Theorem 10, Theorem 11, Theorem 14); ``recurrent/renewal/_repair_ceiling.py``, ``recurrent/renewal/_repair_proof.py``
    * - ``ProportionalIntensityRenewal``, ``ProportionalIntensityARA``
      - A Weibull life (with covariates that only name groups: as the row above)
      - Likelihood
