@@ -56,6 +56,12 @@ Working notes, in commits of their own. The arguments are in the docstrings of
 - Kijima with a number as covariate, where items with a scale each beat the
   fit for every large q: the bound outside the box is too loose.
 - Two or more covariates that are numbers: four or more parameters to search.
+- ARI with CoxLewis where no item failed after a repair: the best point can be
+  `rho = 1` with a trend of exactly 0. After a repair the intensity is then 0
+  for a falling baseline and above it for a rising one, so the likelihood has a
+  corner there and not a zero slope. The fit is at it, a grid agrees, and it is
+  called "unverified"; the search by boxes does not settle it (1 of 70 fits of
+  CoxLewis in one trial).
 - Lives other than the three: the scale has no closed form, and the likelihood
   at one q is not concave in every case. The search by boxes has three numbers
   then, and each life needs its own argument for the tails.
