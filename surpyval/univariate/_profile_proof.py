@@ -634,6 +634,13 @@ def ceilings(
     return np.where(nodes.found & np.isfinite(S) & ~np.isnan(out), out, np.inf)
 
 
+def at_most(rows: Rows, nodes: Nodes, y: _Array, c: _Array) -> _Array:
+    """The most that the log-likelihood is at the nodes' own numbers: the
+    ceiling of each fit's own tangents, where the fit's value is a floor."""
+    S, size = as_it_is(nodes.pull, y)
+    return ceilings(rows, nodes, S, c, size)
+
+
 def _crossing(base: _Array, S: _Array) -> _Array:
     """The most that the lower of ``base - s S`` can be, of each row's two,
     over the shapes ``s`` above 0. The first is of the smaller shape. Where
@@ -882,9 +889,8 @@ def cover(
                 far = max(beyond.values())
                 at_end = np.isinf(q)
                 if at_end.any():
-                    far = max(
-                        far, float(np.max((values + nodes.slack)[at_end]))
-                    )
+                    own = at_most(rows, nodes, y, c)
+                    far = max(far, float(np.max(own[at_end])))
                 return Cover(settled, best, fits, far)
             if fits + len(new) > most:
                 return Cover(np.inf, best, fits)
@@ -987,17 +993,17 @@ def settle(
             return Settled(None, higher, value=peak)
         if rows.shape == "pair":
             # At a shape of 0 every unit has one chance of having failed,
-            # whatever its age: the model does not have that
+            # whatever its age: the model does not have that. (An interval
+            # then has no chance at all.)
             flat = fit_nodes(rows, y, None, gone, np.zeros(1))
-            if not flat.value[0] < own:
+            top = float(flat.value[0] + flat.slack[0])
+            if not (rows.interval or (flat.found[0] and top < own)):
                 return none
         if held:
             # (the ceiling of the fit's own tangents, at the number itself)
             start = (here.theta, here.s if slope != 1.0 else np.ones(1))
             here = fitted(rows, y, peak, start, gone)
-            S, wide = as_it_is(here.pull, y)
-            top = ceilings(rows, here, S, c, wide)
-            gap = max(float(top[0]) - own, 0.0)
+            gap = max(float(at_most(rows, here, y, c)[0]) - own, 0.0)
             if gap <= PROVEN_WITHIN:
                 return Settled(not_below_rounding(gap, size), None)
             return none

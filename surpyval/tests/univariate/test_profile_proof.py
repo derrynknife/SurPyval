@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy import special
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
 
 import surpyval as sp
 from surpyval.univariate import _equivalence_proof as two_clocks
@@ -810,3 +810,82 @@ def test_two_best_answers_on_two_clocks(name):
 
     assert highest(1 / model.k) == pytest.approx(highest(model.k), abs=1e-5)
     assert highest(1 / 999) > highest(1.0) + 1.5
+
+
+def test_a_tie_of_two_failures_is_at_the_theta_held():
+    """One gap of 8 and four of 3 are of one age at one ``p`` for a theta of
+    2, 0.7798. An item running with eight equal gaps rules a life closing on
+    that age out if it has aged more by then, however little, and not if it
+    has aged less."""
+    theta = 2.0
+
+    def aged(gap, many, p):
+        return many * gap * (1.0 + (gap / theta) ** p / (p + 1.0))
+
+    def apart(p):
+        return aged(8.0, 1, p) - aged(3.0, 4, p)
+
+    grid = [apart(p) for p in np.linspace(0.05, 10.0, 2001)]
+    assert np.sum(np.diff(np.sign(grid)) != 0) == 1
+    p = brentq(apart, 0.25, 8.0, xtol=1e-15)
+    age = aged(8.0, 1, p)
+    fixed = {"theta": theta}
+    for more, refused in ((1e-4, 0), (1e-6, 0), (-1e-6, 1), (-1e-4, 1)):
+        gap = brentq(
+            lambda g: aged(g, 8, p) - age * (1.0 + more), 0.1, 8, xtol=1e-15
+        )
+        d = ServiceData(
+            [8.0, 12.0, 8 * gap],
+            [[], [3.0, 6.0, 9.0], gap * np.arange(1, 8)],
+            [0, 0, 1],
+        )
+        said = service._one_effective_age("a fit", d, "power", fixed)
+        assert (said is not None) == bool(refused)
+
+
+@pytest.mark.parametrize("shape", ["exponential", "power"])
+def test_the_rounding_of_an_effective_age(shape):
+    """Against the same sums in 40 digits: within the allowance, and that a
+    thousand times below the margin of a refusal."""
+    rng = np.random.default_rng(2041)
+    fixed = {} if shape == "exponential" else {"theta": 3.0}
+    mpmath = pytest.importorskip("mpmath")
+    for _ in range(10):
+        times = np.sort(rng.uniform(0.0, 50.0, 30))
+        d = ServiceData([51.3, 20.0], [times, [3.0, 11.0]], [0, 0])
+        (line,) = service._lines(d, shape, fixed)
+        assert 1000 * line.rounding < service._CLEAR
+        for q in rng.choice(line.at, 5):
+            core = line.core(float(q))
+            v = d.ages(shape, core)
+            with mpmath.workdps(40):
+                marks = [mpmath.mpf(float(t)) for t in (0.0, *times, 51.3)]
+                total = mpmath.mpf(0)
+                for a, b in zip(marks, marks[1:]):
+                    g, r = b - a, mpmath.mpf(float(q))
+                    if shape == "power":
+                        total += g + g * (g / 3) ** r / (r + 1)
+                    else:
+                        total += mpmath.expm1(r * g) / r if r else g
+                off = abs(float(mpmath.mpf(float(v[0])) / total - 1))
+            assert off <= line.rounding
+
+
+@pytest.mark.parametrize("alone", [True, False])
+def test_an_exponential_and_the_second_clock_alone(alone):
+    """With failures alone the best with the second clock alone is a rate of
+    6 in 60 starts. Hours that rise with the starts make the likelihood fall
+    from there as the hours begin to count, so there is no best ``k``; no
+    ``k``, however large, is then called the maximum."""
+    hours = np.array([1.0, 2.0, 9.0, 30.0, 55.0, 70.0])
+    starts = np.array([8.0, 9.0, 10.0, 10.0, 11.0, 12.0])
+    if not alone:
+        starts = starts[::-1]
+    slope = np.sum(hours / (0.1 * starts)) - np.sum(hours)
+    assert (slope < 0) == alone
+    d = _Data(hours, starts, None, None)
+    found = two_clocks.maximum_exists("a fit", sp.Exponential, d)
+    assert found.exists is not alone
+    for k in (1e3, 1e6, 1e9):
+        rate = 6.0 / np.sum(hours + k * starts)
+        assert not alone or two_clocks._exponential(d, rate, k).gap is None

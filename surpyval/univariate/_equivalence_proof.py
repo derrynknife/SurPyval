@@ -77,7 +77,7 @@ from surpyval.univariate._profile_proof import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_check import MaximumCheck
-from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, prove
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
@@ -349,7 +349,8 @@ def _exponential(d: Any, rate: float, k: float) -> Verdict:
     negative of its start. All are concave in ``(u, v)``, over ``u > 0`` and
     ``v >= 0``. Where the fit is at ``v = 0`` with a slope below 0 in ``v``,
     the tangent planes there fall with ``v``, and those of ``u`` alone are
-    left."""
+    left. ``u = 0``, the second clock alone, is not in the model: the best
+    there, with its gap, has to be lower."""
     unit_h, unit_s = float(np.max(d.h)), float(np.max(d.s))
     if not (unit_h > 0 and unit_s > 0):
         return Verdict()
@@ -382,6 +383,12 @@ def _exponential(d: Any, rate: float, k: float) -> Verdict:
         u, v = np.append(t, 0.0)[:2] / to_rate
         return np.array([u, v / u])
 
+    with np.errstate(all="ignore"):
+        if not _second_alone(fun, information, A, B, nA, nB, alone) < (
+            fun(at)[0] - _BELOW
+        ):
+            return Verdict()
+
     if k > 0:
         return concave_verdict(
             fun, information, at, lambda t: bool(np.all(t > 0)), back
@@ -399,6 +406,39 @@ def _exponential(d: Any, rate: float, k: float) -> Verdict:
         lambda t: bool(t[0] > 0),
         back,
     )
+
+
+def _second_alone(
+    fun: Any,
+    information: Any,
+    A: _Array,
+    B: _Array,
+    nA: _Array,
+    nB: _Array,
+    alone: _Array,
+) -> float:
+    """A ceiling of :func:`_exponential`'s log-likelihood at ``u = 0``, where
+    it is concave in ``v``."""
+    if np.any(A[:, 1] == 0) or np.any(B[:, 1] == 0):
+        # (a failure that cannot have been)
+        return -np.inf
+    total = float(nB @ B[:, 1] - alone[1])
+    if not total > 0:
+        return np.inf
+
+    def fun_v(t: _Array) -> tuple[float, _Array]:
+        value, slope = fun(np.array([0.0, t[0]]))
+        return value, slope[1:]
+
+    proof = prove(
+        fun_v,
+        lambda t: information(np.array([0.0, t[0]]))[1:, 1:],
+        [float(nA.sum() + nB.sum()) / total],
+        lambda t: bool(t[0] > 0),
+    )
+    if not proof.holds or proof.short_by is None:
+        return np.inf
+    return fun_v(proof.at)[0] + proof.short_by
 
 
 def _with_late_entry(d: Any, own: _Array, k: float, full: bool) -> Verdict:

@@ -11,7 +11,8 @@ Three facts, each a proof and not a sign, and looked for before the search
    or failures alike in age and services, a rate that puts the others on
    the right side of it is enough; with two kinds of failure, the
    difference of their effective ages changes sign between two rates, so
-   it is 0 at one between them. (The Exponential can't concentrate.)
+   it is 0 at one between them, which is closed in on. (The Exponential
+   can't concentrate.)
 2. **The exponential rate, every failure at the longest gap.** With ``m``
    the longest time since a service of any row, ``exp(b m) / b`` bounds
    what any gap adds, and the life's scale can grow with it. A failure at
@@ -55,8 +56,9 @@ whose ends come together as ``b`` goes to minus infinity.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -79,10 +81,11 @@ from surpyval.univariate._profile_proof import (
     Rows,
     Verdict,
     as_it_is,
+    at_most,
     ceilings,
     climbed,
     concave_verdict,
-    fit_nodes,
+    fitted,
     from_z,
     lowest,
     rows_of,
@@ -112,6 +115,10 @@ ONE_NUMBER = "with theta and p both free there is no proof yet"
 #: How clear of a tie two effective ages must be for a proof to use their
 #: order, relative to their size.
 _CLEAR = 1e-9
+#: How many times the rounding of the ages that has to be
+_TIMES_ROUNDING = 1000.0
+#: How far a log age may move between a tie and the rate next to it
+_MOST_MOVED = 0.01
 
 
 def refuse_no_maximum(
@@ -236,22 +243,72 @@ def _drawn_together(d: ServiceData) -> float | None:
     return None
 
 
-def _cores(
-    d: ServiceData, shape: str, fixed: dict[str, float]
-) -> list[list[tuple]]:
-    """Paths of rates, each in small steps, on which fact 1 is looked
-    for."""
+class _Line(NamedTuple):
+    """Rates that one number runs through: what is looked for ties."""
+
+    at: npt.NDArray
+    #: The rate's core parameters at a number
+    core: Callable[[float], tuple]
+    #: The most that the log of an effective age moves per unit of the
+    #: number, from a value of it on
+    speed: Callable[[float], float]
+    #: What an effective age can be out by, relative to its size
+    rounding: float
+
+
+def _lines(d: ServiceData, shape: str, fixed: dict[str, float]) -> list[_Line]:
+    """The rates on which fact 1 is looked for.
+
+    The rounding: a gap, its product with ``b``, a power, an exponential and
+    a sum of positive numbers are each good to some last places, and an error
+    in an exponent counts as many times as the exponent is large (the page's
+    "One effective age")."""
+    size = float(np.finfo(float).eps)
+    most_gaps = float(np.max(np.bincount(d.point)))
+
+    def rounding(exponent: float) -> float:
+        return size * (most_gaps + 10.0 * (10.0 + exponent))
+
     if shape == "exponential":
-        if "b" in fixed:
-            return [[(fixed["b"],)]]
         most = 20.0 / d.longest
-        return [[(b,) for b in np.linspace(-most, most, 161)]]
-    kappas = [0.0, *np.geomspace(1e-4, 1e4, 80)]
-    powers = [fixed["p"]] if "p" in fixed else np.geomspace(0.25, 8.0, 11)
+        grid = np.linspace(-most, most, 161)
+        if "b" in fixed:
+            grid = np.array([float(fixed["b"])])
+        exponent = float(np.max(np.abs(grid))) * d.longest
+        return [
+            _Line(
+                grid, lambda b: (b,), lambda b: d.longest, rounding(exponent)
+            )
+        ]
+    logs = np.log(d.gap[d.gap > 0] / d.ref)
+    wide = 1.0 + float(np.max(np.abs(logs), initial=0.0))
+    powers = np.geomspace(0.25, 8.0, 11)
+    if "p" in fixed:
+        powers = np.array([float(fixed["p"])])
     if "theta" in fixed:
-        ratio = np.log(d.ref / fixed["theta"])
-        return [[(float(np.exp(p * ratio)), float(p)) for p in powers]]
-    return [[(float(k), float(p)) for k in kappas] for p in powers]
+        ratio = float(np.log(d.ref / fixed["theta"]))
+        wide += abs(ratio)
+        return [
+            _Line(
+                powers,
+                lambda p: (float(np.exp(p * ratio)), p),
+                lambda p: wide,
+                rounding(float(powers[-1]) * wide),
+            )
+        ]
+    kappas = np.array([0.0, *np.geomspace(1e-4, 1e4, 80)])
+    top = float(np.max(logs, initial=0.0))
+    return [
+        _Line(
+            kappas,
+            lambda kappa, p=float(p): (kappa, p),  # type: ignore[misc]
+            lambda kappa, p=float(p): (  # type: ignore[misc]
+                1.0 / max(kappa, float(np.exp(-p * top)))
+            ),
+            rounding(float(p) * wide),
+        )
+        for p in powers
+    ]
 
 
 def _one_effective_age(
@@ -269,14 +326,15 @@ def _one_effective_age(
         with np.errstate(all="ignore"):
             return np.asarray(d.ages(shape, core), dtype=float)
 
-    def holds(core: tuple) -> bool:
+    def holds(core: tuple, moved: float = 0.0) -> bool:
         """Whether every other row allows a failure at the age that the
-        failures have at this rate."""
+        failures have at this rate, and at any at which no log age is more
+        than ``moved`` from what it is here."""
         v = ages(core)
         at = v[alike[0]]
         if not np.isfinite(v).all():
             return False
-        slack = _CLEAR * at
+        slack = (_CLEAR + 4.0 * moved) * at
         same = [_kind(d, i) in kinds for i in range(d.x.size)]
         right = all(v[i] < at - slack or same[i] for i in d.i_right)
         left = all(v[i] > at + slack for i in d.i_left)
@@ -291,17 +349,15 @@ def _one_effective_age(
         )
         return right and left and inside and entered
 
-    where = None
-    for path in _cores(d, shape, fixed):
+    def found(line: _Line) -> bool:
+        if not _TIMES_ROUNDING * line.rounding <= _CLEAR:
+            return False
         if len(alike) == 1:
-            where = next((q for q in path if holds(q)), None)
-        else:
-            where = _tie(ages, alike, path)
-            if where is not None and not holds(where):
-                where = None
-        if where is not None:
-            break
-    if where is None:
+            return any(holds(line.core(float(q))) for q in line.at)
+        tie = _tie(ages, alike, line)
+        return tie is not None and holds(line.core(tie[0]), tie[1])
+
+    if not any(found(line) for line in _lines(d, shape, fixed)):
         return None
     failures = int(np.sum(d.n[d.i_obs]))
     many = "the only failure" if failures == 1 else "every failure"
@@ -320,30 +376,47 @@ def _kind(d: ServiceData, i: int) -> tuple:
     return (d.x[i], *d.services[i])
 
 
-def _tie(ages: Any, alike: list[int], path: list[tuple]) -> tuple | None:
-    """A rate on the path between two that order the two failures'
-    effective ages differently, found by bisection."""
+def _tie(
+    ages: Any, alike: list[int], line: _Line
+) -> tuple[float, float] | None:
+    """A number on the line next to one at which the two failures' effective
+    ages are equal, and the most that a log age moves between them.
 
-    def ahead(core: tuple) -> float:
-        v = ages(core)
+    The two ages are in one order at ``a`` and in the other at ``b``, both
+    beyond rounding, so they are equal somewhere between. The two are drawn
+    together for as long as the orders are clear."""
+    clear = 4.0 * line.rounding
+
+    def ahead(q: float) -> float:
+        v = ages(line.core(q))
         with np.errstate(all="ignore"):
             return float(np.log(v[alike[0]]) - np.log(v[alike[1]]))
 
-    values = [ahead(q) for q in path]
-    for a, b, fa, fb in zip(path, path[1:], values, values[1:]):
+    def drawn(from_: float, to: float, sign: float) -> float:
+        """The last number from ``from_`` towards ``to`` with the order that
+        ``from_`` has."""
+        for _ in range(100):
+            mid = 0.5 * (from_ + to)
+            if mid in (from_, to):
+                break
+            if ahead(mid) * sign > clear:
+                from_ = mid
+            else:
+                to = mid
+        return from_
+
+    at = [float(q) for q in line.at]
+    values = [ahead(q) for q in at]
+    for a, b, fa, fb in zip(at, at[1:], values, values[1:]):
         if not (np.isfinite(fa) and np.isfinite(fb)):
             continue
         if min(fa, fb) < -_CLEAR and max(fa, fb) > _CLEAR:
-            for _ in range(200):
-                mid = tuple((p + q) / 2.0 for p, q in zip(a, b))
-                if mid in (a, b):
-                    break
-                fm = ahead(mid)
-                if (fm > 0) == (fa > 0):
-                    a = mid
-                else:
-                    b = mid
-            return a
+            sign = 1.0 if fa > 0 else -1.0
+            a = drawn(a, b, sign)
+            b = drawn(b, a, -sign)
+            moved = line.speed(a) * (b - a)
+            if moved <= _MOST_MOVED:
+                return a, moved
     return None
 
 
@@ -833,8 +906,10 @@ def judge_p(
         if found.better is None:
             # (p = 0 is not in the model: no effect has to do worse)
             at_none = path.ages(np.zeros(1))
-            none = fit_nodes(rows, at_none[0])
-            if not none.value[0] + at_none[2][0] < found.value - 1e-7:
+            none = fitted(rows, at_none[0], -np.inf)
+            if not at_most(rows, none, at_none[0], at_none[2])[0] < (
+                found.value - 1e-7
+            ):
                 return Verdict()
             return Verdict(gap=found.gap)
         p, z, s = found.better

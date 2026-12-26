@@ -83,21 +83,34 @@ class LateEntry:
         self.R = float(np.sum(self.nf))
 
     def at_the_end(self) -> float:
-        """The best where the second clock alone counts: a Weibull's fit to
-        one sample with late entry, which has one peak in the shape (it is
-        concave in the log of the hazard's two coefficients)."""
+        """A ceiling where the second clock alone counts: a Weibull's fit to
+        one sample with late entry.
+
+        At its best scale that is concave in the shape: the log of the hazard
+        is linear in ``(log scale and shape, shape)``, so the log-likelihood
+        is concave in the two. Between two shapes ``s_0 < s_1 < s_2`` of
+        which the middle one does best, a concave function is under the lines
+        through ``s_0, s_1`` and ``s_1, s_2``, drawn on past ``s_1``, and
+        outside them it is lower than at ``s_1``."""
         s = np.geomspace(1e-3, 1e3, 61)
-        for turn in range(12):
+        top = np.inf
+        for turn in range(7):
             value = self.value(np.ones(s.size), s)
             if turn == 0 and np.all(np.isneginf(value)):
                 # (a failure has an age of 0 there)
                 return -np.inf
             k = int(np.argmax(np.where(np.isfinite(value), value, -np.inf)))
-            if turn == 0 and not 0 < k < s.size - 1:
-                # Its peak is not among the shapes looked at
-                return np.inf
-            s = np.linspace(s[max(k - 1, 0)], s[min(k + 1, s.size - 1)], 21)
-        return float(value[k])
+            if not 0 < k < s.size - 1:
+                # Its peak is not among the shapes looked at, or is so flat
+                # that rounding hides it
+                break
+            down, up = value[k] - value[k - 1], value[k] - value[k + 1]
+            before, after = s[k] - s[k - 1], s[k + 1] - s[k]
+            rise = max(down * after / before, up * before / after)
+            if np.isfinite(rise):
+                top = min(top, float(value[k]) + float(rise))
+            s = np.linspace(s[k - 1], s[k + 1], 21)
+        return top
 
     def whole(self, end: int) -> bool:
         """Whether every age is above 0 at the share 0, or 1."""
@@ -451,7 +464,7 @@ def judge(
         if found.top is None:
             return None, found.better
         # The end where the second clock alone counts is not in the model:
-        # it has to be lower, and by more than its search can be short
+        # it has to be lower, and by more than rounding
         if not rows.at_the_end() < best - 1e-7:
             return none
     gap = max(found.top - best, 0.0) + short

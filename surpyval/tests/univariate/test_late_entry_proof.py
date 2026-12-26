@@ -256,3 +256,16 @@ def test_a_proof_stops_at_its_budget():
         best = float(rows.value(*at)[0])
         assert highest(rows, best, 1e4).top is None
         assert highest(rows, best).top - best <= 1e-6
+
+
+def test_the_ceiling_of_the_second_clock_alone():
+    """No shape does better there than the ceiling, which is close to the
+    best of a fine grid."""
+    rng = np.random.default_rng(2042)
+    for turn in range(20):
+        rows = _rows(rng, int(rng.integers(3, 30)), power=turn % 2 == 1)
+        s = np.geomspace(0.01, 100.0, 20001)
+        best = np.nanmax(rows.value(np.ones(s.size), s))
+        top = rows.at_the_end()
+        assert best <= top + 1e-10 * max(1.0, abs(best))
+        assert top <= best + 1e-4

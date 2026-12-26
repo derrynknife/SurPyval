@@ -82,7 +82,7 @@ it is still running (``c = 1``), and the hours at which it was greased.
     :hide-code:
     :hide-output:
 
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert round(df["c"].mean(), 2) == 0.36
     assert round(model.params[0]) == 2740 and round(model.params[2], 4) == 0.0036
     assert round(model.rate_share, 2) == 1.0

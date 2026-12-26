@@ -447,6 +447,20 @@ ends are:
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
   :math:`|b| \sum n_i s_i \ge N`.
 
+**An edge that the model does not have.** The best at such an edge (:math:`k` at infinity, a shape of 0, :math:`p = 0`
+with :math:`\theta` held) was found by a search, so its value is only a floor of the best there. What the fit is compared with
+is a ceiling of it:
+
+- the ceiling of Theorem 11 at the edge itself, from the tangents where the search stopped;
+- for an Exponential at :math:`u = 0`, the value and the gap of tangent planes in :math:`v`, in which it is concave;
+- for a Weibull with late entry, at its best scale: the log of the hazard is linear in :math:`(\log \beta - a, \beta)`, so
+  the log-likelihood is concave in the two and its highest over the first is concave in :math:`\beta`. If
+  :math:`\beta_1` does best of three shapes :math:`\beta_0 < \beta_1 < \beta_2`, the whole is below the lines through the
+  first two and the last two, drawn on past :math:`\beta_1` as far as the third.
+
+This is so in Theorem 1's condition 3 as well: :math:`V` is a ceiling where a best answer is claimed, and a value that is
+reached where it is denied.
+
 **Theorem 13.** (What a cover proves.) *If every range and end is settled, no parameters are more than*
 :math:`10^{-6}` *above the fit. If moreover there is an exact failure, and the ceilings of the ends that the model
 does not have are below the fit, there is a best answer.*
@@ -504,6 +518,22 @@ case. That would take interval arithmetic. They are estimates, of the order of :
 with :math:`5 \cdot 10^{-7}` to spare. A refusal asks for more: it is decided in fractions, or, for :math:`k` to infinity and
 :math:`\theta` to 0, with a margin of at least :math:`10^{-7}` and a thousand times the allowance. The slopes and values the ceilings are made of are computed in ordinary double
 precision.
+
+**One effective age.** With a rate of ageing the ages are not linear, and whether some rate gives two failures one effective age is
+decided in double precision. Let :math:`u = 2^{-53}`, and let the exponential and the logarithm be good to 4 last places. A gap is
+the difference of two of the numbers given, so its relative error is at most :math:`u`. In :math:`(e^{bg} - 1) / b` an error in
+:math:`b g` counts at most :math:`|b g| + 1` times, and in :math:`g + g (g / \theta)^p / (p + 1)` one in the logarithm of
+:math:`g / \theta` counts :math:`p` times. All terms are positive, so a sum of :math:`K` of them adds at most :math:`K u`. An
+effective age is therefore good to a relative :math:`(K + 10 (10 + c)) \, 2u`, :math:`c` the largest of :math:`|b g|` or of
+:math:`p (1 + |\log (g / \theta)|)`. The code looks at :math:`|b| g \le 20`, unless :math:`b` is held at more. With 100
+services that is below :math:`10^{-13}`. A row has to be on its side by a relative :math:`10^{-9}`, and nothing is refused where that is
+less than a thousand times the allowance.
+
+Two failures are of one age somewhere between two rates that put them in opposite orders, each by more than four times
+the allowance. The code draws two such rates together, along rates that keep a :math:`\theta` that is held. The log of an age
+moves by at most :math:`g` per unit of :math:`b`, :math:`1 / \kappa` per unit of :math:`\kappa` and :math:`1 + |\log(g / \theta)|` per unit
+of :math:`p`. So between the two rates no log age moves by more than some :math:`\delta`, and the other rows are asked to be
+clear by :math:`4 \delta` more. They are then on their side at the tie itself, wherever between the two it is.
 
 What is proven here
 -------------------
