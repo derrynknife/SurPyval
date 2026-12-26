@@ -192,6 +192,9 @@ SHAPE = {
 #: models are the same model (the Weibull family's: a power of time times
 #: a scale).
 SAME_PH_AFT = ("Weibull", "Exponential", "Rayleigh")
+#: The spline baseline, of ``RoystonParmarPH``: it has no accelerated fit, and
+#: no fit of time-varying covariates.
+SPLINE = "RoystonParmar"
 #: The number of time windows of the proportional-hazards plot.
 WINDOWS = 4
 
@@ -801,7 +804,7 @@ def _fitter_name(b: SimpleNamespace, kind: str) -> str:
     """How the advice names the fitter of ``kind`` (``"PH"`` or ``"AFT"``)
     with the model's baseline: ``WeibullPH``, or ``PH(<name>)`` for a
     baseline that has no fitter of its own."""
-    if b.name in BASELINES:
+    if b.name in BASELINES or (b.name, kind) == (SPLINE, "PH"):
         return b.name + kind
     return f"{kind}({b.name})"
 
@@ -1537,7 +1540,12 @@ def _aic_candidates(ctx: Context, kind: str) -> list[dict]:
                 }
             )
         if b.name not in SAME_PH_AFT:
-            aic, status, reason = _refit(ctx, _fitter(b.name, other, b.dist))
+            if b.name == SPLINE:
+                aic, status = float("nan"), "failed"
+                reason = "there is no accelerated fit of a spline baseline"
+            else:
+                fitter = _fitter(b.name, other, b.dist)
+                aic, status, reason = _refit(ctx, fitter)
             out.append(
                 {
                     "label": _fitter_name(b, other),
@@ -2314,10 +2322,14 @@ def _aft_instead(name: str | None) -> str:
 def _advised(ctx: Context) -> dict:
     """How the advice names the model's own fitter (``own``, e.g.
     ``WeibullPH``, or ``PH(Rayleigh)`` for a baseline with no fitter of
-    its own) and the AFT model it suggests (``aft``)."""
+    its own), the one that takes time-varying covariates (``pieces``) and the
+    AFT model it suggests (``aft``)."""
     b = _base(ctx)
-    aft = "LogNormalAFT" if b.name in SAME_PH_AFT else _fitter_name(b, "AFT")
-    return {"own": _fitter_name(b, "PH"), "aft": aft}
+    own, aft = _fitter_name(b, "PH"), _fitter_name(b, "AFT")
+    if b.name in SAME_PH_AFT or b.name == SPLINE:
+        aft = "LogNormalAFT"
+    pieces = "WeibullPH" if b.name == SPLINE else own
+    return {"own": own, "pieces": pieces, "aft": aft}
 
 
 def _ph_rules(
@@ -2357,11 +2369,11 @@ def _ph_rules(
             "The effect of {cov} changes with time (it fails the test of a "
             "step in its coefficient at t = {tau}). Give it a time-varying "
             "effect: " + split + " and fit "
-            "{own}.fit_tvc on the pieces, with one column per period holding "
-            "{cov} in that period and 0 elsewhere, so that each period has "
-            "its own coefficient. Or fit an accelerated failure time model, "
-            "whose hazard ratios change with time, such as {aft}.{fit}, and "
-            "compare."
+            "{pieces}.fit_tvc on the pieces, with one column per period "
+            "holding {cov} in that period and 0 elsewhere, so that each "
+            "period has its own coefficient. Or fit an accelerated failure "
+            "time model, whose hazard ratios change with time, such as "
+            "{aft}.{fit}, and compare."
         ).format(cov=cov, tau=_fmt(row["_tau"]), fit=fit_name, **_advised(ctx))
         if stratify:
             var = _source(cov)
@@ -2402,8 +2414,8 @@ def _ph_rules(
                 "t = {tau} fails though no single covariate's does. The "
                 "covariates whose coefficients move most across the windows "
                 "of d.plot('proportional_hazards') are the likeliest cause: "
-                "give them a time-varying effect ({own}.fit_tvc), or fit an "
-                "accelerated failure time model ({aft}.{fit}).".format(
+                "give them a time-varying effect ({pieces}.fit_tvc), or fit "
+                "an accelerated failure time model ({aft}.{fit}).".format(
                     tau=_fmt(row["_tau"]), fit=fit_name, **_advised(ctx)
                 )
             ),

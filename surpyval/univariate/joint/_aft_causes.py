@@ -41,11 +41,13 @@ from ._aft import (
     log_age_between,
 )
 from ._likelihood import (
+    _NONE,
     AgeRule,
     JointArrays,
     Layout,
     PathFunction,
     _between,
+    _running,
     age_rule,
     cause_thetas,
 )
@@ -67,27 +69,6 @@ def log_cumhaz_between(
     log_width = log_age_between(theta, path, params, arrays, lo, hi, centre)
     log_lo = log_age(theta, path, params, arrays, lo, centre)
     return _log_H0_between(log_lo, log_width, theta, lo > 0)
-
-
-#: The log of the age used up over no time, for :func:`_running`: finite, so
-#: that its derivatives are 0 and not ``nan``.
-_NONE = -1e6
-
-
-def _running(log_parts: Any) -> Any:
-    """The log of the running sums of ``exp(log_parts)`` ``(n, A, K)`` along
-    its ages: each age's part added to that of the one before, then the pairs
-    to the pairs before, and so on, in logs, so that none is lost beside a
-    later one."""
-    n, A, K = log_parts.shape
-    back = 1
-    while back < A:
-        before = anp.concatenate(
-            [np.full((n, back, K), _NONE), log_parts[:, :-back]], axis=1
-        )
-        log_parts = anp.logaddexp(log_parts, before)
-        back *= 2
-    return log_parts
 
 
 def failing_ages(
@@ -232,7 +213,7 @@ def cause_mode_terms(
             g = g - (d * shares[k])[:, None] * grads[k]
         f = f - np.where(failed & unknown, d * log_any, 0.0)
     for th, (log_A, a, S), share in zip(thetas, ages, shares):
-        beta, log_alpha = float(th["beta"]), np.log(float(th["alpha"]))
+        beta, log_alpha = float(th["beta"]), float(th["log_alpha"])
         H_t = np.where(positive, np.exp(beta * (log_A - log_alpha)), 0.0)
         outer = np.einsum("ni,nj->nij", a, a)
         f = f + H_t
@@ -253,7 +234,7 @@ def cause_mode_terms(
     start = rows & (lo > 0)
     deltas, g_deltas = [], []
     for th, (log_A, a, _) in zip(thetas, ages):
-        beta, log_alpha = float(th["beta"]), np.log(float(th["alpha"]))
+        beta, log_alpha = float(th["beta"]), float(th["log_alpha"])
         log_dA, da, _ = aged(over, raw, th)
         log_lo = np.where(start, log_A, 0.0)
         grown = np.logaddexp(0.0, log_dA - log_lo)

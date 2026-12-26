@@ -546,8 +546,9 @@ class OptimisedFitMixin(FitInputsMixin):
             weighted (pseudo) likelihood, and ``covariance()`` -- and with
             it every Wald bound -- is the robust (sandwich) covariance, as
             R's ``survreg(..., weights = w, robust = TRUE)``. MLE only;
-            the likelihood-ratio and bootstrap bounds, ``aic``, ``bic``
-            and ``aic_c`` refuse (see :doc:`/Weighted Data`).
+            the likelihood-ratio bounds, ``aic``, ``bic`` and ``aic_c``
+            refuse, and the bootstrap bounds resample the units with
+            their weights (see :doc:`/Weighted Data`).
 
         hr : float, optional
             A known hazard ratio of the data: the data come from the

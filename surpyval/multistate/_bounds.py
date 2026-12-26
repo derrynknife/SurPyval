@@ -265,6 +265,14 @@ def likelihood_region(model: Any) -> Any:
         lr_search,
     )
 
+    if model._joint is None and model._ties():
+        raise ValueError(
+            "method='lr' profiles the likelihood of the data, and where "
+            "two or more ways out of a state can be taken at the same "
+            "instant (two transitions on counts, say) the transitions' "
+            "separate likelihoods, which the fit maximises, are not "
+            "that likelihood. Use method='wald' or method='bootstrap'."
+        )
     names = list(model.covariance_names)
     models = model._models()
     try:

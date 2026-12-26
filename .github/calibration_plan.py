@@ -594,6 +594,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_equivalence.py"),
             _c("test_coverage_service_ageing.py"),
             _c("test_coverage_life_summaries.py"),
+            _c("test_coverage_cause_rates.py"),
         ),
         workers="0",
     ),

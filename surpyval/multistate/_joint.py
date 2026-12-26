@@ -143,6 +143,8 @@ class JointFit:
     #: Whether it is on the edge of what an additive hazard may be
     #: (:class:`Edge`); not saved.
     on_edge: bool = False
+    #: The steps the search took; not saved.
+    steps: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -416,6 +418,34 @@ _OF_SD = 1e-3
 _NEWTON_STEPS = 10
 
 
+def _exact_slope(
+    gradient: Callable[[Packer, npt.NDArray], npt.NDArray],
+    pack: Packer,
+    unit: npt.NDArray,
+    f: Callable[[npt.NDArray], float],
+) -> Callable[[npt.NDArray], npt.NDArray]:
+    """``gradient``'s slope of :func:`fit`'s objective ``f``, on the units
+    searched; central differences of ``f`` where it has none (a step past
+    what the model is defined at)."""
+    from surpyval.utils.warnings import ignoring_warnings
+
+    def slope(u: npt.NDArray) -> npt.NDArray:
+        try:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                g = gradient(pack, u * unit) * unit
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            g = np.full(u.size, np.nan)
+        if not np.all(np.isfinite(g)):
+            g = np.empty(u.size)
+            for j in range(u.size):
+                e = np.zeros(u.size)
+                e[j] = 6e-6 * max(1.0, abs(u[j]))
+                g[j] = (f(u + e) - f(u - e)) / (2.0 * e[j])
+        return g
+
+    return slope
+
+
 def fit(
     models: list,
     neg_ll: Callable[[list], float],
@@ -426,6 +456,8 @@ def fit(
     units: npt.NDArray | None = None,
     gtol: float = 1e-5,
     edge: Edge | None = None,
+    steps: int | None = None,
+    gradient: Callable[[Packer, npt.NDArray], npt.NDArray] | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -452,7 +484,7 @@ def fit(
     ones; the default, a unit of 1 for each, is the plain search. With an
     ``edge`` a search that ends near it goes on along it, and the
     covariance of a fit on it is that of the likelihood without the
-    limit."""
+    limit. ``steps`` is the most of a ``central`` search's."""
     from scipy.optimize import minimize
 
     from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
@@ -477,6 +509,7 @@ def fit(
         return of(u, neg_ll)
 
     theta0 = pack.to_search(pack.est) / unit
+    most = {} if steps is None else {"maxiter": steps}
     if central:
         # (a step past what the model is defined at has a slope of 1e300)
         with np.errstate(all="ignore"):
@@ -484,8 +517,12 @@ def fit(
                 f,
                 theta0,
                 method="BFGS",
-                jac="3-point",
-                options={"gtol": gtol},
+                jac=(
+                    "3-point"
+                    if gradient is None
+                    else _exact_slope(gradient, pack, unit, f)
+                ),
+                options={"gtol": gtol, **most},
             )
         theta = res.x
     else:
@@ -498,6 +535,7 @@ def fit(
         if res2.fun <= res.fun:
             res, theta = res2, res2.x
     value = float(res.fun)
+    taken = int(res.nit)
     on_edge = False
     if edge is not None and value < _BAD:
         free, room = edge.free, edge.room
@@ -540,6 +578,7 @@ def fit(
             neg_ll=value,
             k=pack.k,
             maximum="unverified",
+            steps=taken,
         )
     cov_t = newton = None
     level = False
@@ -589,6 +628,7 @@ def fit(
         maximum=reached(at_peak),
         step=newton,
         on_edge=on_edge,
+        steps=taken,
     )
 
 

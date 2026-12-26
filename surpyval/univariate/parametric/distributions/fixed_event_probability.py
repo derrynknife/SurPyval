@@ -34,8 +34,18 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
 )
+from surpyval.utils.ways_out import Missing
 
 from ._single_probability import SingleProbabilityMixin
+
+
+def _no_time(what: str) -> tuple[str, str]:
+    """Why there is no such function of the time, and what there is."""
+    return (
+        f"the event has a probability and no time, so it has no {what}",
+        "ff(x), the same probability at every x, or Weibull.fit(x, c, "
+        "lfp=True) where the times are known and some units never fail",
+    )
 
 
 class FixedEventProbability_(  # type: ignore[misc]
@@ -87,6 +97,11 @@ class FixedEventProbability_(  # type: ignore[misc]
 
     #: ``F`` is ``p`` at every ``x``: no counts, and nothing between them.
     _on_counts = False
+
+    #: The name of a refusal's subject.
+    _bound_label = "FixedEventProbability"
+    df = Missing("df", _no_time("density"))
+    hf = Missing("hf", _no_time("hazard rate"))
 
     def __init__(self, name: str) -> None:
         super().__init__(

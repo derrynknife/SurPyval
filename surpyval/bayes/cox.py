@@ -169,9 +169,7 @@ TIES = ("efron", "breslow")
 
 _REFUSED = {
     "w": _NOT_HERE["w"],
-    "penalizer": _NOT_HERE["penalizer"].replace(
-        "fit_penalised gives", "fit(..., penalizer=) gives"
-    ),
+    "penalizer": _NOT_HERE["penalizer"],
     "l1_ratio": "a penalty (use fit(..., penalizer=, l1_ratio=) for the "
     "penalised maximum partial likelihood fit, or a prior on the "
     "coefficients)",

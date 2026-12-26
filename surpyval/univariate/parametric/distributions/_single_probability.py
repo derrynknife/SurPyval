@@ -28,6 +28,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import refuses_arguments
 
 from ..parametric import Parametric
 
@@ -105,6 +106,10 @@ class SingleProbabilityMixin:
         U = uniform_draws(size, random_state)
         return (U <= p).astype(int)
 
+    @refuses_arguments(
+        how="The estimate is the proportion of events, which is the maximum "
+        "likelihood estimate and the only one there is."
+    )
     @takes_unit
     @refuses_surpyval_data_with(
         "The fit of an event's probability takes arrays, not a SurpyvalData, "

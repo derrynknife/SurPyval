@@ -263,7 +263,7 @@ class ProportionalIntensityNHPP(
             The baseline intensity model, as for :meth:`fit`.
         init : array_like, optional
             Initial parameter estimates, as for :meth:`fit`.
-        frailty : {'gamma', 'lognormal'}, optional
+        frailty : str, optional
             A shared frailty, as for :meth:`fit`.
         cluster : mapping or array_like, optional
             Each item's cluster, as for :meth:`fit`.
@@ -591,11 +591,13 @@ class ProportionalIntensityNHPP(
             Initial parameter estimates: the baseline parameters followed by
             the covariate coefficients (with ``frailty``: the baseline
             parameters, ``theta``, then the coefficients).
-        frailty : {'gamma', 'lognormal'}, optional
+        frailty : str, optional
             Give each cluster of items an unobserved frailty that
             multiplies its intensity, for items that differ by more than
-            their covariates explain: gamma with mean 1 and variance
-            ``theta``, or log-normal with ``log u ~ N(0, theta)``.
+            their covariates explain: ``'gamma'`` with mean 1 and variance
+            ``theta``, ``'lognormal'`` with ``log u ~ N(0, theta)``,
+            ``'inverse_gaussian'`` with mean 1 and variance ``theta``, or
+            ``'positive_stable'`` with index ``1 - theta``.
             ``theta`` is estimated with the other parameters, and the fit
             is a :class:`~surpyval.recurrent.SharedFrailtyModel`. It
             needs at least two clusters and each event's time (no

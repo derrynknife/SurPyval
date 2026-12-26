@@ -353,7 +353,7 @@ one, for ``sf``) before the first observed time.
    * - ``Hf(x, event=None)``
      - Cumulative (cause-specific) hazard :math:`\hat{H}_k(x)`.
    * - ``sf(x, event=None)`` / ``ff(x, event=None)``
-     - The survival and ``1 - sf``, by the ``method`` the model was fitted
+     - The survival and ``1 - sf``, by the ``how`` the model was fitted
        with: :math:`e^{-\hat{H}_k(x)}` (Nelson-Aalen, the default) or the
        product limit :math:`\prod (1 - d_{k,j}/r_j)` (Kaplan-Meier). With an
        ``event`` these are the *net* quantities (the cause acting alone);
@@ -372,12 +372,12 @@ one, for ``sf``) before the first observed time.
 
     ``ff(x, event=k)`` is the net failure probability: "one minus
     Kaplan-Meier with the other causes censored" (exactly that with
-    ``method="Kaplan-Meier"``, its Nelson-Aalen version by default). It
+    ``how="Kaplan-Meier"``, its Nelson-Aalen version by default). It
     answers "what if cause ``k`` were the only cause?", which is only
     meaningful if the causes act independently. For "how likely is a
     failure from cause ``k``?" always use ``cif``.
 
-The ``method`` argument (``"Nelson-Aalen"``, the default, or
+The ``how`` argument (``"Nelson-Aalen"``, the default, or
 ``"Kaplan-Meier"``) selects the survival estimator that ``sf``, ``ff`` and
 ``Hf`` report (``Hf`` is ``-log sf``, so the three stay consistent); the
 all-cause estimate is also stored as ``model.S`` at the distinct observed
@@ -743,8 +743,17 @@ default), the likelihood ratio and the bootstraps.
     print("     by the likelihood ratio  %s"
           % pmodel.quantile_cb(0.1, method="lr").round(1))
 
-For a number with no bounds of its own, such as the share of units that wear
-ends, draw parameter vectors from the covariance and rebuild the model at each
+The share of units that wear ends in the long run, ``probability_of_cause``,
+is its incidence at infinity, and that is where its bounds are:
+
+.. jupyter-execute::
+
+    print("share by wear %.2f, 95%% bounds %s"
+          % (pmodel.probability_of_cause("wear"),
+             pmodel.cb(np.inf, "wear").round(2)))
+
+For a number with no bounds of its own, such as wear's share of the failures by
+100, draw parameter vectors from the covariance and rebuild the model at each
 with ``with_params``; the spread of the number over the draws shows its
 uncertainty. This rests on the same normal approximation as the bands:
 
@@ -753,10 +762,12 @@ uncertainty. This rests on the same normal approximation as the bands:
     rng = np.random.default_rng(1)
     draws = rng.multivariate_normal(pmodel._estimates(), pmodel.covariance(),
                                     size=300)
-    share = [pmodel.with_params(d).probability_of_cause("wear") for d in draws]
-    print("share by wear %.2f, 95%% range of the draws %s"
-          % (pmodel.probability_of_cause("wear"),
-             np.percentile(share, [2.5, 97.5]).round(2)))
+    def early(model):
+        return float(model.cif(100, "wear") / model.ff(100))
+
+    share = [early(pmodel.with_params(d)) for d in draws]
+    print("wear's share by 100 %.2f, 95%% range of the draws %s"
+          % (early(pmodel), np.percentile(share, [2.5, 97.5]).round(2)))
 
 .. jupyter-execute::
     :hide-code:
@@ -768,8 +779,9 @@ uncertainty. This rests on the same normal approximation as the bands:
     assert _band[0] < pmodel.mean() < _band[1]
     _band = pmodel.quantile_cb(0.1)
     assert _band[0] < pmodel.qf(0.1) < _band[1]
-    _share = pmodel.probability_of_cause("wear")
-    assert np.percentile(share, 2.5) < _share < np.percentile(share, 97.5)
+    _band = pmodel.cb(np.inf, "wear")
+    assert _band[0] < pmodel.probability_of_cause("wear") < _band[1]
+    assert np.percentile(share, 2.5) < early(pmodel) < np.percentile(share, 97.5)
     assert pmodel.covariance_names[0] == "shock: failure_rate"
 
 Assembling a model from separately fitted causes
@@ -1597,7 +1609,7 @@ the stratum's incidence (``stratum=``): the stratum's own baseline, risk
 sets and censoring weights, the coefficients' influence from every
 stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
-and Labopin 2012). A penalised fit refuses it and names the bootstrap.
+and Labopin 2012). A penalised fit has no bounds of any kind.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
 use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
 error (the default) or the same bootstrap.
@@ -1629,7 +1641,7 @@ Things to watch:
   ridge, lasso or elastic-net penalty (the objective of R's
   ``fastcmprsk::fastCrrp``; see the penalised regression section of
   :doc:`Regression Modelling with SurPyval`). The penalised model predicts
-  the incidence, but has no standard errors.
+  the incidence, but has no standard errors and no bounds.
 - Censoring times tied with event times (common when times are recorded in
   whole days or months) follow R's ``cmprsk::crr``: the event is taken to
   come first. A unit that failed from a competing cause at :math:`x_i` keeps
@@ -2144,7 +2156,7 @@ smooth curve, at any covariate values, that carries on past the data:
 Each cause gets its own regression of its hazard on the covariates: a
 Weibull proportional hazards model by default (``model=WeibullPH``), or any
 of the parametric regressions (``ExponentialPH``, ``WeibullAFT``,
-``LogNormalAFT``, ``LogLogisticPO`` and the rest), the same for every cause
+``LogNormalAFT``, ``LogNormalPO`` and the rest), the same for every cause
 or one per cause in a dict. Each cause is fitted with the failures of the
 other causes treated as censored; that is the maximum-likelihood fit of the
 whole model, and it does not assume the causes are independent (the theory
@@ -2469,7 +2481,9 @@ less prone to wear too. ``sf``, ``ff``, ``Hf`` and ``df`` are of a failure of an
 cause; what one cause would do alone is not offered.
 
 ``cb`` bounds the population's functions, or those at a value of ``frailty=``,
-and ``param_cb`` each parameter, by ``method="wald"``, ``"lr"`` (the profile
+``quantile_cb(p, Z)`` the quantiles of the time to the first failure (the B10
+life at ``p=0.1``), ``iif_cb(x, Z, k)`` the rate at which pumps fail from cause
+``k``, and ``param_cb`` each parameter, by ``method="wald"``, ``"lr"`` (the profile
 likelihood), ``"bootstrap"`` or ``"bca"`` (which draw whole groups). A fitted
 group's own curve has no bound, as its frailty is itself an estimate from a few
 units.

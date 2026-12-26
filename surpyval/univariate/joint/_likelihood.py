@@ -98,7 +98,7 @@ import numpy as np
 import numpy.typing as npt
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
-from autograd.tracer import getval
+from autograd.tracer import getval, isbox
 
 #: Gauss-Hermite points a dimension: in the fit (adaptive; 2-3 fail on
 #: sparse data), and in a prediction (by the number of varying path
@@ -622,8 +622,17 @@ SLOW = (30.0, 10.0)
 GRID_LOST = 0.1
 
 
+#: How many times below its limit each of those has to be, for a likelihood
+#: close by to be taken without it (:func:`near_nodes`).
+ROOM = 10.0
+
+
 #: The log weight, less its own, of an age that counts for nothing.
 _NOTHING = -1000.0
+#: The shape of a Weibull hazard above which its mass over each piece is
+#: given and not summed (:meth:`AgeRule.shift`). Up to it the finest split
+#: that a likelihood may take (:data:`SPLITS`) sums it within 1e-9.
+STEEP = 2e4
 
 
 @dataclass(frozen=True)
@@ -638,10 +647,11 @@ class AgeRule:
     a: npt.NDArray
     b: npt.NDArray
 
-    def shift(self, beta: Any) -> Any:
+    def shift(self, beta: Any, alive: bool = False) -> Any:
         """What to add to ``logw`` for an ``f`` with a Weibull hazard's
-        ``s^(beta - 1)`` in it, ``(N, A)``: 0, ``(1, 1)``, for a shape of 1
-        or more.
+        ``s^(beta - 1)`` in it, ``(N, A)``: 0, ``(1, 1)``, for a shape from 1
+        to :data:`STEEP`, and for a larger one too where ``f`` has the
+        survival in it as well (``alive``).
 
         Below 1 that is steeper at age 0 than the points follow: they held
         94% of the mass at a shape of 0.1 and 23% at 0.01, too little always,
@@ -650,8 +660,14 @@ class AgeRule:
         a^beta) / beta``. Its first age gets what the others leave of it, or
         the first that they leave any for, and those before it nothing: they
         are all next to the piece's start. The rule is then exact for a
-        hazard in proportion to ``s^(beta - 1)`` whatever the shape."""
-        if not getval(beta) < 1:
+        hazard in proportion to ``s^(beta - 1)`` whatever the shape.
+
+        A shape above :data:`STEEP` has its mass so close to a piece's end
+        that few of its ages see any, or none. Each piece's ages then get the
+        piece's mass between them, in the proportions they have: as exact,
+        with what else is in the hazard taken at the ages next to the end."""
+        steep = not alive and getval(beta) > STEEP
+        if not (getval(beta) < 1 or steep):
             return np.zeros((1, 1))
         n, pieces = self.a.shape
         live = self.b > self.a
@@ -664,6 +680,11 @@ class AgeRule:
         log_s = np.log(np.where(live[..., None], self.ages.reshape(size), 1.0))
         logw = np.where(live[..., None], self.logw.reshape(size), 0.0)
         own = logw + (beta - 1.0) * log_s
+        if steep:
+            more = mass - logsumexp(own, axis=2)
+            out = anp.where(live, more, 0.0)[..., None]
+            out = anp.broadcast_to(out, (n, pieces, log_s.shape[2]))
+            return anp.reshape(out, self.ages.shape)
         # each age's part of the mass, and that of the ages after it
         part = anp.exp(own - mass[:, :, None])
         after = anp.cumsum(part[:, :, ::-1], axis=2)[:, :, ::-1] - part
@@ -732,6 +753,19 @@ def _edges(finer: int) -> tuple:
         middles = [0.5 * (a + b) for a, b in zip(ends, ends[1:])]
         before = (*ends[1:-1], *middles)
     return tuple(sorted({*halves, *(1.0 - halves), *even, *before}))
+
+
+#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
+#: how finely the integral is split up to each larger one
+#: (``PathFunction.finer``), within as much.
+SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
+
+
+def split_for(theta: dict) -> int:
+    """The split (:data:`SPLITS`) that the largest shape in ``theta`` takes
+    by itself, whatever the marker does."""
+    shape = float(np.max(np.asarray(theta["beta"], dtype=float)))
+    return next(finer for most, finer in SHAPES if not shape > most)
 
 
 def closer_splits(finer: int) -> range:
@@ -1377,7 +1411,7 @@ class Layout:
                 "Delta": Delta,
                 "L": L,
                 "sigma": sigma,
-                "alpha": anp.exp(anp.stack([v[0] for v in each])),
+                "log_alpha": anp.stack([v[0] for v in each]),
                 "beta": anp.exp(anp.stack([v[1] for v in each])),
                 "gamma": anp.stack(
                     [self._gamma(v[2 : 2 + n_hazard]) for v in each]
@@ -1390,7 +1424,7 @@ class Layout:
             "Delta": Delta,
             "L": L,
             "sigma": sigma,
-            "alpha": anp.exp(u[i + 1]),
+            "log_alpha": u[i + 1],
             "beta": anp.exp(u[i + 2]),
             "gamma": self._gamma(u[i + 3 : i + 3 + n_hazard]),
             "zeta": u[i + 3 + n_hazard : i + 3 + n_hazard + self.n_links],
@@ -1407,7 +1441,7 @@ class Layout:
             C = self.n_causes
             each = np.column_stack(
                 [
-                    np.log(np.asarray(theta["alpha"], dtype=float)),
+                    np.asarray(theta["log_alpha"], dtype=float),
                     np.log(np.asarray(theta["beta"], dtype=float)),
                     np.asarray(theta["gamma"], dtype=float).reshape(C, self.p)[
                         :, self.hazard
@@ -1441,7 +1475,7 @@ class Layout:
                 np.log(np.diag(L)) if q else np.zeros(0),
                 np.asarray(lower, dtype=float),
                 np.log(np.atleast_1d(np.asarray(theta["sigma"], float))),
-                [np.log(theta["alpha"]), np.log(theta["beta"])],
+                [theta["log_alpha"], np.log(theta["beta"])],
                 gamma.reshape(self.p)[self.hazard],
                 np.asarray(theta["zeta"], dtype=float).reshape(self.n_links),
             ]
@@ -1450,14 +1484,14 @@ class Layout:
 
 def cause_thetas(theta: dict, layout: Layout) -> list[dict]:
     """``theta`` for each cause's hazard: itself with that cause's
-    ``alpha``, ``beta``, ``gamma`` and ``zeta`` (the one ``theta`` where
-    the layout has one cause)."""
+    ``log_alpha``, ``beta``, ``gamma`` and ``zeta`` (the one ``theta``
+    where the layout has one cause)."""
     if layout.n_causes == 1:
         return [theta]
     return [
         dict(
             theta,
-            alpha=theta["alpha"][k],
+            log_alpha=theta["log_alpha"][k],
             beta=theta["beta"][k],
             gamma=theta["gamma"][k],
             zeta=theta["zeta"][k],
@@ -1786,7 +1820,7 @@ def log_cumhaz(
         axis=-1,
     )
     lin = anp.dot(arrays.Z, theta["gamma"])
-    base = lin + beta * (anp.log(safe) - anp.log(theta["alpha"]))
+    base = lin + beta * (anp.log(safe) - theta["log_alpha"])
     out = base[:, None] + anp.log(beta) + inner
     return anp.where(positive[:, None], out, -anp.inf)
 
@@ -1796,6 +1830,34 @@ def _between(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
     and ``lo`` and ``hi`` made safe (``0`` and ``1``) elsewhere."""
     rows = np.isfinite(hi) & (hi > lo)
     return rows, np.where(rows, lo, 0.0), np.where(rows, hi, 1.0)
+
+
+#: The log of the share of a cumulative hazard's largest term below which an
+#: age counts for nothing in a double, and the split (:data:`SPLITS`) from
+#: which there are enough ages to look for those that do.
+_NO_SHARE = -45.0
+_MANY_AGES = 3
+
+
+def _plain(x: Any) -> npt.NDArray:
+    """``x`` without autograd's boxes, however many there are."""
+    while isbox(x):
+        x = x._value
+    return np.asarray(x, dtype=float)
+
+
+def _that_count(terms: npt.NDArray) -> npt.NDArray | None:
+    """Which of its ages count in each row's cumulative hazard, whose terms
+    have the logs ``terms`` ``(N, K, A)`` at the nodes: ``(N, B)``, as many
+    for each as the row with the most needs, or ``None`` where that is most
+    of them. A steep hazard is split finely for the little of an item's life
+    that has all of its mass, wherever that is."""
+    share = terms - np.max(terms, axis=2, keepdims=True)
+    share = np.max(np.where(np.isnan(share), 0.0, share), axis=1)
+    most = int(np.max(np.sum(share > _NO_SHARE, axis=1)))
+    if most > 0.7 * share.shape[1]:
+        return None
+    return np.sort(np.argsort(-share, axis=1, kind="stable")[:, :most], axis=1)
 
 
 def log_cumhaz_between(
@@ -1814,17 +1876,29 @@ def log_cumhaz_between(
     cumulative hazard's own rule), so a narrow interval late in life
     loses no precision to a difference of two cumulative hazards. With
     a lag (or a window on the accumulated exposure), split at
-    ``path.cuts`` (:func:`lag_rule`)."""
+    ``path.cuts`` (:func:`lag_rule`). Its derivatives are taken at the ages
+    that count for anything (:func:`_that_count`)."""
     rule = age_rule(lo, hi, path.cuts, path.finer)
     s = rule.ages
-    eta = predictor(theta, path, params, s, centre)
-    alpha, beta = theta["alpha"], theta["beta"]
+    log_alpha, beta = theta["log_alpha"], theta["beta"]
     logw = rule.logw + rule.shift(beta)
+    traced = any(isbox(v) for v in (beta, theta["zeta"], params))
+    if traced and path.finer >= _MANY_AGES:
+        plain = {k: _plain(v) for k, v in theta.items()}
+        with np.errstate(all="ignore"):
+            eta = np.asarray(predictor(plain, path, _plain(params), s, centre))
+            of_age = _plain(logw) + (plain["beta"] - 1) * np.log(s)
+            count = _that_count(of_age[:, None, :] + eta)
+        if count is not None:
+            rows = np.arange(len(s))[:, None]
+            s = s[rows, count]
+            logw = anp.broadcast_to(logw, rule.ages.shape)[rows, count]
+    eta = predictor(theta, path, params, s, centre)
     lin = anp.dot(arrays.Z, theta["gamma"])
     log_h = (
         anp.log(beta)
-        - anp.log(alpha)
-        + (beta - 1) * (np.log(s)[:, None, :] - anp.log(alpha))
+        - log_alpha
+        + (beta - 1) * (np.log(s)[:, None, :] - log_alpha)
         + lin[:, None, None]
         + eta
     )
@@ -1881,13 +1955,10 @@ def log_event(
     a left censored item's, which has no event there)."""
     T = np.where(arrays.T > 0, arrays.T, 1.0)
     eta = predictor(theta, path, params, T[:, None], centre)[..., 0]
-    alpha, beta = theta["alpha"], theta["beta"]
+    log_alpha, beta = theta["log_alpha"], theta["beta"]
     lin = anp.dot(arrays.Z, theta["gamma"])
     base = (
-        anp.log(beta)
-        - anp.log(alpha)
-        + (beta - 1) * (anp.log(T) - anp.log(alpha))
-        + lin
+        anp.log(beta) - log_alpha + (beta - 1) * (anp.log(T) - log_alpha) + lin
     )
     return base[:, None] + eta
 
@@ -1920,12 +1991,12 @@ def log_hazard(
     """``log h(s | theta)`` at the ages ``s`` ``(N, A)`` (each above 0)
     and the nodes: ``(N, K, A)``."""
     eta = predictor(theta, path, params, s, centre)
-    alpha, beta = theta["alpha"], theta["beta"]
+    log_alpha, beta = theta["log_alpha"], theta["beta"]
     lin = anp.dot(arrays.Z, theta["gamma"])
     return (
         anp.log(beta)
-        - anp.log(alpha)
-        + (beta - 1) * (np.log(s)[:, None, :] - anp.log(alpha))
+        - log_alpha
+        + (beta - 1) * (np.log(s)[:, None, :] - log_alpha)
         + lin[:, None, None]
         + eta
     )
@@ -1950,6 +2021,27 @@ def log_event_of(
     return out
 
 
+#: The log of what adds up over no time, for :func:`_running`: finite, so that
+#: its derivatives are 0 and not ``nan``.
+_NONE = -1e6
+
+
+def _running(log_parts: Any) -> Any:
+    """The log of the running sums of ``exp(log_parts)`` ``(n, A, K)`` along
+    its ages: each age's part added to that of the one before, then the pairs
+    to the pairs before, and so on, in logs, so that none is lost beside a
+    later one."""
+    n, A, K = log_parts.shape
+    back = 1
+    while back < A:
+        before = anp.concatenate(
+            [np.full((n, back, K), _NONE), log_parts[:, :-back]], axis=1
+        )
+        log_parts = anp.logaddexp(log_parts, before)
+        back *= 2
+    return log_parts
+
+
 def _failing_ages(
     thetas: list,
     path: PathFunction,
@@ -1963,8 +2055,13 @@ def _failing_ages(
     """The rule for a failure in ``(a, b]``, the cumulative hazard's over the
     interval (:func:`age_rule`), its log weights ``(N, A)``, and the hazard
     of every cause together from ``a`` to each of its ages at the nodes,
-    ``(N, K, A)``, by the same rule, and the log of each cause's hazard
-    there."""
+    ``(N, K, A)``, and the log of each cause's hazard there.
+
+    Where the interval is split, the hazard up to each age is the running
+    sum of the hazard between one age and the next, 15 points each, so that
+    the work is in proportion to the number of ages (up to 240) and not to
+    its square. Where it is not, each is from ``a``: that is the same work,
+    and nothing to add up."""
     if survival == "AFT":
         from ._aft_causes import failing_ages
 
@@ -1972,27 +2069,31 @@ def _failing_ages(
     rule = age_rule(a, b, path.cuts, path.finer)
     s, logw = rule.ages, rule.logw
     n, A = s.shape
-    # every age of every row's rule as a row of its own
+    K = params.shape[1]
+    split = A > GL_POINTS
+    # the stretch up to each age of every row's rule as a row of its own
     again = np.repeat(np.arange(n), A)
     inner = arrays.take(again)
     inner_params = params[again]
-    start = np.repeat(a, A)
-    ends = s.ravel()
-    # a piece of no width (a cut at an end) has no age above the start
-    live = ends > start
-    ends_safe = np.where(live, ends, start + 1.0)
-    H_to = sum(
-        anp.exp(
-            log_cumhaz_between(
-                th, path, inner_params, inner, start, ends_safe, centre
-            )
+    before = a[again]
+    if split:
+        before = np.concatenate([a[:, None], s[:, :-1]], axis=1).ravel()
+    # (none before the first age of a piece of no width: a cut at an end)
+    some = s.ravel() > before
+    ends = np.where(some, s.ravel(), before + 1.0)
+    whole = copy.copy(path)
+    whole.finer = 0
+    live = s > a[:, None]
+    H_to: Any = 0.0
+    for th in thetas:
+        part = log_cumhaz_between(
+            th, whole, inner_params, inner, before, ends, centre
         )
-        for th in thetas
-    )
-    # (n A, K) -> (n, K, A)
-    H_to = anp.transpose(anp.reshape(H_to, (n, A, params.shape[1])), (0, 2, 1))
+        part = anp.reshape(anp.where(some[:, None], part, _NONE), (n, A, K))
+        H_to = H_to + anp.exp(_running(part) if split else part)
+    H_to = anp.transpose(H_to, (0, 2, 1))
     with np.errstate(divide="ignore"):
-        logw = np.where(live.reshape(n, A), logw, -np.inf)
+        logw = np.where(live, logw, -np.inf)
     log_h = [log_hazard(th, path, params, arrays, s, centre) for th in thetas]
     return rule, logw, H_to, log_h
 
@@ -2021,7 +2122,9 @@ def log_each_cause_fails_between(
     found = anp.stack(
         [
             logsumexp(
-                (logw + rule.shift(th["beta"]))[:, None, :] + own - H_to,
+                (logw + rule.shift(th["beta"], alive=True))[:, None, :]
+                + own
+                - H_to,
                 axis=-1,
             )
             for th, own in zip(thetas, log_h)
@@ -2088,7 +2191,8 @@ def log_cause_fails_between(
     for k, (th, own_h) in enumerate(zip(thetas, each_h)):
         own = (sub.e == k).astype(float)[:, None, None]
         log_h = log_h + own * own_h
-        log_h = log_h + own * rule.shift(th["beta"])[:, None, :]
+        shift = rule.shift(th["beta"], alive=True)
+        log_h = log_h + own * shift[:, None, :]
     found = logsumexp(logw[:, None, :] + log_h - H_to, axis=-1)
     # back among the items (by index: a chance of 0 has a log of -inf)
     place_ = np.zeros(len(arrays.w), dtype=int)
@@ -2212,7 +2316,7 @@ def _mode_objective(
             g = g - np.einsum("nr,nrj->nj", r / s2m, J)
             H = H + np.einsum("nri,nrj->nij", J / s2m[:, None], J)
         elif readings:
-            s2 = float(theta["sigma"]) ** 2
+            s2 = np.square(float(theta["sigma"]))  # (a float's is an error)
             ages = arrays.ages
             P = np.broadcast_to(params[:, None, :], ages.shape + (layout.P,))
             m = path.model.path(ages, *np.moveaxis(P, -1, 0))
@@ -2258,6 +2362,7 @@ def _mode_objective(
             # the lifetime: an event flag d at age t, survival to t
             positive = t > 0
             safe = np.where(positive, t, 1.0)
+            log_alpha = float(theta["log_alpha"])
             beta = float(theta["beta"])
             lin = arrays.Z @ np.asarray(theta["gamma"], dtype=float)
             if path.cuts or path.finer:
@@ -2267,10 +2372,9 @@ def _mode_objective(
                 )
                 s_ages, logw = rule.ages, rule.logw + rule.shift(beta)
                 terms = followed(s_ages)
-                alpha = float(theta["alpha"])
                 log_lam = (
-                    (lin + np.log(beta / alpha))[:, None]
-                    + (beta - 1) * (np.log(s_ages) - np.log(alpha))
+                    (lin + np.log(beta) - log_alpha)[:, None]
+                    + (beta - 1) * (np.log(s_ages) - log_alpha)
                     + logw
                     + log_effect(terms)
                 )
@@ -2278,10 +2382,7 @@ def _mode_objective(
                 s_ages = safe[:, None] * GL_U[None, :]
                 terms = followed(s_ages)
                 log_lam = (
-                    (
-                        lin
-                        + beta * (np.log(safe) - np.log(float(theta["alpha"])))
-                    )[:, None]
+                    (lin + beta * (np.log(safe) - log_alpha))[:, None]
                     + np.log(beta)
                     + GL_LOGW
                     + (4 * beta - 1) * np.log(GL_NODES)
@@ -2300,13 +2401,12 @@ def _mode_objective(
             if upper is not None:
                 rows, lo, hi = _between(t, upper)
                 if rows.any():
-                    alpha = float(theta["alpha"])
                     rule = age_rule(lo, hi, path.cuts, path.finer)
                     s_ages = rule.ages
                     terms = followed(s_ages)
                     log_lam = (
-                        (lin + np.log(beta / alpha))[:, None]
-                        + (beta - 1) * (np.log(s_ages) - np.log(alpha))
+                        (lin + np.log(beta) - log_alpha)[:, None]
+                        + (beta - 1) * (np.log(s_ages) - log_alpha)
                         + rule.logw
                         + rule.shift(beta)
                         + log_effect(terms)
@@ -2376,11 +2476,11 @@ def _cause_mode_terms(
     def log_base(th: dict, s_ages: npt.NDArray, logw: npt.NDArray) -> Any:
         """The log of the baseline hazard at the ages times the rule's
         weights, the covariates' part included."""
-        alpha, beta = float(th["alpha"]), float(th["beta"])
+        log_alpha, beta = float(th["log_alpha"]), float(th["beta"])
         lin = arrays.Z @ np.asarray(th["gamma"], dtype=float)
         return (
-            (lin + np.log(beta / alpha))[:, None]
-            + (beta - 1) * (np.log(s_ages) - np.log(alpha))
+            (lin + np.log(beta) - log_alpha)[:, None]
+            + (beta - 1) * (np.log(s_ages) - log_alpha)
             + logw
         )
 
@@ -2599,10 +2699,12 @@ def _far_modes(
     centre: float,
     readings: bool,
     upper: npt.NDArray | None,
+    near: bool = False,
 ) -> npt.NDArray:
     """The modes of :func:`modes` at parameters that may be far from those
     ``start`` was found at: each item's search is from ``start`` or the
-    prior's ``mean``, whichever is better for it.
+    prior's ``mean``, whichever is better for it; from ``start`` alone where
+    that is ``near`` (:func:`near_nodes`).
 
     The steps are taken in the prior's own coordinates ``z``, ``b = mean +
     L z``, where its part of the objective is ``|z|^2 / 2`` however near
@@ -2625,15 +2727,16 @@ def _far_modes(
             for n, o in zip(new, old)
         )
 
-    now = at(np.zeros_like(mean))
     with np.errstate(all="ignore"):
         try:
             z = np.linalg.solve(L, (start - mean).T).T
         except np.linalg.LinAlgError:
             z = np.full_like(mean, np.nan)
-    other = at(np.where(np.isfinite(z), z, 0.0))
-    finite = np.isfinite(other[1]) & ~np.isfinite(now[1])
-    now = taken((other[1] < now[1]) | finite, other, now)
+    now = at(np.where(np.isfinite(z), z, 0.0))
+    if not near:
+        mid = at(np.zeros_like(mean))
+        finite = np.isfinite(now[1]) & ~np.isfinite(mid[1])
+        now = taken((now[1] < mid[1]) | finite, now, mid)
     # The items a pass left where they were, to the last bit: every later
     # pass would be the same for them, so they are done, and the others'
     # steps are not halved with theirs. (At the limit of its rounding an
@@ -2681,6 +2784,7 @@ def modes(
     start: npt.NDArray | None = None,
     upper: npt.NDArray | None = None,
     far: bool = False,
+    near: bool = False,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Each item's mode of the integrand over its varying parameters and
     the Cholesky factor of the inverse of its (Gauss-Newton) curvature
@@ -2688,7 +2792,8 @@ def modes(
     :func:`_mode_objective`), from the prior's mean or from ``start``.
 
     ``far``: the parameters may be far from those ``start`` was found at.
-    The search is then :func:`_far_modes`'."""
+    The search is then :func:`_far_modes`', and so it is with ``near``, for
+    parameters close to those: a few steps from ``start``."""
     theta = numeric_theta(theta)
     V = list(layout.varying)
     N = len(arrays.w)
@@ -2700,7 +2805,7 @@ def modes(
         arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
     )
     b = prior_mean if start is None else np.array(start, dtype=float)
-    if far:
+    if far or near:
         b = _far_modes(
             theta,
             layout,
@@ -2713,11 +2818,12 @@ def modes(
             centre,
             readings,
             upper,
+            near,
         )
     f, g, H = _mode_objective(
         theta, layout, path, arrays, b, d, t, centre, readings, upper
     )
-    for _ in range(0 if far else 200):
+    for _ in range(0 if far or near else 200):
         step = _newton_steps(H, g)
         step = np.where(np.isfinite(step), step, 0.0)
         size = np.ones(N)
@@ -2904,6 +3010,9 @@ class Model:
     #: How many times closer together than usual the points are along a
     #: steep hazard, for one late age (:mod:`._never`).
     closer: float = 1.0
+    #: Whether the integral over the path parameters is by the nodes for a
+    #: very steep hazard (:mod:`._steep`).
+    steep: bool = False
 
     def split(self, finer: int) -> Model:
         """This model with its integrals over age split as finely as
@@ -2958,23 +3067,25 @@ def log_integrals(
     d: npt.NDArray,
     readings: bool,
     upper: npt.NDArray | None = None,
+    hazards: list | None = None,
 ) -> Any:
     """``log int p(y | theta)^readings h(t | theta)^d S(t | theta)
     phi(theta_V) d theta_V`` of each item, by the fixed nodes ``(b,
     logw)``; with ``upper``, a row with a finite one has ``S(t) -
     S(upper)`` (it failed in ``(t, upper]``) in place of ``S(t)``. Nodes
     that are a Laplace stencil give Laplace's approximation
-    (:func:`._laplace.log_integrals`)."""
+    (:func:`._laplace.log_integrals`). ``hazards``: as
+    :func:`log_integrand` takes it."""
     if not isinstance(nodes, tuple):
         from . import _laplace
 
         return _laplace.log_integrals(
             theta, model, arrays, nodes, t, d, readings, upper
         )
-    return logsumexp(
-        log_integrand(theta, model, arrays, nodes, t, d, readings, upper),
-        axis=1,
+    terms = log_integrand(
+        theta, model, arrays, nodes, t, d, readings, upper, hazards
     )
+    return logsumexp(terms, axis=1)
 
 
 def log_integrand(
@@ -2986,9 +3097,16 @@ def log_integrand(
     d: npt.NDArray,
     readings: bool,
     upper: npt.NDArray | None = None,
+    hazards: list | None = None,
 ) -> Any:
     """The terms ``(N, K)`` of :func:`log_integrals`' sums: the log of
-    the integrand at each node plus the node's log weight."""
+    the integrand at each node plus the node's log weight. ``hazards``
+    collects the logs of the cumulative hazards in them, each cause's
+    ``(C, N, K)``, and the terms (:func:`_missed`)."""
+    if model.steep:
+        from ._steep import moved
+
+        nodes = moved(theta, model, arrays, nodes)
     b, logw = nodes
     layout, path, c = model.layout, model.path, model.centre
     cumhaz, event, fails_between = lifetime_functions(layout)
@@ -2998,8 +3116,9 @@ def log_integrand(
         log_g = log_g + log_readings(theta, path, params, arrays)
     if layout.n_causes > 1:
         thetas = cause_thetas(theta, layout)
-        for th in thetas:
-            log_g = log_g - anp.exp(cumhaz(th, path, params, arrays, t, c))
+        each = [cumhaz(th, path, params, arrays, t, c) for th in thetas]
+        for log_H in each:
+            log_g = log_g - anp.exp(log_H)
         if np.any(d > 0):
             log_g = log_g + d[:, None] * log_event_of(
                 thetas, path, params, arrays, c, event
@@ -3008,13 +3127,17 @@ def log_integrand(
             log_g = log_g + log_cause_fails_between(
                 thetas, path, params, arrays, t, upper, c, layout.survival
             )
+        if hazards is not None:
+            hazards.append((np.stack(each), log_g))
         return log_g
-    H = anp.exp(cumhaz(theta, path, params, arrays, t, c))
-    log_g = log_g - H
+    log_H = cumhaz(theta, path, params, arrays, t, c)
+    log_g = log_g - anp.exp(log_H)
     if np.any(d > 0):
         log_g = log_g + d[:, None] * event(theta, path, params, arrays, c)
     if upper is not None and np.any(np.isfinite(upper)):
         log_g = log_g + fails_between(theta, path, params, arrays, t, upper, c)
+    if hazards is not None:
+        hazards.append((np.asarray(log_H)[None], log_g))
     return log_g
 
 
@@ -3024,23 +3147,30 @@ def find_modes(
     arrays: JointArrays,
     starts: tuple,
     far: bool = False,
+    near: bool = False,
 ) -> tuple:
     """Every item's ``(mode, root)`` (:func:`modes`) at ``theta``, for its
     likelihood, and the truncated items' for their probability of being in
-    the data (``None`` without any). ``starts`` and ``far``: where each
-    mode is searched from."""
+    the data (``None`` without any). ``starts``, ``far`` and ``near``: where
+    each mode is searched from (:func:`modes`)."""
     lik_start, entry_start = starts
+    d, T = arrays.d, arrays.T
+    U: npt.NDArray | None = arrays.U
+    if model.steep:
+        # (given their readings alone: :mod:`._steep`)
+        d, T, U = np.zeros(len(T)), np.zeros(len(T)), None
     found = modes(
         theta,
         model.layout,
         model.path,
         arrays,
-        arrays.d,
-        arrays.T,
+        d,
+        T,
         model.centre,
         start=lik_start,
-        upper=arrays.U,
+        upper=U,
         far=far,
+        near=near,
     )
     if not arrays.truncated.any():
         return found, None
@@ -3056,12 +3186,13 @@ def find_modes(
         model.path,
         sub,
         np.zeros(len(sub.w)),
-        sub.L,
+        np.zeros(len(sub.w)) if model.steep else sub.L,
         model.centre,
         readings=False,
         start=entry_start,
-        upper=sub.Rt,
+        upper=None if model.steep else sub.Rt,
         far=far,
+        near=near,
     )
 
 
@@ -3121,6 +3252,17 @@ def nodes_at(
         )
         return stencils, None
     points = GH_FIT if points is None else points
+    if model.steep:
+        from ._steep import LINES, steep_nodes
+
+        points = points - GH_FIT + LINES
+        own = arrays.T, arrays.d, arrays.U
+        steep = steep_nodes(theta, model, arrays, found[0], own, True, points)
+        if entry is None:
+            return steep, None
+        sub = arrays.take(arrays.truncated).of_any_cause()
+        own = sub.L, np.zeros(len(sub.w)), sub.Rt
+        return steep, steep_nodes(theta, model, sub, entry, own, False, points)
     nodes = adaptive_nodes(mode, root, points, model.prune)
     if entry is None:
         return nodes, None
@@ -3143,11 +3285,24 @@ class Placed(tuple):
     grid: float = 0.0
     #: The negative log-likelihood by these nodes.
     value: float = np.inf
+    #: The error with the next coarser split.
+    coarser: float = np.inf
 
     @property
     def lost(self) -> bool:
         """Whether the likelihood by these nodes is not known."""
         return not (self.worst <= AGE_LOST and self.grid <= GRID_LOST)
+
+    @property
+    def sure(self) -> bool:
+        """Whether the same would be found all around (:func:`near_nodes`):
+        nothing it was decided by is within :data:`ROOM` times its limit."""
+        return (
+            np.isfinite(self.value)
+            and self.error * ROOM <= AGE_TOL
+            and self.coarser >= ROOM * AGE_TOL
+            and self.grid * ROOM <= GRID_LOST
+        )
 
 
 def _changes(arrays: JointArrays, first: tuple, second: tuple) -> npt.NDArray:
@@ -3206,36 +3361,50 @@ def settled_nodes(
     a hazard is too high a likelihood, and a search was drawn there: fits
     ended at a log-likelihood of 5,000 and more where it is 20. The split is
     the least of :data:`SPLITS` whose log-likelihood the next one's
-    (:func:`closer_splits`) agrees with to :data:`AGE_TOL`. It is looked for
-    from the coarsest at every ``theta``, so that the likelihood is a
-    function of ``theta`` alone. Where splitting gains little it stops
-    (:data:`SLOW`), at an error that :class:`Placed` gives. A negative
-    log-likelihood above ``beyond`` by one split and the next is as good as
-    any other: it is split no more."""
+    (:func:`closer_splits`) agrees with to :data:`AGE_TOL`, by the
+    log-likelihood and by the hazards in it (:func:`_missed`). It is looked
+    for from the coarsest that the shape allows (:data:`SHAPES`) at every
+    ``theta``, so that the likelihood is a function of ``theta`` alone. Where
+    splitting gains little it stops (:data:`SLOW`), at an error that
+    :class:`Placed` gives. A negative log-likelihood above ``beyond`` by one
+    split and the next is as good as any other: it is split no more."""
     before = unsettled_searches()
     errors: list[float] = []
-    for finer in FINER:
+    # (no hazard of a shape this large is seen by a coarser split. Nodes for a
+    # steep hazard are many: they start from the last placement's)
+    coarsest = split_for(theta) if model.layout.survival == "PH" else 0
+    if model.steep:
+        coarsest = max(coarsest, model.path.finer)
+    for finer in FINER[coarsest:]:
         at = model.split(finer)
         # (it is the last split's modes that count)
         _UNSETTLED.count = before
         found = find_modes(theta, at, arrays, starts, far)
         placed = Placed(nodes_at(theta, at, arrays, found))
         placed.finer = finer
+        hazards: list = []
         with np.errstate(all="ignore"):
-            each = _log_likelihoods(theta, at, arrays, placed)
+            each = _log_likelihoods(theta, at, arrays, placed, hazards)
         placed.value = _total(arrays, each)
         smaller = None
         if model.layout.q and not model.laplace:
             smaller = nodes_at(theta, at, arrays, found, GH_FIT - 2)
+            by_fewer: list = []
             with np.errstate(all="ignore"):
-                fewer = _log_likelihoods(theta, at, arrays, smaller)
+                fewer = _log_likelihoods(theta, at, arrays, smaller, by_fewer)
             placed.grid = float(np.max(_changes(arrays, each, fewer)))
-            error, worst, value = _age_error(theta, at, arrays, smaller, fewer)
+            error, worst, value = _age_error(
+                theta, at, arrays, smaller, fewer, by_fewer
+            )
         if smaller is None or _MARGIN * AGE_TOL < error < AGE_TOL / _MARGIN:
-            error, worst, value = _age_error(theta, at, arrays, placed, each)
+            error, worst, value = _age_error(
+                theta, at, arrays, placed, each, hazards
+            )
         placed.error, placed.worst = error, worst
+        placed.coarser = errors[-1] if errors else np.inf
         if min(placed.value, value) > beyond:
             placed.error = placed.worst = placed.grid = 0.0
+            placed.coarser = 0.0
             return at, found, placed
         errors.append(error)
         if error <= AGE_TOL or (worst <= AGE_LOST and _gains_little(errors)):
@@ -3247,10 +3416,101 @@ def settled_nodes(
     return at, found, placed
 
 
+def _varying_means(
+    theta: dict, layout: Layout, arrays: JointArrays
+) -> npt.NDArray:
+    """Each item's mean of its varying parameters, ``(N, q)``."""
+    V = list(layout.varying)
+    mean = np.asarray(theta["mu"], dtype=float)[V][None, :]
+    return mean + arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
+
+
+def whitened_modes(
+    theta: dict, model: Model, arrays: JointArrays, found: tuple
+) -> tuple:
+    """The modes ``found`` at ``theta`` (:func:`find_modes`) in the prior's own
+    coordinates, ``b = mean + L z``: the items', and the truncated items' or
+    ``None``. A spread close to 0 leaves them as they are."""
+    layout = model.layout
+    own, entry = found
+    if not layout.q:
+        return own[0], None if entry is None else entry[0]
+    L = np.asarray(theta["L"], dtype=float)
+    mean = _varying_means(theta, layout, arrays)
+
+    def of(b: npt.NDArray, mean: npt.NDArray) -> npt.NDArray:
+        return np.linalg.solve(L, (b - mean).T).T
+
+    return (
+        of(own[0], mean),
+        None if entry is None else of(entry[0], mean[arrays.truncated]),
+    )
+
+
+def near_nodes(
+    theta: dict, model: Model, arrays: JointArrays, modes_at: tuple, finer: int
+) -> tuple[Model, tuple, Placed] | None:
+    """:func:`settled_nodes`' ``(model, found, placed)`` at a ``theta`` close
+    to one where it found the modes ``modes_at`` (:func:`whitened_modes`) and
+    the split ``finer``, and was :attr:`Placed.sure` of them: each mode by a
+    few steps from there, the same split, and nothing held against a smaller
+    grid or a finer split again. ``None`` where a mode is not found so."""
+    before = unsettled_searches()
+    at = model.split(finer)
+    layout = model.layout
+    starts = modes_at
+    if layout.q:
+        L = np.asarray(theta["L"], dtype=float)
+        mean = _varying_means(theta, layout, arrays)
+        own, entry = modes_at
+        starts = (
+            mean + own @ L.T,
+            None if entry is None else mean[arrays.truncated] + entry @ L.T,
+        )
+    found = find_modes(theta, at, arrays, starts, near=True)
+    if unsettled_searches() != before:
+        _UNSETTLED.count = before
+        return None
+    placed = Placed(nodes_at(theta, at, arrays, found))
+    placed.finer = finer
+    with np.errstate(all="ignore"):
+        each = _log_likelihoods(theta, at, arrays, placed)
+    placed.value = _total(arrays, each)
+    return (at, found, placed) if np.isfinite(placed.value) else None
+
+
 #: The error of the integrals over age is taken by the smaller grid over the
 #: path parameters, at a third of the work, unless that comes this near to
 #: what it has to be below: then by the whole grid.
 _MARGIN = 0.03
+
+
+#: A node counts for something in its item's integral where the log of its
+#: term is within this of the largest.
+_COUNTS = 30.0
+
+
+def _missed(coarse: tuple, fine: tuple) -> bool:
+    """Whether two splits of the integral over age, by the hazards and terms
+    that :func:`log_integrand` gives of each, miss a hazard that is between
+    their points.
+
+    An item's likelihood has ``exp(-H)``, which is 1 for an ``H`` of 1e-20
+    and one of 1e-200. A hazard of a shape of 7,000 is all in the last
+    thousandth or so of an item's life, past the last of 15 points, and past
+    the last of 30: both gave next to nothing where it is 1, the likelihoods
+    agreed to 4e-8, and searches went to shapes of 1e5 to be rewarded for it.
+    The logs of two that miss it are nowhere near each other. So those of the
+    nodes that count are to be within 1, unless ``H`` is so large that nothing
+    is left of the item by either."""
+    (first, terms), (second, _) = coarse, fine
+    with np.errstate(invalid="ignore"):
+        counts = terms >= np.max(terms, axis=1, keepdims=True) - _COUNTS
+        apart = np.abs(first - second) > 1.0
+    alive = np.minimum(first, second) < _FLAT_CUT
+    # (at age 0 neither has any)
+    some = np.isfinite(first) | np.isfinite(second)
+    return bool(np.any(counts & apart & alive & some))
 
 
 def _age_error(
@@ -3259,16 +3519,24 @@ def _age_error(
     arrays: JointArrays,
     nodes: tuple,
     each: tuple,
+    hazards: list,
 ) -> tuple[float, float, float]:
     """How much the parts ``each`` of the log-likelihood by ``nodes``
-    (:func:`_log_likelihoods`) change with ``model``'s integrals over age
-    split finer (:func:`closer_splits`), as long as they agree: the sum over
-    the items, the most for one, and the negative log-likelihood by the last
-    of those splits."""
+    (:func:`_log_likelihoods`, with its ``hazards``) change with ``model``'s
+    integrals over age split finer (:func:`closer_splits`), as long as they
+    agree: the sum over the items, the most for one, and the negative
+    log-likelihood by the last of those splits. The first two are infinite
+    where a split and the next miss a hazard (:func:`_missed`)."""
     error = worst = 0.0
     for closer in closer_splits(model.path.finer):
+        finer: list = []
         with np.errstate(all="ignore"):
-            split = _log_likelihoods(theta, model.split(closer), arrays, nodes)
+            split = _log_likelihoods(
+                theta, model.split(closer), arrays, nodes, finer
+            )
+        if any(_missed(a, b) for a, b in zip(hazards, finer)):
+            error = worst = np.inf
+            break
         change = _changes(arrays, each, split)
         error = max(error, float(np.sum(arrays.w * change)))
         worst = max(worst, float(np.max(change)))
@@ -3315,11 +3583,15 @@ def neg_ll_at(
 
 
 def _log_likelihoods(
-    theta: dict, model: Model, arrays: JointArrays, placed: tuple
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    placed: tuple,
+    hazards: list | None = None,
 ) -> tuple:
     """Every item's log-likelihood by the nodes ``placed``, and the log of
     the truncated items' probability of being in the data (``None`` without
-    any)."""
+    any). ``hazards``: as :func:`log_integrand` takes it."""
     nodes, entry = placed
     own = log_integrals(
         theta,
@@ -3330,6 +3602,7 @@ def _log_likelihoods(
         arrays.d,
         readings=True,
         upper=arrays.U,
+        hazards=hazards,
     )
     if entry is None:
         return own, None
@@ -3343,4 +3616,5 @@ def _log_likelihoods(
         np.zeros(len(sub.w)),
         readings=False,
         upper=sub.Rt,
+        hazards=hazards,
     )

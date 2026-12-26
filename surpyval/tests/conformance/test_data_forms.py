@@ -746,6 +746,37 @@ def _option_that_takes(case, form, text):
     return False
 
 
+#: Cases whose own options do not go with a finite ``tr``, as that refusal
+#: says: the fit without them takes the window.
+WINDOW_WITH_ANOTHER = ("CoxPH[strata]",)
+
+
+def _check_the_other_spelling(case, form, text):
+    """A refusal that says to give the window another way (the columns of
+    ``t``, or ``tl`` and ``tr``) is not followed by the refusal of that."""
+    if case.name in WINDOW_WITH_ANOTHER:
+        return
+    data = _forms(case.name)[form]()
+    sides = {"tl": -np.inf, "tr": np.inf}
+    if form == "t" and "columns of t as tl and tr" in text:
+        window = np.asarray(data["t"], dtype=float)
+        other = dict(_without(data, "t"), tl=window[:, 0], tr=window[:, 1])
+    elif form in sides and "two columns of t" in text:
+        window = [
+            np.broadcast_to(data.get(side, none), len(data["x"]))
+            for side, none in sides.items()
+        ]
+        other = dict(_without(data, *sides), t=np.column_stack(window))
+    else:
+        return
+    got = _try(case.fit, other)
+    # (it may ask for the units, which the window is of)
+    asks = "is needed" in str(got)
+    assert (
+        not isinstance(got, ValueError) or asks
+    ), f"{case.name} with {form} is sent from {text!r} to {str(got)!r}"
+
+
 def _check_refusal(case, form, error):
     """The error names the letter and what to do instead."""
     text = str(error)
@@ -753,6 +784,7 @@ def _check_refusal(case, form, error):
     assert isinstance(error, ValueError), said
     assert re.search(NAMED[_letter(form)], text), f"names no letter. {said}"
     if re.search(REWRITTEN.get(form, r"(?!)"), text):
+        _check_the_other_spelling(case, form, text)
         return
     if case.interface.startswith("states") and form.startswith("c="):
         assert re.search(r"\be\b.*blank", text), said

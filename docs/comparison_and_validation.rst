@@ -6,8 +6,10 @@ of whether groups share a survival (or cumulative-incidence) curve, the
 restricted-mean difference between two groups, automatic selection of the
 best-fitting distribution, forecasts of a fleet's failures from its current
 ages, and metrics that score how well a model's predicted survival matches
-held-out data. All are importable directly
-from ``surpyval``. The tests are explained with the estimators they
+held-out data. Nearly all are importable directly
+from ``surpyval``; ``gonen_heller_concordance`` and ``royston_d`` are in
+``surpyval.metrics``, and ``adjust_p_values`` in the module it is listed under.
+The tests are explained with the estimators they
 build on in :doc:`Non-Parametric Estimation` (log-rank, restricted mean)
 and :doc:`Competing Risks Analysis` (Gray's test); model selection in
 :doc:`Parametric SurPyval Modelling`; and the validation metrics in

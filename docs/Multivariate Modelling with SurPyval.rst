@@ -16,7 +16,8 @@ is a ready-made object (like ``surpyval.Weibull``)
 with two ways to create a model: ``fit`` to data, or ``from_params`` for a
 known parameter. Both return a
 :class:`~surpyval.multivariate.parametric.copula.copula_model.CopulaModel`.
-Models are bivariate: exactly two series.
+Most of this page is about two series; ``More than two lifetimes`` below is
+about three or more.
 
 .. note::
 
@@ -1734,9 +1735,12 @@ hyperbolic tangent for the Gaussian's ``rho``:
     print("AIC: one dependence %.1f, one for each size %.1f"
           % (both.aic(), follows.aic()))
 
-Bounds are as for a copula: ``param_cb`` and ``cb`` (on the joint ``sf`` and
-``ff``) by the Wald method, or with ``method="lr"``, ``"bootstrap"`` or
-``"bca"``. The likelihood-ratio bounds need the ``"MLE"`` fit. A copula
+Bounds are as for a copula: ``param_cb``, ``cb`` (on the joint ``sf`` and
+``ff``), ``kendall_tau_cb`` and ``spearman_rho_cb`` (at each row of
+``Z_dependence``, where the dependence follows covariates) by the Wald method,
+or with ``method="lr"``, ``"bootstrap"`` or ``"bca"``. The likelihood-ratio
+bounds need the ``"MLE"`` fit. The survival of one series given the other's
+life has an estimate and no bound. A copula
 regression takes two series and a family with one parameter: the Student-t, a
 vine and more than two series are refused.
 

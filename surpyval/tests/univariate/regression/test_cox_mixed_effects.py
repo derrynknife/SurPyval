@@ -332,7 +332,7 @@ def test_refusals(kidney, kidney_fit):
         RandomEffect(df["id"], intercept=False)
     with pytest.raises(ValueError, match="group_col= .* random_effects="):
         CoxMixedEffects.fit_from_df(df, x_col="time")
-    with pytest.raises(NotImplementedError, match="Frailty"):
+    with pytest.raises(NotImplementedError, match="WeibullPH"):
         kidney_fit.random(5, [45, 1])
     with pytest.raises(NotImplementedError, match="lr_test"):
         kidney_fit.diagnose()

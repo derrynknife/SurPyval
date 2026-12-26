@@ -433,6 +433,10 @@ class TerminalMCF(SerialisableMixin):
     #: :meth:`set_support`; ``None`` (the default) when it is not set.
     support: tuple[float, float] | None = None
     _histories: _Histories | None = None
+    #: The first recurrent event at which one unit alone was at risk, from
+    #: which every bound is NaN (as ``NonParametricCounting.lone_from``);
+    #: ``None`` where two or more were at every event.
+    lone_from: float | None = None
     _terminal: NonParametric
 
     # -- serialisation -----------------------------------------------------
@@ -450,6 +454,7 @@ class TerminalMCF(SerialisableMixin):
         Field("mcf_hat", ARRAY),
         Field("var", ARRAY),
         Field("origin", FLOAT, default=0.0),
+        Field("lone_from", FLOAT, optional=True),
         Field(
             "terminal_survival",
             get=lambda model: model._terminal.to_dict(),
@@ -519,6 +524,7 @@ class TerminalMCF(SerialisableMixin):
         curve = _curve(self.x, self.mcf_hat, self.var, self.origin)
         curve.support = self.support
         curve.unit = self.unit
+        curve.lone_from = self.lone_from
         h = self._histories
         if h is not None:
             curve._bootstrap_source = Resampling(
@@ -645,7 +651,22 @@ class TerminalMCF(SerialisableMixin):
             one-sided, the bound itself. 0 before the first event and NaN
             where :meth:`mcf` is; NaN too, with a warning, where every
             unit had had the same number of events and so the variance,
-            told from how the units differ, is 0.
+            told from how the units differ, is 0, and from the first
+            recurrent event at which one unit alone is still at risk
+            (``lone_from``), whose events tell nothing of how the units
+            differ.
+
+        Notes
+        -----
+        The Wald bounds take the variance of the units' influence
+        functions with the normal quantile, and are too narrow with few
+        units. In a simulation (events at rate
+        0.8, a terminal event at hazard 0.08, ends uniform over (5, 12),
+        ages 3 and 8), the 95% bounds held 0.761 and 0.728 of the time with
+        3 units, 0.850 and 0.849 with 5, 0.911 and 0.906 with 10 and 0.937
+        and 0.936 with 30. A jackknife variance with Student's t on the
+        count of the units still watched, as ``NonParametricCounting``'s
+        default, is not built for it yet.
 
         Examples
         --------
@@ -794,6 +815,10 @@ class TerminalMCF(SerialisableMixin):
         out.mcf_hat = steps.mcf
         out.var = _variance(h, steps)
         out.origin = h.origin
+        # (from there a lone unit's influence stops growing, and an
+        # interval would keep its width as the estimate rises)
+        lone = np.flatnonzero((steps.d > 0) & (steps.r == 1))
+        out.lone_from = float(h.grid[lone[0]]) if lone.size else None
         out._histories = h
         out._terminal = KaplanMeier.fit(
             end,

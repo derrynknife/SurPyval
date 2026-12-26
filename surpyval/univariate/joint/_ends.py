@@ -1,9 +1,11 @@
-"""The accelerated joint model's likelihood as the Weibull's shape goes to 0.
+"""The joint likelihood at the two ends that a search can run off to: a
+Weibull's shape of 0, and a hazard that is steeper and steeper.
 
-Write the marker's effects, the covariates' coefficients and ``log alpha`` of
-a model of shape ``s`` as ``zeta / s``, ``gamma / s`` and ``a / s``. The
-cumulative hazard of an item whose log ageing rate is then ``r(u) / s`` at age
-``u`` (``r`` its covariates' part and its marker's) is
+**A shape of 0**, of the accelerated model. Write the marker's effects, the
+covariates' coefficients and ``log alpha`` of a model of shape ``s`` as ``zeta
+/ s``, ``gamma / s`` and ``a / s``. The cumulative hazard of an item whose log
+ageing rate is then ``r(u) / s`` at age ``u`` (``r`` its covariates' part and
+its marker's) is
 
     H(t) = exp(s log int_0^t exp(r(u) / s) du - a),
 
@@ -13,8 +15,21 @@ counts for nothing. No Weibull's joint model is that one. The likelihood has a
 limit there, and on a few items, or of items whose markers tell their failures
 apart, the limit can be higher than any model's.
 
+**An endlessly steep hazard**, of either model. Take the shape of the
+accelerated model to infinity and leave the rest: an item fails when the age
+it has used up reaches ``alpha``, exactly then. Take the shape of the
+proportional hazards model there with its coefficients and effects in
+proportion, ``s gamma`` and ``s zeta``, and
+
+    log H(t) = s max_(u <= t) (log u + gamma'z + zeta m(u) - log alpha)
+
+but for what does not grow with ``s``: an item fails when that highest one
+reaches 0, exactly then. What is left of chance is what the readings leave
+open of an item's path. The likelihood has a limit there too, as long as the
+path does vary between items.
+
 A search in ``log alpha``, ``log beta``, ``gamma`` and ``zeta`` does not find
-that out. The way there is a curve on which three of them grow as ``1 / s``,
+either out. The way there is a curve on which several of them grow together,
 and it stalls on it. In :class:`Straight`'s coordinates it is a straight line.
 """
 
@@ -38,26 +53,47 @@ _LEAST = 0.005
 _SMALL = 0.05
 #: How large ``log alpha`` may be there (``alpha`` is a double: 709).
 _LARGEST_LOG = 600.0
+#: The shapes that a hazard is made steeper by, the first of them from which
+#: the limit is looked for, and those to take for the limit: the first of them
+#: that the integrals over age are known at.
+STEEPER = (8.0, 32.0, 128.0, 512.0, 2048.0)
+STEEP = 512.0
+FARTHEST = (32768.0, 8192.0, 2048.0)
+#: How far off a log-likelihood found on the way may be, and how near its
+#: limit the parameters reported are to be.
+OFF = 1e-3
+LEVEL = 1e-2
 
 
 @dataclass(frozen=True)
 class Straight:
-    """The search's vector of ``layout`` with its ``log alpha``, ``gamma``
-    and ``zeta`` times ``s / (1 + s)``, ``s`` the shape: as they are for a
-    large shape, and finite as it goes to 0. With ``shape``, that is held
-    there, and the vector has no entry for it."""
+    """The search's vector of ``layout`` with its ``log alpha`` times ``s /
+    (1 + s)``, ``s`` the shape, and its ``gamma`` and ``zeta`` times the same
+    for an accelerated model and over ``1 + s`` for one of proportional
+    hazards. So are the terms of ``log H`` over ``1 + s``, and they are
+    finite at both ends. With ``shape``, that is held there, and the vector
+    has no entry for it."""
 
     layout: Layout
     shape: float | None = None
 
     @staticmethod
     def of(layout: Layout) -> bool:
-        """Whether ``layout`` is of a model that has such a limit: the
-        accelerated one, of one cause of failure. (With several causes each
-        shape may run to 0 while the others stay, which these coordinates
-        do not cover: such a fit is not looked at for the limit, and
+        """Whether there are such coordinates for a model of ``layout``:
+        one of one cause of failure. (With several each shape may run to 0
+        while the others stay, which these coordinates do not cover:
         :func:`warn_small_shapes` names the cause.)"""
-        return layout.survival == "AFT" and layout.n_causes == 1
+        return layout.n_causes == 1
+
+    @property
+    def accelerated(self) -> bool:
+        return self.layout.survival == "AFT"
+
+    def _grown(self, log_shape: Any) -> tuple:
+        """What ``log alpha``, and what the coefficients and effects, are
+        times as large in the search's vector."""
+        scale = 1.0 + anp.exp(-log_shape)
+        return scale, scale if self.accelerated else 1.0 + anp.exp(log_shape)
 
     @property
     def _at(self) -> int:
@@ -77,12 +113,12 @@ class Straight:
         else:
             log_shape = np.log(self.shape)
             after = v[at:]
-        grown = 1.0 + anp.exp(-log_shape)
+        scale, rest = self._grown(log_shape)
         return anp.concatenate(
             [
                 v[: at - 1],
-                anp.array([v[at - 1] * grown, log_shape]),
-                after * grown,
+                anp.array([v[at - 1] * scale, log_shape]),
+                after * rest,
             ]
         )
 
@@ -91,17 +127,24 @@ class Straight:
         ``shape``, the way of ``u`` to that one is along the line)."""
         u = np.asarray(u, dtype=float)
         at = self._at
-        share = 1.0 / (1.0 + np.exp(-u[at]))
+        scale, rest = self._grown(u[at])
         own = [] if self.shape is not None else [u[at]]
         return np.concatenate(
-            [u[: at - 1], [u[at - 1] * share], own, u[at + 1 :] * share]
+            [u[: at - 1], [u[at - 1] / scale], own, u[at + 1 :] / rest]
         )
+
+    def shape_of(self, u: npt.NDArray) -> float:
+        """The shape of the search's vector ``u``."""
+        return float(np.exp(u[self._at]))
 
     def small_shapes(self, u: npt.NDArray) -> list:
         """Three small shapes, each half of the last, to work out the limit
         by on the way to it from the search's vector ``u``: the least is
         :data:`_LEAST`, or the least that ``alpha`` is a double at. Empty
-        where that is not small."""
+        where that is not small, and for proportional hazards, which has no
+        such limit."""
+        if not self.accelerated:
+            return []
         a = abs(float(self.from_u(u)[self._at - 1]))
         least = max(_LEAST, a / _LARGEST_LOG)
         return [4.0 * least, 2.0 * least, least] if least <= _SMALL else []

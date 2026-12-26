@@ -148,8 +148,8 @@ The MCF function is the non-parametric estimator of the number of events that
 will occur up to x. So once we fit a model we can then estimate the expected
 number of events that will occur up to time x by using the MCF function.
 
-SurPyval attaches the Lawless-Nadeau robust variance to :math:`\hat{M}`
-[LawlessNadeau1995]_. Write :math:`\delta_k(t)` for whether item :math:`k` is
+The variance of :math:`\hat{M}` has to allow for items that differ in their
+rates. The Lawless-Nadeau robust variance [LawlessNadeau1995]_ does. Write :math:`\delta_k(t)` for whether item :math:`k` is
 at risk at :math:`t`, :math:`n_k(t)` for its events there and
 :math:`\hat{m}(t) = d(t)/r(t)` for the MCF's jump. Then
 
@@ -165,13 +165,20 @@ step, and those deviations reinforce each other; the variance includes that
 within-item covariance, so it stays honest when items differ in their rates
 and does not assume the events form a Poisson process. (A per-step variance
 that squares each step on its own misses this and can be several times too
-small.) With a single item there is nothing to compare the item with, and the
-variance is zero.
+small.) With few items it is itself too small. So SurPyval's confidence bounds
+use the jackknife variance by default, each item left out in turn, which allows
+for the same differences; ``variance="robust"`` asks for the one above. With a
+single item there is nothing to compare the item with, and the bounds are
+``nan``.
 
-By default the confidence bounds are computed on the log scale,
-:math:`\hat{M} \exp(\pm z \sqrt{\widehat{\text{Var}}} / \hat{M})`, so that
-the bounds cannot go below zero; ``bound_type="plain"`` gives the plain
-:math:`\hat{M} \pm z \sqrt{\widehat{\text{Var}}}`. These are *pointwise*
+By default the bounds are computed on the log scale,
+:math:`\hat{M} \exp(\pm t \sqrt{\widehat{\text{Var}}} / \hat{M})`, so that
+they cannot go below zero, with :math:`t` Student's t quantile on the count
+of the items still watched at that age (Bell and McCaffrey's, from the risk
+sets: the items less one where every item is watched; the normal quantile
+for ``variance="robust"``);
+``bound_type="plain"`` gives the plain
+:math:`\hat{M} \pm t \sqrt{\widehat{\text{Var}}}`. These are *pointwise*
 bounds: each one covers the MCF at a single time, not the whole curve at once.
 
 Non-Parametric estimation for recurrent events has the same limitations as does
@@ -270,12 +277,15 @@ The Homogeneous Poisson Process is one where the rate of events is constant over
 This is the simplest model. A Non-Homogeneous Poisson Process is one where the
 rate of events is not constant over time.
 
-SurPyval has a series of available Non-Homogeneous Poisson Process models available
-for use. These are:
+This page describes the general Non-Homogeneous Poisson Process models:
 
     - Duane
     - Cox-Lewis
     - Crow-AMSAA
+    - a spline
+
+Those made for faults being found and fixed (Goel-Okumoto, Musa-Okumoto and
+others) are on the :doc:`Software Reliability Growth` page.
 
 The key point is that each of these is a parametric representation of the
 intensity of the process — a formula for :math:`\lambda(t)` with a small number
@@ -1339,8 +1349,8 @@ because an event of one type does not remove the item from observation, an
 event of another type can still follow it, so no adjustment for the other
 causes is needed.
 
-Each cause-specific MCF carries the Lawless-Nadeau robust variance (see
-`Non-Parametric - Mean Cumulative Function`_) of that cause's events: an event
+Each cause-specific MCF carries the same variance as the overall one (see
+`Non-Parametric - Mean Cumulative Function`_), of that cause's events: an event
 of another cause counts as a non-event, while the item stays in the shared
 risk set. So its confidence bounds, like the overall MCF's, allow for items
 differing in their rates of that cause.
