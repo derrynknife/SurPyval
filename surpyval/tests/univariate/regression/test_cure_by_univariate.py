@@ -351,7 +351,15 @@ def test_a_search_beside_1_has_to_end_at_a_minimum(monkeypatch):
     stopped = OptimizeResult(x=np.array([2.0, 2.1]), fun=0.01, success=True)
     with monkeypatch.context() as patched:
         patched.setattr(mixture_cure, "optimise_ph", lambda *a, **k: stopped)
-        assert mixture_cure._best_beside(fun, at, 0, 36.0) is None
+        for steep in (1.0, 1e6):
+            # (the second with little way left, and much to gain)
+            stopped.x = np.array([2.0, 2.0 + 0.1 / steep**0.2])
+            assert (
+                mixture_cure._best_beside(
+                    lambda v, k=steep: k * fun(v), at, 0, 36.0
+                )
+                is None
+            )
     assert (
         mixture_cure._best_beside(lambda v: anp.sum(anp.exp(-v)), at, 0, 36.0)
         is None
