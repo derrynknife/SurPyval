@@ -36,7 +36,10 @@ def failed_by(family, q, x):
 
 
 def by_hand(family, q, x, c, n):
-    """The log-likelihood; ``q`` has the logit of the share last."""
+    """The log-likelihood; ``q`` has the logit of the share last. (At shapes
+    next to 0 scipy's incomplete beta function loses its digits.)"""
+    if family == "Beta" and np.max(np.abs(q[:2])) > 9:
+        return -1e9
     with np.errstate(all="ignore"):
         G = special.expit(q[2]) * failed_by(family, q, x)
         value = np.sum(n * np.where(c == -1, np.log(G), np.log1p(-G)))
@@ -107,12 +110,56 @@ def test_refused_only_where_no_member_beats_the_best_step(family):
     assert min(said.values()) > 0
 
 
-def test_a_beta_that_failed_after_an_age_is_not_read():
-    """Its law can split between the two ends: the fit is made, and nothing is
-    said of a best answer in advance."""
-    x = [[0.2, 0.5], [0.7, 1.0], [0.4, 0.4]]
-    data = sp.SurpyvalData(x, [2, 2, 1])
-    assert read_data(sp.Beta, data, lfp=True) is None
+@pytest.mark.parametrize(
+    "x, c, n",
+    [
+        ([[0.2, 0.5], [0.7, 1.0], [0.4, 0.4]], [2, 2, 1], [1, 1, 1]),
+        # (a unit that failed by 1: it adds the log of the share)
+        ([1, 0.2, 0.3, 0.6], [-1, 1, -1, 1], [100, 9, 5, 3]),
+    ],
+)
+def test_a_beta_that_failed_by_its_end(x, c, n):
+    """Its law can split between the two ends: nothing is refused, and there
+    is a best answer if the fit is above every limit."""
+    answer = read_data(sp.Beta, sp.SurpyvalData(x, c, n), lfp=True)
+    assert answer.refusal is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Beta.fit(x, c, n, lfp=True)
+    if len(x) == 3:
+        # (every law with one step gives one of the first two no chance)
+        assert answer.limit is None and model.maximum_exists
+        return
+    # Five of the 17 units that say something of the ages inside
+    level = 5 * np.log(5 / 17) + 12 * np.log(12 / 17)
+    assert answer.limit.log_likelihood == pytest.approx(level)
+    assert -model.neg_ll() == pytest.approx(-10.263, abs=1e-3)
+    assert model.maximum_exists is True
+
+
+def test_a_beta_that_failed_by_its_end_is_not_refused():
+    """By a search too: where a member is above that limit the fit is."""
+    rng = np.random.default_rng([20261226, 21])
+    above = 0
+    for _ in range(12):
+        size = int(rng.integers(3, 6))
+        x = np.append(rng.choice(np.arange(1, 20), size, False) / 21, 1.0)
+        c = np.append(rng.choice([-1, 1], size), -1)
+        n = rng.integers(1, 12, size + 1)
+        answer = read_data(sp.Beta, sp.SurpyvalData(x, c, n), lfp=True)
+        assert answer.refusal is None
+        if answer.limit is None:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.Beta.fit(x, c, n, lfp=True)
+        best = searched("Beta", x, c, n, rng)
+        if best > answer.limit.log_likelihood + 1e-4:
+            above += 1
+            assert model.maximum_exists is True
+        elif best < answer.limit.log_likelihood - 1e-4:
+            assert model.maximum_exists is None
+    assert above > 1
 
 
 @pytest.mark.parametrize("dist", ["BirnbaumSaunders", "InverseGaussian"])

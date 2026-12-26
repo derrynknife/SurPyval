@@ -664,9 +664,17 @@ On rows of three ages or more no member is level with :math:`S` where no law of 
 no best answer. That is Theorem 9 of :doc:`/proofs/limited_share`, for that many ages: its proof uses of the family only
 that the shares of a member rise strictly from one age to the next, between 0 and 1.
 
-*Not proven here.* A Beta of which some unit is only known to have failed after an age (a range that ends at 1), with no exact
-failure: the law can then split between 0 and 1, which is not a step, and nothing is said in advance. An
-InverseGaussian: it can run to an infinite mean as well.
+*A Beta of which some unit is only known to have failed by 1, or after an age* :math:`l` *(a range that ends at 1), with no
+exact failure.* The share failed by 1 is :math:`p`. Read those rows as ranges that end at 1, and 1 as one more age of the
+rows. Where the law gathers at an age, 0 and 1 included, the shares tend to a step, as above. But as :math:`a` and :math:`b`
+go to 0 the law splits between 0 and 1: the shares at all ages inside tend to one number :math:`v`, and that by 1 is
+:math:`p`. Then a unit that failed by 1 has the chance :math:`p`, one that failed after :math:`l` in the limit :math:`p - v`,
+and no other row's depends on :math:`p`. So with :math:`p = 1`, which is a member's, no row is less likely, and the limits of
+this kind are at most the best :math:`S'` of the same share :math:`v` at every age, for the rows with the first kind left out
+and the second read as running at :math:`l`. If some member is above both :math:`S` and :math:`S'` there is a best answer, as
+in the proof of *(ii)*. *Not proven:* that there is none where no member is.
+
+*Not proven here.* An InverseGaussian: it can run to an infinite mean as well.
 
 The fit in hand: a ceiling over one number
 ------------------------------------------

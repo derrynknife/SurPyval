@@ -824,6 +824,39 @@ def _limited_share_inspected(
     return Answer(refusal=why, limit=limit)
 
 
+def _limited_share_to_the_end(
+    surv_data: SurpyvalData, dist: Any, rows: Ranges
+) -> Answer:
+    """A limited share of a Beta with no exact failure, where some unit is
+    only known to have failed by 1, or after an age. In the limit a law has
+    one step, or the same share failed at every age inside and all of the
+    units by 1. Nothing is refused: the fit has to beat the best of both."""
+    from ._fit_inputs import _row_sets
+
+    start, end, c = _row_sets(surv_data)
+    start = np.where(start <= 0, -np.inf, start)
+    # (every range of a unit that failed has its end, 1 as well)
+    end = np.where(c == 1, np.inf, np.minimum(end, 1.0))
+    says = ~(np.isneginf(start) & np.isposinf(end))
+    weight = np.asarray(surv_data._likelihood_counts(), dtype=float)
+    own = Ranges(start[says], end[says], weight[says], (c != 1)[says])
+    limits = []
+    step = _edge_laws.one_step(own, ROUNDING)
+    if step is not None:
+        what = f"one whose failures all come at {step.age:g}"
+        limits.append(LimitLaw(step.log_likelihood, what))
+    if rows.one_sided:
+        # (of ``rows`` those that failed by 1 are left out, and one that
+        # failed after an age counts as running at it)
+        flat = LimitLaw(0.0, "one with its mass at the ends of its range")
+        if np.any(np.isneginf(rows.start)) and np.any(np.isposinf(rows.end)):
+            flat = flat_law(rows)
+        limits.append(flat)
+    if not limits:
+        return Answer()
+    return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
+
+
 def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
     """The Exponential and the Rayleigh with a limited share."""
     beyond = _bounded_on_one_side(dist, rows)
@@ -1321,11 +1354,13 @@ def _option_reader(
     first = x if x.ndim == 1 else x[:, 0]
     if zi and (dist.discrete or not np.any(~exact | (first > 0))):
         return None
-    # A Beta that some unit failed by the end of, without an exact failure,
-    # can also run to a law split between its two ends
+    # A Beta of which some unit is only known to have failed by 1, or after an
+    # age, without an exact failure, can also run to a law split between its
+    # two ends. (With a share that can fail the first says something too.)
     ends = x if x.ndim == 1 else x[:, 1]
+    by_the_end = np.isin(c, (-1, 2)) & (ends >= 1)
     splits = name == "Beta_" and bool(
-        np.any((c == 2) & (ends >= 1)) and not np.any(exact & (first > 0))
+        np.any(by_the_end) and not np.any(exact & (first > 0))
     )
     if lfp and zi:
         if splits:
@@ -1338,7 +1373,9 @@ def _option_reader(
             return None
         return _OFFSET_READERS.get(name)
     if lfp:
-        return None if splits else _share_reader(name, bool(np.any(exact)))
+        if splits:
+            return partial(_limited_share_to_the_end, surv_data)
+        return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
     if zi:
         if family is None or not np.any(first[exact] > 0):

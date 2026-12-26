@@ -18,6 +18,7 @@ from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
 from ._maximum_exists import (
+    _GATHER_OR_FLATTEN,
     _POSITION_SPREAD,
     Answer,
     failure_ranges,
@@ -197,9 +198,17 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"
         return f"{_SHARE_PAGE}: Theorem {number}"
+    exact = bool(np.any(rows.start == rows.end))
+    if name in _GATHER_OR_FLATTEN:
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float).reshape(len(data.c), -1)[:, -1]
+        by_the_end = name == "Beta_" and np.any((data.c != 1) & (x >= 1))
+        if not exact and (by_the_end or not exists):
+            return ""
+        return f"{_FAMILY_PAGE}: Theorem 18"
     if name not in _POSITION_SPREAD:
         return ""
-    if np.any(rows.start == rows.end):
+    if exact:
         return f"{_SHARE_PAGE}: Theorem 1"
     if exists:
         return f"{_SHARE_PAGE}: Theorem 2"

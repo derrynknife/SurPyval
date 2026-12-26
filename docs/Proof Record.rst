@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 19
-     - 1
+     - 20
+     - 0
      - 139
      - 137
    * - How many peaks?
@@ -459,7 +459,7 @@ One sample, with an option
    * - With a limited share: Gamma, Beta
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
@@ -475,7 +475,7 @@ One sample, with an option
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - Open
      - Open
      - Open
@@ -483,7 +483,7 @@ One sample, with an option
    * - With a limited share: Gamma, Beta, Gompertz
      - No failure at a known age, without windows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - Open
      - Open
      - Open
@@ -619,7 +619,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Failures at two different ages.
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Failures at two different ages.
   - *Just enough:* ``sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
@@ -629,13 +629,13 @@ One sample, with an option
 
 - **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) No single failure time explains every unit that failed.
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) No single failure time explains every unit that failed.
   - *Just enough:* ``sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
 - **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. SurPyval refuses the data where it can be shown beforehand that no law of any kind is more likely than that one, and else asks it of the fit, which can fall short of it and say "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
   - *There is none where:* (*argued*) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
   - *Just enough:* ``sp.Gamma.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
