@@ -890,6 +890,19 @@ class AdditiveHazardsFitter(
             return None
         return functools.partial(self._rate_absorbs, center)
 
+    def _from_the_middle(self, middle: float) -> "npt.NDArray | None":
+        """The baseline's parameters for three ages about ``middle``, as far
+        apart as it takes them; ``None`` where it has none."""
+        for apart in (0.2, 0.02):
+            step = apart * (abs(middle) or 1.0)
+            ages = SurpyvalData(middle + step * np.arange(-1.0, 2.0))
+            try:
+                with ignoring_warnings():
+                    return self.dist._fit_from_surpyval_data(ages).params
+            except ValueError:
+                continue
+        return None
+
     def _say_of_ours(self, known: Exception) -> None:
         """Warn of a fit by a user's own class of what is ``known`` of ours."""
         said = "in this regression the likelihood has no maximum on this data"
@@ -921,12 +934,10 @@ class AdditiveHazardsFitter(
         except NoFiniteMaximumError as known:
             if is_own(self) or init is not None or fixed:
                 raise
+            start = self._from_the_middle(_middle(x))
+            if start is None:
+                raise
             self._say_of_ours(known)
-            middle = _middle(x)
-            ages = SurpyvalData(
-                middle + 0.2 * (abs(middle) or 1.0) * np.arange(-1.0, 2.0)
-            )
-            start = self.dist._fit_from_surpyval_data(ages).params
             return prepare(init=np.r_[start, _no_effect(Z)])
         except ValueError as error:
             if not (

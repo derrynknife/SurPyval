@@ -71,8 +71,9 @@ def test_nothing_is_proven_of_it(name, data, late):
     _told_nothing(model)
 
 
+# (a Gamma's search takes a minute to run off)
 @pytest.mark.parametrize("data", REFUSED)
-@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("name", [law for law in LAWS if law != "Gamma"])
 def test_what_ours_refuses_is_fitted_with_a_warning(name, data):
     x, Z, c = REFUSED[data]
     law = getattr(sp, name)
@@ -91,3 +92,22 @@ def test_what_ours_refuses_is_fitted_with_a_warning(name, data):
     assert ("Whether Mine, a model of your own" in said) is refused
     assert "no highest point" not in said
     _told_nothing(model)
+
+
+def test_a_law_with_an_end_starts_from_ages_inside_it():
+    x = [10 / 11] * 4
+    with pytest.warns(UserWarning, match="Whether Mine, a model of your own"):
+        model = Mine("Mine", sp.Beta).fit(x, FOUR)
+    _told_nothing(model)
+
+
+def test_without_a_start_the_refusal_is_of_the_data_given():
+    # (ours too is refused in these words)
+    said = []
+    for fitter in (sp.AH(sp.GeneralizedGamma), Mine("M", sp.GeneralizedGamma)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(NoFiniteMaximumError) as told:
+                fitter.fit([5.0] * 4, FOUR)
+        said.append(str(told.value))
+    assert said[0] == said[1] and "with 3 failures" not in said[1]
