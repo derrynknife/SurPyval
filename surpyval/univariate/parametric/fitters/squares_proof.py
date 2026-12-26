@@ -50,6 +50,16 @@ of the order of :math:`1 - G` a step up to the next age, and the loss of
 the larger, and there is a best answer. For the others it depends on the ages,
 and the fit has to beat the step.
 
+*A Gamma* has the same limits and no others. With its shape between two
+numbers above 0 its scale has a limit, and the law tends to a member, or to
+one with the same chance, 0 or 1, at every age. As the shape grows without
+bound the spread of the log of the age falls to 0: a step. As it falls to 0
+the chance at ``x`` tends to :math:`(\lambda x)^\alpha`, whose limit is the
+same at every age. It falls from a flat law ``c`` too, as :math:`c x^\alpha`
+is :math:`c (1 + \alpha \log x)` to first order, and from a step as above. So
+there is a best answer where the first point is above 0, and the ``p`` are not
+all the same; and otherwise where a member is below the step.
+
 The proof that a fit is it
 --------------------------
 ``u`` and ``v`` are the ``z`` of the first and the last age. Each :math:`z_i`
@@ -140,8 +150,13 @@ def _chance(law: laws.Law, z: _Array) -> _Array:
     return np.exp(law.log_ff(z))
 
 
+#: A Gamma is on no line, and only its limits are known
+_ON_NO_LINE = _LINES["LogNormal_"]._replace(law=laws.EXPONENTIAL)
+
+
 def _plotted(dist: Any, x: Any, p: Any) -> "tuple | None":
-    line = _LINES.get(family_of(dist))
+    family = family_of(dist)
+    line = _ON_NO_LINE if family == "Gamma_" else _LINES.get(family)
     if line is None:
         return None
     x = np.asarray(x, dtype=float)
@@ -184,22 +199,25 @@ def best_exists(
     if found is None:
         return None, "no rule is proven for this family"
     line, points = found
-    p = points.p
-    if np.any(np.diff(p) < 0) or not np.all((p >= 0) & (p < 1)):
+    share = points.p
+    if np.any(np.diff(share) < 0) or not np.all((share >= 0) & (share < 1)):
         return None, "the points do not rise, or reach 1"
-    if not p[-1] > 0:
+    if not share[-1] > 0:
         return None, "no point is above 0"
     if line.only is not None:
         # From all at 0, and from all at 1, the squares fall
         return True, ""
-    if p.size < 2:
+    if share.size < 2:
         return None, "one age: many laws pass through its point"
-    if p[0] == p[-1]:
-        return False, f"the same chance of failure, {p[0]:.3g}, at every age"
-    if p[0] > 0 or line.law is laws.LARGEST:
+    if share[0] == share[-1]:
+        return (
+            False,
+            f"the same chance of failure, {share[0]:.3g}, at every age",
+        )
+    if share[0] > 0 or line.law is laws.LARGEST:
         return True, ""
-    k = int(np.argmax(p > 0))
-    after = points.weight[k + 1 :] @ (1.0 - p[k + 1 :]) ** 2
+    k = int(np.argmax(share > 0))
+    after = points.weight[k + 1 :] @ (1.0 - share[k + 1 :]) ** 2
     step = float(points.rest + after)
     if reached < step - PROVEN_SHARE * step:
         return True, ""
@@ -399,7 +417,7 @@ def least_squares_ceiling(
     if found is None:
         return None
     line, points = found
-    if best_exists(dist, x, p)[0] is False:
+    if line is _ON_NO_LINE or best_exists(dist, x, p)[0] is False:
         return None
     if line.only is None and points.y.size < 2:
         return None

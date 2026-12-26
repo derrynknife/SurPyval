@@ -123,6 +123,23 @@ def _warn_of_limit(
     )
 
 
+def plotted_points(
+    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray]":
+    """The ages that a least-squares fit is made to, and the non-parametric
+    chance of failure by each."""
+    if (-1 in c) or (2 in c):
+        out = turnbull(x, c, n, t, estimator="Fleming-Harrington")
+        F = 1 - out["R"]
+        x = out["x"]
+    else:
+        x, r, d = xcnt_to_xrd(x, c, n, t)
+        R = fleming_harrington(r, d)
+        F = 1 - R
+    mask = np.isfinite(x)
+    return x[mask], F[mask]
+
+
 def _prove(
     model: "Parametric", x: npt.NDArray, ff: npt.NDArray, res: Any, args: tuple
 ) -> "tuple[Any, float | None]":
@@ -200,18 +217,7 @@ def mse(model: "Parametric") -> Any:
     init = model.fitting_info["init"]
     offset = model.offset
 
-    if (-1 in c) or (2 in c):
-        out = turnbull(x, c, n, t, estimator="Fleming-Harrington")
-        F = 1 - out["R"]
-        x = out["x"]
-    else:
-        x, r, d = xcnt_to_xrd(x, c, n, t)
-        R = fleming_harrington(r, d)
-        F = 1 - R
-
-    mask = np.isfinite(x)
-    F = F[mask]
-    x = x[mask]
+    x, F = plotted_points(x, c, n, t)
 
     jac = Gradient(mse_fun)
     hess = hessian(mse_fun)

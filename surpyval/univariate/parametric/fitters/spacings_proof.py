@@ -39,6 +39,13 @@ from the other.
 *A Weibull, LogNormal or LogLogistic with an offset*: see
 ``offset_spacings``.
 
+*A Uniform* on failures alone, ``N`` of them, not all at one age: always. With
+``p`` and ``q`` the room before the first and after the last, and ``r`` the
+range of the ages, the measure is :math:`\log p + \log q - (N + 1) \log(r + p
++ q)` and a constant. For a given :math:`p + q` it is highest with the two
+equal, and then where both are :math:`r / (N - 1)`, the only place where its
+slope is 0.
+
 Only one, and the fit is it
 ---------------------------
 For the first seven families, and a BirnbaumSaunders, Exponential or
@@ -48,15 +55,20 @@ Rayleigh, the made up rows' log-likelihood is concave in the coordinates of
 The rows are worked out here in numpy (``_line_laws``), and the proof takes
 about a millisecond.
 
-*None*, for the families of the first case: where one age lies in every
-row's range. With an exact failure among the data that is where all of them
-are at one age, no unit was found failed before it and none was still
-running after it. The fit then warns (:func:`best_exists`).
+*None* can only be with every exact failure at one age ``x``. If they are
+tied, or some unit is censored on the far side of it, whether there is a best
+answer is again that of the made up rows: none if no unit was found failed
+before ``x`` and none was still running after it, as the law can gather there;
+and, for one failure alone at ``x``, none either if the units found failed are
+on average no later than those still running (the flat law). The fit then
+warns (:func:`best_exists`).
 
-*Open*: a window (but for an Exponential or a Rayleigh, whose proof is that
-of the likelihood); a Gamma, Beta, InverseGaussian or Gompertz, whose
-log-likelihood is not known to be concave where a failure is known to a
-range; the families of three parameters or more.
+*A window* leaves an Exponential's and a Rayleigh's log-likelihood concave,
+and the proof is that of the likelihood (:func:`prove_in_window`), slower.
+
+*Open*: any other family in a window; a Gamma, Beta, InverseGaussian or
+Gompertz, whose log-likelihood is not known to be concave where a failure is
+known to a range; the families of three parameters or more.
 """
 
 from __future__ import annotations
@@ -67,11 +79,11 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.maximum_proof import Proof, prove
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, Proof, prove
 
 from . import _line_laws as laws
 from ._line_laws import LineRows, log_likelihood
-from .concave import Flat, family_of, flat_of
+from .concave import Flat, coordinates, family_of, flat_of, prove_in
 
 _Array = npt.NDArray[np.float64]
 
@@ -429,6 +441,10 @@ def best_exists(
     """
     if _windowed(dist, *window, offset):
         return None, "the data are seen through a window"
+    if family_of(dist) == "Uniform_" and not offset and not fixed:
+        if _uniform(rows) is None:
+            return None, "no rule is proven for these rows"
+        return True, ""
     if offset:
         family = family_of(dist)
         if family in _MOVED and not fixed and rows.ages.size > 1:
@@ -486,6 +502,8 @@ def prove_best(
     """
     if _windowed(dist, *window, offset):
         return None
+    if family_of(dist) == "Uniform_" and not offset and not fixed:
+        return _prove_uniform(rows, np.asarray(params, dtype=float))
     posed = pose(dist, rows, offset, fixed or {})
     params = np.asarray(params, dtype=float)
     if posed is None or not posed.flat.A.shape[1]:
@@ -498,6 +516,77 @@ def prove_best(
         if not proof.holds and offset and not fixed:
             proof = _on_a_kink(posed, rows, params, t) or proof
         return proof, posed.back(proof.at) if proof.moved else params
+
+
+def prove_in_window(
+    dist: Any,
+    rows: Spacings,
+    params: npt.ArrayLike,
+    window: "tuple[float, float]",
+    fixed: "dict[int, float] | None" = None,
+) -> "Proof | None":
+    """The proof of a fit seen through a window, by that of the likelihood of
+    the made up rows (``concave.prove_in``): an Exponential's or a
+    Rayleigh's, as no other is known to be concave with a range inside a
+    window. It takes about as long as the fit. ``None`` where there is none.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric.fitters.spacings_proof import (
+    ...     prove_in_window, spacings_of,
+    ... )
+    >>> x = [3.0, 5.0, 8.0, 13.0]
+    >>> model = sp.Exponential.fit(x, how="MPS", tl=2.0)
+    >>> rows = spacings_of(x, [0] * 4, [1] * 4)
+    >>> window = (2.0, float("inf"))
+    >>> prove_in_window(sp.Exponential, rows, model.params, window).holds
+    True
+    """
+    data = as_data(rows, *window)
+    known = coordinates(dist, data, fixed or {})
+    if known is None:
+        return None
+    params = np.asarray(params, dtype=float)
+    held = [known.held[i](v) for i, v in (fixed or {}).items()]
+    proven = prove_in(
+        lambda p: dist._neg_ll_func(data, *p, 0.0, 0.0, 1.0),
+        (known.to, known.back, known.positive),
+        flat_of(params.size, held),
+        params,
+    )
+    return None if proven is None else proven[0]
+
+
+def _uniform(rows: Spacings) -> "tuple[float, float, float, float] | None":
+    """The first and the last age, the room beside each at the Uniform with
+    the highest product of spacings, and the number of failures; ``None``
+    where this is not known."""
+    if rows.ages.size < 2 or rows.left.size or rows.right.size:
+        return None
+    first, last = float(rows.ages[0]), float(rows.ages[-1])
+    units = float(rows.ties.sum())
+    return first, last, (last - first) / (units - 1.0), units
+
+
+def _prove_uniform(
+    rows: Spacings, params: npt.NDArray
+) -> "tuple[Proof, npt.NDArray] | None":
+    known = _uniform(rows)
+    if known is None:
+        return None
+    first, last, room, units = known
+    best = np.array([first - room, last + room])
+    p, q = first - params[0], params[1] - last
+    if not (p > 0 and q > 0):
+        return None
+    wide = last - first + 2.0 * room
+    short = 2.0 * np.log(room) - np.log(p) - np.log(q)
+    short += (units + 1.0) * np.log((params[1] - params[0]) / wide)
+    gap = max(float(short), 0.0) + 1e-12
+    if gap <= PROVEN_WITHIN:
+        return Proof(params, gap, False), params
+    return Proof(best, 1e-12, True), best
 
 
 def _on_a_kink(

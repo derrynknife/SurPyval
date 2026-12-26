@@ -388,3 +388,21 @@ def test_other_fits_are_not_known():
     )
     assert best_exists(sp.Gamma, rows, offset=True)[0] is None
     assert prove_best(sp.Gamma, rows, [1.0, 1.0]) is None
+
+
+def test_a_uniform_has_a_formula():
+    x = np.array([2.0, 3.0, 3.0, 7.0, 12.0])
+    model = sp.Uniform.fit(x, how="MPS")
+    assert model._spacings_gap <= 1e-6
+    # A range of 10, and five failures
+    assert model.params == pytest.approx([2.0 - 2.5, 12.0 + 2.5], rel=1e-3)
+    zeros = np.zeros(5, dtype=int)
+    top = _measure(sp.Uniform, x, zeros, [-0.5, 14.5])
+    rng = np.random.default_rng(6)
+    for p, q in rng.exponential(2.5, (300, 2)):
+        assert _measure(sp.Uniform, x, zeros, [2 - p, 12 + q]) <= top
+    rows = spacings_of(x, zeros, np.ones(5))
+    proof, params = prove_best(sp.Uniform, rows, [1.0, 20.0])
+    assert proof.moved
+    assert params.tolist() == [-0.5, 14.5]
+    assert best_exists(sp.Uniform, rows) == (True, "")

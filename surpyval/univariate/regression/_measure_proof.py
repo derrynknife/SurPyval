@@ -25,7 +25,11 @@ root of a function that can have others.
 equations are the slope of the partial likelihood of a Cox model stratified by
 the groups (``cox_aalen``), and the proof is that of ``CoxPH``
 (:func:`grouped_gap`). With other additive covariates there is no measure
-known behind them, and the fit is a root.
+known behind them, the fit is a root, and there can be several: ages 0.253,
+0.42, 1.453, 2.703, 2.886 and 14.371, the first and the third running, with an
+additive covariate of -1.6, -0.2, -1, 1.6, -0.4 and 2.1 and a multiplicative
+one of 3.3, 0.5, 5.1, -0.4, 0.4 and -1.4, have roots at -0.310, which the fit
+gives, and at -2.981.
 
 *QuantileRegression.* See :func:`level_gaps`: a linear programme at each
 level, whose dual is a proof.
@@ -43,6 +47,8 @@ import numpy.typing as npt
 
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import log_sum_exp_shortfall
+
+from ..parametric._other_measures import Finding
 
 _Array = npt.NDArray[np.float64]
 
@@ -117,9 +123,10 @@ def gehan_gap(
     :math:`\lambda` are in (0, 1), ``u`` moves by at most :math:`2 \kappa`,
     and :math:`\varphi` falls by less than one part in 400. In a pair beyond
     that ``u`` is over 40, and :math:`\varphi(u)` below :math:`10^{-347}`:
-    its :math:`\lambda` is left at :math:`\Phi(u)`, and ``H`` without it is
-    the same to more digits than are held. Added up, the loss is nowhere lower
-    by more than :math:`0.51\, U' H^{-1} U`.
+    its :math:`\lambda` is left at :math:`\Phi(u)`, and ``k`` is the step of
+    the ``H`` without such pairs, which is the same to far more digits than
+    are held. Added up, the loss is nowhere lower by more than :math:`0.51\,
+    U' H^{-1} U`.
 
     ``H`` is positive definite, so that there is only one lowest point.
 
@@ -375,3 +382,151 @@ def root_beside(model: Any) -> Root:
     if away(step) < 1e-9 and (same or away(at - gamma) < 1e-4):
         return Root(True, away(at - gamma), at)
     return Root(False, away(buckley_james_step(gamma, *data)), gamma)
+
+
+# -- asked of the model ------------------------------------------------------
+
+
+def cox_aalen_gap(model: Any) -> "float | None":
+    """:func:`grouped_gap` of a fitted ``CoxAalen``, by a pass over its
+    data; ``None`` where other covariates than groups are additive, or it is
+    not proven."""
+    from ._risk_set_least_squares import own_units
+    from .cox_aalen.cox_aalen import _groups, _pieces
+
+    x, c, n, tl, Z = model._fit_data
+    add = np.setdiff1d(model.additive, model.aliased).astype(int)
+    mult = np.setdiff1d(model.multiplicative, model.aliased).astype(int)
+    groups = _groups(own_units(Z[:, add]).U)
+    if groups is None:
+        return None
+    if not mult.size:
+        return 0.0
+    units = own_units(Z[:, mult])
+    Zm = units.U[:, 1:]
+    beta = model.beta[np.searchsorted(model.multiplicative, mult)]
+    beta = beta * units.size
+    X = np.eye(int(groups.max()) + 1)[groups]
+    pieces = _pieces(x, c, n, tl, X, Zm, beta, model.x)
+    events = float(n[(c == 0) & (x <= model.x[-1])].sum())
+    return grouped_gap(groups, pieces["U"], pieces["I"], Zm, events)
+
+
+def check(model: Any, slow: bool = True) -> Finding:
+    """What is proven of a fitted ``AdditiveHazards``, ``AalenAdditive``,
+    ``CoxAalen``, ``RankAFT``, ``QuantileRegression`` or ``BuckleyJames``;
+    without ``slow`` only whether there is a best answer.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import RankAFT
+    >>> from surpyval.univariate.regression._measure_proof import check
+    >>> rng = np.random.default_rng(0)
+    >>> Z = rng.normal(size=(30, 1))
+    >>> x = rng.weibull(2.0, 30) * np.exp(Z[:, 0])
+    >>> found = check(RankAFT.fit(x, Z))
+    >>> found.status, found.gap < 1e-9
+    ('proven', True)
+    """
+    reader = _READERS.get(type(model).__name__)
+    if reader is None:
+        raise ValueError(f"no proof is known for a {type(model).__name__}")
+    return reader(model, slow)
+
+
+def exists(model: Any) -> "tuple[bool | None, str]":
+    """Whether the measure of a fitted ``model`` has a best answer, with
+    why."""
+    found = check(model, slow=False)
+    return found.maximum_exists, found.why
+
+
+def _not_known(why: str) -> Finding:
+    return Finding("not known", None, why=why)
+
+
+def _within(gap: "float | None", why: str) -> Finding:
+    """Proven where the fit is within ``gap``, else that there is one."""
+    if gap is None:
+        return Finding("exists", True, why=why)
+    return Finding("proven", True, gap=max(gap, 0.0), why=why)
+
+
+def _additive_hazards(model: Any, slow: bool) -> Finding:
+    if getattr(model, "penalty", None) is not None:
+        return _not_known("the fit is penalised")
+    return _within(
+        additive_hazards_gap(model),
+        "Lin and Ying's loss is a parabola, with one lowest point",
+    )
+
+
+def _aalen(model: Any, slow: bool) -> Finding:
+    return _within(
+        0.0,
+        "a least squares fit at each event time, one answer each: an exact "
+        "formula",
+    )
+
+
+def _rank_aft(model: Any, slow: bool) -> Finding:
+    if model.rank_weights != "gehan":
+        return _not_known(
+            "the log-rank equations have no measure behind them: the fit is "
+            "a root, and it is not known to be the only one"
+        )
+    why = "the smoothed Gehan loss is convex, with one lowest point"
+    if not slow or model._data is None:
+        return Finding("exists", True, why=why)
+    found = rank_aft_gap(model)
+    return _within(None if found is None else found.above, why)
+
+
+def _cox_aalen(model: Any, slow: bool) -> Finding:
+    gap = cox_aalen_gap(model) if model._fit_data is not None else None
+    if gap is not None:
+        return _within(gap, "a Cox model stratified by the additive groups")
+    return _not_known(
+        "with additive covariates that are not groups the equations have no "
+        "measure behind them: the fit is a root, and there can be others"
+    )
+
+
+def _quantiles(model: Any, slow: bool) -> Finding:
+    why = "a linear programme at each level, given the levels below it"
+    if not slow or model._data is None:
+        return Finding("exists", True, why=why)
+    levels = level_gaps(model)
+    gaps = [v.above for v in levels if v.above is not None]
+    others = sum(not v.only for v in levels)
+    if others:
+        why += f"; at {others} of {len(levels)} others can be as good"
+    return _within(max(gaps) if len(gaps) == len(levels) else None, why)
+
+
+def _buckley_james(model: Any, slow: bool) -> Finding:
+    if model._data is None:
+        return _not_known("the model does not carry the data of its fit")
+    root = root_beside(model)
+    if root.there:
+        return _not_known(
+            "no measure is behind the equations: the fit is at a root, to "
+            f"within {root.away:.2g} of a linear predictor, and there can be "
+            "others"
+        )
+    return _not_known(
+        "no measure is behind the equations, and the fit is not a root: a "
+        f"round moves a linear predictor by {root.away:.2g}. They need not "
+        "have one"
+    )
+
+
+_READERS = {
+    "AdditiveHazardsModel": _additive_hazards,
+    "AalenAdditiveModel": _aalen,
+    "CoxAalenModel": _cox_aalen,
+    "RankAFTModel": _rank_aft,
+    "QuantileRegressionModel": _quantiles,
+    "BuckleyJamesModel": _buckley_james,
+}

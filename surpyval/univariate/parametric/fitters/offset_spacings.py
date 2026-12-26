@@ -388,7 +388,8 @@ class _Offsets:
         slope = self.above(piece, begin)[1][2]
         if slope <= 0:
             top = settled(with_push(-slope, 0.0), begin)
-            return None if top is None else (top, True)
+            # (the end's own only where it falls by more than rounding)
+            return None if top is None else (top, slope < -_BENT)
 
         # On the other end
         def on_end(v: _Array) -> tuple:

@@ -216,6 +216,29 @@ def _warn_no_best_offset(dist: Any, gamma: float) -> None:
     )
 
 
+def plotted_points(
+    model: "Parametric",
+) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray]":
+    """The ages of the failures of a fit's probability plot, and of those
+    that the paper can show (at a chance other than 0 and 1) the ages and the
+    chances on the family's scale."""
+    info, data = model.fitting_info, model.data
+    x_, _, d, F = plotting_positions(
+        x=data["x"],
+        c=data["c"],
+        n=data["n"],
+        t=data["t"],
+        heuristic=info["heuristic"],
+        turnbull_estimator=info["turnbull_estimator"],
+    )
+    keep = np.isfinite(x_)
+    if not info["on_d_is_0"]:
+        keep = keep & (d > 0)
+    x_, F = x_[keep], F[keep]
+    mask = (F != 0) & (F != 1)
+    return x_, x_[mask], model.dist.mpp_y_transform(F[mask])
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -236,7 +259,6 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     on_d_is_0 = model.fitting_info["on_d_is_0"]
     offset = model.offset
     rr = model.fitting_info["rr"]
-    turnbull_estimator = model.fitting_info["turnbull_estimator"]
 
     check_option("rr", rr, ("x", "y"))
 
@@ -259,6 +281,8 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         )
         results["params"] = np.atleast_1d(results["params"])
         results.setdefault("gamma", 0.0)
+        # (a line by least squares: exact)
+        results["_plot_gap"] = 0.0
         cap = _offset_cap(x, c)
         if offset and not results["gamma"] < cap:
             # The regression intercept alone places the offset, and it
@@ -282,38 +306,16 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 on_d_is_0=on_d_is_0,
                 offset=False,
             )
+            # (the best is at the edge itself, which no offset reaches)
             results = {
                 "params": np.atleast_1d(refit["params"]),
                 "gamma": gamma,
+                "_plot_gap": None,
             }
         return results
 
-    x_, r, d, F = plotting_positions(
-        x=x,
-        c=c,
-        n=n,
-        t=t,
-        heuristic=heuristic,
-        turnbull_estimator=turnbull_estimator,
-    )
-
-    x_mask = np.isfinite(x_)
-    x_ = x_[x_mask]
-    F = F[x_mask]
-    d = d[x_mask]
-    r = r[x_mask]
-
-    if not on_d_is_0:
-        x_ = x_[d > 0]
-        y_ = F[d > 0]
-    else:
-        y_ = F
-
+    x_, x_pp, y_pp = plotted_points(model)
     gap: float | None = 0.0
-    mask = (y_ != 0) & (y_ != 1)
-    y_pp = y_[mask]
-    x_pp = x_[mask]
-    y_pp = dist.mpp_y_transform(y_pp)
 
     with np.errstate(all="ignore"):
         shown = bool(offset) | np.isfinite(dist.mpp_x_transform(x_pp))

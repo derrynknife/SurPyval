@@ -6,12 +6,14 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
 
 import surpyval as sp
 from surpyval.univariate.regression._measure_proof import (
     additive_hazards_gap,
     buckley_james_step,
+    check,
+    exists,
     gehan_gap,
     grouped_gap,
     level_gaps,
@@ -245,3 +247,84 @@ def test_a_cox_aalen_fit_with_groups_is_a_stratified_cox_fit():
     # Another additive covariate leaves no groups, and no measure
     assert cox_aalen._groups(np.column_stack([np.ones(80), Z[:, 0]])) is None
     assert grouped_gap(None, *args) is None
+
+
+def test_cox_aalen_equations_with_several_roots():
+    x = np.array([0.253, 0.42, 1.453, 2.703, 2.886, 14.371])
+    additive = np.array([-1.6, -0.2, -1.0, 1.6, -0.4, 2.1])
+    z = np.array([3.3, 0.5, 5.1, -0.4, 0.4, -1.4])
+    c = np.array([1, 0, 1, 0, 0, 0])
+    with warnings.catch_warnings():
+        # (it stops where one unit is left at risk)
+        warnings.simplefilter("ignore")
+        model = sp.CoxAalen.fit(
+            x, np.column_stack([additive, z]), additive=[0], c=c
+        )
+    assert model.converged
+
+    def score(beta):
+        """The equations as they are written: each failure's covariate less
+        the weighted regression of the covariate on the additive ones."""
+        X, total = np.column_stack([np.ones(6), additive]), 0.0
+        for t in model.x:
+            risk = x >= t
+            w = np.exp(beta * z[risk])[:, None] * X[risk]
+            fitted = np.linalg.solve(X[risk].T @ w, w.T @ z[risk])
+            failed = (x == t) & (c == 0)
+            total += np.sum(z[failed] - X[failed] @ fitted)
+        return total
+
+    roots = [
+        brentq(score, low, high, xtol=1e-13)
+        for low, high in ((-3.2, -2.8), (-0.5, -0.1))
+    ]
+    assert roots[0] == pytest.approx(-2.98095, abs=1e-5)
+    assert model.beta == pytest.approx([roots[1]], abs=1e-8)
+    assert max(abs(score(b)) for b in roots) < 1e-11
+
+
+# -- asked of the model ------------------------------------------------------
+
+
+def _models():
+    x, Z, c = _data(12, n=60)
+    group = (np.arange(60) % 3 == 0).astype(float)
+    mixed = np.column_stack([group, Z])
+    return {
+        "additive": sp.AdditiveHazards.fit(x, Z, c=c),
+        "aalen": sp.AalenAdditive.fit(x, group[:, None], c=c),
+        "groups": sp.CoxAalen.fit(x, mixed, additive=[0], c=c),
+        "none additive": sp.CoxAalen.fit(x, Z, additive=[], c=c),
+        "gehan": sp.RankAFT.fit(x, Z, c=c),
+        "quantiles": sp.QuantileRegression.fit(x, Z, c=c, step=0.1),
+        "not groups": sp.CoxAalen.fit(x, mixed, additive=[1], c=c),
+        "log-rank": sp.RankAFT.fit(x, Z, c=c, rank_weights="logrank"),
+        "buckley-james": sp.BuckleyJames.fit(x, Z, c=c),
+        "penalised": sp.AdditiveHazards.fit(x, Z, c=c, penalizer=0.1),
+    }
+
+
+def test_what_a_model_says():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        models = _models()
+    proven = [k for k, m in models.items() if check(m).status == "proven"]
+    assert proven == [
+        "additive",
+        "aalen",
+        "groups",
+        "none additive",
+        "gehan",
+        "quantiles",
+    ]
+    for name, model in models.items():
+        found, (known, why) = check(model), exists(model)
+        assert why
+        assert known is (True if name in proven else None)
+        if name in proven:
+            assert found.gap <= 1e-6
+        else:
+            assert found.status == "not known"
+        assert model.maximum in ("not applicable", "not proven")
+    with pytest.raises(ValueError, match="no proof is known"):
+        check(sp.CoxPH.fit([1.0, 2.0, 3.0, 4.0], [0.0, 1.0, 1.0, 0.0]))

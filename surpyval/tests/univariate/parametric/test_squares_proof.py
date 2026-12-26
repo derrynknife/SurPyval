@@ -9,7 +9,7 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.special import expit, ndtr
+from scipy.special import expit, gammainc, gammaincinv, ndtr
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import squares_proof
@@ -191,6 +191,32 @@ def test_the_same_chance_at_every_age_has_no_best_member(name):
     assert values[0] > values[1] > values[2] > 0
 
 
+def test_a_gamma_beats_its_limits_where_the_first_point_is_above_0():
+    for seed in range(8):
+        x, p = _points(seed)
+        assert best_exists(sp.Gamma, x, p) == (True, "")
+        limit = squares_proof_limit(x, p)
+        shapes, medians = np.meshgrid(
+            np.geomspace(0.01, 3000, 120),
+            np.geomspace(x[0] / 30, 30 * x[-1], 300),
+        )
+        shapes, medians = shapes.ravel()[:, None], medians.ravel()[:, None]
+        scaled = gammaincinv(shapes, 0.5) * x / medians
+        values = np.sum((gammainc(shapes, scaled) - p) ** 2, axis=1)
+        assert values.min() < limit
+    assert best_exists(sp.Gamma, [1.0, 2.0, 3.0], [0.3] * 3)[0] is False
+    assert best_exists(sp.Gamma, [1.0, 2.0, 4.0], [0.0, 0.5, 0.8])[0] is None
+
+
+def squares_proof_limit(x, p):
+    """The least sum of squares of a flat law and of the steps."""
+    steps = [
+        np.sum(p[:k] ** 2) + np.sum((1 - p[k + 1 :]) ** 2)
+        for k in range(len(p))
+    ]
+    return min(np.sum((p - p.mean()) ** 2), *steps)
+
+
 def test_a_unit_withdrawn_first_can_leave_no_best_member():
     # A step at 2 leaves only the point at 4. A GumbelLEV has so thin a lower
     # tail that some member beats it; a Weibull's upper tail is the thinner
@@ -212,7 +238,7 @@ def test_a_unit_withdrawn_first_can_leave_no_best_member():
 def test_what_it_is_not_known_for():
     x, p = _points(5)
     assert least_squares_ceiling(sp.Gamma, x, p, [1.0, 1.0]) is None
-    assert best_exists(sp.Gamma, x, p)[0] is None
+    assert best_exists(sp.ExpoWeibull, x, p)[0] is None
     # Chances that fall are no plotted points
     assert best_exists(sp.Weibull, [1.0, 2.0, 3.0], [0.5, 0.4, 0.6])[0] is None
     assert sp.Gamma.fit([1, 2, 5, 9], how="MSE")._squares_gap is None
