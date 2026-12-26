@@ -34,14 +34,16 @@ log-likelihood ``T(p)`` over the rest:
    GeneralizedGamma the best log-likelihood at ``p`` is ``N c(s)`` plus a
    concave function of ``s``. From two values of ``s`` it is bounded down to
    ``s = 0``, where it is ``T(p)``. (``c`` is convex: ``s^2 c''`` is ``g(s) -
-   g(s1) - g(s2)`` with ``g(x) = x^2 psi'(x + 1)``, and ``g(x) / x`` rises.)
+   g(s1) - g(s2)`` with ``g(x) = x^2 psi'(x + 1)``, and ``g(x) / x`` rises, as
+   it is the integral of ``y e^{-y} q / (e^{q y} - 1)``, ``q = 1 / x``.)
 2. *Along p.* ``T(p) - N log p`` never rises, and ``T(p) - N log(1 - p)`` never
    falls. *Proof.* On the scale on which the law's tails are ``e^{p z}`` and
    ``e^{-(1 - p) z}``, its density is ``p (1 - p)`` at the peak. Let ``a`` and
    ``b`` be the means of ``max(-z, 0)`` and of ``max(z, 0)`` over the rows'
    ranges. At the best place and spread the slope in the spread is 0, which
-   says ``p a + (1 - p) b = 1``. The slope in ``p`` is ``N (1/p - 1/(1 - p) - a
-   + b)``, highest at ``a = 0``, where it is ``N / p``, and least at ``b = 0``,
+   says ``p a + (1 - p) b = 1`` (a failure at the peak, where the density has
+   a corner, adds 0 to both, whatever its slope there). The slope
+   in ``p`` is ``N (1/p - 1/(1 - p) - a + b)``, highest at ``a = 0``, where it is ``N / p``, and least at ``b = 0``,
    where it is ``-N / (1 - p)``. ∎
 
 So between two ``p`` the lower of the two bounds from its ends is highest where
@@ -59,6 +61,7 @@ from scipy.special import betainc, betaln, expit, polygamma, psi
 
 from . import _generalized_gamma_censored as gg
 from ._shape_profile import (
+    EPS,
     RADIUS,
     Law,
     Rows,
@@ -164,7 +167,8 @@ def _along(
                 *(np.array([u[i], v[i]]) for u, v in zip(more[1:], last[1:])),
             )
             xi = float(x[i])
-            up = cells(pair, k, lambda t: n * _known(t, xi))[0]
+            off = 16 * EPS * n * (4 + 3 * np.abs(np.log(k)) + 2 * abs(xi))
+            up = cells(pair, k, lambda t: n * _known(t, xi), off)[0]
             best[i] = min(best[i], up if np.isfinite(up) else np.inf)
         s, last = small, more
         if np.all(best < target):

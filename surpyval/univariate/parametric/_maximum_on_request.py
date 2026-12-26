@@ -68,6 +68,16 @@ def shown(
     if proof is None or np.any(np.isfinite(np.asarray(surv_data.t))):
         return None
     rows = failure_ranges(dist, surv_data)
+    ages = np.where(np.isfinite(rows.start), rows.start, rows.end)
+    one_age = rows.one_sided and np.all(ages == ages[:1])
+    if one_age and len(set(np.isfinite(rows.start).tolist())) == 2:
+        return Shown(
+            True,
+            None,
+            "every unit was only seen to have failed by one age or to have "
+            "lasted past it, and every law with the best chance of failure by "
+            "that age is as likely: no one answer is the best",
+        )
     if not len(rows.start) or meeting_time(rows) is not None:
         return Shown(False, None, "one failure time explains every row")
     if rows.one_sided and not chance_rises("log", rows):

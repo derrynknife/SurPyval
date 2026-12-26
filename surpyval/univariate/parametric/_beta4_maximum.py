@@ -35,8 +35,8 @@ Failures at no known age add at most 0 each. ∎
 
 So with failures at known ages alone, or with units still running or units
 found failed beside them, there is never a maximum: a fit with both ends away
-from the data is a peak of its own, and can only be the highest of the members
-whose shapes are both at least 1."""
+from the data is a peak of its own, and at best the highest of a part of the
+family."""
 
 from __future__ import annotations
 

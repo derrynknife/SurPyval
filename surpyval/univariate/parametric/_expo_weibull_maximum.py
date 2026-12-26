@@ -38,13 +38,14 @@ another bound is used:
     for ``mu >= 1`` the best value ``Lam(mu)`` over ``rho`` and ``a`` has a
     second derivative of at most ``N (1.5 + 0.25 log mu) / mu^2``.
 
-*Proof.* At the best ``(rho, a)`` the slopes in them are 0, so any second
-derivative along a curve through it is the same whatever the curve's own
-curvature. Take the curve on which ``z`` changes as above, with ``p (z - z_0)``
-more in its second derivative, ``z_0`` the peak of ``f`` and ``p`` above 0. By
-the inequality of Brascamp and Lieb each unit adds at most the mean over its
-range of ``(c^2 / V + p (z - z_0) f' + p) / mu^2`` (the ``p`` at the end is the
-change of the density's spread). Below ``z_0``, ``f' >= 0`` and ``V >= c v``,
+*Proof* (written out as Theorem 9 of ``docs/proofs/larger_families.rst``). At
+the best ``(rho, a)`` the slopes in them are 0, so any second derivative along
+a curve through it is the same whatever the curve's own curvature. Take the
+curve on which ``z`` changes as above, with ``p (z - z_0)`` more in its second
+derivative, ``z_0`` the peak of ``f`` and ``p`` above 0. Each unit, a range
+too, adds at most the mean over its range of ``(c^2 / V + f' + p (z - z_0) f' + p) /
+mu^2`` (the ``p`` at the end is the change of the density's spread), and the
+means of ``f'`` add up to 0. Below ``z_0``, ``f' >= 0`` and ``V >= c v``,
 so the first two terms add up to at most ``c / v < 1``. Above it, with ``g =
 -f'`` and ``D = z - z_0``, they are ``c^2 / V - p D g``, at most 1 for ``p =
 0.5 + 0.25 log mu``: that is ``v - c r + g (p D V - c) >= 0``, true where ``p
@@ -52,23 +53,31 @@ D >= 1`` as ``V >= v >= c`` and ``r c <= s``, and on the rest, a bounded set
 of two numbers, ``v_0 = e^{z_0}`` and ``D``, checked in cells for ``log mu <=
 160`` (``test_the_second_bound_holds_in_every_cell``). ∎
 
-**Beyond a large mu.** Let ``lam = log mu`` and ``w = lam (z - log lam)``. The
-law's ``s = v - lam`` is ``lam (e^{w / lam} - 1)``, which falls to ``w`` as
-``lam`` grows, so that at every ``lam >= L`` it is between ``w`` and
-``s_1(w)``, its value at ``L``. The density of ``w`` is
-``(1 - e^{-s} / mu)^{mu - 1}
-e^{-s + w / lam}``, at most
+**Beyond a large mu** (Theorem 10 there). Let ``lam = log mu``, ``w = lam (z -
+log lam)`` and ``s = v - lam = lam (e^{w / lam} - 1)``. At every ``lam >= L``,
+``s`` is between ``w`` and ``s_1(w)``, its value at ``L``. The density of ``w``
+is ``(1 - e^{-s} / mu)^{mu - 1} e^{-s + w / lam}``. Without the last term it is
+highest at ``s = 0``, rises before it and falls after it, so it is at most its
+value at ``s_1(w)`` for ``w < 0`` and at ``w`` for ``w >= 0``. There ``(1 -
+x)^{mu - 1} <= e^{-(mu - 1) x}``, and the density is at most
 
 .. math::
     \exp(-(1 - e^{-L}) e^{-s} - s) (1 + e^w)^{1/L}, \quad
     s = w \; (w \ge 0), \; s_1(w) \; (w < 0),
 
-the chance up to ``w`` is at most ``exp(-e^{-s_1(w)})``, and the chance past it
-at most ``1 - (1 - e^{-w - L})^{e^L}``. Each is log-concave for ``w >= -L log
-L`` (and a row further down than that costs more than ``e^{L-1} / 2``). So the
-highest log-likelihood with them in place of the law's own, one concave
-function of ``(rho, a)``, is above every member with ``mu >= e^L``
-(:class:`_Beyond`). It tends to the Frechet law's as ``L`` grows.
+the chance up to ``w`` at most ``exp(-e^{-s_1(w)})``, and the chance past it at
+most ``1 - (1 - e^{-w - L})^{e^L}``. The last is log-concave everywhere, the
+others for ``w >= -L log L``. So the highest log-likelihood with them in place
+of the law's own, one concave function of ``(rho, a)`` (:class:`_Beyond`), is
+above every member with ``mu >= e^L`` that has no costly row: a failure or a
+unit found failed further down than that, or an interval with less than
+``e^{-K}`` of the bounding density from there on, ``K = e^{L-1} / 2``. (An
+interval that begins further down can have ``e^{-2K}`` more than that density
+gives, which adds ``e^{-K}`` a unit at most.) The members with a costly row are
+bounded by themselves (:func:`_costly`): one costs ``K - 1`` times its weight,
+and the two rows that are furthest apart, ``d``, cost ``14/15 rho d - 4`` times
+theirs, against a gain of ``log rho`` a failure. The bound tends to the Frechet
+law's value as ``L`` grows.
 
 **Whether there is a maximum.** The laws that the family tends to are a power
 law cut off above (``mu`` to 0 with ``beta mu`` held; ``_power_law_limit``),
@@ -81,6 +90,7 @@ above it, and "no" is never said.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any, NamedTuple
 
@@ -112,6 +122,8 @@ _A0, _A1 = 1.5, 0.25
 #: The ``L`` tried for the members beyond ``e^L``
 _FAR = (15.0, 20.0, 30.0, 45.0, 70.0, 100.0, 150.0)
 _MOST = 1500
+#: The most for a proof on request
+_ON_REQUEST = 6000
 _ROUNDS = 40
 
 
@@ -127,6 +139,8 @@ class _ExpoWeibull(Law):
     """The law of ``w = h (z - z_m)`` (:func:`_place`); the shape is ``log
     mu``."""
 
+    #: Measured against more digits, and not proven: what is said to be proven
+    #: rests on it
     tail = 1e-13
 
     def _parts(self, w: npt.NDArray, lam: npt.NDArray) -> tuple:
@@ -323,24 +337,28 @@ class Ceiling(NamedTuple):
     shapes: int
 
 
+def _costly(rows: Rows, L: float) -> float:
+    """What no member with ``mu >= e^L`` is above that has a row whose log
+    chance, or log density of ``w``, is below ``1 - K``, ``K = e^{L-1} / 2``
+    (the module's docstring)."""
+    ends = [rows.x, rows.l, rows.e]
+    starts = [rows.x, rows.r, rows.s]
+    first = min(np.min(v, initial=np.inf) for v in ends)
+    last = max(np.max(v, initial=-np.inf) for v in starts)
+    weights = np.concatenate([rows.n_x, rows.n_r, rows.n_l, rows.n_i])
+    least, failed = float(np.min(weights)), float(rows.n_x.sum())
+    K = 0.5 * float(np.exp(L - 1))
+    if not last > first or not failed <= least * (K + 3):
+        return np.inf
+    rho = 15 * (K + 3) / (14 * (last - first))
+    return failed * float(np.log(rho)) - 0.99 * least * (K - 1)
+
+
 def _beyond(rows: Rows, L: float, rho: float, a: float) -> float:
     """What no member with ``mu >= e^L`` is above, from near ``(rho, a)`` of
     the member at ``e^L``."""
-    # A row below -L log L costs more than K, and the others gain at most
-    # what follows, N log(rho) against the spread of the ages
-    n = rows.units
-    first = min(
-        np.min(rows.x, initial=np.inf),
-        np.min(rows.l, initial=np.inf),
-        np.min(rows.e, initial=np.inf),
-    )
-    last = max(
-        np.max(rows.x, initial=-np.inf),
-        np.max(rows.r, initial=-np.inf),
-        np.max(rows.s, initial=-np.inf),
-    )
-    K = 0.5 * float(np.exp(L - 1))
-    if not last > first or not n * (np.log(2 * n / (last - first)) + 4) < K:
+    costly = _costly(rows, L)
+    if not np.isfinite(costly):
         return np.inf
     # w here is L (z - log L), there h (z - z_m)
     h, z_m = (float(v) for v in _place(np.array(L)))
@@ -349,23 +367,40 @@ def _beyond(rows: Rows, L: float, rho: float, a: float) -> float:
     a2 = np.array([a * L / h + L * (np.log(L) - z_m)])
     top = climb(_BEYOND, rows, q, rho2, a2)
     _, _, above, t = around(_BEYOND, rows, q, top, RADIUS)
-    out = float((t.value + t.error).max() + above[0])
+    # (an interval's chance below -L log L: e^{-K} for a unit, at most)
+    apart = rows.units * float(np.exp(-0.5 * np.exp(L - 1)))
+    out = float((t.value + t.error).max() + above[0]) + apart
+    # (the three points are where every bound is log-concave)
     ends = np.concatenate([rows.x, rows.l, rows.s, rows.e])
     lowest = float(np.min(top.rho[0] * ends - top.a[0], initial=0.0))
     if not lowest > -L * np.log(L) + 1:
         return np.inf
-    return out if np.isfinite(out) else np.inf
+    return max(out, costly) if np.isfinite(out) else np.inf
 
 
 def _known_low(mu: npt.NDArray) -> npt.NDArray:
+    """That of one unit, for the first bound."""
     with np.errstate(all="ignore"):
         return np.where(mu > 0, mu * np.log(np.maximum(mu, 1e-300)) - mu, 0.0)
 
 
 def _known_high(mu: npt.NDArray) -> npt.NDArray:
-    """Its second derivative is ``(_A0 + _A1 log mu) / mu^2``."""
+    """That of one unit, for the second bound: its second derivative is ``(_A0
+    + _A1 log mu) / mu^2``."""
     lam = np.log(mu)
     return -(_A0 + _A1) * lam - 0.5 * _A1 * lam**2
+
+
+def _cells(
+    units: float, s: Shapes, known: Callable[[npt.NDArray], npt.NDArray]
+) -> npt.NDArray:
+    """``cells`` of ``s`` in ``mu``, with ``known`` for each of the
+    ``units``."""
+    mu, lam = np.exp(s.shape), 1 + np.abs(s.shape)
+    # (the rounding of known, and of mu itself, whose log is the shape)
+    size = mu * lam**2 if known is _known_low else lam**2
+    off = 16 * EPS * units * size
+    return cells(s, mu, lambda k: units * known(k), off)
 
 
 def _path(
@@ -461,13 +496,11 @@ def ceiling(
         mu = np.exp(s.shape)
         up = np.full(len(mu), np.inf)
         low = s.shape <= _TURN + 0.31
-        up[low] = cells(Shapes(*(v[low] for v in s)), mu[low], _known_low)
+        up[low] = _cells(n, Shapes(*(v[low] for v in s)), _known_low)
         # (the last of these has no pair past it)
         high = s.shape >= 0
         with np.errstate(all="ignore"):
-            second = cells(
-                Shapes(*(v[high] for v in s)), mu[high], _known_high
-            )
+            second = _cells(n, Shapes(*(v[high] for v in s)), _known_high)
         second[0] = np.inf
         up[high] = np.minimum(up[high], second)
         # (each is of the stretch that ends at its shape)
@@ -501,7 +534,7 @@ def ceiling(
 
 
 def gap(
-    data: Scaled, fit: Any, within: float, most: int = _MOST
+    data: Scaled, fit: Any, within: float, most: int = _ON_REQUEST
 ) -> float | None:
     """How far below the highest likelihood over every parameter value the
     ExpoWeibull ``fit``, ``(alpha, beta, mu)``, is at most: a number up to

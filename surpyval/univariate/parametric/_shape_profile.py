@@ -449,16 +449,20 @@ def shapes(
 
 
 def cells(
-    s: Shapes, k: npt.NDArray, known: Callable[[npt.NDArray], npt.NDArray]
+    s: Shapes,
+    k: npt.NDArray,
+    known: Callable[[npt.NDArray], npt.NDArray],
+    rounding: npt.NDArray,
 ) -> npt.NDArray:
     """What no member is above, for the shapes from ``k = 0`` to the first
     of ``s``, and from each to the next but for the last (after which there
     is no pair). ``k``, rising, is the shapes in the coordinate in which the
-    log-likelihood less ``known(k)`` is concave; ``known`` is convex, and is
-    0 at ``k = 0`` (where the first cell is of any use)."""
+    log-likelihood of all the units less ``known(k)`` is concave: ``known``
+    counts every unit. It is convex, and is 0 at ``k = 0`` (where the first
+    cell is of any use). ``rounding`` bounds that of ``known`` at each."""
     c = known(k)
-    up = s.high - c
-    down = s.low - c
+    up = s.high - c + rounding
+    down = s.low - c - rounding
     step = np.diff(k)
     # Phi is concave: past a pair of shapes it is below the line through
     # them, highest where the nearer is high and the farther low
@@ -503,7 +507,7 @@ def cells(
         )
         top = np.minimum(top, np.minimum(one, other))
     out[1:] = np.where(np.isnan(top), np.inf, top)
-    return out
+    return out + 2 * np.maximum(rounding, np.r_[0.0, rounding[:-1]])
 
 
 class Scaled(NamedTuple):

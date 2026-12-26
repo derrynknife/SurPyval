@@ -19,6 +19,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     failure_ranges,
     meeting_time,
 )
+from surpyval.univariate.parametric._maximum_on_request import shown
 from surpyval.univariate.parametric.distributions._cut_off_laws import (
     best_cut_off_law,
 )
@@ -332,6 +333,17 @@ def test_no_rise_is_refused(dist):
     x = [1, 2, 3, 4, 5, 6]
     with pytest.raises(NoFiniteMaximumError, match="mean log age"):
         dist.fit(x, c=[-1, -1, 1, -1, 1, 1])
+
+
+@pytest.mark.parametrize("dist", [GG, sp.GeneralizedF, sp.ExpoWeibull])
+def test_one_age_has_a_level_best(dist):
+    """Units only seen to have failed by an age, or to have lasted past it:
+    a whole curve of laws has the best chance of failure by then."""
+    data = sp.SurpyvalData([5, 5, 5], c=[-1, 1, -1])
+    said = shown(dist, data, [1, 1, 1, 1])
+    assert said.exists is True and "no one answer" in said.reason
+    data = sp.SurpyvalData([5, 5, 5], c=[1, 1, 1])
+    assert shown(dist, data, [1, 1, 1, 1]).exists is False
 
 
 def test_the_gamma_is_a_slice_of_the_lemma():

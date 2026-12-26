@@ -148,6 +148,32 @@ def test_the_density_less_its_known_part_is_jointly_concave():
             assert middle - (a + b) / 2 >= -mp.mpf(10) ** -20 * size
 
 
+@pytest.mark.parametrize("known", [E._known_low, E._known_high])
+def test_a_cell_is_above_every_profile_of_its_kind(known):
+    """The highest value over ``rho`` and ``a`` is ``N`` times the known
+    function plus a concave one of ``mu``. With one that has a corner inside
+    a cell, the cell's bound is not below the value there: it was, by up to
+    all of what the known function bends, while the ``N`` was left out."""
+    rng = np.random.default_rng(20261245)
+    for _ in range(200):
+        lam = np.sort(rng.uniform(0.0, 4.0, 6))
+        mu, units = np.exp(lam), 10 ** rng.uniform(0, 4)
+        corner = rng.uniform(mu[2], mu[3])
+        up, down = units * rng.exponential(1, 2) / corner
+
+        def profile(k):
+            bent = np.where(k < corner, up * (k - corner), down * (corner - k))
+            return units * known(k) + bent
+
+        value = profile(mu)
+        s = P.Shapes(lam, 0 * lam, 0 * lam, value, value)
+        top = E._cells(units, s, known)
+        assert top[3] >= profile(corner)
+        for j in range(1, 6):
+            inside = np.linspace(mu[j - 1], mu[j], 50)
+            assert top[j] >= np.max(profile(inside)) - 1e-12 * units
+
+
 def test_the_second_bound_holds_in_every_cell():
     """``v - c r + g (p D V - c) >= 0`` for ``p D <= 1`` and ``1 <= v_0 <=
     162``: with ``v = v_0 e^D`` and each of its parts taken at the end of a

@@ -1,10 +1,14 @@
 r"""One lemma of the GeneralizedGamma and the Gamma: their log-likelihood is a
-known function of the shape plus a jointly concave one, on rows of every kind.
+known function of the shape plus a jointly concave one, on failures at known
+ages, units still running, units found failed and intervals, without
+truncation. (With late entry or a window it is false: such a row takes off the
+log of a chance.)
 
 On the log age ``y`` write a GeneralizedGamma with ``Q > 0`` as ``u = rho y -
 a``, ``u = k log(G / k)``, ``G`` a Gamma(``k``) variable and ``k = 1 / Q^2``.
 
-**Lemma.** For ``N`` units (counts and weights included), the log-likelihood
+**Lemma.** On such rows, for ``N`` units (counts and weights included), the
+log-likelihood
 less ``N c(k)``, ``c(k) = k log k - k - log Gamma(k + 1)``, is jointly concave
 in ``(k, rho, a)``.
 
@@ -31,8 +35,9 @@ psi'(k)``, below 0 as ``psi'(k) > 1/k + 1/(2 k^2)``.
 *Not for the GeneralizedGamma.* There ``log rho`` is no function of ``k``, and
 no count makes the profile over ``rho`` and ``a`` concave in ``k``: at ``k``
 without bound it tends to the Normal's log-likelihood, a finite number, and a
-concave function that has a highest point falls without end past it. So where
-the best ``Q`` is above 0 it is not concave, with failures alone too."""
+concave function that has fallen below its highest value goes on falling
+without end. So where some ``Q`` above 0 beats the Normal it is not concave,
+with failures alone too."""
 
 from __future__ import annotations
 

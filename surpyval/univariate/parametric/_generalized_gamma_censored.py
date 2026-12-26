@@ -42,10 +42,10 @@ most the sum over the rows of the mean of
     g''(x) \le \tfrac16 \max(1, (1 - x)^{-2})
 
 given the row's range (that is the second derivative of ``s`` for a failure,
-at the held slope ``lambda``; for the other rows it is the inequality of
-Brascamp and Lieb, for the integral over the range and the ends together). That
-mean is bounded in closed form by the row's own ``m`` (:func:`_fourths`, with
-the proof).
+at the held slope ``lambda``; for the other rows it is Lemma 4 of
+``docs/proofs/larger_families.rst``, for the integral over the range and the
+ends together). That mean is bounded in closed form by the row's own ``m``
+(:func:`_fourths`, with the proof).
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ from ._gamma_shape_lemma import known
 from ._generalized_gamma_maximum import _h
 from ._power_law_limit import GENERALIZED_GAMMA, cut_off
 from ._shape_profile import (
+    EPS,
     RADIUS,
     Law,
     Rows,
@@ -91,7 +92,8 @@ class _GeneralizedGamma(Law):
     """The law of ``w = (log x - mu) / sigma``; the shape is ``Q``."""
 
     #: About three times the worst found (:func:`_tails`): 1.2e-13 of the log
-    #: of a chance, against 40 digits, for ``|Q|`` from 0.02 to 100
+    #: of a chance, against 40 digits, for ``|Q|`` from 0.02 to 100. It is
+    #: measured and not proven: what is said to be proven rests on it
     tail = 4e-13
 
     def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
@@ -214,7 +216,9 @@ def _shapes(
 
 def _cells(units: float, s: Shapes) -> npt.NDArray:
     """``cells`` of ``s``, whose ``|Q|`` fall, in ``k = 1 / Q^2``."""
-    return cells(s, 1 / s.shape**2, lambda k: units * known(k))
+    k = 1 / s.shape**2
+    off = 16 * EPS * units * (1 + np.abs(known(k)) + np.abs(np.log(k)))
+    return cells(s, k, lambda k: units * known(k), off)
 
 
 def _near_the_cut(
