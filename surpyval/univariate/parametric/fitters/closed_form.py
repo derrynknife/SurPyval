@@ -29,7 +29,9 @@ closed-form fit carries the same information as an optimised one --
 import autograd.numpy as np
 import numpy as onp
 from autograd import hessian
-from numpy.linalg import LinAlgError, inv, pinv
+from numpy.linalg import LinAlgError, inv
+
+from surpyval.utils.linalg import finite_pinv
 
 
 def _neg_ll_at(dist: Any, data: SurpyvalData, params: npt.NDArray) -> float:
@@ -74,10 +76,10 @@ def parameter_covariance(
         try:
             cov = inv(information)
         except LinAlgError:
-            cov = pinv(information)
+            cov = finite_pinv(information)
         if onp.isnan(cov).any():
             try:
-                cov = pinv(information)
+                cov = finite_pinv(information)
             except LinAlgError:
                 return None
     return cov

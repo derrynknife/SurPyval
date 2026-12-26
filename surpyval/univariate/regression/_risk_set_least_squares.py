@@ -27,6 +27,7 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.window_sums import WindowSums
 
 #: The least eigenvalue of the scaled sums, over the units at risk, that
@@ -134,7 +135,7 @@ def _by_rows(
     norm = np.sqrt(np.sum(rows**2, axis=0))
     if not np.all(norm > 0):
         return None
-    left, r, turn = np.linalg.svd(rows / norm, full_matrices=False)
+    left, r, turn = finite_svd(rows / norm, full_matrices=False)
     if len(r) < len(norm):
         return None
     # Whether they tell the covariates apart does not depend on how much each

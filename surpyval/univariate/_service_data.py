@@ -13,6 +13,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate._service_rate import aged, log_rate, per_point
+from surpyval.utils.linalg import finite_svd
 
 
 def _listed(rows: npt.ArrayLike) -> str:
@@ -398,7 +399,7 @@ def _left(target: npt.NDArray, others: npt.NDArray) -> float:
     """The squares left of ``target`` once the best combination of the
     columns ``others`` is taken off."""
     size = np.sqrt(np.sum(others**2, axis=0))
-    u, s, _ = np.linalg.svd(
+    u, s, _ = finite_svd(
         others[:, size > 0] / size[size > 0], full_matrices=False
     )
     basis = u[:, s > 1e-8 * np.max(s, initial=0.0)]

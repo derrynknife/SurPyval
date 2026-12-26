@@ -37,6 +37,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     family_of,
     kinds_of_data,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from . import _links
@@ -140,7 +141,7 @@ class Problem:
         rate = 0.5 * (self.d @ self.of_life) / ((W * self.d) @ self.of_life)
         part = W * _moments((rate @ self.of_life.T) * W)[0]
         total = (self.d @ self.of_life) / ((part * self.n) @ self.of_life)
-        mix = np.linalg.lstsq(self.X, self.of_life, rcond=None)[0]
+        mix = finite_lstsq(self.X, self.of_life, rcond=None)[0]
         out[:, : self.c] = np.log(total) @ mix.T
         out[:, self.c :] = rate
         return out
@@ -770,7 +771,7 @@ def shapes_of(
         return None
     X = layout.Z_share
     named = np.eye(len(lives.rows))[lives.of]
-    B = np.linalg.lstsq(X, named, rcond=None)[0]
+    B = finite_lstsq(X, named, rcond=None)[0]
     if np.max(np.abs(X @ B - named)) > 1e-8:
         return None
     share = None
@@ -810,7 +811,7 @@ def shapes_of(
             p = np.exp(at[0, :c])
             coefs = np.linalg.solve(share.rows, _links.link(link, p))
         else:
-            one = np.linalg.lstsq(X, np.ones(len(X)), rcond=None)[0]
+            one = finite_lstsq(X, np.ones(len(X)), rcond=None)[0]
             theta = at[0, :c] - b * problem.y.max() * one
             coefs = theta - B @ rate
         out = np.zeros(3 + layout.life.size + layout.share.size)
@@ -831,7 +832,7 @@ def _poisson(X: npt.NDArray, d: npt.NDArray, n: npt.NDArray) -> "float | None":
     it is not found to have one."""
     keep = (d > 0) | (n > 0)
     X, d, n = X[keep], d[keep], n[keep]
-    one = np.linalg.lstsq(X, np.ones(len(X)), rcond=None)[0]
+    one = finite_lstsq(X, np.ones(len(X)), rcond=None)[0]
     if not n.sum() > 0:
         return None
     c = one * math.log(d.sum() / n.sum())

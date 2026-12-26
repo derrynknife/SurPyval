@@ -24,6 +24,7 @@ from autograd import grad, hessian, value_and_grad
 from autograd.differential_operators import make_hvp
 from scipy.optimize import minimize
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The largest linear predictor exp can take, log(largest float).
@@ -397,7 +398,7 @@ def rises_on(
     others = [i for i in range(at.size) if i != j]
     if others and np.all(np.isfinite(H)):
         profile = axis.copy()
-        profile[others] = -np.linalg.pinv(H[np.ix_(others, others)]) @ (
+        profile[others] = -finite_pinv(H[np.ix_(others, others)]) @ (
             H[others, j]
         )
         lines.insert(0, profile)
@@ -655,7 +656,7 @@ def flat_profiles(
         v = np.zeros(at.size)
         v[j] = 1.0
         if others:
-            pinv = np.linalg.pinv(H[np.ix_(others, others)])
+            pinv = finite_pinv(H[np.ix_(others, others)])
             v[others] = -pinv @ H[others, j]
         curvature = float(v @ H @ v)
         flat = abs(curvature) <= tol
@@ -847,7 +848,7 @@ def _profile_curvature(
         return float(H[j, j])
     H_oo = H[np.ix_(others, others)]
     H_oj = H[others, j]
-    return float(H[j, j] - H_oj @ np.linalg.pinv(H_oo) @ H_oj)
+    return float(H[j, j] - H_oj @ finite_pinv(H_oo) @ H_oj)
 
 
 #: The relative accuracy to which :func:`_schur_by_products` finds a
@@ -876,8 +877,11 @@ def _schur_by_products(
     answer to rounding and one product is taken; on a runaway's plateau,
     a few. The error in the minimum is ``r' H_oo^{-1} r`` for the residual
     ``r``, which is run down to :data:`_SCHUR_RTOL` of it. ``None`` where
-    a product is not finite or it has not converged in as many steps as
-    there are parameters, plus one."""
+    ``H`` or a product is not finite, or it has not converged in as many
+    steps as there are parameters, plus one."""
+    if not np.all(np.isfinite(H)):
+        # (LAPACK can fail to return from a matrix with an infinity in it)
+        return None
     others = [i for i in range(H.shape[0]) if i != j and np.any(H[i] != 0.0)]
     try:
         with ignoring_warnings(message="Output seems independent"):
@@ -888,7 +892,7 @@ def _schur_by_products(
             Hw = np.asarray(hvp(w), dtype=float)
             if not others:
                 return float(Hw[j]) if np.isfinite(Hw[j]) else None
-            M = np.linalg.pinv(H[np.ix_(others, others)])
+            M = finite_pinv(H[np.ix_(others, others)])
             r = -Hw[others]
             z = M @ r
             rz = float(r @ z)
@@ -984,7 +988,7 @@ def _profile(
     try:
         # The pseudo-inverse: a parameter with no curvature to rounding (a
         # frailty variance at its boundary of 0) is not moved.
-        inv_rr = np.linalg.pinv(H[np.ix_(rest, rest)])
+        inv_rr = finite_pinv(H[np.ix_(rest, rest)])
         v[rest] = -inv_rr @ H[rest, j]
         # Newton steps on the other parameters, with the coefficient held
         # and their Hessian held at its value at x; a step that does not

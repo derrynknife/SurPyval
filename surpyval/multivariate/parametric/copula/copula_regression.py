@@ -22,6 +22,7 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.fitter import singleton_fitter
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_gap,
@@ -733,7 +734,7 @@ class _Fit:
         n = onp.asarray(self.data.n, dtype=float)
         W, k = self.dependence.W, layout.n_cop
         if W is not None:
-            cov[:k, :k] = 4.0 * onp.linalg.pinv(W.T @ (n[:, None] * W))
+            cov[:k, :k] = 4.0 * finite_pinv(W.T @ (n[:, None] * W))
         else:
             bound = layout.bounds[0]
             at = float(layout.values[0])

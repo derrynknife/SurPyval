@@ -89,6 +89,8 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
+
 #: The certificate a verified maximum meets, per unit: the log-likelihood is
 #: within ``N * GAP_TOL`` of its maximum.
 GAP_TOL = 1e-9
@@ -365,7 +367,7 @@ def _polish(A: npt.NDArray, w: npt.NDArray, found: Solution) -> Solution:
     B, p = A[:, held], found.p[held]
     for _ in range(4):
         u = B @ p
-        _, s, Vt = np.linalg.svd(np.sqrt(w)[:, None] / u[:, None] * B)
+        _, s, Vt = finite_svd(np.sqrt(w)[:, None] / u[:, None] * B)
         rank = int(np.sum(s > _RANK * s[0]))
         V = Vt[:rank]
         p = p + ((V @ ((w / u) @ B - 1.0)) / s[:rank] ** 2) @ V
@@ -446,7 +448,7 @@ class Face:
         cols = np.flatnonzero(among)
         if not len(cols):
             return out
-        _, s, Vt = np.linalg.svd(self._rows[:, cols], full_matrices=True)
+        _, s, Vt = finite_svd(self._rows[:, cols], full_matrices=True)
         rank = int(np.sum(s > _RANK * s[0]))
         out[cols] = (np.abs(Vt[rank:]) > 1e-9).any(axis=0)
         return out

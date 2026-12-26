@@ -748,3 +748,20 @@ def test_the_memory_a_count_takes():
     finally:
         tracemalloc.stop()
     assert most < 400e6
+
+
+def test_a_mean_that_is_no_number_is_no_check(monkeypatch):
+    # The mean by the counts checks the chances. One that came out nan was
+    # dropped by Python's max, and the chances passed as checked
+    model = GRP([10.0, 3.0], 0.5, kijima="i", dist=sp.Weibull)
+    assert rc.at_least(model, 20.0)[1] <= rc.TOL
+    true, solving = rc.LastFailureCount.count, []
+
+    def no_count(self, at):
+        solving.append(at)
+        # (the first says how many numbers of events to follow)
+        return true(self, at) * (1.0 if len(solving) == 1 else np.nan)
+
+    monkeypatch.setattr(rc.LastFailureCount, "count", no_count)
+    _, change = rc.at_least(model, 20.0)
+    assert len(solving) > 1 and not change <= rc.TOL

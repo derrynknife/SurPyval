@@ -64,7 +64,12 @@ from surpyval._bootstrap import (
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
-from surpyval.utils.linalg import psd_floor, scale_free_hessian
+from surpyval.utils.linalg import (
+    finite_lstsq,
+    finite_pinv,
+    psd_floor,
+    scale_free_hessian,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 from .population import reml_estimate_woodbury
@@ -133,7 +138,7 @@ def no_maximum(path: Any, mean: npt.NDArray, xs: list, ys: list) -> Any:
     for x, y in zip(xs, ys):
         X = np.asarray(path.jacobian(x, *mean))
         y = np.asarray(y, dtype=float)
-        beta = np.linalg.lstsq(X, y, rcond=None)[0]
+        beta = finite_lstsq(X, y, rcond=None)[0]
         coefficients.append(beta)
         total += float(y @ y)
         n += len(y)
@@ -203,7 +208,7 @@ class InducedFit:
         self.tril = np.tril_indices(p)
         self.T = np.linalg.inv(np.linalg.qr(np.vstack(x_list))[1])
         x_list = [x @ self.T for x in x_list]
-        self.beta0 = np.linalg.lstsq(
+        self.beta0 = finite_lstsq(
             np.vstack(x_list), np.concatenate(y_list), rcond=None
         )[0]
         resid = [y - x @ self.beta0 for x, y in zip(x_list, y_list)]
@@ -246,10 +251,7 @@ class InducedFit:
         # better (a quadratic path's five units read three times each
         # stopped 17 in log-likelihood short from the first alone)
         betas = np.array(
-            [
-                np.linalg.lstsq(x, r, rcond=None)[0]
-                for x, r in zip(x_list, resid)
-            ]
+            [finite_lstsq(x, r, rcond=None)[0] for x, r in zip(x_list, resid)]
         )
         own = np.concatenate(
             [
@@ -479,9 +481,7 @@ class InducedFit:
         ):
             self.gain = np.inf
             return
-        self.gain = 0.5 * float(
-            grad @ np.linalg.pinv(H, hermitian=True) @ grad
-        )
+        self.gain = 0.5 * float(grad @ finite_pinv(H, hermitian=True) @ grad)
 
     @property
     def converged(self) -> bool:

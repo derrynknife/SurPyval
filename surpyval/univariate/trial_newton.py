@@ -21,6 +21,8 @@ from collections.abc import Callable
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_lstsq
+
 __all__: list[str] = []
 
 #: The most steps taken.
@@ -128,7 +130,7 @@ def climb(
             try:
                 step = np.linalg.solve(info, score)
             except np.linalg.LinAlgError:
-                step = np.linalg.lstsq(info, score, rcond=None)[0]
+                step = finite_lstsq(info, score, rcond=None)[0]
             rise = float(score @ step)
             if not (np.isfinite(rise) and rise >= 0):
                 return b, now, False
