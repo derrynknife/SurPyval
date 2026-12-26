@@ -24,18 +24,18 @@
    * - InverseGaussian
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued)
-     - Condition mostly checked (argued)
+     - Condition mostly checked (argued); fit shown to be the best (argued)
+     - Condition mostly checked (argued); fit shown to be the best (argued)
    * - Gamma, Beta
      - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued)
-     - Condition checked (argued)
-     - Condition checked (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued) (but for a Beta without failures at two different ages)
    * - Gompertz
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued)
-     - Condition mostly checked (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition mostly checked (argued); fit shown to be the best (argued)
    * - GeneralizedGamma
      - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
      - Open

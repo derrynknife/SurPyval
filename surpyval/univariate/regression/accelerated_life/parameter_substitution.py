@@ -15,7 +15,12 @@ from surpyval.univariate.parametric.fitters import (
     identity,
     verify_or_polish,
 )
-from surpyval.univariate.parametric.fitters.concave import life_coordinates
+from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
+    life_coordinates,
+    life_terms,
+)
+from surpyval.univariate.parametric.fitters.gamma_proof import Lives
 from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
@@ -849,6 +854,35 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             self.dist, place, form, names, rows, data, held
         )
 
+    def _gamma_lives(self, data: SurpyvalData) -> "Callable | None":
+        """What :func:`prove_verdict` asks for beside the coordinates: the
+        lives of a Gamma whose log life is a sum, at the parameters of the
+        search (its placeholder, and a factor of the life as its log);
+        ``None`` for any other."""
+        life = self.life_model
+        form = life._linear_form()
+        if (
+            family_of(self.dist) != "Gamma_"
+            or form is None
+            or not form.of_log
+            or not type(life).__module__.startswith(LIFE_MODELS_HERE)
+        ):
+            return None
+        names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
+        sums = life_terms(form, names, np.asarray(data.Z, dtype=float))
+        constant = names.index(form.constant)
+        at_shape = 1 - self.param_map[self.life_parameter]
+
+        def lives(params: np.ndarray, held: dict) -> "Lives | None":
+            if set(held) != {1 - at_shape}:
+                return None
+            shape = float(params[at_shape])
+            c = -np.asarray(params[2:], dtype=float)
+            c[constant] -= np.log(shape) / sums.design[0, constant]
+            return Lives(shape, sums.design, c, -sums.known)
+
+        return lives
+
     def _judge(
         self,
         fun: Callable,
@@ -889,6 +923,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             data,
             maps,
             free,
+            self._gamma_lives(data),
         )
         if verdict.gap is None:
             return verdict._replace(res=res)

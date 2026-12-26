@@ -1361,6 +1361,14 @@ class FitInputsMixin:
         for what the proof learnt of the data, keyed by them."""
         return None
 
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """:meth:`_ceiling_above_fit` for a fit with the parameters ``held``
+        (their positions) fixed, over every value of the others; ``None``
+        where there is no such proof (the default)."""
+        return None
+
     def _warn_if_nearly_level(self, results: dict) -> None:
         """Warn of a maximum, a proven one too, that the data hardly
         determine; nothing by default."""

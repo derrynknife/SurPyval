@@ -31,6 +31,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import coordinates
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -97,7 +98,7 @@ def one_sample_exists(model: Any) -> Existence:
     ... )
     >>> model = surv.Gamma.fit([4, 7, 9, 12, 15], c=[0, 0, 1, 0, 1])
     >>> model.maximum, one_sample_exists(model).exists
-    ('not proven', True)
+    ('verified', True)
     """
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
@@ -192,11 +193,21 @@ def _on_the_page(model: Any) -> bool:
     )
 
 
+#: The ceilings of the families that are not concave on every kind of rows
+_CEILINGS = {
+    "Gamma_": "Theorem 11",
+    "Gompertz_": "Theorem 12",
+    "InverseGaussian_": "Theorem 14",
+    "Beta_": "Theorem 15",
+}
+
+
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
-    windows and with no option, and for a limited share on failures and
-    running units. ``""`` for any other.
+    windows and with no option, for a limited share on failures and running
+    units, and for a Gamma, Beta, Gompertz or InverseGaussian on rows that
+    need a ceiling. ``""`` for any other.
 
     Examples
     --------
@@ -207,6 +218,19 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
+    name = type(model.dist).__name__
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if name in _CEILINGS and plain:
+        if model._user_fixed_idx() or model.data is None:
+            return ""
+        model._ensure_surv_data()
+        data = model.surv_data
+        # (elsewhere tangent planes serve, or a window ends)
+        if coordinates(model.dist, data, {}) is not None or np.any(
+            np.isfinite(data.tr_unique)
+        ):
+            return ""
+        return f"proofs/gamma_beta_gompertz: {_CEILINGS[name]}"
     if not _on_the_page(model):
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()

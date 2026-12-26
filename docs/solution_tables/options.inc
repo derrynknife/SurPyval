@@ -33,9 +33,12 @@
    * - The position ``fixed`` (``alpha``, ``mu``)
      - A failure at the fixed value does not explain every row; and, with no exact failure and no interval, the chance of failure rises with age about it (units all looked at once, at that age, leave a whole curve).
      - The same.
+   * - A parameter of a Gamma, a Beta, a Gompertz or an InverseGaussian ``fixed``
+     - Some unit was running at some age. For the first three, some unit is known to have failed. For an InverseGaussian, a failure at its fixed mean does not explain every row; or, with ``lam`` fixed, not too many units outlasted the failures.
+     - Condition checked (:doc:`Theorems 5 and 6 </proofs/gamma_beta_gompertz>`). Fit argued, but for a shape of a Beta held below 1 beside censored rows.
    * - A parameter of another family ``fixed``
      - No condition is worked out in advance
-     - Fit argued on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
+     - Fit argued on some data: a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
    * - ``MixtureModel``
      - *No* solution where a component can shrink onto one exact failure; those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
      - Known, and said (``"local maximum"``).

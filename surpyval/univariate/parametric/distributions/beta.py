@@ -105,6 +105,20 @@ class Beta_(OptimisedFitMixin, ParametricFitter):
             p = 1.0, 1.0
         return np.asarray(p, dtype=float)
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on
+        censored rows without windows and two exact failures at different
+        ages, where a ceiling over triangles shows it to be within
+        ``PROVEN_WITHIN`` of it for little work (``fitters.beta_proof``)."""
+        from surpyval.univariate.parametric.fitters.beta_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        return gap(surv_data, params, AT_A_FIT)
+
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
 

@@ -375,7 +375,7 @@ def test_a_saved_proof_that_is_none_is_refused(entry):
 
 
 def test_a_proof_and_a_quick_answer_are_both_saved():
-    model = sp.Gamma.fit(X, c=[0, 0, 1, 0, 1])
+    model = sp.Hypoexponential.fit(X, c=[0, 0, 1, 0, 1], stages=2)
     model._proof = MaximumCheck.peak(1e-4, region="inside")
     again = sp.from_dict(json.loads(model.to_json()))
     for each in (model, again):

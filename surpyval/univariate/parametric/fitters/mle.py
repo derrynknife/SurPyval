@@ -2366,9 +2366,10 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     """How far below the maximum the answer of ``search`` is at most, by
     the family's own proof (``dist._ceiling_above_fit``: the
     GeneralizedGamma's on failures at known ages), where it is no more than
-    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit, with every
-    parameter free and the hazard ratio 1, and not in a bootstrap's or a
-    jackknife's refits (``estimates_only``), whose label nobody reads."""
+    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit (a parameter held:
+    ``dist._ceiling_with_held``) with the hazard ratio 1, and not in a
+    bootstrap's or a jackknife's refits (``estimates_only``), whose label
+    nobody reads."""
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
     if (
@@ -2376,7 +2377,6 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
         or model.offset
         or model.lfp
         or model.zi
-        or len(info["fixed_idx"])
         or search.runaway
         or getattr(model, "hr", 1.0) != 1.0
         or not len(x)
@@ -2384,10 +2384,22 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     ):
         return None
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
-    gap = model.dist._ceiling_above_fit(
-        model.surv_data, params, _ONE_FIT.get()
-    )
+    held = [int(i) for i in info["fixed_idx"]]
+    if held:
+        gap = model.dist._ceiling_with_held(model.surv_data, params, held)
+    else:
+        gap = model.dist._ceiling_above_fit(
+            model.surv_data, params, _ONE_FIT.get()
+        )
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
+def _over_the_valley() -> npt.NDArray | None:
+    """The parameters of a more likely member that the family's own proof met
+    on its way to another peak (a Gompertz's, found failed by some ages and
+    running at others, can have two), to search again from; else ``None``."""
+    memo = _ONE_FIT.get()
+    return None if memo is None else memo.pop("higher", None)
 
 
 def _over_an_entry(
@@ -2546,12 +2558,15 @@ def mle(model: "Parametric") -> Any:
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
-        results["_unproven"] = known is not None and not proven
-        results["_higher_peak"] = (
-            None
-            if proven
-            else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
+        results["_unproven"] = (
+            known is not None and not known.quiet and not proven
         )
+        above = _over_the_valley()
+        if above is None and not proven:
+            above = _over_an_entry(
+                model, search, fun, args, u_full, neg_ll_val
+            )
+        results["_higher_peak"] = above
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

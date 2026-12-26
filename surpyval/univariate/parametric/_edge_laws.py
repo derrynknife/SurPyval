@@ -205,9 +205,10 @@ def half_fail_at_once(rows: Ranges) -> Edge:
     return edge._replace(log_likelihood=float(edge[0] - jacobian))
 
 
-def infinite_mean(rows: Ranges) -> Edge:
+def infinite_mean(rows: Ranges, h: "float | None" = None) -> Edge:
     """The InverseGaussian with an infinite mean, ``F(x) = 2 Phi(-h /
-    sqrt(x))``; ``value`` is ``h``, the root of ``lam``."""
+    sqrt(x))``; ``value`` is ``h``, the root of ``lam``: the best one, or
+    the one given."""
     r = _by_kind(rows)
     log_2 = np.log(2.0)
 
@@ -242,7 +243,8 @@ def infinite_mean(rows: Ranges) -> Edge:
                 )
             )
 
-    h = _peak(slope, _middle(rows) ** 0.5)
+    if h is None:
+        h = _peak(slope, _middle(rows) ** 0.5)
     with np.errstate(all="ignore"):
         ll = (
             np.sum(

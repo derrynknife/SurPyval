@@ -367,6 +367,18 @@ class DistributionalFitter(
         or ``None`` where none are known."""
         return _concave.life_alone(self, data, held)
 
+    def _own_gap(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        log_likelihood: float,
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, where it
+        is proven to be within 1e-6 in another way than by a concave
+        log-likelihood (a Gamma's with few failures); else ``None``."""
+        return _concave.gamma_gap(self, data, held, params, log_likelihood)
+
     def _start(
         self,
         data: SurpyvalData,
@@ -2043,7 +2055,14 @@ def _prove(
         return _prove_shapes(shapes, fun, verdict, space)
     where = bound._concave(data, held)
     if where is None:
-        return verdict
+        if verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        with np.errstate(all="ignore"):
+            params = np.asarray(space.to_natural(x), dtype=float)
+        gap = bound._own_gap(data, held, params, -float(verdict.res.fun))
+        if gap is None:
+            return verdict
+        return verdict._replace(maximum="verified", gap=gap)
     free = np.array(space.free, dtype=int)
 
     def natural(v: Any) -> Any:

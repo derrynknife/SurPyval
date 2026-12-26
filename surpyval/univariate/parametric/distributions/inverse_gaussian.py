@@ -239,6 +239,28 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
             var = var if var > 0 else mean**2
         return onp.array([mean, mean**3 / var])
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on any
+        rows without windows, where a ceiling over one number shows it to be
+        within ``PROVEN_WITHIN`` of it for little work
+        (``fitters.inverse_gaussian_proof``)."""
+        from ..fitters.inverse_gaussian_proof import AT_A_FIT, gap
+
+        return gap(surv_data, params, AT_A_FIT)
+
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """The same with the mean held
+        (``fitters.inverse_gaussian_proof``)."""
+        from ..fitters.inverse_gaussian_proof import AT_A_FIT, gap
+
+        if held != [0]:
+            return None
+        return gap(surv_data, params, AT_A_FIT, mean_held=True)
+
     def log_df(self, x: Numeric, mu: Boxable, lam: Boxable) -> Boxable:
         x_pos = positive_or_one(x)
         top = onp.isposinf(onp.asarray(getval(x_pos), dtype=float))

@@ -27,7 +27,7 @@
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Gompertz
-     - Fit shown to be the best on failures and running units (argued), else open
+     - Fit shown to be the best (argued)
      - Open
      - Open
    * - Uniform (failures only)
