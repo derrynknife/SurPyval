@@ -37,8 +37,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 126
    * - How many peaks?
-     - 14
-     - 8
+     - 22
+     - 0
      - 0
      - 274
    * - Does a climb with halved steps reach it?
@@ -992,7 +992,7 @@ Frailty
      - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`
-     - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - No, *proven*: :doc:`Theorem 8 </proofs/recurrent_frailty>`
      - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
@@ -1000,7 +1000,7 @@ Frailty
      - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
-     - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
      - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
@@ -1008,7 +1008,7 @@ Frailty
      - Watched from age 0 (for ``CoxLewis`` from any age)
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`
-     - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
      - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 8 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
@@ -1032,7 +1032,7 @@ Frailty
      - Any that it takes
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 15 </proofs/recurrent_frailty>`
-     - No limit, *written, not read*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
      - At the fit; on request: any other, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>`, :doc:`Theorem 16 </proofs/recurrent_frailty>` (a variance that is given)
      - ``recurrent/regression/_cox_frailty_proof.py``

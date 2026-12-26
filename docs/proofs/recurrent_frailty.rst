@@ -353,9 +353,8 @@ By Theorem 2, 10 or 15 there is a best answer. It is as high as the second point
 so it is not :math:`(1, 0)`, nor any point with :math:`\theta = 0`. It is another
 peak. :math:`\blacksquare`
 
-The most peaks there can be is not known, nor how many can be equally good.
-Whether the log-normal and the inverse Gaussian likelihoods can have two is not
-proven here. With the same exposure in every cluster and a constant rate the
+Over all data there is no limit to the peaks, for any of the three laws (Theorem
+26). How many can be equally good is not known. With the same exposure in every cluster and a constant rate the
 gamma has one: a variance of 0 where :math:`\sum (n_g - \bar n)^2 \le \sum n_g`,
 and one above 0 otherwise (Levin and Reeds 1977).
 
@@ -1350,7 +1349,10 @@ fit that is best.*
 
 *Proof.* *Large variances.* By the proof of Theorem 18 there are
 :math:`\Theta_c` and :math:`\Theta_i` past which :math:`L` is below the fit. The
-bounds there are numbers that fall as the variance grows.
+bounds there are numbers that fall as the variance grows: in :math:`a = 1 /
+\theta`, with :math:`k(a) = \log a - F(a)`, which falls, the slope of
+:math:`J(n, n, \theta)` is :math:`k(a) - k(a + n) \ge 0`, and that of
+:math:`\log \rho` is :math:`k(a) > 0`.
 
 *The rest.* Cut :math:`[0, \Theta_c] \times [0, \Theta_i]` into cells. A cell off
 0 has the bound of Lemma 9; one that has a side at 0 has the term :math:`n
@@ -1362,7 +1364,10 @@ with the size of the cell. At a side at 0, :math:`P` is below the fit by a fixed
 number, as it is continuous and no best variance is 0, and :math:`\kappa(\delta)
 \to 0`. So the splitting ends. :math:`\blacksquare`
 
-It takes a few hundred ceilings, on request. Where a best variance is 0 it does
+It takes a few hundred ceilings as a rule, and some thousands at times, on request;
+where 6,000 are not enough nothing is said. The integral over a cluster's factor
+is by the trapezoidal rule with steps of 0.15 at most in its log. For each cluster
+:math:`10^{-11}` is left free for that, which is an estimate and not a bound. Where a best variance is 0 it does
 not end: :math:`P` falls from there more slowly than :math:`n \kappa` rises, or
 may. That a nested fit at a variance of 0 is the best is not proven.
 
@@ -1422,8 +1427,9 @@ somewhere between :math:`a_i` and :math:`a_i \sqrt R` than at both, for each
 It is one of :math:`L`: the best :math:`l` is continuous in :math:`\theta`, and no
 other :math:`l` is higher.
 
-*The other models.* For ``RecurrentCoxFrailty`` every item is at risk at every
-jump, so that :math:`A_g` is :math:`T_g` times the sum of the jumps, and the shares
+*The other models.* For ``RecurrentCoxFrailty`` take the events at different times
+(Efron's weights for ties would change the :math:`A_g`), and a covariate that is
+constant, which is left out. Every item is at risk at every jump, so that :math:`A_g` is :math:`T_g` times the sum of the jumps, and the shares
 of the jumps split off as the ages do. For ``pooled_rate`` for rates :math:`T_g` is
 the exposure. For probabilities let :math:`R'` be the factor on the trials in the
 proof of Theorem 12: as it grows the likelihood tends to that of the counts,
