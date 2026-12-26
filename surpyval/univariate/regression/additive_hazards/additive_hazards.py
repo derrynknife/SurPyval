@@ -78,7 +78,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -102,6 +102,7 @@ from ..regression_data import (
     prepare_Z,
     semi_parametric_inputs,
 )
+from ._lin_ying_bounds import LinYingBoundsMixin
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -120,7 +121,8 @@ def _validate(
         n,
         censoring=(
             "The additive hazards model supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. "
+            + who_takes("inspected", "regression")
         ),
     )
     if np.any(x_arr < 0):
@@ -161,7 +163,7 @@ def _aliased(
         return np.arange(Z.shape[1])
     Zc = Z - (exposure @ Z) / total
     spread = exposure @ Zc**2
-    return aliased_columns(A, Z.shape[0], constant_columns(Z), spread)
+    return aliased_columns(A, Z, constant_columns(Z), spread)
 
 
 class _Sums(NamedTuple):
@@ -182,7 +184,7 @@ class _Sums(NamedTuple):
     d_at: npt.NDArray
 
 
-def _estimating_equations(
+def estimating_equations(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, Z: npt.NDArray
 ) -> _Sums:
     """The sums of Lin and Ying's estimating equations on the checked
@@ -252,6 +254,7 @@ def _baseline(
 
 @names_its_missing_bounds
 class AdditiveHazardsModel(
+    LinYingBoundsMixin,
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
@@ -962,7 +965,7 @@ class AdditiveHazards_(FitterRepr):
         """
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         unique_x, bucket, Zbar = sums.unique_x, sums.bucket, sums.Zbar
         A, b, w_event = sums.A, sums.b, sums.w_event
 
@@ -1124,7 +1127,7 @@ class AdditiveHazards_(FitterRepr):
         refuse_weights(w)
         x, c, n, Z = _validate(x, Z, c, n)
         p = Z.shape[1]
-        sums = _estimating_equations(x, c, n, Z)
+        sums = estimating_equations(x, c, n, Z)
         # The coefficients are rates: penalised in the unit of the mean
         # follow-up, the fit does not depend on the unit of time.
         tau = float(n @ x / n.sum())

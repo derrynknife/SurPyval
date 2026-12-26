@@ -27,6 +27,7 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     not_estimated_bound,
@@ -86,7 +87,9 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     else:
         Zc = Z
         constant = np.all(Z == 0, axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant)
+    aliased = aliased_columns(
+        Zc.T @ Zc, Rows(Z, intercept=bool(intercept)), constant
+    )
     if aliased.size:
         warn_aliased(
             aliased,
@@ -187,6 +190,11 @@ class ProportionalIntensityModel(
     is_tvc: bool = False
     _tvc_fit_rows: dict
     n_items: int
+    #: The covariates at which the baseline is held, where the model was
+    #: fitted to covariates less them (a Bayesian fit's at their means,
+    #: where the baseline at 0 has no number): its predictions take the
+    #: covariates as they are, less ``center``. ``None``: at 0.
+    center: "np.ndarray | None" = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"not
     #: applicable"`` for a model built from its parameters, ``"unknown"``
@@ -349,7 +357,12 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return one_value_per_row(Z, p)
+        out = one_value_per_row(Z, p)
+        # (read by models that borrow these methods without the attribute)
+        center = getattr(self, "center", None)
+        if center is None:
+            return out
+        return np.asarray(out, dtype=float) - center
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -1141,6 +1154,9 @@ class ProportionalIntensityModel(
                 "Z has a missing (NaN) value; it is one unit's covariate "
                 "vector, so every value is needed to simulate its events."
             )
+        center = getattr(self, "center", None)
+        if center is not None:
+            return Z_arr - center
         return Z_arr
 
     def _cif_args(self) -> tuple:

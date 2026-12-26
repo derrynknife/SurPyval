@@ -20,7 +20,9 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.weights import (
+    as_weighted,
     effective_sample_size,
+    mean_weight,
     refuse_weighted,
     row_scores,
     sandwich,
@@ -54,12 +56,12 @@ def make_robust(model: Any) -> None:
     model.weighted = True
     model.effective_n = effective_sample_size(data.n, data.w)
     # The fit searched with the weights scaled to sum to the units
-    # (``likelihood_weights``); its value is reported with the weights as
-    # given, as R's ``survreg`` reports it.
-    n = np.asarray(data.n, dtype=float)
-    scale = float(np.sum(n * data.w) / n.sum())
+    # (``likelihood_weights``); its value, and how far below the maximum it
+    # can be, are reported with the weights as given.
+    scale = mean_weight(data.n, data.w)
     if getattr(model, "_neg_ll", None) is not None:
-        model._neg_ll = model._neg_ll * scale
+        model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
+    model.maximum_gap = as_weighted(model.maximum_gap, data.n, data.w)
     cov = model._covariance
     if cov is None:
         return

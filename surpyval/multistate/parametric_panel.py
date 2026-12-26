@@ -464,7 +464,7 @@ class _PanelFit:
         units = None
         if cls._regression:
             units = _joint.coefficient_units(
-                models, pdata.Z[pdata.intervals() - 1]
+                models, pdata.Z[pdata.intervals() - 1], pdata.x
             )
         if clock == "forward":
             lik.plan(models)
@@ -494,14 +494,13 @@ class _PanelFit:
             models,
             lik.neg_ll,
             what,
-            polish=True,
+            float(pdata.intervals().size),
             central=True,
             units=units,
-            warn=False,
         )
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         if joint.maximum == "unverified":
-            _joint.warn_not_definite(what)
+            _joint.warn_not_definite(what, joint.step is not None)
         if cls._regression:
             from surpyval.multistate._ridge import flag_ridge, visit_moves
 
@@ -815,6 +814,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     @classmethod
     @takes_unit
     @refuses_misclassification
+    @refuses_surpyval_data
     def fit(
         cls,
         x: npt.ArrayLike,

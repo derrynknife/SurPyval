@@ -68,6 +68,7 @@ from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters, who_takes
 
 from .._aliasing import expand, fit_columns
 from .._discrete_baseline import refuse_discrete_baseline
@@ -563,7 +564,7 @@ def grouped_rows(
     if exact_only and not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "Frailty fitting supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
     if x.ndim == 2 and not np.any(c == 2):
@@ -658,11 +659,12 @@ def grouped_rows(
     )
 
 
-def _refuse_bayes_rows(name: str, what: str) -> ValueError:
-    """The refusal of a Bayesian fit to rows its likelihood lacks."""
+def _refuse_bayes_rows(name: str, what: str, given: str) -> ValueError:
+    """The refusal of a Bayesian fit to rows its likelihood lacks, which
+    ``fit`` is ``given`` as an argument."""
     return ValueError(
         f"{name} does not take {what}. The maximum-likelihood fit, "
-        "fit(..., tl=...), does, and param_cb(method='lr') bounds its "
+        f"fit(..., {given}=...), does, and param_cb(method='lr') bounds its "
         "parameters; this posterior is built on the likelihood of exact and "
         "right-censored rows."
     )
@@ -1191,6 +1193,8 @@ class FrailtyFitter(FitterRepr):
         model.entry_selects = rows.entry_selects
         return model
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: Any,
@@ -1321,7 +1325,7 @@ class FrailtyFitter(FitterRepr):
                     "fit."
                 )
             if key in ("tl", "tr", "t", "entry_selects"):
-                raise _refuse_bayes_rows(name, f"delayed entry ({key})")
+                raise _refuse_bayes_rows(name, f"delayed entry ({key})", "tl")
             raise ValueError(
                 f"{name} does not take {key}. It takes the data (x, Z, c, "
                 "n, groups), priors, method and importance."
@@ -1336,10 +1340,10 @@ class FrailtyFitter(FitterRepr):
             flags = xcnt_handler(held, c, n, group_and_sort=False)[1]
         if np.isin(np.asarray(flags), (-1, 2)).any():
             raise _refuse_bayes_rows(
-                name, "left- or interval-censored rows (c = -1 or 2)"
+                name, "left- or interval-censored rows (c = -1 or 2)", "c"
             )
         if entry is not None and np.any(entry > self.dist.support[0]):
-            raise _refuse_bayes_rows(name, "delayed entry (tl)")
+            raise _refuse_bayes_rows(name, "delayed entry (tl)", "tl")
         return _fit(
             self,
             x,
@@ -1352,6 +1356,7 @@ class FrailtyFitter(FitterRepr):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: pd.DataFrame,

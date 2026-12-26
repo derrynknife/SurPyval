@@ -84,6 +84,7 @@ from ..regression_data import (
     serialise_covariate_meta,
 )
 from . import _frailty_bounds
+from ._curve_bounds import CurveBoundsMixin
 from ._entry_interval import ENTRY_SELECTS
 from .families import (
     LAPLACE_FAMILIES,
@@ -856,7 +857,7 @@ class _SharedFrailty(
 
 
 @names_its_missing_bounds
-class FrailtyModel(_SharedFrailty):
+class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
     """A fitted shared-frailty proportional-hazards model.
 
     See :class:`FrailtyFitter` for how one is produced. Prediction methods

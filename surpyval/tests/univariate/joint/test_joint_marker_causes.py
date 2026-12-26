@@ -508,14 +508,27 @@ def test_compare_links_of_one_marker_takes_modes():
     assert "seal: temperature.marker_effect" in slope.parameter_names
 
 
-def test_what_the_fit_of_modes_cannot_take_is_refused():
-    from surpyval import JointAFT
-
-    data = _data(60, seed=5)
-    with pytest.raises(ValueError, match="JointAFT.*JointPH"):
-        JointAFT(Weibull, PATHS).fit(**data)
-    with pytest.raises(ValueError, match="two-stage.*how='MLE'"):
-        _fitter().fit(**data, how="two-stage")
+def test_two_stages_fit_each_mode_by_itself():
+    # the second stage of a mode is that of the model without modes to the
+    # same items, the other mode's failures as items still running
+    data = _data(150, seed=5)
+    both = _fitter().fit(**data, how="two-stage")
+    names = both.parameter_names
+    got = dict(zip(names, zip(both.params, both.standard_errors())))
+    for mode in ("bearing", "seal"):
+        own = dict(data, c=np.where(data["e"] == mode, 0, 1))
+        del own["e"]
+        alone = _fitter().fit(**own, how="two-stage")
+        se = alone.standard_errors()
+        for k, name in enumerate(alone.parameter_names):
+            if name in names:
+                want = (alone.params[k], se[k])
+                np.testing.assert_allclose(got[name], want, rtol=1e-12)
+            else:
+                want = (alone.params[k], se[k])
+                np.testing.assert_allclose(
+                    got[f"{mode}: {name}"], want, rtol=1e-9
+                )
 
 
 def test_an_unknown_mode_is_the_sum_of_the_known_ones():

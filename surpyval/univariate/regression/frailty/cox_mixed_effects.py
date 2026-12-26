@@ -81,7 +81,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -108,6 +108,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import MixedEffectsCurvesMixin
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -649,9 +650,7 @@ def _prepare(
     if not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "The mixed-effects Cox model supports only observed (c=0) and "
-            "right-censored (c=1) rows; fit interval or left-censored "
-            "data with a parametric frailty model, "
-            "Frailty(Weibull, family='lognormal')."
+            "right-censored (c=1) rows. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
     if x.ndim == 2:
@@ -1081,6 +1080,7 @@ def _term_record(
 
 @names_its_missing_bounds
 class CoxMixedEffectsModel(
+    MixedEffectsCurvesMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,

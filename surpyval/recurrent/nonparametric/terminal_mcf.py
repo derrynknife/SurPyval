@@ -59,7 +59,10 @@ from surpyval.utils.recurrent_utils import (
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import NO_LIKELIHOOD, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -800,6 +803,7 @@ class TerminalMCF(SerialisableMixin):
         return out
 
     @classmethod
+    @refuses_other_letters()
     @column_arguments("x", "i", "c", "terminal", "n", "tl")
     def fit_from_df(
         cls,

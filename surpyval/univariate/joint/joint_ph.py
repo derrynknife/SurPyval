@@ -74,11 +74,12 @@ from ._likelihood import (
 )
 from ._markers import (
     marker_start,
+    refuse_what_ties_modes,
     settled_marker_start,
     survival_stage,
     survival_start,
 )
-from ._no_shape import Straight, limit_of
+from ._no_shape import Straight, limit_of, warn_small_shapes
 from .compare import LinkComparison, compare_links
 from .joint_model import (
     HOWS,
@@ -101,6 +102,13 @@ _AGE_KNOWN = 1e-6
 _ROUNDS = 10
 #: ... and from it along the way to a shape of 0 (:func:`_towards_no_shape`).
 _STRAIGHT_ROUNDS = 40
+#: How far one round goes with its nodes held where they are, at most, in
+#: standard errors of a parameter (the whitening's), and by how much less the
+#: next goes after one whose step was too long for its nodes. One of a fit
+#: with late entry went 350,000 of them, in 5,000 steps that took minutes and
+#: led nowhere.
+_HELD_WITHIN = 50.0
+_HELD_LESS = 5.0
 #: Rounds stop once the log-likelihood moves less than this between them
 #: (relative, with an absolute floor of the same in log-likelihood units).
 _ROUND_TOL = 1e-10
@@ -690,14 +698,20 @@ class JointPHFitter(FitterRepr):
             failing and not another, and an item that fails by one mode
             is no longer at risk of the others; the marker part is one
             for all. The model's ``sf`` is the survival of every mode
-            together. An item found failed (left or interval censored)
-            needs its mode too. With one mode, or none given, the model
+            together. A failure of unknown mode has ``None``, exact or found
+            at an inspection. With one mode, or none given, the model
             is that of one kind of failure. With several markers each
             mode has an effect of each marker's link of its own
             (``"<mode>: vibration.marker_effect"``, ...), so one marker
             may warn of a mode and another marker of another.
-            Proportional hazards and ``how="MLE"`` only: a ``JointAFT``
-            fitter and the two-stage estimate refuse event types.
+            In a ``JointAFT`` fitter each mode has an effective age of its own:
+            its coefficients and effects set how fast the item uses up its life
+            towards that mode. ``how="two-stage"`` fits each mode's survival
+            part by itself, the other modes' failures as items still running;
+            it takes failures at known ages by known modes and items still
+            running, late entry (``tl``) included, and refuses the rest
+            (intervals, unknown modes, right truncation and ``shared=``), which
+            tie the modes together.
         shared : list of str, optional
             With failure modes: the survival parameters the modes have
             in common, one parameter each under its plain name:
@@ -828,7 +842,7 @@ class JointPHFitter(FitterRepr):
             path_covariates,
             hazard_covariates,
         )
-        causes = _causes(self, e, records, counts, how)
+        causes = _causes(e, records, counts)
         model = _fit(
             self,
             records,
@@ -909,7 +923,7 @@ class JointPHFitter(FitterRepr):
             path_covariates,
             hazard_covariates,
         )
-        causes = _causes(self, e, records, counts, how)
+        causes = _causes(e, records, counts)
         model = _fit(
             self,
             records,
@@ -1601,17 +1615,14 @@ def _labels(e: Any) -> npt.NDArray:
     return out
 
 
-def _causes(
-    fitter: Any, e: Any, records: list, counts: npt.NDArray, how: str
-) -> tuple | None:
+def _causes(e: Any, records: list, counts: npt.NDArray) -> tuple | None:
     """``(causes, index)``: the failure modes of ``e``, in order, and
     each record's (its index among them, -1 for an item still running);
     ``None`` where no event types are given, or one mode only (the model
     of one kind of failure); a failure with no mode (``None``) is of
     unknown mode, -1 too (its event flag tells it from a running item).
     What the fit of several modes cannot take is refused: a mode on an
-    item still running, the accelerated survival part and the two-stage
-    estimate."""
+    item still running."""
     from surpyval.univariate.competing_risks.labels import ordered_labels
 
     if e is None:
@@ -1664,19 +1675,6 @@ def _causes(
     # or the chance of failing in its interval by any mode (inspected);
     # the index -1 says so (:func:`._likelihood.log_event_of`,
     # :func:`._likelihood.log_cause_fails_between`).
-    if fitter.survival == "AFT":
-        raise ValueError(
-            "An accelerated joint model (JointAFT) takes no failure modes "
-            f"('e' has {causes!r}) for now: fit them with the proportional "
-            "hazards one, JointPH (WeibullJointPH), or leave 'e' out to "
-            "fit every failure as one kind."
-        )
-    if how == "two-stage":
-        raise ValueError(
-            "The two-stage estimate takes no failure modes ('e' has "
-            f"{causes!r}) for now: fit them with how='MLE', or leave 'e' "
-            "out to fit every failure as one kind."
-        )
     index = np.array(
         [-1 if label is None else causes.index(label) for label in mine],
         dtype=int,
@@ -1978,7 +1976,7 @@ def _aliased(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     constant = constant_columns(Z)
     zc = Z - np.average(Z, axis=0, weights=w)
     gram = (zc * w[:, None]).T @ zc
-    return aliased_columns(gram, len(Z), constant)
+    return aliased_columns(gram, Z, constant)
 
 
 #: A path of one's own whose hazard integral over age, split at its
@@ -2452,6 +2450,9 @@ def _fit(
         (u, value, cov_u, maximum), kept_warnings = _towards_no_shape(
             fit_model, arrays, (u, value, cov_u, maximum), kept_warnings
         )
+        with collecting_warnings() as shape_warnings:
+            warn_small_shapes(fit_model.layout, u, maximum, cause_names)
+        kept_warnings += list(shape_warnings)
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
@@ -2476,11 +2477,12 @@ def _fit(
     covariance = None
     if cov_u is not None:
         J = jacobian(lambda v: reported_params(at.unpack(v), at, refs))(u)
-        covariance = J @ cov_u @ J.T
+        with np.errstate(all="ignore"):  # a scale that has run off
+            covariance = J @ cov_u @ J.T
         covariance = 0.5 * (covariance + covariance.T)
         if how == "two-stage":
             # stage one's moment estimates have no standard errors
-            n_marker = len(estimated) - (2 + layout.n_hazard + layout.n_links)
+            n_marker = len(estimated) - layout.n_survival
             covariance[:n_marker, :] = np.nan
             covariance[:, :n_marker] = np.nan
     else:
@@ -3670,6 +3672,7 @@ def _two_stage(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     ``maximum`` is ``"not applicable"``, or ``"unverified"``, with a
     warning, where stage two's search did not reach a verified maximum
     of its own likelihood."""
+    refuse_what_ties_modes(model, arrays)
     theta, cov, reason = survival_stage(model, arrays, theta)
     u = model.layout.pack(theta)
     cov_u = None
@@ -3746,14 +3749,20 @@ def _descend(
     placed at a point (:func:`_evaluator`'s), ``rounds`` the most of them
     (:data:`_ROUNDS`)."""
     converged = False
+    within = _HELD_WITHIN
     for _ in range(_ROUNDS if rounds is None else rounds):
         # A search with the nodes held where they are, then the step it
         # proposes taken as far as the likelihood by nodes placed at the
         # new point improves on this one's (backtracking where not):
         # each round is a descent of the adaptive quadrature's likelihood.
+        # (No further than the nodes can tell, though: items that entered
+        # late are divided by the chance that they did, by nodes that are
+        # held too, and that can fall towards 0 for ever further out.)
         S = _whitening(curvature, u, placed)
 
         def whitened(v: npt.NDArray, u0: npt.NDArray = u) -> tuple:
+            if np.max(np.abs(v), initial=0.0) > within:
+                return np.inf, np.zeros_like(v)
             with np.errstate(all="ignore"):
                 f, grad = search(u0 + S @ v, placed)
             if not np.isfinite(f) or not np.all(np.isfinite(grad)):
@@ -3790,7 +3799,13 @@ def _descend(
         settled = abs(value - new_value) <= _ROUND_TOL * max(1.0, abs(value))
         u, value, placed, starts = trial, new_value, new_placed, new_starts
         converged = settled and moved < 1e-3
-        if converged or not ok:
+        too_long = size < 1.0 and (
+            np.max(np.abs(step), initial=0.0) > within / _HELD_LESS
+        )
+        if too_long and within > 1.0:
+            within /= _HELD_LESS
+            converged = False
+        elif converged or not ok:
             # (no part of the step improves: the next round would be this one)
             break
     return u, value, placed, starts, converged
@@ -4036,7 +4051,7 @@ def likelihood_parts(model: JointModel, **data: Any) -> tuple:
         fitter, records, counts, len(names)
     )
     Z = Z_all[:, model._kept] - model._zbar
-    causes = _causes(fitter, data.get("e"), records, counts, "MLE")
+    causes = _causes(data.get("e"), records, counts)
     arrays = JointArrays.build(
         counts,
         T,
@@ -4093,7 +4108,7 @@ def _marker_likelihood_parts(
     )
     Z = Z_all[:, model._kept] - model._zbar
     each = [joined(item) for item in readings]
-    causes = _causes(fitter, data.get("e"), records, counts, "MLE")
+    causes = _causes(data.get("e"), records, counts)
     arrays = JointArrays.build(
         counts,
         T,
