@@ -126,6 +126,9 @@ def curve_of(dist: Any, data: Any) -> "Curve | None":
     rows = truncated_rows(dist, data)
     if rows is None or not len(rows.n):
         return None
+    if np.any(rows.exact & ~(rows.start > rows.tl)):
+        # (a failure at the very age from which it was watched)
+        return None
     if name == "Gompertz_":
         # (its life starts at age 0, a window like any other)
         rows = rows._replace(
@@ -492,8 +495,15 @@ def _humps(value: Array, known: Array) -> "list[int]":
                     found[-1] = i
                 continue
         found.append(i)
-    # (its top can be over a neighbour that has one)
-    return [i for i in found if np.any(known[i - 1 : i + 2])]
+    # (one that does not fall on both sides is on its way to a limit; and its
+    # top can be over a neighbour that has a best k)
+    return [
+        i
+        for i in found
+        if np.any(known[i - 1 : i + 2])
+        and value[i] - np.min(value[: i + 1]) > size[i]
+        and value[i] - np.min(value[i:]) > size[i]
+    ]
 
 
 def params_at(curve: Curve, b: float, log_k: float) -> Array:
@@ -535,6 +545,8 @@ def every_peak(curve: Curve) -> "list[Top]":
     grid has it, near its top: a search from there, or the one that a fit has
     made already, does the rest. (Not one beside a ``b`` without a best
     ``k``: its top can be over there, and is no peak then.)"""
+    if len(curve.n) > _MANY:
+        return _by_fewer(curve)
     b = _grid(curve)
     along = follow(curve, b)
     known = np.isfinite(along.log_k)
@@ -559,6 +571,151 @@ def every_peak(curve: Curve) -> "list[Top]":
         if np.isfinite(c) and np.all(np.isfinite(params)):
             out.append(Top(params, float(v)))
     return sorted(out, key=lambda one: -one.log_likelihood)
+
+
+#: The rows above which the humps are looked for on this many
+_MANY = 500
+#: And above which not even equal ones are put together first
+_TOO_MANY = 20_000
+
+
+def _by_fewer(curve: Curve) -> "list[Top]":
+    """:func:`every_peak` for many rows: the humps of the curve of some of
+    them, each climbed from with all. One that only the others would show is
+    missed."""
+    some, whole = _fewer(curve)
+    found = every_peak(some)
+    if whole:
+        # (equal rows were put together, and nothing is left out)
+        return found
+    out: "list[Top]" = []
+    for one in found:
+        b = member_at(curve, one.params)[0]
+        # (one alone is only a place to go on from)
+        top = climbed(curve, b, 5) if len(found) > 1 else _member(curve, b)
+        if top is not None and not any(
+            np.allclose(top.params, other.params, rtol=1e-3) for other in out
+        ):
+            out.append(top)
+    return sorted(out, key=lambda one: -one.log_likelihood)
+
+
+def _fewer(curve: Curve) -> "tuple[Curve, bool]":
+    """The rows with equal ones put together, and ``True``; or, where that
+    leaves more than ``_MANY``, as many of them from all along the ages, each
+    with an equal share of the units, and ``False``."""
+    if len(curve.n) > _TOO_MANY:
+        # (they are in the order of their ages: enough of them to choose from)
+        reached = np.cumsum(curve.n)
+        shares = (np.arange(10 * _MANY) + 0.5) * reached[-1] / (10 * _MANY)
+        keep = np.searchsorted(reached, shares)
+        some = _some_rows(curve, keep, np.full(10 * _MANY, shares[0] * 2))
+        return _fewer(some)[0], False
+    rows = np.column_stack([*curve[:4], curve.exact])
+    order = np.lexsort(rows.T)
+    rows = rows[order]
+    first = np.append(True, np.any(rows[1:] != rows[:-1], axis=1))
+    at = np.flatnonzero(first)
+    n = np.add.reduceat(curve.n[order], at)
+    keep = order[at]
+    if len(at) > _MANY:
+        reached = np.cumsum(n)
+        shares = (np.arange(_MANY) + 0.5) * reached[-1] / _MANY
+        keep = keep[np.searchsorted(reached, shares)]
+        n = np.full(_MANY, reached[-1] / _MANY)
+    return _some_rows(curve, keep, n), len(at) <= _MANY
+
+
+def _some_rows(curve: Curve, keep: Array, n: Array) -> Curve:
+    """The rows ``keep``, counted ``n``."""
+    return curve._replace(
+        opens=curve.opens[keep],
+        start=curve.start[keep],
+        end=curve.end[keep],
+        closes=curve.closes[keep],
+        before=curve.before[keep],
+        across=curve.across[keep],
+        window=curve.window[keep],
+        exact=curve.exact[keep],
+        n=n,
+    )
+
+
+def _member(curve: Curve, b: float) -> "Top | None":
+    along = follow(curve, b)
+    log_k = float(along.log_k[0])
+    if not np.isfinite(log_k):
+        return None
+    params = params_at(curve, b, log_k)
+    known = np.all(np.isfinite(params))
+    return Top(params, float(along.value[0])) if known else None
+
+
+def climbed(curve: Curve, b: float, rounds: int = 9) -> "Top | None":
+    """The peak by ``b``, by parabolas through three points of the curve ever
+    closer to one another; ``None`` where they do not end between two that are
+    lower."""
+    step = 0.1 * max(abs(b), 0.1)
+    inside = False
+    for _ in range(rounds):
+        value = follow(curve, [b - step, b, b + step]).value
+        bend = value[0] - 2.0 * value[1] + value[2]
+        inside = bool(value[1] >= max(value[0], value[2]) and bend < 0)
+        if not np.all(np.isfinite(value)):
+            return None
+        if bend < 0:
+            away = 0.5 * (value[0] - value[2]) / bend
+        else:
+            away = 2.0 * np.sign(value[2] - value[0])
+        b = b + step * float(np.clip(away, -2.0, 2.0))
+        if inside:
+            step /= 6.0
+    return _member(curve, b) if inside else None
+
+
+class Limit(NamedTuple):
+    """Where the curve goes on rising to: its log-likelihood, the slope
+    ``b`` in the family's own units where that is seen, and whether it is
+    towards the ends of the slopes (1 or -1) or to a rate of 0 (0)."""
+
+    log_likelihood: float
+    slope: float
+    side: int
+
+
+def higher_limit(
+    dist: Any, data: Any, log_likelihood: float
+) -> "Limit | None":
+    """Where the curve is higher than a fit's ``log_likelihood`` and there is
+    no peak: on its way to a law that no member is. ``None`` where that is not
+    seen, and for more than ``_MANY`` rows, for which nobody looks."""
+    curve = curve_of(dist, data)
+    if curve is None or len(curve.n) > _MANY:
+        return None
+    b = _grid(curve)
+    along = follow(curve, b)
+    i = int(np.argmax(along.value))
+    top = float(along.value[i])
+    if not top > log_likelihood + 1e-6 * max(1.0, abs(log_likelihood)):
+        return None
+    if np.isneginf(along.log_k[i]):
+        return Limit(top, float(b[i]) / curve.wide, 0)
+    # (level from there to one of the ends, by all that can be told)
+    level = 1e-9 * max(1.0, abs(top))
+    for side, rest in ((1, along.value[i:]), (-1, along.value[: i + 1])):
+        if np.min(rest) >= top - level:
+            return Limit(top, float(b[i]) / curve.wide, side)
+    return None
+
+
+def the_highest(dist: Any, data: Any, kept: "dict | None") -> "Top | None":
+    """The top of the highest of :func:`peaks_of`, found to more digits."""
+    tops = peaks_of(dist, data, kept)
+    curve = curve_of(dist, data) if tops else None
+    if curve is None or len(curve.n) > _MANY:
+        return None
+    with np.errstate(all="ignore"):
+        return climbed(curve, member_at(curve, tops[0].params)[0])
 
 
 def peaks_of(dist: Any, data: Any, kept: "dict | None") -> "list[Top]":

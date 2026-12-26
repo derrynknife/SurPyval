@@ -356,3 +356,122 @@ def test_refits_take_the_highest_peak_and_say_nothing():
             100, method="bootstrap", n_boot=40, random_state=1
         )
     assert low < model.sf(100) < high
+
+
+def test_a_limit_that_is_higher_is_no_peak_and_is_told():
+    # The curve rises all the way as the shape falls (in 60 digits: by 4e-11
+    # at -4, 8e-15 at -6): one in six fails at once, and the rest never do
+    data = {
+        "x": [5.93462, 8.51705, 13.82631],
+        "c": [-1, 1, -1],
+        "n": [1, 5, 2],
+        "tl": [0, 0, 2.75767],
+        "tr": [inf, inf, 94.4956],
+    }
+    with pytest.warns(UserWarning, match="local maximum") as said:
+        model = sp.Gompertz.fit(**data)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert "shape falls to -inf" in text and "-2.703367" in text
+    assert -model.neg_ll() == pytest.approx(-4.005525, abs=1e-5)
+    assert model.maximum == "local maximum" and model.other_peaks == []
+
+
+def test_a_likelihood_next_to_1_is_no_peak():
+    data = {
+        "x": [[130.61459, 130.61459], [114.67222, 2866.9553]]
+        + [[26.8001, 26.8001]],
+        "c": [-1, 2, 1],
+        "n": [60, 2, 20],
+        "tl": [7.89222, 2.31886, 7.90385],
+        "tr": [inf, 9655.98854, 102.74829],
+    }
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = sp.Gompertz.fit(**data)
+    assert len(said) == 1 and "falls to 0" in str(said[0].message)
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_peak_whose_grid_point_has_no_best_rate():
+    model = _quietly(
+        sp.Gompertz.fit,
+        [148.413, 1, 28.032, 28.032],
+        n=[5, 2, 20, 1],
+        tr=[810.045, 6.835, 102.382, 368.969],
+    )
+    (other,) = model.other_peaks
+    assert other.params[0] == pytest.approx(-0.01162, abs=1e-5)
+    assert other.below == pytest.approx(0.0228, abs=1e-4)
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_no_listed_peak_is_above_the_fit(seed):
+    rng = np.random.default_rng([2390, 9, seed])
+    n = int(rng.integers(3, 8))
+    x = np.exp(rng.uniform(0, 5, n))
+    c = rng.choice([-1, 0, 1], n)
+    tl = np.where(rng.random(n) < 0.5, x * rng.uniform(0, 1, n), 0.0)
+    tr = np.where(rng.random(n) < 0.6, x * np.exp(3 * rng.random(n)), inf)
+    data = {"x": x, "c": c, "n": rng.integers(1, 30, n), "tl": tl, "tr": tr}
+    for name in ("Weibull", "Gompertz", "LogNormal"):
+        dist = getattr(sp, name)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            try:
+                model = dist.fit(**data)
+            except ValueError:
+                continue
+        assert all(peak.below > 0 for peak in model.other_peaks)
+        assert not any("only -" in str(w.message) for w in said)
+
+
+def test_another_model_s_baseline_says_nothing():
+    Z = np.resize([0.0, 1.0], 8)[:, None]
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        sp.WeibullDistributional.fit(Z=Z, **THREE)
+        sp.Weibull._fit_from_surpyval_data(sp.SurpyvalData(**THREE))
+    assert not any("nearly as well" in str(w.message) for w in said)
+
+
+def test_a_failure_at_age_0_is_not_on_the_curve():
+    # (on the log of the age it is at minus infinity)
+    data = sp.SurpyvalData([0.0, 3.0, 5.0], tr=9.0)
+    assert oc.curve_of(sp.Weibull, data) is None
+
+
+def test_many_rows_are_looked_at_by_a_few():
+    # The three-peak data a hundred units at a time, each age a little apart
+    rng = np.random.default_rng(2390)
+    rows = {
+        k: np.repeat(np.asarray(v, float), 100, axis=0)
+        for k, v in THREE.items()
+        if k != "n"
+    }
+    rows["n"] = np.repeat(THREE["n"], 100)
+    rows["x"] = rows["x"] * np.exp(1e-5 * rng.normal(size=(800, 1)))
+    curve = oc.curve_of(sp.Weibull, sp.SurpyvalData(**rows))
+    assert len(curve.n) > oc._MANY
+    found = oc.every_peak(curve)
+    assert len(found) == 3
+    for one, (params, _) in zip(found, PEAKS):
+        np.testing.assert_allclose(one.params, params, rtol=2e-3)
+    # Equal rows are put together, and then nothing is left out
+    same = {
+        k: np.repeat(np.asarray(v, float), 100, axis=0)
+        for k, v in THREE.items()
+    }
+    curve = oc.curve_of(sp.Weibull, sp.SurpyvalData(**same))
+    few, whole = oc._fewer(curve)
+    assert whole and len(few.n) == 8 and few.n.sum() == curve.n.sum()
+    assert len(oc.every_peak(curve)) == 3
+
+
+def test_a_window_s_bound_is_told_of_in_its_own_words():
+    model = _quietly(sp.Weibull.fit, **THREE)
+    with pytest.warns(UserWarning, match="on sf over the window") as said:
+        low, high = model.cs_cb(60, 40, method="lr", on="sf")
+    other = sp.Weibull.from_params(model.other_peaks[0].params)
+    value = float(other.sf(100) / other.sf(40))
+    assert not low <= value <= high
+    assert f"is {value:.4g}" in str(said[0].message)

@@ -41,21 +41,25 @@ class OtherPeak(NamedTuple):
 
 
 def other_peaks_of(
-    maximum: str, results: dict, n: Any, w: Any
+    dist: Any, model: Any, results: dict
 ) -> "tuple[OtherPeak, ...]":
     """The peaks found (``results["_peaks"]``, taken out) that the fit of
-    ``results`` is not at; none where it has no ``maximum``. How far they are
-    below it is of the log-likelihood with the weights ``w`` as given, as
-    ``neg_ll()`` is."""
+    ``results`` is not at; none where it has no maximum. How far they are below
+    it is by the package's own log-likelihood, with the weights as given, as
+    ``neg_ll()`` is. One that is no lower is not listed: the fit is no peak
+    above it."""
     peaks: "list[Top]" = results.pop("_peaks", None) or []
-    if not peaks or maximum == "no finite maximum":
+    if len(peaks) < 2 or model.maximum == "no finite maximum":
         return ()
-    level = -float(results["_neg_ll"])
-    unit = mean_weight(n, w)
-    return tuple(
-        OtherPeak(one.params, (level - one.log_likelihood) * unit)
-        for one in others(peaks, results["params"], level)
-    )
+    data, level = model.surv_data, -float(results["_neg_ll"])
+    unit = mean_weight(data.n, data.w)
+    out = []
+    with np.errstate(all="ignore"):
+        for one in others(peaks, results["params"], level):
+            own = -float(dist._neg_ll_func(data, *one.params, 0.0, 0.0, 1.0))
+            if own < level:
+                out.append(OtherPeak(one.params, (level - own) * unit))
+    return tuple(sorted(out, key=lambda one: one.below))
 
 
 def in_words(names: Any, params: Any) -> str:

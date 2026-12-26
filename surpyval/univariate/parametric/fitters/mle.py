@@ -28,7 +28,11 @@ from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
 )
-from surpyval.univariate.parametric.fitters._one_curve import Top, peaks_of
+from surpyval.univariate.parametric.fitters._one_curve import (
+    Top,
+    peaks_of,
+    the_highest,
+)
 from surpyval.univariate.parametric.fitters._share_law import (
     power_law_with_share,
 )
@@ -2354,15 +2358,32 @@ _ONE_FIT: ContextVar[dict | None] = ContextVar(
 )
 
 
+#: Whether the next fit is the one that a user asked for (:func:`asked_for`)
+_ASKED: ContextVar[bool] = ContextVar("surpyval_asked", default=False)
+
+
+@contextmanager
+def asked_for() -> Iterator[None]:
+    """A fit by the public ``fit``: it proves what it can and tells of other
+    peaks. One that another model or fit makes on its way does neither."""
+    token = _ASKED.set(True)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
 @contextmanager
 def one_fit() -> Iterator[None]:
     """The span of one fit, across its starts (``optimised_fit``): a family's
     proof keeps there what it learnt of the data (where its ceiling ran out
     of work), for the fit's other starts."""
-    token = _ONE_FIT.set({})
+    token = _ONE_FIT.set({"asked": _ASKED.get()})
+    inner = _ASKED.set(False)
     try:
         yield
     finally:
+        _ASKED.reset(inner)
         _ONE_FIT.reset(token)
 
 
@@ -2423,6 +2444,36 @@ def _over_an_entry(
 _WORK_AT_FIT = 8_000
 
 
+def _at_a_known_peak(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search:
+    """``search`` at the highest of the peaks found on the one curve of the
+    family (``_one_curve``), where it ended as high as that and took it for a
+    parameter running off: a peak at which the data hardly tell the parameters
+    looks like that to Newton's test. It has to be above every simpler law
+    that the family tends to."""
+    neg_ll = float(search.res.fun)
+    if (
+        not (search.runaway or search.falling)
+        or not _is_plain(model)
+        or not np.isfinite(neg_ll)
+    ):
+        return search
+    top = the_highest(model.dist, model.surv_data, _ONE_FIT.get())
+    if top is None:
+        return search
+    limit = best_limit(model.dist, model.surv_data)
+    if limit is not None and not limit.beaten_by(top.log_likelihood):
+        return search
+    x = np.asarray(model.fitting_info["transform"](top.params), dtype=float)
+    value = float(fun(x, *_PLAIN)) if np.all(np.isfinite(x)) else np.inf
+    if not value <= neg_ll + 1e-9 * max(1.0, abs(neg_ll)):
+        return search
+    res = OptimizeResult(search.res)
+    res.x, res.fun, res.success = x, value, True
+    return _Search(res, search.optimizer, True)
+
+
 def _ceiling_on_the_curve(
     model: "Parametric", search: _Search
 ) -> float | None:
@@ -2431,7 +2482,8 @@ def _ceiling_on_the_curve(
     x = np.asarray(search.res.x, dtype=float)
     neg_ll = float(search.res.fun)
     if (
-        estimates_only_active()
+        not (_ONE_FIT.get() or {}).get("asked")
+        or estimates_only_active()
         or not _is_plain(model)
         or search.runaway
         or not np.all(np.isfinite(x))
@@ -2541,6 +2593,7 @@ def mle(model: "Parametric") -> Any:
             )
         proven = gap is not None
         if not proven and not on_an_end:
+            search = _at_a_known_peak(model, fun, search)
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
             if ceiling is None:

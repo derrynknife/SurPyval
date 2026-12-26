@@ -4252,14 +4252,6 @@ class Parametric(
 
                 with bound_as_asked(bound):
                     found = self._cs_cb_lr(xi, gi, alpha_ci, side)
-                _peaks.warn_if_left_out(
-                    self,
-                    found,
-                    lambda m: m.Hf(xi + gi) - m.Hf(gi),
-                    "the cumulative hazard over the window",
-                    alpha_ci,
-                    side,
-                )
             elif kind := self._boot_kind(method):
                 from . import _bootstrap
 
@@ -4278,6 +4270,15 @@ class Parametric(
                 out = np.exp(-Hd)
                 if bound == "two-sided":
                     out = out[:, ::-1]
+        if self._other_peaks and self._is_lr("cs_cb", method, bootstrap=True):
+
+            def of(m: Any) -> npt.NDArray:
+                H = m.Hf(xs[inside] + gs[inside]) - m.Hf(gs[inside])
+                return {"Hf": H, "ff": -np.expm1(-H), "sf": np.exp(-H)}[on]
+
+            _peaks.warn_if_left_out(
+                self, out[inside], of, f"{on} over the window", alpha_ci, bound
+            )
         if bound != "two-sided":
             return out[:, 0].reshape(shape)[()]
         return out.reshape(shape + (2,))
