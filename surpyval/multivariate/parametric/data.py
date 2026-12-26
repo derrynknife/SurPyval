@@ -90,7 +90,7 @@ def axes_of(x: Any, xl: Any = None) -> int:
 
 def series_columns(
     df: Any, x_cols: Any, c_cols: Any, xl_cols: Any, xr_cols: Any
-) -> tuple[dict[str, npt.NDArray], tuple[int, ...]]:
+) -> tuple[dict[str, Any], tuple[int, ...]]:
     """The times ``x``, flags ``c`` and ranges ``xl`` and ``xr`` of a
     DataFrame, a column per series, as the arguments of
     :class:`MultivariateSurpyvalData`, those with no columns left out
@@ -101,7 +101,7 @@ def series_columns(
             "those of the two ends of their ranges as xl_cols and xr_cols."
         )
     named = {"x": x_cols, "c": c_cols, "xl": xl_cols, "xr": xr_cols}
-    arrays = {
+    arrays: dict[str, Any] = {
         key: frame_columns(df, cols, f"{key}_cols", time=key != "c")
         for key, cols in named.items()
         if cols is not None
