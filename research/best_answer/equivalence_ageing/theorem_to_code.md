@@ -68,6 +68,7 @@ as the slopes in `a` are 0.
 | Theorem 1, 1 | `refuse_one_age`: `_where_alike`, `_agrees` (fractions) |
 | Theorem 1, 2 | `_refuse_certain_at_an_end` |
 | Theorem 4a, a tie | `refuse_every_k` |
+| Theorem 4b, two best answers | no code; `test_two_best_answers_on_two_clocks` has the data |
 | Theorem 8 | `_drawn_together` (fractions); `longest[0] not in apart` is "equally often in each" |
 
 ## What the author found on going through it
@@ -77,3 +78,7 @@ would have been put too low, and "a best answer exists" said on it. It now answe
 
 *Not bounds, by estimate only:* `slack`, `loose` and `_ROUNDING`; `past`, `before` and `to_end` add nothing for
 the rounding of their own sums (about 1e-13 against 5e-7 to spare).
+
+*A refusal's margin:* `rises_to_infinity` asks for `max(_BELOW, _TIMES_ROUNDING * slack)`, at least 1e-7 and at
+least 1000 times the allowance. The other refusals above are decided in fractions, or by which readings are 0.
+The older test for one effective age at some rate, in service ageing, works in doubles (relative margin 1e-9).
