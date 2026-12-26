@@ -648,3 +648,70 @@ def test_duane_s_laplace_fit_follows_the_expected_events_by_the_end():
     for z in ([0.0], [1.0]):
         a, b = grid.cri(300.0, z), laplace.cri(300.0, z)
         assert np.max(np.abs(b - a)) < 0.1 * (a[1] - a[0])
+
+
+_BASELINES = (
+    "HPP",
+    "CrowAMSAA",
+    "Duane",
+    "CoxLewis",
+    "GoelOkumoto",
+    "YamadaDelayedS",
+    "InflectionS",
+    "MusaOkumoto",
+)
+
+
+def _outcome(name, x, Z, i, c, method):
+    """The fit, or the refusal, of one baseline's proportional intensity
+    model (no other exception is caught)."""
+    if name == "HPP":
+        fitter, kw = rc.ProportionalIntensityHPP, {}
+    else:
+        fitter, kw = rc.ProportionalIntensityNHPP, {
+            "baseline": getattr(rc, name)
+        }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return fitter.fit_bayes(x, Z, i, c, method=method, **kw)
+        except ValueError as error:
+            return error
+
+
+@pytest.mark.parametrize("method", ["auto", "laplace"])
+@pytest.mark.parametrize("name", _BASELINES)
+def test_a_far_covariate_fits_as_a_centred_one_or_refuses_saying_so(
+    name, method
+):
+    """Every baseline, with a covariate of 50 or 51 and of 2020 or 2021
+    (100 and 4040 of its spreads from 0): the fit is the one with the
+    covariate centred (0.5 either side of 0), held at the means where the
+    baseline at 0 has no number; or, where that one refuses too (data a
+    finite-fault model does not fit), the same refusal; or, for a baseline
+    with no form at the means, the normal approximation's refusal saying
+    to centre the covariate. Never numpy's LinAlgError or another error
+    (Musa-Okumoto's grid fit raised one at 50 and 51)."""
+    import re
+
+    x, Z, i, c = fleet(2)
+    Z = np.asarray(Z, dtype=float)
+    centred = _outcome(name, x, Z - 0.5, i, c, method)
+
+    def words(error):
+        return re.sub(r"[\d.]+", "#", str(error))
+
+    for offset in (50.0, 2020.0):
+        far = _outcome(name, x, Z + offset, i, c, method)
+        if isinstance(far, Exception):
+            assert type(far).__name__ != "LinAlgError", (offset, far)
+            said_centre = "entre" in str(far)
+            if isinstance(centred, Exception):
+                assert said_centre or words(far) == words(centred), far
+            else:
+                assert said_centre, (offset, far)
+            continue
+        assert not isinstance(centred, Exception), (offset, centred)
+        a, b = centred.param_cri("coef_0"), far.param_cri("coef_0")
+        share = 0.02 if far.method == "grid" else 0.2
+        assert np.max(np.abs(b - a)) < share * (a[1] - a[0]), offset

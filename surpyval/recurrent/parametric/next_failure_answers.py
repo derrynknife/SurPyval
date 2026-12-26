@@ -616,52 +616,89 @@ class NextFailureAnswersMixin:
         but can be 1e20 times its estimate or more in the region (a
         ``SplineNHPP``'s mean, as its last slope nears 0).
 
-        The search of :meth:`_lr_of_time` stops short of an end that lies
-        along the splines that stop rising somewhere, the region's other
-        edge, and where its function is flat to a double. So each end is
-        then searched for again (:meth:`_along_the_edge`), and is the
-        further of the two: every time the second reports is one it found
-        at parameters in the region."""
+        Three searches, as each stops short on some data where the others
+        do not, and each end is the furthest of them: that of
+        :meth:`_lr_of_time`, whose function is flat to a double at the far
+        end of such a region; one on a function nearly linear in the last
+        slope there (with ``L = log(1 + time / estimate)``, ``log L - 1``
+        for ``L`` up to 1 and ``-1 / L`` past it, joining with one value and
+        one slope); and a constrained search along the splines that stop
+        rising somewhere (:meth:`_along_the_edge`). A 0 or ``inf`` from the
+        first two is rounding, not a time. An end that only one search came
+        to is said to be unconfirmed."""
+        from . import _bounds
+
         k = np.asarray(at, dtype=int)
-        with collecting_warnings() as said:
-            found = np.asarray(
-                self._lr_of_time(
-                    time,
-                    np.asarray(time(at, self._mle), dtype=float),
-                    at,
-                    alpha_ci,
-                    bound,
-                ),
-                dtype=float,
-            )
+        scale = np.asarray(time(at, self._mle), dtype=float)
+
+        def far(k: np.ndarray, params: np.ndarray) -> np.ndarray:
+            k = np.asarray(k, dtype=int)
+            with np.errstate(all="ignore"):
+                size = np.log1p(time(k, params) / scale[k])
+                return np.where(
+                    size <= 1.0, size * np.exp(-1.0), np.exp(-1.0 / size)
+                )
+
         sides = ("lower", "upper") if bound == "two-sided" else (bound,)
-        ends = found.reshape(k.size, len(sides))
-        # (an underflow of the first search, not a time)
-        ends = np.where(ends > 0, ends, np.nan)
+        shape = (k.size, len(sides))
+        with collecting_warnings() as said:
+            near = np.asarray(
+                self._lr_of_time(time, scale, at, alpha_ci, bound), float
+            ).reshape(shape)
+            cb = np.asarray(
+                _bounds.lr_function_cb(self, far, at, alpha_ci, bound), float
+            ).reshape(shape)
+        with np.errstate(all="ignore"):
+            size = np.where(cb <= np.exp(-1.0), cb * np.e, -1.0 / np.log(cb))
+            other = scale[k][:, None] * np.expm1(size)
         alpha, _ = bound_signs(alpha_ci, bound)
         highest = self._neg_ll(self._mle) + 0.5 * norm.ppf(1.0 - alpha) ** 2
-        short = np.zeros(ends.shape, dtype=bool)
+        edge = np.empty(shape)
         for row, i in enumerate(k):
 
             def one(params: np.ndarray, i: int = int(i)) -> float:
                 return float(time(np.array([i]), params)[0])
 
             for col, side in enumerate(sides):
-                up = side == "upper"
-                other = self._along_the_edge(one, highest, up)
-                old = ends[row, col]
-                pick = np.fmax if up else np.fmin
-                ends[row, col] = pick(old, other)
-                # did the first search stop short, or find nothing?
-                short[row, col] = not np.isclose(
-                    ends[row, col], old, rtol=1e-3, atol=0.0
+                edge[row, col] = self._along_the_edge(
+                    one, highest, side == "upper"
                 )
-        # the first search's warnings, but not of an end that the second
-        # has taken further
+        # (0 and inf of the first two are an underflow, not a time)
+        found = np.stack(
+            [
+                np.where((v > 0) & np.isfinite(v), v, np.nan)
+                for v in (near, other)
+            ]
+            + [edge]
+        )
+        up = np.array([side == "upper" for side in sides])
+        ends = np.where(
+            up,
+            np.fmax.reduce(found, axis=0),
+            np.fmin.reduce(found, axis=0),
+        )
+        with np.errstate(all="ignore"):
+            met = np.abs(np.log(found) - np.log(ends)) < 1e-3
+            met |= found == ends
+        # (a time past the largest double was met at a point of the region)
+        alone = (met.sum(axis=0) < 2) & np.isfinite(ends)
+        if alone.any():
+            warnings.warn(
+                "The likelihood-ratio bound is the furthest that its "
+                f"searches found at {int(alone.sum())} of the {alone.size} "
+                "ends, but only one of them went that far, so it is not "
+                "confirmed as the region's extreme. Use "
+                "method='parametric_bootstrap'.",
+                stacklevel=caller_stacklevel(),
+            )
+        # the searches' own warnings: not that one of them stopped short,
+        # which the others answer, nor that it found no end, where another
+        # did
         for w in said:
             text = str(w.message)
-            told = "not confirmed" in text or "could not be found" in text
-            if told and short.any() and not np.isnan(ends).any():
+            if "not confirmed" in text or (
+                "could not be found" in text and not np.isnan(ends).any()
+            ):
                 continue
             warnings.warn(
                 w.message, w.category, stacklevel=caller_stacklevel()
@@ -764,13 +801,53 @@ class NextFailureAnswersMixin:
                     options={"ftol": 1e-10, "maxiter": 200},
                 )
 
-        for z in starts:
-            for _ in range(40):
-                z = pull(z)
-                if rise(z) >= 0:
+        def inside(z: np.ndarray) -> np.ndarray:
+            """``z``, or the furthest along the way to it that is in the
+            region (the solver stops a hair outside)."""
+            z = pull(z)
+            if rise(z) >= 0:
+                return z
+            low, high = 0.0, 1.0
+            for _ in range(50):
+                share = 0.5 * (low + high)
+                if rise(share * z) >= 0:
+                    low = share
+                else:
+                    high = share
+            return low * z
+
+        if upper:
+            # The time is longest where the last slope is least, which is
+            # linear in the coefficients: in a convex region (units watched
+            # from the start) that point is found from anywhere
+            last = rows[-1] / slopes[-1]
+
+            def by_last_slope(z: np.ndarray) -> float:
+                return float(last @ (self._mle + steps @ z))
+
+            z = np.zeros(size)
+            for _ in range(10):
+                before = by_last_slope(z)
+                with ignoring_warnings():
+                    z = inside(
+                        minimize(
+                            by_last_slope,
+                            z,
+                            jac=lambda z: last @ steps,
+                            method="SLSQP",
+                            constraints=conditions,
+                            options={"ftol": 1e-10, "maxiter": 200},
+                        ).x
+                    )
+                if not by_last_slope(z) < 0.999 * before:
                     break
-                z = 0.7 * z
+            starts.append(z)
+        for z in starts:
+            z = inside(z)
+            reached(z)
             climb(by_log, z)
+        if upper:
+            climb(by_flat, starts[-1])
         # and on from the furthest point, while that goes further
         for _ in range(10):
             before = best[0]

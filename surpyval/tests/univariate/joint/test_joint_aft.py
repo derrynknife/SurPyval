@@ -52,7 +52,7 @@ def _known_line(links, zetas, a, b, alpha, beta, t, centre=0.0):
     links = tuple(links)
     path = PathFunction(PATH_MODELS["linear"], links)
     theta = {
-        "alpha": alpha,
+        "log_alpha": np.log(alpha),
         "beta": beta,
         "gamma": np.zeros(0),
         "zeta": np.asarray(zetas, dtype=float),

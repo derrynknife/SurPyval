@@ -32,6 +32,8 @@ fitted on the joint target of :mod:`._joint_bayes` instead
 
 from __future__ import annotations
 
+from surpyval.utils.distribution_argument import require_distribution
+
 from collections.abc import Mapping
 from typing import Any
 
@@ -1060,6 +1062,7 @@ def fit(
     for k in causes:
         c_k = np.where(label_mask(e, k) & (c == 0), 0, 1).astype(int)
         d = dist[k] if isinstance(dist, dict) else dist
+        require_distribution(d, "ParametricCompetingRisks.fit_bayes")
         extra = {"t": t} if truncated else {}
         try:
             models[k] = labelled(
@@ -1180,6 +1183,8 @@ def fit_joint(
                 "one for every cause {}.".format(missing, causes)
             )
     dists = [dist[k] if isinstance(dist, dict) else dist for k in causes]
+    for one in dists:
+        require_distribution(one, "ParametricCompetingRisks.fit_bayes")
     own = split_priors(priors, causes)
     mle = None
     try:

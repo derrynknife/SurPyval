@@ -555,7 +555,7 @@ def _search_scales(
 COLLINEAR = 5e-2
 
 
-def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
+def refuse_collinear(target: Any, bound: BoundPriors) -> None:
     """Refuse a fit the engines would get wrong for want of a centring
     (:meth:`~surpyval.bayes.target.Target.reparam`): where the target's
     collinearity (for a regression whose family has no closed-form
@@ -625,9 +625,9 @@ def _search_setup(
     reparameterisation that keeps some of phi's coordinates, phi's (for
     the peak on phi, :func:`phi_mode`); and, with no
     reparameterisation, the Laplace engine's refusal of a fit too
-    collinear for it (:func:`_refuse_collinear`)."""
+    collinear for it (:func:`refuse_collinear`)."""
     if rp is None and method == "laplace":
-        _refuse_collinear(target, bound)
+        refuse_collinear(target, bound)
     scales = _engine_scales(target, bound, log_post, work, start, rp)
     phi_scales = (
         _search_scales(target, bound, log_post, rp.inverse(start[None])[0])

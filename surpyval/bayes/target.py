@@ -399,7 +399,7 @@ class Target:
 
     def collinearity(self, bound: Any) -> float | None:
         """For the Laplace engine's refusal of a fit too collinear for it
-        (``result._refuse_collinear``): ``None`` (no check), except where a
+        (``result.refuse_collinear``): ``None`` (no check), except where a
         target says the check applies to it (the regressions with no
         centring, :meth:`mle_collinearity`)."""
         return None

@@ -215,8 +215,8 @@ def test_a_continuous_cause_beside_shared_counts(h):
             "c": Weibull.from_params([8, 1.5], f0=0.15, lfp_p=0.8),
         },
         {
-            # counts half a count apart share nothing but the Weibulls' 0
-            "a": Geometric.from_params([0.3], gamma=0.5),
+            # offset counts, sharing each count from 2 with the others
+            "a": Geometric.from_params([0.3], gamma=1.0),
             "b": Geometric.from_params([0.2]),
             "c": Weibull.from_params([5, 2], f0=0.1),
             "d": Weibull.from_params([9, 2], f0=0.3),
@@ -256,13 +256,13 @@ def test_a_fit_to_draws_gives_the_hazards_back():
         np.testing.assert_allclose(model.cif(t, k), drawn, atol=0.017)
 
     t = np.array([1.0, 3.0])
-    for method in ("wald", "lr"):
-        bounds = model.cb(t, on="ff", method=method)
-        assert np.all(bounds[:, 0] < model.ff(t))
-        assert np.all(bounds[:, 1] > model.ff(t))
-        bounds = model.cb(t, event="a", method=method)
-        assert np.all(bounds[:, 0] < model.cif(t, "a"))
-        assert np.all(bounds[:, 1] > model.cif(t, "a"))
+    # (method="lr" is refused here: test_tied_causes_mixes)
+    bounds = model.cb(t, on="ff")
+    assert np.all(bounds[:, 0] < model.ff(t))
+    assert np.all(bounds[:, 1] > model.ff(t))
+    bounds = model.cb(t, event="a")
+    assert np.all(bounds[:, 0] < model.cif(t, "a"))
+    assert np.all(bounds[:, 1] > model.cif(t, "a"))
 
     for other in (
         pickle.loads(pickle.dumps(model)),
@@ -293,8 +293,8 @@ def test_a_fit_to_draws_gives_the_hazards_back():
             "b": Geometric.from_params([0.3]),
         },
         {
-            "a": Geometric.from_params([0.3], gamma=0.5),
-            "b": Geometric.from_params([0.2]),
+            "a": Geometric.from_params([0.3], gamma=2.0),
+            "b": Weibull.from_params([5, 2], f0=0.1),
         },
     ],
     ids=["one-f0", "one-on-counts", "apart", "offset-counts"],

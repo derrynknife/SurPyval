@@ -15,7 +15,7 @@ import surpyval.degradation as dg
 import surpyval.ml as ml
 import surpyval.multistate as ms
 import surpyval.recurrent as rc
-from surpyval import life_models
+from surpyval import life_models, multivariate
 from surpyval.bayes import log_likelihood_fn, prior
 from surpyval.multivariate import (
     Clayton,
@@ -463,3 +463,155 @@ def test_a_fit_to_a_sampled_cohort_refuses_a_letter(letter, way):
         )
     with pytest.raises(ValueError, match=way):
         sp.CoxPH.fit_nested_case_control(ones, ones, ones, **{letter: ones})
+
+
+def _pairs_of_lives():
+    """Two series: each value seen between looks half apart, or running at
+    the last look, or gone by the first."""
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=60)
+    x = np.exp(np.column_stack([z, z + 0.5 * rng.normal(size=60)]))
+    lower = np.floor(2 * x) / 2
+    c = np.where(x > 3, 1, np.where(x < 0.5, -1, 2))
+    xl = np.where(c == -1, -np.inf, lower)
+    xr = np.where(c == 1, np.inf, lower + 0.5)
+    return xl, xr, c, np.where(c == 1, lower, lower + 0.5)
+
+
+COPULA = dict(margins=[sp.Weibull, sp.Weibull])
+
+
+@pytest.mark.parametrize("family", ["Clayton", "Gaussian", "Vine"])
+def test_a_copulas_values_by_their_ranges_alone(family):
+    # "tuple index out of range"
+    fitter = getattr(multivariate, family)
+    xl, xr, c, x = _pairs_of_lives()
+    by_flags = fitter.fit(x, c=c, xl=xl, xr=xr, **COPULA)
+    got = fitter.fit(xl=xl, xr=xr, **COPULA)
+    np.testing.assert_allclose(got.params, by_flags.params, rtol=1e-9)
+    assert np.array_equal(got.data.c, c)
+    df = pd.DataFrame(np.hstack([xl, xr]), columns=["a", "b", "A", "B"])
+    ends = dict(xl_cols=["a", "b"], xr_cols=["A", "B"])
+    named = fitter.fit_from_df(df, None, **ends, **COPULA)
+    np.testing.assert_allclose(named.params, got.params, rtol=1e-9)
+
+
+def test_two_series_with_covariates_by_their_ranges_alone():
+    xl, xr, c, x = _pairs_of_lives()
+    Z = [(np.arange(60) % 2)[:, None] * 1.0] * 2
+    both = dict(copula=Clayton, margins=[sp.WeibullPH, sp.WeibullPH])
+    fit = multivariate.CopulaRegression.fit
+    got = fit(xl=xl, xr=xr, Z=Z, **both)
+    flags = fit(x, Z=Z, c=c, xl=xl, xr=xr, **both)
+    np.testing.assert_allclose(got.params, flags.params, rtol=1e-9)
+    curve = multivariate.BivariateTurnbull.fit(xl=xl, xr=xr)
+    flags = multivariate.BivariateTurnbull.fit(x, c=c, xl=xl, xr=xr)
+    at = [[0.75, 1.0], [2.0, 1.5]]
+    np.testing.assert_allclose(curve.sf(at), flags.sf(at), rtol=1e-9)
+
+
+def test_ranges_beside_times_of_two_series():
+    # Without c the ranges were left out, and x taken as exact
+    xl, xr, _, x = _pairs_of_lives()
+    with pytest.raises(ValueError, match="both an exact time.*and a range"):
+        Clayton.fit(x, xl=xl, xr=xr, **COPULA)
+    with pytest.raises(ValueError, match="give both"):
+        Clayton.fit(x, xl=xl, **COPULA)
+    for given in ({}, {"xl": xl}):
+        for fitter in (Clayton, multivariate.Gaussian, multivariate.Vine):
+            with pytest.raises(ValueError, match="as xl and xr"):
+                fitter.fit(**given, **COPULA)
+    # Each value in x or by its range, the other blank
+    first = np.arange(60)[:, None] < 20
+    mixed = MultivariateSurpyvalData(
+        np.where(first, x, np.nan),
+        xl=np.where(first, np.nan, xl),
+        xr=np.where(first, np.nan, xr),
+    )
+    assert np.all(mixed.c[:20] == 0)
+    read = mixed.c != 2  # (an interval is read by its ends)
+    assert np.array_equal(mixed.x[read], x[read])
+    assert np.array_equal(mixed.c[20:], _pairs_of_lives()[2][20:])
+    same = MultivariateSurpyvalData(x, xl=x, xr=x)
+    assert not same.c.any() and np.array_equal(same.x, x)
+
+
+# -- a distribution, and what else was given for one ------------------------
+
+_X = np.arange(1.0, 13)
+_CAUSES = np.array(["worn", "burst"] * 6, dtype=object)
+_GAPS = dict(x=np.tile([1.0, 3, 6, 10], 3), i=np.repeat([1, 2, 3], 4))
+_READINGS = dict(x=np.tile([1.0, 2, 3], 4), i=np.repeat([1, 2, 3, 4], 3))
+TAKES_A_DISTRIBUTION = {
+    "AFT": sp.AFT,
+    "AH": sp.AH,
+    "PH": sp.PH,
+    "PO": sp.PO,
+    "Frailty": sp.Frailty,
+    "AcceleratedLife": lambda d: sp.AcceleratedLife(d, life_models.Power),
+    "Discretize": sp.Discretize,
+    "Distributional": sp.Distributional,
+    "MixtureCure": sp.MixtureCure,
+    "ZeroInflated": sp.ZeroInflated,
+    "PromotionTimeCure": sp.PromotionTimeCure,
+    "PromotionTime": sp.PromotionTime,
+    "Equivalence": sp.Equivalence,
+    "ServiceAgeing": sp.ServiceAgeing,
+    "JointPH": lambda d: sp.JointPH(d, dg.LinearPath),
+    "JointAFT": lambda d: sp.JointAFT(d, dg.LinearPath),
+    "MixtureModel": sp.MixtureModel,
+    "ARA": lambda d: rc.ARA.fit(**_GAPS, dist=d),
+    "GeneralizedRenewal": lambda d: rc.GeneralizedRenewal.fit(**_GAPS, dist=d),
+    "ParametricCompetingRisks": lambda d: sp.ParametricCompetingRisks.fit(
+        _X, _CAUSES, dist=d
+    ),
+    "ParametricCompetingRisks, bayes": (
+        lambda d: sp.ParametricCompetingRisks.fit_bayes(_X, _CAUSES, dist=d)
+    ),
+    "ParametricMultiState": lambda d: ms.ParametricMultiState.fit(
+        _X, _CAUSES, ["new"] * 12, dist=d
+    ),
+    "DegradationAnalysis": lambda d: dg.DegradationAnalysis.fit(
+        **_READINGS, y=_READINGS["x"], threshold=9, distribution=d
+    ),
+    "DestructiveDegradation": lambda d: dg.DestructiveDegradation.fit(
+        _X, _X + np.sin(_X), threshold=20, distribution=d
+    ),
+    "Clayton": lambda d: Clayton.fit(
+        np.column_stack([_X, _X + np.sin(_X)]), margins=[d, sp.Weibull]
+    ),
+}
+#: What is no distribution, and the one it is of
+NOT_ONE = {
+    "a regression fitter": (sp.WeibullPH, "Weibull"),
+    "a fitter without one": (sp.CoxPH, None),
+    "the class": (type(sp.Weibull), "Weibull"),
+    "a fitted regression": (
+        sp.WeibullPH.fit([1.0, 2, 3, 4], [0, 1, 0, 1]),
+        "Weibull",
+    ),
+    "a name": ("weibull", "Weibull"),
+    "a number": (3, None),
+}
+
+
+@pytest.mark.parametrize("given", NOT_ONE)
+@pytest.mark.parametrize("takes", TAKES_A_DISTRIBUTION)
+def test_what_is_no_distribution_is_refused_where_it_is_given(takes, given):
+    # Python's AttributeError, of a private name, once the fit was asked for
+    wrong, _ = NOT_ONE[given]
+    if takes == "DestructiveDegradation" and given == "a name":
+        TAKES_A_DISTRIBUTION[takes]("Weibull")  # (it takes a name)
+        return
+    with pytest.raises(ValueError) as said:
+        TAKES_A_DISTRIBUTION[takes](wrong)
+    assert "Weibull" in str(said.value) or "distribution" in str(said.value)
+    assert "Finite" not in type(said.value).__name__
+
+
+@pytest.mark.parametrize("given", NOT_ONE)
+def test_the_distribution_that_was_meant_is_named(given):
+    wrong, meant = NOT_ONE[given]
+    for takes in ("Frailty", "PH", "Discretize"):
+        said = _says(TAKES_A_DISTRIBUTION[takes], wrong)
+        assert (f"Use {takes}({meant})." in said) == (meant is not None), said

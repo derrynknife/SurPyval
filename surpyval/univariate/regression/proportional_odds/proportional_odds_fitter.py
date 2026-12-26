@@ -14,6 +14,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
@@ -433,4 +434,5 @@ def PO(distribution: Any) -> ProportionalOddsFitter:
     >>> model.params.round(3)
     array([9.708, 2.337, 0.918])
     """
+    require_distribution(distribution, "PO", "PO({})")
     return ProportionalOddsFitter(distribution)
