@@ -10,3 +10,5 @@
   apart. Seeds 81000 + the sample's number.
 - `defs.py`: the Lean definitions of the data and the likelihood, written out in
   Python, beside the package. Seeds 71000 + the sample's number.
+- `beatg.py FROM TO`: as `beat.py`, for the Gompertz. Seeds 83000 + the
+  sample's number.
