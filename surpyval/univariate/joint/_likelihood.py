@@ -1950,6 +1950,27 @@ def log_event_of(
     return out
 
 
+#: The log of what adds up over no time, for :func:`_running`: finite, so that
+#: its derivatives are 0 and not ``nan``.
+_NONE = -1e6
+
+
+def _running(log_parts: Any) -> Any:
+    """The log of the running sums of ``exp(log_parts)`` ``(n, A, K)`` along
+    its ages: each age's part added to that of the one before, then the pairs
+    to the pairs before, and so on, in logs, so that none is lost beside a
+    later one."""
+    n, A, K = log_parts.shape
+    back = 1
+    while back < A:
+        before = anp.concatenate(
+            [np.full((n, back, K), _NONE), log_parts[:, :-back]], axis=1
+        )
+        log_parts = anp.logaddexp(log_parts, before)
+        back *= 2
+    return log_parts
+
+
 def _failing_ages(
     thetas: list,
     path: PathFunction,
@@ -1963,8 +1984,13 @@ def _failing_ages(
     """The rule for a failure in ``(a, b]``, the cumulative hazard's over the
     interval (:func:`age_rule`), its log weights ``(N, A)``, and the hazard
     of every cause together from ``a`` to each of its ages at the nodes,
-    ``(N, K, A)``, by the same rule, and the log of each cause's hazard
-    there."""
+    ``(N, K, A)``, and the log of each cause's hazard there.
+
+    Where the interval is split, the hazard up to each age is the running
+    sum of the hazard between one age and the next, 15 points each, so that
+    the work is in proportion to the number of ages (up to 240) and not to
+    its square. Where it is not, each is from ``a``: that is the same work,
+    and nothing to add up."""
     if survival == "AFT":
         from ._aft_causes import failing_ages
 
@@ -1972,27 +1998,31 @@ def _failing_ages(
     rule = age_rule(a, b, path.cuts, path.finer)
     s, logw = rule.ages, rule.logw
     n, A = s.shape
-    # every age of every row's rule as a row of its own
+    K = params.shape[1]
+    split = A > GL_POINTS
+    # the stretch up to each age of every row's rule as a row of its own
     again = np.repeat(np.arange(n), A)
     inner = arrays.take(again)
     inner_params = params[again]
-    start = np.repeat(a, A)
-    ends = s.ravel()
-    # a piece of no width (a cut at an end) has no age above the start
-    live = ends > start
-    ends_safe = np.where(live, ends, start + 1.0)
-    H_to = sum(
-        anp.exp(
-            log_cumhaz_between(
-                th, path, inner_params, inner, start, ends_safe, centre
-            )
+    before = a[again]
+    if split:
+        before = np.concatenate([a[:, None], s[:, :-1]], axis=1).ravel()
+    # (none before the first age of a piece of no width: a cut at an end)
+    some = s.ravel() > before
+    ends = np.where(some, s.ravel(), before + 1.0)
+    whole = copy.copy(path)
+    whole.finer = 0
+    live = s > a[:, None]
+    H_to: Any = 0.0
+    for th in thetas:
+        part = log_cumhaz_between(
+            th, whole, inner_params, inner, before, ends, centre
         )
-        for th in thetas
-    )
-    # (n A, K) -> (n, K, A)
-    H_to = anp.transpose(anp.reshape(H_to, (n, A, params.shape[1])), (0, 2, 1))
+        part = anp.reshape(anp.where(some[:, None], part, _NONE), (n, A, K))
+        H_to = H_to + anp.exp(_running(part) if split else part)
+    H_to = anp.transpose(H_to, (0, 2, 1))
     with np.errstate(divide="ignore"):
-        logw = np.where(live.reshape(n, A), logw, -np.inf)
+        logw = np.where(live, logw, -np.inf)
     log_h = [log_hazard(th, path, params, arrays, s, centre) for th in thetas]
     return rule, logw, H_to, log_h
 
