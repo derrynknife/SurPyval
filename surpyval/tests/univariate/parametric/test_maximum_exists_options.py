@@ -12,9 +12,10 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.parametric._edge_laws import _two_shares
+from surpyval.univariate.parametric._edge_laws import _two_shares, one_step
 from surpyval.univariate.parametric._maximum_exists import (
     Answer,
+    Ranges,
     limit_to_beat,
     read_data,
 )
@@ -590,3 +591,75 @@ def test_the_age_of_an_exact_failure_still_explains_a_range_to_the_end():
     x = [[0.8, 0.8], [0.8, 0.8], [0.7, 1.0], [0.6, 0.6]]
     with pytest.raises(NoFiniteMaximumError, match="every unit that failed"):
         sp.Beta.fit(x=x, c=[0, 0, 2, 1], lfp=True)
+
+
+def _step(rows):
+    """``one_step`` of rows ``(start, end, weight)``, and the most by which
+    its likelihood is beaten by a direct climb over the masses."""
+    start, end, n = (np.array(v, dtype=float) for v in zip(*rows))
+    step = one_step(Ranges(start, end, n, np.isfinite(end)), 1e-12)
+    if step is None:
+        return None, 0.0
+    ages = np.unique(np.r_[start, end][np.isfinite(np.r_[start, end])])
+    low = np.r_[-np.inf, ages]
+    holds = (start[:, None] <= low) & (np.r_[ages, np.inf] <= end[:, None])
+    q = np.full(low.size, 1 / low.size)
+    for _ in range(4000):  # (an EM step never loses)
+        q = q * ((n / (holds @ q)) @ holds) / n.sum()
+    return step, float(n @ np.log(holds @ q)) - step.log_likelihood
+
+
+def test_a_refusal_of_an_inspected_share_is_decided_exactly():
+    """Every sample of up to 4 units, of ranges between 3 ages."""
+    inf = np.inf
+    kinds = [(-inf, 1), (-inf, 2), (-inf, 3), (1, inf), (2, inf), (3, inf)]
+    kinds += [(1, 2), (1, 3), (2, 3)]
+    counts = [0, 0]
+    for size in (1, 2, 3, 4):
+        for rows in itertools.combinations_with_replacement(kinds, size):
+            if not any(np.isfinite(end) for _, end in rows):
+                continue
+            step, beaten = _step([(*row, 1) for row in rows])
+            if step is None:
+                continue
+            # (the climb is slow next to a tie, and never above the best)
+            assert step.unbeaten or beaten > 0, rows
+            assert not step.unbeaten or beaten < 1e-9, rows
+            counts[step.unbeaten] += 1
+    # how many a law of another kind beats, and how many none does
+    assert counts == [16, 609]
+
+
+@pytest.mark.parametrize("by", [0, 1])
+def test_a_step_beaten_by_less_than_rounding_is_not_refused(by):
+    """Failed 1 in 2 by the first age and ``n + by`` of ``2 n + by`` by the
+    second: one unit in 10**11 is what tells the shares apart."""
+    n = 10**11
+    rows = [(-np.inf, 1, n), (1, np.inf, n)]
+    rows += [(-np.inf, 2, n + by), (2, np.inf, n)]
+    start, end, weight = (np.array(v, dtype=float) for v in zip(*rows))
+    failed = np.isfinite(end)
+    step = one_step(Ranges(start, end, weight, failed), 1e-12)
+    # equal shares are one step at the first age, and a rising one is one at
+    # the first age with more to come: neither is beaten by any law
+    assert step.unbeaten
+    # a third age, with fewer failed by it than by the second, or more
+    for more, unbeaten in ((-1, True), (0, True), (1, False)):
+        third = [(-np.inf, 3, n + by + more), (3, np.inf, n)]
+        start, end, weight = (
+            np.array(v, dtype=float) for v in zip(*rows, *third)
+        )
+        failed = np.isfinite(end)
+        step = one_step(Ranges(start, end, weight, failed), 1e-12)
+        assert step.unbeaten == unbeaten, (more, step)
+        # weights are not counts: too close to say
+        step = one_step(Ranges(start, end, weight / 3, failed), 1e-12)
+        assert not step.unbeaten
+
+
+def test_a_uniform_says_why_the_first_failure_leaves_no_maximum():
+    with pytest.raises(NoFiniteMaximumError, match="end of its own window"):
+        sp.Uniform.fit([2, 5], tr=[2, np.inf])
+    with pytest.raises(NoFiniteMaximumError) as refusal:
+        sp.Uniform.fit([2, 2], tr=[2, np.inf])
+    assert "own window" not in str(refusal.value)

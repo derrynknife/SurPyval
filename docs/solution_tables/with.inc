@@ -27,7 +27,7 @@
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Gompertz
-     - Fit shown to be the best (argued)
+     - *Failures only:* Fit shown to be the best (argued). *Failures and running units:* Fit shown to be the best (argued). *Any mix with an exact failure or an interval:* Fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`). *Only units found failed or still running:* Open
      - Open
      - Open
    * - Uniform (failures only)

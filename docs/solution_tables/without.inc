@@ -12,8 +12,8 @@
      - Any mix with an exact failure or an interval
      - Only units found failed or still running
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders
@@ -22,20 +22,25 @@
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
    * - InverseGaussian
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
-   * - Gamma, Beta
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued) (but for a Beta without failures at two different ages)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
+   * - Gamma
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
+   * - Beta
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`) (with failures at two ages)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`) (with failures at two ages)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`)
    * - Gompertz
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (proven: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
    * - GeneralizedGamma
      - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
      - Open

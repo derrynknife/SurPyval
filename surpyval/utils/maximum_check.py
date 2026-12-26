@@ -39,8 +39,14 @@ An answer names the written theorem that it rests on, if there is one:
 all that the answer says, its ``maximum_exists`` included: give ``exists=None``
 where the theorem does not say that there is a best value. A function for
 ``exists`` names its own as a third value, ``(True, reason, theorem)``. The
-words of an answer say *proven* only where a theorem is named, and *argued*
-where none is.
+words of an answer say *proven* only where a theorem is named and somebody
+has read its proof (``utils.theorems.READ``), and *argued* where none is named.
+
+A proof is of one likelihood. A user can fit another under the same name: with
+a penalty, a value held fixed or a link of their own. A line of the table is
+asked of such a fit only where its ``allows`` names the option
+(:data:`OPTIONS`). What else the proof takes for granted (windows, weights, an
+offset) its function has to ask for itself.
 
 Both are asked only of a model fitted by one of the entry's ``measures``: a
 proof about the likelihood says nothing of a fit by spacings.
@@ -61,6 +67,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.theorems import is_read
 
 #: What a fit can optimise, or solve, with the words for it.
 MEASURES = {
@@ -91,7 +98,17 @@ class ProofEntry(NamedTuple):
     #: ``"page: Theorem 5"``, or ``""``; or ``None``. (That there is a best
     #: one at all is for the third value of ``exists``.)
     theorem: "str | None" = None
+    #: The options (:data:`OPTIONS`) that the functions know of: they answer
+    #: for a fit with one, if only that nothing is known.
+    allows: tuple[str, ...] = ()
 
+
+#: What makes a fit's likelihood another than the model's own, in words
+OPTIONS = {
+    "penalty": "a penalty",
+    "fixed": "a parameter held at a value",
+    "link": "a covariate link of the user's own",
+}
 
 _HERE = "surpyval.utils.maximum_check"
 _ANY = tuple(MEASURES)
@@ -107,6 +124,7 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
         check="surpyval.univariate.parametric._family_checks:one_sample_check",
         theorem="surpyval.univariate.parametric._existence:theorem_of_fit",
+        allows=("fixed",),
     ),
     ProofEntry(
         "MixtureModel",
@@ -145,7 +163,14 @@ _OTHER_MEASURES: tuple[ProofEntry, ...] = ()
 
 # -- models fitted a part at a time, each part with parameters of its own
 _IN_PARTS: tuple[ProofEntry, ...] = tuple(
-    ProofEntry(name, f"{_HERE}:parts_exist", f"{_HERE}:check_parts", _ANY)
+    # (each part is asked by itself)
+    ProofEntry(
+        name,
+        f"{_HERE}:parts_exist",
+        f"{_HERE}:check_parts",
+        _ANY,
+        allows=tuple(OPTIONS),
+    )
     for name in (
         "CauseSpecificAndersenGill",
         "CauseSpecificNHPP",
@@ -197,7 +222,7 @@ def _grounds(theorem: str) -> str:
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
     if theorem:
-        return "proven"
+        return "proven" if is_read(theorem) else "written, not read yet"
     return "argued: the proof is not written out yet"
 
 
@@ -394,7 +419,9 @@ class MaximumCheck:
             answer += f", within {self.distance:.3g} standard errors"
         if self.status not in ("beaten", "not known"):
             answer += f", {_grounds(self.theorem)}"
-        if self.status == "exists":
+        if self.status == "exists" and _STOPPED_SHORT in self.why:
+            answer += "; this fit stopped short of it"
+        elif self.status == "exists":
             answer += "; whether the fit is it is not known"
         known = {True: "yes", False: "no", None: "not known"}
         there_is = known[self.maximum_exists]
@@ -483,11 +510,43 @@ def _function(path: str) -> Callable[[Any], Any]:
     return getattr(import_module(module), name)
 
 
+def options_of(model: Any) -> "set[str]":
+    """Which of :data:`OPTIONS` ``model`` was fitted with.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import options_of
+    >>> x = [4, 7, 9, 12, 15]
+    >>> options_of(surv.Weibull.fit(x)), options_of(
+    ...     surv.Weibull.fit(x, fixed={"beta": 2})
+    ... )
+    (set(), {'fixed'})
+    """
+    from surpyval.univariate.regression._covariate_link import CovariateLink
+    from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+
+    found = set()
+    if getattr(model, "penalty", None) is not None:
+        found.add("penalty")
+    held = getattr(model, "_user_fixed_idx", None)
+    if getattr(model, "fixed", None) or (held is not None and held()):
+        found.add("fixed")
+    link = getattr(model, "reg_model", None)
+    if isinstance(link, CovariateLink) and link.phi not in (
+        None,
+        LogLinearPhi.phi,
+    ):
+        found.add("link")
+    return found
+
+
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
     names = {cls.__name__ for cls in type(model).__mro__}
-    for entry in PROOFS:
-        if entry.model in names and measure in entry.measures:
-            yield entry
+    own = [e for e in PROOFS if e.model in names and measure in e.measures]
+    if own:
+        options = options_of(model)
+        yield from (e for e in own if options <= set(e.allows))
 
 
 def _fitted_apart(model: Any) -> "dict | None":
@@ -596,17 +655,16 @@ def existence(model: Any) -> Existence:
     saved = getattr(model, "_saved_existence", None)
     if saved is not None:
         return Existence(*saved)
-    found = asked(model, measure)
-    if found.exists and state == "no finite maximum":
-        # (the conformance suite holds every registered fit to this)
-        return Existence(
-            None,
-            "the fit found no finite maximum and a proof says that there is "
-            "one, so one of them is wrong: please report it, with the data",
-        )
-    return found
+    # (that a fit ended as "no finite maximum" says where its search stopped,
+    # and does not deny that there is one)
+    return asked(model, measure)
 
 
+#: Of a fit that ended as "no finite maximum" where there is a best value
+_STOPPED_SHORT = (
+    "this fit stopped short of it, at the limit of its parameters: try "
+    "another start (init)"
+)
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
     "the parameters were changed after the fit, and what was found is not "
@@ -676,7 +734,10 @@ def maximum_check(model: Any) -> MaximumCheck:
             f"{answer.status!r} is no answer about {MEASURES[measure]}. "
             "Please report it, with the data."
         )
-    return replace(_agreed(answer, known), measure=measure)
+    answer = _agreed(answer, known)
+    if answer.status == "exists" and model.maximum == "no finite maximum":
+        answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
+    return replace(answer, measure=measure)
 
 
 def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
@@ -700,8 +761,10 @@ def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
     if _without_data(model):
         return known._replace(theorem=_NO_DATA)
     found = asked(model, measure)
-    if found.exists is not known.exists:
+    if found.exists is None:
         return known
+    if found.exists is not known.exists:
+        raise _contradiction(known.exists, "another proof")
     return known._replace(theorem=found.theorem)
 
 
@@ -746,6 +809,14 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
     return answer
 
 
+def _contradiction(exists: bool, other: str) -> RuntimeError:
+    there_is = "one" if exists else "none"
+    return RuntimeError(
+        f"maximum_exists says that there is {there_is}, and {other} says "
+        "otherwise: one of them is wrong. Please report it, with the data."
+    )
+
+
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
@@ -756,12 +827,7 @@ def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
             return answer
         return replace(answer, why=_both(known.why, answer.why))
     if answer.maximum_exists is (not known.exists):
-        there_is = "one" if known.exists else "none"
-        raise RuntimeError(
-            f"maximum_exists says that there is {there_is}, and "
-            "maximum_check says otherwise: one of them is wrong. Please "
-            "report it, with the data."
-        )
+        raise _contradiction(known.exists, "maximum_check")
     if answer.status != "not known":
         # (a peak that is not the highest there is: say both)
         why = answer.why if known.exists else _both(answer.why, known.why)

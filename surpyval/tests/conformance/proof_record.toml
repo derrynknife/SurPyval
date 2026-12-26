@@ -57,7 +57,7 @@
 #             page by its path under docs without .rst. A theorem named is
 #             one for every model and all the data of the row: split the row
 #             where it is not. The page says "proven" only where theorems are
-#             named and all of them are in read, at the top of the rows;
+#             named and all of them are in READ (surpyval/utils/theorems.py);
 #             "written, not read" where one of them is not; and "argued"
 #             where none is named. No text of a row or a line may hold the
 #             word: it comes from the theorems alone. What only samples
@@ -82,25 +82,6 @@
 #
 # exists is held to model.maximum_exists, proven to model.maximum, and
 # peak to model.maximum_check().
-
-# The theorems whose proofs somebody who did not write them has read, as they
-# now stand, and found to hold. A theorem or a proof that is changed comes off
-# this list until it is read again.
-read = [
-    "Proofs That a Fit Has a Solution: Theorem 1",
-    "Proofs That a Fit Has a Solution: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 3",
-    "Proofs That a Fit Has a Solution: Theorem 4",
-    "Proofs That a Fit Has a Solution: Theorem 5",
-    "Proofs That a Fit Has a Solution: Theorem 6",
-    "proofs/limited_share: Theorem 1",
-    "proofs/limited_share: Theorem 2",
-    "proofs/limited_share: Theorem 3",
-    "proofs/limited_share: Theorem 4",
-    "proofs/limited_share: Theorem 5",
-    "proofs/limited_share: Theorem 6",
-    "proofs/limited_share: Theorem 7",
-]
 
 # ==== _ONE_SAMPLE =======================================================
 
@@ -154,7 +135,7 @@ climb_on = "from any start, or, with only units found failed or still running, f
 existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
-fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -298,30 +279,28 @@ examples = ["sp.InverseGaussian.fit(X, c=[0, 0, 1, 0, -1])"]
 just_short = ["sp.InverseGaussian.fit([5, 8], c=[0, -1])"]
 
 [row.proofs]
-existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 4"]
+existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
+none = ["proofs/gamma_beta_gompertz: Theorem 1"]
 fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 13", "proofs/gamma_beta_gompertz: Theorem 14", "proofs/gamma_beta_gompertz: Theorem 16"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Gamma, Beta"
-data = "Without windows, any censoring"
+data = "Without windows: for a Gamma, failures that weigh at least as much as the other rows; for a Beta, failures alone"
 measure = "likelihood"
 exists = "tested"
-proven = "some"
-on = "for a Gamma any censoring; for a Beta failures, and any censoring beside failures at two different ages. Within a limit of work (from some hundreds of censored rows for a Beta, from thousands for a Gamma; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
-    "univariate/parametric/fitters/gamma_proof.py",
-    "univariate/parametric/fitters/beta_proof.py",
     "Parametric Estimation",
 ]
 cases = [
     "Gamma",
     "Beta",
 ]
-examples = ["sp.Gamma.fit(X)", "sp.Gamma.fit(X, c=[0, 0, 1, -1, 1])", "sp.Beta.fit([0.2, 0.3, 0.4, 0.5], c=[0, 0, 1, 1])"]
-needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+examples = ["sp.Gamma.fit(X)", "sp.Beta.fit([0.2, 0.3, 0.4, 0.5])"]
+needs = "Failures at two different ages; or, for a Gamma, a row that a failure at the one age does not explain."
 needs_is = "exact"
 just_enough = [
     "sp.Gamma.fit([4, 5])",
@@ -329,54 +308,99 @@ just_enough = [
 ]
 just_short = [
     "sp.Gamma.fit([5, 5])",
-    "sp.Gamma.fit([10, 20], c=[-1, 1])",
-    "sp.Beta.fit([0.4, 0.5], c=[-1, 1])",
+    "sp.Beta.fit([0.5, 0.5])",
 ]
 peaks = "one"
-peaks_on = "for a Gamma whose exact failures weigh at least as much as the other rows, and a Beta with exact failures alone"
 climb = "yes"
-climb_on = "from any start, on the same data"
 
 [row.proofs]
 existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 7"]
 climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Gamma, Beta"
+data = "Without windows, any other rows"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "for a Gamma any; for a Beta beside failures at two different ages. Within a limit of work (from some hundreds of censored rows for a Beta, from thousands for a Gamma; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/gamma_proof.py",
+    "univariate/parametric/fitters/beta_proof.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Gamma.fit(X, c=[0, 0, 1, -1, 1])", "sp.Beta.fit([0.2, 0.3, 0.4, 0.5], c=[0, 0, 1, 1])"]
+needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+needs_is = "exact"
+just_enough = ["sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])"]
+just_short = [
+    "sp.Gamma.fit([10, 20], c=[-1, 1])",
+    "sp.Beta.fit([0.4, 0.5], c=[-1, 1])",
+]
+
+[row.proofs]
+existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
 fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15", "proofs/gamma_beta_gompertz: Theorem 16"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Gompertz"
-data = "Without windows, any censoring"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/concave.py",
+    "Parametric Estimation",
+]
+cases = ["Gompertz"]
+needs = "Failures at two different ages, or one and a unit that outlasted it."
+needs_is = "exact"
+just_enough = [
+    "sp.Gompertz.fit([4, 5])",
+    "sp.Gompertz.fit([5, 8], c=[0, 1])",
+]
+just_short = [
+    "sp.Gompertz.fit([5, 5])",
+    "sp.Gompertz.fit([5, 3], c=[0, 1])",
+]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"]
+peaks = ["proofs/gamma_beta_gompertz: Theorem 7"]
+climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Gompertz"
+data = "Without windows, any other censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "with left and right censored rows alone, some data are left to the fit"
 proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/fitters/concave.py",
     "univariate/parametric/fitters/gompertz_proof.py",
     "Parametric Estimation",
 ]
-cases = ["Gompertz"]
+examples = ["sp.Gompertz.fit(X, c=[0, 0, 1, 0, -1])"]
 needs = "No single failure time explains every row, and some row is an exact failure or an interval. With neither, it is enough that the share found failed at the youngest age is below the share over all ages."
 needs_is = "enough"
 none_where = "One failure time explains every row; or no row is an exact failure or an interval, and the share found failed among the units inspected up to an age is never below the share over all ages."
-just_enough = [
-    "sp.Gompertz.fit([4, 5])",
-    "sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
-]
-just_short = [
-    "sp.Gompertz.fit([5, 5])",
-    "sp.Gompertz.fit([10, 20], c=[-1, 1])",
-]
+just_enough = ["sp.Gompertz.fit([5, 10, 20, 40], c=[1, -1, 1, -1])"]
+just_short = ["sp.Gompertz.fit([10, 20], c=[-1, 1])"]
 peaks = "more than one"
-climb = "yes"
-climb_on = "from any start, with failures and running units alone"
 
 [row.proofs]
 existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"]
+none = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 8"]
-climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
 fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]
 
 [[row]]
@@ -513,7 +537,7 @@ proven = "yes"
 where = ["univariate/parametric/fitters/closed_form.py", "Parametric Estimation"]
 cases = ["Uniform"]
 examples = ["sp.Uniform.fit(X, tl=1)"]
-needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own limit."
+needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own tr."
 needs_is = "exact"
 just_enough = ["sp.Uniform.fit([4, 5])"]
 just_short = ["sp.Uniform.fit([5, 5])", "sp.Uniform.fit([4, 5], tr=[4, 6])"]
@@ -572,22 +596,48 @@ just_short = [
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Gompertz"
-data = "With truncation"
+data = "Failures and right censored rows, with left truncation"
 measure = "likelihood"
 exists = "when proven"
-proven = "some"
-on = "any censoring, with left truncation"
+proven = "yes"
 where = [
     "univariate/parametric/fitters/concave.py",
-    "univariate/parametric/fitters/gompertz_proof.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, tl=1)"]
-counted = "with a right truncation, unless some unit without one, running after its entry, is known to have failed by a later age"
-counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
+peaks = "one"
+
+[row.proofs]
+peaks = ["proofs/gamma_beta_gompertz: Theorem 7"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Gompertz"
+data = "Any other rows, with left truncation"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "with a failure at a known age or an interval among them"
+where = [
+    "univariate/parametric/fitters/gompertz_proof.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Gompertz.fit(X, c=[0, 0, 1, 0, -1], tl=1)"]
 
 [row.proofs]
 fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Gompertz"
+data = "With right truncation"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+examples = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
+counted = "unless some unit without a right truncation, running after its entry, is known to have failed by a later age"
+counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -687,7 +737,7 @@ measure = "likelihood"
 exists = "when proven"
 exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the best law whose units fail at one age or never"
 proven = "some"
-on = "many data; the cover of the parameters by triangles gives up more often than with a failure at a known age"
+on = "data with an interval, where the cover of the parameters by triangles does not give up"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/_edge_laws.py",
@@ -736,8 +786,7 @@ data = "Units found failed and units still running alone, without windows"
 measure = "likelihood"
 exists = "when proven"
 exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the same chance of failure at every age"
-proven = "some"
-on = "most data"
+proven = "no"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -855,7 +904,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "where the zeros split off, or for a Weibull, LogNormal or LogLogistic with an exact failure above 0"
 proven = "some"
-on = "any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone"
+on = "any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Exponential and Rayleigh, and the Weibull, LogNormal and LogLogistic with an exact failure above 0"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -1018,7 +1067,6 @@ peaks_on = "but for a shape of a Beta held below 1, the rate of a Gompertz and t
 [row.proofs]
 existence = ["proofs/gamma_beta_gompertz: Theorem 5", "proofs/gamma_beta_gompertz: Theorem 6"]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 7a"]
-fit = ["proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 14"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2462,8 +2510,8 @@ families = ["Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
@@ -2477,26 +2525,50 @@ cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "
 table = "without"
 models = "InverseGaussian"
 families = ["InverseGaussian"]
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.none]
+failures = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 4"]}
+running = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 4"]}
+mixed = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 4"], fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14", "proofs/gamma_beta_gompertz: Theorem 16"]}
+inspected = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 4"], fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14", "proofs/gamma_beta_gompertz: Theorem 16"]}
 
 [[line]]
 table = "without"
-models = "Gamma, Beta"
-families = ["Gamma", "Beta"]
-notes = {inspected = "but for a Beta without failures at two different ages"}
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
+models = "Gamma"
+families = ["Gamma"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[line.proofs.none]
+failures = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]}
+running = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]}
+mixed = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]}
+inspected = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"], fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 16"]}
+
+[[line]]
+table = "without"
+models = "Beta"
+families = ["Beta"]
+notes = {running = "with failures at two ages", mixed = "with failures at two ages"}
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested"}
+
+[line.proofs.none]
+failures = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]}
+running = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"], fit = ["proofs/gamma_beta_gompertz: Theorem 15"]}
+mixed = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"], fit = ["proofs/gamma_beta_gompertz: Theorem 15"]}
+inspected = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]}
 
 [[line]]
 table = "without"
 models = "Gompertz"
 families = ["Gompertz"]
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.none]
+failures = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"]}
+running = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"]}
+mixed = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"], fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]}
+inspected = {existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 3"], fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]}
 
 [[line]]
 table = "without"
@@ -2579,10 +2651,12 @@ cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mo
 table = "with"
 models = "Gompertz"
 families = ["Gompertz"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
-cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "open"}
 cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+
+[line.proofs.left]
+mixed = {fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]}
 
 [[line]]
 table = "with"
@@ -2604,13 +2678,13 @@ cells.both = {failures = "open", running = "open", mixed = "open", inspected = "
 table = "options"
 models = "A limited share, ``lfp=True``"
 needs = "With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never."
-state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued. *Gamma, Beta and Gompertz* on other rows: condition checked with a failure at a known age, and mostly checked without ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit open. Others open."
+state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued where some row is an interval, and open where every unit was only looked at once. *Gamma, Beta and Gompertz* on other rows: condition checked with a failure at a known age, and mostly checked without ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit open. Others open."
 
 [[line]]
 table = "options"
 models = "Zeros, ``zi=True``"
 needs = "Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros."
-state = "Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone."
+state = "Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Exponential and Rayleigh, and for the Weibull, LogNormal and LogLogistic with an exact failure above 0; else open."
 
 [[line]]
 table = "options"
@@ -2652,7 +2726,7 @@ state = "The same."
 table = "options"
 models = "A parameter of a Gamma, a Beta, a Gompertz or an InverseGaussian ``fixed``"
 needs = "Some unit was running at some age. For the first three, some unit is known to have failed. For an InverseGaussian, a failure at its fixed mean does not explain every row; or, with ``lam`` fixed, not too many units outlasted the failures."
-state = "Condition checked (:doc:`Theorems 5 and 6 </proofs/gamma_beta_gompertz>`). Fit argued, but for a shape of a Beta held below 1 beside censored rows."
+state = "Condition checked ([[proofs/gamma_beta_gompertz: Theorem 5; proofs/gamma_beta_gompertz: Theorem 6]]). Fit argued, but for a shape of a Beta held below 1 beside censored rows."
 
 [[line]]
 table = "options"
@@ -2801,8 +2875,8 @@ state = "Condition checked. Counts over intervals: open, though data whose event
 [[line]]
 table = "recurrent"
 models = "``JelinskiMoranda``"
-needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.* (One failure alone is refused by a count.)"
-state = "Condition checked, fit argued"
+needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.*"
+state = "Condition checked, fit argued. One failure alone is refused by a count"
 
 [[line]]
 table = "recurrent"

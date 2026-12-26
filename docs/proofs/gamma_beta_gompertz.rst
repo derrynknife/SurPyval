@@ -54,7 +54,7 @@ without :math:`t` goes to 0.
 Four lemmas
 -----------
 
-**Lemma 1 (Prekopa).** *Let* :math:`g(w, z) \ge 0` *be log-concave in the number*
+**Lemma 1.** (Prekopa.) *Let* :math:`g(w, z) \ge 0` *be log-concave in the number*
 :math:`w` *and the vector* :math:`z` *together. Then* :math:`\int g(w, z) \, dw`
 *is log-concave in* :math:`z`. *So is the integral over the* :math:`w` *between
 two ends that are linear in* :math:`z`.
@@ -72,7 +72,7 @@ of its values at them. Every integral on this page is continuous in :math:`z`, a
 function for which that holds is concave. A function that is 0 outside a convex set, and log-concave on it,
 is log-concave: this is the second claim. :math:`\blacksquare`
 
-**Lemma 2 (a sharper law).** *Let* :math:`0 < t < \bar x`. *For every member of a
+**Lemma 2.** (A sharper law.) *Let* :math:`0 < t < \bar x`. *For every member of a
 family, with the distribution function* :math:`F` *and the density* :math:`f`,
 *there is another,* :math:`F_1` *and* :math:`f_1`, *with* :math:`F_1(t) = F(t)`,
 :math:`F_1 < F` *before* :math:`t`, :math:`F_1 > F` *after it, and*
@@ -108,7 +108,7 @@ before :math:`t` and above 0 after, and the new hazard is the higher one at
 :math:`t`. :math:`F = 1 - e^{-H}` and :math:`f(t)` is the hazard times
 :math:`e^{-H(t)}`. :math:`\blacksquare`
 
-**Lemma 3 (one-sided rows).** *Let every row be one-sided, and let no age explain
+**Lemma 3.** (One-sided rows.) *Let every row be one-sided, and let no age explain
 every row. Let* :math:`x_1 < \dots < x_J` *be the ages of the rows,*
 :math:`f_j` *the weight found failed by* :math:`x_j`, :math:`n_j` *that of all rows
 at* :math:`x_j`, :math:`\hat p = \sum f_j / \sum n_j`, *and*
@@ -132,7 +132,7 @@ last sum is :math:`- \sum_{j < J} D_j (p_{j+1} - p_j) \le 0`. Equality in the fi
 step needs every :math:`p_j = \hat p`. There are at least two ages (one age would
 explain every row) and :math:`p_1 < p_2`, so it is strict. :math:`\blacksquare`
 
-**Lemma 4 (a law that spreads out).** *Let* :math:`y` *be a rising function of the
+**Lemma 4.** (A law that spreads out.) *Let* :math:`y` *be a rising function of the
 age, onto the whole line, for which the density* :math:`g` *of* :math:`y` *is
 strictly log-concave for every member of the family. Let every row be one-sided,
 no age explain every row, and let* :math:`\bar u` *and* :math:`\bar v` *be the mean*
@@ -490,12 +490,12 @@ whose integral is log-concave in :math:`(k, u)` by Lemma 1. (An end that is 0 or
 **Theorem 7.** *In each of these cases the log-likelihood has no more than one point
 at which its slope is zero, and that is the best answer.*
 
-- *A Gamma whose exact failures weigh at least as much as the other rows.*
-- *A Beta with exact failures at two different ages or more, and no other row.*
-- *A Gompertz with an exact failure, and otherwise exact failures and running units,
-  with or without late entry.*
-- *An InverseGaussian with an exact failure, and otherwise exact failures and running
-  units.*
+1. *A Gamma whose exact failures weigh at least as much as the other rows.*
+2. *A Beta with exact failures at two different ages or more, and no other row.*
+3. *A Gompertz with an exact failure, and otherwise exact failures and running units,
+   with or without late entry.*
+4. *An InverseGaussian with an exact failure, and otherwise exact failures and running
+   units.*
 
 *Proof.* In each it is strictly concave in some coordinates that are one-to-one with
 the parameters and smooth both ways. A strictly concave function is below its
@@ -526,7 +526,7 @@ set of :math:`(B, v, h)` that is convex, and the chance is the integral over
 for each :math:`w`. The limit over ever more :math:`w` is, too. This holds for every
 :math:`v`, 0 and below as well. :math:`\blacksquare`
 
-**Theorem 7a (a parameter held).** *Let a parameter be held, on any rows without late
+**Theorem 7a.** (A parameter held.) *Let a parameter be held, on any rows without late
 entry. In each of these cases the log-likelihood has no more than one point at which its slope
 in the other is zero, where there is a best answer (Theorems 5 and 6), and that is the best: a
 Gamma with its shape or its rate held; a Beta with a shape held at 1 or more; a Gompertz
@@ -660,8 +660,11 @@ row. In each case the shares tend to a step. So the limit of :math:`L` is at mos
 above it, there is a best one, as in Theorem 3 *(ii)*. If one is level with it and none above, that one is.
 :math:`\blacksquare`
 
-*Not proven here.* That no member is level with :math:`S` where no law of any kind is above it, which is argued in the
-code. A Beta of which some unit is only known to have failed after an age (a range that ends at 1), with no exact
+On rows of three ages or more no member is level with :math:`S` where no law of any kind is above it, and then there is
+no best answer. That is Theorem 9 of :doc:`/proofs/limited_share`, for that many ages: its proof uses of the family only
+that the shares of a member rise strictly from one age to the next, between 0 and 1.
+
+*Not proven here.* A Beta of which some unit is only known to have failed after an age (a range that ends at 1), with no exact
 failure: the law can then split between 0 and 1, which is not a step, and nothing is said in advance. An
 InverseGaussian: it can run to an infinite mean as well.
 
@@ -716,20 +719,20 @@ whose bound is above :math:`c + 8 \cdot 10^{-7}`, adds shapes at either end unti
 the bound there is below :math:`c`, and says nothing (``None``) if it runs out of work.
 What is left is what holds at the two ends.
 
-**Theorem 11 (Gamma).** *Theorem 10 holds for a Gamma on any rows with* :math:`s = k`,
+**Theorem 11.** (Gamma.) *Theorem 10 holds for a Gamma on any rows with* :math:`s = k`,
 *and* :math:`G(k) = K(k) - n k`. *Let* :math:`k^*` *be the shape at which*
 :math:`s(k^*) = m / n`; :math:`k^* = \infty` *if* :math:`m \le n / 2`, *and 0 if*
 :math:`m = n`. *Then* :math:`P` *itself is concave on* :math:`(0, k^*]`, *and on*
 :math:`[k^*, \infty)` :math:`G` *is convex and falls. So, with* :math:`q_j` *for the
 values less* :math:`G`:
 
-- *Before* :math:`k_1`: *if* :math:`k_2 \le k^*` *and* :math:`\text{hi}_1 \le
-  \text{lo}_2`, *then* :math:`P \le \text{hi}_1`. *If* :math:`m = n`, :math:`P` *is at most
-  the higher of* :math:`\text{hi}_1` *and the height at* :math:`k = 0` *of the line through*
-  :math:`\text{hi}_1 - G(k_1)` *and* :math:`\text{lo}_2 - G(k_2)`.
-- *Beyond* :math:`k_J`: *if* :math:`k_J \ge k^*` *and* :math:`\text{hi}_J - G(k_J) \le
-  \text{lo}_{J-1} - G(k_{J-1})`, *then* :math:`P \le \text{hi}_J`. *If* :math:`k^* =
-  \infty` *and* :math:`\text{hi}_J \le \text{lo}_{J-1}`, *too.*
+1. *Before* :math:`k_1`: *if* :math:`k_2 \le k^*` *and* :math:`\text{hi}_1 \le
+   \text{lo}_2`, *then* :math:`P \le \text{hi}_1`. *If* :math:`m = n`, :math:`P` *is at most
+   the higher of* :math:`\text{hi}_1` *and the height at* :math:`k = 0` *of the line through*
+   :math:`\text{hi}_1 - G(k_1)` *and* :math:`\text{lo}_2 - G(k_2)`.
+2. *Beyond* :math:`k_J`: *if* :math:`k_J \ge k^*` *and* :math:`\text{hi}_J - G(k_J) \le
+   \text{lo}_{J-1} - G(k_{J-1})`, *then* :math:`P \le \text{hi}_J`. *If* :math:`k^* =
+   \infty` *and* :math:`\text{hi}_J \le \text{lo}_{J-1}`, *too.*
 
 *The same holds with covariates on the log of the life: with* :math:`\log(r_i / k) =
 X_i c`, *in* :math:`k` *and the vector* :math:`u = k c`.
@@ -755,7 +758,7 @@ shapes. It is rounded down by a millionth. On that sliver :math:`G` is not conve
 second derivative of at most :math:`10^{-6} n / k^2`, which moves the bound by less than
 :math:`10^{-18} n`, far inside the rounding that is allowed.)
 
-**Theorem 12 (Gompertz).** *Theorem 10 holds for a Gompertz on any rows, with late
+**Theorem 12.** (Gompertz.) *Theorem 10 holds for a Gompertz on any rows, with late
 entry, in* :math:`(s, \theta)`, *with*
 
 .. math:: G(s) = \sum n_i \, \gamma(s (r_i - l_i)) , \qquad \gamma(w) = \log
@@ -938,7 +941,7 @@ or times the third over :math:`v h`. It is 0 for an empty range, and its slope a
   :math:`N \ge 0` for every :math:`(a, \infty)`. Now fix :math:`a` and move :math:`b` up: at
   most one change again, and :math:`N \ge 0` at the end. :math:`\blacksquare`
 
-**Theorem 14 (InverseGaussian).** *Let* :math:`m` *be the weight of the ranges with*
+**Theorem 14.** (InverseGaussian.) *Let* :math:`m` *be the weight of the ranges with*
 :math:`r_i < \infty`. *Theorem 10 holds for an InverseGaussian on any rows in* :math:`w = v +
 h` *and* :math:`u = v - h`, *on* :math:`v \ge 0, h > 0`, *with* :math:`G(w) = m w^2 / 4`.
 *Before* :math:`w_1`, :math:`P` *is at most the higher of* :math:`\text{hi}_1` *and the height
@@ -1052,17 +1055,17 @@ k`, moving :math:`X_i c` by :math:`e` multiplies :math:`\zeta` by :math:`e^e`.
 **Lemma 7.** *Let* :math:`U` *be a Gamma of the shape* :math:`k` *and the rate 1. While* :math:`X_i c`
 *moves by at most* :math:`\delta`, *the size of the second derivative of a row's term is at least*
 
-- *for an exact failure,* :math:`\zeta e^{-\delta}`;
-- *for a unit still running, with* :math:`A` *the density of* :math:`\log U` *at* :math:`\log \zeta`
-  *over the chance of* :math:`U > \zeta`, *and* :math:`q = A + k - \zeta`: :math:`A e^{-\delta \max(k,
-  1)}` *times the higher of* :math:`q - \zeta (e^\delta - 1)` *and 1 if* :math:`k \ge 1`, *or the higher
-  of* :math:`q e^{-\delta A}` *and* :math:`k` *if not (and no more than* :math:`q` *);*
-- *for one found failed, with* :math:`A` *that density over the chance of* :math:`U < \zeta`, *and*
-  :math:`q = A + \zeta - k`: :math:`A e^{-\delta \zeta e^\delta} (q - \zeta (1 - e^{-\delta}))`, *or
-  0;*
-- *for an interval from* :math:`\zeta_1` *to* :math:`\zeta_2`, *with* :math:`W` *the size at the start
-  and* :math:`\omega = (\zeta_2 - \zeta_1) e^\delta`: :math:`W e^{-\delta} - \frac{(2 + \omega)
-  \omega^2}{4} (1 - e^{-\delta})`, *or 0.*
+1. *for an exact failure,* :math:`\zeta e^{-\delta}`;
+2. *for a unit still running, with* :math:`A` *the density of* :math:`\log U` *at* :math:`\log \zeta`
+   *over the chance of* :math:`U > \zeta`, *and* :math:`q = A + k - \zeta`: :math:`A e^{-\delta \max(k,
+   1)}` *times the higher of* :math:`q - \zeta (e^\delta - 1)` *and 1 if* :math:`k \ge 1`, *or the higher
+   of* :math:`q e^{-\delta A}` *and* :math:`k` *if not (and no more than* :math:`q` *);*
+3. *for one found failed, with* :math:`A` *that density over the chance of* :math:`U < \zeta`, *and*
+   :math:`q = A + \zeta - k`: :math:`A e^{-\delta \zeta e^\delta} (q - \zeta (1 - e^{-\delta}))`, *or
+   0;*
+4. *for an interval from* :math:`\zeta_1` *to* :math:`\zeta_2`, *with* :math:`W` *the size at the start
+   and* :math:`\omega = (\zeta_2 - \zeta_1) e^\delta`: :math:`W e^{-\delta} - \frac{(2 + \omega)
+   \omega^2}{4} (1 - e^{-\delta})`, *or 0.*
 
 *Proof.* A dash is a derivative in :math:`e`, for which :math:`\zeta' = \zeta`. The log of the density of
 :math:`\log U` is :math:`k \log \zeta - \zeta` and a constant, with the slope :math:`k - \zeta`. The
@@ -1107,7 +1110,7 @@ size or of 1, whichever is more; that of an InverseGaussian within :math:`2 \cdo
 of two nearly equal numbers loses besides, which the code adds. A sum, a product, a logarithm and an exponential are
 taken to be within 64 last places of theirs.
 
-**Theorem 17 (many ages).** *Let running units, or units found failed, of one Gamma have the ages* :math:`x_i`,
+**Theorem 17.** (Many ages.) *Let running units, or units found failed, of one Gamma have the ages* :math:`x_i`,
 *with* :math:`d_i = \log x_i - \log \bar x` *at most* :math:`D` *in size. With* :math:`\ell(e)` *the log of the
 chance at the age* :math:`\bar x e^e`, *the sum of their terms differs from*
 

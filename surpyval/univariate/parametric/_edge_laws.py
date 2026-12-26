@@ -43,6 +43,7 @@ fail at one age or never (:func:`one_step`).
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -573,15 +574,15 @@ class Step(NamedTuple):
     after: float
     #: How many ages the rows have
     ages: int
-    #: Whether no law of any kind, rising or not, has a higher likelihood
+    #: Whether no law of any kind, rising or not, has a higher likelihood:
+    #: exactly, or by far more than rounding (:func:`_unbeaten`)
     unbeaten: bool
 
 
-def _two_shares(
-    a: float, b: float, c: float, d: float, e: float
-) -> tuple[float, float]:
+def _two_shares(a: Any, b: Any, c: Any, d: Any, e: Any) -> tuple[Any, Any]:
     """``v`` and ``w``, ``0 <= v <= w <= 1``, at the highest point of
-    ``v^a (w - v)^b w^c (1 - v)^d (1 - w)^e``, with ``a > 0``."""
+    ``v^a (w - v)^b w^c (1 - v)^d (1 - w)^e``, with ``a > 0``. (Exact, of
+    fractions, where ``b`` is 0.)"""
     if b == 0:
         v = a / (a + d)
         w = c / (c + e) if c + e > 0 else v
@@ -603,6 +604,33 @@ def _two_shares(
 
     w = optimize.brentq(slope, 1e-300, 1.0 - 2.0**-53, xtol=1e-15)
     return part(w) * w, w
+
+
+def _unbeaten(
+    slopes: npt.NDArray,
+    total: float,
+    least: float,
+    held: "set[int]",
+    exactly: "Callable[[int], Any] | None",
+) -> bool:
+    """Whether no law of any kind is more likely than the best with one
+    step: whether no mass between two ages would help, that is whether none
+    of the ``slopes`` of the log-likelihood in those masses is above the
+    ``total`` weight.
+
+    Data are refused on it, so rounding is never given the benefit of the
+    doubt. Next to the total ``exactly`` says what a slope is, in fractions.
+    Where it cannot, only the slopes in ``held`` may be there, those of the
+    masses that the step has: they are the total, as it is the best step.
+    Any other has to be below it by far more than rounding, which goes by the
+    ``least`` weight in the data."""
+    margin = total * max(1e-9, 1e-12 * total / least)
+    near = np.flatnonzero(slopes > total - margin)
+    if exactly is None:
+        return {int(k) for k in near} <= held
+    if np.any(slopes[near] > total + margin):
+        return False
+    return all(exactly(int(k)) <= int(total) for k in near)
 
 
 def one_step(rows: Ranges, rounding: float) -> Step | None:
@@ -636,7 +664,8 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
     ``w``; without ``B`` the shares are ``A / (A + D)`` and ``C / (C + E)``,
     pooled where the first is the higher (:func:`_two_shares`).
 
-    It is the best of all laws where moving mass anywhere is no gain: the
+    It is the best of all laws where moving mass anywhere is no gain, which
+    is decided exactly or not at all (:func:`_unbeaten`): the
     log-likelihood is concave in the masses between the ages, so none is
     higher by more than the largest of the sums of ``1 / probability``
     over the rows that a mass between two ages would help, less the
@@ -690,22 +719,41 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
     )
 
     # What a little mass between each two ages would gain
-    chance = np.select(
-        [
-            failed & (first == m),
-            failed & (end == m),
-            failed,
-            first < m,
-            first == m,
-        ],
-        [able - by, by, able, 1.0, 1.0 - by],
-        1.0 - able,
-    )
+    kinds = [
+        failed & (first == m),
+        failed & (end == m),
+        failed & (first < m) & (end > m),
+        ~failed & (first < m),
+        ~failed & (first == m),
+        ~failed & (first > m),
+    ]
+
+    def chances(v: Any, w: Any) -> "list[Any]":
+        return [w - v, v, w, 1, 1 - v, 1 - w]
+
+    chance = np.select(kinds, [float(p) for p in chances(by, able)])
     gain = np.zeros(last + 2)
     np.add.at(gain, first, w / chance)
     np.add.at(gain, end, -w / chance)
     total = float(np.sum(w))
-    most = float(np.max(np.cumsum(gain)[: last + 1])) - total
+    slopes = np.cumsum(gain)[: last + 1]
+    # The mass of the step: by m, after it, and never
+    held = {m - 1} | ({m} if able > by else set())
+    held |= {last} if able < 1.0 else set()
+    exactly: "Callable[[int], Any] | None" = None
+    if b == 0 and total < 2.0**53 and np.all(w == np.floor(w)):
+        # (sums of counts are exact)
+        exact = chances(
+            *_two_shares(*(Fraction(int(n)) for n in (a, b, c, d, e)))
+        )
+
+        def in_fractions(k: int) -> Any:
+            holds = (first <= k) & (k < end)
+            parts = [(units(kind & holds), p) for kind, p in zip(kinds, exact)]
+            return sum((int(n) / p for n, p in parts if n), Fraction(0))
+
+        exactly = in_fractions
+
     return Step(
         log_likelihood,
         float(np.max(ages[number == m])),
@@ -713,5 +761,5 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
         able,
         float(np.max(ages[number == m - 1])) if m > 1 else -np.inf,
         last,
-        most <= 1e-9 * max(1.0, abs(log_likelihood)),
+        _unbeaten(slopes, total, float(np.min(w)), held, exactly),
     )
