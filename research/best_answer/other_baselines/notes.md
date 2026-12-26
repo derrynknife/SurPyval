@@ -170,3 +170,7 @@ first failure at the largest covariate, and a maximum proven in all; in 7 of 800
 **Two best answers under the odds** (`odds_two_best.py`; Theorem 16). Ages 10, 38, 39, 41, 42, 70 in both groups, covariate 30 and 31, `NormalPO`: the two
 mirror images are at -51.25398 and the point between them at -51.28320. With ages of -30, -1, 1, 30 the middle is higher and the other two are lower peaks.
 Other baselines have no such mirror; `odds_peaks.py` looks for two peaks there, and has not been run for long enough to say anything.
+
+**`_never_rises`, a second fault.** The weight halved on the steep side was carried to the other side, where the largest law's odds then counted half of
+a failure's harm: `PO(GumbelLEV)`, `v = (3.692, 6.976)`, `s = (0.797, -0.525)`, one failed and one running, certified with a slope of 0.268 at the arc. The function
+is now tested by itself against the slope that it bounds, for every curve; whole fits had shown nothing.
