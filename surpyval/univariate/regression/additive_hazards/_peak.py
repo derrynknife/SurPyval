@@ -7,9 +7,9 @@ can concentrate at the last failure (:mod:`._ridge`). The fit is a peak on the
 way. This module covers failures at known times and units still running,
 watched from 0, with a Gumbel, Normal or Logistic baseline, or one of those of
 the log time (Weibull, LogNormal, LogLogistic). With ``y`` the time or its log,
-``z = a + s y`` and ``s > 0`` one over the spread (a Weibull's shape), the baseline
-has the cumulative hazard ``H(z)`` and the hazard ``u = s h(z) J``, ``h = H'``
-and ``J`` one, or one over the time. The log-likelihood is
+``z = a + s y`` and ``s > 0`` one over the spread (a Weibull's shape), the
+baseline has the cumulative hazard ``H(z)`` and the hazard ``u = s h(z) J``,
+``h = H'`` and ``J`` one, or one over the time. The log-likelihood is
 
 .. math::
     \sum_{failures} n_i \log(u_i + \beta'Z_i) - \sum_i n_i \{H(z_i) + x_i
