@@ -102,6 +102,8 @@ read = [
     "proofs/copulas: Theorem 11",
     "proofs/copulas: Theorem 12",
     "proofs/copulas: Theorem 13",
+    "proofs/copulas: Theorem 14",
+    "proofs/copulas: Theorem 15",
 ]
 
 # ==== _ONE_SAMPLE =======================================================

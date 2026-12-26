@@ -479,3 +479,27 @@ def test_a_window_that_leaves_room_for_perfect_dependence():
         ),
     )
     assert not _existence.rules_out(dims, [1.0])
+
+
+@pytest.mark.parametrize("series", [2, 3])
+def test_an_answer_names_the_theorem_that_gives_it(series):
+    def of(x, c):
+        x, c = np.array(x, float), np.array(c)
+        if series == 3:  # (of which nothing is said)
+            x = np.column_stack([x, np.zeros(len(x)) + 1e-9])
+            c = np.column_stack([c, np.ones(len(c), int)])
+        with fit_anyway():
+            model = Clayton.fit(x, c=c, margins=[Uniform()] * series)
+        return maximum_exists(model)
+
+    def named(found):
+        return found.exists, found.theorem
+
+    one = "proofs/copulas: Theorem 1"
+    # a row that perfect dependence rules out; rows that it does not
+    assert named(of([[0.2, 0.6]], [[0, 0]])) == (True, one)
+    assert named(of([[0.2, 0.2]], [[0, 0]])) == (False, one)
+    # rows that point both ways: the values decide
+    x, c = [[0.6, 0.4], [0.2, 0.9], [0.2, 0.9]], [[-1, 1], [1, 1], [-1, -1]]
+    found = of(x, c)
+    assert found.exists is None or found.theorem.endswith("Theorem 5")

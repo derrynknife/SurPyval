@@ -176,7 +176,10 @@ def _ends(family: Any, dims: list, weights: Any, theta: float) -> Existence:
                     _proof._far_end(other, 0.0, 1, level)
         except _proof._Stopped:
             return Existence(None, "no value is shown to be above the limit")
-    return Existence(True, "the likelihood is lower towards every end", by(5))
+    why = "the likelihood is lower towards every end"
+    # (one end may be settled by a row, and the other by values)
+    apart = len(open_) < len(base.dependence_limits)
+    return Existence(True, why, by(1, 5) if apart else by(5))
 
 
 def mostly_tied(family: Any, dims: list, weights: Any) -> str | None:
@@ -471,18 +474,20 @@ def copula_stage(
     if _proof.covers(family):
         return _ends(family, dims, weights, float(params[0]))
     if _proof_nd.covers(family):
+        if not _proof_nd.groups_of(dims, weights):
+            return Existence(True, "every parameter is as likely")
+        if rules_out(dims, weights):
+            return Existence(True, _RULED_OUT, by(1))
+        if falls_by_powers(dims, weights):
+            return Existence(True, _FEWER, by(1))
         found = _proof_nd.exists(family, dims, weights, float(params[0]))
-        if found is None and rules_out(dims, weights):
-            found = True
-        return Existence(
-            found,
-            {
-                True: "the likelihood is lower as theta grows",
-                False: "the likelihood keeps rising as theta grows",
-                None: "no value is shown to be above the limit",
-            }[found],
-            "" if found is None else by(1),
-        )
+        if found is None:
+            return Existence(None, "no value is shown to be above the limit")
+        if found:
+            why = "the likelihood is lower as theta grows"
+            return Existence(True, why, by(5))
+        why = "the likelihood keeps rising as theta grows"
+        return Existence(False, why, by(1))
     if type(family) is StudentTCopula:
         return student_t(family, dims, weights, params)
     if type(family) is EllipticalCopulaND and not family.student:

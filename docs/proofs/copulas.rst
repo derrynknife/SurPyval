@@ -975,7 +975,7 @@ So :math:`(1 + y^2/\nu)^{\nu/2}` is bounded. For a plain row, name the series so
 For :math:`\rho_n \le 0` turn one series: :math:`O` takes the place of :math:`T`. So the points as good as a given one are closed and bounded, with
 :math:`\nu = \infty` counted in. The last sentence is clear. :math:`\blacksquare`
 
-**Theorem 15.** *If the rows are those of Theorem 1(c), towards* :math:`u = v` *or, with one series turned, towards* :math:`u + v = 1`, *no
+**Theorem 15.** *Let there be no truncation. If the rows are those of Theorem 1(c), towards* :math:`u = v` *or, with one series turned, towards* :math:`u + v = 1`, *no
 Student-t copula is the best.*
 
 *Proof.* Each row is a chance: that of a range given one series, or that both series are in their ranges. The density is above 0 everywhere, so the
