@@ -4,6 +4,12 @@
 slope at the end `k0` of a climb, `lam^2 = s'B^-1 s`, `T(k) = sum_i tau_i(x_i'k)`
 the slope from the flat law `k`, `k*` the top, `d = k* - k0`, `u = d'Bd`.
 
+The statements and proofs, with a second reader's points worked in, are in
+`section.rst` (Lemmas E1 and E2). What is below was written first; where the two
+differ, `section.rst` holds: the hypothesis of Lemma 1 is a floor under the bend, and
+the bounds of Lemma 2 need the least count. `D <= sqrt(2 size)` for shut windows is
+true but not enough where the ages are next to 0; `section.rst` has another.
+
 **Lemma 1 (the end is enough).** Let `|phi_i'''| <= c_i |phi_i''|` between `k0`
 and `k*`, `A = lam max_i c_i sqrt(x_i'B^-1 x_i) < 1`. Then there is a top, and
 `M = max c_i |x_i'd| <= -log(1 - A)`, `sqrt(u) <= lam M / (1 - e^-M)`.
