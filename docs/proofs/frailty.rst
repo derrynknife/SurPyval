@@ -519,7 +519,7 @@ such groups the likelihood may be highest where the variance has no end: *open*.
        gathering direction.
    * - Weibull or Exponential, one cause, with units inspected
      - None if a direction separates (Theorem 16). Enough for one: Theorems 17,
-       17a and 18. The fits do not say so yet.
+       17a and 18. ``maximum_exists`` says so by 16, 17 and 18.
 
 Without covariates, a Weibull has a gathering direction exactly where all
 failures of every group are at the group's last age. (With
@@ -1411,7 +1411,7 @@ What is not proven here
   variances can be had. Theorems 16 to 18 say on which data there is a best answer;
   with a gathering direction it is not known. Theorem 19 is what a bound next to a
   variance of 0 needs, and Lemma 5 bounds the integrals' error for the gamma and the
-  lognormal. No code rests on them yet, and nothing is claimed of a fit.
+  lognormal. No code rests on them yet: no fit is said to be the best.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of

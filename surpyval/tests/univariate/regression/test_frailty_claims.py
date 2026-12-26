@@ -19,6 +19,11 @@ Z = RNG.normal(size=(24, 1))
 X = np.round(10 * RNG.weibull(1.5, 24), 2) + 0.01
 C = (X > 12).astype(int)
 ROWS = {"x": X, "Z": Z, "c": C, "groups": G}
+INSPECTED = {
+    "x": np.column_stack([np.floor(X) + 1, np.floor(X) + 2]),
+    "Z": Z,
+    "groups": G,
+}
 #: Failures together at the end of every group: a Weibull has no best answer
 TIED = {"x": [5, 5, 8, 8, 9], "c": [0, 0, 0, 0, 1], "groups": [0, 0, 1, 1, 2]}
 
@@ -56,6 +61,9 @@ def test_the_claims_are_made_of_the_theorems_own():
         model = sp.CoxFrailty.fit(**ROWS, family=family, tie_method=ties)
         assert model.maximum_exists is True
         assert model.maximum_check().theorem == f"{page}: Theorem {number}"
+    model = sp.WeibullFrailty.fit(**INSPECTED)
+    assert model.maximum_exists is True and model.maximum != "verified"
+    assert model.maximum_check().theorem == f"{page}: Theorem 17"
     with pytest.raises(NoFiniteMaximumError, match="last age"):
         sp.WeibullFrailty.fit(**TIED)
 
@@ -75,8 +83,14 @@ NOT_THE_THEOREMS = {
     "late entry by units": lambda: sp.WeibullFrailty.fit(
         **ROWS, tl=0.5 * X, entry_selects="units"
     ),
-    "units inspected": lambda: sp.WeibullFrailty.fit(
-        np.column_stack([np.floor(X), np.floor(X) + 1]), Z=Z, groups=G
+    "units inspected, a penalty": lambda: sp.WeibullFrailty.fit(
+        **INSPECTED, penalizer=0.5
+    ),
+    "units inspected, late entry": lambda: sp.WeibullFrailty.fit(
+        **INSPECTED, tl=0.5, entry_selects="units"
+    ),
+    "units inspected, another baseline": lambda: sp.GammaFrailty.fit(
+        **INSPECTED
     ),
     "another baseline": lambda: sp.LogNormalFrailty.fit(**ROWS),
     "another law of the same name": lambda: _frailty_of(OTHER).fit(**ROWS),

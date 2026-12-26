@@ -32,10 +32,10 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 25
+     - 26
      - 0
      - 144
-     - 127
+     - 126
    * - How many peaks?
      - 15
      - 0
@@ -1004,7 +1004,23 @@ Frailty
      - Open
      - Open
      - ``univariate/regression/frailty/_on_request.py``
-   * - Shared frailty with another baseline, and with late entry or units inspected
+   * - Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline
+     - Some units inspected: left or interval censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline
+     - Some units inspected: left or interval censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty with another baseline, and with late entry
      - Any that it takes
      - Likelihood
      - Open
@@ -1089,6 +1105,17 @@ Frailty
 
   - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what its row says.
   - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma. It is refused.
+
+- **Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/frailty>`) No direction of the parameters that separates the units; none that puts the units of every group in an order that a frailty alone explains; a group with an age at which a unit was still running and one by which a unit had failed (or a failure at a known age); and for the Weibull a failure, or an interval that does not begin at 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/frailty>`) Where some direction separates the units.
+  - *Just enough:* ``sp.WeibullFrailty.fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])``
+
+- **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/frailty>`) No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/frailty>`) Where some direction separates the units.
 
 - **CoxFrailty, gamma** (Any that it takes)
 
