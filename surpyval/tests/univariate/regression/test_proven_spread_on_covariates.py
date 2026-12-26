@@ -3,6 +3,7 @@ whether there is a best answer, and whether the fit is it, against searches of
 a likelihood written here from scipy's laws."""
 
 import itertools
+import re
 import warnings
 
 import autograd.numpy as anp
@@ -428,7 +429,7 @@ def test_nothing_is_said_of_a_law_that_only_has_the_name():
 def test_a_higher_peak_with_no_spread_is_told_and_not_taken():
     # At the higher one the shape goes from 0.006 to over 10,000
     x = _SPIKED[0]
-    with pytest.warns(UserWarning, match="higher by"):
+    with pytest.warns(UserWarning, match="spread all but vanishes"):
         model = sp.WeibullDistributional.fit(*_SPIKED[:2], c=_SPIKED[2])
     assert model.maximum == "local maximum"
     assert model.maximum_exists is True
@@ -457,3 +458,30 @@ def _spiked():
 
 
 _SPIKED = _spiked()
+
+
+@pytest.mark.parametrize("center", [True, False])
+def test_the_start_of_a_higher_ordinary_peak_is_told(center):
+    rng = np.random.default_rng([78, 12, 12])
+    n = int(rng.integers(20, 41))
+    Z = rng.normal(size=(n, 1))
+    noise = np.exp(0.2 * Z[:, 0]) * rng.normal(size=n)
+    x = np.exp(1 + 0.4 * Z[:, 0] + 0.5 * noise) + 0.01
+    c = (rng.random(n) < 0.2).astype(int)
+    c[:3] = 0
+    x, Z = x.round(1) + 0.1, Z.round(1) + 2.0
+    with pytest.warns(UserWarning, match="another peak") as said:
+        model = sp.WeibullDistributional.fit(x, Z, c=c, center=center)
+    assert model.maximum == "local maximum"
+    text = re.search(r"init=\[(.*?)\]", str(said[0].message))
+    init = [float(v) for v in text[1].split(",")]
+    rise = float(re.search(r"higher by ([\d.]+)", str(said[0].message))[1])
+    found = model.maximum_check()
+    assert found.status == "beaten" and "best there are" in found.why
+    # The fit from there is that peak, and the best there is
+    again = sp.WeibullDistributional.fit(x, Z, c=c, center=center, init=init)
+    assert again.maximum == "verified"
+    np.testing.assert_allclose(again.params, found.params, rtol=1e-4)
+    gain = model.neg_ll() - again.neg_ll()
+    assert gain == pytest.approx(rise, rel=0.01)
+    assert gain == pytest.approx(found.by, abs=1e-5)

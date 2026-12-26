@@ -58,10 +58,12 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import minimize
 from scipy.special import log_ndtr
 
 from surpyval.univariate.parametric.fitters.concave import family_of
@@ -669,6 +671,14 @@ class Form(NamedTuple):
         q = self.data.W.shape[1]
         return self.signs[1] * at[-q:]
 
+    def level(self, slopes: npt.NDArray) -> float:
+        """The log-likelihood of :meth:`fitted`, in the units of ``check``."""
+        g = (np.asarray(slopes, dtype=float) * self.data.size)[None, :]
+        if isinstance(self.data, Lines):
+            return float(self.data.best(g)[-1][0]) + self.data.constant
+        best = self.data.over(g, np.zeros_like(g))[0]
+        return float(best) + self.data.constant
+
     def fitted(self, slopes: npt.NDArray) -> npt.NDArray:
         """The parameters of the best fit with the spread's ``slopes``."""
         at = np.array(self.parameters(self.data, slopes))
@@ -770,6 +780,30 @@ def maximum_exists(model: Any) -> "tuple[bool | None, str, str] | None":
     )
 
 
+def _by(form: Form) -> str:
+    """The theorems of a proof by ``form``."""
+    lines = isinstance(form.data, Lines)
+    which = "D2, D4 and D5" if lines else "D2 and D6"
+    return f"proofs/additive_distributional: Theorems {which}"
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorems that a ``"verified"`` fit is the best by; ``""`` where the
+    likelihood is concave, or falls into groups, which is only argued."""
+    bound = model.model
+    if (
+        hasattr(bound.dist, "latency")
+        or model.penalty is not None
+        or not isinstance(model.data, SurpyvalData)
+    ):
+        return ""
+    held = _held_of(model)
+    if bound._concave(model.data, held) is not None:
+        return ""
+    form = form_of(bound, model.data, held)
+    return _by(form) if form is not None and form.quick else ""
+
+
 def maximum_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of a distributional ``model``."""
     if hasattr(model.model.dist, "latency"):
@@ -778,7 +812,14 @@ def maximum_check(model: Any) -> MaximumCheck:
         return MaximumCheck.not_known(_PENALISED)
     found = check_model(model)
     if found.gap is not None:
-        return MaximumCheck.proven(found.gap, "by ceilings over every spread")
+        answer = MaximumCheck.proven(
+            found.gap, "by ceilings over every spread"
+        )
+        if model.maximum_gap is not None:
+            return replace(answer, theorem=theorem_of_fit(model))
+        form = form_of(model.model, model.data, _held_of(model))
+        assert form is not None
+        return replace(answer, theorem=_by(form))
     if found.better is not None:
         form = form_of(model.model, model.data, _held_of(model))
         assert form is not None
@@ -788,15 +829,65 @@ def maximum_check(model: Any) -> MaximumCheck:
             for j, name in enumerate(model.parameter_names)
             if name not in _held_of(model)
         ]
-        params[free] = form.fitted(found.better)
+        slopes, gap = _on_up(form, found.better)
+        params[free] = form.fitted(slopes)
         rise = float(model._neg_ll) - _neg_ll_at(model, params)
         if rise > 0:
-            return MaximumCheck.beaten(
-                params, rise, "the proof met with a higher point", found.exists
-            )
+            why = "the proof met with a higher point"
+            if gap is not None:
+                gap = as_weighted(gap, model.data.n, model.data.w)
+                why = (
+                    "they are the best there are, to within "
+                    f"{gap:.3g}, by ceilings over every spread"
+                )
+            return MaximumCheck.beaten(_as_centred(model, params), rise, why)
     if found.exists:
         return MaximumCheck.exists(found.reason)
     return MaximumCheck.not_known(found.reason)
+
+
+def _on_up(
+    form: Form, slopes: npt.NDArray
+) -> "tuple[npt.NDArray, float | None]":
+    """The coefficients of the spread at the top of the peak that a search
+    from ``slopes`` finds, or of a higher one met with on the way; and how far
+    it can be from the best there is, where that is proven."""
+
+    def level(at: npt.NDArray) -> float:
+        with np.errstate(all="ignore"):
+            value = float(form.level(at))
+        return value if np.isfinite(value) else -np.inf
+
+    for _ in range(4):
+        size = np.maximum(np.abs(slopes), 1e-3)
+        found = minimize(
+            lambda u: -level(u * size),
+            slopes / size,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-11, "maxiter": 4000},
+        )
+        slopes = found.x * size
+        seen = form.check(form.data, slopes, level(slopes))
+        if seen.better is None or not level(seen.better) > level(slopes):
+            return slopes, seen.gap
+        slopes = seen.better
+    return slopes, None
+
+
+def _as_centred(model: Any, params: npt.NDArray) -> npt.NDArray:
+    """``params`` of the covariates as given, as ``model`` has its own: with
+    the covariates measured from their means where it was fitted so."""
+    center = np.asarray(model.center, dtype=float)
+    if not np.any(center):
+        return params
+    bound, out, at = model.model, np.array(params), len(model.model.links)
+    parts = zip(bound.links, bound.signs, bound._require_positions())
+    for k, (link, sign, on) in enumerate(parts):
+        coefs = np.nan_to_num(params[at : at + on.size])
+        moved = sign * float(center[on] @ coefs)
+        out[k] = float(_links.move(link, out[k], moved))
+        at += on.size
+    return out
 
 
 def _neg_ll_at(model: Any, params: npt.NDArray) -> float:

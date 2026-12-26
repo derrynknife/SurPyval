@@ -155,6 +155,8 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         ":maximum_exists",
         check="surpyval.univariate.regression.distributional._spread_lines"
         ":maximum_check",
+        theorem="surpyval.univariate.regression.distributional._spread_lines"
+        ":theorem_of_fit",
         allows=("fixed",),
     ),
     ProofEntry(
