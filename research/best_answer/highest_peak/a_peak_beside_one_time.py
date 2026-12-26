@@ -236,6 +236,18 @@ def value(family, data, one, two):
     return float(bounds(family, data, *at)[0][0])
 
 
+def corners(box):
+    return [(a, b) for a in box[:2] for b in box[2:]]
+
+
+def is_member(family, one, two):
+    """Whether the family has a member there: a BirnbaumSaunders has both of
+    U and V above 0, a Gamma its rate."""
+    if family == "BirnbaumSaunders":
+        return abs(two) < np.exp(one)
+    return family != "Gamma" or two > 0
+
+
 #: family: (l1, l3, n1, n2, n3), (first from, to, second from, to), and the
 #: point inside
 CASES = {
@@ -252,7 +264,7 @@ CASES = {
         (5, 0, 1, 50, 1), (-5.3, 2.8, -3.7, -0.1), (-1.39, -1.98)
     ),
     "BirnbaumSaunders": (
-        (2, 0, 1, 10, 1), (-2.1, 0.7, 0.3, 3.3), (-0.75, 1.8)
+        (9, 0, 5, 50, 1), (1.286, 3.486, 1.404, 3.504), (2.286, 2.004)
     ),
 }  # fmt: skip
 
@@ -333,6 +345,8 @@ if __name__ == "__main__":
     np.seterr(all="ignore")
     for family, (data, box, point) in CASES.items():
         inside = value(family, data, *point)
+        assert all(is_member(family, *v) for v in corners(box)), family
+        assert box[0] < point[0] < box[1] and box[2] < point[1] < box[3]
         top = border(family, data, box)
         assert top < inside, (family, top, inside)
         print(f"{family:17s} {data} inside > {inside:.4f}, border < {top:.4f}")
