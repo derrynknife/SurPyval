@@ -597,7 +597,7 @@ class ParametricCompetingRisks(
         if event is not None:
             self._check_event(event)
             return self.models[event].df(x)
-        t = np.asarray(x, dtype=float)
+        t = np.asarray(numeric_array(x, "x"))
         parts = [np.asarray(self.iif(t, k), dtype=float) for k in self.causes]
         total = sum(parts)
         # At an instant with a mass, the density is the step of ff there:
