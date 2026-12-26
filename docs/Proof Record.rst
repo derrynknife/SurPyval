@@ -38,16 +38,21 @@ The models of the conformance suite, by the two answers for the data that each i
      - On some data
      - No
      - Models
+   * - Always
+     - 2
+     - 0
+     - 1
+     - 3
    * - Tested before the fit
-     - 54
+     - 57
      - 14
      - 8
-     - 76
+     - 79
    * - Known where the fit is proven
      - 17
-     - 55
+     - 54
      - 0
-     - 72
+     - 71
    * - The data decide it
      - 0
      - 0
@@ -56,8 +61,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 133
+     - 133
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1065,15 +1070,64 @@ Degradation and joint models
      - Is the fit proven to be it?
      - Is a peak near it proven?
      - The argument
-   * - ``WienerProcess``
-     - Any that it takes
+   * - ``GammaProcess``
+     - Without stresses, no increment of 0
      - Likelihood
-     - Known where the fit is proven
-     - On some data: without stresses
+     - Tested before the fit
+     - Yes: readings with less than about 1e-5 of noise leave too few digits
      -
-     - ``degradation/process_models.py``, :doc:`Parametric Estimation`
-   * - ``GammaProcess``, ``DestructiveDegradation``
-     - Any that they take
+     - ``degradation/_process_proof.py``
+   * - ``GammaProcess``
+     - Without stresses, some increments of 0
+     - Likelihood
+     - Tested before the fit
+     - On some data: with maximum_check()
+     -
+     - ``degradation/_process_proof.py``, ``degradation/_zero_proof.py``
+   * - ``GammaProcess``
+     - With stresses
+     - Likelihood
+     - Tested before the fit: not known where only increments of 0 were read at some stress and yet hold its coefficient
+     - On some data: with maximum_check(), without increments of 0; one or two covariates, and most data with three
+     -
+     - ``degradation/_process_proof.py``
+   * - ``GammaProcess``
+     - Read off a gauge (``gauge=``)
+     - Likelihood
+     - Not known
+     - No
+     -
+     -
+   * - ``WienerProcess``
+     - Without stresses
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``degradation/process_models.py``, ``degradation/_process_proof.py``
+   * - ``WienerProcess``
+     - With stresses
+     - Likelihood
+     - Tested before the fit: not known at the edge of the condition
+     - On some data: one covariate; more with maximum_check()
+     -
+     - ``degradation/_process_proof.py``
+   * - ``DestructiveDegradation``
+     - A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``degradation/_destructive_proof.py``
+   * - ``DestructiveDegradation``
+     - A Weibull or LogLogistic response
+     - Likelihood
+     - Tested before the fit: not known with exact readings at fewer than two times, or a reading known only to be below a level at a time outside theirs
+     - On some data: readings at just two times
+     -
+     - ``degradation/_destructive_proof.py``
+   * - ``DestructiveDegradation``
+     - Any other response, such as a Gamma
      - Likelihood
      - Not known
      - No
@@ -1085,7 +1139,57 @@ Degradation and joint models
      - Not known: some data proven to have none are refused
      - No
      -
-     -
+     - ``univariate/joint/_exists.py``
+
+*What the data need for a best answer to exist*
+
+- **GammaProcess** (Without stresses, no increment of 0)
+
+  - *Exactly when:* At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 0, 2], [0, 1, 0, 3], [1, 1, 2, 2], 20)``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1], [0, 1], [1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
+
+- **GammaProcess** (Without stresses, some increments of 0)
+
+  - *Exactly when:* Two increments that are not 0 with different rates; or, where those all have one rate, some increment of 0 over a time in which that rate gives more than the resolution.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 4], [0, 1, 1, 4], [1, 1, 1, 1], 20)``, ``sp.degradation.GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2], [0, 1, 1], [1, 1, 1], 20)``
+
+- **GammaProcess** (With stresses)
+
+  - *Exactly when:* Increments at more different stresses than there are covariates, none of these a mix of the others. No coefficients that give every increment one rate on the stress clock: with one covariate and two stresses, some stress has increments of two rates. And of increments of 0 (one covariate): the others are at two stresses or more, or those of 0 are at stresses on both sides of the others' one.
+  - *Just enough:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+  - *Just short:* ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.GammaProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+
+- **WienerProcess** (Without stresses)
+
+  - *Exactly when:* At least two increments (between readings of one unit, or of several) with different rates: the change over the time it took. One unit read three times does, or two units read twice.
+  - *There is none where:* A path that does not rise overall has a best answer too, a drift of 0 or below, and is refused as it need not reach the threshold.
+  - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2], [0, 1, 3], [1, 1, 1], 20)``
+  - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 3], [0, 0.1, 0.3], [1, 1, 1], 20)``
+
+- **WienerProcess** (With stresses)
+
+  - *Exactly when:* Increments at more different stresses than there are covariates, none of these a mix of the others, and no coefficients that give every increment one rate on the stress clock. Where some increments are exactly 0 (one covariate): the mean stress of all increments is neither below the least stress at which something moved nor above the greatest.
+  - *Just enough:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+  - *Just short:* ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 2, 0, 4], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``, ``sp.degradation.WienerProcess.fit([0, 1, 2, 0, 1], [0, 1, 3, 0, 0], [1, 1, 1, 2, 2], 20, Z=[0, 0, 0, 1, 1])``
+
+- **DestructiveDegradation** (A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring)
+
+  - *Exactly when:* Three units or more with exact readings, measured at two times or more, that do not all lie on one path. With fewer, the censored readings must hold the path: moved in any direction for ever, its slope and spread included, it makes some reading less likely.
+  - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Normal')``
+  - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 1], [9, 7, 8], 2, distribution='Normal')``, ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Normal')``
+
+- **DestructiveDegradation** (A Weibull or LogLogistic response)
+
+  - *Enough:* Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs.
+  - *There is none where:* Every exact reading lies on one path, and no censored one speaks against it.
+  - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')``
+  - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')``
+
+- **Joint models of a marker and a life** (Any that they take)
+
+  - *There is none where:* Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path.
 
 Other measures
 --------------
@@ -1151,12 +1255,51 @@ Other measures
      -
      -
    * - ``DegradationAnalysis``: the paths
-     - Any that it takes
+     - ``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``
+     - MSE
+     - Always
+     - Yes
+     -
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - A spline
+     - MSE
+     - Always
+     - Yes
+     -
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - ``exponential``, ``power``
+     - MSE
+     - Always
+     - No: a private check proves it of most units
+     -
+     - ``degradation/_path_proof.py``
+   * - ``DegradationAnalysis``: the paths
+     - ``michaelis-menten``, ``offset-exponential``, ``gompertz``
      - MSE
      - Not known
      - No
      -
-     -
+     - ``degradation/_path_proof.py``
+
+*What the data need for a best answer to exist*
+
+- **DegradationAnalysis: the paths** (``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``)
+
+  - *Exactly when:* Each unit is read at as many different times as its path has parameters: two for a line, three for a quadratic. With fewer, any number of paths fit it equally well.
+
+- **DegradationAnalysis: the paths** (A spline)
+
+  - *Enough:* One best path, and no other: readings at as many different times as it has parameters, and spread among its knots. (Bunched, they leave a bend free, and the path of the smallest parameters is given.)
+
+- **DegradationAnalysis: the paths** (``exponential``, ``power``)
+
+  - *Enough:* Each unit is read at two different times or more, every reading above 0.
+
+- **DegradationAnalysis: the paths** (``michaelis-menten``, ``offset-exponential``, ``gompertz``)
+
+  - *There is none where:* An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest.
 
 Models that maximise nothing
 ----------------------------
