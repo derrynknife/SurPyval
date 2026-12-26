@@ -12,11 +12,12 @@ the fit, bound the log-likelihood at every parameter value at once:
    them falls whichever way the parameters move. The lowest of the planes
    then has a highest point, and no parameter values have a higher
    log-likelihood than that.
-2. *A maximum exists.* The log-likelihood can be as high as at the fit
-   only where every plane is: inside a small simplex around the fit (a
-   triangle, for two parameters). Where each of its corners is a valid
-   law, the simplex is closed, bounded and inside the parameter space, so
-   the log-likelihood has a maximum, and it is in there.
+2. *A maximum exists.* Whichever way the parameters move, one of the
+   planes falls, by no less than a known slope. So from a short way off
+   the log-likelihood is lower than at the fit. Where the corners of a
+   simplex around that ball are valid laws, the ball is closed, bounded
+   and inside the parameter space, so the log-likelihood has a maximum,
+   and it is in there.
 3. *It is the only peak*, as a strictly concave function has one.
 
 :func:`prove` returns how far the fit can be below the maximum, and takes
@@ -29,9 +30,13 @@ the height ``L(p) + G(p) (t - p)`` at ``t``, and by concavity ``L(p)`` is
 itself at most ``L(fit) + G(fit) (p - fit)``. No log-likelihoods are
 subtracted, which on a million rows would leave few of their digits.
 
-The proof is exact up to the rounding of the slopes. Rounding is kept from
-passing as proof by :data:`SLOPES_AGREE`: the slopes at the points have to
-differ from each other as the second derivative says they do.
+The slopes are computed, and the ceiling allows for an error in each of them
+of :data:`SLOPES_OFF` times the points' distance: some 1e-5 standard errors,
+or 1e-6 where the points are the closest, for two parameters. That they are
+computed to within that is assumed. :data:`SLOPES_AGREE` asks that
+they differ from each other as the second derivative says they do, which
+notices rounding that differs from point to point, and not an error that is
+the same at them all.
 
 For a partial likelihood (``CoxPH``) one point is enough
 (:func:`log_sum_exp_shortfall`), whatever the number of covariates.
@@ -43,7 +48,6 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.no_maximum import reached
 
 #: A fit is proven to be the maximum where the log-likelihood is shown to
@@ -64,6 +68,12 @@ SIZES = (1e-4, 1e-5, 5e-4)
 #: bounded). Beyond it rounding, or a far edge, shapes the slopes, and
 #: they prove nothing.
 SLOPES_AGREE = 0.5
+
+#: The error in each slope that the ceiling allows for, on the same terms.
+#: With less than :data:`SLOPES_AGREE` less this, a mix of the true slopes
+#: cancels as well (Theorem 6 of the docs page "Proofs That a Fit Has a
+#: Solution").
+SLOPES_OFF = 0.25
 
 #: The most Newton steps :func:`prove` takes from a fit that is not
 #: within :data:`PROVEN_WITHIN`.
@@ -193,7 +203,7 @@ def ceiling(
     >>> short = ceiling(
     ...     lambda t: top - t, at, np.eye(2), lambda t: True
     ... )
-    >>> 5e-9 <= short < 3e-8
+    >>> 5e-9 <= short < 5e-8
     True
 
     A plane has no highest point:
@@ -222,22 +232,19 @@ def ceiling(
         off = np.linalg.norm(M + corners, axis=1).max()
         if not off < SLOPES_AGREE / d:
             continue
-        # The weights with which the slopes cancel: the same mix of the
-        # planes is level, and its height is the ceiling
-        w = np.linalg.solve(np.vstack([M.T, np.ones(d + 1)]), np.eye(d + 1)[d])
-        if not w.min() > 0:
-            continue
-        # Each plane's height at the point, above the function there
-        heights = np.sum((g - G) * points, axis=1)
-        top = float(w @ heights)
-        if not top >= 0:
-            continue
-        # The function can be as high as at the point only where every
-        # plane is: in a simplex, with a corner opposite each plane
-        rise = np.diag(top / w) - heights[:, None]
-        region = finite_pinv(M) @ rise / size
-        if all(inside(at + S @ region[:, j]) for j in range(d + 1)):
-            return top
+        # A mix of the slopes cancels, then, and the same mix of the planes
+        # is level. At the point no plane is higher than this, each slope
+        # off by the rounding allowed for
+        off_by = SLOPES_OFF / d * size
+        apart = np.linalg.norm(G - g, axis=1) + 2.0 * off_by
+        most = float(np.max(apart * np.linalg.norm(points, axis=1)))
+        # Every way there is a slope that falls by ``falls`` or more, so the
+        # function is lower than at the point from this far on, in standard
+        # errors. The corners are of a simplex around that ball
+        falls = (1.0 / d - float(off)) * size - off_by
+        reach = d * most / falls * corners
+        if all(inside(at + S @ p) for p in reach):
+            return most
     return None
 
 
@@ -491,3 +498,7 @@ def log_sum_exp_shortfall(
     else:
         gap = (y + (1.0 - y) * float(np.log1p(-y))) / R**2
     return not_below_rounding(gap, terms)
+
+
+#: For the proofs that other packages make of their own models
+corners_of, root_of = _corners, _root

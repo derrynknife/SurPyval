@@ -54,6 +54,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
+from .._fit_skeleton import optimise_ph
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -282,6 +283,10 @@ def _check_latency(latency: Any) -> None:
         )
 
 
+#: A share in the search's coordinates that is 1 to rounding.
+_SURELY = 40.0
+
+
 class MixtureCureFitter(DistributionalFitter):
     """A mixture-cure regression fitter; build one with
     :func:`MixtureCure`.
@@ -344,14 +349,65 @@ class MixtureCureFitter(DistributionalFitter):
                 out.append(start)
         return out
 
-    def _say_higher(self, rise: float) -> None:
+    def _likelier_limit(
+        self, data: SurpyvalData, space: Any, res: Any
+    ) -> list[int]:
+        """The share's coefficients, where the answer ``res`` is less likely
+        than the units split by the line that its own share draws: those on
+        one side of it can all fail, with the best latency for them, and
+        those on the other never do. On the way to such a split the
+        likelihood is a slope with bends in it, where a search can stop far
+        from level (Rossi's data, 1.4 below the split)."""
+        k = self.k_dist - 1
+        columns = self._require_positions()
+        first = self.k_dist + sum(c.size for c in columns[:k])
+        numbers = [k, *range(first, first + columns[k].size)]
+        x = onp.asarray(res.x, dtype=float)
+        if (
+            self.links[k] not in _links.PROBABILITY_LINKS
+            or len(numbers) == 1
+            or any(i not in space.positions_free for i in numbers)
+            or not onp.all(onp.isfinite(x))
+        ):
+            return []
+        share = [space.positions_free[i] for i in numbers]
+        Z = onp.asarray(data.Z, dtype=float)[:, columns[k]]
+        fails = x[share[0]] + Z @ x[share[1:]] > 0
+        never = ~fails
+        closed = onp.isfinite(onp.asarray(data.t, dtype=float)[:, 1])
+        if not fails.any() or onp.any(
+            never & ((onp.asarray(data.c) != 1) | closed)
+        ):
+            # (a unit that failed, or was sure to be seen to fail, can)
+            return []
+        rows = data[onp.flatnonzero(fails)]
+        rest = [i for i in range(x.size) if i not in share]
+        if not rest:
+            return []
+        order = onp.argsort([*share, *rest])
+        # (so far out that the share is 1)
+        surely = onp.array([_SURELY] + [0.0] * (len(share) - 1))
+
+        def split(latency: Any) -> Any:
+            at = np.concatenate([surely, latency])[order]
+            return self.neg_ll(rows, *space.to_natural(at))
+
+        with onp.errstate(all="ignore"):
+            if not onp.isfinite(split(x[rest])):
+                return []
+            best = float(optimise_ph(split, x[rest], quiet=True).fun)
+        if not best < float(res.fun) - 1e-4:
+            return []
+        return [i - self.k_dist for i in numbers[1:]]
+
+    def _say_higher(self, higher: Any) -> None:
         from surpyval.utils.no_maximum import warn_local_maximum
 
         warn_local_maximum(
             "from other starts the search reaches a likelihood higher by "
             "{:.3g}, with no maximum there: as a rule coefficients of the "
             "share that can fail (lfp_p) run off, until it switches between "
-            "none and all at some value of a covariate".format(rise),
+            "none and all at some value of a covariate".format(higher.rise),
             "The estimates are those of the peak inside, not of the highest "
             "likelihood, which no finite estimates reach",
             "leave a covariate off lfp_p (covariates={...}), make groups of "
