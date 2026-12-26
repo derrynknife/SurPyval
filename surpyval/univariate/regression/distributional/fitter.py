@@ -2095,6 +2095,23 @@ def _settle(
         about, at = in_units(bound, centred, space, fun, verdict.res.x)
         return _of_few_looks(bound, about, at, verdict, data, level)
 
+    def unless_proven(verdict: Any) -> Any:
+        """``verdict``, but that there is no maximum of units each looked at
+        once only where that is proven: their likelihood is nearly level far
+        away, so that a search ran off proves nothing (and what is proven is
+        refused by now, unless the fit was asked for anyway)."""
+        if (
+            not verdict.no_maximum
+            or not looks_alone(data)
+            or only_a_limit(bound, data, held)
+            or estimates_only_active()
+            or (not refuse and _proven_none(bound, rows, held, space, verdict))
+        ):
+            return verdict
+        return verdict._replace(
+            maximum="unverified", runaway=[], baseline=(), reason=_RAN_OFF
+        )
+
     found = only(verdict)
     near: list[npt.NDArray] = []
     if found is None and not estimates_only_active():
@@ -2115,24 +2132,16 @@ def _settle(
             # (a start given is not trusted alone)
             starts.append(usual_start())
         starts = [*near, *starts]
+        if near:
+            # (or it would be kept beside a likelier answer that is less)
+            verdict = unless_proven(verdict)
         verdict, higher = _other_peaks(fun, verdict, starts, judge)
         if verdict.res is not before:
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
     verdict = _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse)
-    if (
-        verdict.no_maximum
-        and looks_alone(data)
-        and not only_a_limit(bound, data, held)
-        and not estimates_only_active()
-        and (refuse or not _proven_none(bound, rows, held, space, verdict))
-    ):
-        # The likelihood is nearly level far away, so that a search ran off
-        # proves nothing (and what is proven is refused by now)
-        verdict = verdict._replace(
-            maximum="unverified", runaway=[], baseline=(), reason=_RAN_OFF
-        )
+    verdict = unless_proven(verdict)
     return verdict, higher
 
 
