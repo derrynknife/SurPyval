@@ -951,13 +951,8 @@ turnbull_estimator, hr
         # machinery below -- both of which exist only to seed and run the
         # optimiser. Returns None whenever the closed form does not apply,
         # and the numerical path proceeds untouched.
-        # A closed form is the likelihood's without a hazard ratio
-        results = (
-            None
-            if hr != 1
-            else self._try_closed_form_mle(
-                surv_data, how, offset, lfp, zi, fixed
-            )
+        results = self._try_closed_form_mle(
+            surv_data, how, offset, lfp, zi, fixed, hr
         )
 
         # (what a family's proof keeps across the starts of this fit, and
@@ -1784,6 +1779,7 @@ turnbull_estimator, hr
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        hr: float = 1.0,
     ) -> dict | None:
         """An exact analytic MLE, or ``None`` to use the optimiser.
 
@@ -1808,7 +1804,11 @@ turnbull_estimator, hr
             return None
         end = self._mle_at_an_end(surv_data)
         if end is not None:
+            # (certain data stay certain at any hazard ratio)
             return at_an_end_results(self, surv_data, end)
+        # The others are the likelihood's without a hazard ratio
+        if hr != 1:
+            return None
         # A closed form reads the counts of the data, not its weights
         if getattr(surv_data, "w", None) is not None:
             return None

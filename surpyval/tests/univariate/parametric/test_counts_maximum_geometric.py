@@ -75,8 +75,30 @@ def test_the_other_bounds_hold():
     assert high == 1.0
     lower = model.param_cb("p", method="lr", bound="lower")
     assert lower == pytest.approx(np.exp(-stats.chi2.ppf(0.90, 1) / 20))
-    again = model.param_cb("p", method="bootstrap", n_boot=20, random_state=1)
-    assert again.tolist() == [1.0, 1.0]
+
+
+@pytest.mark.parametrize(
+    "family, x, end", [("Geometric", 1, "p = 1"), ("Poisson", 0, "mu = 0")]
+)
+def test_the_bootstrap_warns_that_it_is_no_bound_there(family, x, end):
+    # (every resample is the same data: no spread to read)
+    model = getattr(sp, family).fit([x] * 5)
+    name = model.dist.parameter_names[0]
+    says = f"at {end}, the end of its range.*use method='lr'"
+    with pytest.warns(UserWarning, match=says):
+        again = model.param_cb(
+            name, method="bootstrap", n_boot=20, random_state=1
+        )
+    assert again.tolist() == [x, x]
+    low, high = model.param_cb(name, method="lr")
+    assert high - low > 0.3
+
+
+@pytest.mark.parametrize("family, x", [("Geometric", 1), ("Poisson", 0)])
+def test_certain_data_stay_certain_at_a_known_hazard_ratio(family, x):
+    model = getattr(sp, family).fit([x] * 4, hr=2.0)
+    assert model.params.tolist() == [x] and model.neg_ll() == 0
+    assert model.maximum == "verified" and model.maximum_exists is True
 
 
 def test_the_saved_fit_has_no_wald_bound_either():

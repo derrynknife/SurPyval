@@ -186,6 +186,7 @@ from surpyval.utils.no_maximum import (
     estimates_only_active,
     few_ages_refusal,
     flat_law_refusal,
+    level_refusal,
     maximum_warnings_quiet,
     one_age_refusal,
     one_time_refusal,
@@ -243,6 +244,9 @@ class LimitLaw(NamedTuple):
         ", the standard errors and the bounds are where the search stopped "
         "and are meaningless"
     )
+    #: Whether no law of its kind is more likely. Where that is not proven a
+    #: fit above it proves nothing.
+    proven: bool = True
 
     def beaten_by(self, log_likelihood: float) -> bool:
         """Whether a fit's log-likelihood is above the law's by more than
@@ -667,9 +671,7 @@ def _two_stages(dist: Any, rows: Ranges) -> Answer:
     beyond = _bounded_on_one_side(dist, rows)
     if beyond is not None:
         return beyond
-    watched = np.all((rows.start == rows.end) | np.isposinf(rows.end))
-    if watched or dist.k != 2:
-        # (of more stages, with zeros, no more is read)
+    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
         return Answer()
     found, best, rate = beats_an_exponential(*rows)
     if found:
@@ -715,6 +717,8 @@ def _fewer_stages(surv_data: SurpyvalData, dist: Any) -> LimitLaw | None:
         f"a Hypoexponential with {dist.k - 1} stages (rates {rates}), as "
         "one more stage takes no time",
         f"fit with fewer stages (stages={dist.k - 1})",
+        # (a better one can have been missed)
+        proven=model.maximum == "verified",
     )
 
 
@@ -904,7 +908,10 @@ def _windowed_counts(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
             "provide units that failed after the first trial",
         ),
     }[best.kind]
-    return Answer(limit=LimitLaw(best.log_likelihood, what, advice))
+    # (found by a search: only the fit's proof says that there is a maximum)
+    return Answer(
+        limit=LimitLaw(best.log_likelihood, what, advice, proven=False)
+    )
 
 
 _Reader = Callable[[Any, Ranges], Answer]
@@ -1079,6 +1086,8 @@ def _position_fixed(
     advice = f"Fix another value, or leave {family.position} free"
     log_ff, log_sf = np.log(family.chance), np.log1p(-family.chance)
     if np.all((rows.start <= age + near) & (rows.end >= age - near)):
+        ends, starts = rows.end <= age + near, rows.start >= age - near
+        level = bool(np.all(ends != starts))
         law = f"one with all of its mass at {fixed}"
         why = edge_law_refusal(
             dist.name,
@@ -1086,9 +1095,17 @@ def _position_fixed(
             f"a failure at {age:g} is consistent with every observation",
             advice,
         )
+        if level:
+            # (each row only asks on which side of the position it failed)
+            why = level_refusal(
+                dist.name,
+                f"every observation only says whether a unit failed by "
+                f"{age:g}, and with {fixed} the chance of that is "
+                f"{family.chance:.3g} whatever {family.spread} is",
+                advice,
+            )
         # A range that only reaches the age has the chance on that side
         # of it; an exact failure there has no upper limit
-        ends, starts = rows.end <= age + near, rows.start >= age - near
         if np.any(ends & starts):
             return Answer(refusal=why)
         ll = np.sum(rows.weight * (ends * log_ff + starts * log_sf))
@@ -1322,6 +1339,18 @@ def _split_reader(
     return partial(_with_zeros, split, reader)
 
 
+def _split_stages(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a Hypoexponential's data with zeros are read: the rows that are
+    not zeros as they are without them, by the number of stages."""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    reader: _Reader = _moves_only if dist.k == 1 else _two_stages
+    if dist.k > 2:
+        reader = partial(_more_stages, split.rest)
+    return _split_reader(reader, dist, surv_data)
+
+
 def _split_counts(
     name: str, dist: Any, surv_data: SurpyvalData, lfp: bool
 ) -> _Reader | None:
@@ -1473,6 +1502,8 @@ def _option_reader(
         return _split_reader(
             _promotion_reader(dist, surv_data), dist, surv_data
         )
+    if zi and name == "Hypoexponential_":
+        return _split_stages(dist, surv_data)
     if zi:
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)

@@ -154,14 +154,14 @@ One sample, by maximum likelihood
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not
-     - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed
+     - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions
      -
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - NegativeBinomial
      - With left or right truncation or both, any censoring
      - Likelihood
-     - Tested before the fit: the fit has to beat the best law at each edge of the family, and says so where it does not
-     - Yes: with weights too; not for counts above 3,000, nor so near an edge that the search gives up
+     - Known where the fit is proven: the refusals are made before the fit; else ``model.maximum_check()`` says
+     - On some data: when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, nor so near an edge that the search gives up
      -
      - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
@@ -175,7 +175,7 @@ One sample, by maximum likelihood
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not
-     - Yes: with weights and zeros too
+     - Yes: with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures
      -
      - ``univariate/parametric/_hypoexponential_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, three stages
@@ -322,10 +322,8 @@ One sample, by maximum likelihood
 
 - **NegativeBinomial** (With left or right truncation or both, any censoring)
 
-  - *Exactly when:* Some NegativeBinomial is more likely, seen through the same windows, than the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
+  - *Exactly when:* Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
   - *There is none where:* Every observation allows the first value of its window, or every one the last.
-  - *Just enough:* ``sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4])``
-  - *Just short:* ``sp.NegativeBinomial.fit([2, 3, 3], tl=[1, 2, 2])``, ``sp.NegativeBinomial.fit([5, 5, 9], tr=[5, 5, 9])``
 
 - **BetaGeometric** (Any censoring, with or without left truncation)
 

@@ -106,7 +106,7 @@ def test_a_proven_fit_is_the_best_a_search_finds(kinds, late):
     proven = 0
     for size in (4, 5, 6, 8, 12, 25, 40) * 2:
         rows, data = sample(rng, KINDS[kinds], size, late)
-        if late and not rises_from_the_geometric(data):
+        if not rises_from_the_geometric(data):
             # (nothing to prove, and such a fit takes seconds)
             continue
         model = quiet_fit(data)

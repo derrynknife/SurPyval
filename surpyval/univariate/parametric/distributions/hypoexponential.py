@@ -621,6 +621,10 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
     #: (refused only on a proof: ``_fit_inputs``)
     _count_refuses = False
 
+    #: A verified fit is taken the rest of the way to its maximum by Newton's
+    #: method: a search can stop up to 1e-6 short of it, which a proof allows.
+    _can_be_level = True
+
     def __init__(self, name: str, m: int = 0) -> None:
         # ``m == 0`` is the exported singleton, whose arity is only fixed
         # when ``from_params`` or ``fit`` is called; that call (and

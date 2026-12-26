@@ -100,13 +100,15 @@ def test_a_proven_fit_is_the_best_a_search_finds(windows):
         model = quiet_fit(data)
         if model is None:
             continue
+        check = model.maximum_check()
         # not proven only where the search ran to an edge
-        assert model.maximum in ("verified", "no finite maximum")
-        if model.maximum != "verified":
+        assert model.maximum in ("not proven", "no finite maximum")
+        assert (check.status == "proven") == (model.maximum == "not proven")
+        if check.status != "proven":
             continue
         proven += 1
-        assert model.maximum_exists is True
-        assert model.maximum_gap <= PROVEN_WITHIN
+        assert check.maximum_exists is True
+        assert check.gap <= PROVEN_WITHIN
         r, p = model.params
         at = by_scipy(rows, np.log(r), np.log1p(-p) - np.log(p))
         assert -model.neg_ll() == pytest.approx(at, abs=1e-7)
@@ -307,3 +309,45 @@ def test_a_fit_that_is_not_the_best_is_not_proven():
     # counts longer than are looked at
     long = sp.SurpyvalData([2, 5, 4000], tl=[1, 1, 1])
     assert nbw.shortfall(long, [1.0, 0.01]) is None
+
+
+def test_a_best_law_far_along_an_edge_is_not_taken_for_a_maximum():
+    """With many late units still running the best log-series law is at
+    ``log q = -e^-27.95``, past where a search once stopped: the fit was above
+    what it had found, and was said to prove that there is a maximum."""
+    data = sp.SurpyvalData(
+        [3, 6, 6, 8], [0, 0, 1, 1], [2, 2, 31, 39], tl=[2] * 4
+    )
+    with pytest.warns(UserWarning, match="log-series law"):
+        model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+    true_edge = -21.669589  # at 60 digits
+    found = {edge.kind: edge for edge in nbw.edges(nbw.windowed(data))}
+    assert found["log-series"][0] == pytest.approx(true_edge, abs=1e-5)
+
+
+def test_a_fit_above_the_edges_found_proves_nothing_by_itself(monkeypatch):
+    """The edges come from a search, which can be short: only the cells, which
+    cover them, say that there is a maximum."""
+    data = sp.SurpyvalData([2, 3, 3, 6, 10, 15], tl=[1, 1, 0, 0, 1, 4])
+    model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "not proven" and model.maximum_exists is None
+    assert model.maximum_check().maximum_exists is True
+    monkeypatch.setattr(nbw, "_over_every_law", lambda rows, fit: None)
+    check = model.maximum_check()
+    assert check.status == "not known" and check.maximum_exists is None
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        dict(x=[2, 3, 3, 6, 10], tl=[1] * 5, fixed={"r": 2.0}),
+        dict(x=[2, 3, 3, 6, 10], tl=[1] * 5, hr=2.0),
+    ],
+)
+def test_the_check_knows_what_it_does_not_cover(options):
+    check = quiet_fit(options.pop("x"), **options).maximum_check()
+    assert check.status in ("not known", "proven")
+    if "hr" in options:
+        assert check.status == "not known"

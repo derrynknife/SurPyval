@@ -1,6 +1,6 @@
-r"""Proof that a Hypoexponential fit with two stages is the maximum, over
-every pair of rates, for ages seen exactly or censored in any way, without
-windows.
+r"""Proof that a Hypoexponential fit with two stages is the maximum, over every
+pair of rates (the fit's own not too far apart, below), for ages seen exactly
+or censored in any way, without windows.
 
 The rates are :math:`\mu (1 - c)` and :math:`\mu (1 + c)`, with
 :math:`\mu > 0` and :math:`0 \le c < 1` (two rates in either order are one
@@ -54,9 +54,13 @@ Exponential is so above every pair of rates up to some
 :math:`\varepsilon > 0`, and there is a maximum. (On exact failures and
 running units there always is one: ``_maximum_exists``.)
 
-**What is not proven.** Three stages or more, which leave two numbers or more
-once :math:`\mu` is taken out. Windows: the chance of being seen divides, and
-the log-likelihood is then not known to be concave in :math:`\log\mu`.
+**What is not proven.** Fits whose rates are far apart: ``K`` grows with the
+square of their ratio, and the points of the ceiling run out
+(:data:`_MOST_POINTS`) from a ratio of some thousands, or of some hundreds with
+many failures. The larger rate then hardly shows in the data. Three stages or
+more, which leave two numbers or more once :math:`\mu` is taken out. Windows:
+the chance of being seen divides, and the log-likelihood is then not known to
+be concave in :math:`\log\mu`.
 
 *Rounding.* Every sum is of positive numbers but the difference that a left
 censored row and an interval take, whose loss of digits is counted.

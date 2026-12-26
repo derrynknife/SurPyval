@@ -56,23 +56,26 @@ itself. So where this ends, the fit is within that of the highest, and there
 *is* a maximum: the laws at the edges are all below the fit, and what is left
 is a closed and bounded set of members.
 
-**4. When there is one** follows: exactly when some member is more likely than
-the best law at each edge (:func:`edges`), seen through the same windows: the
-Poisson and the log-series law and, where they give the data any chance, the
-law with ``q = 1`` and that of a share that never fails. There is surely none
-where every row allows the first count of its window, or every row the last:
-all of the mass goes there (:func:`gathers`).
+**4. When there is one** follows: exactly when some member is at least as
+likely as the best law at each edge (:func:`edges`), seen through the same
+windows: the Poisson and the log-series law and, where they give the data any
+chance, the law with ``q = 1`` and that of a share that never fails. There is
+surely none where every row allows the first count of its window, or every row
+the last: all of the mass goes there (:func:`gathers`).
 
 **What is not proven.** Counts past :data:`_LONGEST`, and fits so close to an
 edge that the cells run out (:data:`_MOST_CELLS`). And that there is *no*
 maximum where the search runs to an edge: the cells can only say that nothing
 is more than 1e-6 above the law there.
 
-*Rounding.* The sum from ``k`` to infinity comes from one value of scipy's
-incomplete beta function (gamma, at ``q = 0``) and the recursion :math:`t_j =
-1 + t_{j + 1} (a + q j) / (j + 1)`, whose terms are all positive. The size of
-each log's terms is kept, and :data:`_ULPS` units of their last place allowed
-for.
+*Rounding.* The sum from ``k`` to infinity comes from the chance of ``k`` or
+more: 1 less a sum of masses where that is above 1 / 4, the terms themselves
+added up where they fall fast, and else scipy's incomplete beta function
+(gamma, near ``q = 0``). The sums from the other counts follow by the recursion
+:math:`t_j = 1 + t_{j + 1} (a + q j) / (j + 1)`, whose terms are all positive.
+The size of each log's terms is kept, and :data:`_ULPS` units of their last
+place allowed for. That scipy's function keeps to that is measured, and not
+proven: a proof rests on it.
 """
 
 from __future__ import annotations
@@ -83,6 +86,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 _Array = npt.NDArray
@@ -121,8 +125,11 @@ class _Sums:
         )
         n = np.bincount(np.asarray(of).reshape(-1), n[keep], len(rows))
         ends = np.isfinite(rows[:, 1])
-        self.a, self.b = rows[ends].astype(int).T
-        self.n = n[ends]
+        a, b = rows[ends].astype(int).T
+        #: For each first count, the last ones and the weights
+        self.sets = [
+            (int(i), b[a == i], n[ends][a == i]) for i in np.unique(a)
+        ]
         self.from_, self.n_from = rows[~ends, 0].astype(int), n[~ends]
 
 
@@ -193,14 +200,19 @@ class _Rows:
     ) -> tuple[_Array, _Array]:
         """The weighted sum of the logs, and the size of its terms."""
         total, size = np.zeros((2, u.size))
-        for a, b, n in zip(sums.a, sums.b, sums.n):
-            logs = steps[:, a:b] - np.log(self.j[a:b] + 1.0)
-            w = np.cumsum(logs, axis=1)
-            most = np.maximum(np.max(w, axis=1), 0.0)
-            some = np.exp(-most) + np.sum(np.exp(w - most[:, None]), axis=1)
-            part = most + np.log(some)
-            total += n * part
-            size += n * (1.0 + np.sum(np.abs(logs), axis=1))
+        for a, b, n in sums.sets:
+            logs = steps[:, a : b[-1]] - np.log(self.j[a : b[-1]] + 1.0)
+            # (rows are sorted: the last is the furthest)
+            w = np.zeros((u.size, logs.shape[1] + 1))
+            np.cumsum(logs, axis=1, out=w[:, 1:])
+            top = np.maximum(np.max(w, axis=1, keepdims=True), 0.0)
+            part = np.log(np.cumsum(np.exp(w - top), axis=1)[:, b - a]) + top
+            far = top[:, 0] > 600.0
+            if np.any(far):
+                # (the first terms have no digits next to the largest)
+                part[far] = np.logaddexp.accumulate(w[far], axis=1)[:, b - a]
+            total += part @ n
+            size += (1.0 + np.cumsum(np.abs(logs), axis=1)[:, b - a - 1]) @ n
         if sums.from_.size:
             t = self.tails(sums.from_, u, v)
             total += t @ sums.n_from
@@ -208,18 +220,35 @@ class _Rows:
         return total, size
 
     def tails(self, k: _Array, u: _Array, v: _Array) -> _Array:
-        """log of 1 + rho_k + rho_k rho_(k + 1) + ..."""
+        """log of 1 + rho_k + rho_k rho_(k + 1) + ..., at each of ``k``."""
         a, q = np.exp(u), np.exp(v)
-        last = int(k[-1])
+        low, last = int(k[0]), int(k[-1])
         log_t = self._tail(last, a, v)
-        out = np.empty((u.size, k.size))
-        out[:, -1] = log_t
-        at = k.size - 2
-        for j in range(last - 1, int(k[0]) - 1, -1):
-            log_t = np.logaddexp(0.0, np.log((a + q * j) / (j + 1.0)) + log_t)
-            if at >= 0 and k[at] == j:
-                out[:, at] = log_t
-                at -= 1
+        if low == last:
+            return log_t[:, None]
+        j = np.arange(low, last, dtype=float)
+        rho = (a[:, None] + q[:, None] * j) / (j + 1.0)
+        log_w = np.zeros((u.size, last - low + 1))
+        np.cumsum(np.log(rho), axis=1, out=log_w[:, 1:])
+        # the masses from the first count on, each in terms of the largest,
+        # and their sums from the end
+        log_w[:, -1] += log_t
+        top = np.max(log_w, axis=1, keepdims=True)
+        w = np.exp(log_w - top)
+        sums = np.cumsum(w[:, ::-1], axis=1)[:, ::-1]
+        log_w[:, -1] -= log_t
+        at = k - low
+        with np.errstate(divide="ignore"):
+            out = np.log(sums[:, at]) + top - log_w[:, at]
+        # (a sum of masses too small to have digits: one after another)
+        lost = np.flatnonzero(~(np.min(sums[:, at], axis=1) > 1e-280))
+        if lost.size:
+            log_t = log_t[lost]
+            out[lost, -1] = log_t
+            log_rho = np.log(rho[lost])
+            for m in range(last - 1, low - 1, -1):
+                log_t = np.logaddexp(0.0, log_rho[:, m - low] + log_t)
+                out[np.ix_(lost, at == m - low)] = log_t[:, None]
         return out
 
     def _tail(self, k: int, a: _Array, v: _Array) -> _Array:
@@ -237,16 +266,28 @@ class _Rows:
             most = np.maximum((a + q * k) / (k + 1.0), q)
             few = most < 0.5
             r = a / q
-            chance = np.full(a.size, np.nan)
-            small &= ~few
-            low &= ~(few | small)
-            high = ~(few | low | small)
-            chance[small] = special.gammainc(k, a[small])
-            chance[low] = special.betainc(k, r[low], q[low])
-            chance[high] = special.betaincc(r[high], k, p[high])
             j = np.arange(k, dtype=float)
             before = np.log((a[:, None] + q[:, None] * j) / (j + 1.0))
-            log_t = whole + np.log(chance) - np.sum(before, axis=1)
+            before = np.cumsum(before, axis=1)
+            # The chance is 1 less those of the counts before, where that
+            # leaves its digits
+            under = np.exp(-whole) + np.sum(
+                np.exp(before[:, :-1] - whole[:, None]), axis=1
+            )
+            chance = 1.0 - under
+            left = ~few & ~(chance > 0.25)
+            chance[few] = np.nan
+            for some, tail in (
+                (left & small, lambda i: special.gammainc(k, a[i])),
+                (
+                    left & low & ~small,
+                    lambda i: special.betainc(k, r[i], q[i]),
+                ),
+                (left & ~low, lambda i: special.betaincc(r[i], k, p[i])),
+            ):
+                if np.any(some):
+                    chance[some] = tail(some)
+            log_t = whole + np.log(chance) - before[:, -1]
         deep = ~few & ~(chance > _LEAST) & (most < 0.9)
         for some, terms in ((few, 60), (deep, 400)):
             if np.any(some):
@@ -271,7 +312,7 @@ class _Rows:
 
     def looked(self, u: _Array, v: _Array) -> tuple[_Array, _Array]:
         # (the steps are for the windows that end)
-        steps = self.steps(u, v) if self.windows.a.size else _NO_STEPS
+        steps = self.steps(u, v) if self.windows.sets else _NO_STEPS
         return self.sums(self.windows, u, v, steps)
 
     def at(self, u: _Array, v: _Array) -> tuple[_Array, _Array]:
@@ -411,7 +452,8 @@ def _over_every_law(rows: _Rows, fit: float) -> "float | None":
     """A ceiling on the log-likelihood of every member, where that is at most
     ``PROVEN_WITHIN`` above ``fit``, and that of every law at an edge below
     ``fit``; else ``None``."""
-    cells, seen, found = _cells(), 0, -np.inf
+    cells = _cells()
+    seen, found = 0, -np.inf
     while len(cells):
         seen += len(cells)
         if seen > _MOST_CELLS:
@@ -441,6 +483,7 @@ def _over_every_law(rows: _Rows, fit: float) -> "float | None":
             some = open_ & (top > level)
             if rows.early and np.any(some):
                 top[some] = np.fmin(top[some], rows.corner(c[some]))
+            top = np.where(np.isnan(top), np.inf, top)
             done = top <= level
             found = max(found, float(np.max(top[done], initial=-np.inf)))
             left.append(c[~done])
@@ -509,21 +552,28 @@ class Edge(NamedTuple):
 
 
 def edges(rows: _Rows) -> "list[Edge]":
-    """The best law on each edge of the family, by a search."""
-    grid = np.linspace(-12.0, 9.0, 85)
-    odds = -np.exp(np.linspace(-12.0, 3.0, 61))
+    """The best law on each edge of the family that a search finds. It can be
+    short of the best there is, so a fit above it does not prove that there is
+    a maximum: :func:`shortfall` does, whose cells cover the edges."""
+    grid = np.linspace(-30.0, 14.0, 89)
+    odds = -np.exp(np.linspace(-36.0, 3.0, 79))
     lines: list = [
-        ("poisson", lambda t: (t, np.full(t.size, _NONE)), grid, rows),
-        ("log-series", lambda t: (np.full(t.size, _NONE), t), odds, rows),
+        ("poisson", lambda t: (t, np.full(t.size, _NONE)), grid, rows)
     ]
+    if not rows.past[0] > 0:
+        # (else a unit from the start passed its first trial, which it can't
+        # with r at 0)
+        lines.append(
+            ("log-series", lambda t: (np.full(t.size, _NONE), t), odds, rows)
+        )
     last = rows if rows.all_far else rows.ended
     if last is not None:
         lines.append(("p = 0", lambda t: (t, np.zeros(t.size)), grid, last))
     found = []
     for kind, line, at, of in lines:
-        for _ in range(8):
+        for _ in range(7):
             value = of.at(*line(at))[0]
-            i = int(np.argmax(value))
+            i = int(np.argmax(np.where(np.isnan(value), -np.inf, value)))
             best = Edge(float(value[i]), kind, float(np.exp(at[i])))
             at = np.linspace(
                 at[max(i - 1, 0)], at[min(i + 1, at.size - 1)], 21
@@ -552,6 +602,8 @@ def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":
     ... )
     >>> data = SurpyvalData([2, 3, 3, 6, 10, 15], tl=[1, 1, 0, 0, 1, 4])
     >>> model = NegativeBinomial.fit(data)
+    >>> model.maximum, model.maximum_check().status
+    ('not proven', 'proven')
     >>> shortfall(data, model.params) < 1e-6
     True
     >>> print(shortfall(data, [1.0, 0.3]))
@@ -573,3 +625,37 @@ def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":
         return None
     found = _over_every_law(rows, fit)
     return None if found is None else max(found - fit, 0.0)
+
+
+def check(model: Any) -> MaximumCheck:
+    """``model.maximum_check()`` of a NegativeBinomial of counts in windows,
+    with ``r`` and ``p`` both fitted and no option.
+
+    It takes 20 to 50 ms, about as long as the fit: too long for each one."""
+    from ._bootstrap import _fixed
+    from .distributions.negative_binomial import NegativeBinomial_
+
+    plain = not (model.offset or model.lfp or model.zi or _fixed(model))
+    if type(model.dist) is not NegativeBinomial_ or not plain:
+        return MaximumCheck.not_known(
+            "SurPyval has no slower proof for this model and data"
+        )
+    model._ensure_surv_data()
+    data = model.surv_data
+    windows = np.any(data.tl > 0) or np.any(np.isfinite(data.tr))
+    if model.hr != 1 or not windows:
+        return MaximumCheck.not_known(
+            "SurPyval has no slower proof for this model and data"
+        )
+    gap = shortfall(data, model.params)
+    if gap is None:
+        return MaximumCheck.not_known(
+            "the ceiling over every r and p does not come down to the fit: "
+            "it is no higher than a law at an edge of the family, very near "
+            f"one, or the counts go past {_LONGEST}"
+        )
+    return MaximumCheck.proven(
+        gap,
+        "a ceiling over every r and p, and every law at an edge of the "
+        "family is below the fit",
+    )

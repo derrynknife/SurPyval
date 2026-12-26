@@ -600,6 +600,30 @@ def _warn(
             stacklevel=caller_stacklevel(),
         )
         return
+    end = getattr(model, "_at_an_end", "")
+    if end:
+        # (every row allows the first value, so every resample does)
+        use = (
+            f": use {alternative}, which needs no refits"
+            if alternative
+            else ""
+        )
+        warnings.warn(
+            f"The maximum of this model's likelihood is at {end}, the end of "
+            "its range, and so is that of every resample: the bootstrap "
+            + (
+                "refits do not spread, which says nothing of the uncertainty "
+                "of the fit"
+                if public
+                else "bounds are the estimate itself, and not a confidence "
+                "bound" + note
+            )
+            + use
+            + ".",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
     compare = (
         f", and compare them with {alternative}, which needs no refits"
         if alternative

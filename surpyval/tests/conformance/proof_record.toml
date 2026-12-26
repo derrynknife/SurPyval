@@ -333,7 +333,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not"
 proven = "yes"
-on = "with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed"
+on = "with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions"
 where = [
     "univariate/parametric/_negative_binomial_maximum.py",
     "univariate/parametric/_chord_ceiling.py",
@@ -362,10 +362,10 @@ section = "One sample, by maximum likelihood"
 models = "NegativeBinomial"
 data = "With left or right truncation or both, any censoring"
 measure = "likelihood"
-exists = "tested"
-exists_on = "the fit has to beat the best law at each edge of the family, and says so where it does not"
-proven = "yes"
-on = "with weights too; not for counts above 3,000, nor so near an edge that the search gives up"
+exists = "when proven"
+exists_on = "the refusals are made before the fit; else ``model.maximum_check()`` says"
+proven = "some"
+on = "when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, nor so near an edge that the search gives up"
 where = [
     "univariate/parametric/_negative_binomial_windows.py",
     "univariate/parametric/_maximum_exists.py",
@@ -375,16 +375,9 @@ examples = [
     "sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4])",
     "sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], c=[0, 0, 0, 1, 0, 1], tl=[0, 0, 2, 2, 1, 4])",
 ]
-needs = "Some NegativeBinomial is more likely, seen through the same windows, than the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end)."
+needs = "Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end)."
 needs_is = "exact"
 none_where = "Every observation allows the first value of its window, or every one the last."
-just_enough = [
-    "sp.NegativeBinomial.fit([2, 3, 3, 6, 10, 15], tl=[1, 1, 2, 2, 1, 4])",
-]
-just_short = [
-    "sp.NegativeBinomial.fit([2, 3, 3], tl=[1, 2, 2])",
-    "sp.NegativeBinomial.fit([5, 5, 9], tr=[5, 5, 9])",
-]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -425,7 +418,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not"
 proven = "yes"
-on = "with weights and zeros too"
+on = "with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures"
 where = [
     "univariate/parametric/_hypoexponential_maximum.py",
     "univariate/parametric/_chord_ceiling.py",

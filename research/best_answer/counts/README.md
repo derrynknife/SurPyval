@@ -6,10 +6,10 @@ docstrings of the modules named here. Nothing in this folder is imported.
 | Model | Data | Best answer exists? | Is the fit it? | Where |
 |---|---|---|---|---|
 | `Discretize(F)`, F a Weibull, LogNormal, LogLogistic, Exponential, Rayleigh, BirnbaumSaunders | any censoring, weights; zeros, limited share, a fixed parameter as F has them; windows for the Exponential and Rayleigh | F's tests on interval data | proven, as F on intervals | `fitters/count_rows.py` |
-| `NegativeBinomial` | any censoring, weights, zeros | exactly when a member is above the Poisson and, with no count known to be past 1, the one-or-never law. Refused: complete data no more dispersed than a Poisson, flat data | proven, `r` free or fixed | `_negative_binomial_maximum.py` |
-| `NegativeBinomial` | late entry, right truncation or both; any censoring, weights | exactly when a member is above the best law at each edge (Poisson, log-series, `p = 0`, a share that never fails). Refused: every row allows the first value of its window, or every row the last | proven, `r` and `p` free | `_negative_binomial_windows.py` |
+| `NegativeBinomial` | any censoring, weights, zeros | exactly when a member is above the Poisson and, with no count known to be past 1, the one-or-never law. Refused: complete data no more dispersed than a Poisson, flat data | proven, `r` free or fixed; some data with a single failure among units that ran long stay not proven, and so do weights in the millions | `_negative_binomial_maximum.py` |
+| `NegativeBinomial` | late entry, right truncation or both; any censoring, weights | exactly when a member is above the best law at each edge (Poisson, log-series, `p = 0`, a share that never fails). Refused: every row allows the first value of its window, or every row the last | proven when asked (`maximum_check()`), `r` and `p` free | `_negative_binomial_windows.py` |
 | `BetaGeometric` | the same, and late entry | the same with the Geometric. Refused: flat data | proven | `_beta_geometric_maximum.py` |
-| `Hypoexponential`, two stages | any censoring, zeros | exactly when two rates are above the best Exponential; always on failures and running units | proven | `_hypoexponential_maximum.py` |
+| `Hypoexponential`, two stages | any censoring, zeros | exactly when two rates are above the best Exponential; always on failures and running units | proven, but for rates some thousands apart (some hundreds with many failures), where the points run out | `_hypoexponential_maximum.py` |
 | `PromotionTime(F0)`, F0 a Rayleigh, Gamma, LogNormal, InverseGaussian | failures, running units, zeros | exactly when the slope at the law with no ceiling is above 0; else refused | proven, with late entry too | `fitters/promotion_time_proof.py` |
 | `PromotionTime(Weibull)` | the same | the same slope proves one; a search over the shapes proves none | proven, watched from new | the same |
 | `Geometric`, all rows allow a 1 | any censoring | yes, at `p = 1` | exact | `Geometric_._mle_at_an_end` |
@@ -56,8 +56,9 @@ needed. That was found after the odds at a given `r` had failed: for `r` below 1
 a late failure is not log-concave in them (second derivative 0.116 at `r =
 0.01`, entry at 30), and in `log(1 - p)` a late unit still running is not.
 
-About 1,000 boxes settle a fit whatever the sample's size. 300 units with late
-entry: 30 of the fit's 84 ms, more than the fifth aimed at. Two thirds of it is
+About 1,000 boxes settle a fit whatever the sample's size. With late entry it
+takes 19, 27 and 44 ms at 12, 300 and 5,000 units, where the fit takes 45 to 53:
+over the fifth aimed at, so it is made by `maximum_check()`. Two thirds of it is
 the last ten halvings around the fit, 16 boxes each time; a proof that the
 likelihood is concave in a small box around it would save them.
 

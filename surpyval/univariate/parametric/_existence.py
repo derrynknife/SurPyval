@@ -101,6 +101,13 @@ def _read(answer: Answer, model: Any) -> Existence:
         return Existence(True, _ROWS_SAY)
     # (the law is as likely as the scaled weights make it, and a weighted
     # model's neg_ll has them as given)
-    if not model.weighted and answer.limit.beaten_by(-float(model.neg_ll())):
+    beaten = answer.limit.beaten_by(-float(model.neg_ll()))
+    if beaten and not answer.limit.proven:
+        return Existence(
+            None,
+            f"the family can run to {answer.limit.what}, and that is not "
+            "proven to be the best law of its kind",
+        )
+    if beaten and not model.weighted:
         return Existence(True, _BEATS)
     return Existence(None, f"the family can run to {answer.limit.what}")

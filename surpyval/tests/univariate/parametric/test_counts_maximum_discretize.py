@@ -290,3 +290,87 @@ def test_weights_are_kept():
 def test_data_with_no_maximum_are_refused(options, x, c):
     with pytest.raises(NoFiniteMaximumError):
         sp.Discretize(sp.Weibull).fit(x, c=c, **options)
+
+
+@pytest.mark.parametrize("discrete", [True, False])
+@pytest.mark.parametrize("family", ["Exponential", "Rayleigh"])
+def test_zeros_with_a_limited_share_on_one_other_value(family, discrete):
+    """The start had fewer units that ever fail than zeros, where there is no
+    likelihood, and the fit was its start."""
+    dist = getattr(sp, family)
+    dist = sp.Discretize(dist) if discrete else dist
+    both = dist.fit([0, 0, 0, 0, 7, 7], lfp=True, zi=True)
+    alone = dist.fit([7, 7])
+    assert both.maximum == "verified"
+    assert both.params == pytest.approx(alone.params, rel=1e-6)
+    assert both.f0 == pytest.approx(2 / 3) and both.lfp_p == 1.0
+    # (the zeros and the others split off)
+    split = -4 * np.log(2 / 3) - 2 * np.log(1 / 3)
+    assert both.neg_ll() == pytest.approx(alone.neg_ll() + split)
+
+
+@pytest.mark.parametrize(
+    "dist, c, held",
+    [
+        (sp.Discretize(sp.Weibull), 0, {"alpha": 1.0}),
+        (sp.Weibull, -1, {"alpha": 1.0}),
+        (sp.LogNormal, 1, {"mu": 0.0}),
+    ],
+)
+def test_a_likelihood_that_is_level_is_not_said_to_rise(dist, c, held):
+    with pytest.raises(ValueError, match="no single best answer.*whatever"):
+        dist.fit([1, 1, 1], [c] * 3, fixed=held)
+
+
+def _weibull_mass(k, alpha, beta):
+    ends = [
+        (mp.mpf(int(v)) / mp.mpf(alpha)) ** mp.mpf(beta) for v in (k - 1, k)
+    ]
+    return mp.exp(-ends[0]) - mp.exp(-ends[1])
+
+
+@pytest.mark.parametrize(
+    "x, held",
+    [
+        # early ones, far below the others
+        ([3625, 3935, 5198, 4058, 4635, 4042, 4841, 19, 30], {"beta": 5.9}),
+        ([3, 95, 97, 99, 100, 100, 101, 102, 103, 104, 105], {}),
+        # and late ones
+        ([3, 4, 4, 5, 5, 6, 6, 7, 40, 55], {}),
+        ([2, 3, 3, 4, 5, 90], {"beta": 1.7}),
+    ],
+)
+def test_far_counts_keep_their_digits(x, held):
+    """Log-likelihood, slope and fit against 40 digits."""
+    model = sp.Discretize(sp.Weibull).fit(x, fixed=held or None)
+    assert model.maximum == "verified"
+    with mp.workdps(40):
+
+        def ll(a, b):
+            return mp.fsum(mp.log(_weibull_mass(k, a, b)) for k in x)
+
+        a, b = (float(v) for v in model.params)
+        assert abs(ll(a, b) + mp.mpf(float(model.neg_ll()))) < 1e-9
+        free = [0] if held else [0, 1]
+        for i in free:
+            at = [a, b]
+
+            def along(v):
+                point = list(at)
+                point[i] = v
+                return ll(*point)
+
+            slope, bend = (mp.diff(along, at[i], m) for m in (1, 2))
+            # what a step to the top would gain, along each parameter
+            assert bend < 0 and slope**2 / -bend < 1e-8
+            h = 1e-6 * at[i]
+            up, down = list(at), list(at)
+            up[i], down[i] = at[i] + h, at[i] - h
+            coded = [
+                -float(
+                    model.dist._neg_ll_func(model.surv_data, *v, 0.0, 0.0, 1.0)
+                )
+                for v in (up, down)
+            ]
+            exact = float((along(up[i]) - along(down[i])))
+            assert coded[0] - coded[1] == pytest.approx(exact, abs=1e-9)

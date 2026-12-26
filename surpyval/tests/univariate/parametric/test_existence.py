@@ -96,10 +96,11 @@ def test_a_whole_curve_of_best_answers_is_not_called_none():
     assert "no single best answer" in answer.why
 
 
-def test_an_estimate_that_stands_for_a_limit():
-    """Counts that are all 0 have no best Poisson above a mean of 0."""
+def test_an_answer_at_the_end_of_the_range():
+    """The best Poisson of counts that are all 0 has a mean of 0, under which
+    they are certain."""
     model = _fit(sp.Poisson, [0, 0, 0])
-    assert model.maximum_exists is not True
+    assert model.params.tolist() == [0.0] and model.maximum_exists is True
 
 
 def test_it_changes_nothing_on_the_model():

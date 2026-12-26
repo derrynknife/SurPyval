@@ -310,3 +310,48 @@ def test_what_is_not_proven_is_said_to_be_so():
     k = [1, 2, 2, 5, 9, 14, 30]
     held = sp.NegativeBinomial.fit(k, fixed={"p": 0.2})
     assert held.maximum == "not proven"
+
+
+@pytest.mark.parametrize("last", [8, 30, 62, 2900])
+def test_a_late_failure_among_units_that_ran_past_the_first_trial(last):
+    """The best mean at a small ``r`` is far beyond every count: the search
+    for it stopped on the way, and the proof was lost."""
+    data = sp.SurpyvalData([1, 1, last], c=[1, 0, 0], n=[3, 3, 1])
+    model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "verified"
+    rows = nbm._rows(data)
+    r = np.geomspace(1e-5, 1.0, 30)
+    with np.errstate(all="ignore"):
+        assert np.all(np.isfinite(rows.profile(1.0 / r)))
+
+
+def test_every_row_counts_near_a_size_of_0():
+    """One interval past the first trial: held to that row alone, the least
+    ``r`` was 1.6e-15, where the likelihood has no digits."""
+    x = [[0, 2], [47, 51], [1, 1], [5, 5], [6, 6], [8, 8]]
+    data = sp.SurpyvalData(x, [2, 2, 1, 1, 1, 1], [26, 1, 14, 1, 1, 3])
+    model = sp.NegativeBinomial.fit(data)
+    assert model.maximum == "verified"
+    least = nbm._rows(data).least_r(-model.neg_ll())
+    assert 1e-6 < least < model.params[0]
+
+
+@pytest.mark.parametrize("kinds", KINDS)
+def test_no_law_with_a_smaller_size_reaches_the_level(kinds):
+    rng = np.random.default_rng([20275, list(KINDS).index(kinds)])
+    for _ in range(12):
+        rows, data = sample(rng, KINDS[kinds], 8)
+        packed = nbm._rows(data)
+        if packed is None:
+            continue
+        for level in (-8.0, -20.0, -45.0):
+            least = packed.least_r(level)
+            if least is None:
+                continue
+            for r in least * np.array([1.0, 0.7, 0.1, 1e-3]):
+                # the odds at which a share fails at the first trial
+                share = np.linspace(0.02, 0.98, 25)
+                log_odds = -np.log(share) / r
+                odds = log_odds + np.log(-np.expm1(-log_odds))
+                value = [by_scipy(rows, np.log(r), min(o, 700)) for o in odds]
+                assert np.nanmax(value) < level
