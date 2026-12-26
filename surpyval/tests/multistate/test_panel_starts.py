@@ -247,3 +247,71 @@ def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
     assert len(found) == 2
     assert model.neg_ll() == pytest.approx(found[0].neg_ll, abs=1e-6)
     assert model.maximum == "local maximum"
+
+
+def test_the_first_search_does_not_hang_on_the_last_places_of_the_gaps():
+    """Gaps between visits near 0 are taken as they are: worked out from each
+    gap's own start they differ in the last places, by which the search of
+    these data stopped at a lower end (21.778000)."""
+    x = [
+        0.29,
+        1.02,
+        2.22,
+        3.39,
+        4.09,
+        0.17,
+        1.02,
+        2.32,
+        3.06,
+        4.26,
+        0.09,
+        1.38,
+        2.35,
+        3.22,
+        4.26,
+        0.33,
+        1.07,
+        2.07,
+        3.02,
+        4.2,
+        0.18,
+        1.08,
+        2.36,
+        3.39,
+        4.4,
+    ]
+    s = [
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        1,
+        0,
+        2,
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        2,
+        2,
+        1,
+        2,
+        1,
+        1,
+        2,
+        2,
+        0,
+    ]
+    model = PanelMultiState.fit(
+        x,
+        s,
+        np.repeat(np.arange(len(x) // 5), 5),
+        transitions=[(0, 1), (1, 2), (2, 0), (1, 0)],
+    )
+    assert model.neg_ll() == pytest.approx(21.773409, abs=1e-6)
+    assert model.maximum == "not proven"

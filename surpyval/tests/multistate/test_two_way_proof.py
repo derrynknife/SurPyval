@@ -180,3 +180,17 @@ def test_what_it_is_not_asked_of():
     assert checked_gap(model) is not None
     assert checked_gap(three) is None
     assert checked_gap(periods) is None
+
+
+def test_many_lengths_are_worked_out_a_part_at_a_time(monkeypatch):
+    """With visits at measured times each gap has a length of its own."""
+    rng = np.random.default_rng(30)
+    seen = np.zeros((500, 4))
+    seen[np.arange(500), rng.integers(0, 4, 500)] = 1.0
+    data = proof.TwoWay(np.sort(rng.exponential(1.0, 500)) + 0.01, seen)
+    s0, s1 = np.array([0.0, 0.5, 1.0, 4.0]), np.array([0.5, 1.0, 4.0, np.inf])
+    whole, top = proof.highest_seen(data), data.ceilings(s0, s1)
+    monkeypatch.setattr(proof, "_AT_ONCE", 5000)
+    np.testing.assert_allclose(proof.highest_seen(data), whole, rtol=1e-12)
+    monkeypatch.setattr(proof, "_AT_ONCE", 500)
+    np.testing.assert_allclose(data.ceilings(s0, s1), top, rtol=1e-12)

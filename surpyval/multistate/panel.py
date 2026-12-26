@@ -752,8 +752,13 @@ class _Likelihood:
         #: higher (:func:`_searched` sets it by its own)
         self.patience = _PATIENCE
         # (from each gap's own start, where the intensities do not change
-        # with time: a gap far from 0 keeps its digits)
-        since = 0.0 if len(data.cuts) else data.x[rows - 1]
+        # with time and the gaps are so far from 0 that they would lose
+        # digits)
+        low, high = data.x[rows - 1], data.x[rows]
+        far = np.spacing(np.maximum(np.abs(low), np.abs(high)))
+        since: Any = 0.0
+        if not len(data.cuts) and np.any(far > 1e-13 * (high - low)):
+            since = low
         self.t0 = (data.x[rows - 1] - since) / scale
         self.t1 = (data.x[rows] - since) / scale
         self.U = U[rows - 1]

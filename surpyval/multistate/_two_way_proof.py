@@ -82,6 +82,10 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 #: The most rounds of halving the ranges, and the most ranges in one.
 _ROUNDS, _MOST = 60, 20_000
+#: The most numbers in an array: with visits at measured times every gap can be
+#: of a length of its own, and what is worked out for each is worked out for
+#: some of them at a time.
+_AT_ONCE = 1_000_000
 
 
 def _log1mexp(y: npt.NDArray) -> npt.NDArray:
@@ -164,6 +168,17 @@ class TwoWay:
     def ceilings(self, s0: npt.NDArray, s1: npt.NDArray) -> npt.NDArray:
         """A ceiling on the log-likelihood over ``s0 <= s <= s1``, for
         each pair; ``s1`` may be infinite."""
+        some = max(1, _AT_ONCE // self.t.size)
+        if s0.size <= some:
+            return self._ceilings(s0, s1)
+        return np.concatenate(
+            [
+                self._ceilings(s0[k : k + some], s1[k : k + some])
+                for k in range(0, s0.size, some)
+            ]
+        )
+
+    def _ceilings(self, s0: npt.NDArray, s1: npt.NDArray) -> npt.NDArray:
         t = self.t[None, :]
         out = np.empty(s0.size)
         ended = np.isfinite(s1) & (s0 > 0)
@@ -349,11 +364,17 @@ def highest_seen(data: TwoWay) -> "tuple[float, float, float]":
         )
     )
     pi = (np.arange(40) + 0.5) / 40.0
-    F = -np.expm1(-s[:, None] * data.t)
-    value = np.outer(np.log(F) @ data.moves, np.ones(pi.size))
+    value = np.zeros((s.size, pi.size))
     value += data.n12 * np.log(pi) + data.n21 * np.log1p(-pi)
-    for n, share in ((data.seen[:, 0], pi), (data.seen[:, 3], 1 - pi)):
-        value += np.tensordot(np.log1p(-F[:, :, None] * share), n, axes=(1, 0))
+    some = max(1, _AT_ONCE // (s.size * pi.size))
+    for k in range(0, data.t.size, some):
+        seen = data.seen[k : k + some]
+        F = -np.expm1(-s[:, None] * data.t[k : k + some])
+        value += (np.log(F) @ data.moves[k : k + some])[:, None]
+        for n, share in ((seen[:, 0], pi), (seen[:, 3], 1 - pi)):
+            value += np.tensordot(
+                np.log1p(-F[:, :, None] * share), n, axes=(1, 0)
+            )
     i, j = np.unravel_index(np.argmax(value), value.shape)
     return float(value[i, j]), float(s[i] * pi[j]), float(s[i] * (1 - pi[j]))
 
