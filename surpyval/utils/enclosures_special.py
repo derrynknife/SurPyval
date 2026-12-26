@@ -486,14 +486,20 @@ def _beta_squares(
     return whole / F
 
 
-def _beta_lower(a: Array, b: Array, x: Array, xc: Array) -> _Cut:
-    a, b, x, xc = np.broadcast_arrays(a, b, x, xc)
+def _beta_lower(
+    a: Array, b: Array, x: Array, xc: Array, near: "Array | None" = None
+) -> _Cut:
+    """``xc`` is ``1 - x``, and so is ``near``, where given: the one that the
+    series at ``x`` takes, if it is to be off to the other side."""
+    a, b, x, xc, near = np.broadcast_arrays(
+        a, b, x, xc, xc if near is None else near
+    )
     direct = x * (a + b + 2.0) <= a + 1.0
     direct = direct | (x <= 0.5) & (x * (a + b) <= a)
     parts: list[_Cut] = []
     if np.any(direct):
         p, q = np.where(direct, a, 1.0), np.where(direct, b, 1.0)
-        y, yc = np.where(direct, x, 0.5), np.where(direct, xc, 0.5)
+        y, yc = np.where(direct, x, 0.5), np.where(direct, near, 0.5)
         part, rate, means = _beta_series(p, q, y, yc)
         parts.append(_Cut(part - _log_beta(Iv(p), Iv(q)), rate, means))
     if not np.all(direct):
@@ -569,11 +575,15 @@ def log_betainc(a: Any, b: Any, x: Any, xc: Any = None) -> Any:
     a0, a1, b0, b1 = (np.where(ok, e, 1.0) for e in (a0, a1, b0, b1))
     x0, x1, c0, c1 = (np.where(ok, e, 0.5) for e in (x0, x1, c0, c1))
     order = min((k.order for k in (a, b, x) if isinstance(k, Jet)), default=0)
-    # (1 - x is off by its last place at most, which moves the probability
-    # and the means by the slopes there: a point is taken as the range that
-    # holds it)
+    # 1 - x at either end of x, rounded down and up. The probability is x^a
+    # (1 - x)^b F(x) / a, which rises with a 1 - x that is too large, or 1
+    # less the other tail, which then falls: so each corner takes the one or
+    # the other, by the series that it is worked out with.
+    under = np.maximum(c0, (1.0 - Iv(x0)).lo)
+    above = np.minimum(c1, (1.0 - Iv(x1)).hi)
     log_p = _corner(
-        _beta_lower(a1, b0, x0, c1).log_p, _beta_lower(a0, b1, x1, c0).log_p
+        _beta_lower(a1, b0, x0, c1, under).log_p,
+        _beta_lower(a0, b1, x1, c0, above).log_p,
     )
     if not order:
         return chain_of([a, b, x], _in_domain(ok, [log_p])[0], [], {})

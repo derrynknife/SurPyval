@@ -202,3 +202,59 @@ def test_the_top_of_the_part_left_out():
 
 def terms_value(p):
     return -p * p
+
+
+# -- found on a second reading ------------------------------------------------
+
+
+@pytest.mark.parametrize("at", [-1e-3, -0.02])
+def test_a_jump_through_an_inverse(at):
+    """It tends to 0 as p rises to 0, and is below 0 at every p."""
+
+    def terms(p):
+        return en.log_expit(-p[0].inverse()) - p[0].square() * 1e-3
+
+    found = bp.prove_maximum(terms, [at], [-1], [1], -np.inf)
+    assert not found.exists
+
+
+def test_a_jump_of_a_power():
+    """-1 at p = 0, and close to 0 for every p just above it."""
+
+    def terms(p):
+        return -en.power(np.array([0.0]), p[0]) - 1e-8 * p[0]
+
+    found = bp.prove_maximum(terms, [1e-3], [0.0], [1.0], -np.inf)
+    assert not found.exists
+
+
+def test_a_maximum_exists_on_the_authors_word():
+    """Two peaks as high as each other: nothing but a continuous
+    log-likelihood says that the top is reached."""
+
+    def terms(p):
+        return -(p[0].square() - 1.0).square()
+
+    at = bp.climb(terms, [0.9])
+    found = bp.prove_maximum(terms, at, [-3.0], [3.0], -np.inf)
+    assert found.status == "proven"
+    assert not found.exists and not found.only_one
+    sure = bp.prove_maximum(terms, at, [-3.0], [3.0], -np.inf, continuous=True)
+    assert sure.exists and not sure.only_one
+
+
+def test_the_corners_of_the_incomplete_beta_function():
+    """``1 - x`` rounded either way, at a second argument so large that its
+    last place shows: against the closed form at ``a = 1``."""
+    from surpyval.utils.enclosures_special import log_betainc
+
+    rng = np.random.default_rng(41)
+    b = 10.0 ** rng.uniform(0, 14, 300)
+    x = 10.0 ** rng.uniform(-3, 1, 300) / b
+    x = x / (1.0 + x)
+    out = log_betainc(Iv(1.0), Iv(b), Iv(x))
+    with mp.workdps(60):
+        for i in range(b.size):
+            tail = mp.mpf(b[i]) * mp.log1p(-mp.mpf(x[i]))
+            exact = mp.log(-mp.expm1(tail))
+            assert out.lo[i] <= exact <= out.hi[i]

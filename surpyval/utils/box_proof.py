@@ -80,10 +80,16 @@ each is met:
 4. ``outside=-inf`` says that there is nothing outside: the region is the
    whole parameter space, which is then closed and bounded.
 5. ``L`` is continuous where it is finite, falls continuously to minus
-   infinity where that ends, and is never plus infinity. With the functions
-   of ``enclosures`` alone it is, wherever its upper end is finite. A
-   function of one's own (``Jet.chain``) has to keep to it, and to hold
-   the value and both derivatives over the whole range.
+   infinity where that ends, and is never plus infinity. The functions of
+   ``enclosures`` keep to it where the upper end is finite, but for two that
+   can jump and stay bounded: ``1 / x`` at ``x = 0``, inside a function that
+   levels off (``log_expit(-1 / p)``), and ``power(x, p)`` where ``x`` and
+   ``p`` are both 0. There the top may only be tended to, and reached by no
+   parameters. So :func:`prove_maximum` says that a maximum exists only where
+   nothing but the peak's box is as high as the fit, or where the author says
+   that ``L`` is ``continuous``. A function of one's own (``Jet.chain``) has
+   to keep to all this, and to hold the value and both derivatives over the
+   whole range.
 6. ``lower`` and ``upper`` are given wherever the parameter space ends. The
    box round a peak, and so a local maximum, is otherwise taken to be all
    inside.
@@ -549,7 +555,8 @@ def _curved(bend: Iv, r: Array) -> Array:
     as a matrix. Infinite where the ranges are."""
     n, d = r.shape
     scale = r[:, :, None] * r[:, None, :]
-    lo, hi = bend.lo * scale, bend.hi * scale
+    with np.errstate(over="ignore", invalid="ignore"):
+        lo, hi = bend.lo * scale, bend.hi * scale
     good = np.all(np.isfinite(lo) & np.isfinite(hi), axis=(1, 2))
     out = np.full(n, np.inf)
     if not np.any(good):
@@ -910,6 +917,7 @@ def prove_maximum(
     upper: "npt.ArrayLike | None" = None,
     within: float = PROVEN_WITHIN,
     boxes: int = BOXES,
+    continuous: bool = False,
 ) -> Maximum:
     """Whether the fit ``at`` is the maximum, over every parameter value.
 
@@ -935,6 +943,10 @@ def prove_maximum(
         How far above the fit is let pass.
     boxes : int, optional
         The budget.
+    continuous : bool, optional
+        The author's word that the log-likelihood is continuous in the
+        region (5. of the module's list). Without it ``exists`` is only said
+        where everything outside the peak's box is lower than the fit.
 
     Returns
     -------
@@ -997,8 +1009,9 @@ def prove_maximum(
         gap = max(gap, top.gap)
     if not gap <= within:
         return Maximum("unfinished", None, False, False, top, found, None)
-    exists = float(outside) <= low
-    only_one = top is not None and top.within is not None and ceiling < low
+    alone = top is not None and ceiling < low
+    exists = float(outside) <= low and (alone or continuous)
+    only_one = alone and top is not None and top.within is not None
     return Maximum("proven", gap, exists, only_one, top, found, None)
 
 
