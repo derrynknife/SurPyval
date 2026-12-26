@@ -311,7 +311,6 @@ def test_the_plain_theorems_speak_of_these_data():
         ("three stages", dict(tl=[1] * 3)),
         ("PromotionTime, some", dict(tr=[20.0] * 6)),
         ("PromotionTime, none", dict(tl=[0.5] * 6)),
-        ("Discretize", dict(tl=[2, 2])),
         # a parameter held
         ("two stages", dict(fixed={"lambda_1": 1.0})),
         ("three stages", dict(fixed={"lambda_1": 1.0})),
@@ -334,6 +333,12 @@ def test_the_plain_theorems_speak_of_these_data():
 def test_nothing_is_said_where_a_hypothesis_is_not_met(name, options):
     """The fit is of another likelihood than the theorem's."""
     assert _says(name, **options) is None
+
+
+def test_a_theorem_of_its_own_can_speak_for_windows():
+    # 4 and 5, later than 2: the two chances add up to 1 at most, so their
+    # product is below 1 / 4, which ever steeper laws about 4 come up to
+    assert _says("Discretize", tl=[2, 2]) == "none"
 
 
 def test_a_theorem_of_its_own_can_speak_for_a_held_parameter():
@@ -452,7 +457,8 @@ def test_a_class_of_the_users_own_is_read_as_no_family(law):
 
     ours = getattr(sp, law)
     theirs = type(ours)
-    mine = type(theirs.__name__, (theirs,), {"__module__": "mine"})(law)
+    own = {"__module__": "mine", "Hf": lambda s, x, *p: ours.Hf(x, *p)}
+    mine = type(theirs.__name__, (theirs,), own)(law)
     x = [0.2, 0.4, 0.7] if law == "Beta" else [2, 3, 5]
     data = sp.SurpyvalData(x)
     assert covered(ours, data) is not None

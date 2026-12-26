@@ -106,11 +106,14 @@ def test_a_fit_in_windows_is_proven(name):
 
 
 @pytest.mark.parametrize("name", ["InverseGaussian", "Gompertz"])
-def test_a_proof_for_exact_failures_is_not_one_for_counts(name):
+def test_counts_are_proven_as_ranges_and_not_as_exact_failures(name):
     x = [1, 2, 2, 3, 4, 4, 5, 6, 8, 11]
     law = getattr(sp, name)
-    assert law.fit(x).maximum == "verified"
-    assert sp.Discretize(law).fit(x).maximum == "not proven"
+    exact, counted = law.fit(x), sp.Discretize(law).fit(x)
+    ranges = law.fit(as_ranges(sp.SurpyvalData(x)))
+    assert exact.maximum == counted.maximum == ranges.maximum == "verified"
+    np.testing.assert_allclose(counted.neg_ll(), ranges.neg_ll(), rtol=1e-9)
+    assert abs(counted.neg_ll() - exact.neg_ll()) > 1e-3
 
 
 @pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
