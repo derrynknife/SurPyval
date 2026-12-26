@@ -14,7 +14,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.fitters.concave import coordinates
 from surpyval.univariate.parametric.fitters.gamma_proof import (
     Rows,
-    _best_at,
+    best_at,
     _evaluate,
     above_the_fit,
     gap,
@@ -201,7 +201,7 @@ def test_the_best_rate_at_a_shape_is_between_its_two_values():
         shapes = np.array([1e-3, 0.03, 0.4, 2.0, 40.0, 3000.0])
         start = -np.full((6, 1), np.log(np.mean(data.x)))
         with np.errstate(all="ignore"):
-            best = _best_at(rows, shapes, start, -np.inf)
+            best = best_at(rows, shapes, start, -np.inf)
             for c in np.linspace(-0.3, 0.3, 13):
                 at = _evaluate(rows, shapes, best.c + c / shapes[:, None])
                 assert np.all(~(at.value - at.rounding > best.most))
@@ -219,14 +219,12 @@ def test_with_covariates_on_the_life():
     c = (x > q).astype(int)
     data = sp.SurpyvalData(np.minimum(x, q), c, group_and_sort=False)
     X = np.c_[np.ones(size), group]
-    rows = rows_of(
-        data, {"o": X[c == 0], "r": X[c == 1], "l": X[:0], "i": X[:0]}
-    )
+    rows = rows_of(data, X)
     assert rows.weight[1] > rows.weight[0]
 
     def at(log_k):
         k = np.exp([log_k])
-        return _best_at(rows, k, np.zeros((1, 2)), -np.inf)
+        return best_at(rows, k, np.zeros((1, 2)), -np.inf)
 
     top = minimize_scalar(
         lambda u: -at(u).least[0], bounds=(-1, 3), method="bounded"

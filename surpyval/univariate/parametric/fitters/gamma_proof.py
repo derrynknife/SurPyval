@@ -219,6 +219,19 @@ class Rows(NamedTuple):
         """How many tails one shape takes."""
         return self.right.size + self.left.size + 2 * self.low.size
 
+    def look(self, k: _Array, c: _Array) -> "At":
+        """The log-likelihood at the shapes ``k``, each with its ``c``."""
+        return _evaluate(self, k, c)
+
+    def could_add(self, at: "At") -> _Array:
+        """The most that any other ``c`` adds to it (:func:`_could_add`)."""
+        return _could_add(self, at)
+
+    def longest(self, k: _Array) -> _Array:
+        """The longest step in ``c``: at a small shape the log of an age is
+        spread by 1 over the shape."""
+        return 2.0 * np.maximum(1.0 / k, 0.5)
+
 
 def rows_of(
     data: Any,
@@ -268,7 +281,7 @@ def rows_of(
     )
 
 
-class _At(NamedTuple):
+class At(NamedTuple):
     """The log-likelihood at a number of shapes and ``c``, one of each."""
 
     value: _Array
@@ -309,7 +322,7 @@ def _tail(k: _Array, t: _Array, upper: bool) -> "tuple[_Array, _Array]":
 
 
 class _Sum:
-    """The log-likelihood as the rows are added up (:class:`_At`)."""
+    """The log-likelihood as the rows are added up (:class:`At`)."""
 
     def __init__(self, rows: Rows, k: _Array, c: _Array) -> None:
         size, d = c.shape
@@ -360,7 +373,7 @@ class _Sum:
         self.curve += _squares(X, curve * n)
 
 
-def _evaluate(rows: Rows, k: _Array, c: _Array) -> _At:
+def _evaluate(rows: Rows, k: _Array, c: _Array) -> At:
     """The log-likelihood (less the logs of the exact failures' ages, which
     are the same at every parameter value) and its derivatives in ``c``."""
     k1 = k[:, None]
@@ -417,7 +430,7 @@ def _evaluate(rows: Rows, k: _Array, c: _Array) -> _At:
         total.add(
             rows.X_between, rows.n_between, chance, (one_, two), bend, care
         )
-    return _At(
+    return At(
         total.value,
         total.rounding,
         total.slope,
@@ -438,7 +451,7 @@ def _squares(X: _Array, weight: _Array) -> _Array:
 _MOVE = 0.5
 
 
-def _could_add(rows: Rows, at: _At) -> _Array:
+def _could_add(rows: Rows, at: At) -> _Array:
     """The most that the log-likelihood at each shape is above its value,
     over every ``c``, by the exact failures' second derivatives; infinite
     where they do not tell."""
@@ -454,7 +467,8 @@ def _could_add(rows: Rows, at: _At) -> _Array:
         with np.errstate(all="ignore"):
             moved = 2.0 * slope / own * np.max(np.abs(rows.X_exact))
             rise = 0.5 * slope**2 / own
-        return np.where(moved <= _MOVE, rise, np.inf)
+        # (one that underflowed, to -0.0 at that, says nothing)
+        return np.where((own > 0) & (moved <= _MOVE), rise, np.inf)
     for j in range(size):
         try:
             root = np.linalg.inv(np.linalg.cholesky(M[j]))
@@ -468,7 +482,7 @@ def _could_add(rows: Rows, at: _At) -> _Array:
     return out
 
 
-class _Best(NamedTuple):
+class Best(NamedTuple):
     """Shapes, the ``c`` found for each, and ``P`` between two values."""
 
     k: _Array
@@ -478,11 +492,11 @@ class _Best(NamedTuple):
     #: How many points were looked at for them all
     looks: int
 
-    def with_(self, other: "_Best") -> "_Best":
+    def with_(self, other: "Best") -> "Best":
         joined = [np.concatenate(pair) for pair in zip(self[:4], other[:4])]
         order = np.argsort(joined[0], kind="stable")
         k, c, least, most = (v[order] for v in joined)
-        return _Best(k, c, least, most, self.looks + other.looks)
+        return Best(k, c, least, most, self.looks + other.looks)
 
 
 #: How far beyond the top the points go, by what the log-likelihood falls
@@ -492,20 +506,22 @@ _BEYOND = 2e-9
 _STEPS = 40
 
 
-def _best_at(rows: Rows, k: _Array, c: _Array, fit: float) -> _Best:
+def best_at(rows: Any, k: _Array, c: _Array, fit: float) -> Best:
     """The best ``c`` at each shape, from the guess ``c``, near enough by how
-    far the log-likelihood there is below the ``fit``'s."""
+    far the log-likelihood there is below the ``fit``'s. ``rows`` has the
+    log-likelihood, concave in ``c`` at each shape: :class:`Rows`, or another
+    family's."""
     size, d = c.shape
     c, best = c.copy(), c.copy()
     least = np.full(size, -np.inf)
     most = np.full(size, np.inf)
+    care = np.zeros(size)
     bracket = _Bracket.none(size) if d == 1 else None
     todo = np.arange(size)
     looks = 0
-    # (at a small shape the log of an age is spread by 1 over the shape)
-    longest = 2.0 * np.maximum(1.0 / k, 0.5)
+    longest = rows.longest(k)
     for count in range(_STEPS):
-        at = _evaluate(rows, k[todo], c[todo])
+        at = rows.look(k[todo], c[todo])
         looks += todo.size
         known = np.isfinite(at.value) & np.all(np.isfinite(at.slope), axis=1)
         value = np.where(known, at.value, -np.inf)
@@ -513,22 +529,21 @@ def _best_at(rows: Rows, k: _Array, c: _Array, fit: float) -> _Best:
         better = low > least[todo]
         least[todo] = np.where(better, low, least[todo])
         best[todo] = np.where(better[:, None], c[todo], best[todo])
+        care[todo] = np.where(better, at.rounding, care[todo])
         most[todo] = np.fmin(
             most[todo],
-            np.where(
-                known, value + _could_add(rows, at) + at.rounding, np.inf
-            ),
+            np.where(known, value + rows.could_add(at) + at.rounding, np.inf),
         )
         step = _steps(at, longest[todo])
         to = c[todo] + step
         if bracket is not None:
             # (Newton's own points, but for one in four)
             to, top = bracket.take(
-                todo, c[todo, 0], at, known, to[:, 0], count % 4 == 3
+                todo, c[todo, 0], at, known, to[:, 0], count
             )
             most[todo] = np.fmin(most[todo], top)
         enough = 1e-8 + 1e-3 * np.maximum(fit - most[todo], 0.0)
-        enough = enough + 4.0 * np.where(known, at.rounding, 0.0)
+        enough = enough + 4.0 * care[todo]
         keep = (most[todo] - least[todo] > enough) & np.all(
             np.isfinite(to), axis=1
         )
@@ -536,7 +551,9 @@ def _best_at(rows: Rows, k: _Array, c: _Array, fit: float) -> _Best:
         if not todo.size:
             break
         c[todo] = to[keep]
-    return _Best(k, best, least, most, looks)
+    # (two bounds that cross are both wrong)
+    most = np.where(most >= least, most, np.inf)
+    return Best(k, best, least, most, looks)
 
 
 class _Bracket(NamedTuple):
@@ -559,15 +576,15 @@ class _Bracket(NamedTuple):
         self,
         js: _Array,
         c: _Array,
-        at: _At,
+        at: At,
         known: _Array,
         to: _Array,
-        cross: bool,
+        count: int,
     ) -> "tuple[_Array, _Array]":
         """Take note of the points ``c``; the next ones, ``to`` where that is
         between the two, and the most that the function can be: it is below
-        its tangents at both, which cross between them (at the next points,
-        for ``cross``)."""
+        its tangents at both, which cross between them (at one in four of the
+        next points, by their ``count``)."""
         g, loose = at.slope[:, 0], at.slope_rounding[:, 0]
         for side, there in (
             (0, known & (g > loose)),
@@ -592,14 +609,23 @@ class _Bracket(NamedTuple):
             near = np.where(np.isfinite(a), a, b)
             lost = near + 0.25 * (c - near)
         inside = np.isfinite(to) & (to > a) & (to < b)
-        if cross:
+        if count > 2:
+            # (still on its way to the first point on the other side, or with
+            # far to go between two: Newton's steps are of 1 each where the
+            # function falls as an exponential does)
+            way = np.sign(to - c) * 2.0 ** (count - 2)
+            to = np.where(both | (np.abs(to - c) > np.abs(way)), to, c + way)
+            if count % 4 == 2:
+                to = np.where(both & (width > 2.0), middle, to)
+            inside = np.isfinite(to) & (to > a) & (to < b)
+        if count % 4 == 3:
             meet = a + np.clip(share, 0.05, 0.95) * width
             to = np.where(np.isfinite(meet), meet, to)
         nearer = np.where(both, middle, lost)
         return np.where(inside, to, nearer)[:, None], top
 
 
-def _steps(at: _At, longest: _Array) -> _Array:
+def _steps(at: At, longest: _Array) -> _Array:
     """Newton's steps, none longer than ``longest``."""
     H = -at.curve
     with np.errstate(all="ignore"):
@@ -619,7 +645,7 @@ def _steps(at: _At, longest: _Array) -> _Array:
         return step / np.maximum(size, 1.0)[:, None]
 
 
-def _under_lines(
+def under_lines(
     k: _Array,
     js: _Array,
     least: _Array,
@@ -658,7 +684,7 @@ def _under_lines(
 
 
 def _ceilings(
-    best: _Best, exact: float, censored: float, turn: float
+    best: Best, exact: float, censored: float, turn: float
 ) -> "tuple[_Array, tuple[float, float]]":
     """The most that ``P`` can be between each two neighbouring shapes
     (section 3), and before the first and beyond the last."""
@@ -681,11 +707,11 @@ def _ceilings(
     js = np.nonzero(curved[:-1])[0]
     every = np.ones(k.size, dtype=bool)
     if js.size:
-        out[js] = _under_lines(k, js, q_low, q_high, every, known)
+        out[js] = under_lines(k, js, q_low, q_high, every, known)
     flat = k <= turn
     js = np.nonzero(flat[1:])[0]
     if js.size:
-        out[js] = _under_lines(k, js, low, high, flat, np.zeros_like)
+        out[js] = under_lines(k, js, low, high, flat, np.zeros_like)
     first = last = np.inf
     if exact <= 0:
         # (H is 0 at a shape of 0)
@@ -823,7 +849,7 @@ def _above(
         return None
     # How the profile bends next to the fit, in the log of the shape
     near = 0.02
-    start = _best_at(
+    start = best_at(
         rows,
         shape * np.exp(np.array([-near, 0.0, near])),
         np.repeat(c[None], 3, axis=0),
@@ -863,7 +889,7 @@ def _above(
         new = np.exp(middle + logs)
         if 0 < turn < np.inf:
             new[np.abs(new / turn - 1.0) < 1e-12] = turn
-        known = known.with_(_best_at(rows, new, _guess(rows, known, new), fit))
+        known = known.with_(best_at(rows, new, _guess(rows, known, new), fit))
         cells, outer = _ceilings(known, exact, censored, turn)
         cells = cells - fit
         k = known.k
@@ -888,7 +914,7 @@ def _above(
     return None
 
 
-def _guess(rows: Rows, known: _Best, k: _Array) -> _Array:
+def _guess(rows: Rows, known: Best, k: _Array) -> _Array:
     """A ``c`` for each new shape from those of the shapes known: ``k c`` is
     close to linear in ``k``, next to 0 too."""
     u = known.k[:, None] * known.c
