@@ -19,6 +19,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -1049,7 +1050,8 @@ def test_a_fit_that_beats_every_law_has_not_run_off():
         for b in (0.99, 1.0, 1.01)
     ]
     assert max(around) == top
-    assert -model.neg_ll() == pytest.approx(top, abs=1e-8)
+    # (what a fit that passes is within: some processors stop 4.5e-7 below)
+    assert -model.neg_ll() == pytest.approx(top, abs=PROVEN_WITHIN)
     limit = tm.best_limit(sp.GumbelLEV, data).log_likelihood
     assert limit < top - 4e-5
 

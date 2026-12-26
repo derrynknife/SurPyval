@@ -1230,7 +1230,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return None
     refusal = _why_level(dist, rows)
     if refusal is not None:
-        return Answer(refusal=refusal)
+        return Answer(refusal=refusal, level=True)
     behind = _law_behind(dist)
     if not behind:
         if type(dist).__name__ in _GATHER:
@@ -1242,7 +1242,8 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
-        return Answer(refusal=refusal)
+        # (with no row that says more than its window, all fit equally well)
+        return Answer(refusal=refusal, level=not len(rows.n))
     refusal = _why_simpler(dist, behind, rows)
     if refusal is None:
         return None

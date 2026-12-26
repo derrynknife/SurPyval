@@ -26,6 +26,7 @@ from surpyval.serialisation import (
     encode_non_finite,
 )
 from surpyval.tests.conformance.registry import cases_for, fitted
+from surpyval.utils.maximum_check import existence_entry
 
 # --- the element-by-element walks this replaced ---------------------------
 
@@ -251,6 +252,9 @@ def test_registered_models_byte_identical(case, capture_encoder_input):
     old = _old_encode_non_finite(copy.deepcopy(raw))
     old["schema"] = ser.required_schema(old)
     text = json.dumps(old, allow_nan=False)
+    # Added to the finished document, as a unit is, with nothing to encode
+    added = existence_entry(model)
+    assert {key: document.pop(key) for key in added} == added
     assert json.dumps(document, allow_nan=False) == text
     _check_decoding(json.loads(text))
     # The same document with every number list as an array.

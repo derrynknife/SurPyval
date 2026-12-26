@@ -1520,6 +1520,11 @@ def _by_triangles(
     return natural(peak.t), float(np.exp(peak.phi)), top, True, False
 
 
+#: More than the relative error of a sum of positive weights, of up to some
+#: thousands of them
+_ROOM_IN_THE_SUM = 1e-12
+
+
 def _by_tangent(
     dist: Any,
     data: Any,
@@ -1538,7 +1543,11 @@ def _by_tangent(
     failed, running = float(np.sum(data.n_o)), np.asarray(data.n_r, float)
     log_cdf = np.asarray(dist.log_ff(data.x_r, *params), dtype=float)
     rows = _ONLY_RUNNING._replace(never=data.x_r, n_never=running)
-    phi = float(rows.best_share(log_cdf[None], failed)[0])
+    # A little below the best share, so that the exact sum of the weights as
+    # computed is not above the failures' where the rounded one is not
+    # ("Proofs: A Limited Share That Can Fail", after Theorem 6)
+    aim = failed * (1.0 - _ROOM_IN_THE_SUM)
+    phi = float(rows.best_share(log_cdf[None], aim)[0])
     odds = _odds(phi + log_cdf)
     weight = running * odds
 
@@ -1775,6 +1784,39 @@ def prove_shares(
             moved,
             higher,
         )
+
+
+def by_tangents(
+    dist: Any, data: Any, params: npt.ArrayLike, share: float
+) -> bool:
+    """Whether a fit with a limited ``share``, and no other option, is shown
+    to be the maximum by the tangents of an exponential family (Theorem 6 of
+    "Proofs: A Limited Share That Can Fail"), and not by triangles.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric.fitters.share_proof import (
+    ...     by_tangents,
+    ... )
+    >>> data = {"x": [3, 5, 8, 9, 20], "c": [0, 0, 0, 0, 1]}
+    >>> model = surv.LogNormal.fit(**data, lfp=True)
+    >>> by_tangents(model.dist, model.surv_data, model.params, model.lfp_p)
+    True
+    """
+    exact_and_running = data.x_o.size and data.x_r.size
+    if (
+        family_of(dist) not in _NATURAL_PARAMETERS
+        or not exact_and_running
+        or data.x_l.size
+        or data.x_il.size
+        or _windowed(dist, data)
+    ):
+        return False
+    with np.errstate(all="ignore"):
+        at = np.asarray(params, dtype=float)
+        short = _by_tangent(dist, data, at, float(share), {}, None)
+    return short is not None and short <= PROVEN_WITHIN
 
 
 def _windowed(dist: Any, data: Any) -> bool:

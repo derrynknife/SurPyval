@@ -1,8 +1,8 @@
 Changelog
 =========
 
-v0.36 (unreleased)
-------------------
+v0.36 (26 December 2026)
+------------------------
 
 **Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
 best there is, or that the data have no best fit. So some fits are refused, and some words
@@ -26,6 +26,10 @@ described below.
   discrete distributions between whole counts; and the Wald bounds of a fit with no finite
   maximum, now ``nan``. Each entry says how to have the earlier numbers, where that is
   possible.
+- **Likelihood-ratio bounds of a regression on truncated data take longer**, as they are
+  followed to their ends: mostly up to seven times, up to about twenty for ``hf`` and
+  ``df``, and up to fifty with a ``LogNormalPH`` or ``LogisticPH`` (some 20 s a bound).
+  ``method="wald"`` is as fast as it was.
 - **Fit again, or compute again, if you used:**
 
   - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
@@ -1739,17 +1743,18 @@ described below.
   baseline's shape, are right where they could be short with no warning, or stop at any
   number where there is no end: they are then infinite, or 0, and no longer depend on
   the processor. On 117 random fits 20 of 959 ends given without a warning were wrong.
-  The slowest take about a quarter of the time; on an ordinary fit a bound takes up to
-  three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
-  (some 5 s a side) (#2043).
+  The slowest take about a quarter of the time. On an ordinary fit a bound takes up to
+  four times as long; with a ``LogNormalPH`` or ``LogisticPH`` about eight times with one
+  covariate, and 12 to 20 times with two, some 10 to 20 s (#2043).
 - Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
   are right where they could be short with no warning: on 100 random fits with one or two
-  covariates 28 of 800 ends were, and none is now. Fewer right bounds have a warning. A band
-  on an ordinary fit takes up to twice as long, and on most of the slowest a fraction of the
-  time (#2043).
+  covariates 28 of 800 ends were, and none is now. Fewer right bounds have a warning. Most
+  of the slowest bands take a fraction of the time. On an ordinary fit a band takes two to
+  seven times as long; with a ``LogNormalPH`` about ten times with one covariate and more
+  than fifteen with two (53 on one fit), some minutes for 20 ages (#2043).
 - Those on ``hf`` and ``df`` are followed to their ends too. With one or two covariates, none
   of 1,140 ends (of ``hf``, ``df``, the survival and quantiles) on 55 random fits was short
-  without a warning (#2043).
+  without a warning (#2043). They take up to about twenty times as long as in 0.35.
 - With three covariates or more, all these bounds could be short with no warning: 35 of 534
   ends on 45 random fits, and none of 237 on 26 others now. A bound can still miss a part of
   the region there. They no longer depend on the covariates' units, and warn where the
@@ -1789,7 +1794,7 @@ described below.
   failed in two intervals that share an end, no longer ends in a ``MemoryError`` where
   ``mpmath`` is installed: ``Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001,
   -inf]).cb([3.0], method="lr")`` is 0.038 to 0.962. That of a ``Gamma`` was ``nan``, after
-  minutes; it is found.
+  minutes, or its check, at a shape of 1e16 or more, could run for ever; it is found.
 - **Likelihood-ratio bounds on a quantile of go/no-go data** (each unit only known to have
   failed by its age or not) are infinite, or 0, where the data set no end. They were numbers
   such as -1e300.
