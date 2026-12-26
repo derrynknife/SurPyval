@@ -215,12 +215,13 @@ slope show it, +, -, +, -, at the offsets -306, 6.37, 9.69, 9.993 for the first
 (`exact_failures_two_peaks.py`, in 60 digits: the smallest is 2.6e-6 in size).
 
 So "at most one peak", or at most two solutions of the likelihood equations, is not
-true for a Weibull with an offset: that example has three. (A conjecture of that kind
+true for a Weibull with an offset: that example has at least three. (A conjecture of that kind
 is said to be in Rockette, Antle and Klimko 1974. We have not seen the paper: what it
 says, and on which data, is to be read before it is cited.)
 
-What it takes is a first failure that is far out of line with the rest, and few of
-them. How large the shares and gaps must be for a second peak is not worked out here.
+The proof uses a first age that has a very small share of the failures: in both
+examples one of more than 200. How small it must be, and how often real data are like
+that, is not worked out here.
 
 ## What follows
 
