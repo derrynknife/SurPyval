@@ -831,12 +831,9 @@ def no_wald_at_an_end(
     >>> str(caught[0].message)[-67:]
     "nan is returned; use method='lr', whose interval starts at the end."
     """
-    from surpyval.utils.warnings import caller_stacklevel
-
     warn_wald_undefined(
         param_name(name),
         f"its estimate, {end:g}, is the end of its range",
-        stacklevel=caller_stacklevel(),
         advice="use method='lr', whose interval starts at the end",
     )
     return np.full(2 if bound == "two-sided" else 1, np.nan)

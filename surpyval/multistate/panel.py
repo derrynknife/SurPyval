@@ -2023,7 +2023,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "its estimate, "
                 + ", ".join(f"{ends[n]:g}" for n in at)
                 + ", is the end of its range",
-                stacklevel=caller_stacklevel(),
                 advice="use method='lr', whose interval starts there",
             )
 
@@ -2057,7 +2056,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         warn_wald_undefined(
             f"the occupancy of {state!r}" + ("" if np.all(gone) else some),
             f"it is {at} because {ends}, the end of its range",
-            stacklevel=caller_stacklevel(),
             advice="use method='lr', whose interval starts there",
         )
         return np.where(gone, np.nan, np.ravel(se))
@@ -2399,7 +2397,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 f"the mean sojourn in {state!r}",
                 "every rate out of it is 0, the end of its range, so the "
                 "stay has no end",
-                stacklevel=caller_stacklevel(),
                 advice="use method='lr', whose interval starts there",
             )
         cov = self._cov_theta
