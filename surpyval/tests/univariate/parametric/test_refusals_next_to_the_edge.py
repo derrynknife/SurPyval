@@ -123,3 +123,30 @@ def test_one_step_is_the_best_law_only_exactly():
     falling = [n + 2, n + 3, n + 1, n + 2, n, n + 1]
     assert said("Weibull", x, c, rising, lfp=True) == "to beat"
     assert said("Weibull", x, c, falling, lfp=True) == "refused"
+
+
+@pytest.mark.parametrize("n", [10**7, 10**8, 10**10])
+@pytest.mark.parametrize("before", [1, 7])
+def test_one_step_with_units_running_before_it(n, before):
+    """Their chance is 1, and their count a sum of the comparison: it was
+    rounded, and the rising shares refused from 1e8 units on."""
+    x, c = [1.0, 2.0, 2.0, 3.0, 3.0, 5.0, 5.0], [1] + [-1, 1] * 3
+    rising = [before, n, n + 1, n + 1, n + 2, n + 2, n + 3]
+    falling = [before, n + 2, n + 3, n + 1, n + 2, n, n + 1]
+    for counts, refused in ((rising, False), (falling, True)):
+        data = sp.SurpyvalData(x, c, counts)
+        answer = read_data(sp.Weibull, data, lfp=True)
+        assert (answer.refusal is not None) == refused
+
+
+@pytest.mark.parametrize(
+    "running, n",
+    [
+        # (the slope is 2e-16, and 1.1e-15: the rounded terms are opposite)
+        (4.082654344919986, [1, 1]),
+        (3.0750086246590858, [2, 3]),
+    ],
+)
+def test_terms_that_cancel_are_no_proof(running, n):
+    x, c = [1.0, running], [0, 1]
+    assert said("InverseGaussian", x, c, n) == "to beat"

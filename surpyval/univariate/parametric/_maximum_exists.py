@@ -644,8 +644,17 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         "Fit another family (the LogNormal is close to it), or fix alpha "
         "with `fixed={'alpha': ...}`"
     )
+    # Where the two edges meet every age has the chance 1/2. No law whose
+    # chance rises is as likely where the rows are flat and just half of the
+    # units had failed.
+    failed = np.isneginf(rows.start)
+    halves = (
+        rows.one_sided
+        and 2 * np.sum(rows.weight[failed]) == np.sum(rows.weight)
+        and is_flat(rows)
+    )
     edge = _edge_laws.half_never_fail(rows)
-    refused = edge.rises is False
+    refused = edge.rises is False or halves
     if not edge.rises:
         # Next to 0, beside the root of the ages, the best law of this
         # edge is where the two edges meet
@@ -660,7 +669,7 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         )
     else:
         edge = _edge_laws.half_fail_at_once(rows)
-        refused = edge.rises is False
+        refused = edge.rises is False or halves
         if edge.rises:
             return Answer()
         law = (
