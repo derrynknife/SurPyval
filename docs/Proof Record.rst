@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 81
+     - 88
      - 0
-     - 123
+     - 116
      - 92
    * - How many peaks?
-     - 37
+     - 42
      - 0
      - 10
-     - 249
+     - 244
    * - Does a climb with halved steps reach it?
-     - 19
+     - 22
      - 0
      - 6
-     - 271
+     - 268
    * - Is the fit in hand it?
-     - 50
+     - 57
      - 0
      - 125
-     - 121
+     - 114
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1409,27 +1409,99 @@ Recurrent events
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``
      - Failures at known times
      - Likelihood
-     - Exact condition, *argued*
-     - Open
-     - Open
-     - Open
-     - ``recurrent/parametric/software_growth.py``, ``recurrent/parametric/_no_best_fit.py``, :doc:`Software Reliability Growth`
-   * - ``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``; ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` on counts over intervals
-     - Any that they take
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/growth>`
+     - One, *proven*: :doc:`Theorem 2 </proofs/growth>`
+     - Yes, from a start better than the process that the model tends to, *proven*: :doc:`Theorem 2 </proofs/growth>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 7 </proofs/growth>`
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``, ``recurrent/parametric/software_growth.py``
+   * - ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``, also on an ``EffortClock``
+     - Counts over intervals, alone or with failures at known times
      - Likelihood
-     - None on some data, *argued*
+     - Enough, *proven*: :doc:`Theorem 5 </proofs/growth>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/growth>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 7 </proofs/growth>`
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``MusaOkumoto``
+     - Any but right truncated
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/growth>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/growth>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 7 </proofs/growth>`
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``
+     - Counts over intervals, alone or with failures at known times
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 5 </proofs/growth>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/growth>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 7 </proofs/growth>`
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_growth_proof.py``
+   * - ``LittlewoodVerrall``
+     - Any that it takes
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/growth>`, :doc:`Theorem 19a </proofs/growth>`
      - Open
      - Open
+     - At the fit, *proven*: :doc:`Theorem 17 </proofs/growth>`, :doc:`Theorem 18 </proofs/growth>` (all but some with gaps a thousand times as long as others)
+     - ``recurrent/software/_gap_cover.py``
+   * - ``InflectionS``
+     - Any but right truncated
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 9 </proofs/growth>`
      - Open
-     - :doc:`Software Reliability Growth`
-   * - ``ChangePoint``
-     - At a time that is estimated
+     - Open
+     - On request: most, *proven*: :doc:`Theorem 10 </proofs/growth>`, :doc:`Theorem 11 </proofs/growth>`
+     - ``recurrent/parametric/_inflection_cover.py``
+   * - ``ChangePoint`` of ``GoelOkumoto`` or ``CoxLewis``
+     - One system's failures at known times; ``tau`` given or estimated
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 15 </proofs/growth>`
+     - Open
+     - Open
+     - At the fit; on request: with ``tau`` estimated, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 13 </proofs/growth>`, :doc:`Theorem 14 </proofs/growth>` (with ``tau`` given)
+     - ``recurrent/parametric/_change_point_proof.py``
+   * - ``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``
+     - One system's failures at known times; ``tau`` given or estimated
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 15b </proofs/growth>`
+     - Open
+     - Open
+     - On request: all, *proven*: :doc:`Theorem 15a </proofs/growth>`, :doc:`Theorem 15b </proofs/growth>`
+     - ``recurrent/parametric/_rising_change_proof.py``
+   * - ``ChangePoint``: other models, several systems, or counts
+     - ``tau`` given or estimated
      - Likelihood
      - Open
      - Open
      - Open
      - Open
      - ``recurrent/parametric/clocks.py``
+   * - ``LloydLipow``
+     - Failures and trials by stage
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 20 </proofs/growth>`
+     - One, *proven*: :doc:`Theorem 20 </proofs/growth>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 20 </proofs/growth>`
+     - ``recurrent/_stage_proof.py``
+   * - ``CrowAMSAADiscrete``
+     - Failures and trials by configuration
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 21 </proofs/growth>`
+     - Open
+     - Open
+     - On request: most, *proven*: :doc:`Theorem 22 </proofs/growth>` (where every trial of a configuration failed the fit itself is shown to be the best)
+     - ``recurrent/discrete_growth.py``, ``recurrent/_stage_proof.py``
+   * - ``GompertzGrowth``, ``ModifiedGompertzGrowth``
+     - Failures and trials by stage
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - Open
+     -
    * - ``JelinskiMoranda``
      - Any that it takes
      - Likelihood
@@ -1527,18 +1599,62 @@ Recurrent events
 
 - **GoelOkumoto, YamadaDelayedS, RayleighDefects** (Failures at known times)
 
-  - *Exactly when:* (*argued*) The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/growth>`) The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``. For stretches watched from s to e, those are sum(e^2 - s^2) / (2 sum(e - s)), 2 sum(e^3 - s^3) / (3 sum(e^2 - s^2)) and sum(e^4 - s^4) / (2 sum(e^2 - s^2)).
   - *Just enough:* ``sp.recurrent.GoelOkumoto.fit([1, 2, 3, 10])``, ``sp.recurrent.YamadaDelayedS.fit([3, 4, 5, 10])``, ``sp.recurrent.RayleighDefects.fit([3, 4, 5, 10])``
   - *Just short:* ``sp.recurrent.GoelOkumoto.fit([1, 8, 9, 10])``, ``sp.recurrent.YamadaDelayedS.fit([1, 8, 9, 10])``, ``sp.recurrent.RayleighDefects.fit([1, 8, 9, 10])``
 
-- **InflectionS, MusaOkumoto, EffortClock, LittlewoodVerrall; GoelOkumoto, YamadaDelayedS and RayleighDefects on counts over intervals** (Any that they take)
+- **GoelOkumoto, YamadaDelayedS and RayleighDefects, also on an EffortClock** (Counts over intervals, alone or with failures at known times)
 
-  - *There is none where:* (*argued*) For ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``: every event was counted in the first interval watched.
+  - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/growth>`) The same, with an event that was counted over an interval taken at the mean time that the limiting process would give it there (the middle of the interval, for ``GoelOkumoto``); and some event counted in an interval that does not begin where the first watch does. Where all systems were watched over the same time that is exact. On an ``EffortClock``, with the effort spent in place of the time.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/growth>`, :doc:`Theorem 8 </proofs/growth>`) Every event was counted in the first interval watched; or no curve is as likely as the process that the model tends to, which is tested over all of them.
+
+- **MusaOkumoto** (Any but right truncated)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/growth>`) Some curve is at least as likely as a constant rate; as a rate that falls as 1 / t, where no system was watched from 0; and as one that does it all at once, where every event was counted in an interval from 0. It is tested against them. For failures at known times it is enough that their mean time is below that of a constant rate over the time watched (T / 2 for one system watched from 0 to T) and, where no system was watched from 0, that their mean of 1 / t is below sum(1 / s - 1 / e) / sum(log(e / s)), over the stretches from s to e.
+  - *Just enough:* ``sp.recurrent.MusaOkumoto.fit([1, 2, 3, 10])``
+  - *Just short:* ``sp.recurrent.MusaOkumoto.fit([1, 8, 9, 10])``
+
+- **CrowAMSAA, Duane, CoxLewis** (Counts over intervals, alone or with failures at known times)
+
+  - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/growth>`) Some event was counted in an interval that begins after the first watch does, and some in one that ends before the last does. For ``CrowAMSAA`` and ``Duane``, some system was watched from 0 as well; where none was, some curve has to be more likely than a rate that falls as 1 / t, which is tested over all of them.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/growth>`) Every event was counted in the first interval watched, or in the last.
+
+- **LittlewoodVerrall** (Any that it takes)
+
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/growth>`, :doc:`Theorem 19a </proofs/growth>`) The gaps are more scattered than exponential times whose mean changes steadily. With the best such means m_i, the squares of gap / m_i have a mean above 2, where the test ended at a failure (else sum(r^2) / 2 is above the sum of r over the gaps, r^2 with the time since the last failure as well). And, where the test ended at a failure, the likelihood is not higher still as psi falls to 0 at the next one, as it is for gaps that shrink to nothing.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/growth>`, :doc:`Theorem 19 </proofs/growth>`) Fewer than two failures, or two at one time; or no model is as likely as those exponential times, or as the limit in which psi is 0 at the next failure, which is tested over all of them.
+
+- **InflectionS** (Any but right truncated)
+
+  - *Enough:* (*proven*: :doc:`Theorem 9 </proofs/growth>`) Some curve is more likely than all that the model only tends to: a rate that falls as 1 / (k + t)^2 (a constant one among them), one that rises exponentially, and a jump. So the failures either thin out faster than 1 / (k + t)^2, or come faster at first and then thin out.
+  - *There is none where:* (*argued*) No curve is as likely as the best of those, which ``maximum_exists`` tests.
+  - *Just enough:* ``sp.recurrent.InflectionS.fit([4, 9, 12, 14, 17, 19, 21, 24, 28, 35, 40], c=[0] * 10 + [1])``
+  - *Just short:* ``sp.recurrent.InflectionS.fit([0.5, 4.25, 5], c=[0, 0, 1])``
+
+- **ChangePoint of GoelOkumoto or CoxLewis** (One system's failures at known times; ``tau`` given or estimated)
+
+  - *Enough:* (*proven*: :doc:`Theorem 15 </proofs/growth>`) Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). For ``CoxLewis`` also, one of them before the change and not at it, and that is all. For ``GoelOkumoto``, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1.
+  - *There is none where:* (*argued*) For ``GoelOkumoto``: no curve is as likely as a constant rate that changes, which is tested over all of them.
+
+- **ChangePoint of YamadaDelayedS or RayleighDefects** (One system's failures at known times; ``tau`` given or estimated)
+
+  - *Enough:* (*proven*: :doc:`Theorem 15b </proofs/growth>`) Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 15b </proofs/growth>`) No curve is as likely as a rate in proportion to time that changes its pace, which is tested over all of them.
+
+- **LloydLipow** (Failures and trials by stage)
+
+  - *Enough:* (*proven*: :doc:`Theorem 20 </proofs/growth>`) Nothing more than the fit asks: its parameters are a closed set.
+
+- **CrowAMSAADiscrete** (Failures and trials by configuration)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 21 </proofs/growth>`) A failure after the first configuration, and one before the last.
+  - *Just enough:* ``sp.recurrent.CrowAMSAADiscrete.fit([1, 1, 0], [5, 5, 5])``
+  - *Just short:* ``sp.recurrent.CrowAMSAADiscrete.fit([2, 0, 0], [5, 5, 5])``, ``sp.recurrent.CrowAMSAADiscrete.fit([0, 0, 2], [5, 5, 5])``
 
 - **JelinskiMoranda** (Any that it takes)
 
-  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test. (One failure alone is refused by a count, though it can meet this.)
-  - *Just enough:* ``sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])``
+  - *Exactly when:* (*argued*) The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test.
+  - *Just enough:* ``sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])``, ``sp.recurrent.JelinskiMoranda.fit([3, 10], c=[0, 1])``
   - *Just short:* ``sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])``
 
 - **CauseSpecificNHPP, CauseSpecificProportionalIntensity** (Any that they take)
@@ -2080,14 +2196,14 @@ Other measures
      - Open
      - Open
      -
-   * - Intensity models with ``how="MSE"``
+   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` with ``how="MSE"``
      - Any that they take
      - MSE
+     - None on some data, *argued*
      - Open
      - Open
-     - Open
-     - Open
-     -
+     - At the fit, *proven*: :doc:`Theorem 23 </proofs/growth>` (all but those that a curve fits exactly, or to rounding, and an ``InflectionS`` no closer than c t / (k + t), which warns)
+     - ``recurrent/parametric/_shape_cover.py``, ``recurrent/parametric/_inflection_cover.py``
    * - ``DegradationAnalysis``: the paths
      - ``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``
      - MSE
@@ -2242,6 +2358,10 @@ Other measures
   - *Exactly when:* (*argued*) No multiplicative covariate, or combination of them, has at every failure the highest value among the units at risk in its group, and a higher one than some unit at one. The fit refuses such data.
   - *Just enough:* ``sp.CoxAalen.fit([1, 2, 3, 4], [[1], [0], [1], [0]], additive=[])``
   - *Just short:* ``sp.CoxAalen.fit([1, 2, 3, 4], [[1], [1], [0], [0]], additive=[], c=[0, 0, 1, 1])``
+
+- **GoelOkumoto, YamadaDelayedS, RayleighDefects, MusaOkumoto, InflectionS, CrowAMSAA, Duane and CoxLewis with how="MSE"** (Any that they take)
+
+  - *There is none where:* (*argued*) The mean cumulative function is the same at every time after 0; for the power laws and ``CoxLewis`` also where it is 0 before the last.
 
 - **DegradationAnalysis: the paths** (``linear``, ``logarithmic``, ``lloyd-lipow``, ``quadratic``)
 

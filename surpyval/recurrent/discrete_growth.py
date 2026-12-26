@@ -78,6 +78,8 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from ._stage_proof import prove_configurations, prove_line
+
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
     "A discrete growth model takes success/fail counts by stage, which "
@@ -1755,6 +1757,12 @@ class _GrowthFitter:
         elif self._concave:
             slope = grad(lambda p: -self._nll_params(p, data))
             state, gap = concave_state(slope, params, info)
+            if gap is None:
+                # (on an edge, or too flat for the planes: its own ceiling)
+                gap = prove_line(
+                    data.failures, data.trials, data.stage, params
+                )
+                state = reached(True, proven=gap is not None)
         return params, _inverse(info, self.name), state, gap
 
     def _at_peak(self, u: np.ndarray, data: _Data) -> bool:
@@ -2284,7 +2292,10 @@ class CrowAMSAADiscrete_(_GrowthFitter):
 
     Failures that are all in the first configuration, or all in the last,
     have no maximum-likelihood fit (``beta`` runs off to 0, or to
-    infinity), and are refused, saying so.
+    infinity), and are refused, saying so. All others have one, over the
+    parameters that give no configuration a chance of failure above 1. Where
+    every trial of a configuration failed the best can be a chance of just 1
+    there: then ``maximum`` is ``"verified"``, and the Wald bounds are nan.
 
     Examples
     --------
@@ -2348,7 +2359,86 @@ class CrowAMSAADiscrete_(_GrowthFitter):
         return 1.0 if params[1] < 1 else 0.0
 
     def _to_params(self, u: Any, data: _Data) -> Any:
-        return anp.exp(u)
+        """``lambda`` and ``beta``, ``lambda`` no greater than gives a
+        configuration in which every trial failed a chance of failure of 1.
+        (Any success makes a chance of 1 impossible, and such a ``lambda``
+        infinitely unlikely.)"""
+        if not np.any(data.succ == 0):
+            return anp.exp(u)
+        return anp.array(
+            [anp.exp(anp.minimum(u[0], self._edge(u[1], data))), anp.exp(u[1])]
+        )
+
+    def _edge(self, log_beta: Any, data: _Data) -> Any:
+        """The log of the greatest ``lambda``: where the chance of failure
+        reaches 1 in a configuration in which every trial failed."""
+        all_failed = data.succ == 0
+        ends = self._ends(data)[all_failed]
+        n = data.trials[all_failed]
+        rise = 1.0 - self._config([1.0, anp.exp(log_beta)], ends - n, n)
+        return -anp.log(anp.max(rise))
+
+    def _nll_params(self, params: Any, data: _Data) -> Any:
+        r = self._stage_reliability(params, data)
+        if anp.any(r < -1e-12):
+            # (a chance of failure above 1: not a model)
+            return anp.inf
+        return _binomial_nll(r, data.succ, data.failures)
+
+    def _fit_mle(
+        self, data: _Data
+    ) -> tuple[np.ndarray, np.ndarray, str, float | None]:
+        """As the other models', but where every trial of some configuration
+        failed. The most likely ``lambda`` can then be on the edge, where the
+        chance of failure there is 1, and the slope at the best is not 0. So
+        the fit is accepted on the ceiling over every ``lambda`` and ``beta``
+        (``_stage_proof.prove_configurations``)."""
+        if not np.any(data.succ == 0):
+            return super()._fit_mle(data)
+
+        def nll(u: np.ndarray) -> float:
+            return float(self._nll_u(u, data))
+
+        def on_edge(log_beta: float) -> np.ndarray:
+            return np.array([self._edge(log_beta, data), log_beta])
+
+        starts = self._starts(data)
+        with np.errstate(all="ignore"):
+            grid = [on_edge(v) for v in np.linspace(-7.0, 5.0, 241)]
+            values = [nll(u) for u in grid]
+            k = int(np.argmin(values))
+            res = optimize.minimize_scalar(
+                lambda v: nll(on_edge(v)),
+                bounds=(grid[max(k - 1, 0)][1], grid[min(k + 1, 240)][1]),
+                method="bounded",
+                options={"xatol": 1e-12},
+            )
+            edge = min((on_edge(res.x), grid[k]), key=nll)
+        u, gap = min((self._minimise(nll, starts), edge), key=nll), None
+        for again in range(3, -1, -1):
+            params = np.asarray(self._to_params(u, data), dtype=float)
+            gap, better = prove_configurations(
+                data.failures, data.trials, params
+            )
+            if better is None or not again:
+                break
+            u = self._minimise(nll, [self._from_params(better, data)])
+        if gap is None:
+            warn_unverified(
+                f"The {self.name} fit",
+                advice="give more stages, or fit a model with fewer "
+                "parameters (LloydLipow has two)",
+            )
+        if u[0] >= self._edge(u[1], data) - 1e-9:
+            # (the slope is not 0 there: the curvature says nothing)
+            info = np.full((2, 2), np.nan)
+        else:
+            info = np.asarray(
+                hessian(lambda p: self._nll_params(p, data))(params),
+                dtype=float,
+            )
+        state = reached(gap is not None, proven=gap is not None)
+        return params, _inverse(info, self.name), state, gap
 
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:
         return np.log(np.maximum(np.asarray(params, dtype=float), 1e-300))

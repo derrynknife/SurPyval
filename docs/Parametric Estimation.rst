@@ -1336,6 +1336,15 @@ is a written theorem, for others it is still to be written out, and
 model, kind of data and measure: whether there is a best answer at all, whether
 the fit is shown to be it, and by which theorem or argument.
 
+The growth models have a proof of another kind, as their log-likelihood can have
+two peaks. With the scale at its best it is a convex function less a convex
+function of the shape, so on any range of shapes it lies below a straight line.
+Ranges that cover every shape, each with its line no higher than the fit, are a
+ceiling whatever the number of peaks. *Two* curves can then be the best: where
+21 failures are counted between 1 and 3 in one system, and 50 by 5 in another,
+two different ``GoelOkumoto`` curves are equally likely, and
+``model.maximum_check()`` gives the other one.
+
 A fit that is not ``"verified"`` can still be known to have a best answer:
 ``model.maximum_exists`` is then ``True``. It is ``False`` where there is shown
 to be none, and ``None`` where neither is known.

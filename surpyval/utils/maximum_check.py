@@ -206,7 +206,27 @@ _NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
 _RECURRENT: tuple[ProofEntry, ...] = (
     ProofEntry(
         "ParametricRecurrenceModel",
-        exists="surpyval.recurrent.parametric.software_growth:growth_exists",
+        exists="surpyval.recurrent._maximum_checks:intensity_exists",
+        check="surpyval.recurrent._maximum_checks:intensity_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_fit",
+    ),
+    ProofEntry(
+        "ParametricRecurrenceModel",
+        exists="surpyval.recurrent._maximum_checks:closest_exists",
+        check="surpyval.recurrent._maximum_checks:closest_check",
+        measures=("MSE",),
+    ),
+    ProofEntry(
+        "LittlewoodVerrallModel",
+        exists="surpyval.recurrent._maximum_checks:gaps_exist",
+        check="surpyval.recurrent._maximum_checks:gaps_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_gaps",
+    ),
+    ProofEntry(
+        "DiscreteGrowthModel",
+        exists="surpyval.recurrent._maximum_checks:stages_exist",
+        check="surpyval.recurrent._maximum_checks:stages_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_stages",
     ),
     ProofEntry(
         "RenewalModel",
@@ -978,9 +998,12 @@ def maximum_check(model: Any) -> MaximumCheck:
         and gap is not None
         and only_own_laws(model)
     ):
-        answer = MaximumCheck.proven(
-            gap, "worked out when the model was fitted", exists=None
-        )
+        why = "worked out when the model was fitted"
+        other = getattr(getattr(model, "dist", None), "_as_good", None)
+        other = None if other is None else other(model)
+        if other is not None:
+            why += f", and the parameters {np.asarray(other)} are as good"
+        answer = MaximumCheck.proven(gap, why, exists=None)
         answer = replace(answer, theorem=_theorem(model, measure))
     elif proof is not None and proof.status in SETTLED:
         answer = proof
