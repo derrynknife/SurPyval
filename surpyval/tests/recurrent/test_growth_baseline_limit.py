@@ -493,8 +493,9 @@ def test_a_law_of_the_users_own_is_not_the_familys():
 
 @pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto", "InflectionS"])
 def test_the_limits_beside_a_rate_of_almost_nothing(name):
-    # With covariates far from 0: at a covariate of 0 the baseline expects 1e-300 events, whose rate had
-    # no limit to compare with: a ZeroDivisionError for MusaOkumoto
+    # With covariates far from 0: at a covariate of 0 the baseline expects
+    # 1e-300 events, whose rate had no limit to compare with, and
+    # MusaOkumoto divided by 0
     baseline = getattr(rc, name)
     empty = np.full(len(baseline.parameter_names), 1e-292)
     with np.errstate(all="ignore"):
