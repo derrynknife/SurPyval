@@ -296,3 +296,35 @@ def test_a_weibull_can_have_its_best_answer_at_another_shape(
     assert -model.neg_ll() - edge.log_likelihood == pytest.approx(
         above, abs=1e-3
     )
+
+
+def test_a_best_answer_next_to_the_weibull_is_found():
+    """2e-5 above where the search stopped, which said that there is none."""
+    x = [6.46, 9.56, 2.13, 12.81, 8.75, 2.5, 3.28, 18.45, 4.65, 11.64]
+    x += [9.21, 16.91, 5.95, 1.36, 12.54, 10.24, 9.57, 11.87, 7.52, 6.0]
+    x += [21.43, 7.82, 17.19, 13.37, 2.48, 9.28, 7.52, 12.57, 2.69, 2.44]
+    x += [6.36, 6.89, 7.16, 9.82, 4.97, 8.21, 8.21, 9.98, 2.64, 7.7]
+    running = [0, 2, 6, 7, 15, 18, 19, 22, 27, 28, 30, 32, 33, 36]
+    c = [int(i in running) for i in range(40)]
+    model = sp.PromotionTime(sp.Weibull).fit(x, c)
+    assert model.maximum == "verified"
+    assert -model.neg_ll() == pytest.approx(-86.284764, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "latency", ["Weibull", "Gamma", "LogNormal", "Rayleigh", "InverseGaussian"]
+)
+def test_a_member_above_the_edge_is_given_where_the_slope_says_so(latency):
+    law = sp.PromotionTime(getattr(sp, latency))
+    rng = np.random.default_rng(3)
+    seen = 0
+    while seen < 3:
+        x, failed = 300.0 * rng.weibull(1.6, 30), rng.random(30) < 0.6
+        edge = promotion_time_proof.edge_of(law, x, failed, np.ones(30))
+        if edge.slope < 1e-3:
+            continue
+        seen += 1
+        data = sp.SurpyvalData(x, (~failed).astype(int))
+        member = promotion_time_proof.member_above(law, data, edge)
+        above = -law._neg_ll_func(data, *member, 0.0, 0.0, 1.0)
+        assert above > edge.log_likelihood
