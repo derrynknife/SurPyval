@@ -4,7 +4,6 @@ a reference of its own, and the whole against a separate search."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -13,6 +12,8 @@ import surpyval as sp
 from surpyval.univariate.parametric import _hypoexponential_maximum as hym
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
 
 KINDS = {
     "exact": [0],

@@ -4,7 +4,6 @@ separate search."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy import stats
@@ -17,6 +16,8 @@ from surpyval.univariate.parametric.fitters.promotion_time_proof import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
 
 #: F0 by its parameters, from scipy
 F0 = {

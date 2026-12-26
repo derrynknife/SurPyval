@@ -188,14 +188,16 @@ def weibull_shortfall(
     if problem is None:
         return None
     # (at run time: the regressions import the distributions)
-    from surpyval.univariate.regression.distributional import _one_shape
+    from surpyval.univariate.regression.distributional._one_shape import (
+        prove,
+    )
 
     params = onp.asarray(params, dtype=float)
     if not onp.all(onp.isfinite(params) & (params > 0)):
         return None
     with onp.errstate(all="ignore"):
         ll = -float(dist._neg_ll_func(surv_data, *params, 0.0, 0.0, 1.0))
-        found = _one_shape.prove(problem, float(params[1]), ll)
+        found = prove(problem, float(params[1]), ll)
     gap = found.gap
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
@@ -216,9 +218,11 @@ def _shapes(dist: Any, surv_data: Any) -> Any:
 
 
 def _problem(x: npt.NDArray, n: npt.NDArray, failed: npt.NDArray) -> Any:
-    from surpyval.univariate.regression.distributional import _one_shape
+    from surpyval.univariate.regression.distributional._one_shape import (
+        Problem,
+    )
 
-    return _one_shape.Problem(
+    return Problem(
         onp.log(x),
         n,
         failed,
@@ -234,9 +238,11 @@ def weibull_has_none(
     """Whether a ``PromotionTime(Weibull)`` is proven to have no maximum on
     units watched from new to the ages ``x``: at every shape at which it could
     be, the likelihood is higher the closer the law is to a Weibull."""
-    from surpyval.univariate.regression.distributional import _one_shape
+    from surpyval.univariate.regression.distributional._one_shape import (
+        no_maximum,
+    )
 
-    none = _one_shape.no_maximum(_problem(x, n, failed))
+    none = no_maximum(_problem(x, n, failed))
     return none is not None and bool(onp.all(none))
 
 

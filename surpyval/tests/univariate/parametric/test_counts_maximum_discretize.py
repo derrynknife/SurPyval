@@ -5,7 +5,6 @@ there is a maximum, the same fit and the same proof."""
 import warnings
 
 import autograd
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -13,6 +12,8 @@ import surpyval as sp
 from surpyval.univariate.parametric.fitters.count_rows import as_ranges
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
 
 #: With a proof for intervals, and without
 PROVEN = (
