@@ -278,7 +278,9 @@ def refuse_unsupported_weights(
     if recurrent:
         return WeightedRefusal(
             f"{name}.{method} does not take weights ({argument}): no model "
-            f"of repeated events does. Fit it without {argument}."
+            f"of repeated events does. Fit it without {argument}, or give "
+            "the time to each unit's first event to a model of one life "
+            f"that takes w: {TAKES_WEIGHTS}."
         )
     return WeightedRefusal(
         f"{name}.{method} does not take weights ({argument}) yet: weighted "
