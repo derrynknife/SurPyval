@@ -1,6 +1,7 @@
 # Multi-state models and competing risks
 
-Working notes; the arguments are in the docstrings of the modules named here.
+Working notes. The theorems and their proofs are in
+`docs/proofs/multistate.rst`, and `theorem_to_code.md` sets them beside the code.
 
 | Model and data | Is there a maximum? | Is the fit it? | Module |
 |---|---|---|---|
@@ -23,6 +24,44 @@ Working notes; the arguments are in the docstrings of the modules named here.
 - Misclassified states: every peak twice, with the names of two states
   exchanged, where the family allows it (`_mirrored.py`); and others besides.
 
+## Refusals
+
+What a fit refused without a proof, and does not now:
+
+- Competing risks with windows: a cause that alone has no best law. Beside the
+  others it can have one. 10 units of "a" found failed in (1, 2], 10 in (5.9, 8]
+  and one of "b" in (5, 6] were refused; the best answer has the log-likelihood
+  -44.76, and laws of "b" that gather do worse (-59 at a shape of 100, -64 at
+  200).
+- The same where a cause's own windows held fewer ages than its law has
+  parameters (ExpoWeibull).
+- Moves between two times: where no made-up rows to start from could be fitted.
+
+What is refused now, by a proof: Theorem 20 (`alone_check.py`: 235 of 235 such
+data ran to an edge in a search); two states of which every gap ends in one; a
+state that only first visits saw.
+
+A first form of Theorem 20 was wrong. It let a law gather at an age after its
+own windows had opened, and took the other causes' survival at the opening;
+4 of 111 samples had an interior best answer.
+
+## What a search costs
+
+Seconds for one fit before and after the two changes of the starts, with the
+same log-likelihood in each:
+
+| Fit | Before | After |
+|---|---|---|
+| `PanelMultiState`, misclassified, the suite's 565 visits | 0.37 | 0.67 |
+| the same, 200 units | 0.67 | 4.54 |
+| `ParametricPanelMultiState`, the suite's 52 visits | 0.26 | 0.25 |
+| the same, 100 units, Weibull, forward | 1.77 | 3.44 |
+| the same, reset | 12.45 | 20.16 |
+
+Of fits stopped at a lower peak: misclassified 7 of 38 before, 1 after;
+`ParametricPanelMultiState` 6 of 48 on the reset clock before, 2 after, and 2 of
+49 forward, 1 after.
+
 ## Open
 
 - Three causes or more with a shape each; a window of unknown cause, with
@@ -35,7 +74,8 @@ Working notes; the arguments are in the docstrings of the modules named here.
 
 ## Scripts
 
-`cr_constant.py`, `panel_constant.py`: the fits that are proven against a
+`alone_check.py`: Theorem 20 against a search. `cr_constant.py`,
+`panel_constant.py`: the fits that are proven against a
 separate search. `panel_peaks.py`, `plain_starts.py`: peaks of panel fits.
 `hidden_starts.py`, `hidden_policies.py`, `hidden_read.py`, `hidden_check.py`:
 starts with misclassified states. `parametric_starts.py`: starts of
