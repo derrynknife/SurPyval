@@ -187,25 +187,29 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     def _starts_without_a_share(
         self, surv_data: SurpyvalData
     ) -> list[npt.NDArray]:
-        """The peaks of the likelihood at its best rate, over shapes at which
-        the hazard falls: a steep one leaves a share that never fails, as a
-        limited share does, and there can be a peak there that the fit's own
-        starts miss. The two highest."""
+        """The peaks of the likelihood at its best rate, over 60 shapes, the
+        three highest: a steep falling hazard leaves a share that never fails,
+        as a limited share does, and there can be a peak there and another at
+        a rising one."""
         ages = onp.asarray(surv_data.x, dtype=float)
         last = float(onp.max(ages[onp.isfinite(ages)]))
-        shapes = -onp.geomspace(0.5, 100.0, 24) / last
+        falling = -onp.geomspace(0.25, 100.0, 30)[::-1]
+        shapes = onp.append(falling, onp.geomspace(0.25, 100.0, 30)) / last
 
         def at(shape: float) -> tuple[float, float]:
+            # (the cumulative hazard at the last age is that of ``u``)
+            unit = shape / onp.expm1(shape * last)
             found = minimize_scalar(
                 lambda u: float(
                     self._neg_ll_func(
-                        surv_data, shape, -shape * onp.exp(u), 0.0, 0.0, 1.0
+                        surv_data, shape, unit * onp.exp(u), 0.0, 0.0, 1.0
                     )
                 ),
-                bounds=(-7.0, 4.0),
+                bounds=(-7.0, 7.0),
                 method="bounded",
+                options={"xatol": 1e-3},
             )
-            return float(found.fun), float(-shape * onp.exp(found.x))
+            return float(found.fun), float(unit * onp.exp(found.x))
 
         with ignoring_warnings(), onp.errstate(all="ignore"):
             values, rates = onp.array([at(shape) for shape in shapes]).T
@@ -213,8 +217,16 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         peaks = 1 + onp.flatnonzero(
             (inner < values[:-2]) & (inner < values[2:])
         )
-        best = peaks[onp.argsort(values[peaks])][:2]
+        best = peaks[onp.argsort(values[peaks])][:3]
         return [onp.array([shapes[i], rates[i]]) for i in best]
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """The highest of :meth:`_starts_without_a_share`, with a share next
+        to 1: the fit without one can crawl for seconds, towards a law."""
+        if onp.any(onp.asarray(surv_data.c) == 0):
+            return None
+        starts = self._starts_without_a_share(surv_data)
+        return onp.append(starts[0], 0.999) if starts else None
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict

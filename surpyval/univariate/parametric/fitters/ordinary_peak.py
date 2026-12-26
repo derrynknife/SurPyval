@@ -65,7 +65,9 @@ def is_ordinary_peak(
 
     with np.errstate(all="ignore"):
         at = value(np.zeros(size))
-        if whole and value(np.zeros(size), p - 1e-6) < at - 1e-12 * abs(at):
+        # (a slope that is too small to be seen from next to 1 is from further)
+        less = [value(np.zeros(size), p - by) for by in (1e-6, 1e-4, 1e-3)]
+        if whole and min(less) < at - 1e-12 * abs(at):
             return False
         moves = _STEP * np.eye(size)
         up = np.array([value(m) for m in moves])

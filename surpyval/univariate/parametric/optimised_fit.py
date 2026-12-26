@@ -1364,24 +1364,17 @@ turnbull_estimator, hr
         options: dict,
         from_start: Callable[[Any], tuple[dict, dict]],
     ) -> dict:
-        """``results``, or the ordinary peak that a search from the fit
-        without a limited share ends at, where a law that the family can run
-        to is above ``results`` and they are at no such peak."""
+        """``results``, or the ordinary peak that a search from where the
+        likelihood without a limited share is highest ends at, where a law
+        that the family can run to is above ``results`` and they are at no
+        such peak."""
         data = model.surv_data
         answer, at_a_peak = self._limit_above(data, results, options)
-        if answer is None or at_a_peak:
+        if answer is None or at_a_peak or options["zi"]:
             return results
-        zi = options["zi"]
         with ignoring_warnings():
-            try:
-                whole = self._fit_from_surpyval_data(data, how="MLE", zi=zi)
-            except ValueError:
-                return results
-            f0 = [whole.f0] if zi else []
-            starts = [whole.params, *self._starts_without_a_share(data)]
-            for start in starts:
-                start = [*np.atleast_1d(start), *f0, 1.0 - 1e-6]
-                found, info = from_start(np.array(start, dtype=float))
+            for start in self._starts_without_a_share(data):
+                found, info = from_start(np.append(start, 1.0 - 1e-6))
                 if self._limit_above(data, found, options)[1]:
                     model.fitting_info = info
                     return found
@@ -1391,7 +1384,8 @@ turnbull_estimator, hr
         self, surv_data: SurpyvalData
     ) -> list[npt.NDArray]:
         """Where else the likelihood without a limited share can have a peak,
-        besides where the family's own fit ends; nowhere by default."""
+        besides where the family's own fit ends, which every fit with one is
+        started from (``_lfp_whole_start``); nowhere by default."""
         return []
 
     @staticmethod
