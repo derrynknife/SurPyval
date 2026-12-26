@@ -132,6 +132,15 @@ class Differences(NamedTuple):
         return not 0.0 <= wrong <= _RIGHT_TO
 
 
+def rounding(params: npt.ArrayLike, units: float) -> float:
+    """How far rounding can move the log-likelihood of ``units`` units under
+    the ``Beta4`` with ``params``: each density takes a power, and a beta
+    function, of the shapes. At a shape of 2.3e7 it moved that of 40 units
+    by 9e-8, more than the member differs from the family's limit."""
+    alpha, beta = np.asarray(params, dtype=float)[:2]
+    return float(np.finfo(float).eps * _BETA_LOST * (alpha + beta) * units)
+
+
 class FarLimit(NamedTuple):
     """A limit of the family fitted to data."""
 

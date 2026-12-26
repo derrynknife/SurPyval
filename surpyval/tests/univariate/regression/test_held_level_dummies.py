@@ -89,6 +89,17 @@ def test_every_group_has_its_coefficient(kind, law, at):
         )
 
 
+def test_a_value_held_is_given_back_as_it_was():
+    # The search is on another scale, and one in some of these came back
+    # with another last digit
+    x, c, D, _ = _groups()
+    for value in np.random.default_rng(1).uniform(0.001, 0.9, 40):
+        held, _ = _fit(
+            sp.ExponentialPH, x, D, c=c, fixed={"failure_rate": value}
+        )
+        assert held.params[0] == held.dist_params[0] == value
+
+
 def test_a_fit_of_ones_own():
     # Exponential proportional hazards: each group's rate is its failures
     # over its time, so the coefficients are closed

@@ -1,6 +1,8 @@
 """The bounds of an equivalence model on the mean life at a rate of usage,
 against answers worked out here (#1602)."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.special import gamma
@@ -90,10 +92,51 @@ def test_an_exponential_life_s_mean_is_a_quantile(method, with_covariates):
     got = model.mean_cb_at_usage(rates, **how)
     want = model.quantile_cb_at_usage(-np.expm1(-1), rates, **how)
     assert got.shape == (3, 2)
-    # (at a rate of 0 the ratio's upper end has no limit: the exponential
-    # with every start worth ever more hours)
-    want = np.where(want > 1e300, np.inf, want)
     assert got == pytest.approx(want, rel=2e-4)
+
+
+def test_a_life_with_no_upper_end_is_infinite():
+    # With every start worth ever more hours the exponential life at no
+    # starts grows without end, and tends to the exponential of the starts
+    # alone, whose likelihood is closed. The search's end was 6e13 on one
+    # processor and infinity on another.
+    x, rate, c = _data()
+    model = EquivalenceFitter(sp.Exponential).fit(x, rate * x, c=c)
+    failed, starts = c == 0, rate * x
+    alone = failed.sum() * (np.log(failed.sum() / starts.sum()) - 1)
+    alone += np.log(rate[failed]).sum()
+    deviance = 2 * (-model._neg_ll - alone)
+    assert deviance == pytest.approx(2.2659, abs=1e-4)
+    lives = (
+        model.mean_cb_at_usage,
+        lambda *a, **k: model.quantile_cb_at_usage(0.3, *a, **k),
+    )
+    reached = 2 * norm.sf(np.sqrt(deviance))
+    for life in lives:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            both = life([0.0, 0.1], alpha_ci=0.1, method="lr")
+            low = life([0.0, 0.1], alpha_ci=0.05, method="lr", bound="lower")
+            up = life([0.0, 0.1], alpha_ci=0.05, method="lr", bound="upper")
+        assert both[0, 1] == up[0] == np.inf and np.isfinite(both[1]).all()
+        np.testing.assert_allclose(both, np.c_[low, up], rtol=1e-6)
+        # just inside the limit's own level it has an end
+        assert np.isinf(life(0.0, alpha_ci=0.99 * reached, method="lr")[1])
+        assert np.isfinite(life(0.0, alpha_ci=1.2 * reached, method="lr")[1])
+
+
+def test_a_failure_with_no_starts_bounds_the_life():
+    # (it cannot be explained by the starts alone)
+    x, rate, c = _data()
+    x, starts, c = (
+        np.append(x, 900.0),
+        np.append(rate * x, 0.0),
+        np.append(c, 0),
+    )
+    model = EquivalenceFitter(sp.Exponential).fit(x, starts, c=c)
+    assert np.isfinite(
+        model.mean_cb_at_usage(0.0, alpha_ci=0.01, method="lr")
+    ).all()
 
 
 def _covariates():

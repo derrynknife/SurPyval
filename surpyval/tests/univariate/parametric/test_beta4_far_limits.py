@@ -20,6 +20,7 @@ from surpyval.univariate.parametric.distributions._beta4_limits import (
     _reflected,
     best_member,
     far_limits,
+    rounding,
 )
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
@@ -226,3 +227,21 @@ def test_an_end_off_the_data_is_not_on_an_observation():
     for beta, b in ((2.8, x.max() + 1e-10), (0.9, x.max() + 0.02)):
         why, _ = sp.Beta4._no_maximum(seen, [2e7, beta, -2.2e6, b], set())
         assert "on the largest observation" in why
+
+
+def test_a_member_better_by_its_rounding_is_not_better():
+    # The two ends that a search came to, by the processor. At 60 digits
+    # both are 6e-8 below the limit; one was computed as 3e-8 above it, and
+    # the fit then said "not proven", with Wald bounds.
+    limit = far_limits(sp.SurpyvalData(**_left_censored()))[0].neg_ll
+    exact = -15.761222900
+    assert limit == pytest.approx(-15.761222959, abs=2e-9) and limit < exact
+    for params, computed in (
+        ([23060311.387, 2.78896880, -2194213.785, 0.99568557], -15.7612229554),
+        ([23060306.685, 2.78896817, -2194214.214, 0.99568563], -15.7612229913),
+    ):
+        wrong = rounding(params, 40)
+        assert abs(computed - exact) < wrong
+        assert not computed < limit - wrong
+        # and it is nothing at the shapes that a fit has
+        assert rounding([50.0, 3.0, *params[2:]], 1000) < 1e-9

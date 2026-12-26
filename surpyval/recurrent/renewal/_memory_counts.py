@@ -52,6 +52,7 @@ LEVELS = (
     (3e-5, 13),
     (1e-5, 14),
     (3e-6, 15),
+    (1e-6, 16),
 )
 #: The change of the last refinement at which a count has settled.
 TOL = 2e-5

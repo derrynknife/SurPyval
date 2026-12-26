@@ -49,10 +49,10 @@ def test_a_finite_matrix_has_numpys_own_answer():
     ],
 )
 def test_an_entry_that_is_not_finite_raises_at_once(call, bad):
-    # every place in matrices of 3 to 6 rows; numpy's pinv never returned
+    # every place in matrices of 1 to 6 rows; numpy's pinv never returned
     # for some of them
     rng = np.random.default_rng(1)
-    for size in range(3, 7):
+    for size in range(1, 7):
         for i in range(size):
             for j in range(i, size):
                 m = rng.normal(size=(size, size))
@@ -70,10 +70,20 @@ def test_an_entry_that_is_not_finite_raises_at_once(call, bad):
                     call(m)
 
 
-def test_one_or_two_rows_keep_numpys_answer():
-    # these always return, and a model of one or two parameters may use it
-    np.testing.assert_array_equal(finite_pinv([[np.inf]]), [[0.0]])
-    assert np.shape(finite_pinv([[np.inf, 1.0], [1.0, 2.0]])) == (2, 2)
+@pytest.mark.parametrize("call", [finite_pinv, finite_svd, safe_inv])
+@pytest.mark.parametrize(
+    "m", [[[np.nan]], [[np.inf, 1.0], [1.0, 2.0]], [[np.inf], [1.0]]]
+)
+def test_one_or_two_rows_raise_too(call, m):
+    # numpy 2.5.3 answers with zeros here, and 2.5.5 raises
+    if call is safe_inv and len(m) == len(m[0]):
+        try:  # (where the plain inverse is finite, it is given)
+            assert np.all(np.isfinite(call(np.array(m))))
+        except np.linalg.LinAlgError:
+            pass
+        return
+    with pytest.raises(np.linalg.LinAlgError, match="infinite"):
+        call(m)
 
 
 def test_the_package_calls_no_bare_one():
