@@ -154,7 +154,7 @@ def _law(name, H):
     )
 
 
-GOMPERTZ = _law(
+GOMPERTZ: sp.CustomDistribution = _law(
     "VerdictGompertz", lambda x, nu, b: nu * (sp.np.exp(b * x) - 1)
 )
 #: The log hazard is a line in the age, with these numbers
