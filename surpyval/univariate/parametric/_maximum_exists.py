@@ -69,6 +69,19 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   exact failures and running units, where the log-likelihood is concave
   in ``sqrt(lam) / mu`` and ``sqrt(lam)``. With other rows a rise proves
   a maximum, and no rise proves nothing.
+  Its lam fixed: exact for all rows. The log-likelihood is concave in ``v =
+  sqrt(lam) / mu`` (``fitters.inverse_gaussian_proof``, 1). As ``v`` grows all
+  of the mass moves to 0, so some unit has to have lasted past an age. At ``v
+  = 0``, the infinite mean, its slope is ``sqrt(lam)`` times the units that
+  failed less the sum of ``F / (1 - F)`` over those running, ``F`` that law's
+  chance of a failure by their ages: it has to be above 0.
+  Its mu fixed: exact, but for ranges that end at ``mu``. As lam falls to 0
+  the mass goes to 0, and as it grows to ``mu``. So some unit has to have
+  lasted past an age, and some row's range must not have ``mu`` in it. Where
+  each has it, no member is as likely as the limit (each row's chance is below
+  its own there: 1, or 1/2 for a unit running at ``mu`` itself), but for a
+  unit found failed by just ``mu``, whose chance falls to 1/2: with one the
+  fit has to beat the limit.
 - Exponential, Rayleigh, Poisson and Geometric: exact, with a maximum
   where some row's range ends and some row's starts after the first
   possible value: their one parameter only moves the mass later. A
@@ -862,6 +875,51 @@ def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
     return gathers or Answer()
 
 
+def _inverse_gaussian_held(
+    held: str, value: float, dist: Any, rows: Ranges
+) -> Answer:
+    """An InverseGaussian with ``mu`` or ``lam`` held at ``value``."""
+    fixed = f"the fixed {held} = {value:g}"
+    advice = f"Fix another value, or leave {held} free"
+    other = "mu" if held == "lam" else "lam"
+    if np.all(rows.start <= 0):
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                f"one with all of its mass at 0 ({other} falling to 0)",
+                "no unit is known to have lasted past any age",
+                "Provide a unit that was seen to last (an exact failure was)",
+            )
+        )
+    if held == "lam":
+        edge = _edge_laws.infinite_mean(rows, float(np.sqrt(value)))
+        if edge.rises:
+            return Answer()
+        law = "one with an infinite mean (mu growing without bound)"
+        why = (
+            f"with {fixed}, too many units outlasted the failures for the "
+            "data to bound the mean"
+        )
+        return Answer(
+            edge_law_refusal(dist.name, law, why, advice),
+            LimitLaw(edge.log_likelihood, law),
+        )
+    near = rounding_share("log") * value
+    if not np.all((rows.start <= value + near) & (rows.end >= value - near)):
+        return Answer()
+    law = f"one with all of its mass at {fixed} (lam growing without bound)"
+    ends, starts = rows.end <= value + near, rows.start >= value - near
+    at_it = bool(np.any(ends & starts))
+    ll = float(np.sum(rows.weight * (ends | starts)) * np.log(0.5))
+    if np.any(ends) and not at_it:
+        return Answer(limit=LimitLaw(ll, law, advice))
+    why = f"a failure at {value:g} is consistent with every observation"
+    return Answer(
+        edge_law_refusal(dist.name, law, why, advice),
+        None if at_it else LimitLaw(ll, law),
+    )
+
+
 def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
     if np.all(np.isneginf(rows.start)):
         side, way = "lasted past any age", "before"
@@ -1276,6 +1334,8 @@ def _option_reader(
     if name in ("Gamma_", "Beta_", "Gompertz_"):
         # (either of the two only moves the mass earlier or later)
         return partial(_spread_fixed, _GAMMA._replace(spread=held))
+    if name == "InverseGaussian_" and 0 < value < np.inf:
+        return partial(_inverse_gaussian_held, held, float(value))
     if family is None:
         return None
     if held == family.spread:
@@ -1291,8 +1351,12 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    family = _POSITION_SPREAD.get(type(dist).__name__)
-    return family is not None and list(fixed or {}) == [family.position]
+    name = type(dist).__name__
+    family = _POSITION_SPREAD.get(name)
+    position = "mu" if name == "InverseGaussian_" else None
+    if family is not None:
+        position = family.position
+    return position is not None and list(fixed or {}) == [position]
 
 
 def covered(

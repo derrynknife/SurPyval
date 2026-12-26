@@ -53,8 +53,14 @@ running ones,
     \Lambda = F \log p + R' \log(1 - p), \quad R' = R (1 - \epsilon), \;
     p = \frac{F}{F + R'} .
 
-The flat law's own likelihood (:math:`\epsilon = 0`) has to be below the
-fit's too, or there is no maximum however near the ceiling is.
+Before the first shape and beyond the last the ceiling has to be *below* the
+fit, and so the flat law's own likelihood (:math:`\epsilon = 0`) is: then the
+highest value is that of a member.
+
+With the rate held ``theta`` is, and ``L`` along that line takes the place of
+the profile. Before the first shape no row found failed, and no density of an
+exact failure with its hazard left out, is likelier than at that shape, as the
+hazard falls with the shape at every age; a unit running adds at most 0.
 
 The sums carry a bound on their rounding, which is added to every ceiling.
 
@@ -71,7 +77,7 @@ from scipy import special
 
 from surpyval.utils.maximum_proof import not_below_rounding
 
-from .gamma_proof import At, Best, best_at, under_lines
+from .gamma_proof import At, Best, best_at, held_at, under_lines
 
 _Array = npt.NDArray
 
@@ -286,12 +292,25 @@ def _flat_bound(rows: Rows, first: float) -> float:
     )
     # (each running unit's sum is at least this share of all of it)
     share = -np.expm1(first * youngest)
-    share = share * (1.0 - 1e-12) if np.isfinite(first) else 1.0
+    share = share * (1.0 - 1e-12)
     failed = float(np.sum(rows.n_between))
     running = float(np.sum(rows.n_until)) * share
     p = failed / (failed + running)
     most = failed * np.log(p) + special.xlogy(running, 1.0 - p)
     return float(most + _LAST * (failed + running))
+
+
+def _held_bound(rows: Rows, first: float, theta: float) -> float:
+    """The most that ``L`` can be at any shape below ``first``, with the
+    rate held."""
+    c = theta + max(first, 0.0)
+    summed = rows._summed(np.array(first), np.array(c), rows.high)
+    with np.errstate(divide="ignore"):
+        log = np.log(-np.expm1(-summed))
+    exact = rows.exact * theta + first * rows.ages
+    size = rows.exact * abs(theta) + abs(first) * rows.ages
+    size += float(rows.n_between @ (1.0 + np.abs(log))) * (1.0 + abs(c))
+    return float(exact + rows.n_between @ log + _LAST * (size + abs(first)))
 
 
 def _ceilings(rows: Rows, best: Best) -> "tuple[_Array, tuple[float, float]]":
@@ -319,6 +338,7 @@ def above_the_fit(
     params: npt.ArrayLike,
     most: float = np.inf,
     met: "dict | None" = None,
+    rate_held: bool = False,
 ) -> "float | None":
     """The most that the log-likelihood of ``rows`` can be above its value at
     ``params``, the shape and the rate, at any others; ``None`` where the
@@ -345,12 +365,25 @@ def above_the_fit(
     s = shape * rows.unit
     c = np.array([[np.log(rate * rows.unit) + max(s, 0.0)]])
     with np.errstate(all="ignore"):
-        return _above(rows, s, c, most, {} if met is None else met)
+        met = {} if met is None else met
+        return _above(rows, s, c, most, met, rate_held)
 
 
 def _above(
-    rows: Rows, shape: float, c: _Array, most: float, met: dict
+    rows: Rows,
+    shape: float,
+    c: _Array,
+    most: float,
+    met: dict,
+    rate_held: bool,
 ) -> "float | None":
+    theta = c[0, 0] - max(shape, 0.0)
+
+    def best(s: _Array, guess: _Array) -> Best:
+        if not rate_held:
+            return best_at(rows, s, guess, fit)
+        return held_at(rows, s, (theta + np.maximum(s, 0.0))[:, None])
+
     at = rows.look(np.array([shape]), c)
     fit = float(at.value[0] - at.rounding[0])
     if not np.isfinite(fit):
@@ -359,7 +392,7 @@ def _above(
     near, bend, known = 0.1, -1.0, None
     for _ in range(6):
         shapes = shape + near * np.array([-1.0, 0.0, 1.0])
-        known = best_at(rows, shapes, np.repeat(c, 3, axis=0), fit)
+        known = best(shapes, np.repeat(c, 3, axis=0))
         p = known.least
         bend = float((2.0 * p[1] - p[0] - p[2]) / near**2)
         if near**2 * bend > 1e-4:
@@ -381,29 +414,25 @@ def _above(
         new = new[~np.isin(new, known.k)]
         if (known.looks + new.size + 1) * rows.tails > most:
             return None
-        known = known.with_(best_at(rows, new, _guess(known, new), fit))
+        known = known.with_(best(new, _guess(known, new)))
         k = known.k
         top = int(np.argmax(known.least))
         if known.least[top] - fit > _ALLOWED:
-            theta = float(known.c[top, 0]) - max(float(k[top]), 0.0)
-            met["higher"] = np.array([k[top], np.exp(theta)]) / rows.unit
+            log_rate = float(known.c[top, 0]) - max(float(k[top]), 0.0)
+            met["higher"] = np.array([k[top], np.exp(log_rate)]) / rows.unit
             return None
         cells, (first, last) = _ceilings(rows, known)
+        if rate_held:
+            first = min(first, _held_bound(rows, float(k[0]), theta))
         wanted = [0.5 * (k[1:] + k[:-1])[~(cells - fit <= _ALLOWED)]]
         reach = k[-1] - k[0]
-        if not first - fit <= _ALLOWED:
+        if not first < fit:
             wanted.append(k[:1] - reach)
-        if not last - fit <= _ALLOWED:
+        if not last < fit:
             wanted.append(k[-1:] + reach)
         new = np.concatenate(wanted)
         if not new.size:
-            flat = _flat_bound(rows, -np.inf)
-            if np.isfinite(flat) and not flat < fit:
-                # (the flat law's own, which no shape reaches: no maximum)
-                return None
-            return max(
-                float(np.max(cells)) - fit, first - fit, last - fit, 0.0
-            )
+            return max(float(np.max(cells)) - fit, 0.0)
         if (
             k.size + new.size > _MOST_SHAPES
             or np.max(np.abs(new)) > 1e9
@@ -425,14 +454,15 @@ def gap(
     params: npt.ArrayLike,
     most: float = np.inf,
     met: "dict | None" = None,
+    rate_held: bool = False,
 ) -> "float | None":
     """The most that the log-likelihood of a Gompertz on ``data`` (a
     ``SurpyvalData``) can be above that at ``params``, at any others, where it
     is shown to be no more than 1e-6, by at most ``most`` terms; ``None``
     where that is not shown, or a window ends. ``met`` is
-    :func:`above_the_fit`'s."""
+    :func:`above_the_fit`'s. With ``rate_held``, at any other shape."""
     rows = rows_of(data)
     if rows is None:
         return None
-    short = above_the_fit(rows, params, most, met)
+    short = above_the_fit(rows, params, most, met, rate_held)
     return None if short is None else not_below_rounding(short, 0.0)

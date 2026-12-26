@@ -2366,9 +2366,10 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     """How far below the maximum the answer of ``search`` is at most, by
     the family's own proof (``dist._ceiling_above_fit``: the
     GeneralizedGamma's on failures at known ages), where it is no more than
-    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit, with every
-    parameter free and the hazard ratio 1, and not in a bootstrap's or a
-    jackknife's refits (``estimates_only``), whose label nobody reads."""
+    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit (a parameter held:
+    ``dist._ceiling_with_held``) with the hazard ratio 1, and not in a
+    bootstrap's or a jackknife's refits (``estimates_only``), whose label
+    nobody reads."""
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
     if (
@@ -2376,7 +2377,6 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
         or model.offset
         or model.lfp
         or model.zi
-        or len(info["fixed_idx"])
         or search.runaway
         or getattr(model, "hr", 1.0) != 1.0
         or not len(x)
@@ -2384,9 +2384,13 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     ):
         return None
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
-    gap = model.dist._ceiling_above_fit(
-        model.surv_data, params, _ONE_FIT.get()
-    )
+    held = [int(i) for i in info["fixed_idx"]]
+    if held:
+        gap = model.dist._ceiling_with_held(model.surv_data, params, held)
+    else:
+        gap = model.dist._ceiling_above_fit(
+            model.surv_data, params, _ONE_FIT.get()
+        )
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
 

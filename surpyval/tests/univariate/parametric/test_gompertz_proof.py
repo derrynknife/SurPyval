@@ -183,9 +183,24 @@ def test_with_zeros_and_with_the_shape_held():
     held = sp.Gompertz.fit(x, c, tl=0.5, fixed={"shape": -0.4})
     assert held.maximum == "verified"
     assert held.maximum_gap <= PROVEN_WITHIN
-    # (no line through the coordinates in which it is known to be concave)
-    held = sp.Gompertz.fit(x, c, fixed={"rate": 0.2})
-    assert held.maximum == "not proven"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_fit_with_the_rate_held(kind):
+    """Proven by the ceiling along the line on which the rate is fixed."""
+    rng = np.random.default_rng([20261226, 15, KINDS.index(kind)])
+    for _ in range(6):
+        data = drawn(kind, rng)
+        rate = float(np.exp(rng.normal(-0.7, 0.7)))
+        try:
+            model = sp.Gompertz.fit(data, fixed={"rate": rate})
+        except NoFiniteMaximumError:
+            continue
+        assert model.maximum == "verified"
+        best = by_hand(data, *model.params)
+        for by in np.linspace(-4, 4, 81):
+            near = by_hand(data, model.params[0] + by, rate)
+            assert not near > best + model.maximum_gap + 1e-9
 
 
 def test_a_fit_goes_on_to_the_higher_peak():

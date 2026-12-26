@@ -80,8 +80,13 @@ second and the fourth go the same way. The third needs the sharper
 w^2 / 4`` is concave in ``(v, h)``, with :math:`w = v + h`, and so is its
 highest value at each ``w``, over ``v`` from 0 to ``w``. Its values at a grid
 of ``w`` bound it by lines, and the rest is as for the Gamma
-(``fitters.gamma_proof``, 3). (At ``v = 0`` the mean is infinite: not a member,
-but a bound over it holds for the members.)
+(``fitters.gamma_proof``, 3). At ``v = 0`` the mean is infinite: not a member.
+A bound over it holds for members, but the highest value could be there, and
+no member the best. So with units still running (without any the likelihood
+rises from every such law) the fit has to be above the best of those laws. An
+age is then :math:`h^2 / Z^2` with ``Z`` normal, and :math:`\log Z^2` has a
+log-concave density: the log-likelihood is concave in :math:`\log h`, and lines
+through a few values of it are above it everywhere.
 
 **3. Far out** the known part has no upper limit. There every range is bounded
 by a concave function instead: with ``b`` its last age and ``a`` its first,
@@ -94,6 +99,9 @@ the first as :math:`\Phi(-z) \le e^{-z^2/2}/2` twice, the second as the density
 is highest where :math:`(h - v t)^2 / t` is lowest. Where the highest value of
 that sum falls from one ``w`` to the next, and is below the fit, it is below it
 beyond as well.
+
+With the mean held ``v = h`` in units of it, and the log-likelihood along that
+line takes the place of the highest value at each ``w``.
 
 The sums carry a bound on their rounding, which is added to every ceiling.
 
@@ -110,7 +118,7 @@ from scipy import special
 
 from surpyval.utils.maximum_proof import not_below_rounding
 
-from .gamma_proof import At, Best, best_at, under_lines
+from .gamma_proof import At, Best, best_at, held_at, under_lines
 
 _Array = npt.NDArray
 
@@ -158,6 +166,9 @@ class _Tail(NamedTuple):
     args: _Array
     #: How far the log of ``phi(a)`` moves for a last place of them
     moved: _Array
+    #: What rounding has in ``above`` where it is a difference: of 1 and the
+    #: chance ``below``, or of two Mills' ratios
+    lost: _Array
 
 
 def _tail(x: _Array, v: _Array, h: _Array) -> _Tail:
@@ -173,11 +184,14 @@ def _tail(x: _Array, v: _Array, h: _Array) -> _Tail:
     mills = np.asarray(_mills(b), dtype=float)
     below = np.logaddexp(special.log_ndtr(a), log_phi + np.log(mills))
     up = a > 0
-    at = np.where(up, a, 1.0)
-    gap = np.asarray(_mills_gap(at, np.where(up, 2.0 * h / root, 1.0)))
+    at, apart = np.where(up, a, 1.0), np.where(up, 2.0 * h / root, 1.0)
+    gap = np.asarray(_mills_gap(at, apart))
     above = np.where(up, log_phi + np.log(gap), 0.0)
     above = np.where(up, above, _log1mexp(np.minimum(below, -1e-300)))
     below = np.where(up, _log1mexp(np.minimum(above, -1e-300)), below)
+    # (the two ratios are at most 1.26; close together they are not used)
+    apart = np.where(apart < 0.5 * at, np.inf, gap)
+    lost = _LAST * np.where(up, 1.26 / apart, np.exp(-above))
     first, second = (h - v) * mills, 1.0 / root
     in_v, in_h = 2.0 * h * mills - root, 2.0 * v * mills - second
     bend = 0.25 * (
@@ -195,6 +209,7 @@ def _tail(x: _Array, v: _Array, h: _Array) -> _Tail:
         log_phi,
         b,
         (1.0 + np.abs(a)) * b,
+        lost,
     )
 
 
@@ -255,7 +270,11 @@ class Rows(NamedTuple):
         v1, h1 = v[:, None], h[:, None]
 
         def add(
-            count: _Array, log: _Array, ends: Any, care: Any = 1.0
+            count: _Array,
+            log: _Array,
+            ends: Any,
+            care: Any = 1.0,
+            lost: Any = 0.0,
         ) -> None:
             """Rows with the terms ``log``, by the ends of their ranges."""
             nonlocal value, slope, curve, rounding, loose
@@ -267,6 +286,7 @@ class Rows(NamedTuple):
                 size = size + part * tail.size * (
                     care * _ROUNDING * (1.0 + np.abs(tail.log_phi))
                     + _LAST * tail.moved
+                    + lost
                 )
                 # (the chance moves by the density at ``a`` times its
                 # argument's last place, and the second term by no more)
@@ -279,6 +299,7 @@ class Rows(NamedTuple):
                 + (
                     care * _ROUNDING * np.maximum(np.abs(log), 1.0)
                     + _LAST * (moved + np.abs(log))
+                    + lost
                 )
                 @ count
             )
@@ -286,7 +307,7 @@ class Rows(NamedTuple):
 
         if self.right.size:
             tail = _tail(self.right, v1, h1)
-            add(self.n_right, tail.above, ((-1.0, tail),))
+            add(self.n_right, tail.above, ((-1.0, tail),), 1.0, tail.lost)
         if self.bounded:
             more = self._bounds(v1, h1)
             value, slope = value + more[0], slope + more[1]
@@ -305,7 +326,9 @@ class Rows(NamedTuple):
                 rest = -np.expm1(np.minimum(beyond, -1e-300))
                 log = near + np.log(rest)
                 care = 3.0 * np.maximum(np.abs(near), 1.0) / rest
-                add(self.n_between, log, ((1.0, late), (-1.0, early)), care)
+                lost = np.where(upper, early.lost + late.lost, 0.0) / rest
+                ends = ((1.0, late), (-1.0, early))
+                add(self.n_between, log, ends, care, lost)
         # At the edge v = 0 the top is there where the slope is not above 0
         edge = (c[:, 0] <= -w) & (slope <= -loose)
         return At(
@@ -404,7 +427,7 @@ def rows_of(data: Any, unit: float) -> "Rows | None":
 
 
 def above_the_fit(
-    rows: Rows, ratio: float, most: float = np.inf
+    rows: Rows, ratio: float, most: float = np.inf, mean_held: bool = False
 ) -> "float | None":
     """The most that the log-likelihood of ``rows``, in units of the mean of
     a fit whose ``lam / mu`` is ``ratio``, can be above the fit's, at any
@@ -413,11 +436,48 @@ def above_the_fit(
     if not (np.isfinite(ratio) and ratio > 0):
         return None
     with np.errstate(all="ignore"):
-        return _above(rows, 2.0 * float(np.sqrt(ratio)), most)
+        return _above(rows, 2.0 * float(np.sqrt(ratio)), most, mean_held)
 
 
-def _above(rows: Rows, at: float, most: float) -> "float | None":
+def _above_the_edge(rows: Rows, at: float, fit: float, most: float) -> bool:
+    """Whether every law with an infinite mean is below ``fit``, by at most
+    ``most`` chances: ``at`` is a ``w`` to start from."""
+    if not rows.right.size:
+        return True
+    logs = np.log(at) + np.arange(-3.0, 4.0)
+    known = held_at(rows, np.zeros(0), np.zeros((0, 1)))
+    for _ in range(40):
+        if (known.looks + logs.size) * rows.tails > most:
+            return False
+        w = np.exp(logs)
+        known = known.with_(held_at(rows, w, -w[:, None]))
+        if np.max(known.least) >= fit:
+            return False
+        logs = np.log(known.k)
+        low, high = known.least, known.most
+        every = np.ones(logs.size, dtype=bool)
+        js = np.arange(logs.size - 1)
+        cells = under_lines(logs, js, low, high, every, np.zeros_like)
+        wanted = [0.5 * (logs[1:] + logs[:-1])[~(cells < fit)]]
+        if not (high[0] < fit and low[1] >= high[0]):
+            wanted.append(logs[:1] - 2.0)
+        if not (high[-1] < fit and low[-2] >= high[-1]):
+            wanted.append(logs[-1:] + 2.0)
+        logs = np.concatenate(wanted)
+        if not logs.size:
+            return True
+    return False
+
+
+def _above(
+    rows: Rows, at: float, most: float, mean_held: bool
+) -> "float | None":
     ranges = rows.ranges
+
+    def highest(rows: Rows, w: _Array, guess: _Array) -> Best:
+        if not mean_held:
+            return best_at(rows, w, guess, fit)
+        return held_at(rows, w, np.zeros((w.size, 1)))
 
     def known(w: _Array) -> _Array:
         """The known part, rounded up."""
@@ -428,8 +488,8 @@ def _above(rows: Rows, at: float, most: float) -> "float | None":
     if not np.isfinite(fit):
         return None
     near = 0.02
-    best = best_at(
-        rows, at * np.exp(near * np.array([-1.0, 0, 1])), np.zeros((3, 1)), fit
+    best = highest(
+        rows, at * np.exp(near * np.array([-1.0, 0, 1])), np.zeros((3, 1))
     )
     p = best.least
     bend = float((2.0 * p[1] - p[0] - p[2]) / near**2)
@@ -451,7 +511,7 @@ def _above(rows: Rows, at: float, most: float) -> "float | None":
         if (best.looks + new.size + 1) * rows.tails > most:
             return None
         share = np.interp(new, best.k, best.c[:, 0] / best.k)
-        best = best.with_(best_at(rows, new, (share * new)[:, None], fit))
+        best = best.with_(highest(rows, new, (share * new)[:, None]))
         w = best.k
         slack = 2.0 * _LAST * ranges * w * w
         low, high = best.least - known(w), best.most - known(w) + slack
@@ -467,17 +527,20 @@ def _above(rows: Rows, at: float, most: float) -> "float | None":
             best.most[0], high[0] - (low[1] - high[0]) / (w[1] - w[0]) * w[0]
         )
         # Far out: by the concave bounds of the ranges (section 3)
-        far = best_at(rows._replace(bounded=True), w[-2:], best.c[-2:], fit)
-        falls = far.most[1] <= far.least[0] and far.most[1] - fit <= _ALLOWED
+        far = highest(rows._replace(bounded=True), w[-2:], best.c[-2:])
+        falls = far.most[1] <= far.least[0] and far.most[1] < fit
         logs = np.log(w / at)
         wanted = [0.5 * (logs[1:] + logs[:-1])[~(cells - fit <= _ALLOWED)]]
-        if not first - fit <= _ALLOWED:
+        if not first < fit:
             wanted.append(logs[:1] - 1.2)
         if not falls:
             wanted.append(logs[-1:] + 0.7)
         logs = np.concatenate(wanted)
         if not logs.size:
-            return max(float(np.max(cells)) - fit, float(first) - fit, 0.0)
+            spare = most - best.looks * rows.tails
+            if not (mean_held or _above_the_edge(rows, at, fit, spare)):
+                return None
+            return max(float(np.max(cells)) - fit, 0.0)
         if (
             w.size + logs.size > _MOST
             or np.max(np.abs(logs)) > 100.0
@@ -488,12 +551,16 @@ def _above(rows: Rows, at: float, most: float) -> "float | None":
 
 
 def gap(
-    data: Any, params: npt.ArrayLike, most: float = np.inf
+    data: Any,
+    params: npt.ArrayLike,
+    most: float = np.inf,
+    mean_held: bool = False,
 ) -> "float | None":
     """The most that the log-likelihood of an InverseGaussian on ``data`` (a
     ``SurpyvalData``) can be above that at ``params``, at any others, where it
     is shown to be no more than 1e-6, by at most ``most`` chances; ``None``
-    where that is not shown, or a unit was seen through a window.
+    where that is not shown, or a unit was seen through a window. With
+    ``mean_held``, at any other ``lam``.
 
     Examples
     --------
@@ -514,5 +581,5 @@ def gap(
     rows = rows_of(data, mu)
     if rows is None:
         return None
-    short = above_the_fit(rows, lam / mu, most)
+    short = above_the_fit(rows, lam / mu, most, mean_held)
     return None if short is None else not_below_rounding(short, 0.0)

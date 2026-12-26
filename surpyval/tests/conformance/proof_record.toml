@@ -223,12 +223,13 @@ data = "Without windows, any other censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the data do not settle it, the fit has to beat the law with an infinite mean"
-proven = "yes"
+proven = "some"
+on = "lives that vary by more than a few per cent (with less, rounding or the limit of work mostly stops it)"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/inverse_gaussian_proof.py",
 ]
-needs = "As for failures and right censored rows."
+needs = "As for failures and right censored rows. (So with no unit still running, only that no single failure time explains every row.)"
 needs_is = "enough"
 none_where = "One failure time explains every row."
 examples = ["sp.InverseGaussian.fit(X, c=[0, 0, 1, 0, -1])"]
@@ -682,10 +683,10 @@ data = "Any that it takes"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is"
+on = "without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is; and for the mean of an InverseGaussian and the rate of a Gompertz"
 where = ["univariate/parametric/fitters/concave.py", "Parametric Estimation"]
 examples = ['sp.Gamma.fit(X, fixed={"alpha": 2})', 'sp.ExpoWeibull.fit(X, fixed={"mu": 2})']
-counted = "all but the Gamma, Beta and Gompertz without an offset"
+counted = "all but the Gamma, Beta, Gompertz and InverseGaussian without an offset"
 counted_fits = [
     'sp.Weibull.fit(X, offset=True, fixed={"beta": 2})',
 ]

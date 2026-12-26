@@ -380,6 +380,19 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
 
         return gap(surv_data, params, AT_A_FIT, memo)
 
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """The same with the rate held (``fitters.gompertz_proof``)."""
+        from surpyval.univariate.parametric.fitters.gompertz_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        if held != [1]:
+            return None
+        return gap(surv_data, params, AT_A_FIT, rate_held=True)
+
     def sf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""
 

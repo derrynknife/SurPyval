@@ -64,13 +64,15 @@ to fall or be level, and as ``H`` falls the bound is highest at ``K``. Below
 the first shape: ``P`` is concave there, and falls towards 0 as soon as the
 line through two shapes on the way does. (With no exact failure ``k*`` is 0 and
 ``H`` tends to 0 there: the bound is highest at 0 or at the first shape.) A
-gap between two shapes in which the ceiling is above the fit is halved.
+gap between two shapes in which the ceiling is above the fit is halved. Before
+the first shape and beyond the last it has to be *below* the fit: then ``P``
+has its highest value between the two, at a member, and there is a best one.
 
 **4. At one shape** the log-likelihood is concave in ``c`` (the log of a Gamma
 age has a log-concave density), and ``P(k)`` is bounded from below by its value
 at any ``c``, and from above by that value and what the slope ``g`` there can
-still add. Where every row's ``v`` has moved by at most ``d``, each row's second
-derivative in ``v`` has a least size ``W`` (:func:`_least_bends`), and
+still add. Where every row's ``v`` has moved by at most ``d``, each row's
+second derivative in ``v`` has a least size ``W`` (:func:`_least_bends`), and
 together they give a matrix :math:`M = \sum n W x x'`. The rise is then at most
 :math:`g' M^{-1} g / 2`, if the ``c`` in :math:`(c - c_0)' M (c - c_0) \le 4 g'
 M^{-1} g` keep every row within ``d``: on its edge the bound is back at the
@@ -913,6 +915,16 @@ def best_at(rows: Any, k: _Array, c: _Array, fit: float) -> Best:
     return Best(k, best, least, most, looks)
 
 
+def held_at(rows: Any, k: _Array, c: _Array) -> Best:
+    """:func:`best_at` with a parameter held, where that leaves the one ``c``
+    at each shape."""
+    at = rows.look(k, c)
+    known = np.isfinite(at.value)
+    least = np.where(known, at.value - at.rounding, -np.inf)
+    most = np.where(known, at.value + at.rounding, np.inf)
+    return Best(k, c, least, most, k.size)
+
+
 class _Bracket(NamedTuple):
     """For each shape, without covariates, the two points nearest to the top
     on either side of it: where, how high (an upper bound) and how steep."""
@@ -1256,14 +1268,13 @@ def _above(
         logs = np.log(k) - middle
         wanted = [0.5 * (logs[1:] + logs[:-1])[high]]
         reach = 1.2
-        if not outer[0] - fit <= _ALLOWED:
+        if not outer[0] < fit:
             wanted.append(logs[:1] - reach)
-        if not outer[1] - fit <= _ALLOWED:
+        if not outer[1] < fit:
             wanted.append(logs[-1:] + reach)
         logs = np.concatenate(wanted)
         if not logs.size:
-            top = max(float(np.max(cells)), *(v - fit for v in outer))
-            return max(top, 0.0)
+            return max(float(np.max(cells)), 0.0)
         if (
             k.size + logs.size > _MOST_SHAPES
             or np.any(np.abs(logs + middle) > 600.0)

@@ -7,11 +7,16 @@ import warnings
 
 import numpy as np
 import pytest
+from mpmath import mp
 from scipy import special
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.univariate.parametric import _edge_laws
+from surpyval.univariate.parametric._maximum_exists import Ranges
+from surpyval.univariate.parametric.fitters import inverse_gaussian_proof
 from surpyval.univariate.parametric.fitters.inverse_gaussian_proof import (
+    _above_the_edge,
     gap,
     rows_of,
 )
@@ -221,18 +226,91 @@ def test_against_40_digits():
             assert float(off) <= at.rounding[0]
 
 
-@pytest.mark.parametrize(
-    "fixed, proven", [({"lam": 3.0}, True), ({"mu": 3.0}, False)]
-)
-def test_a_fit_with_one_parameter_held(fixed, proven):
+@pytest.mark.parametrize("fixed", [{"lam": 3.0}, {"mu": 3.0}])
+def test_a_fit_with_one_parameter_held(fixed):
     x = [1, 2, [2, 3], 3, 4, 6]
     model = sp.InverseGaussian.fit(x, [0, -1, 2, 0, 1, 1], fixed=fixed)
-    assert model.maximum == ("verified" if proven else "not proven")
+    assert model.maximum == "verified"
     mu, lam = model.params
     for by in np.exp(np.linspace(-3, 3, 61)):
         at = (mu * by, lam) if "lam" in fixed else (mu, lam * by)
         with np.errstate(all="ignore"):
             assert not by_hand(model.surv_data, *at) > -model.neg_ll() + 1e-6
+
+
+@pytest.mark.parametrize("held", ["mu", "lam"])
+def test_where_there_is_a_best_answer_with_one_held(held):
+    """Refused exactly where the likelihood is highest at an end of a scan
+    over the other one."""
+    rng = np.random.default_rng([20261226, 16, len(held)])
+    seen = {True: 0, False: 0}
+    for _ in range(60):
+        size = int(rng.integers(1, 4))
+        x = np.round(rng.gamma(2, 0.5, size) + 0.1, 1)
+        c = rng.choice([-1, 1, 1], size)
+        value = float(np.round(np.exp(rng.normal(0, 0.7)), 1)) + 0.05
+        data = sp.SurpyvalData(x, c, rng.integers(1, 5, size))
+        rows = rows_of(data, 1.0)
+        if rows is None:
+            continue
+        # (at 80 points, by the sums that are tested against 40 digits)
+        other = np.geomspace(1e-5, 1e6, 80)
+        mu, lam = (value, other) if held == "mu" else (other, value)
+        v, h = np.sqrt(lam) / mu, np.sqrt(lam) * np.ones(80)
+        with np.errstate(all="ignore"):
+            values = rows.look(v + h, (v - h)[:, None]).value
+        values = np.where(np.isfinite(values), values, -np.inf)
+        best = int(np.argmax(values))
+        ends = max(values[0], values[-1])
+        inside = 1 < best < 78 and values[best] > ends + 1e-9
+        try:
+            sp.InverseGaussian.fit(data, fixed={held: value})
+            exists = True
+        except NoFiniteMaximumError:
+            exists = False
+        assert exists == inside, (x, c, value)
+        seen[exists] += 1
+    assert min(seen.values()) > 5
+
+
+def test_the_best_law_with_an_infinite_mean():
+    """The fit has to be above it, by however little: at one below it no
+    member may be the best."""
+    x, c = np.array([4.0, 5, 100, 100, 100]), np.array([-1, 0, 1, 1, 1])
+    data = sp.SurpyvalData(x, c)
+    start, end = np.where(c == -1, -np.inf, x), np.where(c == 1, np.inf, x)
+    edge = _edge_laws.infinite_mean(Ranges(start, end, np.ones(5)))
+    assert not edge.rises
+    # (the rows leave out the constants of the exact failure)
+    best = edge.log_likelihood + 0.5 * np.log(2 * np.pi) + 1.5 * np.log(5)
+    rows = rows_of(data, 1.0)
+    for start in (0.1, edge.value, 40.0):
+        assert _above_the_edge(rows, start, best + 1e-9, np.inf)
+        assert not _above_the_edge(rows, start, best - 1e-9, np.inf)
+    assert not _above_the_edge(rows, edge.value, best + 1e-9, 40)
+    # A member as close to it as numbers allow is not proven
+    params = [1e10, edge.value**2]
+    assert by_hand(data, *params) < edge.log_likelihood
+    assert gap(data, params, 1e6) is None
+
+
+def test_the_rounding_of_a_unit_all_but_sure_to_have_failed():
+    """The chance is then the difference of two Mills' ratios close
+    together."""
+    v, h, x = 0.0013, 7.9e-6, 0.023
+    none = np.zeros(0)
+    rows = inverse_gaussian_proof.Rows(
+        *(0.0, 0.0, 0.0, np.array([x]), np.ones(1)), *[none] * 5
+    )
+    w, c = v + h, v - h
+    at = rows.look(np.array([w]), np.array([[c]]))
+    with mp.workdps(60):
+        v, h = (mp.mpf(w) + mp.mpf(c)) / 2, (mp.mpf(w) - mp.mpf(c)) / 2
+        root = mp.sqrt(mp.mpf(x))
+        chance = mp.ncdf(h / root - v * root)
+        chance -= mp.exp(2 * v * h) * mp.ncdf(-h / root - v * root)
+        off = float(abs(mp.log(chance) - mp.mpf(float(at.value[0]))))
+    assert off <= at.rounding[0] < 1e-8
 
 
 def test_what_is_not_proven():

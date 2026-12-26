@@ -250,6 +250,17 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
 
         return gap(surv_data, params, AT_A_FIT)
 
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """The same with the mean held
+        (``fitters.inverse_gaussian_proof``)."""
+        from ..fitters.inverse_gaussian_proof import AT_A_FIT, gap
+
+        if held != [0]:
+            return None
+        return gap(surv_data, params, AT_A_FIT, mean_held=True)
+
     def log_df(self, x: Numeric, mu: Boxable, lam: Boxable) -> Boxable:
         x_pos = positive_or_one(x)
         top = onp.isposinf(onp.asarray(getval(x_pos), dtype=float))

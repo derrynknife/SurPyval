@@ -119,7 +119,7 @@ One sample, by maximum likelihood
      - Without windows, any other censoring
      - Likelihood
      - Tested before the fit: where the data do not settle it, the fit has to beat the law with an infinite mean
-     - Yes
+     - On some data: lives that vary by more than a few per cent (with less, rounding or the limit of work mostly stops it)
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/inverse_gaussian_proof.py``
    * - Gamma, Beta
@@ -259,7 +259,7 @@ One sample, by maximum likelihood
 
 - **InverseGaussian** (Without windows, any other censoring)
 
-  - *Enough:* As for failures and right censored rows.
+  - *Enough:* As for failures and right censored rows. (So with no unit still running, only that no single failure time explains every row.)
   - *There is none where:* One failure time explains every row.
   - *Just short:* ``sp.InverseGaussian.fit([5, 8], c=[0, -1])``
 
@@ -401,7 +401,7 @@ One sample, with an option
      - Any that it takes
      - Likelihood
      - Known where the fit is proven
-     - On some data: without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is
+     - On some data: without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is; and for the mean of an InverseGaussian and the rate of a Gompertz
      -
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - MixtureModel
@@ -469,7 +469,7 @@ One sample, with an option
 
 - **With a parameter fixed: any other family, or with an offset too** (Any that it takes)
 
-  - *Still refused by a count:* all but the Gamma, Beta and Gompertz without an offset
+  - *Still refused by a count:* all but the Gamma, Beta, Gompertz and InverseGaussian without an offset
 
 - **MixtureModel** (Any)
 
