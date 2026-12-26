@@ -90,6 +90,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import NegativeBinomial
     """
 
+    #: A verified fit is taken the rest of the way to its maximum: the
+    #: search can stop 1e-6 short, too far for the proof of it
+    _can_be_level = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,

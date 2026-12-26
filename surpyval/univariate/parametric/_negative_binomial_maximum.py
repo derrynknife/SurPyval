@@ -69,6 +69,9 @@ mean.
   1`` these have at most :math:`1 - w + r b` and ``w``, and the highest that
   such a likelihood can be has a closed form.
 
+There is a maximum, as the likelihood there and at the Poisson is below the
+fit's.
+
 **What is not proven.** Windows: a unit that entered late divides by a
 probability, and the log-likelihood is then not known to be concave in ``s``.
 Counts past :data:`_LONGEST`, where the sums over them take too long. And
@@ -453,22 +456,23 @@ def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":
             return None
         level = fit + 0.9 * PROVEN_WITHIN
         rows.found[float(theta[0])] = float(s)
-        found = _over_every_size(rows, level, float(theta[0]))
+        # (there is a maximum where the fit is above the laws at both ends)
+        least = rows.least_r(fit)
+        if least is None or not rows.profile(np.zeros(1))[0] < fit:
+            return None
+        found = _over_every_size(rows, level, least, float(theta[0]))
     return None if found is None else max(found - fit, 0.0)
 
 
 def _over_every_size(
-    rows: _Rows, level: float, theta: float
+    rows: _Rows, level: float, least: float, theta: float
 ) -> "float | None":
     """A ceiling on the log-likelihood over every size and mean, where it is
-    at most ``level``."""
-    least = rows.least_r(level)
-    if least is None:
-        return None
+    at most ``level``, below which it is known to be up to ``r = least``."""
     from_poisson = _chord_ceiling.ceiling(
         rows.profile,
         rows.bend_in_theta,
-        _points(0.0, 1.0, theta),
+        _chord_ceiling.points_about(theta, 0.0, 1.0),
         level,
         _MOST_SIZES,
     )
@@ -477,25 +481,8 @@ def _over_every_size(
     below = _chord_ceiling.ceiling(
         lambda r: rows.profile(1.0 / r),
         rows.bend_in_r,
-        _points(least, 1.0, 1.0 / theta),
+        _chord_ceiling.points_about(1.0 / theta, least, 1.0),
         level,
         _MOST_SIZES,
     )
     return None if below is None else max(from_poisson, below)
-
-
-def _points(low: float, high: float, near: float) -> _Array:
-    """Points from ``low`` to ``high``, closer together about ``near``."""
-    ways = near * np.geomspace(2e-4, 1.0, 40)
-    points = np.concatenate(
-        [
-            [low, high, near],
-            near - ways,
-            near + ways,
-            near * 2.0 ** np.arange(12),
-        ]
-    )
-    if low > 0:
-        points = np.append(points, np.geomspace(low, high, 12))
-    points = np.unique(points)
-    return points[(points >= low) & (points <= high)]

@@ -121,3 +121,23 @@ def ceiling(
         x0, x1 = np.append(x0, middle), np.append(middle, x1)
         p0, p1 = np.append(p0, p_middle), np.append(p_middle, p1)
     return top
+
+
+def points_about(near: float, low: float, high: float) -> _Array:
+    """Points from ``low`` to ``high`` to begin with, closer together about
+    ``near``, where the maximum is thought to be.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._chord_ceiling import points_about
+    >>> points = points_about(0.5, 0.0, 1.0)
+    >>> float(points[0]), float(points[-1]), 0.5 in points
+    (0.0, 1.0, True)
+    """
+    ways = near * np.geomspace(2e-4, 1.0, 40)
+    points = [[low, high, near], near - ways, near + ways]
+    points.append(near * 2.0 ** np.arange(12))
+    if low > 0:
+        points.append(np.geomspace(low, high, 12))
+    points = np.unique(np.concatenate(points))
+    return points[(points >= low) & (points <= high)]
