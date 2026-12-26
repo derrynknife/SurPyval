@@ -1,1 +1,2 @@
 import SurpyvalProofs.Row
+import SurpyvalProofs.Definitions
