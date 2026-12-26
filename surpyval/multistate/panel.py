@@ -53,7 +53,6 @@ from surpyval.multistate._hidden_covariates import (
     effect_label,
     named_columns_of,
 )
-from surpyval.multistate._mirrored import as_named
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -69,7 +68,6 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     edge_entry,
     edge_line,
-    estimates_only_active,
     maximum_entry,
     reached,
     restored_edge,
@@ -1191,7 +1189,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 data, out._gap_design(False), out.covariance_names
             )
         n_obs = lik.n_obs
-        theta = _searched(lik, theta0, _other_starts(hidden, theta0, Pq))
+        theta = _searched(lik, theta0)
         theta = _second_look(lik, theta, theta0, data, out._layout)
         H = out._layout.H
         maximum = reached(True)
@@ -3026,66 +3024,27 @@ def _scoring(lik: _Likelihood, theta: npt.NDArray, steps: int = 200) -> tuple:
     return theta, False
 
 
-def _other_starts(
-    hidden: hmm.Hidden | None, theta: npt.NDArray, start: int
-) -> list[npt.NDArray]:
-    """The starts of the search beside ``theta``, whose hidden part begins at
-    ``start``: with misclassified states, as their likelihood often has
-    several peaks (``Hidden.other_starts``)."""
-    if hidden is None or estimates_only_active():
-        return []  # (a resample is searched from one start)
-    return [
-        np.r_[theta[:start], eta] for eta in hidden.other_starts(theta[start:])
-    ]
-
-
-#: The steps of Fisher scoring with which the search from another start
-#: begins: with misclassified states it is quick to come near a peak, and then
-#: slow there.
-_FIRST_STEPS = 10
-
-
-def _searched(
-    lik: _Likelihood, theta: npt.NDArray, others: Any = ()
-) -> npt.NDArray:
+def _searched(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
-    does not converge, and Newton steps where neither ends on a peak. With
-    ``others`` to start from too, a few steps of scoring and then BFGS from
-    each, at about a quarter of the cost, and the highest of them where it is
-    higher."""
+    does not converge, and Newton steps where neither ends on a peak."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
     )
     from surpyval.utils.warnings import ignoring_warnings
 
-    def climbed(at: npt.NDArray) -> npt.NDArray:
-        res = preconditioned_bfgs(
-            lik.fun, at, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
-        )
-        end = np.asarray(res.x, dtype=float)
-        return end if lik.fun(end) <= lik.fun(at) else at
-
-    def finished(at: npt.NDArray) -> npt.NDArray:
-        if is_local_minimum(
-            lik.fun, lik.jac, lik.hess, at, obj_scale=lik.n_obs
-        ):
-            return at
-        return _newton_polish(lik, at)
-
     with np.errstate(all="ignore"), ignoring_warnings():
         theta, converged = _scoring(lik, theta)
-        theta = finished(theta if converged else climbed(theta))
-        for start in others:
-            if not np.isfinite(lik.fun(start)):
-                continue
-            end = climbed(_scoring(lik, start, _FIRST_STEPS)[0])
-            if lik.fun(end) < lik.fun(theta) - 1e-6:
-                # (scoring goes on where a parameter runs off, and BFGS
-                # stops)
-                theta = finished(_scoring(lik, end)[0])
-        if len(others):
-            theta = as_named(lik, theta)
+        if not converged:
+            res = preconditioned_bfgs(
+                lik.fun, theta, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
+            )
+            if lik.fun(res.x) <= lik.fun(theta):
+                theta = np.asarray(res.x, dtype=float)
+        if not is_local_minimum(
+            lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+        ):
+            theta = _newton_polish(lik, theta)
     return theta
 
 

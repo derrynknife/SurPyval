@@ -28,14 +28,8 @@ from surpyval.multistate.parametric import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
-from surpyval.utils.no_maximum import (
-    estimates_only_active,
-    fit_anyway,
-    quiet_maximum_warnings,
-    reached,
-)
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.units import takes_unit
-from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 #: The accuracy of each row of the transition probabilities on the
 #: forward clock's grid (see ``surpyval.multistate._forward``).
@@ -1195,23 +1189,14 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
-        starts = [alone or _exponential_starts(pdata, fitters)]
-        if alone is None and not estimates_only_active():
-            starts += cls._middle_starts(spells, fitters, clock)
-        found: list = []
-        for start in starts:
-            with collecting_warnings() as said:
-                joint = cls._search(
-                    pdata, fitters, clock, start, max_moves, alone
-                )
-            found.append((joint, said))
-        # (the first, but for one that is higher)
-        joint, said = found[0]
-        for other in found[1:]:
-            if other[0].neg_ll < joint.neg_ll - 1e-6:
-                joint, said = other
-        for w in said:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        joint = cls._search(
+            pdata,
+            fitters,
+            clock,
+            alone or _exponential_starts(pdata, fitters),
+            max_moves,
+            alone,
+        )
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))
@@ -1229,27 +1214,6 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out._check_truncation()
         out._check_moves()
         return out
-
-    @classmethod
-    def _middle_starts(cls, spells: Any, fitters: list, clock: str) -> list:
-        """Another start of the search, in a list: each distribution fitted
-        to the moves put half way between the visits (``spells``), whose
-        shapes are nearer the answer's than an exponential's; empty where
-        there is no such fit (a move never seen, one time of all the moves),
-        or the distributions have no shape."""
-        if _constant_rates.constant_fitters(fitters):
-            return []
-        try:
-            with (
-                fit_anyway(),
-                quiet_maximum_warnings(),
-                ignoring_warnings(),
-            ):
-                Z = np.zeros((spells.x.size, 0))
-                models = cls._fit_transitions(spells, Z, fitters, clock)
-        except (ValueError, ArithmeticError):
-            return []
-        return [[models[pair] for pair in spells.tm.transitions]]
 
     # -- serialisation ------------------------------------------------------
 
