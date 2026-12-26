@@ -37,6 +37,6 @@ if __name__=="__main__":
         p,q,S2=ask(s,cc,l,z,False); w=look(S2,f)
         if w is None: print("c",c,p,"look none"); continue
         # truth on the data as given
-        k=W._flat_probit(S2)[1]; sd=z.std(); kk=(M(k[0]-k[1]*z.mean()/sd),M(k[1]/sd)); at=LL(s,cc,l,z,False)
+        k=best(S2)[1]; sd=z.std(); kk=(M(k[0]-k[1]*z.mean()/sd),M(k[1]/sd)); at=LL(s,cc,l,z,False)
         v=[at(M(b),kk) for b in ("0.001","0.003","0.01","0.03","0.1","0.3")]
         print("c %.8f slope true %.3g got %.3g exists=%s prove=%s"%(c,*w,p.exists,q and q.exists),"rise over b=.001:",[mp.nstr(t-v[0],4) for t in v[1:]])

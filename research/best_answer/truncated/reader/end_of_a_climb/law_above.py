@@ -3,7 +3,7 @@ above the flat ceiling all the same?  L(k0, t) at the k0 of the code, t = b^2,
 60 digits, against the exact top's value."""
 from public import *
 r=np.random.default_rng([0,74]); h=10.**-r.uniform(5.8,6.4); m=int(r.integers(1,4)); a=(r.integers(0,5)/10,r.integers(1,5)/10,r.integers(0,4)/10,r.integers(1,3)/10)
-S,f,_=make(h,m,*a,.87307519); k=W._flat_probit(S)[1]; ex=S.exact
+S,f,_=make(h,m,*a,.87307519); k=best(S)[1]; ex=S.exact
 X=[[M(float(v)) for v in x] for x in S.X]; s=[M(float(v)) for v in S.s]; l=[M(float(v)) for v in S.l]
 flat=lambda k:sum((mp.log(X[i][0]*k[0]+X[i][1]*k[1]) if ex[i] else 0)-(s[i]-l[i])*(X[i][0]*k[0]+X[i][1]*k[1]) for i in range(len(s)))
 k0=[M(float(v)) for v in k]; q=mp.matrix(k0)

@@ -48,7 +48,7 @@ if __name__ == "__main__":
         S = Seen(s, np.where(f, s, INF), l, np.full(s.size, INF), np.c_[np.ones(s.size), z], np.ones(s.size), 1e-10, 0.)
         a = W._flat_probit(S)
         if a is None or a[1] is None: continue
-        k = a[1]; g, clear = W._slope(S, "probit", k); eta = S.X @ k; on = (eta > 0) & ~f
+        k = getattr(a[1], 'k', a[1]); g, clear = W._slope(S, "probit", k); eta = S.X @ k; on = (eta > 0) & ~f
         t, e = true(S, on, k)
         if not clear or not np.array_equal((np.array(e) > 0)[~f], on[~f]): continue
         got += 1; out.append((abs(g - t), seed, h, t, g))
