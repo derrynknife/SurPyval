@@ -37,9 +37,11 @@ def shown(
     --------
     >>> from surpyval import GeneralizedGamma, SurpyvalData
     >>> from surpyval.univariate.parametric._maximum_on_request import shown
-    >>> x = [3, 5, 6, 7, 8, 9, 10, 11, 12, 15, 9, 13]
+    >>> x = [2, 3, 4, 5, 5, 6, 7, 9, 12, 20, 8, 15]
     >>> data = SurpyvalData(x, c=[0] * 10 + [1] * 2)
     >>> model = GeneralizedGamma.fit(x, c=[0] * 10 + [1] * 2)
+    >>> model.maximum
+    'not proven'
     >>> proof = shown(GeneralizedGamma, data, model.params)
     >>> proof.exists, proof.gap <= 1e-6
     (True, True)

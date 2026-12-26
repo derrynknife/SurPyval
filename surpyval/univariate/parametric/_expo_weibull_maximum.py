@@ -385,8 +385,8 @@ def _path(
             rho, a = best.rho, best.a
             known.append((stop, rho[0], a[0]))
     near = np.array(known)
-    i = np.argmin(np.abs(near[:, :1] - lam), axis=0)
-    return shapes(LAW, rows, lam, near[i, 1], near[i, 2], r)
+    j = np.argmin(np.abs(near[:, :1] - lam), axis=0)
+    return shapes(LAW, rows, lam, near[j, 1], near[j, 2], r)
 
 
 def ceiling(

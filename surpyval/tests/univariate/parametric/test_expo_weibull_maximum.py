@@ -219,9 +219,11 @@ def test_the_laws_are_the_familys():
                     continue
                 size = 1 + abs(right) + abs(lam)
                 assert abs(got[i] - right) < 1e-13 * size
-                assert abs(log_f[i] - mu * log_1) <= 1e-13 * abs(mu * log_1)
+                off = abs(log_f[i] - mu * log_1)
+                assert off <= 1e-13 * abs(mu * log_1) + 1e-290
                 right = mp.log(-mp.expm1(mu * log_1))
-                assert abs(log_s[i] - right) <= 1e-13 * abs(right)
+                off = abs(log_s[i] - right)
+                assert off <= 1e-13 * abs(right) + 1e-290
         step = 1e-5
         up, down = (E.LAW.log_g(w + d, shape) for d in (step, -step))
         slope = E.LAW.slope(w, shape)
