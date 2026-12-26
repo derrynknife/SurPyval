@@ -1902,6 +1902,10 @@ def _generalized_gamma_refusal(
     )
 
 
+#: (Holding beta alone is no way out: the law gathers as mu grows too.)
+_EXPO_WEIBULL = _Family("log", "beta and mu")
+
+
 def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     """How an ExpoWeibull's data are read, where the proof settles it
     (``_expo_weibull_maximum``)."""
@@ -1911,22 +1915,8 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     rows = failure_ranges(dist, surv_data)
     if not _known_ages(rows):
         return None
-    met = meeting_time(rows)
-    if met is not None:
-        # (holding beta is no way out: the law gathers as mu grows too)
-        last, first = met
-        span = f"{first:g}"
-        if last < first:
-            span = range_in_words(last, first, "time")
-        gathers = Answer(
-            refusal=edge_law_refusal(
-                dist.name,
-                "one gathered ever more tightly at a single time",
-                f"{span} is consistent with every observation",
-                "Provide observations that disagree about when the failures "
-                "happened",
-            )
-        )
+    gathers = _one_time(dist, rows, _EXPO_WEIBULL)
+    if gathers is not None:
         return lambda dist, rows: gathers
     if rows.one_sided and not chance_rises("log", rows):
         return _no_rise

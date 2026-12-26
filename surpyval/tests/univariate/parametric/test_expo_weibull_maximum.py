@@ -16,6 +16,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     chance_rises,
     failure_ranges,
     meeting_time,
+    read_data,
 )
 from surpyval.univariate.parametric.distributions._cut_off_laws import (
     best_cut_off_law,
@@ -391,3 +392,54 @@ def test_none_is_not_said_where_there_is_one():
     assert "proven to have a maximum, and the search stopped" in str(
         said[0].message
     )
+
+
+# -- one age ------------------------------------------------------------------
+
+
+def _log_likelihood(member, x, c):
+    """Of rows found failed by ``x``, still running there, or, with a pair,
+    failed between."""
+    total = 0.0
+    for at, kind in zip(x, c):
+        low, high = at if np.ndim(at) else (at, at)
+        F = sp.ExpoWeibull.ff(np.array([low, high]), *member)
+        total += np.log({-1: F[0], 1: 1 - F[0], 2: F[1] - F[0]}[kind])
+    return total
+
+
+def test_units_all_seen_at_one_age_have_many_best_members():
+    """The likelihood depends on F(5) alone: it was refused as one that keeps
+    rising."""
+    x, c = [5, 5], [-1, 1]
+    for beta, mu in ((1, 1), (2, 0.5), (3, 2)):
+        alpha = 5 / (-np.log1p(-(0.5 ** (1 / mu)))) ** (1 / beta)
+        value = _log_likelihood((alpha, beta, mu), x, c)
+        assert value == pytest.approx(2 * np.log(0.5), abs=1e-12)
+    answer = read_data(sp.ExpoWeibull, sp.SurpyvalData(x, c))
+    assert answer.level
+    with pytest.raises(
+        NoFiniteMaximumError, match="no single best"
+    ) as refused:
+        sp.ExpoWeibull.fit(x, c=c)
+    # and what it says to do instead gives a fit
+    held = "fix beta and mu with `fixed={'beta': ..., 'mu': ...}`"
+    assert held in str(refused.value)
+    model = sp.ExpoWeibull.fit(x, c=c, fixed={"beta": 1.0, "mu": 2.0})
+    assert model.neg_ll() == pytest.approx(-2 * np.log(0.5), abs=1e-9)
+
+
+def test_ranges_that_only_touch_have_a_limit_and_no_best_member():
+    """One failed between 3 and 5, one was still running at 5: half of the
+    mass on either side of 5 is as good as it gets, and no member has it."""
+    x, c = [[3, 5], [5, 5]], [2, 1]
+    answer = read_data(sp.ExpoWeibull, sp.SurpyvalData(x, c))
+    assert not answer.level
+    assert "intervals that only touch" in answer.refusal
+    assert answer.limit.log_likelihood == pytest.approx(2 * np.log(0.5))
+    values = []
+    for beta in (2, 8, 32):
+        member = (5 / np.log(2) ** (1 / beta), beta, 1)
+        values.append(_log_likelihood(member, x, c))
+    assert values[0] < values[1] < values[2] < answer.limit.log_likelihood
+    assert values[2] == pytest.approx(answer.limit.log_likelihood, abs=1e-6)

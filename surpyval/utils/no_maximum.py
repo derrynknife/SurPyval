@@ -961,12 +961,18 @@ def no_maximum_refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
+def _fix(spread: str) -> str:
+    """How to hold ``spread``, a parameter or two ("beta and mu")."""
+    held = ", ".join(f"'{name}': ..." for name in spread.split(" and "))
+    return f"fix {spread} with `fixed={{{held}}}`"
+
+
 def one_time_refusal(
     name: str, when: str, spread: str, of: str = "every observation"
 ) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
-    ``of`` says which rows the time explains."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, or
+    two ("beta and mu"), and ``of`` says which rows the time explains."""
     return no_maximum_refusal(
         name,
         f"a single failure time ({when}) is consistent with {of}, "
@@ -974,7 +980,7 @@ def one_time_refusal(
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -1002,7 +1008,7 @@ def touching_refusal(
         name,
         why + f", and no {name} reaches that limit",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -1028,8 +1034,7 @@ def one_age_refusal(
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
         f"{share:.3g} by {at:g}{seen} fits equally well",
-        "Provide observations at a second age, or fix "
-        f"{spread} with `fixed={{'{spread}': ...}}`",
+        f"Provide observations at a second age, or {_fix(spread)}",
         # (the highest value is reached, by a whole curve of parameters)
         "has no single best answer",
     )
