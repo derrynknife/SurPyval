@@ -830,7 +830,8 @@ def best_inflection_exists(
     >>> from surpyval.utils.recurrent_utils import handle_xicn
     >>> x = [4, 9, 12, 14, 17, 19, 21, 24, 28, 35, 40]
     >>> data = handle_xicn(x, c=[0] * 10 + [1], as_recurrent_data=True)
-    >>> best_inflection_exists(InflectionS, data, [11.7, 0.13, 7.0])
+    >>> model = InflectionS.fit(data)
+    >>> best_inflection_exists(InflectionS, data, model.params)
     True
     """
     for _ in range(4):

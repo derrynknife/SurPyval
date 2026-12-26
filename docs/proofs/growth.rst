@@ -207,10 +207,10 @@ in the page Proofs That a Fit Has a Solution, in* :math:`\log A` *and* :math:`s`
 *) converges to it from every start that is better than every limiting process; for
 CoxLewis, and for the power law with a system watched from 0, from every start.*
 
-For one system watched from 0 to :math:`T` the first condition is that the
+(For one system watched from 0 to :math:`T` the first condition is that the
 failures' mean time is below :math:`T / 2` (``GoelOkumoto``) or
 :math:`2 T / 3` (``YamadaDelayedS``), or the mean of its square below
-:math:`T^2 / 2` (``RayleighDefects``).
+:math:`T^2 / 2` (``RayleighDefects``).)
 
 *Proof.* Here :math:`P(s) = N s \bar z - N \log G(s)`. By Lemma 1 it is strictly
 concave, with the slope :math:`N (\bar z - E_s^W z)`. That falls strictly, from
@@ -263,7 +263,7 @@ power law watched from 0, let some event not be counted from 0. Then*
 *It is the only peak, and a climb converges to it as in Theorem 2. If every event
 is counted over the whole stretch, every shape is as good as every other.*
 
-The same holds, but for the last sentence, for all but ``YamadaDelayedS`` where
+*Different stretches.* The same holds, but for the last sentence, for all but ``YamadaDelayedS`` where
 systems are watched over *different* stretches, if no counted interval is wider
 than the shortest stretch and something is narrower. The width is measured on the
 scale of :math:`t` for ``GoelOkumoto`` and ``CoxLewis``, of :math:`t^2` for
@@ -512,7 +512,7 @@ integrals, :math:`D` is :math:`N \log G`. Lemma 1, or Lemma 2 with
 and :math:`D` above its tangent at :math:`m`. Their difference is below a line,
 which is highest at an end. :math:`\blacksquare`
 
-**Theorem 7** (the ends). *Let* :math:`S > 0`.
+**Theorem 7.** *(The ends.)* *Let* :math:`S > 0`.
 
 1. *If* :math:`\sum_i z(x_i) + \sum_k n_k \sup_{I_k} z \le N E_S^W z`, *then*
    :math:`P(s) \le P(S)` *for* :math:`s \ge S`.
@@ -697,7 +697,7 @@ factor is convex in* :math:`b`.
 last factor is :math:`\int_0^{r - l} e^{b y} dy`. The integral is seen by
 differentiating. :math:`\blacksquare`
 
-**Theorem 9** (the limits, a complete list). *Every curve of the model is in one of
+**Theorem 9.** *(The limits, a complete list.)* *Every curve of the model is in one of
 two charts: the early one,* :math:`(\beta, \sigma)` *with* :math:`\beta > 0`,
 :math:`0 \le \sigma`, *and* :math:`\sigma < \sqrt\beta \coth(\sqrt\beta s)`,
 *which has all* :math:`\psi \le 1`; *and the late one,* :math:`(b, m)` *with*
@@ -762,9 +762,15 @@ that, times :math:`2 N`.) For one system watched to :math:`T` whose best
 limit is a constant rate the first says that the failures' mean square time is below
 :math:`T^2 / 3`: they are bunched about the middle.
 
-*Proof.* As two failures are apart, :math:`P \to -\infty` for steep curves (Theorem 11,
-part 1), and as some event is not counted from 0 also for :math:`\sigma \to \infty` (part
-3). With :math:`s = 0` there is no edge :math:`\psi = -1` but at :math:`\sigma \to
+*Proof.* Every failure is in the longest stretch, from 0 to some :math:`e`. In the
+proof of Theorem 11, part 1, take that stretch for every one of them: :math:`G` is at
+least the integral over it, so the bound holds with :math:`w_i = e` and with
+:math:`d_i(\nu)` the distance of :math:`x_i` from the point :math:`\nu'` of
+:math:`[0, e]` that is nearest to :math:`\nu`. That is one point for all, so the sum of
+the :math:`d_i` is at least the distance of two different failure times, and
+:math:`P \to -\infty` for steep curves. As some event is not counted from 0, so it does
+for :math:`\sigma \to \infty` (part 3).
+With :math:`s = 0` there is no edge :math:`\psi = -1` but at :math:`\sigma \to
 \infty`. So the limits are the two kinds of rates named, and it is enough that some curve
 is above the greater of :math:`L_1` and :math:`L_2`. From the point :math:`\beta = 0` with
 that :math:`\sigma` go to :math:`\beta > 0`. There :math:`\partial C / \partial \beta =
@@ -776,7 +782,7 @@ the rate :math:`e^{b t}` go to :math:`q = 1 / \psi > 0`: a failure has the slope
 :math:`-2 e^{b x}`, and the integral up to :math:`e_j`, in proportion to
 :math:`e^{b e_j} - 1`, has :math:`-(1 + e^{b e_j})`. :math:`\blacksquare`
 
-**Theorem 10** (the ceiling). *On a triangle of either chart* :math:`P` *is at most
+**Theorem 10.** *(The ceiling.)* *On a triangle of either chart* :math:`P` *is at most
 the highest of three numbers, made as follows. The log of the rate at a failure,
 and of its integral over an interval, is a convex function plus a concave one (Lemma
 5, or 4). Its upper plane is the plane through the corners of the first plus the
@@ -791,7 +797,7 @@ tangent plane, a concave one the other way. So the planes are above and below. T
 log of a sum of exponentials of planes is convex, and so above its tangent plane.
 A plane is highest at a corner. :math:`\blacksquare`
 
-**Theorem 11** (beyond the charts' covered parts).
+**Theorem 11.** *(Beyond the charts' covered parts.)*
 
 1. *Steep curves.* *Let the event* :math:`i` *be at* :math:`x_i`, *or from*
    :math:`l_i` *to* :math:`r_i`, *in its own system's stretch, of the width*
@@ -871,7 +877,7 @@ says nothing. With :math:`s > 0` the same cover includes the edge
 :math:`\psi = -1`, which has no curve of the model: a ceiling there is below the
 fit, or nothing is said.
 
-**Theorem 12** (no best fit). *Let* :math:`L` *be the greatest value of* :math:`P`
+**Theorem 12.** *(No best fit.)* *Let* :math:`L` *be the greatest value of* :math:`P`
 *at* :math:`\beta = 0` *and for the exponentially rising rates. Let every curve be in
 one of finitely many regions, and for each region one of these be shown:* :math:`P <
 L` *all over it; or* :math:`\partial P / \partial \beta < 0` *all over it; or, with*
@@ -1062,7 +1068,7 @@ For :math:`x_1 = 0`, with :math:`x_0 > 0`, the first sum is bounded:
 bounded, and the last statement is the argument of Theorem 5.
 :math:`\blacksquare`
 
-**Theorem 18** (the ceiling). *Both* :math:`-\log(m_i + x_2 t_i)` *and*
+**Theorem 18.** *(The ceiling.)* *Both* :math:`-\log(m_i + x_2 t_i)` *and*
 :math:`\log A` *are convex in* :math:`x`. *So on a triangle* :math:`P` *is at most
 the highest, over its corners, of the first sum's value there less* :math:`n`
 *times the tangent plane of* :math:`\log A` *at the middle.*
@@ -1076,7 +1082,7 @@ rest is covered by triangles, each halved until its ceiling is at most :math:`P`
 the fit plus :math:`10^{-6}`, and below it where the triangle meets an edge that is a
 limit.
 
-**Theorem 19** (no best fit). *From a point of the side* :math:`x_2 = 0` *with the*
+**Theorem 19.** *(No best fit.)* *From a point of the side* :math:`x_2 = 0` *with the*
 :math:`m_i` *go along the line to the corner* :math:`x_2 = 1`. *The* :math:`m_i`
 *stay as they are, to a scale. With* :math:`h = x_2 / (x_0 + x_1)` *the slope of*
 :math:`P` *is, all the way from 0 to* :math:`h`, *at most*
@@ -1117,7 +1123,7 @@ value there. :math:`\blacksquare`
 On a triangle the code takes each term at the least or the greatest of the
 :math:`m_i`, or of the :math:`\mu_i` and :math:`w`, that the triangle has.
 
-**Theorem 19a** (enough for a best fit). *Let time have passed since the last failure. Let*
+**Theorem 19a.** *(Enough for a best fit.)* *Let time have passed since the last failure. Let*
 :math:`m_i` *be the means, linear in* :math:`g_i`, *of the most likely exponential gaps,
 so that* :math:`\sum_{i \le n + 1} t_i / m_i = n`. *There is a best fit if*
 
@@ -1148,7 +1154,7 @@ Failures and trials by stage
 Stage :math:`i` of :math:`K \ge 2` has :math:`F_i` failures and :math:`S_i`
 successes, :math:`N_i \ge 1` trials in all.
 
-**Theorem 20** (LloydLipow). *With the reliability* :math:`R_\infty - \alpha / s_i`
+**Theorem 20.** *(LloydLipow.)* *With the reliability* :math:`R_\infty - \alpha / s_i`
 *at the stage* :math:`s_i`, *with* :math:`\alpha \ge 0` *(growth) and* :math:`R_\infty \le 1`, *there is always one
 best fit, and only one. There is no other peak. No fit is better than the one in
 hand by more than the greatest of* :math:`\nabla \ell(\theta)^{\mathsf T} (\kappa -
@@ -1167,7 +1173,7 @@ statement is that it is below its tangent plane, which is highest at a corner.
 A climb inside the triangle converges to the best if that is inside. If it is on the
 edge, a climb has to be kept in the triangle, and that is not proven here.
 
-**Theorem 21** (CrowAMSAADiscrete). *Let* :math:`T_i` *be the trials to the end of
+**Theorem 21.** *(CrowAMSAADiscrete.)* *Let* :math:`T_i` *be the trials to the end of
 configuration* :math:`i`. *The chance of failure in it is* :math:`f_i = \lambda
 (T_i^\beta - T_{i - 1}^\beta) / N_i`, *with* :math:`\lambda, \beta > 0` *such that
 no* :math:`f_i` *is above 1. There is a best fit if and only if some failure is after
@@ -1201,7 +1207,7 @@ failed has the chance 1. With failures 1 and 2 of 3 and 2 trials,
 :math:`(5 / 3)^\beta = 3` gives it. There the slope is not 0, and standard errors
 mean nothing. Whether there can be more than one peak is not known.
 
-**Theorem 22** (the ceiling). *Let* :math:`x = \log f_1 \le 0` *and*
+**Theorem 22.** *(The ceiling.)* *Let* :math:`x = \log f_1 \le 0` *and*
 :math:`u_i = T_i / T_1`. *For* :math:`i > 1`
 
 .. math::

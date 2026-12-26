@@ -153,6 +153,11 @@ def _likelihood(dist: Any, data: Any) -> _Fit | None:
     return _Fit(base, kind, watch, _charts(kind, watch))
 
 
+def is_judged(dist: Any, data: Any) -> bool:
+    """Whether :func:`prove_shape` is of the model ``dist`` and ``data``."""
+    return _likelihood(dist, data) is not None
+
+
 def prove_shape(
     dist: Any, data: Any, params: Any
 ) -> tuple[float | None, NDArray | None] | None:

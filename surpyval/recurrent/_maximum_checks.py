@@ -5,18 +5,36 @@ in the modules that they call."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
 from surpyval.recurrent._stage_proof import prove_configurations
-from surpyval.recurrent.parametric import _growth_proof as growth
-from surpyval.recurrent.parametric import _inflection_cover as inflection
 from surpyval.recurrent.parametric._change_point_proof import no_best_change
-from surpyval.recurrent.software import _gap_cover as gap_cover
+from surpyval.recurrent.parametric._growth_proof import (
+    best_answer,
+    is_judged,
+    prove_closest,
+    prove_shape,
+)
+from surpyval.recurrent.parametric._inflection_cover import (
+    best_inflection_exists,
+    is_inflection,
+    no_best_inflection,
+    prove_closest_inflection,
+    prove_inflection,
+)
+from surpyval.recurrent.software._gap_cover import (
+    CELLS,
+    no_best_gaps,
+    prove_gaps,
+)
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.model_data import event_data
 
+#: Where the theorems named here are written out.
+_PAGE = "proofs/growth"
 #: The most cells that a quick answer looks at.
 _QUICK = 20_000
 
@@ -35,13 +53,19 @@ def intensity_exists(model: Any) -> Any:
     dist, data = model.dist, event_data(model)
     if data is None:
         return None
-    if inflection.is_inflection(dist):
-        if inflection.no_best_inflection(dist, data, _QUICK):
-            return False, "a limit is more likely than any curve of the model"
-        if inflection.best_inflection_exists(
-            dist, data, model.params, 5 * _QUICK
-        ):
-            return True, "a curve is more likely than every limit"
+    if is_inflection(dist):
+        if no_best_inflection(dist, data, _QUICK):
+            return (
+                False,
+                "a limit is more likely than any curve of the model",
+                f"{_PAGE}: Theorem 12",
+            )
+        if best_inflection_exists(dist, data, model.params, 5 * _QUICK):
+            return (
+                True,
+                "a curve is more likely than every limit",
+                f"{_PAGE}: Theorem 9",
+            )
         return None
     change = _change_of(dist)
     if change is not None:
@@ -49,13 +73,16 @@ def intensity_exists(model: Any) -> Any:
         if tau is None:
             return None
         if no_best_change(base, data, tau=tau):
-            return False, (
+            return (
+                False,
                 "a constant rate that changes is more likely than any curve "
-                "of the model"
+                "of the model",
+                f"{_PAGE}: Theorems 8 and 15",
             )
         return None
-    answer = growth.best_answer(dist, data)
-    return answer.exists, answer.reason
+    answer = best_answer(dist, data)
+    by = "" if answer.exists is None else f"{_PAGE}: Theorem 5"
+    return answer.exists, answer.reason, by
 
 
 def _change_of(dist: Any) -> tuple[Any, float | None] | None:
@@ -71,17 +98,20 @@ def intensity_check(model: Any) -> MaximumCheck:
     dist, data = model.dist, event_data(model)
     if data is None:
         return MaximumCheck.not_known("the model has no data")
-    if inflection.is_inflection(dist):
-        found = inflection.prove_inflection(dist, data, model.params)
+    if is_inflection(dist):
+        found = prove_inflection(dist, data, model.params)
     else:
-        found = growth.prove_shape(dist, data, model.params)
+        found = prove_shape(dist, data, model.params)
     if found is None:
         return MaximumCheck.not_known(
             "the proof is of some models only, and not of right truncated data"
         )
     gap, better = found
     if gap is not None:
-        return MaximumCheck.proven(gap, "a ceiling over every curve")
+        return replace(
+            MaximumCheck.proven(gap, "a ceiling over every curve"),
+            theorem=theorem_of_fit(model),
+        )
     if better is None:
         return MaximumCheck.not_known(
             "a ceiling over every curve could not be brought down to the fit"
@@ -111,18 +141,19 @@ def _closest(model: Any, most: int | None) -> MaximumCheck:
     dist, data = model.dist, event_data(model)
     if data is None:
         return MaximumCheck.not_known("the model has no data")
-    if inflection.is_inflection(dist):
+    if is_inflection(dist):
         some = {} if most is None else {"most": most}
-        found = inflection.prove_closest_inflection(
-            dist, data, model.params, **some
-        )
+        found = prove_closest_inflection(dist, data, model.params, **some)
     else:
-        found = growth.prove_closest(dist, data, model.params)
+        found = prove_closest(dist, data, model.params)
     if found is None:
         return MaximumCheck.not_known("the proof is of some models only")
     less, closer = found
     if less is not None:
-        return MaximumCheck.proven(less, "a ceiling over every curve")
+        return replace(
+            MaximumCheck.proven(less, "a ceiling over every curve"),
+            theorem=f"{_PAGE}: Theorem 23",
+        )
     if closer is None:
         return MaximumCheck.not_known(
             "a ceiling over every curve could not be brought down to the fit"
@@ -145,10 +176,52 @@ def gaps_exist(model: Any) -> Any:
     data = getattr(model, "_data", None)
     if data is None:
         return None
-    runs = gap_cover.no_best_gaps(data)
+    runs = no_best_gaps(data)
     if runs is None:
         return None
-    return False, f"the likelihood keeps rising as {runs} runs off"
+    return (
+        False,
+        f"the likelihood keeps rising as {runs} runs off",
+        f"{_PAGE}: Theorem 19",
+    )
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorems by which a ``"verified"`` fit of a process is the best;
+    ``""`` where its proof is not of this module's kind.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import GoelOkumoto
+    >>> from surpyval.recurrent._maximum_checks import theorem_of_fit
+    >>> theorem_of_fit(GoelOkumoto.fit([1, 2, 3, 10]))
+    'proofs/growth: Theorems 6 and 7'
+    """
+    from surpyval.utils.intensity_proof import prove_intensity
+
+    dist, data = model.dist, event_data(model)
+    params = getattr(model, "params", None)
+    if data is None or params is None or hasattr(model, "coeffs"):
+        return ""
+    change = _change_of(dist)
+    if change is not None:
+        kind = type(change[0]).__name__.rstrip("_")
+        if kind in ("GoelOkumoto", "CoxLewis"):
+            return f"{_PAGE}: Theorems 6, 13 and 14"
+        return ""
+    if is_inflection(dist):
+        return f"{_PAGE}: Theorems 10 and 11"
+    with np.errstate(all="ignore"):
+        if prove_intensity(dist, data, np.asarray(params)) is not None:
+            return ""
+    if not is_judged(dist, data):
+        return ""
+    return f"{_PAGE}: Theorems 6 and 7"
+
+
+def theorem_of_gaps(model: Any) -> str:
+    """The same for a Littlewood-Verrall model."""
+    return f"{_PAGE}: Theorems 17 and 18"
 
 
 def gaps_check(model: Any) -> MaximumCheck:
@@ -157,11 +230,12 @@ def gaps_check(model: Any) -> MaximumCheck:
     data = getattr(model, "_data", None)
     if data is None:
         return MaximumCheck.not_known("the model has no data")
-    gap, better = gap_cover.prove_gaps(
-        data, np.exp(model._u), 10 * gap_cover.CELLS
-    )
+    gap, better = prove_gaps(data, np.exp(model._u), 10 * CELLS)
     if gap is not None:
-        return MaximumCheck.proven(gap, "a ceiling over every alpha and psi")
+        return replace(
+            MaximumCheck.proven(gap, "a ceiling over every alpha and psi"),
+            theorem=theorem_of_gaps(model),
+        )
     if better is None:
         return MaximumCheck.not_known(
             "a ceiling over every alpha and psi could not be brought down to "
@@ -181,11 +255,16 @@ def stages_exist(model: Any) -> Any:
     was fitted: the data where it runs off are refused."""
     name = type(model._fitter).__name__.rstrip("_")
     if name == "LloydLipow":
-        return True, "its parameters are a closed set"
+        return (
+            True,
+            "its parameters are a closed set",
+            f"{_PAGE}: Theorem 20",
+        )
     if name == "CrowAMSAADiscrete":
         return (
             True,
             "a failure comes after the first stage, one before the last",
+            f"{_PAGE}: Theorem 21",
         )
     return None
 
@@ -200,7 +279,10 @@ def stages_check(model: Any) -> MaximumCheck:
         data.failures, data.trials, model.params
     )
     if gap is not None:
-        return MaximumCheck.proven(gap, "a ceiling over every lambda and beta")
+        return replace(
+            MaximumCheck.proven(gap, "a ceiling over every lambda and beta"),
+            theorem=f"{_PAGE}: Theorem 22",
+        )
     if better is None:
         return MaximumCheck.not_known(
             "a ceiling over every lambda and beta could not be brought down "

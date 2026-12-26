@@ -624,6 +624,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         """Other parameters that are as likely as those of ``model``, a fit
         that is proven to be the best, where some are
         (``_growth_proof.another_best``)."""
+        if not hasattr(model, "params"):
+            return None  # (one fitted a cause at a time)
         return another_best(self, model)
 
     def _ceiling_of(
