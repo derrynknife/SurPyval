@@ -91,11 +91,34 @@ it reaches 0.95). Outside of the range, by hand:
     `F >= 2/(1 + 2 (c + e) e) > 1.8`. So `F' > 12/v^3`.
 - **Normal, odds:** `v > 8` is the mirror image of `v < -8`.
 
-## 4. What stays open
+## 4. Units that failed between two ages
 
-- Truncation, and units that failed between two ages. For odds a range adds `g2(z2) + g1(z1) + log(1 - exp(-(psi2 - psi1)))`,
-  the last without the coefficients; for hazards `g1(z1) + g2` at `psi1 + log(exp(psi2 - psi1) - 1)`. So Lemma 1 holds. The cell
-  needs bounds on the second derivative of a function of two `v`.
+With `d = psi(v2) - psi(v1) > 0` and `omega(d) = log(1 - e^-d)`, exactly:
+
+- odds: `log(F2 - F1) = g2(z2) + g1(z1) + omega(d)`;
+- hazards: `log(S1 - S2) = g1(z1) + g2(z2 + omega(d))`, as `log(e^psi2 - e^psi1) = psi2 + omega(d)`.
+
+So Lemma 1 holds with one more term `q omega(d)`, `q = 1` or `q = s2 >= 0`, free of the coefficients. In a cell, `omega` is
+concave and rises, and minus its second derivative falls with `d`. With `d - d0 = x + e`, `x` the linear part and `|e| <= off`,
+
+    omega(d) <= omega0 + omega0' (x + e) - (K/2) [(1 - c) x^2 - (1/c - 1) off^2],   0 < c < 1,
+
+`K` minus the second derivative of `omega` at the most of `d`. `omega0' e` goes into the parabola through the second
+derivative of `d` along a line, with `G = V2 - V1` and `p2`, `p3`, `p4` the derivatives of `psi`:
+
+    p2(v2) V2^2 - p2(v1) V1^2 = (p2(v2) - p2(v1)) V1^2 + p2(v2) (2 V1 G + G^2).
+
+Along the line the first bracket moves at the rate `p3(v2) V2 - p3(v1) V1`, at most `sup|p4| (v2 - v1) |V1| + sup|p3| |G|` in
+size. `p3` is bounded by its size at an end and the bound on `p4`. In a cell that reaches near `b = 0`, `omega` is taken at its
+most, a number.
+
+Far out a range is dropped: its log chance is at most 0.
+
+`check_ranges.py`: 47,000 points in random cells, none above its ceiling.
+
+## 5. What stays open
+
+- Truncation.
 - Covariates that take in a constant or nearly so (30 and 31), and no failure with every covariate at 0. The
   limits are then other models (a Weibull hazards model, LogLogistic odds, a hazard that begins at a
   threshold) whose best value `B` is finite, and the fit has to beat `B`.
@@ -104,7 +127,7 @@ it reaches 0.95). Outside of the range, by hand:
   is tied across the units. With `m = mu / sigma` held the likelihood is still not concave in `c` (a Normal's
   exact failure with `r x < m / 2`).
 
-## 5. Two peaks
+## 6. Two peaks
 
 `PH(LogLogistic)`, covariate 30 and 31, 12 failures (`test_baseline_cover.FAR`): `L` = -34.2991 at (9.49, 4.54, -0.0064) and
 -33.1935 at (5.89, 3145, -0.245). `scan.py`, `study.py`: how often the fit stopped at the lower one.
