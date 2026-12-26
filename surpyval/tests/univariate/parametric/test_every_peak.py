@@ -79,6 +79,32 @@ def test_as_many_peaks_as_were_built(K, R, N, best):
     assert below == sorted(below) and below[0] > 0
 
 
+@pytest.mark.parametrize("name", ["Normal", "LogNormal", "Gumbel"])
+def test_other_laws_have_as_many(name):
+    # (on the ages themselves the windows are about 0)
+    data = _built(3, 40, 2000)
+    if name != "LogNormal":
+        with np.errstate(divide="ignore"):
+            for k in ("x", "tl", "tr"):
+                data[k] = np.log(np.asarray(data[k], dtype=float) / 100)
+    dist = getattr(sp, name)
+    model = _quietly(dist.fit, **data)
+    assert len(model.other_peaks) == 2
+    # Each is a top: lower at every point about it
+    surv = sp.SurpyvalData(**data)
+
+    def ll(p):
+        return -float(dist._neg_ll_func(surv, *p, 0.0, 0.0, 1.0))
+
+    top = -model.neg_ll()
+    for peak in model.other_peaks:
+        assert ll(peak.params) == pytest.approx(top - peak.below, abs=1e-6)
+        place, spread = peak.params
+        for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)):
+            near = [place + 0.05 * i * spread, spread * (1 + 0.05 * j)]
+            assert ll(near) < ll(peak.params)
+
+
 @pytest.mark.parametrize("name", ["Weibull", "Gumbel"])
 def test_two_peaks_near_and_far(name):
     # The same data on the log of the age
@@ -183,6 +209,41 @@ def test_far_out_against_60_digits():
                     - E(l, p, before)
                 )
             assert float(total) == pytest.approx(value, abs=1e-6)
+
+
+def test_the_mean_and_variance_of_a_stretch_against_40_digits():
+    low = np.array([-inf, -3.0, 0.5, 40.0, -60.0, 1e4, -0.2, 7.0, -inf, 2.0])
+    span = np.array([inf, inf, 1.0, 0.3, 5.0, 1e-3, 1e-3, inf, inf, 1e-6])
+    high = np.where(np.isinf(low), 1.5, low + span)
+    high[0] = inf
+    mean, variance = oc._mean_and_variance(low, high, span)
+    with mp.workdps(40):
+        for a, t, b, m, v in zip(low, span, high, mean, variance):
+            # (over a stretch with nearly all of the chance, from its likely
+            # end, so that nothing underflows)
+            near = a if a > 0 else (b if b < 0 else 0.0)
+            ends = [
+                mp.mpf(float(a)) if a > -inf else mp.mpf(-40),
+                (
+                    mp.mpf(float(a)) + mp.mpf(float(t))
+                    if a > -inf and t < inf
+                    else mp.mpf(float(b) if b < inf else max(40.0, a + 40))
+                ),
+            ]
+            c = mp.mpf(float(near))
+            if a > 0 and t == inf:
+                ends[1] = ends[0] + 40
+
+            def f(z, k):
+                return z**k * mp.exp(-(z - c) * (z + c) / 2)
+
+            points = mp.linspace(ends[0], ends[1], 60)
+            total, one, two = (
+                mp.quad(lambda z, k=k: f(z, k), points) for k in range(3)
+            )
+            one, two = one / total, two / total
+            assert m == pytest.approx(float(one), rel=1e-9, abs=1e-9)
+            assert v == pytest.approx(float(two - one**2), abs=1e-3)
 
 
 def test_no_best_value_is_no_peak():

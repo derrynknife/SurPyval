@@ -901,10 +901,13 @@ class Parametric(
         The other peaks of the likelihood, the highest first: the ``params``
         of each, and how far its log-likelihood is ``below`` the fit's. They
         are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
-        GumbelLEV or Gompertz to truncated data for which one peak is not
-        proven, with every parameter free and no option. An empty list says
-        that none is known, not that there is none. The fit warns of a peak
-        that the data cannot tell from its own.
+        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
+        one peak is not proven, with every parameter free and no option. An
+        empty list says that none is known, not that there is none. The fit
+        warns of a peak that the data cannot tell from its own. To compare
+        what the two say of a quantity, ask a model of the other's
+        parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
+        .sf(100)`` beside ``model.sf(100)``.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -1951,6 +1954,12 @@ class Parametric(
         ...     print(peak.params.round(2), round(peak.below, 2))
         [679.47   0.13] 0.69
         [11.24  4.58] 4.82
+
+        What the two say of the share that is alive at 100:
+
+        >>> other = surv.Weibull.from_params(model.other_peaks[0].params)
+        >>> float(model.sf(100).round(3)), float(other.sf(100).round(3))
+        (0.081, 0.458)
         """
         return list(self._other_peaks)
 

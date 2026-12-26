@@ -22,19 +22,29 @@ failed between ``p`` and ``q``, in the data because it failed between ``l`` and
 y` in the place of the second. The ``E`` are kept as logs, as a ``k`` on its
 way to an edge is.
 
+*The Normal and the LogNormal* have ``z = b y - a``, ``b`` one over sigma, and
+the log-likelihood is concave in ``a`` at any ``b``: its slope is the sum over
+the rows of the mean of ``z`` in the range less that in the window, and its
+bend the variance in the one less that in the other, which is no smaller. The
+second parameter is ``a`` in the place of :math:`\log k`.
+
 *No best* ``k``. Where every unit that failed did so in a window that is shut
 the likelihood can rise all the way to ``k = 0``, a power law in the windows.
 The curve goes on there with that limit, and a hump there is no peak: ``k`` is
-minus infinity in its log.
+minus infinity in its log. A Normal has a best ``a`` at every ``b`` or at none.
 """
 
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import erfcx, ndtr
 
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    Rows,
     Spans,
+    _member_terms,
     _scaled,
     truncated_rows,
 )
@@ -48,7 +58,10 @@ FAMILIES = {
     "Gumbel_": False,
     "GumbelLEV_": False,
     "Gompertz_": False,
+    "Normal_": False,
+    "LogNormal_": True,
 }
+_NORMAL = ("Normal_", "LogNormal_")
 
 #: Points of the grid for each factor of ten of ``b``
 _A_DECADE = 12
@@ -90,7 +103,8 @@ class Curve(NamedTuple):
 class Along(NamedTuple):
     """The curve at some ``b``: the log of the best ``k`` (minus infinity
     where the likelihood rises all the way to 0, and infinity where it rises
-    all the way up), and the highest log-likelihood."""
+    all the way up), or the best ``a`` of a Normal, and the highest
+    log-likelihood."""
 
     log_k: Array
     value: Array
@@ -202,6 +216,9 @@ def likelihood(curve: Curve, b: Array, log_k: Array) -> Array:
     with np.errstate(all="ignore"):
         for i in range(0, len(b), each):
             some = slice(i, i + each), None
+            if curve.family in _NORMAL:
+                out[i : i + each] = _normal_value(curve, b[some], c[some])
+                continue
             sizes = _sizes(curve, b[some])
             out[i : i + each] = _value(curve, b[some], c[some], sizes)
     return np.where(np.isnan(out), -np.inf, out)
@@ -243,6 +260,11 @@ def follow(curve: Curve, b: npt.ArrayLike) -> Along:
         for i in range(0, len(b), each):
             some = slice(i, i + each)
             at = b[some, None]
+            if curve.family in _NORMAL:
+                log_k[some] = a = _best_normal(curve, at)
+                found = np.where(np.isfinite(a), a, np.nan)[:, None]
+                value[some] = _normal_value(curve, at, found)
+                continue
             sizes = _sizes(curve, at)
             # (log k from a number near it, as far out it is as large as b:
             # k times the largest E before a range is at most the units)
@@ -301,10 +323,21 @@ def _best(curve: Curve, sizes: tuple) -> Array:
             lost = lost + np.sum(n * shut[i] * w2, axis=1)
         return np.log(gain) - np.log(loss), more / gain - lost / loss
 
-    # From where the largest of the parts is 1, out until the sign changes
     out = np.where(up, np.inf, np.where(down, -np.inf, 0.0))
-    left = np.flatnonzero(out == 0)
-    c, step = np.zeros(len(left)), np.full(len(left), 2.0)
+    # (from where the largest of the parts is 1)
+    return _where_level(slope, out)
+
+
+def _where_level(
+    slope: "Callable[[Array, Array], tuple[Array, Array]]", start: Array
+) -> Array:
+    """Where a falling function of one number for each member is 0, by Newton's
+    steps held to a range that halves; a ``start`` that is infinite stays.
+    ``slope(c, i)`` gives it at ``c`` for the members ``i``, and how it
+    changes there."""
+    out = np.array(start, dtype=float)
+    left = np.flatnonzero(np.isfinite(out))
+    c, step = out[left], np.full(len(left), 2.0)
     low, high = np.full(len(left), -np.inf), np.full(len(left), np.inf)
     for i in range(_STEPS):
         if not len(left):
@@ -327,6 +360,105 @@ def _best(curve: Curve, sizes: tuple) -> Array:
         left, c, step = left[~done], new[~done], step[~done]
         low, high = low[~done], high[~done]
     return out
+
+
+def _mean_and_variance(
+    low: Array, high: Array, span: Array
+) -> "tuple[Array, Array]":
+    """Those of a standard normal ``z`` between ``low`` and ``high``, ``span``
+    apart."""
+    # In a tail, mirrored to the upper one, from its near end p: with R the
+    # tail over the density, the chance over the density at p is R(p) -
+    # e^{-w} R(q)
+    tail, upper = (low >= 0) | (high <= 0), low >= 0
+    p = np.where(tail, np.where(upper, low, -high), 0.0)
+    ends = np.isfinite(span)
+    q = p + np.where(ends, span, 0.0)
+    w = np.where(ends, 0.5 * span * (p + q), np.inf)
+    left = np.where(ends, np.exp(-w), 0.0)
+    chance = _HALF_PI * (erfcx(p * _ROOT) - left * erfcx(q * _ROOT))
+    mean = -np.expm1(-w) / chance
+    variance = 1.0 + (p - left * q) / chance - mean**2
+    mean = np.where(upper, mean, -mean)
+    # About the middle
+    a, b = np.where(tail, -1.0, low), np.where(tail, 1.0, high)
+    da, db = (_DENSITY * np.exp(-0.5 * v * v) for v in (a, b))
+    inside = ndtr(b) - ndtr(a)
+    about = (da - db) / inside
+    a, b = (np.where(np.isfinite(v), v, 0.0) for v in (a, b))
+    varies = 1.0 + (a * da - b * db) / inside - about**2
+    # (a stretch next to nothing long has no digits of them left)
+    most = np.minimum(np.where(ends, span, 1.0) ** 2 / 12.0, 1.0)
+    most = np.where(ends, most, 1.0)
+    return (
+        np.clip(np.where(tail, mean, about), low, high),
+        np.clip(np.where(tail, variance, varies), 0.0, most),
+    )
+
+
+_ROOT, _HALF_PI = float(np.sqrt(0.5)), float(np.sqrt(0.5 * np.pi))
+_DENSITY = float(1.0 / np.sqrt(2.0 * np.pi))
+
+
+def _best_normal(curve: Curve, b: Array) -> Array:
+    """The best ``a`` at each ``b`` (a column) for a Normal: at none where
+    every range starts, or every one ends, with its window."""
+    n, exact = curve.n, curve.exact
+    if not np.any(curve.start > curve.opens):
+        return np.full(len(b), np.inf)
+    if not np.any(curve.end < curve.closes):
+        return np.full(len(b), -np.inf)
+    seen = ~(np.isneginf(curve.opens) & np.isposinf(curve.closes))
+    ranged = ~exact
+
+    def slope(a: Array, i: Array) -> "tuple[Array, Array]":
+        at, by = a[:, None], b[i]
+        total = np.sum((n * exact) * (by * _finite(curve.start) - at), axis=1)
+        bend = np.full(len(a), -float(np.sum(n)))
+        for which, low, high, span, sign in (
+            (ranged, curve.start, curve.end, curve.across, 1.0),
+            (seen, curve.opens, curve.closes, curve.window, -1.0),
+        ):
+            if not which.any():
+                continue
+            mean, variance = _mean_and_variance(
+                by * low[which] - at,
+                by * high[which] - at,
+                by * span[which],
+            )
+            total += sign * np.sum(n[which] * mean, axis=1)
+            if sign > 0:
+                bend += np.sum(n[which] * variance, axis=1)
+            else:
+                bend += np.sum(n[which] * (1.0 - variance), axis=1)
+        return total, bend
+
+    # From the middle of what is seen
+    ages = np.concatenate([curve.start, curve.end])
+    middle = float(np.median(ages[np.isfinite(ages)]))
+    return _where_level(slope, b[:, 0] * middle)
+
+
+def _finite(v: Array) -> Array:
+    return np.where(np.isfinite(v), v, 0.0)
+
+
+def _normal_value(curve: Curve, b: Array, a: Array) -> Array:
+    """The log-likelihood of a Normal at each ``b`` and ``a``."""
+    rows = Rows(
+        curve.start,
+        curve.end,
+        curve.opens,
+        curve.closes,
+        curve.n,
+        curve.exact,
+    )
+    early = _finite(curve.closes) - _finite(curve.end)
+    early = np.where(np.isfinite(curve.closes), early, np.inf)
+    early = np.where(curve.end == curve.closes, 0.0, early)
+    spans = Spans(curve.before, curve.across, early, curve.window)
+    terms = _member_terms("normal", rows, spans, a / b, 1.0 / b)
+    return np.sum(curve.n * terms, axis=1) + curve.density
 
 
 def _grid(curve: Curve) -> Array:
@@ -366,6 +498,8 @@ def _humps(value: Array, known: Array) -> "list[int]":
 def params_at(curve: Curve, b: float, log_k: float) -> Array:
     """The family's own parameters of a member."""
     slope = b / curve.wide
+    if curve.family in _NORMAL:
+        return np.array([curve.middle + curve.wide * log_k / b, 1.0 / slope])
     if curve.family == "Gompertz_":
         # (rate e^{shape x} = k / wide e^{b (x - middle) / wide})
         level = log_k - np.log(curve.wide) - slope * curve.middle
