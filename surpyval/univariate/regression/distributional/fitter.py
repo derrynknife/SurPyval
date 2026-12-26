@@ -941,7 +941,7 @@ class DistributionalFitter(
                 one_sided=(),
                 baseline=baseline,
             )
-            if verdict.no_maximum:
+            if verdict.maximum not in PASSED_CHECKS:
                 verdict = _unless_climbed(fun, verdict, floor)
             if verdict.maximum in PASSED_CHECKS:
                 verdict = _joint_run_off(
@@ -979,11 +979,12 @@ class DistributionalFitter(
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
         verdict = at_known_tail(verdict, bound, data_c, params_c)
-        endless = verdict.maximum == "not proven" and bound._has_no_ceiling(
-            link_names, bool(held), data
-        )
+        endless = verdict.maximum in (
+            "not proven",
+            "unverified",
+        ) and bound._has_no_ceiling(link_names, bool(held), data)
         if endless:
-            verdict = verdict._replace(maximum="local maximum")
+            verdict = _where_none_is(verdict, coef_names)
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -1023,7 +1024,9 @@ class DistributionalFitter(
         if higher is not None:
             bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
-        model._no_highest_point = endless
+        model._no_highest_point = (
+            verdict.maximum == "local maximum" and endless
+        )
         model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
@@ -2247,8 +2250,8 @@ _FALLS = 0.01
 
 
 def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
-    """``verdict``, that the likelihood has no finite maximum, unless a climb
-    from where the search stopped arrives at one.
+    """``verdict``, that the likelihood has no finite maximum or that the
+    search stopped on its way, unless a climb from there arrives at one.
 
     The checks behind it (``runaways_in_units``) follow Newton's method along
     one parameter at a time from there. On a steep slope well short of the
@@ -2319,6 +2322,19 @@ def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
     res = copy.copy(verdict.res)
     res.x, res.fun, res.success = x, now, True
     return SearchVerdict(res, reached(True), derivatives, [])
+
+
+def _where_none_is(verdict: Any, coef_names: list[str]) -> Any:
+    """``verdict`` of a fit to data whose likelihood is shown to have no
+    upper limit (``has_no_ceiling``): a peak that passed its checks is a local
+    one, and a search that arrived at none was on its way up a spike, where the
+    scale runs off to 0 at one end of the covariate."""
+    if verdict.maximum in PASSED_CHECKS:
+        return verdict._replace(maximum="local maximum")
+    # (one covariate: the location's coefficient, if it has one, the scale's)
+    return verdict._replace(
+        maximum="no finite maximum", runaway=coef_names[-1:], baseline=()
+    )
 
 
 def _joint_run_off(

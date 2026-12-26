@@ -112,6 +112,24 @@ def test_none_is_said_only_where_there_is_none(name):
     assert said >= 5
 
 
+# (the search from the usual start stops on its way up a spike)
+@pytest.mark.parametrize(
+    "name, seed, heavy",
+    [("Normal", 2, 100), ("Logistic", 3, 20_000), ("Gumbel", 6, 20_000)],
+)
+def test_none_is_said_where_a_stopped_search_is_on_its_way_to_none(
+    name, seed, heavy
+):
+    x, Z, count = _data(seed, heavy, n=8)
+    assert _no_limit(Z[:, 0], count)
+    fitter = sp.Distributional(getattr(sp, name))
+    with pytest.warns(UserWarning, match="sigma_coef_0") as warned:
+        model = fitter.fit(x, Z, n=count)
+    assert model.maximum == "no finite maximum"
+    assert "No finite maximum" in str(warned[0].message)
+    assert "highest point" not in repr(model)
+
+
 @pytest.mark.parametrize("heavy", [1700, 10**6])
 def test_a_location_alone_always_has_one(heavy):
     for seed in range(6):

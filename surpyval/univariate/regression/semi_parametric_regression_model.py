@@ -1391,16 +1391,16 @@ class SemiParametricRegressionModel(
 
         - ``"log-log"`` (the default): on :math:`\log H`, :math:`H
           e^{\pm z\,\mathrm{se} / H}`, which keeps both bounds inside
-          (0, 1). It is the scale of the Kaplan-Meier, Nelson-Aalen and
-          Aalen bounds (``bound_type="exp"`` until v0.30, still
-          accepted with a warning), so
-          curves drawn together get bounds by the same rule;
+          (0, 1). It is the default of the Kaplan-Meier and
+          Nelson-Aalen bounds too (``bound_type="exp"`` until v0.30,
+          refused since v0.31), so curves drawn together get bounds by
+          the same rule;
         - ``"log"`` (R's default ``conf.type``, to match R's
           ``survfit`` printout): on :math:`\log S = -H`,
           :math:`S e^{\pm z\,\mathrm{se}}`, the upper bound at most 1;
         - ``"plain"``: on :math:`S` itself, :math:`S \pm z S\,
           \mathrm{se}`, cut to [0, 1] (``"normal"`` until v0.30,
-          still accepted with a warning).
+          refused since v0.31).
 
         The bounds on ``ff`` are one minus those on ``sf``, and those on
         ``Hf`` are minus their logarithm. Before the first event time the

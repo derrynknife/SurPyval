@@ -3213,8 +3213,8 @@ class PanelMultiState(_PanelMultiStateBase):
         bound_type : ('log-log', 'plain'), str, optional
             ``'log-log'`` (the default) works on the log(-log) scale and
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
-            and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
-            until v0.30, still accepted with a warning.)
+            and minus ``z`` standard errors. (The names ``'exp'`` and
+            ``'normal'`` were removed in v0.31.)
         method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives

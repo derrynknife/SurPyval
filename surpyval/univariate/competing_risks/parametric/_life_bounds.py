@@ -257,8 +257,16 @@ class LifeBoundsMixin:
                     p, event, alpha_ci, bound, method, n_boot, random_state
                 )
         u = within_one(p)
+        counted = [
+            getattr(getattr(m, "dist", None), "_on_counts", False)
+            for m in self.models.values()
+        ]
         if method == "wald":
             _warn_offsets(self, "quantile_cb")
+            if event is None and any(counted):
+                return _inverted_ff(
+                    self, np.asarray(u, dtype=float), alpha_ci, bound
+                )
 
         def value(fit: _bounds.Refit, at: npt.NDArray) -> npt.ArrayLike:
             if fit.model is None or event in fit.missing:
@@ -274,7 +282,7 @@ class LifeBoundsMixin:
             )
 
         start = float(self.qf(0.0, event))
-        return bounds_over_causes(
+        out = bounds_over_causes(
             self,
             value,
             u.size,
@@ -287,6 +295,14 @@ class LifeBoundsMixin:
             [f"p = {v:g}" for v in u],
             past,
         )
+        if any(counted):
+            # (a count, not a rounding beside it)
+            near = np.round(out)
+            with np.errstate(invalid="ignore"):
+                out = np.where(
+                    np.abs(out - near) <= 1e-9 * (1 + near), near, out
+                )
+        return out
 
     def _net_quantile_cb(
         self: Any,
@@ -456,6 +472,51 @@ class LifeBoundsMixin:
             random_state,
             [f"time {v:g}" for v in t],
         )
+
+
+def _inverted_ff(
+    model: Any, p: npt.NDArray, alpha_ci: float, bound: str
+) -> npt.NDArray:
+    """Wald bounds on the quantiles of a model with causes on counts, as
+    those of a distribution on counts: the quantile is a step function of
+    the parameters, with no gradient to take, so the bounds on ``ff`` are
+    inverted. The lower bound of the quantile is the first time at which
+    the upper bound of ``ff`` reaches ``p``, and the upper one the first at
+    which its lower bound does."""
+    ends = ("lower", "upper") if bound == "two-sided" else (bound,)
+    other = {"lower": "upper", "upper": "lower"}
+    z_alpha = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+    start = min(float(model._support_end(0.0)), 0.0)
+
+    def first(q: float, side: str) -> float:
+        def reached(t: float) -> bool:
+            value = model.cb(t, on="ff", alpha_ci=z_alpha, bound=side)
+            return bool(np.ravel(value)[0] >= q * (1 - 1e-12))
+
+        if not 0 < q < 1:
+            return np.nan
+        lo, hi = start, max(float(model.qf(q)), start + 1.0)
+        if not np.isfinite(hi):
+            hi = start + 1.0
+        while not reached(hi):
+            lo, hi = hi, start + 2 * (hi - start)
+            if hi > 1e15:
+                return np.inf
+        if reached(lo):
+            return lo
+        while hi - lo > 1e-10 * max(1.0, abs(hi)):
+            mid = 0.5 * (lo + hi)
+            if reached(mid):
+                hi = mid
+            else:
+                lo = mid
+        near = float(np.round(hi))
+        return near if abs(hi - near) <= 1e-8 * max(1.0, abs(near)) else hi
+
+    out = np.array(
+        [[first(float(q), other[side]) for side in ends] for q in np.ravel(p)]
+    )
+    return out if bound == "two-sided" else out[:, 0]
 
 
 def _warn_offsets(model: Any, name: str) -> None:
