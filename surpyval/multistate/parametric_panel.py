@@ -355,9 +355,10 @@ def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
             f"stopped after some {SEARCH_STEPS} steps"
         )
     if left > _LEFT:
+        off = "is off by up to {:.1g}" if np.isfinite(left) else "is 0"
         why.append(
             "its hazards are so large, or change so fast, that the "
-            f"likelihood is off by up to {left:.1g} in a step of time"
+            f"likelihood {off.format(left)} in a step of time"
         )
     warn_unverified(
         what,
@@ -376,11 +377,13 @@ def _same(one: float, other: float) -> bool:
 
 def _off_its_grid(lik: Any, joint: Any) -> float:
     """What the log-likelihood of the fit ``joint`` is off by on the grid that
-    it was found on, against one planned at its estimates; 0 within the
-    accuracy of a grid, and where it is not a number (the fit says so)."""
+    it was found on, against one planned at its estimates: 0 within the
+    accuracy of a grid, and infinite where it is not a number there."""
     lik.plan(joint.models)
     own = float(lik.neg_ll(joint.models))
-    if not np.isfinite(own) or _same(own, joint.neg_ll):
+    if not np.isfinite(own):
+        return np.inf
+    if _same(own, joint.neg_ll):
         return 0.0
     return abs(own - joint.neg_ll)
 

@@ -102,3 +102,42 @@ def test_and_so_on_random_samples():
         assert model.neg_ll() == pytest.approx(
             _neg_ll(model, paths), abs=1e-7
         ), paths
+
+
+@pytest.mark.parametrize(
+    "off, said",
+    [(None, "off by up to 0."), (np.inf, "likelihood is 0 in a step")],
+)
+def test_a_likelihood_that_does_not_settle_is_told(monkeypatch, off, said):
+    """The first grid kept to the end, and a likelihood that is not a number
+    on a grid of its own."""
+    from surpyval.multistate import _panel_likelihood
+
+    likelihood = _panel_likelihood.ForwardPanelLikelihood
+    plan, neg_ll = likelihood.plan, likelihood.neg_ll
+    planned = []
+
+    def first_only(self, models):
+        if not planned or planned[0] is not self:
+            plan(self, models)
+        if not planned:
+            planned.append(self)
+
+    def own(self, models):
+        if off is not None and planned and planned[0] is not self:
+            return off
+        return neg_ll(self, models)
+
+    monkeypatch.setattr(likelihood, "plan", first_only)
+    monkeypatch.setattr(likelihood, "neg_ll", own)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = ParametricPanelMultiState.fit(
+            [0, 1, 2, 3] * 6,
+            list("AAAAAAAAAAABAABCAABCAAAB"),
+            np.repeat(np.arange(6), 4),
+            transitions=[("A", "B"), ("B", "C")],
+            dist=sp.Weibull,
+        )
+    assert model.maximum == "unverified"
+    assert any(said in str(w.message) for w in caught)
