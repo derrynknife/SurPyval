@@ -506,6 +506,11 @@ class ParametricProblem(LikelihoodProblem):
         return limits
 
 
+#: The most that the negative log-likelihood may rise from the fit to where
+#: the searches of functions start (``ParametricSearches._lr_of_functions``)
+_LR_THE_SAME = 1e-7
+
+
 class ParametricSearches(EstimateAtOneHalf):
     """The likelihood-ratio searches of a plain :class:`Parametric`
     model ``model``, over its likelihood (``ParametricProblem``). The fit
@@ -1154,6 +1159,57 @@ class ParametricSearches(EstimateAtOneHalf):
             kept[key] = at
         return kept[key]
 
+    def _lr_of_functions(self) -> ParametricSearches:
+        """The searches for a bound on a function: these, but for a fit
+        with a parameter so close to the edge of its space that its
+        coordinate does not tell it from the edge, where the family has no
+        likelihood at the edge itself (``dist._LR_LEAST``). They start
+        further in then (``dist._LR_FROM_THE_EDGE``), if the likelihood is
+        the same there.
+
+        By its edge a parameter is searched as its distance from a point
+        outside the space (``_LRCoord``). With that point 46,350 away, a
+        GeneralizedF's P of 1e-11 rounded to 0: the likelihood at the start
+        itself was ``nan``, no search took a step, and the bound was
+        ``nan``. (A parameter's own bound is walked to, and is as good or
+        better from the fit.)"""
+        inwards = getattr(self.dist, "_LR_FROM_THE_EDGE", {})
+        params = np.asarray(self.params, dtype=float)
+        if not any(params[idx] < value for idx, value in inwards.items()):
+            return self
+        if self._lr_extended() is not None:
+            return self
+        key = (params.tobytes(), id(self.surv_data))
+        kept = self.__dict__.get("_lr_of_functions_kept")
+        if kept is None or kept[0] != key:
+            at = self._lr_told_from_edge(params, inwards)
+            found = self
+            if at is not None:
+                start = copy.copy(self.model)
+                start.params = at
+                found = ParametricSearches(start)
+            kept = self.__dict__["_lr_of_functions_kept"] = (key, found)
+        return kept[1]
+
+    def _lr_told_from_edge(
+        self, params: npt.NDArray, inwards: dict[int, float]
+    ) -> npt.NDArray | None:
+        """``params`` with those moved to their values ``inwards`` that
+        their coordinates do not tell from the edge of their space, or
+        ``None`` where there is none or the likelihood is lower there."""
+        at = np.array(params, dtype=float)
+        coords = self._lr_coords()[0]
+        for idx, value in inwards.items():
+            if idx in self._user_fixed_idx() or not params[idx] < value:
+                continue
+            told = coords[idx].from_u(coords[idx].to_u(params[idx]))
+            if told < self.dist._LR_LEAST[idx]:
+                at[idx] = value
+        if np.array_equal(at, params):
+            return None
+        rise = self._lr_neg_ll(at) - self._lr_neg_ll(params)
+        return at if rise <= _LR_THE_SAME else None
+
     def _lr_on_limits(self, crit: float) -> list:
         """The parts of the region at ``crit`` that are on limits of the
         family (``dist._lr_limit_regions``), each of which gives the ranges
@@ -1650,7 +1706,8 @@ class LikelihoodRatioMixin:
                 return own
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
-            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            searches = self._lr_searches()._lr_of_functions()
+            out = searches._cb_lr(t, on, alpha_ci, bound)
             out = self._lr_out_to_a_second_range(
                 out,
                 lambda searches, crit: searches._cb_lr_at(
@@ -1680,8 +1737,10 @@ class LikelihoodRatioMixin:
         **kwargs: Any,
     ) -> Any:
         """``LikelihoodRatioSearches._summary_cb_lr``."""
-        out = self._lr_searches()._summary_cb_lr(
-            fns, alpha_ci, bound, what, *args, **kwargs
+        out = (
+            self._lr_searches()
+            ._lr_of_functions()
+            ._summary_cb_lr(fns, alpha_ci, bound, what, *args, **kwargs)
         )
         limit_fns = kwargs.get("limit_fns") or (args[1:2] or [None])[0]
         scale = kwargs.get("scale") or (args[:1] or [None])[0]
