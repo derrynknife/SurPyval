@@ -104,9 +104,9 @@ exactly at an age in :math:`F`. Every kind of row is of this form: failures, run
 **Theorem 2.** *At a given value of the first parameter let the density of the age* :math:`y` *be*
 :math:`g(y) e^{\eta \, T(y)} / Z(\eta)`, *with* :math:`T` *strictly monotone and* :math:`\eta` *in an open interval,
 one to one with the second parameter. (a) If every row is an exact failure, the log-likelihood is strictly concave in*
-:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, but where
-no row is more than a unit still running in a window without an end and the law of* :math:`T` *is exponential; then it is linear and not
-level. So (H) holds in both cases.*
+:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, but for one case: the law of* :math:`T` *is exponential, and the range and the window
+of every row both run on to the side on which that law has no end. These are units still running for the Weibull, the Gumbel and the Gompertz, and units
+found failed, not seen late, for the GumbelLEV. Then the log-likelihood is linear and not level. So (H) holds in both cases.*
 
 *Proof.* The derivatives of :math:`\log \int_F g e^{\eta T}` in :math:`\eta` are the mean and the variance of :math:`T` given
 :math:`F`. So a range has the second derivative :math:`\text{Var}(T | E) - \text{Var}(T | F)`, and an exact failure
@@ -206,14 +206,14 @@ So for the Logistic with several ages of entry the way of this page is shut at t
 :math:`\theta` is the sum of the mean of :math:`u` in the window less that in the range. As :math:`\theta \to \infty` it tends to
 :math:`- \sum n (u_p - u_l)`. As :math:`\theta \to 0` a window with an end gives the difference of the two middles (an exact failure being its own
 middle), a unit still running in a window without an end :math:`-(u_p - u_l)`, and a unit known to have failed in a window without an end
-:math:`+\infty`. The slope falls. So there is a best :math:`\theta` *exactly if some range starts after the start of its window, and the sum at*
+:math:`+\infty`. (For the GumbelLEV, where :math:`u = e^{-a y}` falls with the age, read found failed for still running, still running for failed, and the start for the end.) The slope falls. So there is a best :math:`\theta` *exactly if some range starts after the start of its window, and the sum at*
 :math:`\theta \to 0` *is above 0.* If it is not, the best is approached as :math:`\theta \to 0`: that is the edge.
 
 Failures and running units through windows
 ------------------------------------------
 
 The family is a Gompertz with the hazard :math:`\theta e^{b t}`, :math:`b` any number. A unit is seen from :math:`l_j \ge 0` to :math:`x_j > l_j`, with the
-weight :math:`n_j`, and then it failed or was still running. A failure may also be in the data only because it came by an age :math:`r_j \ge x_j`, one of its own
+weight :math:`n_j`, and then it failed or was still running. At least one failed. A failure may also be in the data only because it came by an age :math:`r_j \ge x_j`, one of its own
 for each unit. Let :math:`O` be the failures without such an end, of the weight :math:`n_O`, and :math:`U` those with one.
 
 *A Weibull is the same on the log of the age.* With :math:`y = \log t` the hazard :math:`\theta b t^{b - 1} dt` is :math:`\theta b \, e^{b y} dy`. So all
@@ -247,7 +247,7 @@ under :math:`n(t) e^{b t}`, :math:`n(t)` being the number watched at :math:`t`. 
 .. math:: \sum_O n_i (x_i - \mu) + \sum_U n_i \left[ x_i - \min(\mu, \mu_i) \right] < 0 \quad \text{at } b_1 ,
 
 *then* :math:`g < 0` *at every* :math:`b \ge b_1` *at which there is a best* :math:`\theta`. *And if the same sum with* :math:`\max` *for* :math:`\min` *is above 0 at*
-:math:`b_0`, *then* :math:`g > 0` *at every such* :math:`b \le b_0`. *There is such a* :math:`b_1` *unless one time explains every row, and for a Gompertz there is always
+:math:`b_0`, *then* :math:`g > 0` *at every such* :math:`b \le b_0`. *There is such a* :math:`b_1` *unless each failure is at the last age* :math:`v^*` *at which a unit was watched, or at the end of its own window, and for a Gompertz there is always
 such a* :math:`b_0`.
 
 *(c) For a Weibull let there be no* :math:`O`, *a unit watched from the start up to the log age* :math:`Y`, *and no failure of* :math:`U` *watched from the start. There is no best*
@@ -285,8 +285,8 @@ The slope of :math:`\log A` in :math:`b` is :math:`\mu` and that of :math:`\mu` 
 (a) :math:`\ell` is strictly concave in :math:`c` (Theorem 2). As :math:`c \to \infty` its slope tends to :math:`-1`. As :math:`c \to 0` it tends to :math:`\infty` if :math:`n_O >
 0`, and else to :math:`\sum_U n_i A_i / (2 A) - 1`, as :math:`\psi(w) / w \to \frac12`. :math:`g` is :math:`\ell_b` there (Theorem 1). (b) The slopes of the means are variances, and
 :math:`0 < \psi_i < 1` as :math:`c > 0`. As :math:`b \to \infty`, :math:`\mu` tends to the last age :math:`v^*` at which a unit was watched and :math:`\mu_i` to :math:`r_i`. The sum tends to
-:math:`\sum n_i (x_i - \min(v^*, r_i))`. No term is above 0, and all are 0 only if each failure is at :math:`v^*` or at the end :math:`r_i \le v^*` of its own window: then
-:math:`v^*` explains every row. As :math:`b \to -\infty` for a Gompertz, :math:`\mu` tends to the earliest :math:`l_j` and :math:`\mu_i` to :math:`l_i`, and :math:`x_i > l_i`. (c)
+:math:`\sum n_i (x_i - \min(v^*, r_i))`. No term is above 0, and all are 0 only if each failure is at :math:`v^*` or at the end :math:`r_i \le v^*` of its own window: that is the
+case left out. (On the page ``truncated`` one says that one time then explains every row: a failure at the end of its own window counts as explained by every later time.) As :math:`b \to -\infty` for a Gompertz, :math:`\mu` tends to the earliest :math:`l_j` and :math:`\mu_i` to :math:`l_i`, and :math:`x_i > l_i`. (c)
 :math:`A_i \le (r_i - l_i) e^{b r_i}` and :math:`A \ge n_Y e^{b Y} / b`. So :math:`\sum_U n_i A_i / A` is at most the left side over :math:`n_Y`, which rises with
 :math:`b_0`. Use (a). (d) Theorem 1 (c). :math:`\blacksquare`
 
@@ -296,8 +296,8 @@ For a Weibull a :math:`b_0` is found by (b) or (c) if some unit was watched from
 The count
 ---------
 
-**Theorem 5.** *Let* :math:`b_0 < b_1` *be as in Theorem 4. Where* :math:`n_O = 0` *let* :math:`c` *go on below 0 as the root of* :math:`\ell_c = 0` *with* :math:`\ell_c`
-*continued; the formulas for* :math:`g` *and* :math:`g'` *hold there. Let* :math:`[b_0, b_1]` *be cut into steps, each of one of these kinds:*
+**Theorem 5.** *Let* :math:`b_0 < b_1` *be as in Theorem 4, or* :math:`b_0 = 0` *for a Weibull whose units all entered late. Where* :math:`n_O = 0` *let* :math:`c` *go on below 0 as the root of* :math:`\ell_c = 0` *with* :math:`\ell_c`
+*continued, which there is as long as* :math:`\sum_U n_i A_i > A`; *the formulas for* :math:`g` *and* :math:`g'` *hold there. Let* :math:`[b_0, b_1]` *be cut into steps, each of one of these kinds:*
 
 1. *nowhere on the step is there a root* :math:`c > 0`;
 2. :math:`g \ne 0` *all over it;*
@@ -382,7 +382,7 @@ peaks there are only in the sense that it does not need a fit.
 The count as an integral
 ------------------------
 
-**Theorem 6.** *Let* :math:`[s_0, s_1]` *be a stretch of* :math:`R`, *in any smooth variable* :math:`s` *in the place of* :math:`b`, *and*
+**Theorem 6.** *Let* :math:`[s_0, s_1]` *be a stretch of* :math:`R`, *in any analytic variable* :math:`s` *with a slope above 0* *in the place of* :math:`b`, *and*
 :math:`G(s)` *the slope of* :math:`\ell^*` *there, analytic and not 0 at the two ends. The number of its different zeros between them is*
 
 .. math::
