@@ -193,7 +193,9 @@ unit: counts are shares that add to 1.
      ranges below `x`. So all strict peaks below `g*` are still there for a small `r`;
    - at the offset `x - exp(-T / r)`, with `T > 0` fixed, it tends to `p(T)`, the
      highest value over `(a, b)` of `L(a, b) - (b - 1) T`, where `L` is the old
-     log-likelihood at the offset `x`: step 2 of theorem 4.
+     log-likelihood at the offset `x`: step 2 of theorem 4. (With two different ages `L` falls
+     without end as `b` goes to 0, where `-(b - 1) T` is at most `T`, and at least as
+     fast as linearly as `b` grows: so the highest value is at a point `(a, b)`.)
 4. *A new peak.* `p(0) = P(x)` and `p'(0) = -(b(x) - 1) < 0`, so `p(T) < P(x)` for a
    small `T > 0`. Fix it. `P` is continuous at `x`, so there is an offset `m` between
    `g*` and `x` with `P(m)` above both `p(T)` and `P(g*)`. For a small `r` the new
@@ -210,14 +212,26 @@ at least `K`. QED
 **An example**, with whole counts: Weibull, failures at the ages 10, 11, 17.6 and
 21.6, of which 1, 66, 93 and 45. It has a peak at the offset 0.0022, a dip near 8.8
 and a second peak near 9.92. LogLogistic: ages 10, 11, 33.3 and 64.3, of which 1, 66,
-138 and 21: peaks near -80.9 and 9.988, a dip near 8.6. Four signs of the profile's
-slope show it, +, -, +, -, at the offsets -306, 6.37, 9.69, 9.993 for the first
-(`exact_failures_two_peaks.py`, in 60 digits: the smallest is 2.6e-6 in size).
+138 and 21: peaks near -80.9 and 9.988, a dip near 8.6.
+
+The slope of the profile in the offset has the signs +, -, +, - there, at the offsets
+-306, 6.37, 9.69, 9.993 for the Weibull and -306, -1.4, 9.87, 9.9989 for the
+LogLogistic. `exact_failures_enclosed.py` works them out in interval arithmetic, so
+that rounding is bounded: the best shape is enclosed first, by the signs of a function
+that only falls, and the slope over that enclosure. The one nearest to 0 is 2.6e-6. So
+there is a peak, a dip and a peak; and as the likelihood has no upper limit at the
+first failure, a second dip after them. That is at least four points where the
+likelihood equations hold.
+
+Ties are not needed. The four signs are strict, so they stay when the ages move a
+little. The same script has them for 205 and 226 different ages, each tie spread
+evenly at steps of 0.001 about its age.
 
 So "at most one peak", or at most two solutions of the likelihood equations, is not
-true for a Weibull with an offset: that example has at least three. (A conjecture of that kind
-is said to be in Rockette, Antle and Klimko 1974. We have not seen the paper: what it
-says, and on which data, is to be read before it is cited.)
+true for a Weibull with an offset: that example has at least
+four. (A conjecture of that kind
+is said to be in Rockette, Antle and Klimko 1974. We have not seen that paper: what it
+says, and on which data, is to be read before it is cited, and later work looked for.)
 
 The proof uses a first age that has a very small share of the failures: in both
 examples one of more than 200. How small it must be, and how often real data are like
@@ -234,5 +248,6 @@ that, is not worked out here.
   The many peaks of theorem 1 come from holding the number of parts at two.
 
 `mixture_many_peaks.py`, `offset_many_peaks.py` and `exact_failures_two_peaks.py`
-work out an example of each of theorems 1, 2 and 4 to 6. They are arithmetic
-checks, not evidence for the theorems.
+work out an example of each of theorems 1, 2 and 4 to 6. They are arithmetic checks,
+not evidence for the theorems. `exact_failures_enclosed.py` is a proof for its own
+four samples, as far as mpmath's interval arithmetic can be trusted.

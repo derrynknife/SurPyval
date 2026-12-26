@@ -17,4 +17,4 @@ seed and a number of seconds, unless it says otherwise.
   part that runs to a rate of 0 or infinity, which have no maximum.
 - `how_many_peaks.md`: theorems on the number of peaks, with
   `mixture_many_peaks.py`, `offset_many_peaks.py` and
-  `exact_failures_two_peaks.py`.
+  `exact_failures_two_peaks.py`; `exact_failures_enclosed.py` bounds the rounding.
