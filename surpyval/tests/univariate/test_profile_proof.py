@@ -1108,3 +1108,44 @@ def test_the_most_beyond_a_rate():
             rises += 1
             assert value[1] > value[0]
     assert known and rises
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+@pytest.mark.parametrize("last", [21, 19])
+def test_the_highest_of_two_peaks_is_the_one_kept(name, last):
+    """The data of Theorem 4b with one of the far units a little heavier: the
+    peaks are at a small ``k`` and a large one, and the higher of them is on
+    the side of that unit, whichever is met first."""
+    hours, starts = np.array([1.0, 0.0, 1000.0]), np.array([1.0, 1000.0, 0.0])
+    d = _Data(hours, starts, None, np.array([400, 20, last]))
+    dist = getattr(sp, name)
+    path, _ = two_clocks.path_of(dist, d, 1.0)
+    k = np.geomspace(1e-6, 1e6, 4001)
+    with np.errstate(all="ignore"):
+        y, gone, _ = path.ages(k)
+        value = proof.fit_nodes(path.rows, y, None, gone).value
+        found = proof.peak_inside(path)
+    inner = value[1:-1]
+    at = 1 + np.flatnonzero((inner > value[:-2]) & (inner > value[2:]))
+    assert at.size == 2 and k[at[0]] < 1.0 < k[at[1]]
+    assert abs(value[at[0]] - value[at[1]]) > 0.1
+    best = at[np.argmax(value[at])]
+    assert (k[best] > 1.0) == (found[0] > 1.0)
+    assert abs(np.log(found[0] / k[best])) < 0.02
+
+
+def test_a_peak_at_k_of_0_is_kept():
+    """The first clock alone is a peak, and the second alone does better: the
+    fit starts next to ``k = 0``, as the log of ``k`` has no value there."""
+    hours = [0.77, 186.7, 0.79, 0.89, 1.28, 0.61, 1.37, 0.93, 0.76, 0.9, 1.48]
+    starts = [1.32, 1.24, 0.7, 1.24, 0.72, 0.68, 0.91, 1.3, 1.47, 1.62, 42.2]
+    d = _Data(np.array(hours), np.array(starts), None, None)
+    path, _ = two_clocks.path_of(sp.LogLogistic, d, d.k_ref())
+    assert proof.peak_inside(path)[0] == 0.0
+    with pytest.warns(UserWarning, match="higher still as k goes to inf"):
+        model = sp.LogLogisticEquivalence.fit(hours, starts)
+    assert model.maximum == "local maximum" and model.params[-1] == 0.0
+    # It is the fit to the hours alone
+    alone = sp.LogLogistic.fit(hours)
+    np.testing.assert_allclose(model.params[:2], alone.params, rtol=1e-4)
+    np.testing.assert_allclose(model.neg_ll(), alone.neg_ll(), atol=1e-6)
