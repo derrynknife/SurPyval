@@ -66,7 +66,7 @@ from surpyval.utils.no_maximum_proof import (
 )
 
 from .._prediction import baseline_kind
-from ._ridge import RIDGE_PATHS, Ridge, _lifts, _signs
+from ._ridge import RIDGE_PATHS, Ridge, _lifts, _signs, looked_at_0
 
 #: The baselines whose losses can be paid, and whether by the logs of the ages.
 _PAID = {"Weibull": True, "Gumbel": False, "Gompertz": False}
@@ -120,7 +120,7 @@ _CLEAR = 1e-6
 
 
 def _exact_lifts(
-    data: Any, ridge: Ridge, free: "list[int]"
+    data: Any, start: float, ridge: Ridge, free: "list[int]"
 ) -> "tuple[tuple[float, npt.NDArray], ...] | None":
     """The directions that cancel the baseline at each age after the last
     failure at which a unit was seen alive, worked out in fractions and tried
@@ -146,6 +146,11 @@ def _exact_lifts(
     )
     dead = rows((data.x_l, data.Z_l), (data.x_ir, data.Z_i))
     dead += rows((data.x_tr, data.Z_t))
+    # (nor may a direction take from a hazard at 0, before every ``r``)
+    dead += [
+        (0.0, [exactly(float(v)) for v in z])
+        for z in looked_at_0(data, start)[:, free]
+    ]
     alive = list({(x, *z): (x, z) for x, z in alive}.values())
     out, taken = [], [Fraction(0)] * len(dead)
     for r in sorted({x for x, _ in alive if x > ridge.x_star}):
@@ -155,6 +160,15 @@ def _exact_lifts(
         )
         if u is None:
             return None
+        by = [float(v.get(None, 0)) for v in u]
+
+        def near(z: list, does: Any) -> bool:
+            # (the sums in doubles that :func:`_signs` sorts the rows by)
+            got = sum(float(a) * v for a, v in zip(z, by))
+            return abs(got - float(does)) < 1e-10
+
+        if not all(near(z, -1 if x == r else 0) for x, z in alive):
+            return None
         for k, (b, z) in enumerate(dead):
             does = sum(
                 (a * v.get(None, Fraction(0)) for a, v in zip(z, u)),
@@ -162,12 +176,14 @@ def _exact_lifts(
             )
             if any(0 < abs(does + one) < _CLEAR for one in (0, 1)):
                 return None
+            if not near(z, does):
+                return None
             if does < 0:
                 taken[k] -= does
                 if b < r or not b < ridge.path.reach * ridge.x_star:
                     return None
         every = np.zeros(np.shape(data.Z)[1])
-        every[free] = [float(v.get(None, 0)) for v in u]
+        every[free] = by
         out.append((r, every))
     return tuple(out) if all(share <= 1 for share in taken) else None
 
@@ -179,8 +195,15 @@ def gathers_last(
     one in exact arithmetic too: the coefficients at ``free``, with none other
     than 0 held, give each row that needs one a hazard above 0 and take from
     none, and cancel the baseline at each later age. ``False`` where that is
-    not shown."""
-    lifts = _exact_lifts(data, ridge, free)
+    not shown, and with an age below 0, of which the theorem is not."""
+    ages = (data.x_o, data.x_r, data.x_l, data.x_il, data.x_ir)
+    ages += (data.x_tl, data.x_tr)
+    if ridge.x_star <= 0 or any(
+        np.any(np.isfinite(x) & (x < 0))
+        for x in (np.asarray(age, dtype=float) for age in ages)
+    ):
+        return False
+    lifts = _exact_lifts(data, start, ridge, free)
     if lifts is None:
         return False
     positive, signed = _signs(data, ridge.x_star, start, lifts)

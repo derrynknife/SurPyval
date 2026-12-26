@@ -229,9 +229,13 @@ this path is :math:`s (x - A) + \log s + O(1)`, with :math:`y` the time.
 known time, and let a row say that its unit was still running at :math:`l_i \ge 0` and had
 failed by :math:`b_i \le \infty`, perhaps given that it failed in a window from
 :math:`l_i'` to :math:`b_i'`. Call every :math:`l` and :math:`l'` above 0, and every known
-failure's time, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The support asks
+failure's time above 0, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The support asks
 :math:`H_i \ge 0` at all of them and :math:`h_i \ge 0` at the :math:`l_i` and
 :math:`b_i` at which the unit was looked at.
+
+A Normal, Gumbel, Logistic or GumbelLEV baseline starts below 0. With one of these a unit can have failed at 0,
+or have been looked at then: a unit *seen at 0*. There :math:`H_i = H_0(0)`, whatever :math:`\beta` is, and
+:math:`h_i = h_0(0) + \beta' Z_i`. No time is below 0, :math:`A` and every dead time are above 0.
 
 **Theorem A11.** *Let the baseline have (i) to (iii). Suppose that*
 
@@ -240,11 +244,11 @@ failure's time, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The s
    every other alive time; at a dead time* :math:`b < r`, :math:`u_r' Z \ge 0`; *at one*
    :math:`b \ge r`, :math:`u_r' Z \ge -1`; *and the negative ones among the*
    :math:`u_r' Z` *of a dead time add to no less than -1. A dead time at which one is
-   negative is below* :math:`\varrho A`;
-2. *some* :math:`d` *has* :math:`d' Z \ge 0` *at every alive or dead time but* :math:`A`
-   *and the dead times after it at which no* :math:`u_r' Z = -1` *with* :math:`r = b`, *and*
-   :math:`d' Z > 0` *at every failure before* :math:`A` *and at every dead time that is
-   before* :math:`A`, *or at which some* :math:`u_r' Z = -1` *with* :math:`r = b`.
+   negative is below* :math:`\varrho A`. *At a unit seen at 0,* :math:`u_r' Z \ge 0`;
+2. *some* :math:`d` *has* :math:`d' Z \ge 0` *at every alive time but* :math:`A` *and at every unit seen at 0, and*
+   :math:`d' Z > 0` *at every failure before* :math:`A`, *one at 0 included, and at every dead time that is
+   before* :math:`A`, *or at which some* :math:`u_r' Z = -1` *with* :math:`r = b`, *but for the dead times at which
+   some* :math:`u_r' Z > 0`. *Of the other dead times nothing is asked.*
 
 *Then* :math:`\ell` *has no upper limit.*
 
@@ -255,9 +259,12 @@ failure's time, *alive*, and every finite :math:`b` and :math:`b'` *dead*. The s
 :math:`t d' Z` for :math:`t \ne A` and :math:`H^* + A d' Z` for :math:`t = A`, as in Theorem
 A1, and failures at :math:`A` have :math:`h_i \to \infty`.
 
+*A unit seen at 0* has :math:`H_i = H_0(0) \to 0` by (i), and :math:`h_i \ge d' Z + \sum_r \gamma(r) u_r' Z \ge d' Z`,
+which is at least 0, and above 0 at a failure.
+
 *At a dead time* :math:`b`, :math:`H_i(b) = b \, [\gamma(b) + d' Z + \sum_r \gamma(r) u_r'
 Z]`. If :math:`b \le A` every :math:`u_r' Z \ge 0`. So :math:`H_i(b)` tends to
-:math:`\infty`, or to :math:`b d' Z > 0`, or for :math:`b = A` to :math:`H^* + A d' Z > 0`.
+:math:`\infty`, and :math:`h_i(b)` with it, if one of them is above 0, or else to :math:`b d' Z > 0`, or for :math:`b = A` to :math:`H^* + A d' Z > 0`.
 Let :math:`b > A`. By (iii) there is a :math:`\kappa > 1` with :math:`x h_0(x) / H_0(x) \ge
 \kappa` from the first late :math:`r` to :math:`b`, from some point of the path on (it is
 enough here that the bounds behind (iii) hold evenly there, as those above do). As
