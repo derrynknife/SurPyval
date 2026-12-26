@@ -156,3 +156,32 @@ def test_with_many_windows_nothing_is_said():
     rows = proof.Rows(k + 1, k + 2, k, k + 3, np.ones(d), d + 3)
     answer = window_ceiling(rows, np.full(d + 3, 1 / (d + 3)))
     assert (answer.top, answer.exists, answer.boxes) == (None, False, 0)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("size", [1000.0, 0.001])
+def test_the_gap_is_in_the_units_of_the_weights(size):
+    """As ``maximum_gap`` is: of the likelihood of the weights given."""
+
+    def checked(xl, xr, tl, tr, n):
+        rows = {"xl": xl, "xr": xr, "c": [2] * 4, "tl": tl, "tr": tr, **KM}
+        plain = sp.Turnbull.fit(**rows, n=n).maximum_check()
+        w = size * np.array(n, dtype=float)
+        return plain, sp.Turnbull.fit(**rows, w=w).maximum_check()
+
+    inf = np.inf
+    plain, weighted = checked(
+        [3, 2, 1, 0],
+        [4, 4, 3, 2],
+        [1, 1, -inf, -inf],
+        [4, 4, inf, 3],
+        [6, 7, 4, 2],
+    )
+    assert plain.status == weighted.status == "beaten"
+    assert weighted.by == pytest.approx(size * plain.by, rel=1e-4)
+    plain, weighted = checked(
+        [0, 1, 0, 3], [1, 3, 1, 4], [0, 0, 0, 2], [4, 4, 2, 4], [1, 1, 30, 4]
+    )
+    assert plain.status == weighted.status == "proven"
+    # (the search may end at other boxes: within the limit, times the weights)
+    assert 1e-3 < weighted.gap / (size * plain.gap) < 1e3

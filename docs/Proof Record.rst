@@ -1058,7 +1058,7 @@ Non-parametric curves
      - Enough, *proven*: :doc:`Theorem 9 </proofs/nonparametric>`, :doc:`Theorem 13 </proofs/nonparametric>`
      - More than one, the most not known, *proven*: :doc:`Theorem 16 </proofs/nonparametric>`
      - Open
-     - On request: Up to six different windows, unless the search takes too many steps. It says so too where a better curve is found., *written, not read*: :doc:`Theorem 31 </proofs/nonparametric>`
+     - On request: Up to six different windows, unless the search takes too many steps. It says so too where a better curve is found., *proven*: :doc:`Theorem 31 </proofs/nonparametric>`
      - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
    * - ``CompetingRisks`` of interval censored data
      - Any that it takes

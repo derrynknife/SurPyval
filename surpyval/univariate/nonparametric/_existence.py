@@ -14,6 +14,7 @@ import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.weights import as_weighted
 
 from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
 
@@ -112,12 +113,14 @@ def curve_check(model: Any) -> MaximumCheck:
     if not any(_truncated(model)):
         return MaximumCheck.not_known("the search stopped short")
     found = search(*fitted_masses(model.data, model.x, model.R))
+    # (searched with weights of mean 1, and said of those given)
+    unit = as_weighted(1.0, model.data["n"], model.data.get("w"))
     by = _named(12, 14, 15, 29, 30, 31)
     if found.better is not None:
         curve = 1.0 - np.cumsum(found.better)[: len(model.x)]
         answer = MaximumCheck.beaten(
             np.clip(curve, 0.0, 1.0),
-            found.by,
+            found.by * unit,
             "the likelihood has more than one peak, or the search stopped "
             "short: params is the survival at model.x of a better curve",
             exists=True if found.exists else None,
@@ -126,7 +129,7 @@ def curve_check(model: Any) -> MaximumCheck:
         return replace(answer, exists_theorem=by if found.exists else None)
     if found.gap is not None and found.gap <= PROVEN_WITHIN:
         answer = MaximumCheck.proven(
-            found.gap,
+            found.gap * unit,
             f"{found.boxes} boxes of the windows' probabilities have a "
             "ceiling no higher",
             exists=True if found.exists else None,
