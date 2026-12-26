@@ -790,7 +790,7 @@ class MemoryCount:
         """
         least, nodes = LEVELS[level]
         first = self._state(now, failures) if start is None else start
-        b = self._first_cell(first, now, float(times[-1]), nodes)
+        b = opening = self._first_cell(first, now, float(times[-1]), nodes)
         a = now
         held = [first]  # (by the number of failures, if so asked)
         found = np.zeros((len(times), 1))
@@ -806,6 +806,8 @@ class MemoryCount:
                 b = end
             elif b > a + 0.7 * (end - a):
                 b = a + 0.5 * (end - a)
+            if b <= a < end:
+                raise NotResolved
             cell = self._cell(held, a, b, least, nodes)
             if cell is None:
                 b = a + 0.4 * (b - a)
@@ -853,7 +855,9 @@ class MemoryCount:
             if len(held[0][3]) > 2000 or by_number:
                 held = [self._living(source, b) for source in held]
             total = max(float(gained.sum()), 1e-300)
-            b = a + min(0.9 * _MOST / total * width, a - now)
+            # (one of the times can be the start itself)
+            grown = min(0.9 * _MOST / total * width, a - now)
+            b = a + grown if a > now else opening
         return found if by_number else found[:, 0]
 
     def chances(
@@ -958,11 +962,14 @@ class MemoryCount:
         a, width = b, b
         here = [count, *self._slopes(held, a)]
         tried = 0
+        # (a cell reaches a little further where that is the end, unless one
+        # to the end has just been too wide)
+        reach = 1.2
         while a < last:
             tried += 1
             if tried > len(times) / 3 or not np.all(np.isfinite(here)):
                 return None
-            b = last if a + 1.2 * width >= last else a + width
+            b = last if a + reach * width >= last else a + width
             c = 0.5 * (a + b)
             half = step(held, a, c)
             whole = None if half is None else step(half[0], c, b)
@@ -983,7 +990,7 @@ class MemoryCount:
             ) / max(middle[0], 1.0)
             grow = 0.9 * (16.0 * close / max(miss, 1e-300)) ** (1 / 6)
             if grow < 0.9:
-                width = (b - a) * max(grow, 0.2)
+                width, reach = (b - a) * max(grow, 0.2), 1.0
                 continue
             inside = (times > a) & (times <= b)
             curve = BPoly.from_derivatives([a, c, b], [here, middle, end])
@@ -992,7 +999,7 @@ class MemoryCount:
             if end[0] > _MOST_FAILURES:
                 raise NotResolved
             width = (b - a) * min(grow, 2.0, 1.8 * _MOST / gained)
-            held, here, a = whole[0], end, b
+            held, here, a, reach = whole[0], end, b, 1.2
             width = min(width, a)
         return found
 
