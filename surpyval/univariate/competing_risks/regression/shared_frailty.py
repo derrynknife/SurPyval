@@ -120,6 +120,7 @@ from surpyval.univariate.regression.frailty.frailty_fitter import (
     held_covariance,
     settle_on_zero_variance,
     warn_boundary,
+    warn_large_variance,
 )
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import (
@@ -2058,6 +2059,8 @@ def _fit_rows(
     model._covariance = cov
     if theta_zero:
         warn_boundary("gamma", lik.n_groups, tied is not None)
+    else:
+        warn_large_variance(float(at[-1]), found_at["maximum"])
     model.frailties = {
         label: float(u)
         for label, u in zip(rows.labels, lik.posterior_means(at))

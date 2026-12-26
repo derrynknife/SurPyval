@@ -103,7 +103,12 @@ from ..semi_parametric_regression_model import (
 from ._cox_curve_bounds import CoxFrailtyCurvesMixin
 from ._variance_proof import Ceiling
 from .families import LAPLACE_FAMILIES, check_family
-from .frailty_fitter import FLAT, _log_rising_ratio, grouped_data
+from .frailty_fitter import (
+    FLAT,
+    _log_rising_ratio,
+    grouped_data,
+    warn_large_variance,
+)
 from .frailty_model import _SharedFrailty
 
 _TIE_METHODS = ("efron", "breslow")
@@ -1146,6 +1151,8 @@ class CoxFrailtyFitter(FitterRepr):
         if proof.gap is not None and maximum in PASSED_CHECKS:
             model.maximum = reached(True, proven=True)
             model.maximum_gap = proof.gap
+        if theta is None:
+            warn_large_variance(float(model.theta), model.maximum)
         return model
 
     @takes_unit
