@@ -95,10 +95,13 @@ read = [
     "proofs/other_measures: Theorem 5",
     "proofs/other_measures: Theorem 6",
     "proofs/other_measures: Theorem 7",
+    "proofs/other_measures: Theorem 8",
     "proofs/other_measures: Theorem 9",
     "proofs/other_measures: Theorem 10",
     "proofs/other_measures: Theorem 11",
     "proofs/other_measures: Theorem 12",
+    "proofs/other_measures: Theorem 13",
+    "proofs/other_measures: Theorem 14",
     "proofs/other_measures: Theorem 15",
     "proofs/other_measures: Theorem 16",
     "proofs/other_measures: Theorem 17",
@@ -109,6 +112,8 @@ read = [
     "proofs/other_measures: Theorem 22",
     "proofs/other_measures: Theorem 23",
     "proofs/other_measures: Theorem 24",
+    "proofs/other_measures: Theorem 25",
+    "proofs/other_measures: Theorem 26",
 ]
 
 # ==== _ONE_SAMPLE =======================================================

@@ -51,7 +51,9 @@ of :math:`X` and :math:`Y`.)
 lowest point, no other point with a slope of zero, and there* :math:`s > 0`, *so
 that the line is a member of the family. This holds too if the ages of units
 still running are plotted with the position of the failure before them*
-(``on_d_is_0=True``). *For any* :math:`(s, c)` *with residuals*
+(``on_d_is_0=True``; *one still running before the first failure has a chance of
+failure of 0, which is at minus infinity on the scale of a family with two
+numbers, and is not plotted*). *For any* :math:`(s, c)` *with residuals*
 :math:`e_i = Y_i - s X_i - c`
 
 .. math::
@@ -81,9 +83,10 @@ good. The fit is refused.
 
 *Through the origin.* :math:`S` is a parabola in :math:`s`, with one lowest
 point at :math:`s = \sum X_i Y_i / \sum X_i^2`. The positions of these families
-are minus the log of a chance of survival, or its root, and so above 0, as are
-the :math:`X_i`: :math:`s > 0`. The difference is completing the square.
-:math:`\blacksquare`
+are minus the log of a chance of survival, or its root. That of a failure is
+above 0, and that of a unit still running is 0 (before the first failure) or
+above. The :math:`X_i` are above 0. So :math:`\sum X_i Y_i > 0` and
+:math:`s > 0`. The difference is completing the square. :math:`\blacksquare`
 
 *An offset of the Exponential and the Rayleigh.* The line is that of Theorem 1
 against the age, and the offset is where it crosses 0, :math:`\gamma = -c / s`.

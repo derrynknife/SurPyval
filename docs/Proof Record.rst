@@ -1377,10 +1377,10 @@ Other measures
    * - Exponential, Rayleigh, with ``how="MPS"``
      - Any with no window
      - MPS
-     - Exact condition, *written, not read*: :doc:`Theorem 8 </proofs/other_measures>`
-     - One, *written, not read*: :doc:`Theorem 8 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 8 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 8 </proofs/other_measures>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 8 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 8 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/fitters/spacings_proof.py``
    * - Exponential, Rayleigh, with ``how="MPS"`` and an offset
      - Failures at two different ages or more, and any running units
@@ -1412,7 +1412,7 @@ Other measures
      - Exact condition, *proven*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
      - ``univariate/parametric/fitters/offset_spacings.py``
    * - The other fits with ``how="MPS"``
      - Other families, windows and options
@@ -1433,10 +1433,10 @@ Other measures
    * - Exponential, Rayleigh, with ``how="MSE"``
      - Any that it takes
      - MSE
-     - Exact condition, *written, not read*: :doc:`Theorem 26 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 26 </proofs/other_measures>`
      - More than one, the most not known, *argued*
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 18 </proofs/other_measures>`, :doc:`Theorem 26 </proofs/other_measures>`
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/other_measures>`, :doc:`Theorem 26 </proofs/other_measures>`
      - ``univariate/parametric/fitters/squares_proof.py``
    * - Gamma, with ``how="MSE"``
      - The first age is that of a failure, and there are failures at two different ages or more
@@ -1591,7 +1591,7 @@ Other measures
 
 - **Exponential, Rayleigh, with how="MPS"** (Any with no window)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 8 </proofs/other_measures>`) Some unit is known to have failed, and some to have lasted past age 0. One exact failure does both.
+  - *Exactly when:* (*proven*: :doc:`Theorem 8 </proofs/other_measures>`) Some unit is known to have failed, and some to have lasted past age 0. One exact failure does both.
   - *Just enough:* ``sp.Exponential.fit([4], how="MPS")``
   - *Just short:* ``sp.Exponential.fit([4, 5], c=[1, 1], how="MPS")``
 
@@ -1630,7 +1630,7 @@ Other measures
 
 - **Exponential, Rayleigh, with how="MSE"** (Any that it takes)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 26 </proofs/other_measures>`) Some unit is known to have failed.
+  - *Exactly when:* (*proven*: :doc:`Theorem 26 </proofs/other_measures>`) Some unit is known to have failed.
   - *Just enough:* ``sp.Exponential.fit([4], how="MSE")``
   - *Just short:* ``sp.Exponential.fit([4, 5], c=[1, 1], how="MSE")``
 
