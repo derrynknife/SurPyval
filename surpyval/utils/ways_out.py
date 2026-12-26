@@ -1742,7 +1742,10 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
                 from surpyval.utils.weights import refuse_unsupported_weights
 
                 raise refuse_unsupported_weights(
-                    args[0] if args else None, method.__qualname__, weights
+                    args[0] if args else None,
+                    method.__qualname__,
+                    weights,
+                    module=method.__module__,
                 )
             if bayesian:
                 with in_bayesian_words():

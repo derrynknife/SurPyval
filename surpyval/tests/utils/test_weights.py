@@ -470,3 +470,24 @@ def test_a_fit_that_refuses_w_does_not_say_that_fit_takes_it(fitter, fits):
     assert "w" in inspect.signature(fitter.fit).parameters
     text = str(refuse_unsupported_weights(sp.CoxPH, "fit_case_cohort"))
     assert "follow from how it was drawn" in text
+
+
+def test_a_recurrent_fit_refusing_weights_does_not_advise_counts():
+    """In recurrent data ``n`` counts events (and is refused above 1 on an
+    exact event's row), not identical units: a recurrent fitter's refusal
+    of ``w`` does not send the user to ``n``, wherever the refusal is
+    raised (a fit on the class, or one that takes the data first)."""
+    from surpyval import recurrent
+
+    refused = 0
+    for name in dir(recurrent):
+        fitter = getattr(recurrent, name)
+        if name.startswith("_") or not hasattr(fitter, "fit"):
+            continue
+        try:
+            fitter.fit([1, 2, 3, 4], i=[1, 1, 2, 2], c=[0, 1, 0, 1], w=[1] * 4)
+        except Exception as error:
+            if "does not take weights" in str(error):
+                refused += 1
+                assert "counts, n" not in str(error), name
+    assert refused >= 9

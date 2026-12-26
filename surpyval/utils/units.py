@@ -347,7 +347,10 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
             from surpyval.utils.weights import refuse_unsupported_weights
 
             raise refuse_unsupported_weights(
-                args[0] if args else None, method.__qualname__, weight_arg
+                args[0] if args else None,
+                method.__qualname__,
+                weight_arg,
+                module=method.__module__,
             )
         canonical = normalise_unit(unit)
         if bayesian:
