@@ -291,3 +291,14 @@ def test_a_bootstraps_refits_have_one_start(monkeypatch):
             [50.0], Z[0], method="bootstrap", n_boot=8, random_state=1
         )
     assert np.all(np.isfinite(band))
+
+
+def test_a_scale_too_large_to_square_is_no_reason_to_fail():
+    # Its Hessian on the log scale overflows: "SVD did not converge"
+    x = [129.31, 8.89, 58.41, 0.84, 2.31, 317.5, 26.36, 125.94, 95.07, 3.08]
+    x += [15.36, 118.7, 7.63, 10.84, 29.36, 48.77, 40.84, 111.85, 28.76, 9.51]
+    z = [2022, 2015, 2020, 2019, 2019, 2024, 2020, 2024, 2019, 2019]
+    z += [2022, 2022, 2015, 2018, 2023, 2024, 2017, 2022, 2020, 2016]
+    model = quietly(sp.PH(sp.LogLogistic), x, z)
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(100.716424, abs=1e-6)

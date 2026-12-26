@@ -447,7 +447,8 @@ def rises_straight(
         if at[j] >= 0.0:
             on = np.arange(at.size) == j
             scale = np.where(on, at + 1.0, 1.0)
-            H = np.outer(scale, scale) * H + np.diag(on * scale * g)
+            with np.errstate(all="ignore"):
+                H = np.outer(scale, scale) * H + np.diag(on * scale * g)
             at = np.where(on, np.log1p(np.abs(at)), at)
 
             def on_log(v: Any) -> Any:
@@ -456,6 +457,9 @@ def rises_straight(
 
             fun = on_log
 
+    if not np.all(np.isfinite(H)):
+        # (on the log scale: a scale of 1e200 overflows, and says nothing)
+        return False
     with np.errstate(all="ignore"):
         d = _line_derivatives(fun, *_profile(fun, at, H, j))
     if d is None:
