@@ -88,7 +88,12 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._covered import best_start, nothing_bounded, rises_without_limit
+from ._covered import (
+    best_start,
+    closes_on_one_age,
+    nothing_bounded,
+    rises_without_limit,
+)
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -3729,6 +3734,128 @@ def _said_of_far(
     )
 
 
+def _from_the_best(
+    searched: Callable,
+    transform: Callable,
+    params: "npt.ArrayLike | None",
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+    closes: "Callable[[npt.NDArray], bool]",
+) -> "tuple[SearchVerdict, npt.NDArray, tuple[float, npt.NDArray] | None]":
+    """:func:`_from_another`, from the best that a look over every baseline
+    met; and, where the likelihood is higher with a baseline that ``closes``
+    on one age, by how much and where. An ordinary peak is not left for one that does, or for one that
+    ran off: the first is there only as a covariate is far from 0."""
+    if params is None:
+        return verdict, start, None
+    second = np.asarray(transform(np.asarray(params)), dtype=float)
+    other = searched(second)
+    gain = float(verdict.res.fun - other.res.fun)
+    settled = verdict.maximum in PASSED_CHECKS
+    if other.maximum in PASSED_CHECKS:
+        if not gain > GAIN_TOL:
+            return verdict, start, None
+        if not closes(np.asarray(other.res.x, dtype=float)):
+            return other, second, None
+        beside = (gain, np.asarray(other.res.x, dtype=float))
+        return verdict, start, beside if settled and gain > HIGHER else None
+    if settled:
+        return verdict, start, None
+    verdict, start = _from_another(
+        lambda _: other, transform, params, verdict, start
+    )
+    return verdict, start, None
+
+
+def _no_more_than_local(
+    model: ParametricRegressionModel,
+    beside: "tuple[float, npt.NDArray] | None",
+    natural: "Callable[[npt.NDArray], Any]",
+    data: SurpyvalData,
+) -> None:
+    """Call the fitted ``model`` a local maximum where its likelihood has no
+    upper limit, or is higher with a baseline that closes on one age
+    (``beside``, of :func:`_from_the_best`). Of that it warns, and keeps those
+    parameters for ``maximum_check``."""
+    if model.maximum in (*PASSED_CHECKS, "unverified") and (
+        not estimates_only_active() and rises_without_limit(model)
+    ):
+        model.maximum, model._no_highest_point = "local maximum", True
+    if beside is None or (
+        model.maximum not in (*PASSED_CHECKS, "local maximum")
+    ):
+        return
+    gain, at = beside
+    model.maximum = "local maximum"
+    model._higher_point = np.asarray(natural(at), dtype=float)
+    warn_local_maximum(
+        "the log-likelihood is {:.3g} higher with a baseline that closes on "
+        "one age (its failures all but at once), which is there only as a "
+        "covariate is far from 0: the baseline is the life at Z = 0".format(
+            as_weighted(gain, data.n, data.w)
+        ),
+        "The estimates reported are those of the ordinary peak",
+        "use fit(..., center=True), which has the baseline at the covariate "
+        "means; maximum_check() gives the higher point",
+    )
+
+
+def _between_the_limits(
+    fitter: Any,
+    data: SurpyvalData,
+    verdict: SearchVerdict,
+    bounds: Any,
+    pmap: "dict[str, int]",
+    maps: "tuple[Callable, Callable, Callable]",
+    searched_for: "list[int]",
+    searched: Callable,
+) -> "tuple[SearchVerdict, list[str], npt.NDArray | None, float | None]":
+    """The search's ``verdict`` between limits that the user gave to the
+    coefficients, taken to the best of the values allowed (:func:`best_within`)
+    where it is in doubt or near one; what it says of a fit that ends on some,
+    ``["b >= 0"]``, and its parameters and ``neg_ll`` then. ``maps`` go to the
+    search's scale, and back from that of the parameters ``searched_for`` and
+    of all."""
+    transform, natural, inv_trans = maps
+    k = fitter.k_dist
+    found = np.asarray(natural(verdict.res.x), dtype=float)
+    if verdict.maximum in PASSED_CHECKS and not near_a_limit(
+        found, bounds, k, data.Z
+    ):
+        return verdict, [], None, None
+    within = best_within(
+        functools.partial(fitter.neg_ll, data),
+        found,
+        bounds,
+        k,
+        (transform, inv_trans),
+        tuple(set(range(k + len(pmap))) - set(searched_for)),
+        data.Z,
+    )
+    level = 1e-9 * max(1.0, abs(float(verdict.res.fun)))
+    if within is None or within.neg_ll > verdict.res.fun + level:
+        return verdict, [], None, None
+    if within.on:
+        names = {k + number: name for name, number in pmap.items()}
+        said = [
+            f"{names[i]} {'<=' if side > 0 else '>='} {within.params[i]:.6g}"
+            for i, side in sorted(within.on.items())
+        ]
+        verdict = verdict._replace(
+            maximum=reached(True), runaway=[], baseline=(), gap=None
+        )
+        return verdict, said, within.params, within.neg_ll
+    if verdict.maximum not in PASSED_CHECKS:
+        # A peak inside the limits, that the search did not come to
+        start = np.asarray(transform(within.params), dtype=float)
+        other = searched(start[searched_for])
+        if other.maximum in PASSED_CHECKS and (
+            other.res.fun <= verdict.res.fun + level
+        ):
+            verdict = other
+    return verdict, [], None, None
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -3864,7 +3991,7 @@ def fit_log_linear(
             verdict = searched(init_t)
         else:
             verdict, init_t = _from_inside(fun, searched, transform, inside)
-        better = None
+        better = beside = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
 
@@ -3902,17 +4029,17 @@ def fit_log_linear(
                     law_of(kind, fitter.dist)[1],
                 )
             before = float(verdict.res.fun)
-            verdict, init_t = _from_another(
-                searched,
-                transform,
-                (
-                    best_start(kind, fitter.dist, data)
-                    if nothing_bounded(phi_bounds, data.Z)
-                    else None
-                ),
-                verdict,
-                init_t,
-            )
+            if nothing_bounded(phi_bounds, data.Z):
+                verdict, init_t, beside = _from_the_best(
+                    searched,
+                    transform,
+                    best_start(kind, fitter.dist, data),
+                    verdict,
+                    init_t,
+                    lambda u: closes_on_one_age(
+                        fitter.dist, inv_trans(const(u)), data.x
+                    ),
+                )
             if better is not None:
                 # (what is left of it)
                 better -= before - float(verdict.res.fun)
@@ -3924,44 +4051,17 @@ def fit_log_linear(
         free = nothing_bounded(phi_bounds, data.Z)
         on_bounds: list[str] = []
         params = neg_ll = None
-        found = np.asarray(inv_trans(const(verdict.res.x)), dtype=float)
-        if not free and (
-            verdict.maximum not in PASSED_CHECKS
-            or near_a_limit(found, bounds, fitter.k_dist, data.Z)
-        ):
-            k = fitter.k_dist
-            searched_for = free_parameters(fitter, fixed, pmap)
-            within = best_within(
-                functools.partial(fitter.neg_ll, data),
-                found,
+        if not free:
+            verdict, on_bounds, params, neg_ll = _between_the_limits(
+                fitter,
+                data,
+                verdict,
                 bounds,
-                k,
-                (transform, inv_trans),
-                tuple(set(range(k + len(pmap))) - set(searched_for)),
-                data.Z,
+                pmap,
+                (transform, lambda u: inv_trans(const(u)), inv_trans),
+                free_parameters(fitter, fixed, pmap),
+                searched,
             )
-            level = 1e-9 * max(1.0, abs(float(verdict.res.fun)))
-            if within is None or within.neg_ll > verdict.res.fun + level:
-                pass
-            elif within.on:
-                params, neg_ll = within.params, within.neg_ll
-                names = {k + number: name for name, number in pmap.items()}
-                on_bounds = [
-                    f"{names[i]} {'<=' if side > 0 else '>='} "
-                    f"{params[i]:.6g}"
-                    for i, side in sorted(within.on.items())
-                ]
-                verdict = verdict._replace(
-                    maximum=reached(True), runaway=[], baseline=(), gap=None
-                )
-            elif verdict.maximum not in PASSED_CHECKS:
-                # A peak inside the limits, that the search did not come to
-                start = np.asarray(transform(within.params), dtype=float)
-                other = searched(start[searched_for])
-                if other.maximum in PASSED_CHECKS and (
-                    other.res.fun <= verdict.res.fun + level
-                ):
-                    verdict = other
         # (its steps know of no limits on the coefficients: with some, only
         # from a peak inside them, which is then the only one)
         inside_them = verdict.maximum in PASSED_CHECKS and not on_bounds
@@ -4074,10 +4174,7 @@ def fit_log_linear(
         centring,
         elsewhere,
     )
-    if model.maximum in (*PASSED_CHECKS, "unverified") and (
-        not estimates_only_active() and rises_without_limit(model)
-    ):
-        model.maximum, model._no_highest_point = "local maximum", True
+    _no_more_than_local(model, beside, lambda u: inv_trans(const(u)), data)
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
     model._runaway = verdict_limits(

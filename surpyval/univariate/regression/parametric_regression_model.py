@@ -379,6 +379,9 @@ class ParametricRegressionModel(
     #: the data has no highest point (``no_maximum.state_of_checks``): some
     #: ``Distributional`` fits.
     _no_highest_point: bool = False
+    #: Parameters with a higher likelihood that the fit knows of and passed
+    #: over; not saved.
+    _higher_point: "npt.NDArray | None" = None
     #: The most the log-likelihood can be below its maximum, over every
     #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them

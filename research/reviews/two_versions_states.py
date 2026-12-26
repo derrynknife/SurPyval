@@ -1,7 +1,7 @@
 """Causes with windows, visits and spells with unknown times: the same data
 fitted in two checkouts. `run OUT GROUP SEED N [check]` in each; `compare NEW
 OLD`. The seeds were fixed before any result was seen."""
-import json, sys, time, warnings
+import json, signal, sys, time, warnings
 import numpy as np
 
 ODD = ["plain"] * 6 + ["alike", "end", "one", "single", "tiny", "huge", "ties", "counts"]
@@ -74,6 +74,12 @@ def spells(rng):
     lo, hi, e, st, tl, i = map(list, zip(*rows)); f = {"tiny": 1e-6, "huge": 1e6}.get(odd, 1.0)
     return dict(kind="spells", odd=odd, chain=chain, x=np.c_[lo, hi] * f, e=e, s=st, tl=np.array(tl) * f, i=i, moves=moves, law=str(rng.choice(["Exponential", "Exponential", "Weibull", "Mine"])), clock=str(rng.choice(["forward", "reset"])))
 
+LONGEST = 40
+
+class TooLong(BaseException): pass
+
+def too_long(*_): raise TooLong(f"more than {LONGEST} s")
+
 GROUPS = dict(causes=causes, visits=visits, spells=spells)
 
 def mine(s):
@@ -124,9 +130,10 @@ def run(out, group, seed, n, check):
         row = dict(i=i, what=what)
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always"); t = time.perf_counter()
+            signal.signal(signal.SIGALRM, too_long); signal.alarm(LONGEST)
             try: m = fit(s, d, own)
-            except Exception as e: row["error"] = f"{type(e).__name__}: {e}"[:400]
-            row["ms"] = 1e3 * (time.perf_counter() - t)
+            except (Exception, TooLong) as e: row["error"] = f"{type(e).__name__}: {e}"[:400]
+            signal.alarm(0); row["ms"] = 1e3 * (time.perf_counter() - t)
         row["said"] = [f"{v.category.__name__}: {v.message}"[:220] for v in w]
         if "error" not in row:
             try:
@@ -143,6 +150,7 @@ def compare(new, old):
         assert p["what"] == q["what"]
         for r, who in ((p, "NEW"), (q, "OLD")):
             if "after" in r: print("AFTER", who, p["i"], p["what"], r["after"])
+        if "TooLong" in p.get("error", "") + q.get("error", ""): n[f'too long: new {"TooLong" in p.get("error", "")}, old {"TooLong" in q.get("error", "")}'] += 1; print("LONG", p["i"], p["what"], p["ms"], q["ms"], p.get("ll"), q.get("ll")); continue
         if "error" in p or "error" in q:
             n["both refused" if "error" in p and "error" in q else "refused now" if "error" in p else "fitted now"] += 1
             if "error" not in q or ("error" in p and p["error"] != q["error"]) : print("REFUSED" if "error" not in q else "WORDS", p["i"], p["what"], "|", p["error"], "| was", q.get("maximum", q.get("error")), q.get("ll"))

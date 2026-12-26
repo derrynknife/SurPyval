@@ -19,7 +19,10 @@ from surpyval.univariate.regression._baseline_cover import (
     Problem,
 )
 from surpyval.univariate.regression._baseline_curves import curve_of
-from surpyval.univariate.regression._covered import cover_proof
+from surpyval.univariate.regression._covered import (
+    closes_on_one_age,
+    cover_proof,
+)
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.proportional_hazards import (
     proportional_hazards_fitter,
@@ -394,16 +397,80 @@ FAR = {
     "PH(LogLogistic)": [8.9, 22.3, 10.2, 6.2, 14.9, 7.6]
     + [12.7, 5.9, 14.3, 14.6, 6.8, 9.5],
 }
-#: What the search from the fit without covariates stopped at.
-SHORT = {"LogisticPH": 35.9179, "PH(LogLogistic)": 34.2991}
+#: The log-likelihood of the ordinary peak, less the sign.
+PEAK = {"LogisticPH": 35.9179, "PH(LogLogistic)": 34.2991}
 
 
 @pytest.mark.parametrize("name", FAR)
-def test_the_higher_of_two_peaks_is_found_far_from_0(name):
-    """Two peaks: the search stopped at the lower, 1.0 below."""
+def test_a_peak_is_not_left_for_a_baseline_that_closes_on_one_age(name):
+    """It is higher by 1.0, with 98% of the baseline's failures in 0.6% of the
+    ages' range or less, and only as the covariate is far from 0: the fit is
+    the ordinary peak, says so, and says where the other is."""
     Z = np.repeat([30.0, 31.0], 6)
-    m = quiet_fit(MODELS[name][0], FAR[name], Z)
-    assert m.neg_ll() < SHORT[name] - 0.9
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        m = MODELS[name][0].fit(FAR[name], Z)
+    assert m.neg_ll() == pytest.approx(PEAK[name], abs=1e-3)
+    assert m.maximum == "local maximum" and m.maximum_exists is True
+    assert len(caught) == 1
+    assert "closes on one age" in str(caught[0].message)
+    assert "center=True" in str(caught[0].message)
+    found = m.maximum_check()
+    assert found.status == "beaten"
+    gain = m.neg_ll() - m.model.neg_ll(m.data, *found.params)
+    assert gain == pytest.approx(found.by)
+    assert found.by > 1.0
+    assert closes_on_one_age(m.distribution, found.params, FAR[name])
+    assert not closes_on_one_age(m.distribution, m.params, FAR[name])
+    # At the covariate means there is no such point to warn of
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        centred = MODELS[name][0].fit(FAR[name], Z, center=True)
+    assert centred.maximum in ("verified", "not proven")
+    assert centred.maximum_check().gap <= PROVEN_WITHIN
+
+
+def test_a_peak_is_not_left_for_a_baseline_that_runs_off():
+    """The look over every baseline leads to a shape of 1e17, and a
+    log-likelihood that is 7.9 higher with it."""
+    rng = np.random.default_rng(5042)
+    n = int(rng.integers(6, 16))
+    x = np.round(rng.weibull(1.5, n) * 10 + 1, 1)
+    c = (rng.random(n) < 0.2).astype(int)
+    z = np.round(rng.normal(size=n), 1)
+    z[np.argmin(x)], c[np.argmin(x)] = -6.0, 0
+    z = z + rng.choice([20.0, 60.0, 300.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        m = surv.PH(surv.LogLogistic).fit(x, z, c=c)
+    assert m.maximum == "not proven"
+    assert m.params[1] == pytest.approx(3.106, abs=1e-3)
+
+
+def test_where_a_baseline_closes_on_one_age():
+    """From 0.0499 to 0.0501 of the range between the 1% and 99% ages."""
+    spread = 2.0 * np.log(99.0)
+    for share, closed in ((0.0499, True), (0.0501, False)):
+        scale = share * 10.0 / spread
+        assert closed == closes_on_one_age(surv.Logistic, [5, scale], [2, 12])
+        shape = spread / (share * np.log(6.0))
+        assert closed == closes_on_one_age(
+            surv.LogLogistic, [5, shape], [2, 7, 12]
+        )
+
+
+@pytest.mark.parametrize("name", FAR)
+def test_near_0_no_other_start_is_looked_for(name, monkeypatch):
+    from surpyval.univariate.regression import _fit_skeleton
+
+    fit = MODELS[name][0].fit
+    Z = np.repeat([0.0, 1.0], 6)
+    with monkeypatch.context() as patch:
+        patch.setattr(_fit_skeleton, "best_start", lambda *a: None)
+        one = fit(FAR[name], Z)
+    both = fit(FAR[name], Z)
+    np.testing.assert_array_equal(both.params, one.params)
+    assert both.maximum == one.maximum
 
 
 def test_two_best_answers_under_proportional_odds():

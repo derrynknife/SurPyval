@@ -826,7 +826,7 @@ cells outside of the convex hull of that polygon.
 *that* :math:`F` *rises, the sign of* :math:`\lambda'` *on each side of 0, and that*
 :math:`v \lambda'` *falls for the hazards above 0.*
 
-*For* :math:`|v|` *up to between 3 and 12, by the curve, this rests on a computation:* ball
+*Proof.* *For* :math:`|v|` *up to between 3 and 12, by the curve, this rests on a computation:* ball
 arithmetic (Arb) with the mean value form encloses each quantity on intervals that cover the
 range. A table of :math:`\psi''` and :math:`\lambda''` with cells of width :math:`1/32`
 serves up to :math:`|v| = 64`: in a cell a function is at most the larger of its values at

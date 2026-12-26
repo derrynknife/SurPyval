@@ -180,6 +180,37 @@ def best_start(kind: str, dist: Any, data: Any) -> "_Array | None":
     return out if np.all(np.isfinite(out)) else None
 
 
+#: The most of the ages' range that lies between a baseline's 1% and 99% ages
+#: for it to close on one age. (Of 220 small samples with a covariate 20 to 300
+#: from 0 the baselines that the likelihood drew to one age had at most 0.025,
+#: and those of ordinary peaks at least 0.37.)
+_ONE_AGE = 0.05
+
+
+def closes_on_one_age(dist: Any, params: npt.ArrayLike, x: Any) -> bool:
+    """Whether the baseline ``dist`` with ``params`` (its own come first) has
+    all but its first and last failures at next to one age, by the side of the
+    range of the ages ``x`` (:data:`_ONE_AGE`; of their logs, for a life that
+    begins at 0).
+
+    Examples
+    --------
+    >>> from surpyval import Logistic
+    >>> from surpyval.univariate.regression._covered import closes_on_one_age
+    >>> [closes_on_one_age(Logistic, [5, s], [1, 11]) for s in (0.05, 0.06)]
+    [True, False]
+    """
+    own = np.asarray(params, dtype=float)[: len(dist.param_map)]
+    ages = np.unique(np.asarray(x, dtype=float))
+    ages = ages[np.isfinite(ages)]
+    with np.errstate(all="ignore"):
+        ends = np.asarray(dist.qf(np.array([0.01, 0.99]), *own), dtype=float)
+        if dist.support[0] == 0:
+            ages, ends = np.log(ages[ages > 0]), np.log(ends)
+        reach = float(np.ptp(ages)) if ages.size > 1 else 1.0
+        return bool(ends[1] - ends[0] < _ONE_AGE * reach)
+
+
 def cover_proof(
     kind: str,
     dist: Any,
@@ -439,12 +470,14 @@ def check_maximum(model: Any) -> MaximumCheck:
         )
     if proof.gap is not None:
         return MaximumCheck.proven(proof.gap * weight, _WHY)
-    if proof.higher is not None:
+    for higher in (getattr(model, "_higher_point", None), proof.higher):
+        if higher is None:
+            continue
         by = float(model.neg_ll())
-        by -= float(model.model.neg_ll(data, *proof.higher)) * weight
+        by -= float(model.model.neg_ll(data, *higher)) * weight
         if by > 0:
             return MaximumCheck.beaten(
-                proof.higher, by, "met in a search over every baseline"
+                higher, by, "met in a search over every baseline"
             )
     why = _MISSING.get(proof.why, proof.why)
     if said is True:
