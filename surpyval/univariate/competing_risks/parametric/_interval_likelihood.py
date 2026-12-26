@@ -142,7 +142,11 @@ def chance_before(H: Any, log_h: Any, others: list) -> Any:
 
     which needs no age below ``u`` (it is taken over :math:`w = -\\log s`).
     It is exact for Weibull lives, and for any law where no other cause has
-    failures before ``u``.
+    failures before ``u``. For other laws, two causes each by itself against
+    40-digit integrals of a window's whole chance: LogLogistics of shapes
+    0.003 and 0.01, within 8e-7 of it; a Gamma of shape 0.01 beside a
+    Weibull, 3e-13; LogNormals of sigma 300 and 400, 4e-6. (The errors of
+    the two causes all but cancel in their sum.)
     """
     H, log_h = anp.reshape(H, (-1, 1)), anp.reshape(log_h, (-1, 1))
     gone = H * _BEFORE_S

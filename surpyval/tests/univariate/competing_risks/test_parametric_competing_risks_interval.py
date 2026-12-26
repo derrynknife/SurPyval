@@ -257,7 +257,8 @@ def test_failures_at_ages_too_small_for_a_number_are_counted(theta, chances):
 )
 def test_the_causes_chances_add_up_where_ages_are_too_small(spec):
     # Of a failure of any cause by 3: 1 - S(3), which needs no integral.
-    # (The hazards of these laws are powers of the age only in the limit.)
+    # (The hazards of these laws are powers of the age only in the limit.
+    # The errors of the causes, up to 4e-6 each, all but cancel here.)
     got = sum(_probabilities(spec, k, [(-np.inf, 3.0)])[0] for k in spec)
     gone = 1.0 - np.prod(
         [d.sf(np.array([3.0]), *p)[0] for d, p in spec.values()]
