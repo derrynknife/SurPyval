@@ -185,6 +185,65 @@ def test_a_model_read_back_or_with_wrong_records_is_not_known():
     assert existence(model).exists is None
 
 
+def test_shares_that_add_to_1_exactly():
+    """1/10 and 9/10, whose sum in floating point need not be 1."""
+    for k, m in ((10, 1), (49, 13), (7, 3)):
+        gaps = [("a", "b", 1)] * m + [("a", "a", 1)] * (k - m)
+        gaps += [("b", "a", 1)] * (k - m) + [("b", "b", 1)] * m
+        data = _visits(gaps, BACK)._data
+        assert rates.has_maximum(data)[0] is False
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        "a cause not known, with covariates",
+        "a late entry, with shapes",
+        "a family that is no location and scale",
+        "shapes, with covariates",
+        "covariates, and a way through",
+        "misclassified states",
+    ],
+)
+def test_data_that_no_theorem_covers_are_not_known(why):
+    """The likelihood fitted is not the one that the theorems are about: no
+    answer, where one would be given without that."""
+    x = np.array(WINDOWS, dtype=float)
+    Z = [[0], [1], [1], [0], [1], [0], [1]]
+    causes, tl = list(CAUSES), np.r_[np.zeros(5), 1.0, 1.0]
+    regression = sp.ParametricCompetingRisksRegression.fit
+    if why.startswith("a cause not known"):
+        causes[1] = None
+        model = regression(x, Z, causes, c=FLAGS, model=sp.ExponentialPH)
+    elif why.startswith("a late entry"):
+        model = sp.ParametricCompetingRisks.fit(
+            x, causes, c=FLAGS, tl=tl, dist=sp.Weibull
+        )
+    elif why.startswith("a family"):
+        model = _windows(x, causes, FLAGS, sp.Gamma)
+    elif why.startswith("shapes"):
+        model = regression(x, Z, causes, c=FLAGS, model=sp.WeibullPH)
+    elif why.startswith("covariates"):
+        gaps = [("a", "a", 1), ("a", "b", 1), ("b", "d", 2), ("b", "b", 1)] * 3
+        gaps += [("a", "d", 2)] * 2
+        z = np.random.default_rng(3).normal(size=(len(gaps), 1))
+        model = _visits(gaps, ILL, sp.PanelMultiStateRegression.fit, z)
+    else:
+        gaps = [("a", "a", 1), ("a", "b", 1), ("b", "b", 1), ("b", "a", 1)]
+        both = [("a", "b"), ("b", "a")]
+        model = _visits(gaps * 3, BACK, misclassification=both)
+    if model.maximum != "verified":
+        found = existence(model)
+        assert found.exists is None and not found.theorem, found
+    assert _answers_of(model).exists is None
+
+
+def _answers_of(model):
+    if hasattr(model, "causes"):
+        return _answers.causes_exist(model)
+    return _answers.panel_exists(model)
+
+
 def test_the_page_has_every_theorem_named():
     page = Path(sp.__file__).parents[1] / "docs/proofs/multistate.rst"
     if not page.exists():

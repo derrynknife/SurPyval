@@ -93,6 +93,7 @@ an intensity of its own in each period.
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -227,7 +228,9 @@ def has_maximum(data: Any, design: Any = None) -> "tuple[bool | None, str]":
         if design is None:
             sums = _two_way_shares(data)
             if sums is not None:
-                return sums < 1.0, f"the shares seen to move add to {sums:g}"
+                return sums < 1, (
+                    f"the shares seen to move add to {float(sums):g}"
+                )
             two = _two_way_proof.gaps_of(data)
             if two is not None and not len(data.cuts):
                 exists = _two_way_proof.has_maximum(two)
@@ -268,7 +271,7 @@ def gap_lengths(data: Any) -> "npt.NDArray | None":
     return out
 
 
-def _two_way_shares(data: Any) -> "float | None":
+def _two_way_shares(data: Any) -> "Fraction | None":
     """Where there are two states, each left for the other, seen at equal
     gaps: the sum of the shares of the gaps, from each, at the end of which
     the other was seen. ``None`` where that is not so, or no gap starts in
@@ -283,7 +286,10 @@ def _two_way_shares(data: Any) -> "float | None":
     a, b = state[ends - 1], state[ends]
     if np.unique(a).size < 2:
         return None
-    return float(np.mean(b[a == 0]) + np.mean(1 - b[a == 1]))
+    # (exactly: whether they add to 1 is what is asked)
+    return Fraction(int(b[a == 0].sum()), int(np.sum(a == 0))) + Fraction(
+        int(np.sum(1 - b[a == 1])), int(np.sum(a == 1))
+    )
 
 
 def _reach(tm: Any, without: int = -1) -> npt.NDArray:
@@ -438,13 +444,13 @@ def refuse(data: Any, design: Any, names: list) -> None:
         )
     if not ends_there(data.tm):
         shares = _two_way_shares(data) if design is None else None
-        if shares is not None and shares >= 1.0:
+        if shares is not None and shares >= 1:
             raise NoFiniteMaximumError(
                 "No finite maximum: the shares of the gaps over which each "
                 "of the two states was left for the other add to "
-                f"{shares:.4g}, 1 or more, so the likelihood keeps rising "
-                "with the intensities: the state at a visit says nothing "
-                "of that at the next. Take visits closer together."
+                f"{float(shares):.4g}, 1 or more, so the likelihood keeps "
+                "rising with the intensities: the state at a visit says "
+                "nothing of that at the next. Take visits closer together."
             )
         if design is None and shares is None and not len(data.cuts):
             _refuse_two_way(data)
