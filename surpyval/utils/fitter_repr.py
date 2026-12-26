@@ -15,9 +15,24 @@ fitter it is (``fitter_kind``), and the name is the fitter's own where it
 has one that reads as a name (``WeibullPH``, ``Galton``), else its class's.
 """
 
+import functools
+import inspect
+from collections.abc import Callable
 from typing import Any
 
 __all__ = ["FitterRepr", "baseline_name"]
+
+
+def _told_apart(fit: Callable[..., Any]) -> Callable[..., Any]:
+    """A ``fit`` method of a user's own class, whose models say so."""
+
+    @functools.wraps(fit)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        from surpyval.utils.maximum_check import by_a_users_fitter
+
+        return by_a_users_fitter(fit(self, *args, **kwargs))
+
+    return wrapper
 
 
 class FitterRepr:
@@ -44,6 +59,18 @@ class FitterRepr:
 
     #: What the fitter fits, printed after its name.
     fitter_kind: str = "fitter"
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """A user's own class can change any formula, so what its fits give
+        is told apart from SurPyval's, about which the proofs are
+        (``utils.maximum_check.by_a_users_fitter``)."""
+        super().__init_subclass__(**kwargs)
+        if f"{cls.__module__}.".startswith("surpyval."):
+            return
+        for name in dir(cls):
+            made = inspect.getattr_static(cls, name, None)
+            if name.startswith("fit") and inspect.isfunction(made):
+                setattr(cls, name, _told_apart(made))
 
     def _repr_name(self) -> str:
         # The fitter's own name where it reads as one (``Weibull``,

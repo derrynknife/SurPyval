@@ -588,10 +588,16 @@ def _is_bounded(model: Any) -> bool:
 def _laws(model: Any) -> Iterator[Any]:
     """The distributions, and the processes of events, that ``model`` keeps,
     under whatever name, itself or on a fit or a fitter of SurPyval's within
-    it."""
+    it; and anything else there of a class of the user's own that is derived
+    from one of SurPyval's (a regression, a life model, a link). ``None``
+    for a fit that such a class made (:func:`by_a_users_fitter`)."""
     seen, within = {id(model)}, [(model, 0)]
+    if _derived(type(model)):
+        yield model
     while within:
         holder, depth = within.pop()
+        if getattr(holder, "__dict__", {}).get("_users_fitter", False):
+            yield None
         kept = [*getattr(holder, "__dict__", {}).values()]
         kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
         for value in list(kept):
@@ -604,7 +610,7 @@ def _laws(model: Any) -> Iterator[Any]:
             if id(value) in seen or isinstance(value, type):
                 continue
             seen.add(id(value))
-            if any(
+            if _derived(kind) or any(
                 all(hasattr(value, name) for name in names)
                 for names in (("canonical_name", "log_df"), ("cif", "iif"))
             ):
@@ -617,8 +623,40 @@ def _laws(model: Any) -> Iterator[Any]:
                 within.append((value, depth + 1))
 
 
+def _derived(kind: type) -> bool:
+    """Whether ``kind`` is a class of the user's own that is derived from one
+    of SurPyval's, of which it can change any formula."""
+    ours = [
+        f"{cls.__module__}.".startswith("surpyval.") for cls in kind.__mro__
+    ]
+    return any(ours) and not ours[0]
+
+
+def by_a_users_fitter(model: Any) -> Any:
+    """``model``, which a fitter of the user's own class made, with that kept
+    on it, and with the word of a proof that is about SurPyval's taken back.
+    (Not every model keeps its fitter; and some keep a fit that answers for
+    them.)"""
+    own = getattr(model, "__dict__", None)
+    if own is None or getattr(model, "maximum", None) is None:
+        return model
+    model._users_fitter = True
+    for part in list(own.values()):
+        kept = getattr(part, "__dict__", {})
+        if "maximum" in kept and "_users_fitter" not in kept:
+            by_a_users_fitter(part)
+    if "maximum" in own:
+        # (asked anew: ``SerialisableMixin.__setattr__``)
+        model.maximum = model.maximum
+        for proof in ("maximum_gap", "_proof"):
+            if own.get(proof) is not None:
+                setattr(model, proof, None)
+    return model
+
+
 def only_own_laws(model: Any) -> bool:
-    """Whether every law that ``model`` keeps is SurPyval's own. The proofs
+    """Whether every law that ``model`` keeps is SurPyval's own, and so is
+    the regression that it was fitted by. The proofs
     are about those: a fit of another that calls itself ``"verified"`` went
     by its name. (``SerialisableMixin.__setattr__`` takes the word back where
     the law is known by then.)

@@ -993,6 +993,39 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
+# One fit of each kind of fitter: some models keep theirs, and some do not
+USERS_FITS = {
+    "WeibullPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "LogNormalAFT": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "CoxPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "RoystonParmarPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "RoystonParmar": lambda f: f.fit(T, c=T_C),
+    "HPP": lambda f: f.fit(R_X, i=R_I, c=R_C),
+    "ProportionalIntensityHPP": lambda f: f.fit(
+        R_X, Z=R_ONE[:, None], i=R_I, c=R_C
+    ),
+    "AndersenGill": lambda f: f.fit(R_X, Z=R_ONE[:, None], i=R_I, c=R_C),
+}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", USERS_FITS)
+def test_a_class_of_the_users_own_gets_none_of_our_proofs(name):
+    """Any formula can be another in it, on our distributions too."""
+    ours = getattr(sp, name, None) or getattr(sp.recurrent, name)
+    theirs = _users(ours)
+    fit = USERS_FITS[name]
+    assert fit(ours).maximum == "verified"
+    model = fit(theirs)
+    copied = copy.deepcopy(model)
+    for each in (model, copied, sp.from_dict(model.to_dict())):
+        assert each.maximum != "verified" and each.maximum_gap is None
+        assert each.maximum_exists is None
+        assert each.maximum_check().status == "not known"
+    # and ours are as they were
+    assert fit(ours).maximum == "verified"
+
+
 def _own(name):
     law = type(getattr(sp, name))
     return type("Mine", (law,), {"__module__": "mine"})(name)
