@@ -61,6 +61,19 @@ Test each bound by itself: take a region, take members inside it, and see that n
 is above the bound. A fit that is right cannot show that a ceiling is wrong, so
 samples of whole fits say little about it.
 
+## Is it the theorem's likelihood?
+
+A theorem speaks of one likelihood: a law, a link, a set of rows, coefficients that
+are free. A user can fit another one under the same name: a penalty, a custom link,
+bounds on a coefficient, a value held fixed, weights that are not whole, a window,
+an offset. A claim made from the data alone ("no best answer", "one peak") is then
+about a model nobody fitted. So
+
+- at the head of each function that makes a claim, ask for every hypothesis of its
+  theorem; where one is not met the answer is "not known", never the theorem's;
+- the page names, for each theorem, which of these it allows;
+- one test for each: a fit that breaks one hypothesis, and the claim is not made.
+
 ## The best law at an edge
 
 "There is a best answer" is often shown by a member that is at least as good as
