@@ -879,6 +879,9 @@ def test_a_refusal_allows_for_what_is_missing():
     light = seen._replace(n=np.array([1.0, 0.01]))
     assert not top._replace(missing=1e-14).none(slope, light)
     assert not top._replace(firm=False).none(slope, seen)
+    # (a weight so small that the bound itself does not hold)
+    light = seen._replace(n=np.array([1.0, 1e-15]))
+    assert not top._replace(missing=1e-17).none(-0.95, light)
 
 
 def test_whether_the_top_is_near():
@@ -916,6 +919,23 @@ def test_how_fast_a_bend_falls():
                 there = bend(link, k[:2] + step)
                 least = np.exp(-turns * np.abs(step)) * bend(link, k)
                 assert np.all(there >= least * (1 - 1e-12))
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_slope_alone_does_not_show_a_maximum(monkeypatch, ended):
+    """With covariates a law has to be found above every flat one."""
+    s, one = np.array([0.5, 0.6, 0.4, 0.55]), np.ones(4)
+    X = np.array([[1, 0], [1, 0], [1, 1], [1, 1]], float)
+    end = one if ended else np.full(4, INF)
+    seen = Seen(s, s, 0 * s, end, X, one, 1e-10, 0.0)
+
+    def rises():
+        with np.errstate(all="ignore"):
+            return (_ended(seen) if ended else _flat(seen, "probit")).rises
+
+    assert rises()
+    monkeypatch.setattr(windowed, "law_above", lambda *asked: False)
+    assert not rises()
 
 
 def test_nothing_is_told_where_the_top_may_be_far(monkeypatch):
