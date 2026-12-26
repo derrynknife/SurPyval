@@ -16,11 +16,11 @@ Whether there is one depends on the data. Under each table is what they need, wh
 - *Always*: there is one, on any data that the fit takes.
 - *Tested before the fit*: the data are tested before the fit, and refused where they leave none. Where the data do not settle it, the fit has to be better than every simpler law that it could run to.
 - *Known where the fit is proven*: a fit that is proven to be the best shows that there is one. Of any other it is not known.
-- *The data decide it*: there is none on some data, where other values are always better. The model says so: its ``maximum`` is ``'local maximum'`` and its ``maximum_exists`` is ``False``. The fit is then the usual estimate, a peak.
+- *The data decide it*: there is none on some data, where other values are always better. The model says so: its ``maximum_exists`` is ``False``. Where its ``maximum`` is ``'local maximum'`` the fit is the usual estimate, a peak; where it is ``'no finite maximum'`` the search found none.
 - *No*: other values are always better, whatever the data.
 - *Not known*: no proof either way. It is no sign of a fault.
 
-*Is the fit proven to be it?* *Yes* is on the data that the row names, wherever they have a best answer. *No* does not say that the fit is wrong: it passed the checks where the search stopped, or it says that it did not.
+*Is the fit proven to be it?* *Yes* is on the data that the row names, wherever they have a best answer. *No* does not say that the fit is wrong: it passed the checks where the search stopped, or it says that it did not. A known hazard ratio (``hr=``) is left out of every row.
 
 *Is a peak near it proven?* is asked where there can be no best answer: whether the fit is proven to be at a peak all the same, and in which region that is the highest.
 
@@ -39,15 +39,15 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 54
-     - 14
+     - 56
+     - 13
      - 8
-     - 76
+     - 77
    * - Known where the fit is proven
      - 17
-     - 55
+     - 54
      - 0
-     - 72
+     - 71
    * - The data decide it
      - 0
      - 0
@@ -109,12 +109,19 @@ One sample, by maximum likelihood
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - InverseGaussian
-     - Without windows, any censoring
+     - Failures and right censored rows
      - Likelihood
-     - Tested before the fit: exact for failures and right censored rows; with others some data are left to the fit
-     - On some data: failures and right censored rows
+     - Tested before the fit
+     - Yes
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - InverseGaussian
+     - Without windows, any other censoring
+     - Likelihood
+     - Tested before the fit: where the data do not settle it, the fit has to beat the law with an infinite mean
+     - No
+     -
+     - ``univariate/parametric/_maximum_exists.py``
    * - Gamma, Beta
      - Without windows, any censoring
      - Likelihood
@@ -178,7 +185,14 @@ One sample, by maximum likelihood
      - No
      -
      -
-   * - Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime
+   * - Uniform
+     - Failures (it takes no other rows), with or without truncation
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/parametric/fitters/closed_form.py``, :doc:`Parametric Estimation`
+   * - Binomial, Bernoulli, FixedEventProbability, ExactEventTime
      - Any that they take
      - Likelihood
      - Known where the fit is proven
@@ -205,13 +219,13 @@ One sample, by maximum likelihood
      - Not known: some data proven to have none are refused
      - No
      -
-     -
+     - ``univariate/parametric/fitters/_truncated_maximum.py``
 
 *What the data need for a best answer to exist*
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (Without windows, any censoring)
 
-  - *Exactly when:* No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Two failures at different ages do, or one failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV.
+  - *Exactly when:* No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Weibull.fit([4, 5])``, ``sp.Weibull.fit([5, 8], c=[0, 1])``, ``sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
   - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
 
@@ -227,8 +241,8 @@ One sample, by maximum likelihood
 
 - **Poisson, Geometric** (Without windows, any censoring)
 
-  - *Exactly when:* Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric).
-  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Geometric.fit([2])``
+  - *Exactly when:* Some unit is known to have failed, and some unit to have lasted past the first possible value (0 for the Poisson, 1 for the Geometric).
+  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Poisson.fit([0, 3], c=[0, 1])``, ``sp.Geometric.fit([2])``
   - *Just short:* ``sp.Poisson.fit([3, 4], c=[1, 1])``
 
 - **BirnbaumSaunders** (Without windows, any censoring)
@@ -237,15 +251,21 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.BirnbaumSaunders.fit([4, 5])``
   - *Just short:* ``sp.BirnbaumSaunders.fit([5, 5])``, ``sp.BirnbaumSaunders.fit([4, 5, 90, 90, 90], c=[0, 0, 1, 1, 1])``
 
-- **InverseGaussian** (Without windows, any censoring)
+- **InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running. This is exact for failures and units still running; with other rows it is enough.
+  - *Exactly when:* No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5])``
   - *Just short:* ``sp.InverseGaussian.fit([5, 5])``, ``sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])``
 
+- **InverseGaussian** (Without windows, any other censoring)
+
+  - *Enough:* As for failures and right censored rows.
+  - *There is none where:* One failure time explains every row.
+  - *Just short:* ``sp.InverseGaussian.fit([5, 8], c=[0, -1])``
+
 - **Gamma, Beta** (Without windows, any censoring)
 
-  - *Exactly when:* No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))).
+  - *Exactly when:* No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Gamma.fit([4, 5])``, ``sp.Beta.fit([0.4, 0.5])``
   - *Just short:* ``sp.Gamma.fit([5, 5])``, ``sp.Gamma.fit([10, 20], c=[-1, 1])``, ``sp.Beta.fit([0.4, 0.5], c=[-1, 1])``
 
@@ -293,9 +313,11 @@ One sample, by maximum likelihood
 
   - *Still refused by a count:* ExpoWeibull, GeneralizedF, Beta4
 
-- **Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime** (Any that they take)
+- **Uniform** (Failures (it takes no other rows), with or without truncation)
 
-  - *Still refused by a count:* Uniform
+  - *Exactly when:* Failures at two different ages. With right truncation, also no first failure exactly at its own limit.
+  - *Just enough:* ``sp.Uniform.fit([4, 5])``
+  - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
@@ -330,7 +352,7 @@ One sample, with an option
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: not for an InverseGaussian, nor for a Gamma, Beta or Gompertz without an exact failure
-     - On some data: any censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian
+     - On some data: for most data (the search for a proof can give up, more often with no exact failure): any mix of censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With zeros (``zi=True``)
@@ -441,7 +463,7 @@ One sample, with an option
 
 - **With the position or the spread fixed: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV** (Without windows, any censoring)
 
-  - *Exactly when:* With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it.
+  - *Exactly when:* With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it. Units all looked at once, at the fixed value, have the same likelihood whatever the spread, so that every one is the best: they are refused.
   - *Just enough:* ``sp.Weibull.fit([5], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 7})``
   - *Just short:* ``sp.Weibull.fit([5, 8], c=[1, 1], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 5})``
 
@@ -553,7 +575,7 @@ Parametric regression
    * - The other parametric additive hazards models
      - Any
      - Likelihood
-     - The data decide it: none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit
+     - The data decide it: none where the baseline can gather at the last failure, and the likelihood rises without limit: that needs coefficients that add a hazard at every failure before it, so not two groups of which one is at 0
      - No
      - No
      - ``univariate/regression/additive_hazards/_ridge.py``
@@ -1135,7 +1157,7 @@ Degradation and joint models
      - Not known: some data proven to have none are refused
      - No
      -
-     -
+     - ``univariate/joint/joint_ph.py``
 
 Other measures
 --------------

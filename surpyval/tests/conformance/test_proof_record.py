@@ -87,9 +87,10 @@ def _held_to(model, row):
         assert not peak or row["peak"] != "no", "a peak, not by the record"
     exists = model.maximum_exists
     if row["exists"] == "depends":
-        assert (exists is False) == (
-            model.maximum == "local maximum"
-        ), f"the data decide it, and maximum_exists is {exists}"
+        if model.maximum == "local maximum":
+            assert exists is False, "a peak below no highest point"
+        elif model.maximum != "no finite maximum":
+            assert exists is not False, f"{model.maximum}, and there is none"
         return
     expected = {
         "always": True,
@@ -223,7 +224,9 @@ def test_what_is_refused_by_counting_is_said_to_be(text, row, counts):
     [
         pytest.param(text, row, id=text)
         for row in ROWS
-        if row["section"].startswith("One sample") and "counted" not in row
+        if row["section"].startswith("One sample")
+        and "counted" not in row
+        and row["models"] != "Uniform"  # (whose condition is the count)
         for key in ("examples", "just_enough")
         for text in row.get(key, [])
     ],
@@ -266,6 +269,8 @@ def test_a_row_is_whole(row):
     # a proof is of a maximum that exists
     if row["proven"] != "no":
         assert row["exists"] in ("always", "tested", "when proven")
+    # so has what is said of refused data
+    assert row["where"] or "refused" not in row.get("exists_on", "")
     # a claim has its argument, and it is there to read
     claims = row["proven"] != "no" or row["exists"] != "not known"
     assert row["where"] or not claims, "where is the argument?"

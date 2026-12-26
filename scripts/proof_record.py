@@ -187,9 +187,10 @@ def render() -> str:
         (
             "depends",
             "there is none on some data, where other values are always "
-            "better. The model says so: its ``maximum`` is ``'local "
-            "maximum'`` and its ``maximum_exists`` is ``False``. The fit is "
-            "then the usual estimate, a peak.",
+            "better. The model says so: its ``maximum_exists`` is "
+            "``False``. Where its ``maximum`` is ``'local maximum'`` the fit "
+            "is the usual estimate, a peak; where it is ``'no finite "
+            "maximum'`` the search found none.",
         ),
         ("no", "other values are always better, whatever the data."),
         ("not known", "no proof either way. It is no sign of a fault."),
@@ -200,7 +201,8 @@ def render() -> str:
         "*Is the fit proven to be it?* *Yes* is on the data that the row "
         "names, wherever they have a best answer. *No* does not say that the "
         "fit is wrong: it passed the checks where the search stopped, or it "
-        "says that it did not."
+        "says that it did not. A known hazard ratio (``hr=``) is left out of "
+        "every row."
     )
     add("")
     add(

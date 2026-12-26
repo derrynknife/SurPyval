@@ -19,8 +19,9 @@
 #                              a model that is returned has one
 #               "when proven"  known only where the fit is proven to be it
 #               "depends"      the data decide it, and the model says: its
-#                              maximum is "local maximum", and its
-#                              maximum_exists False, where there is none
+#                              maximum_exists is False where there is none,
+#                              whether the search found a peak ("local
+#                              maximum") or not
 #               "no"           there is none, whatever the data
 #               "not known"
 #   exists_on what "exists" leaves out, or is only true of (optional)
@@ -88,7 +89,7 @@ cases = [
     "LogNormal[complete]",
 ]
 examples = ["sp.Weibull.fit(X, c=C)"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Two failures at different ages do, or one failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV."
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.Weibull.fit([4, 5])",
@@ -163,10 +164,11 @@ cases = [
     "Poisson",
     "Geometric",
 ]
-needs = "Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric)."
+needs = "Some unit is known to have failed, and some unit to have lasted past the first possible value (0 for the Poisson, 1 for the Geometric)."
 needs_is = "exact"
 just_enough = [
     "sp.Poisson.fit([0, 1])",
+    "sp.Poisson.fit([0, 3], c=[0, 1])",
     "sp.Geometric.fit([2])",
 ]
 just_short = ["sp.Poisson.fit([3, 4], c=[1, 1])"]
@@ -195,12 +197,10 @@ just_short = [
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "InverseGaussian"
-data = "Without windows, any censoring"
+data = "Failures and right censored rows"
 measure = "likelihood"
 exists = "tested"
-exists_on = "exact for failures and right censored rows; with others some data are left to the fit"
-proven = "some"
-on = "failures and right censored rows"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
@@ -208,13 +208,28 @@ where = [
 ]
 cases = ["InverseGaussian"]
 examples = ['sp.InverseGaussian.fit(X)']
-needs = "No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running. This is exact for failures and units still running; with other rows it is enough."
+needs = "No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running."
 needs_is = "exact"
 just_enough = ["sp.InverseGaussian.fit([4, 5])"]
 just_short = [
     "sp.InverseGaussian.fit([5, 5])",
     "sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])",
 ]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "InverseGaussian"
+data = "Without windows, any other censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the law with an infinite mean"
+proven = "no"
+where = ["univariate/parametric/_maximum_exists.py"]
+needs = "As for failures and right censored rows."
+needs_is = "enough"
+none_where = "One failure time explains every row."
+examples = ["sp.InverseGaussian.fit(X, c=[0, 0, 1, 0, -1])"]
+just_short = ["sp.InverseGaussian.fit([5, 8], c=[0, -1])"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -234,7 +249,7 @@ cases = [
     "Beta",
 ]
 examples = ["sp.Gamma.fit(X)"]
-needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x)))."
+needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.Gamma.fit([4, 5])",
@@ -399,7 +414,22 @@ counted_fits = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime"
+models = "Uniform"
+data = "Failures (it takes no other rows), with or without truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = ["univariate/parametric/fitters/closed_form.py", "Parametric Estimation"]
+cases = ["Uniform"]
+examples = ["sp.Uniform.fit(X, tl=1)"]
+needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own limit."
+needs_is = "exact"
+just_enough = ["sp.Uniform.fit([4, 5])"]
+just_short = ["sp.Uniform.fit([5, 5])", "sp.Uniform.fit([4, 5], tr=[4, 6])"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Binomial, Bernoulli, FixedEventProbability, ExactEventTime"
 data = "Any that they take"
 measure = "likelihood"
 exists = "when proven"
@@ -411,14 +441,11 @@ where = [
     "Parametric Estimation",
 ]
 cases = [
-    "Uniform",
     "Binomial",
     "Bernoulli",
     "FixedEventProbability",
     "ExactEventTime",
 ]
-counted = "Uniform"
-counted_fits = ["sp.Uniform.fit(X)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -467,7 +494,7 @@ measure = "likelihood"
 exists = "not known"
 exists_on = "some data proven to have none are refused"
 proven = "no"
-where = []
+where = ["univariate/parametric/fitters/_truncated_maximum.py"]
 examples = ["sp.Gamma.fit(X, tl=1)"]
 counted = "every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian"
 counted_fits = [
@@ -483,7 +510,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "not for an InverseGaussian, nor for a Gamma, Beta or Gompertz without an exact failure"
 proven = "some"
-on = "any censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian"
+on = "for most data (the search for a proof can give up, more often with no exact failure): any mix of censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -631,7 +658,7 @@ examples = [
     "sp.Weibull.fit(X, c=C, fixed={\"beta\": 2})",
     "sp.Normal.fit(X, c=C, fixed={\"mu\": 9})",
 ]
-needs = "With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it."
+needs = "With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it. Units all looked at once, at the fixed value, have the same likelihood whatever the spread, so that every one is the best: they are refused."
 needs_is = "exact"
 just_enough = [
     'sp.Weibull.fit([5], fixed={"beta": 2})',
@@ -940,7 +967,7 @@ models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
 exists = "depends"
-exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
+exists_on = "none where the baseline can gather at the last failure, and the likelihood rises without limit: that needs coefficients that add a hazard at every failure before it, so not two groups of which one is at 0"
 proven = "no"
 peak = "no"
 where = ["univariate/regression/additive_hazards/_ridge.py"]
@@ -1828,7 +1855,7 @@ measure = "likelihood"
 exists = "not known"
 exists_on = "some data proven to have none are refused"
 proven = "no"
-where = []
+where = ["univariate/joint/joint_ph.py"]
 cases = [
     "WeibullJointPH",
     "WeibullJointAFT",
