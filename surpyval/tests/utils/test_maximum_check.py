@@ -1,13 +1,15 @@
 """``maximum_exists`` and ``maximum_check()``: what the table of proofs
 (``utils.maximum_check.PROOFS``) makes of a proof that is plugged in."""
 
+import dataclasses
 import inspect
 import json
 
+import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.tests.conformance.registry import CASES
+from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 from surpyval.utils import maximum_check as mc
 from surpyval.utils.maximum_check import (
@@ -312,3 +314,230 @@ def test_parts_at_a_peak(plugged):
 def test_a_peak_needs_a_distance(distance):
     with pytest.raises(ValueError, match="distance must be"):
         MaximumCheck.peak(distance)
+
+
+def test_a_proof_is_of_the_parameters_that_were_proven():
+    model = sp.Weibull.fit(X)
+    model.params = model.params.copy()
+    assert model.maximum_check().status == "proven"
+    changed = sp.Weibull.fit(X)
+    changed.params = [1.0, 9.0]
+    in_place = sp.Weibull.fit(X)
+    in_place.params = np.array(in_place.params)
+    in_place.params[0] = 1.0
+    again = sp.from_dict(sp.Weibull.fit(X).to_dict())
+    assert again.maximum_check().status == "proven"
+    again.params = [1.0, 9.0]
+    for model in (changed, in_place, again):
+        answer = model.maximum_check()
+        # (the data have a best answer still)
+        assert (answer.status, answer.maximum_exists) == ("exists", True)
+        assert "were changed" in answer.why
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "x",
+        {},
+        {"status": "splendid"},
+        {"status": ["proven"]},
+        {"status": "proven", "maximum_exists": True},
+        {"status": "proven", "maximum_exists": True, "gap": -1.0},
+        {"status": "proven", "maximum_exists": "yes", "gap": 1e-9},
+        {"status": "proven", "maximum_exists": 1, "gap": 1e-9},
+        {"status": "peak", "maximum_exists": False},
+        {"status": "peak", "distance": "near"},
+        {"status": "beaten"},
+        {"status": "none", "maximum_exists": True},
+        {"status": "root"},
+        {"status": "proven", "maximum_exists": True, "gap": 0.0, "why": 3},
+    ],
+)
+def test_a_saved_proof_that_is_none_is_refused(entry):
+    saved = sp.Weibull.fit(X, how="MPS").to_dict()
+    with pytest.raises(ValueError, match="'maximum_check'"):
+        sp.from_dict({**saved, "maximum_check": entry})
+
+
+def test_a_proof_and_a_quick_answer_are_both_saved():
+    model = sp.Gamma.fit(X, c=[0, 0, 1, 0, 1])
+    model._proof = MaximumCheck.peak(1e-4, region="inside")
+    again = sp.from_dict(json.loads(model.to_json()))
+    for each in (model, again):
+        assert each.maximum_exists is True
+        answer = each.maximum_check()
+        assert (answer.status, answer.region) == ("peak", "inside")
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_parts_and_their_measures(plugged):
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    fit = ParametricCompetingRisks.fit
+    spacings = fit(x, e, dist=sp.Weibull, how="MPS")
+    answer = spacings.maximum_check()
+    assert (answer.status, answer.measure) == ("not known", "MPS")
+    plugged(True, measures=("MPS",))
+    assert spacings.maximum_exists is True
+    mixed = fit(x, e, dist=sp.Weibull)
+    mixed.models["b"] = spacings.models["b"]
+    assert mixed.maximum_exists is None
+    assert "different measures" in mixed.maximum_check().why
+
+
+@pytest.mark.parametrize(
+    "case", [pytest.param(case, id=case.name) for case in CASES]
+)
+def test_no_two_answers_about_a_registered_fit_disagree(case):
+    """Of the fit's own word, each proof plugged in, ``maximum_exists`` and
+    ``maximum_check``. (The package asks them in turn, and stops at the
+    first that knows, so a contradiction would pass in silence.)"""
+    model = fitted(case)
+    measure = mc.measure_of(model)
+    if measure is None:
+        return
+    said = {}
+    for entry in mc._entries(model, measure):
+        if entry.exists is not None:
+            answer = mc._function(entry.exists)(model)
+            answer = answer[0] if isinstance(answer, tuple) else answer
+            said[entry.exists] = answer
+        if entry.check is not None:
+            answer = mc._function(entry.check)(model)
+            said[entry.check] = answer.maximum_exists
+    said["maximum_exists"] = model.maximum_exists
+    check = model.maximum_check()
+    said["maximum_check"] = check.maximum_exists
+    said["maximum"] = {"verified": True, "no finite maximum": False}.get(
+        model.maximum
+    )
+    assert len({answer for answer in said.values()} - {None}) < 2, said
+    if model.maximum == "verified":
+        # (the parameters that the proof is about are the model's)
+        assert check.status == "proven"
+
+
+def _limited_share():
+    x, c = [*X, 20, 20, 20], [0] * 5 + [1] * 3
+    return sp.Weibull.fit(x, c=c, lfp=True), "lfp_p", 0.99
+
+
+def _zeros():
+    return sp.Weibull.fit([0, 0, *X], zi=True), "f0", 0.9
+
+
+def _intensity():
+    model = sp.recurrent.ProportionalIntensityHPP.fit(
+        [3, 8, 9, 4, 11], Z=[[0], [0], [0], [1], [1]], i=[1, 1, 1, 2, 2]
+    )
+    return model, "coeffs", np.array([9.0])
+
+
+def _cox():
+    model = sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])
+    return model, "beta", np.array([9.0])
+
+
+@pytest.mark.parametrize("fit", [_limited_share, _zeros, _intensity, _cox])
+def test_parameters_kept_beside_params_count_too(fit):
+    model, name, value = fit()
+    assert model.maximum_check().status == "proven"
+    setattr(model, name, value)
+    assert model.maximum_check().status == "exists"
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_changed_part_is_a_changed_whole():
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
+    assert model.maximum_check().status == "proven"
+    model.models["b"].params = np.array([1.0, 9.0])
+    assert model.maximum_check().status == "exists"
+
+
+def test_a_fit_in_another_unit_is_as_proven():
+    model = sp.Weibull.fit(X)
+    days = model.rescale_time(24)
+    assert days.maximum_check().status == "proven"
+    days.params = model.params
+    assert days.maximum_check().status == "exists"
+
+
+def test_saving_does_not_prove_changed_parameters():
+    model = sp.Weibull.fit(X)
+    model.params = np.array([1.0, 9.0])
+    saved = sp.from_dict(json.loads(model.to_json()))
+    for each in (saved, model.rescale_time(24)):
+        assert each.maximum == "not proven"
+        assert each.maximum_exists is True
+        assert each.maximum_check().status == "exists"
+
+
+def test_a_proof_after_the_data_said_nothing(plugged):
+    """The fit is proven to be the best, which the data did not tell; and
+    where the proof itself leaves open that there is one, no more is said."""
+    plugged(
+        (None, "no rule for windows"), MaximumCheck.proven(1e-9, "a cover")
+    )
+    answer = not_proven().maximum_check()
+    assert answer.maximum_exists is True
+    assert "a cover; the data alone did not tell beforehand" in answer.why
+    assert "no rule for windows" in answer.why
+    assert "the fit is proven to be the best, within 1e-09" in repr(answer)
+    plugged(None, MaximumCheck.proven(1e-9, "a cover", exists=None))
+    text = repr(not_proven().maximum_check())
+    assert "proven to be the best" not in text
+    assert "no other values are better by more than the gap, proven" in text
+    assert "A best one exists: not known" in text
+
+
+PAGE = "Proofs That a Fit Has a Solution: "
+
+
+@pytest.mark.parametrize(
+    "fit, theorem",
+    [
+        (lambda: sp.Weibull.fit(X), PAGE + "Theorems 5 and 6"),
+        (lambda: sp.Gumbel.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
+        # a formula, on complete data
+        (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
+        # start-stop rows of one unit, which cancel
+        (
+            lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
+            PAGE + "Theorems 5 and 6",
+        ),
+        # what the page does not cover
+        (lambda: sp.Weibull.fit(X, tl=1), ""),
+        (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
+        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
+        (lambda: sp.Exponential.fit(X), ""),
+        (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
+    ],
+)
+def test_a_proven_fit_names_its_theorem(fit, theorem):
+    model = fit()
+    assert model.maximum == "verified"
+    answer = model.maximum_check()
+    assert answer.theorem.startswith(theorem)
+    assert bool(answer.theorem) == bool(theorem)
+    line = answer.theorem or "not written out yet"
+    assert f"Theorem          : {line}" in repr(answer)
+
+
+def test_a_saved_model_does_not_deny_its_theorem():
+    text = repr(sp.from_dict(sp.Weibull.fit(X).to_dict()).maximum_check())
+    assert "saved without its data" in text and "not written out" not in text
+
+
+def test_a_slow_proof_names_its_theorem_and_keeps_it(plugged):
+    answer = dataclasses.replace(
+        MaximumCheck.proven(1e-9), theorem="proofs/gamma: Theorem 3"
+    )
+    plugged(None, answer)
+    model = not_proven()
+    assert "proofs/gamma: Theorem 3" in repr(model.maximum_check())
+    model = sp.Weibull.fit(X, how="MPS")
+    model._proof = answer
+    again = sp.from_dict(json.loads(model.to_json()))
+    assert again.maximum_check().theorem == "proofs/gamma: Theorem 3"

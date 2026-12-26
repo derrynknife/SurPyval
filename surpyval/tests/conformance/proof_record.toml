@@ -17,16 +17,18 @@
 #               "tested"       the data are tested before the fit (or the fit
 #                              against every simpler law it could run to), and
 #                              a model that is returned has one
-#               "when proven"  known only where the fit is proven to be it
+#               "when proven"  known where the fit is proven to be it, and on
+#                              the data that needs or on names
 #               "depends"      the data decide it, and the model says: its
-#                              maximum is "local maximum", and its
-#                              maximum_exists False, where there is none
+#                              maximum_exists is False where there is none,
+#                              whether the search found a peak ("local
+#                              maximum") or not
 #               "no"           there is none, whatever the data
 #               "not known"
 #   exists_on what "exists" leaves out, or is only true of (optional)
 #   needs     what the data need for a best answer to exist, in plain words
 #   needs_is  "exact" where there is one exactly when that is so, or "enough"
-#             where it is proven only that there then is one
+#             where it is known only that there then is one
 #   none_where  data proven to have none, where needs is not the whole story
 #   just_enough, just_short  fits, as Python, on the one side of the condition
 #             and on the other, as near to it as can be: the first are fitted
@@ -42,6 +44,18 @@
 #   on        the data on which it is, for "some"; else what to add (optional)
 #   peak      where there can be no best answer ("depends" or "no"): is a peak
 #             near the fit proven? "yes", "some" (say where in peak_on) or "no"
+#   on_request  the data on which model.maximum_check() can prove the fit,
+#             where the fit does not do so by itself (optional)
+#   peaks     how many peaks there can be, on any data: "one", "at most k" (a
+#             number), "more than one" or "no limit"; left out where not known
+#   peaks_on  the data for which, where not for any (optional)
+#   climb     does a climb with halved steps reach the best answer from any start? "yes" or "no";
+#             left out where not known. climb_on says from which, where not any
+#   proofs    the written theorems, by what they prove: existence, peaks, climb
+#             and fit (the fit in hand), each a list of "page: Theorem 2", the
+#             page by its path under docs without .rst. A claim is called
+#             proven only where it names one; without, it is "argued". What
+#             only samples support is no claim: leave it out
 #   where     the argument: modules (from the package's root) and pages of the
 #             documentation; may be empty only where nothing is claimed
 #   cases     the registered cases whose own fits are of this row. Every case
@@ -88,7 +102,7 @@ cases = [
     "LogNormal[complete]",
 ]
 examples = ["sp.Weibull.fit(X, c=C)"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Two failures at different ages do, or one failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV."
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.Weibull.fit([4, 5])",
@@ -101,6 +115,16 @@ just_short = [
     "sp.Weibull.fit([10, 20], c=[-1, 1])",
     "sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])",
 ]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with only units found failed or still running, from one better than every flat law"
+
+[row.proofs]
+existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
+peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
+climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -163,10 +187,11 @@ cases = [
     "Poisson",
     "Geometric",
 ]
-needs = "Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric)."
+needs = "Some unit is known to have failed, and some unit to have lasted past the first possible value (0 for the Poisson, 1 for the Geometric)."
 needs_is = "exact"
 just_enough = [
     "sp.Poisson.fit([0, 1])",
+    "sp.Poisson.fit([0, 3], c=[0, 1])",
     "sp.Geometric.fit([2])",
 ]
 just_short = ["sp.Poisson.fit([3, 4], c=[1, 1])"]
@@ -195,12 +220,10 @@ just_short = [
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "InverseGaussian"
-data = "Without windows, any censoring"
+data = "Failures and right censored rows"
 measure = "likelihood"
 exists = "tested"
-exists_on = "exact for failures and right censored rows; with others some data are left to the fit"
-proven = "some"
-on = "failures and right censored rows"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
@@ -208,13 +231,28 @@ where = [
 ]
 cases = ["InverseGaussian"]
 examples = ['sp.InverseGaussian.fit(X)']
-needs = "No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running. This is exact for failures and units still running; with other rows it is enough."
+needs = "No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running."
 needs_is = "exact"
 just_enough = ["sp.InverseGaussian.fit([4, 5])"]
 just_short = [
     "sp.InverseGaussian.fit([5, 5])",
     "sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])",
 ]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "InverseGaussian"
+data = "Without windows, any other censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the law with an infinite mean"
+proven = "no"
+where = ["univariate/parametric/_maximum_exists.py"]
+needs = "As for failures and right censored rows."
+needs_is = "enough"
+none_where = "One failure time explains every row."
+examples = ["sp.InverseGaussian.fit(X, c=[0, 0, 1, 0, -1])"]
+just_short = ["sp.InverseGaussian.fit([5, 8], c=[0, -1])"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -234,7 +272,7 @@ cases = [
     "Beta",
 ]
 examples = ["sp.Gamma.fit(X)"]
-needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x)))."
+needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.Gamma.fit([4, 5])",
@@ -399,7 +437,22 @@ counted_fits = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime"
+models = "Uniform"
+data = "Failures (it takes no other rows), with or without truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = ["univariate/parametric/fitters/closed_form.py", "Parametric Estimation"]
+cases = ["Uniform"]
+examples = ["sp.Uniform.fit(X, tl=1)"]
+needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own limit."
+needs_is = "exact"
+just_enough = ["sp.Uniform.fit([4, 5])"]
+just_short = ["sp.Uniform.fit([5, 5])", "sp.Uniform.fit([4, 5], tr=[4, 6])"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Binomial, Bernoulli, FixedEventProbability, ExactEventTime"
 data = "Any that they take"
 measure = "likelihood"
 exists = "when proven"
@@ -411,14 +464,11 @@ where = [
     "Parametric Estimation",
 ]
 cases = [
-    "Uniform",
     "Binomial",
     "Bernoulli",
     "FixedEventProbability",
     "ExactEventTime",
 ]
-counted = "Uniform"
-counted_fits = ["sp.Uniform.fit(X)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -467,7 +517,7 @@ measure = "likelihood"
 exists = "not known"
 exists_on = "some data proven to have none are refused"
 proven = "no"
-where = []
+where = ["univariate/parametric/fitters/_truncated_maximum.py"]
 examples = ["sp.Gamma.fit(X, tl=1)"]
 counted = "every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian"
 counted_fits = [
@@ -477,34 +527,122 @@ counted_fits = [
 
 [[row]]
 section = "One sample, with an option"
-models = "With a limited share (``lfp=True``): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz"
-data = "Without windows, any censoring"
+models = "With a limited share (``lfp=True``): Normal, LogNormal, Exponential, Rayleigh"
+data = "Failures at known ages and units still running, without windows"
 measure = "likelihood"
 exists = "tested"
-exists_on = "not for an InverseGaussian, nor for a Gamma, Beta or Gompertz without an exact failure"
-proven = "some"
-on = "any censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
+]
+cases = ["Exponential[lfp]", "LogNormal[lfp]"]
+examples = ["sp.Normal.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)", "sp.Rayleigh.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+needs = "For the Normal and LogNormal: failures at two different ages. For the Exponential and the Rayleigh: one failure. The units still running have no say, as they may never fail."
+needs_is = "exact"
+just_enough = ["sp.LogNormal.fit([4, 5, 20], c=[0, 0, 1], lfp=True)", "sp.Exponential.fit([5, 20], c=[0, 1], lfp=True)"]
+just_short = ["sp.LogNormal.fit([5, 5, 20], c=[0, 0, 1], lfp=True)", "sp.Exponential.fit([5, 20], c=[1, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 1", "proofs/limited_share: Theorem 3"]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal, LogNormal, Exponential and Rayleigh with units found failed or intervals"
+data = "Any other censoring, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "most data; the cover of the parameters by triangles can give up, more often with no failure at a known age"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_edge_laws.py",
+    "univariate/parametric/fitters/share_proof.py",
     "Parametric Estimation",
 ]
-cases = [
-    "Weibull[lfp]",
-    "Exponential[lfp]",
-    "Gamma[lfp]",
-    "LogNormal[lfp]",
-    "Weibull[lfp-counts]",
-]
-needs = "With an exact failure: no single failure time explains every unit that failed. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need only a failure, and a unit that lasted past age 0.) Without an exact failure, for the first seven, some member has to be more likely than the best law whose units fail at one age or never."
+cases = ["Weibull[lfp]", "Weibull[lfp-counts]"]
+needs = "With a failure at a known age: no single failure time explains every unit that failed. Those still running have no say, as they may never fail. With none, and also no single failure time that explains them: the same. With none, and one that does: some member is at least as likely as the best law whose units all fail at one age or never. For an Exponential and a Rayleigh: a failure at a known age or in an interval that starts after 0; or, with units found failed and units still running alone, some member at least as likely as the same chance of failure at every age, as there is where the share found failed at the youngest age is below the share over all."
 needs_is = "exact"
-just_enough = ["sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_enough = ["sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)", "sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)"]
 just_short = [
     "sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)",
     "sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)",
+    "sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)",
 ]
-counted = "BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families; without an exact failure also the Gamma, Beta and Gompertz"
+
+[row.proofs]
+existence = ["proofs/limited_share: Theorem 1", "proofs/limited_share: Theorem 2", "proofs/limited_share: Theorem 3", "proofs/limited_share: Theorem 4"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Gamma, Beta"
+data = "Failures at known ages and units still running, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/share_proof.py",
+]
+cases = ["Gamma[lfp]"]
+needs = "Failures at two different ages."
+needs_is = "exact"
+just_enough = ["sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = ["sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: InverseGaussian"
+data = "Failures at known ages and units still running, without windows"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+where = ["univariate/parametric/fitters/share_proof.py"]
+examples = ["sp.InverseGaussian.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+counted = "all"
 counted_fits = ["sp.InverseGaussian.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+peaks = "one"
+
+[row.proofs]
+peaks = ["proofs/limited_share: Theorem 5"]
+fit = ["proofs/limited_share: Theorem 6"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals"
+data = "Any other mix with a failure at a known age, without windows"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = ["univariate/parametric/_maximum_exists.py"]
+examples = ["sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+needs = "No single failure time explains every unit that failed."
+needs_is = "exact"
+just_enough = ["sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)"]
+just_short = ["sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)"]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+examples = ["sp.BirnbaumSaunders.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)"]
+counted = "all"
+counted_fits = [
+    "sp.BirnbaumSaunders.fit([*X, 20, 20], c=[*C, 1, 1], lfp=True)",
+    "sp.Gamma.fit([[2, 5], [7, 9], [12, 14], [20, 20]], c=[2, 2, 2, 1], lfp=True)",
+]
 
 [[row]]
 section = "One sample, with an option"
@@ -631,7 +769,7 @@ examples = [
     "sp.Weibull.fit(X, c=C, fixed={\"beta\": 2})",
     "sp.Normal.fit(X, c=C, fixed={\"mu\": 9})",
 ]
-needs = "With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it."
+needs = "With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it. Units all looked at once, at the fixed value, have the same likelihood whatever the spread, so that every one is the best: they are refused."
 needs_is = "exact"
 just_enough = [
     'sp.Weibull.fit([5], fixed={"beta": 2})',
@@ -940,7 +1078,7 @@ models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
 exists = "depends"
-exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
+exists_on = "none where the baseline can gather at the last failure, and the likelihood rises without limit: that needs coefficients that add a hazard at every failure before it, so not two groups of which one is at 0"
 proven = "no"
 peak = "no"
 where = ["univariate/regression/additive_hazards/_ridge.py"]
@@ -999,7 +1137,7 @@ cases = [
     "GammaPromotionTimeCure",
     "ExponentialPromotionTimeCure",
 ]
-none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave)."
 
 [[row]]
 section = "Parametric regression"
@@ -1021,7 +1159,7 @@ cases = [
     "GammaMixtureCure",
     "ExponentialMixtureCure",
 ]
-none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave)."
+none_where = "The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave)."
 just_short = ["sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])"]
 
 [[row]]
@@ -1720,7 +1858,7 @@ models = "The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copula
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "tested"
-exists_on = "but where no row is seen in both series and the rows do not all point one way (one series below an age and the other above, or an interval), or there is a window: there the values decide, and the model says what is known"
+exists_on = "but where no row is ruled out and the rows seen in both series do not outnumber those with one series found failed and the other still running (or intervals) that share one probability only: if they are outnumbered there is one, and else the values decide, and the model says what is known. A window is open"
 needs = "One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing."
 needs_is = "exact"
 just_enough = [
@@ -1736,6 +1874,7 @@ just_short = [
 proven = "some"
 on = "most data, where the fits of the margins are proven too"
 where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
     "multivariate/parametric/copula/_existence.py",
     "Parametric Estimation",
@@ -1751,6 +1890,15 @@ cases = [
     "ClaytonCopula[rotation=180]",
     "ClaytonCopula[margins=KaplanMeier]",
 ]
+peaks = "more than one"
+peaks_on = "but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series"
+climb = "no"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+#   peaks = ["proofs/copulas: Theorem 4"]
+#   climb = ["proofs/copulas: Theorem 4"]
+#   fit = ["proofs/copulas: Theorem 5"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1758,7 +1906,7 @@ models = "The Clayton, Gumbel, Frank and Joe copulas of more series"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "tested"
-exists_on = "but where no row is seen in two series and the rows do not all point one way, or there is a window: there the values decide, and the model says what is known"
+exists_on = "but where no row is ruled out and few are seen in two series or more: there it is a count of the rows, or their values, that decides, and the model says what is known. A window is open"
 needs = "One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough."
 needs_is = "exact"
 just_enough = [
@@ -1770,6 +1918,7 @@ just_short = [
 proven = "some"
 on = "up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are proven too; other data with ``maximum_check()``, most of them for three series"
 where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof_nd.py",
     "multivariate/parametric/copula/_curvature_nd.py",
 ]
@@ -1779,6 +1928,14 @@ cases = [
     "FrankCopula[D=3]",
     "JoeCopula[D=3]",
 ]
+peaks = "more than one"
+climb = "no"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 1"]
+#   peaks = ["proofs/copulas: Theorem 4"]
+#   climb = ["proofs/copulas: Theorem 4"]
+#   fit = ["proofs/copulas: Theorem 5"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1792,6 +1949,7 @@ needs_is = "enough"
 proven = "some"
 on = "every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too"
 where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
     "multivariate/parametric/copula/_proof_gaussian.py",
 ]
@@ -1799,6 +1957,13 @@ cases = [
     "GaussianCopula[D=3]",
     "GaussianCopula[D=3,exchangeable]",
 ]
+peaks = "more than one"
+peaks_on = "and one best answer where the fit is proven"
+climb = "no"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 6"]
+#   fit = ["proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1818,6 +1983,7 @@ just_short = [
 proven = "no"
 on = "with ``maximum_check()``: most data. A dependence that follows covariates: where they only name groups, and for the Frank and the Gaussian any covariate, without intervals"
 where = [
+    "proofs/copulas",
     "multivariate/parametric/copula/_proof.py",
     "multivariate/parametric/copula/_existence.py",
     "multivariate/parametric/copula/_proof_dependence.py",
@@ -1825,6 +1991,13 @@ where = [
 examples = [
     "sp.multivariate.CopulaRegression.fit([[1, 2, 3, 4, 5], [2, 1, 5, 3, 4]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')",
 ]
+peaks = "more than one"
+climb = "no"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
+#   peaks = ["proofs/copulas: Theorem 4"]
+#   climb = ["proofs/copulas: Theorem 4"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1835,13 +2008,16 @@ exists = "tested"
 exists_on = "where needs holds: that is asked of the data when the model is, not before the fit"
 needs = "Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are."
 needs_is = "enough"
-none_where = "Two rows, which margins can put at one probability in both series."
+none_where = "Two rows, which margins can put at one probability in both series; and some data of three rows, as the log ages (0, 0), (1, 1) and (2, 2.05) with a Clayton and Weibull margins."
 proven = "no"
 on = "the likelihood is concave in no coordinates, and no ceiling is known"
-where = ["multivariate/parametric/copula/_existence.py"]
+where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
 examples = [
     "sp.multivariate.Clayton.fit([[1, 2, 3, 4, 5], [2, 1, 5, 3, 4]], margins=[sp.Weibull] * 2, how='MLE')",
 ]
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 14"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1852,11 +2028,16 @@ exists = "not known"
 none_where = "Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused."
 proven = "no"
 on = "of two series, one is proven to exist where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found and not proven to be"
-where = ["multivariate/parametric/copula/_existence.py"]
+where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
 cases = [
     "StudentTCopula",
     "StudentTCopula[D=3]",
 ]
+peaks = "more than one"
+peaks_on = "with the degrees of freedom held; not known with both free"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   existence = ["proofs/copulas: Theorem 9"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1866,11 +2047,17 @@ measure = "likelihood"
 exists = "not known"
 proven = "no"
 on = "but where every tree after the first is independence and every row is seen in every series: there the vine is proven where each of its pairs is"
-where = ["multivariate/parametric/copula/_proof.py"]
+where = ["proofs/copulas", "multivariate/parametric/copula/_proof.py"]
 cases = [
     "VineCopula[D=3]",
     "VineCopula[D=3,censored]",
 ]
+peaks = "more than one"
+climb = "no"
+# (once the page has been read by someone else:)
+# [row.proofs]
+#   peaks = ["proofs/copulas: Theorem 4"]
+#   climb = ["proofs/copulas: Theorem 4"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -1936,7 +2123,7 @@ measure = "likelihood"
 exists = "not known"
 exists_on = "some data proven to have none are refused"
 proven = "no"
-where = []
+where = ["univariate/joint/joint_ph.py"]
 cases = [
     "WeibullJointPH",
     "WeibullJointAFT",
@@ -2149,3 +2336,566 @@ cases = [
     "DegradationAnalysis[bayes]",
 ]
 silent = true
+
+# ==== The tables of docs/When a Fit Has a Solution.rst =====================
+#
+# scripts/proof_record.py writes them to docs/solution_tables/, and the page
+# includes them; its text is by hand. A line is one line of a table.
+#
+#   table     which: "without" or "with" truncation (one sample), or "options",
+#             "methods", "covariates", "recurrent", "others", "checking"
+#   models    its first cell
+#   cells     for the first two tables: the state on each kind of row, by
+#             window. A fit to standard data in every cell, of every family in
+#             families (with the arguments fit), is held to it
+#   proofs    the theorems behind its cells, of existence and of the fit, as
+#             above; without one the page says "argued"
+#   notes     what a cell adds, by window ("none", "left", "right", "both") or,
+#             without truncation, by kind of row
+#   needs, state  the other cells of the other tables
+#
+# A state is "tested, proven", "tested", "mostly tested, proven", "mostly
+# tested", "proven", "open" or "not taken". The page says what each means.
+
+[[line]]
+table = "without"
+models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+proofs = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+families = ["Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel", "GumbelLEV", "DiscreteWeibull"]
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[[line]]
+table = "without"
+models = "Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders"
+families = ["Exponential", "Rayleigh", "Poisson", "Geometric", "BirnbaumSaunders"]
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[[line]]
+table = "without"
+models = "InverseGaussian"
+families = ["InverseGaussian"]
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "without"
+models = "Gamma, Beta"
+families = ["Gamma", "Beta"]
+cells.none = {failures = "tested, proven", running = "tested", mixed = "tested", inspected = "tested"}
+
+[[line]]
+table = "without"
+models = "Gompertz"
+families = ["Gompertz"]
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested", inspected = "mostly tested"}
+
+[[line]]
+table = "without"
+models = "GeneralizedGamma"
+families = ["GeneralizedGamma"]
+notes = {failures = "but for near ties with a limit, and with weights"}
+cells.none = {failures = "tested, proven", running = "open", mixed = "open", inspected = "open"}
+
+[[line]]
+table = "without"
+models = "Hypoexponential, two stages"
+families = ["Hypoexponential"]
+fit = {stages = 2}
+cells.none = {failures = "tested", running = "tested", mixed = "open", inspected = "open"}
+
+[[line]]
+table = "without"
+models = "NegativeBinomial"
+families = ["NegativeBinomial"]
+cells.none = {failures = "tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "without"
+models = "BetaGeometric"
+families = ["BetaGeometric"]
+cells.none = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "without"
+models = "``Discretize`` of a family with a condition"
+families = ["Discretize(Weibull)"]
+notes = {inspected = "as the family"}
+cells.none = {failures = "tested", running = "tested", mixed = "tested", inspected = "tested"}
+
+[[line]]
+table = "without"
+models = "Uniform"
+families = ["Uniform"]
+cells.none = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+
+[[line]]
+table = "without"
+models = "ExpoWeibull, GeneralizedF, Beta4, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``"
+families = ["ExpoWeibull", "GeneralizedF", "Beta4"]
+cells.none = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+
+[[line]]
+table = "with"
+models = "Exponential, Rayleigh"
+families = ["Exponential", "Rayleigh"]
+cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+cells.right = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+cells.both = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+
+[[line]]
+table = "with"
+models = "Weibull, Gumbel"
+families = ["Weibull", "Gumbel"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
+cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "with"
+models = "LogNormal, Normal"
+families = ["LogNormal", "Normal"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "with"
+models = "LogLogistic, Logistic, GumbelLEV, DiscreteWeibull"
+families = ["LogLogistic", "Logistic", "GumbelLEV", "DiscreteWeibull"]
+cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "with"
+models = "Gompertz"
+families = ["Gompertz"]
+cells.left = {failures = "proven", running = "proven", mixed = "open", inspected = "open"}
+cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+
+[[line]]
+table = "with"
+models = "Uniform (failures only)"
+families = ["Uniform"]
+cells.left = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+cells.right = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+cells.both = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+
+[[line]]
+table = "with"
+models = "Every other family"
+families = ["Gamma", "Beta", "BirnbaumSaunders", "InverseGaussian", "GeneralizedGamma", "Poisson", "Geometric", "NegativeBinomial", "BetaGeometric", "ExpoWeibull"]
+cells.left = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+
+[[line]]
+table = "options"
+models = "A limited share, ``lfp=True``"
+needs = "With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never."
+state = "On failures at known ages and running units, condition checked and fit proven (:doc:`Theorems 1, 3 and 6 </proofs/limited_share>`): Normal, LogNormal, Exponential, Rayleigh. Condition checked, *argued*, and fit proven: Gamma, Beta; fit proven: InverseGaussian. On other rows, and for the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV, condition checked (:doc:`Theorems 1 to 4 </proofs/limited_share>`), fit argued. Gompertz: condition checked, with a failure at a known age. Others open."
+
+[[line]]
+table = "options"
+models = "Zeros, ``zi=True``"
+needs = "Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros."
+state = "Condition checked as said; argued for each family on the data that it is argued on without zeros."
+
+[[line]]
+table = "options"
+models = "An ``offset``: Exponential, Rayleigh, Gompertz"
+needs = "Exponential and Rayleigh: some unit lasted beyond the first failure. Gompertz: failures at two different ages."
+state = "Condition checked, on failures and running units."
+
+[[line]]
+table = "options"
+models = "A limited share with zeros, ``lfp=True, zi=True``"
+needs = "The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start."
+state = "Condition checked where only the zeros can be zeros; argued as a limited share is."
+
+[[line]]
+table = "options"
+models = "An ``offset``: InverseGaussian"
+needs = "More than three failures for each one at the first age, and ages skewed to the right, are *enough*. Fewer than three for each: none."
+state = "Condition mostly checked, on failures."
+
+[[line]]
+table = "options"
+models = "An ``offset``: Weibull, LogNormal, LogLogistic, Gamma, BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF"
+needs = "There is *no* solution where the first failure is at a known age and no unit is known to have failed by then: the likelihood rises without limit as the offset closes on it. The fit returns a lower peak."
+state = "Known, and said (``\"local maximum\"``, or ``\"no finite maximum\"`` where the search found no lower peak)."
+
+[[line]]
+table = "options"
+models = "The spread ``fixed`` (``beta``, ``sigma``)"
+needs = "Some unit is known to have failed, and some to have been running at some age."
+state = "Condition checked, fit argued: the seven families from Weibull to GumbelLEV."
+
+[[line]]
+table = "options"
+models = "The position ``fixed`` (``alpha``, ``mu``)"
+needs = "A failure at the fixed value does not explain every row; and, with no exact failure and no interval, the chance of failure rises with age about it (units all looked at once, at that age, leave a whole curve)."
+state = "The same."
+
+[[line]]
+table = "options"
+models = "A parameter of another family ``fixed``"
+needs = "No condition is worked out in advance"
+state = "Fit argued on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open."
+
+[[line]]
+table = "options"
+models = "``MixtureModel``"
+needs = "*No* solution where a component can shrink onto one exact failure; those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot."
+state = "Known, and said (``\"local maximum\"``)."
+
+[[line]]
+table = "methods"
+models = "``MPS``, ``MSE``, ``MOM``"
+needs = "Nothing is in the package yet"
+state = "Open. The data need as many different ages of failure as there are free parameters: a count, not a proof"
+
+[[line]]
+table = "methods"
+models = "``MPP``"
+needs = "Without an offset the best line is a formula, and needs failures at two ages. *Exact.*"
+state = "Condition checked, and a formula"
+
+[[line]]
+table = "covariates"
+models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
+needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
+state = "Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open"
+
+[[line]]
+table = "covariates"
+models = "``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``"
+needs = "As above. *Exact.*"
+state = "Condition checked, fit argued: any censoring. Truncation: open"
+
+[[line]]
+table = "covariates"
+models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``"
+needs = "As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*"
+state = "Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open"
+
+[[line]]
+table = "covariates"
+models = "``GammaAFT``, and ``AcceleratedLife`` of a Gamma"
+needs = "*None* where there is such a direction"
+state = "Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open"
+
+[[line]]
+table = "covariates"
+models = "The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``"
+needs = "*None* where there is such a direction"
+state = "Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)"
+
+[[line]]
+table = "covariates"
+models = "Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``"
+needs = "Not known in advance"
+state = "Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation"
+
+[[line]]
+table = "covariates"
+models = "The other parametric additive hazards models"
+needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one: the baseline can gather at that failure"
+state = "Known, and said (``\"local maximum\"``). Else open"
+
+[[line]]
+table = "covariates"
+models = "``Distributional`` regressions"
+needs = "*None* where the spread can shrink to 0 at one end of a covariate"
+state = "Fit argued with covariates on the life only. Else open"
+
+[[line]]
+table = "covariates"
+models = "Cure models (``WeibullMixtureCure``, ``WeibullPromotionTimeCure``, ...)"
+needs = "*None* where the covariates explain every failure age, or no unit was still running"
+state = "Fit argued with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open"
+
+[[line]]
+table = "covariates"
+models = "``BinomialRegression``, ``DiscreteTimeRegression``"
+needs = "No combination of the coefficients separates the outcomes. *Exact.*"
+state = "Condition checked, fit argued"
+
+[[line]]
+table = "covariates"
+models = "``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models"
+needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*"
+state = "Condition checked, fit argued"
+
+[[line]]
+table = "covariates"
+models = "``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``"
+needs = "As for ``CoxPH``, but not worked out in advance"
+state = "Fit argued"
+
+[[line]]
+table = "covariates"
+models = "``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "covariates"
+models = "Frailty models, ``CoxMixedEffects``"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "covariates"
+models = "``ExcessHazard``, equivalent time scales, service ageing"
+needs = "Not known; some data have *none*"
+state = "Open"
+
+[[line]]
+table = "recurrent"
+models = "``HPP``, ``ProportionalIntensityHPP``"
+needs = "An event; with covariates, none that separate the events. *Exact.*"
+state = "Condition checked, fit argued: all but right truncated data"
+
+[[line]]
+table = "recurrent"
+models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them, on events at known times"
+needs = "Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact.*"
+state = "Condition checked, fit argued. Counts over intervals: open"
+
+[[line]]
+table = "recurrent"
+models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at known times"
+needs = "The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact.*"
+state = "Condition checked. Counts over intervals: open"
+
+[[line]]
+table = "recurrent"
+models = "``JelinskiMoranda``"
+needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact.*"
+state = "Condition checked, fit argued"
+
+[[line]]
+table = "recurrent"
+models = "``SplineNHPP`` without covariates, every system watched from 0"
+needs = "Not known in advance"
+state = "Fit argued"
+
+[[line]]
+table = "recurrent"
+models = "``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``, ``ChangePoint``"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "recurrent"
+models = "``GhoshLin``"
+needs = "Not known in advance"
+state = "Fit argued, with its weights held as estimated"
+
+[[line]]
+table = "recurrent"
+models = "Renewal and imperfect repair"
+needs = "Not known. With covariates, *none* where they separate the items or explain every time between failures"
+state = "Open (``ProportionalIntensityG1Renewal``: argued where the regression of the times between failures is)"
+
+[[line]]
+table = "recurrent"
+models = "Panel counts"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "others"
+models = "Parametric competing risks and multi-state models, fitted a cause or a transition at a time"
+needs = "What each fit needs by itself, with the units that left another way as still running"
+state = "As each fit"
+
+[[line]]
+table = "others"
+models = "The same, fitted together (interval or left censored rows); panel multi-state models"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "others"
+models = "``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``"
+needs = "No combination of the coefficients separates the outcomes. *Exact.*"
+state = "Condition checked, fit argued"
+
+[[line]]
+table = "others"
+models = "Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins"
+needs = "One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is *none* where some row is seen in both series, but for rare ties"
+state = "Condition checked, fit argued for most data"
+
+[[line]]
+table = "others"
+models = "Clayton, Gumbel, Frank and Joe copulas of more series, given the margins"
+needs = "One row that cannot have the same fitted probability in all its series. Without it there is *none* where some row is seen in two series or more, but for rare ties"
+state = "Condition checked, fit argued for complete rows; for most others with ``maximum_check()``"
+
+[[line]]
+table = "others"
+models = "Gaussian copula of more series, given the margins"
+needs = "As many complete rows as series, whose normal scores are not all in one plane through the origin. *Enough.*"
+state = "Fit argued where few rows are censored"
+
+[[line]]
+table = "others"
+models = "Student-t copula, given the margins"
+needs = "Of two series: *none* where the rows at one fitted probability in both outnumber all that rule it out. Of more: not known"
+state = "That case is refused; else open"
+
+[[line]]
+table = "others"
+models = "``CopulaRegression``, given the regressions"
+needs = "With one dependence for every row, as for the copulas of two series, each age at its row's covariates"
+state = "Condition checked, fit argued with ``maximum_check()``"
+
+[[line]]
+table = "others"
+models = "Margins and copula fitted together (``how='MLE'``)"
+needs = "Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough.* Else not known, and some data have *none*"
+state = "Open, but for that condition"
+
+[[line]]
+table = "others"
+models = "Vines"
+needs = "Not known, but where every later tree is independence: there as for each pair"
+state = "Open, but for that case"
+
+[[line]]
+table = "others"
+models = "``WienerProcess`` without stresses"
+needs = "Not known in advance"
+state = "Fit argued"
+
+[[line]]
+table = "others"
+models = "``GammaProcess``, ``DestructiveDegradation``, joint models"
+needs = "Not known; some data have *none*"
+state = "Open"
+
+[[line]]
+table = "others"
+models = "``Turnbull``"
+needs = "Not known"
+state = "Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)"
+
+[[line]]
+table = "others"
+models = "``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula"
+needs = "Nothing: they are not found by a search"
+state = "--"
+
+[[line]]
+table = "others"
+models = "``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``"
+needs = "Not known"
+state = "Open"
+
+[[line]]
+table = "checking"
+models = "Gamma, Beta, Gompertz, ``GammaAFT``"
+covers = "The answer, with any censoring"
+
+[[line]]
+table = "checking"
+models = "GeneralizedGamma, ExpoWeibull"
+covers = "The condition, and the answer, with any censoring"
+
+[[line]]
+table = "checking"
+models = "GeneralizedF"
+covers = "That there is an answer, on some data"
+
+[[line]]
+table = "checking"
+models = "Beta4"
+covers = "That there is *none* with any failure at a known age: the likelihood has no upper limit"
+
+[[line]]
+table = "checking"
+models = "``Discretize``, NegativeBinomial, BetaGeometric, Hypoexponential of two stages, ``PromotionTime``"
+covers = "The condition, and the answer, with any censoring"
+
+[[line]]
+table = "checking"
+models = "The families of a position and a spread, with truncation"
+covers = "The answer, and more of the data that have none"
+
+[[line]]
+table = "checking"
+models = "Exponential, Rayleigh, Gompertz and InverseGaussian with an ``offset``; a known hazard ratio"
+covers = "The answer"
+
+[[line]]
+table = "checking"
+models = "Weibull, LogNormal and LogLogistic with an ``offset``"
+covers = "Every peak, and data that have none"
+
+[[line]]
+table = "checking"
+models = "Mixtures of Exponentials, Rayleighs, Geometrics or Poissons"
+covers = "The answer, where no mixture of more parts is better"
+
+[[line]]
+table = "checking"
+models = "Proportional hazards, accelerated failure time and proportional odds models with other baselines"
+covers = "The answer"
+
+[[line]]
+table = "checking"
+models = "Additive hazards, ``Distributional``, ``AcceleratedLife`` with a life that is a line in the stress, ``ExcessHazard``"
+covers = "The answer, and some data that have none"
+
+[[line]]
+table = "checking"
+models = "``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``"
+covers = "The answer"
+
+[[line]]
+table = "checking"
+models = "Frailty models, of single and of recurrent events"
+covers = "The answer, and whether there is one"
+
+[[line]]
+table = "checking"
+models = "``Turnbull``, competing risks of interval censored data, panel counts"
+covers = "The answer"
+
+[[line]]
+table = "checking"
+models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``LittlewoodVerrall``, ``ChangePoint``; ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` on counts"
+covers = "The answer, or that there is none"
+
+[[line]]
+table = "checking"
+models = "``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI`` with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)"
+covers = "The condition, and the answer, for most data"
+
+[[line]]
+table = "checking"
+models = "Equivalent time scales, service ageing"
+covers = "The answer"
+
+[[line]]
+table = "checking"
+models = "Competing risks and panel multi-state models with constant rates; two causes with intervals"
+covers = "The condition, and the answer"
+
+[[line]]
+table = "checking"
+models = "Copulas of three and more series, ``CopulaRegression``"
+covers = "The answer, and data that have none"
+
+[[line]]
+table = "checking"
+models = "Gamma and Wiener processes, destructive degradation, joint models"
+covers = "Whether there is an answer, and for the processes the answer"
+
+[[line]]
+table = "checking"
+models = "``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``"
+covers = "When there is a best answer, and for most the answer"

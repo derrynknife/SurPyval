@@ -5,213 +5,235 @@
 Proof Record
 ============
 
-A fit looks for the parameter values that are the best by some measure, the likelihood most often. Two things can be asked of it: whether any values are the best at all, and whether the fit's are. This page is the record of what is proven of both, for every model and measure. :doc:`Parametric Estimation` explains the proofs, under "Proof of the maximum".
+A fit looks for the parameter values that are the best by some measure, the likelihood most often. This page is the record, for every model, kind of data and measure, of what is known of the best answer and of the fit, and on what grounds. :doc:`Parametric Estimation` explains the arguments, under "Proof of the maximum".
 
 A model says the same of its own fit. ``model.maximum`` is ``'verified'`` where the fit is proven to be the best, and ``model.maximum_exists`` is ``True`` where some values are proven to be, ``False`` where none are, and ``None`` where neither is known. ``model.maximum_check()`` tries a proof that is too slow for every fit, where the model has one, and says what it found.
 
-Whether there is one depends on the data. Under each table is what they need, where that is known: a condition that decides it (*exactly when*), or one that is proven to be *enough*, with the data that are proven to have none. Data that fall short are refused, and the fits beside each condition are on the two sides of it. *Still refused by a count* names the fits that are refused where they have fewer distinct failures than parameters to fit. That is a rule of thumb and no proof.
+Whether there is one depends on the data. Under each table is what they need, where that is known: a condition that decides it (*exactly when*), or one that is *enough*, with the data that have none. Data that fall short are refused, and the fits beside each condition are on the two sides of it. *Still refused by a count* names the fits that are refused where they have fewer distinct failures than parameters to fit. That is a rule of thumb and no proof.
 
-*Is there a best answer?*
+Four things are asked of each model, kind of data and measure. *Is there a best answer?* A condition on the data that decides it (*exact*), one that is *enough*, or the data on which there is *none*. *How many peaks* can there be, on any data? *Does a climb reach it*, from any start? (A climb goes uphill, and halves a step until it gains enough. SurPyval's own searches are not shown to be of that kind, and nothing rests on it: the last answer is about the fit, however it was found.) And *is the fit in hand it*: a proof made of the numbers that were returned, *at the fit* or *on request*, by ``maximum_check()``. A fit so proven shows that there is a best answer too, whatever is known of the condition.
 
-- *Always*: there is one, on any data that the fit takes.
-- *Tested before the fit*: the data are tested before the fit, and refused where they leave none. Where the data do not settle it, the fit has to be better than every simpler law that it could run to.
-- *Known where the fit is proven*: a fit that is proven to be the best shows that there is one. Of any other it is not known.
-- *The data decide it*: there is none on some data, where other values are always better. The model says so: its ``maximum`` is ``'local maximum'`` and its ``maximum_exists`` is ``False``. The fit is then the usual estimate, a peak.
-- *No*: other values are always better, whatever the data.
-- *Not known*: no proof either way. It is no sign of a fault.
-
-*Is the fit proven to be it?* *Yes* is on the data that the row names, wherever they have a best answer. *No* does not say that the fit is wrong: it passed the checks where the search stopped, or it says that it did not.
-
-*Is a peak near it proven?* is asked where there can be no best answer: whether the fit is proven to be at a peak all the same, and in which region that is the highest.
+Each answer is *proven*, *argued* or *open*. It is **proven** only where a written theorem is named, whose proof can be read with pencil and paper. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. No number of samples makes either. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
 
 Totals
 ------
 
-The models of the conformance suite, by the two answers for the data that each is registered with, and by whether the fit is proven. Those that maximise nothing are left out.
+The models of the conformance suite, on the data that each is registered with. Those that maximise nothing are left out.
 
 .. list-table::
    :header-rows: 1
-   :widths: 40 15 15 15 15
+   :widths: 55 15 15 15
 
+   * -
+     - Proven
+     - Argued
+     - Open
    * - Is there a best answer?
-     - Yes
-     - On some data
-     - No
-     - Models
-   * - Tested before the fit
-     - 54
-     - 29
-     - 8
-     - 91
-   * - Known where the fit is proven
+     - 15
+     - 152
+     - 129
+   * - How many peaks?
+     - 14
+     - 19
+     - 263
+   * - Does a climb with halved steps reach it?
+     - 11
      - 17
-     - 44
-     - 0
-     - 61
-   * - The data decide it
-     - 0
-     - 0
-     - 10
-     - 10
-   * - Not known
-     - 0
-     - 0
-     - 134
-     - 134
+     - 268
+   * - Is the fit in hand it?
+     - 14
+     - 130
+     - 152
 
 One sample, by maximum likelihood
 ---------------------------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - Exact condition, *proven*
+     - One, for data that are fitted, *proven*
+     - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*
+     - At the fit, *proven*
+     - :doc:`Proofs That a Fit Has a Solution` (Theorem 2, Theorem 3, Theorem 1, Theorem 4, Theorem 5, Theorem 6); ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - With truncation, any censoring
      - Likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Poisson, Geometric
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: counts that are all at the first value have none, and are fitted with a warning
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - BirnbaumSaunders
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - InverseGaussian
-     - Without windows, any censoring
+     - Failures and right censored rows
      - Likelihood
-     - Tested before the fit: exact for failures and right censored rows; with others some data are left to the fit
-     - On some data: failures and right censored rows
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - InverseGaussian
+     - Without windows, any other censoring
+     - Likelihood
+     - Enough, *argued*
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/_maximum_exists.py``
    * - Gamma, Beta
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - On some data: failures
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (failures)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: with left and right censored rows alone, some data are left to the fit
-     - On some data: failures and right censored rows
-     -
+     - Enough, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (failures and right censored rows)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
      - Failures, without weights
      - Likelihood
-     - Tested before the fit
-     - On some data: all but near a tie with a law that the family tends to
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (all but near a tie with a law that the family tends to)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_generalized_gamma_maximum.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
      - Any other
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - NegativeBinomial, BetaGeometric
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws
-     - No
-     -
+     - Enough, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``
    * - Hypoexponential, two stages
      - Failures and right censored rows
      - Likelihood
-     - Tested before the fit
-     - No
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, any other
      - More stages, or left censored rows or intervals
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Discretize of a family above
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - No
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/_maximum_exists.py``
    * - ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime
      - Without windows, any censoring
      - Likelihood
-     - Not known
-     - No
+     - Open
+     - Open
+     - Open
+     - Open
      -
-     -
-   * - Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime
+   * - Uniform
+     - Failures (it takes no other rows), with or without truncation
+     - Likelihood
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/closed_form.py``, :doc:`Parametric Estimation`
+   * - Binomial, Bernoulli, FixedEventProbability, ExactEventTime
      - Any that they take
      - Likelihood
-     - Known where the fit is proven
-     - On some data: the fits by a formula
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (the fits by a formula)
      - ``univariate/parametric/fitters/closed_form.py``, ``univariate/parametric/distributions/binomial.py``, :doc:`Parametric Estimation`
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
      - With truncation, any censoring
      - Likelihood
-     - Tested before the fit: where the rows do not settle it, the fit has to beat the simpler laws
-     - On some data: Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation
-     -
+     - Enough, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - With truncation
      - Likelihood
-     - Known where the fit is proven
-     - On some data: failures and right censored rows, with left truncation
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families
      - With truncation
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
-     -
-     -
+     - Open
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/fitters/_truncated_maximum.py``
 
 *What the data need for a best answer to exist*
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (Without windows, any censoring)
 
-  - *Exactly when:* No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Two failures at different ages do, or one failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV.
+  - *Exactly when:* No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Weibull.fit([4, 5])``, ``sp.Weibull.fit([5, 8], c=[0, 1])``, ``sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
   - *Just short:* ``sp.Weibull.fit([5, 5])``, ``sp.Weibull.fit([5, 3], c=[0, 1])``, ``sp.Weibull.fit([10, 20], c=[-1, 1])``, ``sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])``
 
@@ -227,8 +249,8 @@ One sample, by maximum likelihood
 
 - **Poisson, Geometric** (Without windows, any censoring)
 
-  - *Exactly when:* Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric).
-  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Geometric.fit([2])``
+  - *Exactly when:* Some unit is known to have failed, and some unit to have lasted past the first possible value (0 for the Poisson, 1 for the Geometric).
+  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Poisson.fit([0, 3], c=[0, 1])``, ``sp.Geometric.fit([2])``
   - *Just short:* ``sp.Poisson.fit([3, 4], c=[1, 1])``
 
 - **BirnbaumSaunders** (Without windows, any censoring)
@@ -237,15 +259,21 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.BirnbaumSaunders.fit([4, 5])``
   - *Just short:* ``sp.BirnbaumSaunders.fit([5, 5])``, ``sp.BirnbaumSaunders.fit([4, 5, 90, 90, 90], c=[0, 0, 1, 1, 1])``
 
-- **InverseGaussian** (Without windows, any censoring)
+- **InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running. This is exact for failures and units still running; with other rows it is enough.
+  - *Exactly when:* No single failure time explains every row, and the likelihood rises from the law with an infinite mean, F(x) = 2 Phi(-h / sqrt(x)) at its best h: the number of failures is above the sum of F / (1 - F) over the units still running.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5])``
   - *Just short:* ``sp.InverseGaussian.fit([5, 5])``, ``sp.InverseGaussian.fit([4, 5, 100, 100, 100], c=[0, 0, 1, 1, 1])``
 
+- **InverseGaussian** (Without windows, any other censoring)
+
+  - *Enough:* As for failures and right censored rows.
+  - *There is none where:* One failure time explains every row.
+  - *Just short:* ``sp.InverseGaussian.fit([5, 8], c=[0, -1])``
+
 - **Gamma, Beta** (Without windows, any censoring)
 
-  - *Exactly when:* No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))).
+  - *Exactly when:* No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Gamma.fit([4, 5])``, ``sp.Beta.fit([0.4, 0.5])``
   - *Just short:* ``sp.Gamma.fit([5, 5])``, ``sp.Gamma.fit([10, 20], c=[-1, 1])``, ``sp.Beta.fit([0.4, 0.5], c=[-1, 1])``
 
@@ -293,9 +321,11 @@ One sample, by maximum likelihood
 
   - *Still refused by a count:* ExpoWeibull, GeneralizedF, Beta4
 
-- **Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime** (Any that they take)
+- **Uniform** (Failures (it takes no other rows), with or without truncation)
 
-  - *Still refused by a count:* Uniform
+  - *Exactly when:* Failures at two different ages. With right truncation, also no first failure exactly at its own limit.
+  - *Just enough:* ``sp.Uniform.fit([4, 5])``
+  - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
@@ -317,94 +347,170 @@ One sample, with an option
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
-   * - With a limited share (``lfp=True``): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz
-     - Without windows, any censoring
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
+   * - With a limited share (``lfp=True``): Normal, LogNormal, Exponential, Rayleigh
+     - Failures at known ages and units still running, without windows
      - Likelihood
-     - Tested before the fit: not for an InverseGaussian, nor for a Gamma, Beta or Gompertz without an exact failure
-     - On some data: any censoring for the first nine; failures and right censored rows for the Gamma, Beta and InverseGaussian
+     - Exact condition, *proven*
+     - One, *proven*
+     - Open
+     - At the fit, *proven*
+     - :doc:`proofs/limited_share` (Theorem 1, Theorem 3, Theorem 5, Theorem 6); ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
+   * - With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal, LogNormal, Exponential and Rayleigh with units found failed or intervals
+     - Any other censoring, without windows
+     - Likelihood
+     - Exact condition, *proven*
+     - Open
+     - Open
+     - At the fit, *argued* (most data; the cover of the parameters by triangles can give up, more often with no failure at a known age)
+     - :doc:`proofs/limited_share` (Theorem 1, Theorem 2, Theorem 3, Theorem 4); ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
+   * - With a limited share: Gamma, Beta
+     - Failures at known ages and units still running, without windows
+     - Likelihood
+     - Exact condition, *argued*
+     - One, *proven*
+     - Open
+     - At the fit, *proven*
+     - :doc:`proofs/limited_share` (Theorem 5, Theorem 6); ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
+   * - With a limited share: InverseGaussian
+     - Failures at known ages and units still running, without windows
+     - Likelihood
+     - Open
+     - One, *proven*
+     - Open
+     - At the fit, *proven*
+     - :doc:`proofs/limited_share` (Theorem 5, Theorem 6); ``univariate/parametric/fitters/share_proof.py``
+   * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
+     - Any other mix with a failure at a known age, without windows
+     - Likelihood
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/_maximum_exists.py``
+   * - With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age
+     - Any that they take
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - Open
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With zeros (``zi=True``)
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: where the zeros split off, or for a Weibull, LogNormal or LogLogistic with an exact failure above 0
-     - On some data: any family, on the data that it is proven on without zeros, but for a left censored row or an interval from 0; any censoring for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (any family, on the data that it is proven on without zeros, but for a left censored row or an interval from 0; any censoring for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With both
      - No left censored row and no interval from 0
      - Likelihood
-     - Tested before the fit
-     - On some data: the families of a limited share, on its data
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (the families of a limited share, on its data)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
      - Without windows, any censoring
      - Likelihood
-     - The data decide it: none where the first failure is exact and no unit is known to have failed by then, as the likelihood rises without limit while the offset closes on it
-     - No
-     - No
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
    * - With an offset: Exponential, Rayleigh, Gompertz
      - Failures and right censored rows
      - Likelihood
-     - Tested before the fit
-     - No
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/_maximum_exists.py``
    * - With an offset: InverseGaussian
      - Failures
      - Likelihood
-     - Tested before the fit: where the data do not settle it, the fit has to beat the limits
-     - No
-     -
+     - Enough, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/_maximum_exists.py``
    * - With the position or the spread ``fixed``: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - With a parameter ``fixed``: any other family, or with an offset too
      - Any that it takes
      - Likelihood
-     - Known where the fit is proven
-     - On some data: without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is)
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - MixtureModel
      - Any
      - Likelihood
-     - The data decide it: none where a component can shrink onto one exact failure, which that of an Exponential or a Rayleigh cannot
-     - No
-     - No
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
    * - RoystonParmar
      - Any censoring
      - Likelihood
-     - Known where the fit is proven
-     - On some data: where the fitted spline rises everywhere; with ``df=1`` also failures and right censored rows with left truncation
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (where the fitted spline rises everywhere; with ``df=1`` also failures and right censored rows with left truncation)
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
 
 *What the data need for a best answer to exist*
 
-- **With a limited share (lfp=True): Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh, Gamma, Beta, InverseGaussian, Gompertz** (Without windows, any censoring)
+- **With a limited share (lfp=True): Normal, LogNormal, Exponential, Rayleigh** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* With an exact failure: no single failure time explains every unit that failed. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need only a failure, and a unit that lasted past age 0.) Without an exact failure, for the first seven, some member has to be more likely than the best law whose units fail at one age or never.
-  - *Still refused by a count:* BirnbaumSaunders, InverseGaussian, Hypoexponential, GeneralizedGamma, GeneralizedF, ExpoWeibull, Beta4, Uniform and the discrete families; without an exact failure also the Gamma, Beta and Gompertz
-  - *Just enough:* ``sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
-  - *Just short:* ``sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)``, ``sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
+  - *Exactly when:* For the Normal and LogNormal: failures at two different ages. For the Exponential and the Rayleigh: one failure. The units still running have no say, as they may never fail.
+  - *Just enough:* ``sp.LogNormal.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``, ``sp.Exponential.fit([5, 20], c=[0, 1], lfp=True)``
+  - *Just short:* ``sp.LogNormal.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``, ``sp.Exponential.fit([5, 20], c=[1, 1], lfp=True)``
+
+- **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal, LogNormal, Exponential and Rayleigh with units found failed or intervals** (Any other censoring, without windows)
+
+  - *Exactly when:* With a failure at a known age: no single failure time explains every unit that failed. Those still running have no say, as they may never fail. With none, and also no single failure time that explains them: the same. With none, and one that does: some member is at least as likely as the best law whose units all fail at one age or never. For an Exponential and a Rayleigh: a failure at a known age or in an interval that starts after 0; or, with units found failed and units still running alone, some member at least as likely as the same chance of failure at every age, as there is where the share found failed at the youngest age is below the share over all.
+  - *Just enough:* ``sp.Weibull.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``, ``sp.Exponential.fit([5, 10], c=[1, -1], lfp=True)``
+  - *Just short:* ``sp.Weibull.fit([5, 20], c=[0, 1], lfp=True)``, ``sp.Weibull.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``, ``sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)``
+
+- **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
+
+  - *Exactly when:* Failures at two different ages.
+  - *Just enough:* ``sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
+  - *Just short:* ``sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
+
+- **With a limited share: InverseGaussian** (Failures at known ages and units still running, without windows)
+
+  - *Still refused by a count:* all
+
+- **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
+
+  - *Exactly when:* No single failure time explains every unit that failed.
+  - *Just enough:* ``sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
+  - *Just short:* ``sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
+
+- **With a limited share: any other family; and the Gamma, Beta and Gompertz with no failure at a known age** (Any that they take)
+
+  - *Still refused by a count:* all
 
 - **With zeros (zi=True)** (Without windows, any censoring)
 
@@ -441,7 +547,7 @@ One sample, with an option
 
 - **With the position or the spread fixed: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV** (Without windows, any censoring)
 
-  - *Exactly when:* With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it.
+  - *Exactly when:* With the spread fixed: some unit is known to have failed, and some to have been running at some age. With the position fixed: a failure at the fixed value does not explain every row; and with no exact failure and no interval, the chance of failure rises with age about it: the sum of (y - m) / F over the units found failed is above that of (y - m) / (1 - F) over those still running, with y the log age (the age for the Normal, Logistic, Gumbel and GumbelLEV), m the fixed value on that scale and F the chance of failure by it. Units all looked at once, at the fixed value, have the same likelihood whatever the spread, so that every one is the best: they are refused.
   - *Just enough:* ``sp.Weibull.fit([5], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 7})``
   - *Just short:* ``sp.Weibull.fit([5, 8], c=[1, 1], fixed={"beta": 2})``, ``sp.Weibull.fit([5], fixed={"alpha": 5})``
 
@@ -464,168 +570,191 @@ Parametric regression
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - Any censoring; or failures and right censored rows with left truncation
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``GammaAFT``
      - Any
      - Likelihood
-     - Known where the fit is proven: data proven to have none are refused
-     - On some data: failures; with the shape ``fixed``, any censoring
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (failures; with the shape ``fixed``, any censoring)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and of a Gumbel with one of those two
      - Any censoring; or failures and right censored rows with left truncation
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a LogNormal with a life model whose log life is a sum, and of a Normal with ``Linear`` or ``GeneralLinear``
      - Any censoring; or failures, truncated on either side
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Logistic with ``Linear`` or ``GeneralLinear``
      - Any censoring
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Gamma with a life model whose log life is a sum
      - Any
      - Likelihood
-     - Known where the fit is proven
-     - On some data: failures; with the shape ``fixed``, any censoring
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (failures; with the shape ``fixed``, any censoring)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` with any other life model
      - Any
      - Likelihood
-     - Known where the fit is proven
-     - On some data: at as many different stresses as the life model has parameters, of a distribution and on data in the rows above
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (at as many different stresses as the life model has parameters, of a distribution and on data in the rows above)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``RoystonParmar`` on any scale with covariates, ``RoystonParmarPH``, ``RoystonParmarPO``
      - Any censoring
      - Likelihood
-     - Known where the fit is proven: data proven to have none are refused
-     - On some data: where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood
-     - Not known: data proven to have none are refused
-     - No
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``
      - Any censoring and truncation
      - Likelihood
-     - Known where the fit is proven
-     - On some data: any censoring, with or without left truncation, unless the baseline is estimated at 0; for ``ExponentialAH`` with any truncation where the rate and every row's hazard are above 0
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (any censoring, with or without left truncation, unless the baseline is estimated at 0; for ``ExponentialAH`` with any truncation where the rate and every row's hazard are above 0)
      - ``univariate/regression/additive_hazards/_proof.py``, :doc:`Parametric Estimation`
    * - The other parametric additive hazards models
      - Any
      - Likelihood
-     - The data decide it: none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit
-     - No
-     - No
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/regression/additive_hazards/_ridge.py``
    * - ``Distributional`` regressions
      - Any
      - Likelihood
-     - Known where the fit is proven: with covariates on the spread there can be none
-     - On some data: with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma)
      - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
    * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or Exponential
      - Failures and right censored rows
      - Likelihood
-     - Known where the fit is proven
-     - On some data: with covariates on ``theta``; with left truncation too, but for the Weibull
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (with covariates on ``theta``; with left truncation too, but for the Weibull)
      - ``univariate/regression/distributional/_concave.py``, ``univariate/regression/distributional/_one_shape.py``, :doc:`Parametric Estimation`
    * - ``WeibullMixtureCure``, and that of a LogNormal, Gamma or Exponential
      - Failures and right censored rows
      - Likelihood
-     - Known where the fit is proven
-     - On some data: with covariates that only name groups
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (with covariates that only name groups)
      - ``univariate/regression/distributional/_concave.py``, ``univariate/regression/distributional/_one_shape.py``, :doc:`Mixture-Cure Regression`, :doc:`Parametric Estimation`
    * - ``LogLogisticMixtureCure``, ``LogLogisticPromotionTimeCure``
      - Any
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or Exponential
      - Any censoring that leaves it said which units failed at 0
      - Likelihood
-     - Known where the fit is proven
-     - On some data: with covariates on ``f0`` and the life
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (with covariates on ``f0`` and the life)
      - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
    * - ``GammaZeroInflated``
      - Any
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/trials_maximum.py``, :doc:`On-Demand Failure Regression`, :doc:`Discrete-Time Hazard Regression`
    * - Equivalent time scales
      - Any
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Service ageing
      - Any
      - Likelihood
-     - Not known: some fits find that there is none, and say so
-     - No
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      -
    * - ``ExcessHazard``
      - Any
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      - ``univariate/regression/_no_maximum.py``
 
 *What the data need for a best answer to exist*
@@ -682,11 +811,11 @@ Parametric regression
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave).
+  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave).
 
 - **WeibullMixtureCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (proven where the log-likelihood is concave).
+  - *There is none where:* The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave).
   - *Just short:* ``sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])``
 
 - **BinomialRegression, DiscreteTimeRegression, with any link** (Any that they take)
@@ -704,42 +833,47 @@ Semi-parametric regression
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``CoxPH``, with any ties, strata, late entry and weights
      - Any that it takes
      - Partial likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``univariate/regression/proportional_hazards/cox_separation.py``, :doc:`Parametric Estimation`
    * - ``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``
      - Any that they take
      - Partial likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``utils/maximum_proof.py``, :doc:`Parametric Estimation`
    * - ``CoxPH`` by its full likelihood, ``IntervalCoxPH``
      - Interval censored or right truncated
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``ProportionalOdds``
      - Any that it takes
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 *What the data need for a best answer to exist*
@@ -755,42 +889,47 @@ Frailty
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - Shared frailty with a parametric baseline
      - Any that it takes
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``CoxFrailty``
      - Any that it takes
      - Likelihood
-     - Not known
-     - No: the Cox fit without a frailty is proven, not the fit with one
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``CoxMixedEffects``
      - Any that it takes
      - Partial likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Frailty models of recurrent events
      - Any that they take
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 Non-parametric curves
@@ -798,28 +937,31 @@ Non-parametric curves
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``
      - Any that they take
      - None
-     - Nothing is maximised
-     - estimates by a formula
-     -
+     - --
+     - --
+     - --
+     - --
      -
    * - ``Turnbull``, and ``CompetingRisks`` of interval censored data
      - Any that they take
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 Recurrent events
@@ -827,105 +969,119 @@ Recurrent events
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline
      - Failures at known ages, with or without late entry; covariates may change with time
      - Likelihood
-     - Tested before the fit: data proven to have none are refused
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``utils/intensity_proof.py``, ``recurrent/parametric/nhpp_fitter.py``, :doc:`Parametric Estimation`
    * - ``HPP``, ``ProportionalIntensityHPP``
      - Any but right truncated
      - Likelihood
-     - Tested before the fit: data proven to have none are refused
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``utils/intensity_proof.py``, ``recurrent/parametric/hpp.py``, :doc:`Parametric Estimation`
    * - ``SplineNHPP``, without covariates or a frailty
      - Any but right truncated, with every system watched from 0
      - Likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``recurrent/parametric/spline_nhpp.py``, :doc:`Parametric Estimation`
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``
      - Failures at known times
      - Likelihood
-     - Tested before the fit
-     - No
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - Open
      - ``recurrent/parametric/software_growth.py``, ``recurrent/parametric/_no_best_fit.py``, :doc:`Software Reliability Growth`
    * - ``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``; ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` on counts over intervals
      - Any that they take
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - :doc:`Software Reliability Growth`
    * - ``ChangePoint``
      - At a time that is estimated
      - Likelihood
-     - Not known: for some of them there is none: a burst at one failure
-     - No: at a time that is given, a constant rate that changes has a formula
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      - ``recurrent/parametric/clocks.py``
    * - ``JelinskiMoranda``
      - Any that it takes
      - Likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``recurrent/software/jelinski_moranda.py``, :doc:`Parametric Estimation`
    * - ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``
      - Any that they take
      - Likelihood
-     - Known where the fit is proven
-     - On some data: where the fit of each cause is, in the rows above
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (where the fit of each cause is, in the rows above)
      - ``utils/maximum_check.py``, ``utils/intensity_proof.py``, :doc:`Parametric Estimation`
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
      - Any that they take
      - Partial likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``GhoshLin``
      - Any that it takes
      - Partial likelihood
-     - Known where the fit is proven
-     - Yes: with the weights of the units that had the terminal event held as estimated
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (with the weights of the units that had the terminal event held as estimated)
      - ``recurrent/regression/ghosh_lin.py``, :doc:`Parametric Estimation`
    * - Renewal and imperfect repair
      - Any that they take
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
-     -
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``recurrent/renewal/_no_maximum.py``
    * - ``ProportionalIntensityG1Renewal``
      - Any that it takes
      - Likelihood
-     - Known where the fit is proven
-     - On some data: where the regression of the gaps that it is fitted by is, in the rows above
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (where the regression of the gaps that it is fitted by is, in the rows above)
      - ``recurrent/renewal/renewal_regression.py``
    * - ``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
      - Any that they take
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 *What the data need for a best answer to exist*
@@ -975,63 +1131,71 @@ Competing risks and multi-state
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``, ``ParametricMultiState``, ``ParametricMultiStateRegression``
      - Fitted a cause or a transition at a time
      - Likelihood
-     - Known where the fit is proven: where each part is known to have one
-     - On some data: where the fit of each part is, in the rows above
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (where the fit of each part is, in the rows above)
      - ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - The same models
      - With causes or transitions fitted together (interval or left censored)
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights
      - Any that they take
      - Partial likelihood
-     - Tested before the fit
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/competing_risks/regression/fine_gray.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``MultiStateProportionalHazards``
      - Any that it takes
      - Partial likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/regression/proportional_hazards/cox_ph.py``, :doc:`Parametric Estimation`
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - Any that they take
      - Likelihood
-     - Known where the fit is proven
-     - Yes
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued*
      - ``univariate/competing_risks/regression/_no_maximum.py``, :doc:`Parametric Estimation`
    * - ``CompetingRisksFrailty``
      - Any that it takes
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Panel multi-state models
      - Any that they take
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 *What the data need for a best answer to exist*
@@ -1057,77 +1221,87 @@ Copulas and other multivariate models
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Tested before the fit: but where no row is seen in both series and the rows do not all point one way (one series below an age and the other above, or an interval), or there is a window: there the values decide, and the model says what is known
-     - On some data: most data, where the fits of the margins are proven too
-     -
-     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
+     - Exact condition, *argued*
+     - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *argued*
+     - No, *argued*
+     - At the fit, *argued* (most data, where the fits of the margins are proven too)
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
    * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Tested before the fit: but where no row is seen in two series and the rows do not all point one way, or there is a window: there the values decide, and the model says what is known
-     - On some data: up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are proven too; other data with ``maximum_check()``, most of them for three series
-     -
-     - ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
+     - Exact condition, *argued*
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - At the fit, *argued* (up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are proven too; other data with ``maximum_check()``, most of them for three series)
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
    * - The Gaussian copula of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Tested before the fit: where needs holds and there is no window: that is asked of the data when the model is, not before the fit
-     - On some data: every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too
-     -
-     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
+     - Enough, *argued*
+     - More than one, the most not known, and one best answer where the fit is proven, *argued*
+     - No, *argued*
+     - At the fit, *argued* (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are proven too)
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
    * - ``CopulaRegression``
      - ``how="IFM"``, given the fitted regressions: one dependence for every row
      - Likelihood
-     - Tested before the fit: with the exceptions of the copulas of two series
-     - No: with ``maximum_check()``: most data. A dependence that follows covariates: where they only name groups, and for the Frank and the Gaussian any covariate, without intervals
-     -
-     - ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
+     - Exact condition, *argued*
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - Open
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
    * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
      - ``how="MLE"``, margins and copula fitted together; any censoring
      - Likelihood
-     - Tested before the fit: where needs holds: that is asked of the data when the model is, not before the fit
-     - No: the likelihood is concave in no coordinates, and no ceiling is known
-     -
-     - ``multivariate/parametric/copula/_existence.py``
+     - Enough, *argued*
+     - Open
+     - Open
+     - Open
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
    * - The Student-t copula
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Not known
-     - No: of two series, one is proven to exist where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found and not proven to be
-     -
-     - ``multivariate/parametric/copula/_existence.py``
+     - None on some data, *argued*
+     - More than one, the most not known, with the degrees of freedom held; not known with both free, *argued*
+     - Open
+     - Open
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_existence.py``
    * - ``Vine``
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Not known
-     - No: but where every tree after the first is independence and every row is seen in every series: there the vine is proven where each of its pairs is
-     -
-     - ``multivariate/parametric/copula/_proof.py``
+     - Open
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - Open
+     - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``
    * - ``CopulaRegression``, and the copulas that no row above has
      - ``how="MLE"``, margins and dependence fitted together
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``BivariateTurnbull``
      - Any that it takes
      - Likelihood
-     - Known where the fit is proven
-     - On some data: where the search ends within 0.000001 of the maximum
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (where the search ends within 0.000001 of the maximum)
      - ``multivariate/nonparametric/bivariate_turnbull.py``, :doc:`Multivariate Modelling with SurPyval`
 
 *What the data need for a best answer to exist*
@@ -1157,7 +1331,7 @@ Copulas and other multivariate models
 - **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
 
   - *Enough:* Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
-  - *There is none where:* Two rows, which margins can put at one probability in both series.
+  - *There is none where:* Two rows, which margins can put at one probability in both series; and some data of three rows, as the log ages (0, 0), (1, 1) and (2, 2.05) with a Clayton and Weibull margins.
 
 - **The Student-t copula** (``how="IFM"``, given the fitted margins)
 
@@ -1168,106 +1342,119 @@ Degradation and joint models
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``WienerProcess``
      - Any that it takes
      - Likelihood
-     - Known where the fit is proven
-     - On some data: without stresses
-     -
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (without stresses)
      - ``degradation/process_models.py``, :doc:`Parametric Estimation`
    * - ``GammaProcess``, ``DestructiveDegradation``
      - Any that they take
      - Likelihood
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Joint models of a marker and a life
      - Any that they take
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
-     -
-     -
+     - Open
+     - Open
+     - Open
+     - Open
+     - ``univariate/joint/joint_ph.py``
 
 Other measures
 --------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - Every family with ``how="MPS"``
      - Any that it takes
      - MPS
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Every family with ``how="MSE"``
      - Any that it takes
      - MSE
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Every family with ``how="MOM"``
      - Failures
      - MOM
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Every family with ``how="MPP"``
      - Any that it takes
      - MPP
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``
      - Any that they take
      - Estimating equations
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``
      - Any that they take
      - Estimating equations
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - Intensity models with ``how="MSE"``
      - Any that they take
      - MSE
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
    * - ``DegradationAnalysis``: the paths
      - Any that it takes
      - MSE
-     - Not known
-     - No
-     -
+     - Open
+     - Open
+     - Open
+     - Open
      -
 
 *What the data need for a best answer to exist*
@@ -1289,33 +1476,37 @@ Models that maximise nothing
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 13 9 18 18 9 11
+   :widths: 20 12 8 12 9 9 17 13
 
    * - Models
      - Data
      - Measure
      - Is there a best answer?
-     - Is the fit proven to be it?
-     - Is a peak near it proven?
-     - The argument
+     - How many peaks?
+     - Does a climb with halved steps reach it?
+     - Is the fit in hand it?
+     - Where
    * - ``NeverOccurs``, ``InstantlyOccurs``, ``InducedFailureDistribution``
      - Nothing is fitted
      - None
-     - Nothing is maximised
-     -
-     -
+     - --
+     - --
+     - --
+     - --
      -
    * - Survival trees and forests
      - Any that they take
      - None
-     - Nothing is maximised
-     - a tree is grown a split at a time, each the best at its node
-     -
+     - --
+     - --
+     - --
+     - --
      -
    * - Bayesian fits
      - Any that they take
      - None
-     - Nothing is maximised
-     - the answer is the posterior, not a highest value
-     -
+     - --
+     - --
+     - --
+     - --
      -
