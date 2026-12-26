@@ -88,6 +88,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
+from ._covered import best_start
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -3842,6 +3843,18 @@ def fit_log_linear(
                     init_t,
                     law_of(kind, fitter.dist)[1],
                 )
+            before = float(verdict.res.fun)
+            verdict, init_t = _from_another(
+                searched,
+                transform,
+                best_start(kind, fitter.dist, data),
+                verdict,
+                init_t,
+            )
+            if better is not None:
+                # (what is left of it)
+                better -= before - float(verdict.res.fun)
+                better = better if better > _MISSED else None
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)

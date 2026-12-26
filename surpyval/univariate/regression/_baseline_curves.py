@@ -167,8 +167,7 @@ class Side(NamedTuple):
 
 
 #: By the link and the law: how it is below 0 and above. The numbers are
-#: rounded outwards (``research/best_answer/other_baselines``: checked in
-#: ball arithmetic, with the tails by hand).
+#: rounded outwards.
 _SIDES = {
     ("hazard", "normal"): (
         Side(2, False, -1.0, 0.0, 1.0),
@@ -236,8 +235,8 @@ class Curve:
                 lam_bend = np.where(gone, 0.0, lam_bend)
         (number, times), lam_number = _FOURTH[link, law]
         below, above = self.sides
-        steep = np.where(grid <= 0, below.steep, above.steep)
-        grows = np.where(steep, np.exp(np.abs(grid)), 0.0)
+        on_steep = np.where(grid <= 0, below.steep, above.steep)
+        grows = np.where(on_steep, np.exp(np.abs(grid)), 0.0)
         fourth = 0.125 * STEP**2 * (number + times * grows)
         lam_fourth = np.full(grid.size, 0.125 * STEP**2 * lam_number)
         self._most = _ranges(bend, fourth)

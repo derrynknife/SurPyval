@@ -1,0 +1,301 @@
+"""The cover of every baseline for a proportional hazards or odds regression
+(``_baseline_cover``): no ceiling is below the likelihood, worked out here by
+scipy alone, and the fits that it proves are at the top."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy import stats
+from scipy.optimize import minimize
+
+import surpyval as surv
+from surpyval.univariate.regression._baseline_cover import (
+    EXACT,
+    FAILED,
+    RUNNING,
+    Problem,
+)
+from surpyval.univariate.regression._baseline_curves import curve_of
+from surpyval.univariate.regression._covered import (
+    check_maximum,
+    cover_proof,
+)
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+LAWS = {
+    "normal": stats.norm,
+    "logistic": stats.logistic,
+    "smallest": stats.gumbel_l,
+    "largest": stats.gumbel_r,
+}
+CURVES = [
+    ("hazard", "normal"),
+    ("hazard", "logistic"),
+    ("hazard", "largest"),
+    ("odds", "normal"),
+    ("odds", "smallest"),
+    ("odds", "largest"),
+]
+#: Each regression: its link, the law of its baseline and whether that is of
+#: the log of the age.
+MODELS = {
+    "LogNormalPH": (surv.LogNormalPH, "hazard", "normal", True),
+    "NormalPH": (surv.NormalPH, "hazard", "normal", False),
+    "LogisticPH": (surv.LogisticPH, "hazard", "logistic", False),
+    "PH(LogLogistic)": (surv.PH(surv.LogLogistic), "hazard", "logistic", True),
+    "PH(GumbelLEV)": (surv.PH(surv.GumbelLEV), "hazard", "largest", False),
+    "WeibullPO": (surv.WeibullPO, "odds", "smallest", True),
+    "GumbelPO": (surv.GumbelPO, "odds", "smallest", False),
+    "LogNormalPO": (surv.LogNormalPO, "odds", "normal", True),
+    "NormalPO": (surv.NormalPO, "odds", "normal", False),
+    "PO(GumbelLEV)": (surv.PO(surv.GumbelLEV), "odds", "largest", False),
+    "ExponentialPO": (surv.ExponentialPO, "odds", "smallest", True),
+    "PO(Rayleigh)": (surv.PO(surv.Rayleigh), "odds", "smallest", True),
+}
+
+
+def quiet_fit(fitter, *args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fitter.fit(*args, **kwargs)
+
+
+def log_likelihood(link, law, t, eta, y, kind, n):
+    """That of the ``y``, by scipy's own functions of the baseline."""
+    g, v = LAWS[law], t[0] + t[1] * y
+    log_S, log_F, log_f = g.logsf(v), g.logcdf(v), g.logpdf(v)
+    if link == "hazard":
+        H = -np.exp(eta) * log_S
+        failed = np.where(H > 0, np.log(-np.expm1(-H)), -np.inf)
+        rows = [log_f - log_S + eta - H, -H, failed]
+    else:
+        both = np.logaddexp(log_S, log_F + eta)
+        rows = [log_f + eta - 2 * both, log_S - both, log_F + eta - both]
+    exact = kind == EXACT
+    out = np.choose(kind, rows) + exact * np.log(t[1])
+    return float(out @ n)
+
+
+def _problem(rng, link, law):
+    n, p = int(rng.integers(6, 30)), int(rng.integers(0, 3))
+    Z = np.column_stack([rng.normal(size=n).round(1), rng.integers(0, 2, n)])
+    y = rng.normal(size=n).round(int(rng.integers(0, 3)))
+    y[:2] = 0.0, 1.0
+    kind = rng.choice([EXACT, EXACT, RUNNING, FAILED], n)
+    kind[0] = EXACT
+    count = rng.integers(1, 4, n).astype(float)
+    return Problem(link, law, y, Z[:, :p], kind, count)
+
+
+@pytest.mark.parametrize("link, law", CURVES)
+def test_nothing_in_a_cell_is_above_its_ceiling(link, law):
+    rng = np.random.default_rng([20261226, 1, CURVES.index((link, law))])
+    looked = 0
+    with np.errstate(all="ignore"):
+        for _ in range(8):
+            p = _problem(rng, link, law)
+            m, q = 15, p.Z.shape[1]
+            t = np.c_[3 * rng.normal(size=m), np.exp(rng.normal(size=m))]
+            size = 10 ** rng.uniform(-3, 0.5, m)
+            E = rng.normal(size=(m, 2, 2)) * size[:, None, None]
+            top, _, found, _ = p.ceilings(t, E, np.zeros((m, q)))
+            for j in np.flatnonzero(np.isfinite(top)):
+                for _ in range(6):
+                    x = np.clip(rng.uniform(-1.6, 1.6, 2), -1, 1)
+                    at = t[j] + x @ E[j]
+                    if not at[1] > 0:
+                        continue
+                    best = p.highest(at[None], found.gamma[j : j + 1])[1]
+                    eta = p.Z @ best.gamma[0]
+                    here = log_likelihood(link, law, at, eta, p.y, p.kind, p.n)
+                    looked += 1
+                    assert not here > top[j] + 1e-10 * (1 + abs(here))
+    assert looked > 400
+
+
+@pytest.mark.parametrize("link, law", CURVES)
+def test_nothing_in_a_wedge_is_above_its_ceiling(link, law):
+    rng = np.random.default_rng([20261226, 2, CURVES.index((link, law))])
+    beyond = 0
+    with np.errstate(all="ignore"):
+        for _ in range(8):
+            p = _problem(rng, link, law)
+            m = 24
+            first = rng.uniform(0, np.pi, m)
+            wide = 10 ** rng.uniform(-3, 0, m)
+            last = np.minimum(first + wide, np.pi)
+            first[:4], last[4:8] = 0.0, np.pi
+            r = np.exp(rng.uniform(-0.5, 2.5, m))
+            to = r * rng.choice([1.0, 1.4], m)
+            u = 0.5 * (first + last)
+            t = r[:, None] * np.c_[np.cos(u), np.sin(u)]
+            start = np.zeros((m, p.Z.shape[1]))
+            even = rng.random(m) < 0.4
+            arcs = p.arcs(first, last)
+            n, _, _, found = p.pulls(t, *arcs, start, even)
+            top, falls = p.beyond(r, to, first, last, n, found)
+            for j in np.flatnonzero(np.isfinite(top)):
+                for _ in range(6):
+                    u = rng.uniform(first[j], last[j])
+                    far = rng.uniform(r[j], to[j])
+                    if falls[j] and rng.random() < 0.6:
+                        far = to[j] * np.exp(rng.exponential())
+                        beyond += 1
+                    at = far * np.array([np.cos(u), np.sin(u)])
+                    if not at[1] > 0:
+                        continue
+                    best = p.highest(at[None])[1]
+                    eta = p.Z @ best.gamma[0]
+                    here = log_likelihood(link, law, at, eta, p.y, p.kind, p.n)
+                    assert not here > top[j] + 1e-9 * (1 + abs(here))
+    assert beyond > 40
+
+
+@pytest.mark.parametrize("link, law", CURVES)
+def test_the_curves_bends_are_within_their_bounds(link, law):
+    """The table against differences of the slopes, and the slopes against
+    differences of the values."""
+    curve = curve_of(link, law)
+    v = np.linspace(-7.3, 7.3, 4001)
+    h = 1e-4
+    ahead, behind = curve.at(v + h), curve.at(v - h)
+    here = curve.at(v)
+    for value, slope in ((0, 1), (2, 3)):
+        by = (ahead[value] - behind[value]) / (2 * h)
+        scale = 1 + np.abs(here[slope]) + np.abs(here[value])
+        assert np.max(np.abs(by - here[slope]) / scale) < 1e-6
+    bend = (ahead.slope - behind.slope) / (2 * h)
+    lam_bend = (ahead.lam_slope - behind.lam_slope) / (2 * h)
+    up, down, lam_up = curve.bends(v - 0.3, v + 0.3)
+    off = 1e-6 * (1 + np.abs(bend))
+    assert np.all(bend <= up + off) and np.all(-bend <= down + off)
+    assert np.all(lam_bend <= lam_up + 1e-6)
+    # far out nothing is said
+    assert np.isinf(curve.bends(np.array([60.0]), np.array([70.0]))[0][0])
+
+
+def _sample(rng, k):
+    n = 30
+    Z = np.c_[rng.integers(0, 2, n), rng.normal(size=n).round(1)]
+    Z = Z[:, : 1 + k % 2]
+    x = np.ceil(20 * rng.weibull(2.0, n) * np.exp(0.4 * Z[:, 0]))
+    c = rng.choice(
+        [0, 1, -1], n, p=[0.7, 0.2, 0.1] if k > 1 else [0.8, 0.2, 0]
+    )
+    return x, Z, c
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_no_search_goes_above_a_proven_fit(name):
+    fitter, link, law, log = MODELS[name]
+    rng = np.random.default_rng([20261226, 3, list(MODELS).index(name)])
+    one = {"ExponentialPO": 1.0, "PO(Rayleigh)": 2.0}.get(name)
+    sign = -1.0 if link == "odds" else 1.0
+    proven = 0
+    for k in range(4):
+        x, Z, c = _sample(rng, k)
+        m = quiet_fit(fitter, x, Z, c=c)
+        assert m.maximum == "not proven"
+        found = check_maximum(m)
+        if found.gap is None:
+            assert found.reason
+            continue
+        proven += 1
+        assert found.exists and 0 < found.gap <= PROVEN_WITHIN
+        y = np.log(x) if log else x
+        kind = np.choose(c + 1, [FAILED, EXACT, RUNNING])
+        less = np.sum(np.log(x[c == 0])) if log else 0.0
+
+        def negative(q):
+            b = np.exp(q[1]) if one is None else one
+            t = q[0] - b * np.mean(y), b
+            eta = sign * (Z @ q[2:] if one is None else Z @ q[1:])
+            value = log_likelihood(link, law, t, eta, y, kind, np.ones(len(x)))
+            return less - value if np.isfinite(value) else 1e300
+
+        size = Z.shape[1] + (2 if one is None else 1)
+        with np.errstate(all="ignore"):
+            for _ in range(3):
+                q = rng.normal(size=size)
+                for _ in range(3):
+                    q = minimize(
+                        negative,
+                        q,
+                        method="Nelder-Mead",
+                        options={"maxiter": 1500, "fatol": 1e-11},
+                    ).x
+                assert m.neg_ll() - negative(q) <= found.gap + 1e-8
+    assert proven >= 3
+
+
+@pytest.mark.parametrize(
+    "name, fixed",
+    [
+        ("LogNormalPH", {"sigma": 0.6}),
+        ("LogNormalPH", {"mu": 2.5}),
+        ("LogNormalPH", {"mu": 2.5, "sigma": 0.6}),
+        ("LogNormalPH", {"coef_0": 0.2}),
+        ("WeibullPO", {"beta": 2.0}),
+        ("WeibullPO", {"alpha": 20.0}),
+        ("NormalPO", {"mu": 15.0, "coef_0": 0.1}),
+    ],
+)
+def test_with_parameters_held(name, fixed):
+    rng = np.random.default_rng([20261226, 4])
+    x, Z, c = _sample(rng, 1)
+    m = quiet_fit(MODELS[name][0], x, Z, c=c, fixed=fixed)
+    found = check_maximum(m)
+    assert found.exists and found.gap <= PROVEN_WITHIN
+
+
+def test_centred_and_weighted():
+    rng = np.random.default_rng([20261226, 5])
+    x, Z, c = _sample(rng, 1)
+    m = quiet_fit(surv.LogNormalPH, x, Z + 40.0, c=c, center=True)
+    assert check_maximum(m).gap <= PROVEN_WITHIN
+    m = quiet_fit(surv.LogNormalPH, x, Z, c=c, w=np.full(len(x), 1e4))
+    assert 0 < check_maximum(m).gap <= 1e4 * PROVEN_WITHIN
+
+
+#: Failures of two groups of six, the covariate coded 30 and 31.
+FAR = {
+    "LogisticPH": [8.7, 20.8, 13.8, 12.5, 2.7, 7.5]
+    + [9.5, 5.7, 11.5, 2.5, 7.5, 4.2],
+    "PH(LogLogistic)": [8.9, 22.3, 10.2, 6.2, 14.9, 7.6]
+    + [12.7, 5.9, 14.3, 14.6, 6.8, 9.5],
+}
+#: What the search from the fit without covariates stopped at.
+SHORT = {"LogisticPH": 35.9179, "PH(LogLogistic)": 34.2991}
+
+
+@pytest.mark.parametrize("name", FAR)
+def test_the_higher_of_two_peaks_is_found_far_from_0(name):
+    """Two peaks: the search stopped at the lower, 1.0 below."""
+    Z = np.repeat([30.0, 31.0], 6)
+    m = quiet_fit(MODELS[name][0], FAR[name], Z)
+    assert m.neg_ll() < SHORT[name] - 0.9
+
+
+def test_a_lower_point_is_not_proven():
+    rng = np.random.default_rng([20261226, 6])
+    x, Z, c = _sample(rng, 0)
+    m = quiet_fit(surv.LogNormalPO, x, Z, c=c)
+    args = m.kind, m.distribution, m.data
+    assert cover_proof(*args, m.params).gap <= PROVEN_WITHIN
+    off = cover_proof(*args, m.params * [1.02, 1.0, 1.0])
+    assert off.gap is None
+    # and one that is higher is shown
+    better = -m.model.neg_ll(m.data, *off.higher)
+    assert better > -m.model.neg_ll(m.data, *(m.params * [1.02, 1.0, 1.0]))
+
+
+def test_what_is_not_covered_says_so():
+    rng = np.random.default_rng([20261226, 7])
+    x, Z, c = _sample(rng, 0)
+    m = quiet_fit(surv.LogNormalPH, x, Z, c=c, tl=np.zeros(len(x)) + 0.5)
+    found = check_maximum(m)
+    assert found.gap is None and "truncated" in found.reason
+    # a verified fit keeps its own proof
+    m = quiet_fit(surv.WeibullPH, x, Z, c=c)
+    assert check_maximum(m).gap == m.maximum_gap

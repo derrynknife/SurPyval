@@ -37,27 +37,45 @@ polynomial there is the likelihood's, to second order.
 
 **3. Far out** (:meth:`Problem.beyond`). The half-plane ``b > 0`` is cut
 into wedges from the origin. In a wedge one ``s`` is held, and two things
-are shown: that ``B_s`` is below the fit all along the arc at some distance
-``r``, and that it never rises along a ray beyond it. Along a ray ``v = r
-c``, and ``r dB/dr`` is the failures' number and the sum of ``v lam'(v)``
-and ``s v psi'(v)``. Each of these is a power of ``r`` (or that times an
-exponential) and a bounded rest. The sum of the first kind is negative
-enough at the arc, and stays so.
+are shown: that ``B_s`` is no higher than the fit all along the arc at some
+distance ``r``, and that it never rises along a ray beyond it. Along a ray
+``v = r c``, and ``r dB/dr`` is the number of failures and the sums of ``v
+lam'(v)`` over those and of ``n s v psi'(v)`` over every row. It is shown to
+be at most 0 from the arc on in one of two ways:
 
-So the fit is the highest point to within the most that a ceiling was above
-it. The ``(a, b)`` at which any coefficients do as well are inside a bounded
-region, and away from ``b = 0``, where a failure's ``log b`` has no lower
-limit. At each of them the best coefficients exist and move continuously
-(the curvature that Newton's method divides by is positive in every cell),
-so there is a maximum.
+- *By size* (:meth:`Problem._never_rises`). ``v psi'(v)`` is a power of
+  ``|v|``, or ``|v| exp(|v|)``, and a rest between two known numbers. What
+  is negative among the first grows at least as fast as all else.
+- *By order* (:meth:`Problem._falls_by_order`). ``v`` rises with ``y`` and
+  ``v psi'(v)`` with ``v``, so that sums of ``n s`` from the last row back,
+  and from the first row on, say it.
 
-What is worked out in floating point: the best coefficients are taken to
-where the next step promises less than 1e-20, and 1e-12 of the size of the
-terms is added to each ceiling for the rounding of the sums.
+Units that can only raise the ceiling far out are left out there: what they
+add to the likelihood is at most 0. A stretch between two distances is
+covered by the ends of what each row can reach in it.
 
-What is not proven: truncated units, units that failed between two ages, a
-model whose covariates take in a constant (the far wedges do not fall), and
-fits on more than some thousands of different rows.
+**4. So there is a maximum, and the fit is it**, to within the most that a
+ceiling was above it. Every ``(a, b)`` at which some coefficients do better
+than the fit is in the bounded region of the cells. At each ``(a, b)`` the
+best coefficients are reached, as they are at the fit, where the curvature
+is asked to be clear of 0 in every direction: whether they are depends on the
+rows' kinds and covariates alone. The best value is continuous in ``(a, b)``
+and goes to minus infinity with ``log b`` at the edge ``b = 0``. So it has a
+highest point there.
+
+Any ``s`` with ``sum n s Z = 0`` gives a ceiling. Far out they are those for
+``psi / tau`` or for a line in ``y``, as Newton's method needs some curvature
+to go by (:meth:`Problem._tempered`).
+
+What is worked out in floating point: the coefficients are taken to where
+the next step promises less than 1e-20, and 1e-12 of the size of the terms is
+added to each ceiling for the rounding of the sums.
+
+What is not proven: truncated units; units that failed between two ages;
+covariates that take in a constant, or are next to doing so (coded 30 and 31),
+and data in which no unit with every covariate at 0 failed, for which the
+likelihood need not fall far out; and data of some thousands of different
+rows.
 """
 
 from __future__ import annotations
@@ -81,6 +99,8 @@ EXACT, RUNNING, FAILED = 0, 1, 2
 _ALLOWED = 0.25 * PROVEN_WITHIN
 #: The rounding of a sum, as a share of the sizes of its terms.
 _ROUNDING = 1e-12
+#: The least curvature in the coefficients, in units of each row's covariates.
+_CURVED = 1e-9
 #: The most cells looked at, and the most cells times rows.
 _CELLS = 4_000
 _WORK = 3_000_000
@@ -378,7 +398,7 @@ class Problem:
             # straight line: the least squares that take ``z`` to 0 are a start
             n = np.broadcast_to(n, psi.shape)
             p = self.Z.shape[1]
-            H = (n @ self.pairs).reshape(-1, p, p)
+            H = (n @ self.pairs).reshape(len(n), p, p)
             size = np.trace(H, axis1=1, axis2=2)[:, None, None]
             H = H + 1e-10 * (size + 1e-300) * np.eye(p)
             near = -np.linalg.solve(H, ((n * shown) @ self.Z)[..., None])
@@ -404,6 +424,31 @@ class Problem:
         found = self.inner(psi, start)
         own = lam @ self.exact + self.failures * np.log(t[:, 1])
         return own + found.value, found
+
+    def settles(self, t: _Array, gamma: _Array) -> bool:
+        """Whether the best coefficients at ``(a, b) = t`` are reached, with
+        a curvature clear of 0 in every direction."""
+        found = self.highest(t[None], gamma[None])[1]
+        if not self.Z.shape[1]:
+            return True
+        size = np.sqrt(self.n @ self.Z**2)
+        if not (found.found[0] and np.all(size > 0)):
+            return False
+        H = found.H[0] / np.outer(size, size)
+        return bool(np.linalg.eigvalsh(H)[0] > _CURVED)
+
+    def profile(self, t: _Array) -> tuple[_Array, _Array]:
+        """The log-likelihood at the best coefficients of each ``(a, b)`` of
+        ``t``, minus infinity where they are not found, and those."""
+        v = t[:, :1] + t[:, 1:] * self.y
+        psi, lam = self.curve.psi_and_lam(v)
+        one = np.ones(len(t))
+        start = np.zeros((len(t), self.Z.shape[1]))
+        found = self._tempered(psi, one, start, self.n, True)
+        own = lam @ self.exact + self.failures * np.log(t[:, 1])
+        value = own + found.value
+        good = found.found & np.isfinite(value) & (t[:, 1] > 0)
+        return np.where(good, value, -np.inf), found.gamma
 
     def value(self, t: _Array, gamma: _Array) -> float:
         """The log-likelihood at one ``(a, b)`` and coefficients."""
@@ -465,7 +510,7 @@ class Problem:
             if some.any():
                 curve = np.where(some, 0.0, curve)
                 p = self.Z.shape[1]
-                H = ((curve * n) @ self.pairs).reshape(-1, p, p)
+                H = ((curve * n) @ self.pairs).reshape(len(t), p, p)
                 moves = self._moved(own, curve, H)
         D = -curve[:, None] * moves
         room = np.sum(np.abs(D), axis=1)
@@ -1054,6 +1099,8 @@ def cover(
     if limit < 200:
         return Covered(False, why="too many rows")
     with np.errstate(all="ignore"):
+        if not problem.settles(t, gamma):
+            return Covered(False, why="coefficients")
         if free is None:
             corners, wedges, higher = _wedges(problem, level, t, gamma)
             free = np.eye(2)

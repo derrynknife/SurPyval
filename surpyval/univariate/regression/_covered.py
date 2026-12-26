@@ -4,6 +4,7 @@ data and parameters in that module's terms, and back."""
 
 from __future__ import annotations
 
+import copy
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -18,8 +19,10 @@ from surpyval.univariate.parametric.fitters.share_proof import (
     POSITION_AND_SPREAD,
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.weights import as_weighted
 
 from ._baseline_cover import EXACT, FAILED, RUNNING, Problem, cover
+from ._baseline_scan import best_of_all
 from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
 
 _Array = npt.NDArray
@@ -39,6 +42,21 @@ class CoverProof(NamedTuple):
     higher: "_Array | None" = None
     #: Why nothing is proven.
     why: str = ""
+
+
+class Check(NamedTuple):
+    """What :func:`check_maximum` finds of a fitted model."""
+
+    #: Whether the data have a maximum under the model: ``True`` and
+    #: ``False`` on a proof, ``None`` where it is not known.
+    exists: "bool | None"
+    #: The most that the log-likelihood can be higher than the fit's anywhere,
+    #: in the units of ``neg_ll()``; ``None`` where that is not proven.
+    gap: "float | None"
+    #: Parameters with a higher log-likelihood, where some were met.
+    higher: "_Array | None"
+    #: Why there is none, or what is missing.
+    reason: str
 
 
 class _Terms(NamedTuple):
@@ -144,6 +162,24 @@ def _back(
     return out
 
 
+def best_start(kind: str, dist: Any, data: Any) -> "_Array | None":
+    """The parameters of the highest point that a look over every baseline
+    meets (:mod:`._baseline_scan`), for a proportional hazards regression that
+    the cover applies to, with nothing held; ``None`` for any other."""
+    if kind != PROPORTIONAL_HAZARD:
+        return None
+    k = len(dist.param_map)
+    size = k + np.asarray(data.Z).shape[1]
+    terms = _terms_of(kind, dist, data, np.ones(size), ())
+    if terms is None or terms.free is not None:
+        return None
+    found = best_of_all(terms.problem)
+    if found is None:
+        return None
+    out = _back(dist, terms, (), np.ones(size), found[:2])
+    return out if np.all(np.isfinite(out)) else None
+
+
 def cover_proof(
     kind: str,
     dist: Any,
@@ -191,7 +227,8 @@ def cover_proof(
         # the baseline is held, and the rest concave
         with np.errstate(all="ignore"):
             best, found = problem.highest(t[None], gamma[None])
-        if not found.found[0]:
+            settled = problem.settles(t, gamma)
+        if not settled:
             return CoverProof(why="coefficients")
         gap = max(float(best[0]) - value, 0.0)
         if gap > PROVEN_WITHIN:
@@ -204,3 +241,70 @@ def cover_proof(
     if not out.done:
         return CoverProof(why=out.why)
     return CoverProof(not_below_rounding(max(out.above, 0.0), value))
+
+
+#: What is said for each way in which the cover comes to nothing.
+_MISSING = {
+    "far": (
+        "it is not shown that the likelihood falls as the baseline runs off, "
+        "as it need not where a covariate is far from 0, the covariates take "
+        "in a constant, or no unit with every covariate at 0 failed"
+    ),
+    "cells": "the search over every baseline was given up",
+    "coefficients": "the data hardly determine the coefficients, or not",
+    "too many rows": "there are too many different rows",
+    "higher": "the likelihood is higher at other parameters",
+}
+_NOT_COVERED = (
+    "no proof is known for this model with these rows (truncated or "
+    "interval-censored ones, say, or none that failed at a known age)"
+)
+
+
+def check_maximum(model: Any) -> Check:
+    """Whether the data of a fitted parametric regression have a maximum, and
+    whether the fit is it, by every proof there is: that of the fit, and
+    :func:`cover_proof`, which takes about a third of the time of a fit and
+    is not part of one.
+
+    Examples
+    --------
+    >>> from surpyval import LogNormalPH
+    >>> from surpyval.univariate.regression._covered import check_maximum
+    >>> x = [3.0, 5.0, 6.0, 8.0, 9.0, 12.0, 14.0, 20.0]
+    >>> model = LogNormalPH.fit(x, [0, 1, 0, 1, 0, 1, 1, 0])
+    >>> model.maximum
+    'not proven'
+    >>> found = check_maximum(model)
+    >>> found.exists, found.gap < 1e-6
+    (True, True)
+    """
+    if model.maximum == "verified" and model.maximum_gap is not None:
+        return Check(True, float(model.maximum_gap), None, "")
+    data = model.data
+    center = np.asarray(model.center, dtype=float)
+    if np.any(center != 0):
+        data = copy.copy(data)
+        data.add_covariates(np.asarray(data.Z, dtype=float) - center)
+    names = {**model.distribution_param_map}
+    k = len(names)
+    names.update({key: k + j for key, j in model.phi_param_map.items()})
+    held = tuple(sorted(names[key] for key in model.fixed if key in names))
+    weight = as_weighted(1.0, data.n, data.w)
+    proof = cover_proof(
+        model.kind,
+        model.distribution,
+        data,
+        model.params,
+        held,
+        -float(model.neg_ll()) / weight,
+    )
+    answer = getattr(model.data, "_answer", None)
+    exists = True if answer is not None and answer.exists else None
+    if proof is None:
+        return Check(exists, None, None, _NOT_COVERED)
+    if proof.gap is not None:
+        return Check(True, proof.gap * weight, None, "")
+    if proof.higher is not None:
+        return Check(exists, None, proof.higher, _MISSING["higher"])
+    return Check(exists, None, None, _MISSING.get(proof.why, proof.why))
