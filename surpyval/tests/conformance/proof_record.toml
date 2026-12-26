@@ -607,16 +607,18 @@ where = [
 ]
 cases = []
 examples = [
-    "sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)",
+    "sp.Hypoexponential.fit([4, 5, 6, 9, 9], c=[0, 0, 0, 1, 1], stages=3)",
 ]
 needs = "Some three rates are at least as likely as the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself known to be that.)"
 needs_is = "exact"
 just_enough = [
-    "sp.Hypoexponential.fit([4, 9], c=[0, 1], stages=3)",
+    "sp.Hypoexponential.fit([3, 4, 5, 8], c=[0, 0, 0, 1], stages=3)",
 ]
 just_short = [
     "sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)",
 ]
+counted = "all"
+counted_fits = ["sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)"]
 
 [row.proofs]
 existence = ["proofs/counts: Theorem 9"]
@@ -1594,10 +1596,9 @@ section = "Parametric regression"
 models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
-exists = "depends"
-exists_on = "none where the baseline can gather at the last failure, and the likelihood rises without limit: that needs coefficients that add a hazard at every failure before it, so not two groups of which one is at 0"
+exists = "not known"
+exists_on = "the fit says \"local maximum\" where it finds that the baseline can gather at the last failure, and the likelihood rises without limit. It finds that in doubles, so maximum_exists leaves it open"
 proven = "no"
-peak = "no"
 where = ["univariate/regression/additive_hazards/_ridge.py"]
 cases = [
     "WeibullAH",
@@ -1609,7 +1610,6 @@ cases = [
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
 none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0."
-just_short = ["sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])"]
 
 [[row]]
 section = "Parametric regression"

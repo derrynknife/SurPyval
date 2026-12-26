@@ -13,7 +13,7 @@ Whether there is one depends on the data. Under each table is what they need, wh
 
 Four things are asked of each model, kind of data and measure. *Is there a best answer?* A condition on the data that decides it (*exact*), one that is *enough*, or the data on which there is *none*. *How many peaks* can there be, on any data? *Does a climb reach it*, from any start? (A climb goes uphill, and halves a step until it gains enough. SurPyval's own searches are not shown to be of that kind, and nothing rests on it: the last answer is about the fit, however it was found.) And *is the fit in hand it*: an argument from the numbers that were returned, *at the fit* or *on request*, by ``maximum_check()``. A fit so shown shows that there is a best answer too, whatever is known of the condition.
 
-Each answer is *proven*; *written, not read*; *argued*; or *open*. It is **proven** only by the written theorems that it names, whose proofs can be read with pencil and paper, and have been, by somebody who did not write them. Until then it is **written, not read**. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. No number of samples makes any of them. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
+Each answer is *proven*; *written, not read*; *argued*; or *open*. It is **proven** only by the written theorems that it names, whose proofs can be read with pencil and paper, and have been, by somebody who did not write them. Until then it is **written, not read**. It is **argued** where the reasoning is in the code's documentation or a chapter of the guide and has not been written out so. A few proofs rest on a theorem quoted from elsewhere that has not been compared with its source, and say so. No number of samples makes any of them. *Open* is no sign of a fault in the fit. A known hazard ratio (``hr=``) is left out of every row.
 
 The theorems are about exact numbers, and a computer rounds. What a fit is told by, its ceiling, leaves room for that, and how much is an estimate of the rounding and no bound on it, but where the text under a table says that the numbers are enclosed.
 
@@ -254,7 +254,7 @@ One sample, by maximum likelihood
    * - PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - One, *proven*: :doc:`Theorem 21 </proofs/counts>`
      - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *proven*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
      - At the fit, *proven*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
@@ -423,7 +423,7 @@ One sample, by maximum likelihood
 - **BetaGeometric** (With right truncation, with or without left; any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
+  - *There is none where:* (*proven*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)``
   - *Just short:* ``sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)``
 
@@ -436,7 +436,8 @@ One sample, by maximum likelihood
 - **Hypoexponential, three stages** (Without windows, any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/counts>`) Some three rates are at least as likely as the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself known to be that.)
-  - *Just enough:* ``sp.Hypoexponential.fit([4, 9], c=[0, 1], stages=3)``
+  - *Still refused by a count:* all
+  - *Just enough:* ``sp.Hypoexponential.fit([3, 4, 5, 8], c=[0, 0, 0, 1], stages=3)``
   - *Just short:* ``sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)``
 
 - **Discretize of a Weibull, LogNormal or LogLogistic** (Without windows, any censoring)
@@ -463,7 +464,7 @@ One sample, by maximum likelihood
 
 - **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
+  - *Exactly when:* (*proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
   - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``
 
@@ -1039,7 +1040,6 @@ Parametric regression
 - **The other parametric additive hazards models** (Any)
 
   - *There is none where:* (*argued*) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0.
-  - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 

@@ -185,6 +185,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
     estimates_only_active,
@@ -1695,9 +1696,8 @@ def covered(
     once (an offset, a limited failure population, zero inflation, a fixed
     parameter; but a limited share with zeros is where the zeros split off),
     or with one that no rule is proven for."""
-    # (when run: the fitters import this module)
-    from .fitters.concave import family_of
-
+    if not is_own(dist):
+        return None
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
     low, high = base.support
@@ -1705,7 +1705,7 @@ def covered(
     tr = np.asarray(surv_data.tr, dtype=float)
     options = int(offset) + int(lfp or zi) + len(fixed or {})
     if (
-        family_of(base) in ("NegativeBinomial_", "BetaGeometric_")
+        name in ("NegativeBinomial_", "BetaGeometric_")
         and not options
         and hr == 1
         and (np.any(tl > low) or np.any(np.isfinite(tr)))
@@ -1743,7 +1743,12 @@ def covered(
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
     if name == "Hypoexponential_" and base is dist and dist.k > 2:
-        return partial(_more_stages, surv_data)
+        from ._fit_inputs import too_few_distinct
+
+        # (whether some three are above the best two is known only after a
+        # search, of seconds: too few failures are counted before it)
+        few = too_few_distinct(surv_data, dist.k) is not None
+        return None if few else partial(_more_stages, surv_data)
     if name == "Hypoexponential_":
         if base is not dist or dist.k != 2:
             return None

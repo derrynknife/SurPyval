@@ -269,12 +269,12 @@ def test_three_stages_are_held_to_two_with_zeros_too(zeros):
 def test_a_fit_above_two_stages_that_are_not_proven_proves_nothing(
     monkeypatch,
 ):
-    x = [3.0, 8.0]
-    assert sp.Hypoexponential.fit(x, [0, 1], stages=3).maximum_exists is True
+    x, c = [3.0, 4.0, 5.0, 8.0], [0, 0, 0, 1]
+    assert sp.Hypoexponential.fit(x, c, stages=3).maximum_exists is True
     from surpyval.univariate.parametric import _chord_ceiling
 
     monkeypatch.setattr(_chord_ceiling, "ceiling", lambda *a, **k: None)
-    three = sp.Hypoexponential.fit(x, [0, 1], stages=3)
+    three = sp.Hypoexponential.fit(x, c, stages=3)
     assert three.maximum_exists is None
 
 
