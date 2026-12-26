@@ -35,6 +35,9 @@ LogLogistic, Normal, Logistic, Gumbel, GumbelLEV):
 - There is one peak at most for some kinds of data (Theorems 7, 8 and 8a), and there can
   be two for every family on others (Theorem 9a). The Logistic can have any number (Theorem 10).
 
+- With zeros or a limited share the four things are enough too, once the rows that those can
+  explain are taken away (Theorem 20). The refusals hold with a known hazard ratio (Theorem 21).
+
 *For the others*: the four things are enough for the Gamma and the Beta
 (Theorem 13), two are for the Gompertz (Theorem 16), and none is known that the
 rows alone decide for the InverseGaussian and the BirnbaumSaunders (Theorems 14
@@ -184,7 +187,7 @@ that were found failed and :math:`n_R` of those still running,
 with :math:`0 \log 0 = 0`.
 
 **Falling exponentially.** Only where no row with :math:`l_i = -\infty` has a
-finite :math:`p_i`. It is the highest, over :math:`H > 0`, of
+finite :math:`p_i`. It is the least upper bound, over :math:`H > 0`, of
 
 .. math::
 
@@ -553,8 +556,8 @@ Every unit entered late
 Let every row be an exact failure or a unit still running, no window have an
 upper limit, and every :math:`l_i` be finite. Let :math:`d > 0` be the weight of
 the failures, :math:`\bar y` their mean, :math:`n(v)` the weight of the units
-watched at :math:`v` (:math:`l_i < v < p_i`), :math:`T = \int n(v) \, dv`, and
-:math:`M = \int v \, n(v) \, dv / T`, the *middle of the time watched*.
+watched at :math:`v` (:math:`l_i < v < p_i`), :math:`\mathcal T = \int n(v) \, dv`, and
+:math:`M = \int v \, n(v) \, dv / \mathcal T`, the *middle of the time watched*.
 
 **Theorem 7.** *For the Weibull and the LogNormal (on the log of the age), the
 Gumbel and the Normal (on the age) there is a highest point if and only if*
@@ -595,8 +598,8 @@ limits: there is an exact failure, in a window that is open on one side, so
 
 .. math::
 
-    X_+(H) = d \log H - H T , \qquad B = d \log (d / T) - d
-    \quad \text{at} \quad H = d / T .
+    X_+(H) = d \log H - H \mathcal T , \qquad B = d \log (d / \mathcal T) - d
+    \quad \text{at} \quad H = d / \mathcal T .
 
 *Let* :math:`\bar y > M`. Under :math:`e^{-H y}` cut to :math:`[c, \infty)` the
 mean of :math:`y^2` is :math:`c^2 + 2 c / H + 2 / H^2`. So
@@ -605,8 +608,8 @@ mean of :math:`y^2` is :math:`c^2 + 2 c / H + 2 / H^2`. So
 
     D_+ = \sum_i n_i \left[ l_i^2 - p_i^2 + \frac{2 (l_i - p_i)}{H} \right]
     + \sum_{\text{exact}} n_i \left[ \frac{2 y_i}{H} + \frac{2}{H^2} \right]
-    = -2 M T - \frac{2 T}{H} + \frac{2 d \bar y}{H} + \frac{2 d}{H^2}
-    = 2 T (\bar y - M) > 0 ,
+    = -2 M \mathcal T - \frac{2 \mathcal T}{H} + \frac{2 d \bar y}{H} + \frac{2 d}{H^2}
+    = 2 \mathcal T (\bar y - M) > 0 ,
 
 and Theorem 6 (a) applies.
 
@@ -618,10 +621,10 @@ inequality twice,
 
     \frac{1}{d} \sum_{\text{exact}} n_i \log \alpha(y_i) \le \log \alpha(\bar y)
     \le \log \alpha(M) < \log \bar \alpha , \qquad
-    \bar \alpha = \frac{1}{T} \int n(v) \alpha(v) dv ,
+    \bar \alpha = \frac{1}{\mathcal T} \int n(v) \alpha(v) dv ,
 
-and :math:`\ell = \sum_{\text{exact}} n_i \log \alpha(y_i) - T \bar \alpha < d \log
-\bar \alpha - T \bar \alpha \le B`. No member reaches :math:`B`. (The Weibull's
+and :math:`\ell = \sum_{\text{exact}} n_i \log \alpha(y_i) - \mathcal T \bar \alpha < d \log
+\bar \alpha - \mathcal T \bar \alpha \le B`. No member reaches :math:`B`. (The Weibull's
 hazard has the same three properties, and this is a second proof for it.)
 
 *Where some* :math:`l_i = -\infty` the last statement is Corollary 2.
@@ -703,8 +706,9 @@ and :math:`m_k \to m`, finite.
 
 *What each row adds.* The reversed hazard of the law is :math:`a e^{-z}`. So a
 failure at the end :math:`x_i` of its own window adds :math:`n_i [\log a_k + a_k
-(m_k - x_i)] + O(1)` where :math:`x_i < m`, and at most :math:`n_i (\log a_k + C)`
-where :math:`x_i = m`. A row that starts inside after :math:`m` adds at most
+(m_k - x_i)] + O(1)` where :math:`x_i < m`, and where :math:`x_i = m` at most
+:math:`n_i [a_k (m_k - x_i)^+ + \log a_k + C]`, as :math:`m_k` can come to
+:math:`m` from above as slowly as it likes. A row that starts inside after :math:`m` adds at most
 :math:`n_i [-a_k (p_i - \max(l_i, m_k)) + C \log a_k]`: from :math:`m_k + (\log
 a_k) / a_k` on the density falls by at least :math:`a_k - 1` a unit. Use Lemma 1,
 and for an exact failure Lemma 2 on a stretch of :math:`1 / a_k`. A row that ends
@@ -979,9 +983,9 @@ found failed by 10, and :math:`n_3` still running at 10, seen from :math:`l_3`:
      - -4.47
      - -4.89
    * - BirnbaumSaunders
-     - (2, 0; 1, 10, 1)
-     - -2.30
-     - -2.81
+     - (9, 0; 5, 50, 1)
+     - 9.87
+     - 8.49
 
 (For the four families on the age itself :math:`l_3 = 0` is a window from 0 on. For the others it is
 none. The values leave out a constant.)
@@ -1109,7 +1113,7 @@ theorem, in all of the box,
     \ell(v) \le \ell(v_0) + \sum_i |\partial_i \ell(v_0)| R_i + Q / 2 . \tag{1}
 
 A range's row is replaced by 0 where its own part of the right side is not below
-0, which only raises it.
+0: the row itself is at most 0, so that is a ceiling too, and a lower one.
 
 Let :math:`\psi(y)` be the log density but for what does not depend on :math:`y`,
 and :math:`f(y)`, :math:`X(y)` its first and second derivative along the step. For
@@ -1245,7 +1249,12 @@ p]` is
     \frac{h}{e^{h D} - 1} \qquad \text{where } h D \ge 2 ,
 
 as :math:`t \le k D [(e^t - 1) / t - 1]` then, and :math:`e^{x + t} - 1 \ge e^t (e^x - 1)`.
-The code asks for :math:`H D \ge 2`. The terms that rise do so with :math:`\log h`.
+The code asks for :math:`H D \ge 2`. Two kinds of term rise: :math:`\log h` for an exact
+failure, and for one at the start of its own window, at :math:`l`, also :math:`a l`, where
+:math:`a` can rise with :math:`h`, as :math:`a \le h e^{-Z}`, until it is :math:`A`. Their
+derivatives in :math:`h` are at most :math:`n_i / h` and :math:`n_i e^{-Z} l`, and the losses
+fall by at least :math:`n_i (p - l)` a unit of :math:`h`. The code compares the two sums at
+:math:`h = H`.
 
 *Ranges that touch at* :math:`c`, *seen from both sides*, for a mode near
 :math:`c`: with :math:`x` the chance that a member puts beyond the other ends of a
@@ -1700,5 +1709,62 @@ come apart: **open**.
 
 **A limited share** (``lfp=True``: a share :math:`p` ever fails). Where every unit has a finite
 ``tr``, :math:`p` cancels from every row, so every :math:`p` is equally good and the rest is this
-page's. Where some have none it does not cancel, and no complete list of limits is proven here:
-**open**.
+page's. Where some have none it does not cancel, and no complete list of limits is proven here. What
+is proven is a condition that is enough, for the share, for zeros, and for both.
+
+**Theorem 20.** *For the seven families let a share* :math:`w_0 \ge 0` *of the units fail at 0,
+before every age, a share* :math:`w_\infty \ge 0` *never, and* :math:`w = 1 - w_0 - w_\infty > 0`
+*by the law; one of the two may be known to be 0. Take away the units still running without an upper
+limit, if* :math:`w_\infty` *is free, and the zeros and the units found failed without a lower one, if*
+:math:`w_0` *is. If the rows that are left have the four things of Theorem 5 (for a GumbelLEV with its
+condition), there is a highest point.*
+
+*Proof.* A row that is taken away is the log of a chance, at most 0. A row that is left is of a range
+without 0 and without "never", as far as those have a share. So it adds the log of
+
+.. math::
+
+    \frac{w P(E_i)}{w P(F_i) + w_0 [l_i = -\infty] + w_\infty [r_i = \infty]} \le
+    \frac{P(E_i)}{P(F_i)} ,
+
+or the same with a density for :math:`P(E_i)`. So :math:`\ell` is at most :math:`\ell'`, the
+log-likelihood of the rows that are left without the shares. By Theorem 5 :math:`\ell' \to -\infty` as
+:math:`(a, b)` leaves every closed and bounded set. While :math:`(a, b)` stays in one let :math:`w \to
+0`. Then :math:`w_0` or :math:`w_\infty` stays above 1/3 on a part of the sequence. If it is
+:math:`w_\infty`, the unit of the second thing, with :math:`r_i = \infty`, has a chance or a density of
+at most :math:`3 w` times a bounded number, and if it is :math:`w_0` the unit of the first has. All
+others are bounded above. So :math:`\ell \to -\infty`. The points at which :math:`\ell` is at least some
+value of its own are therefore a bounded set, with :math:`w` above a positive number, and closed, as
+:math:`\ell` is continuous, also where :math:`w_0` or :math:`w_\infty` is 0 (:math:`-\infty` counted as a
+value). So :math:`\ell` has a highest value. :math:`\blacksquare`
+
+A known hazard ratio
+--------------------
+
+With a hazard ratio :math:`\rho > 0` that is given (``hr=``) the chance to live past :math:`z` is
+:math:`(1 - \Phi(z))^\rho`. What refuses data before a fit holds for it too:
+
+**Theorem 21.** *With a known hazard ratio, Theorems 3, 4 and 4a hold for the seven families, and so
+does this half of Theorem 7: there is no highest point where* :math:`\bar y \le M`. *A GumbelLEV with*
+:math:`s^* > e^*` *has no upper limit where* :math:`\Gamma \ge 0`, *with the second sum in*
+:math:`\Gamma` *multiplied by* :math:`\rho`, *and some failure at the end of its own window before*
+:math:`e^*`.
+
+*Proof.* Theorems 4 and 4a use only that every stretch has a chance above 0 and, for 4a, that each
+row's chance can be brought as near to 1 as one likes. With :math:`b` held and :math:`a \to 0` a unit
+still running adds :math:`\rho \log [(1 - \Phi(a p_i + b)) / (1 - \Phi(a l_i + b))] \to 0` in a window
+from :math:`l_i`, one found failed by :math:`q_i` in a window up to :math:`r_i` adds :math:`o(1)` as
+well, and the units without a window add as little as one likes as :math:`b \to \infty` or
+:math:`-\infty`.
+
+Theorem 3 uses that failures gather at :math:`t`. Put :math:`z = 0` at :math:`t`. After :math:`t` the
+chances to live on are powers of those without a ratio, so ratios that tend to 0 still do. Before
+:math:`t` the chance to have failed is :math:`1 - (1 - \Phi)^\rho`, and the density :math:`\rho \varphi (1
+- \Phi)^{\rho - 1}`: both are :math:`\rho + o(1)` times those without a ratio, so the ratios there tend
+to what they did. At :math:`t` the density is :math:`a` times a positive number. The sums go to the same
+limits.
+
+For Theorem 7 the hazard :math:`\rho \alpha` has a concave log and is strictly convex and rising, as
+:math:`\alpha` is, and the proof is that one. In Theorem 9 the density before the mode is as above, and
+after it a row that starts inside at :math:`p_i` has :math:`e^{-\rho a (p_i - \max(l_i, e^*))}` times at
+least a positive number, times :math:`a` for an exact failure. :math:`\blacksquare`
