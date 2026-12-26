@@ -399,6 +399,11 @@ def _inner(
 #: the most steps that it takes.
 _STRIDE, _MOST_STEPS = 2.0, 60
 
+#: How far the likelihood of a penalised search may be below that of the best
+#: baseline at its answer (relative, or absolute below 1), and the most
+#: searches that go on from the better baseline.
+_SHORT, _MOST_SEARCHES = 1e-6, 3
+
 
 def _walked(
     lik: _POLikelihood,
@@ -2002,6 +2007,7 @@ class ProportionalOdds_(FitterRepr):
         array([ 0.209,  0.038, -0.06 ,  0.215,  0.219,  0.   , -0.079])
         """
         from .._penalised import (
+            PenalisedFit,
             PenalisedObjective,
             penalised_fit,
             refuse_weights,
@@ -2019,6 +2025,8 @@ class ProportionalOdds_(FitterRepr):
         inner_tol = min(tol, 1e-10) * 1e-2
 
         baseline: list[Callable] = []
+        # where the search starts, and the baseline there
+        begin = [(np.zeros(p), _POLikelihood(x, c, n, tl, Zc).start(x, n, tl))]
 
         def build(scale: npt.NDArray, N: float) -> PenalisedObjective:
             # The profile likelihood of the covariates divided by their
@@ -2028,7 +2036,7 @@ class ProportionalOdds_(FitterRepr):
             # The baselines at the points whose curvature was asked for, the
             # answer among them, and at the last point: after a look far away
             # the search goes on from the nearest, not from where it looked
-            marks = [(np.zeros(p), lik.start(x, n, tl))]
+            marks = list(begin)
             recent = list(marks)
 
             def nearest(b: npt.NDArray) -> npt.NDArray:
@@ -2065,31 +2073,64 @@ class ProportionalOdds_(FitterRepr):
                 lambda b: -float(solved(b)["der"]["value"]) / N,
                 lambda b: np.asarray(solved(b)["der"]["grad_gamma"]) / N,
                 hessian,
-                np.zeros(p),
+                begin[0][0],
             )
 
-        fit = penalised_fit(
-            build, Z, n, np.arange(p), penalizer, l1_ratio, standardise, tol
-        )
+        lik = _POLikelihood(x, c, n, tl, Zc)
+        usual = begin[0][1]
+
+        def search() -> tuple[PenalisedFit, npt.NDArray, dict, float]:
+            # The fit, the best baseline at its coefficients with its
+            # derivatives, and how much higher it is than the search's own
+            fit = penalised_fit(
+                build,
+                Z,
+                n,
+                np.arange(p),
+                penalizer,
+                l1_ratio,
+                standardise,
+                tol,
+            )
+            at = -fit.coefficients
+            beside = baseline[-1](np.asarray(fit.result.x, dtype=float))
+            with np.errstate(all="ignore"):
+                # Far out the usual start can end short of the best one:
+                # that of the search, or one led there from coefficients of 0
+                near = _inner(lik, at, beside, inner_tol)
+                u, der = _inner(lik, at, usual, inner_tol)
+                for found in (
+                    near,
+                    _walked(lik, np.zeros(p), at, usual, inner_tol),
+                ):
+                    value = float(np.nan_to_num(der["value"], nan=-np.inf))
+                    slack = 1e-9 * max(1.0, abs(value))
+                    if found[1]["value"] > value + slack:
+                        u, der = found
+            return fit, u, der, float(der["value"] - near[1]["value"])
+
+        def agree(short: float, der: dict) -> bool:
+            # (false where either is not a number)
+            return short <= _SHORT * max(1.0, abs(float(der["value"])))
+
+        fit, u, der, short = search()
+        for _ in range(_MOST_SEARCHES):
+            if agree(short, der) or not np.all(np.isfinite(u)):
+                break
+            # The search ran on a baseline that is not the best, and what it
+            # found is no peak of the profile: it goes on from the best one
+            begin[0] = (np.array(fit.result.x, dtype=float), u)
+            true = fit.result.fun - short / fit.N
+            again = search()
+            if not again[0].result.fun - max(again[3], 0.0) / fit.N <= true:
+                break
+            fit, u, der, short = again
         res = fit.result
+        if not agree(short, der):
+            res = res._replace(verified=False)
         if not res.verified:
             warn_unverified("The penalised ProportionalOdds fit")
         beta = fit.coefficients
-        lik = _POLikelihood(x, c, n, tl, Zc)
-        with np.errstate(all="ignore"):
-            u, der = _inner(lik, -beta, lik.start(x, n, tl), inner_tol)
-            # Far out the usual start can end short of the best baseline:
-            # that of the search, or one led there from coefficients of 0
-            beside = baseline[-1](np.asarray(res.x, dtype=float))
-            for found in (
-                _inner(lik, -beta, beside, inner_tol),
-                _walked(
-                    lik, np.zeros(p), -beta, lik.start(x, n, tl), inner_tol
-                ),
-            ):
-                value = float(np.nan_to_num(der["value"], nan=-np.inf))
-                if found[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
-                    u, der = found
         times, g0, d, model_center = _placed_baseline(
             x, lik, u, -beta, mean, Z, center
         )

@@ -259,11 +259,8 @@ def test_a_look_far_away_does_not_lose_the_baseline(x, tl, Z):
     )
 
 
-@pytest.mark.parametrize("penalizer, least", [(0.0, -7.95), (1e-8, -7.0)])
-def test_the_baseline_far_out_is_the_best_one(penalizer, least):
-    # Late entry, and coefficients of 20 and more: from the usual start the
-    # baseline's search ended 90 lower
-    rng = np.random.default_rng([88, 94])
+def _late_entries(seed):
+    rng = np.random.default_rng([88, seed])
     n, p = int(rng.integers(5, 16)), int(rng.integers(1, 4))
     Z = rng.normal(size=(n, p)).round(3)
     x = rng.exponential(size=n) * np.exp(-Z[:, 0] * rng.normal() * 2)
@@ -271,8 +268,42 @@ def test_the_baseline_far_out_is_the_best_one(penalizer, least):
     tl = np.where(rng.random(n) < 0.5, x * rng.random(n), 0.0).round(3)
     c = (rng.random(n) < 0.3).astype(int)
     c[0] = 0
+    return x, Z, c, tl, n
+
+
+@pytest.mark.parametrize("penalizer", [0.0, 1e-8])
+def test_the_baseline_far_out_is_the_best_one(penalizer):
+    # Late entry, and coefficients of 20 and more: from the usual start the
+    # baseline's search ends 90 lower. How far the coefficients run before
+    # the search stops is a matter of rounding, so the baseline is checked
+    # where they are, against searches from 60 random starts
+    x, Z, c, tl, n = _late_entries(94)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.ProportionalOdds.fit(x, Z, c=c, tl=tl, penalizer=penalizer)
     assert model.maximum == "unverified"
-    assert model.log_likelihood > least
+    ones = np.ones(n)
+    lik = po._POLikelihood(x, c, ones, tl, Z - Z.mean(axis=0))
+    usual = lik.start(x, ones, tl)
+    rng, best = np.random.default_rng([88, 94, 1]), -np.inf
+    with np.errstate(all="ignore"):
+        for spread in np.repeat([1.0, 3.0, 10.0, 30.0], 15):
+            start = usual + spread * rng.normal(size=usual.size)
+            _, found = po._inner(lik, -model.beta, start, 1e-12)
+            best = max(best, float(np.nan_to_num(found["value"], nan=-1e9)))
+    assert model.log_likelihood >= best - 1e-6
+
+
+def test_a_peak_on_a_low_baseline_is_no_peak():
+    # The search came to rest at a baseline that is lower by 55 than the best
+    # one at the same coefficients, and its verdict was taken for that one.
+    # The likelihood rises for ever, to -16.29573
+    x, Z, c, tl, _ = _late_entries(98)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ProportionalOdds.fit(
+            x, Z, c=c, tl=tl, penalizer=0.0, center=True
+        )
+        plain = sp.ProportionalOdds.fit(x, Z, c=c, tl=tl)
+    assert plain.maximum == "no finite maximum"
+    assert model.maximum == "unverified"
