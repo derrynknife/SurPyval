@@ -290,7 +290,7 @@ def at_a_limit(
     windows that are the same or apart."""
     c, n = np.asarray(c), np.asarray(n, dtype=float)
     low, high = _ends(x)
-    if not np.all(c == 2):
+    if not np.all((c == 2) & np.isfinite(high)):
         return False
     windows = np.unique(np.column_stack([low, high]), axis=0)
     if np.any(windows[1:, 0] < windows[:-1, 1]):

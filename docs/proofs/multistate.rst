@@ -862,7 +862,7 @@ whole axis. So :math:`\ell(\theta_s) > \ell(\theta)` for a small :math:`s`, and 
    and :math:`S_k(\tau)` is at least 1 minus the sum asked. So :math:`z_k` at :math:`\tau` stays below some number, and at :math:`\sigma` it is lower by :math:`b_k (y_\tau - y_\sigma)`. As the slopes of the laws that
    give a chance to the ages before :math:`\sigma` grow without end, that chance goes to 0, and so does :math:`P_0`. The chances between :math:`\sigma` and :math:`\tau` then tend to what was asked. :math:`\blacksquare`
 
-*Near a limit.* If every unit was found failed, in windows of which any two are the same or do not meet, the chances of the windows, each with its cause, have a sum below 1 under every member. So :math:`\ell` is
+*Near a limit.* If every unit was found failed, in windows that end and of which any two are the same or do not meet, the chances of the windows, each with its cause, have a sum below 1 under every member. So :math:`\ell` is
 below :math:`\sum n_i \log (n_i / n)`, with :math:`n_i` the units of one window and cause. A search that comes to that number has not found a best answer: it is on its way to a limit.
 
 *Not proven*: data that meet none of these theorems.
