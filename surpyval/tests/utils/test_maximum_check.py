@@ -380,7 +380,7 @@ def test_a_saved_proof_that_is_none_is_refused(entry):
 
 
 def test_a_proof_and_a_quick_answer_are_both_saved():
-    model = sp.Gamma.fit(X, c=[0, 0, 1, 0, 1])
+    model = sp.Hypoexponential.fit(X, c=[0, 0, 1, 0, 1], stages=2)
     model._proof = MaximumCheck.peak(1e-4, region="inside")
     again = sp.from_dict(json.loads(model.to_json()))
     for each in (model, again):
@@ -562,6 +562,7 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
 
 
 SHARE = "proofs/limited_share: Theorem"
+GAMMA = "proofs/gamma_beta_gompertz: Theorem 18"
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -571,7 +572,8 @@ SHARE = "proofs/limited_share: Theorem"
         # failures and running units: Theorem 6; the condition by family
         ("Normal", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 1"),
         ("Rayleigh", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 3"),
-        ("Gamma", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", ""),
+        ("Gamma", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", GAMMA),
+        ("Gompertz", [4, 7, 9, 12, 20], [0, 0, 0, -1, 1], "", GAMMA),
         # shown by triangles, whose last step is not written out
         ("Weibull", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, "", " 1"),
         ("Normal", [4, 7, 9, 12, 20], [0, 0, 0, -1, 1], "", " 1"),
@@ -582,13 +584,14 @@ SHARE = "proofs/limited_share: Theorem"
 def test_a_limited_share_names_its_theorems(dist, x, c, fit, there_is):
     model = getattr(sp, dist).fit(x, c=c, lfp=True)
     answer = model.maximum_check()
+    there_is = there_is if there_is == GAMMA else SHARE + there_is
     assert answer.theorem == (SHARE + fit if fit else "") or (
         answer.status == "exists"  # (whose theorem is of there being one)
-        and answer.theorem == SHARE + there_is
+        and answer.theorem == there_is
     )
     by = answer.exists_theorem
     by = answer.theorem if by is None else by
-    assert by == (SHARE + there_is if there_is else "")
+    assert by == there_is
 
 
 def test_a_saved_model_does_not_deny_its_theorem():

@@ -268,6 +268,32 @@ def _running_off(
     return runaway, falling
 
 
+def _ranks_by_the_limit(model: Parametric, *found: dict) -> list[int] | None:
+    """Of each answer in ``found`` for a fit with a limited share, 2 where it
+    is above the law that the rows say it has to beat, 1 at an ordinary peak
+    below it, else 0. ``None`` where the rows name none."""
+    if not getattr(model, "lfp", False):
+        return None
+    if model.method != "MLE" or model.fitting_info.get("fixed_idx", ()):
+        return None
+    options = {
+        "offset": bool(model.offset),
+        "lfp": True,
+        "zi": bool(model.zi),
+        "hr": float(model.hr),
+    }
+    ranks = []
+    for results in found:
+        if not np.isfinite(results.get("_neg_ll", np.inf)):
+            ranks.append(0)
+            continue
+        answer, at_a_peak = model.dist._limit_above(
+            model.surv_data, results, options
+        )
+        ranks.append(2 if answer is None else int(at_a_peak))
+    return ranks
+
+
 class OptimisedFitMixin(FitInputsMixin):
     """The estimation machinery: ``fit`` and everything it needs.
 
@@ -1001,6 +1027,7 @@ turnbull_estimator, hr
             )
         )
 
+        options = {"offset": offset, "lfp": lfp, "zi": zi, "hr": hr}
         # (what a family's proof keeps across the starts of this fit, and
         # no longer: ``fitters.mle.one_fit``)
         with one_fit():
@@ -1074,6 +1101,10 @@ turnbull_estimator, hr
                 results = self._from_a_better_member(
                     model, results, from_start, (offset, zi, lfp, fixed)
                 )
+                if how == "MLE" and lfp and not fixed:
+                    results = self._from_the_peak_without_a_share(
+                        model, results, options, from_start
+                    )
             else:
                 model.fitting_info = fitting_info
 
@@ -1131,11 +1162,20 @@ turnbull_estimator, hr
             if short
             else (warning, unverified, reason)
         )
+        # A peak below a limit of the family is kept, as a local maximum;
+        # data proven to have no maximum are refused where there is none
+        reached_one = {**results, "_verified": maximum in PASSED_CHECKS}
+        above = (
+            self._refuse_share_without_a_peak(surv_data, reached_one, options)
+            if seeks and not fixed
+            else None
+        )
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
             seeks
             and not has_one
+            and above is None
             and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
@@ -1221,6 +1261,7 @@ turnbull_estimator, hr
                 self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
                 or self._warn_if_below_offset_limit(model, results)
                 or self._warn_of_a_proven_limit(none_above)
+                or self._warn_of_a_limit_above(above, results)
             )
         ):
             maximum = "local maximum"
@@ -1390,6 +1431,43 @@ turnbull_estimator, hr
             results = self._better_fit(model, results, *found)
         return results
 
+    def _from_the_peak_without_a_share(
+        self,
+        model: Parametric,
+        results: dict,
+        options: dict,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """``results``, or the ordinary peak that a search from the fit
+        without a limited share ends at, where a law that the family can run
+        to is above ``results`` and they are at no such peak."""
+        data = model.surv_data
+        answer, at_a_peak = self._limit_above(data, results, options)
+        if answer is None or at_a_peak:
+            return results
+        zi = options["zi"]
+        with ignoring_warnings():
+            try:
+                whole = self._fit_from_surpyval_data(data, how="MLE", zi=zi)
+            except ValueError:
+                return results
+            f0 = [whole.f0] if zi else []
+            starts = [whole.params, *self._starts_without_a_share(data)]
+            for start in starts:
+                start = [*np.atleast_1d(start), *f0, 1.0 - 1e-6]
+                found, info = from_start(np.array(start, dtype=float))
+                if self._limit_above(data, found, options)[1]:
+                    model.fitting_info = info
+                    return found
+        return results
+
+    def _starts_without_a_share(
+        self, surv_data: SurpyvalData
+    ) -> list[npt.NDArray]:
+        """Where else the likelihood without a limited share can have a peak,
+        besides where the family's own fit ends; nowhere by default."""
+        return []
+
     @staticmethod
     def _with_fixed(
         starts: list, model: Parametric, fixed: dict | None
@@ -1505,11 +1583,25 @@ turnbull_estimator, hr
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
         maximum-likelihood estimate is the maximum where there is one. For
-        the same reason an answer proven to be the maximum is kept."""
+        the same reason an answer proven to be the maximum is kept.
+
+        Of a limited share whose rows name the law that the fit has to beat, an
+        ordinary peak below it is kept over any other answer below it, and of
+        two others the more likely (``_ranks_by_the_limit``): one that passed
+        its checks where the likelihood is level is no maximum."""
         if alt.get("_proven") and not results.get("_proven"):
             model.fitting_info = alt_info
             return alt
-        if bool(results.get("_runaway")) != bool(alt.get("_runaway")):
+        ranks = _ranks_by_the_limit(model, results, alt)
+        if ranks is not None and ranks[0] != ranks[1]:
+            if ranks[0] > ranks[1]:
+                return results
+            model.fitting_info = alt_info
+            return alt
+        by_checks = ranks is None or ranks[0] == 2
+        if by_checks and (
+            bool(results.get("_runaway")) != bool(alt.get("_runaway"))
+        ):
             verified = results if not results.get("_runaway") else alt
             if verified.get("_verified", False):
                 if verified is alt:

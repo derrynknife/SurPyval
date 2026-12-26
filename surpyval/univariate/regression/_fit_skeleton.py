@@ -31,11 +31,17 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
 )
 from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
     flat_of,
     in_the_set,
     prove_in,
     regression_coordinates,
     spline_coordinates,
+)
+from surpyval.univariate.parametric.fitters.gamma_proof import (
+    AT_A_REGRESSION,
+    Lives,
+    regression_gap,
 )
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
@@ -2255,6 +2261,33 @@ def inside_and_known(
     return inside
 
 
+def _gamma_lives(
+    kind: str, fitter: Any, data: SurpyvalData
+) -> "Callable[[npt.NDArray, dict], Lives | None] | None":
+    """The lives of a Gamma accelerated failure time regression at its
+    parameters, for :func:`prove_verdict`; ``None`` for any other."""
+    if (kind, family_of(fitter.dist)) != (
+        "Accelerated Failure Time",
+        "Gamma_",
+    ):
+        return None
+    Z = np.asarray(data.Z, dtype=float)
+
+    def lives(params: npt.NDArray, held: dict) -> "Lives | None":
+        if min(held, default=2) < 2:
+            return None
+        shape, rate = params[:2]
+        # (a coefficient held adds what is known to each row)
+        kept = [j for j in range(Z.shape[1]) if 2 + j not in held]
+        known = [i - 2 for i in held]
+        design = np.column_stack([np.ones(len(Z)), Z[:, kept]])
+        c = np.concatenate([[np.log(rate / shape)], params[2:][kept]])
+        shift = Z[:, known] @ params[2:][known] if held else None
+        return Lives(float(shape), design, c, shift)
+
+    return lives
+
+
 def _log_linear_coordinates(
     kind: str,
     fitter: Any,
@@ -2324,6 +2357,7 @@ def prove_verdict(
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
+    lives_of: "Callable[[npt.NDArray, dict], Lives | None] | None" = None,
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
     likelihood, over every parameter value there is, where the likelihood of
@@ -2338,7 +2372,11 @@ def prove_verdict(
     more than 1e-6 short is taken there by Newton's method, whatever the
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
-    that: only its estimates are used. Where a row is so far down the lower
+    that: only its estimates are used. ``lives_of`` gives a Gamma
+    regression's lives at its parameters and those held, for the proof of a
+    fit with too few failures for a concave likelihood
+    (``parametric.fitters.gamma_proof``), which leaves the answer where it
+    is. Where a row is so far down the lower
     tail that its probability is not known, nothing is proven, and the
     answer has passed no check worth the name: ``"unverified"``."""
     if verdict.reason == _LEVEL:
@@ -2356,7 +2394,19 @@ def prove_verdict(
     held = {i: params[i] for i in range(params.size) if i not in free}
     known = coordinates_of(params, held)
     if known is None or not free:
-        return verdict
+        if lives_of is None or verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        lives = lives_of(params, held)
+        gap = (
+            None
+            if lives is None
+            else regression_gap(
+                data, lives, -float(verdict.res.fun), AT_A_REGRESSION
+            )
+        )
+        if gap is None:
+            return verdict
+        return verdict._replace(maximum="verified", gap=gap)
     covariance = None
     if verdict.derivatives is not None:
         with np.errstate(all="ignore"):
@@ -2374,7 +2424,7 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum not in PASSED_CHECKS:
+        if verdict.maximum not in PASSED_CHECKS or known.quiet:
             return verdict
         return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
@@ -3887,6 +3937,7 @@ def fit_log_linear(
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
+                _gamma_lives(kind, fitter, data),
             )
         if (
             ridge

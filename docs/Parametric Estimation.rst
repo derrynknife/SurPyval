@@ -987,6 +987,12 @@ worth knowing what they are, because they explain the warnings you may see.
    on lives past the start of a window it can stop at a lower peak beside
    the first failure. It then warns of "A local maximum" too.
 
+   So does a Gamma, a Beta or a Gompertz with a limited share and no exact
+   failure, at a peak that is lower than the best law whose units all fail at
+   one age or never, which none of them reaches. Data on which no law of any
+   kind is more likely than that one have no best fit. They are refused where
+   the search ends at no such peak.
+
    Truncated data are held to more. Inside its window a unit shows only a
    part of a distribution, so members far from the data can all look alike
    there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
@@ -1338,9 +1344,11 @@ is too slow for every fit, it makes it:
 
 .. jupyter-execute::
 
-    from surpyval import Gamma
+    from surpyval import LogLogistic
 
-    model = Gamma.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
+    model = LogLogistic.fit(
+        [40, 90, 100, 120, 150, 170], c=[0, 0, 0, 1, 0, 1], tl=20
+    )
     print(model.maximum, model.maximum_exists)
     print(model.maximum_check())
 
@@ -1359,6 +1367,24 @@ is that there is one beside the fit. On a small circle around it (in standard
 errors) the slope points inwards all round, by more than all rounding, which it
 cannot do without being zero somewhere inside. Where the ages span less than a
 thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
+
+**A ceiling over one number.** A Gamma with censored rows is a concave function
+in its shape :math:`k` and :math:`k` times the log of its mean, but for a known
+function of :math:`k` alone. With at least as many exact failures as censored
+rows the failures make up for that, and planes prove the fit. With fewer, take
+at each :math:`k` the best value over the rest: less the known function it is
+concave in :math:`k`, so its values at a few dozen shapes bound it between them.
+No parameter values are then above that ceiling, though the likelihood need not
+be known to have one peak. The same holds of a ``GammaAFT`` and the other
+regressions of a Gamma's life, of a Gompertz with any censoring and late entry
+(whose likelihood can have two peaks: the ceiling tells the higher one), and of
+an InverseGaussian with left censored or interval rows, each with a number and a
+known function of its own. For a Beta with censored rows and failures at two
+different ages the ceiling is over triangles in its two shapes. It takes from 5
+to 30 milliseconds. Some samples need more work than a fit is given: a Beta's
+from some hundreds of censored rows, a Gamma regression's from some two
+thousand, and those of many thousands of units that were all looked at once. For
+a single sample ``model.maximum_check()`` goes on.
 
 For the cure regressions the coordinates are the latency's natural parameters
 and one number that takes in the share: a unit still running then adds the log
@@ -1400,7 +1426,7 @@ A share that is ``fixed`` leaves a proof if it is that of the zeros.
 
 For everything else the log-likelihood is not concave, or not known to be: with
 an offset or a known hazard ratio, a limited share with truncation, for mixtures and
-frailty, for the Gamma, Beta and GeneralizedGamma with censoring, the
+frailty, for the GeneralizedGamma with censoring, the
 ExpoWeibull and the GeneralizedF, for most other truncated data, for
 the other regressions, and for the other recurrent event, degradation, joint and
 copula models whose fit is a search. Some of these do have two peaks. There the fit is only

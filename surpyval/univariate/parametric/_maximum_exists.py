@@ -69,6 +69,19 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   exact failures and running units, where the log-likelihood is concave
   in ``sqrt(lam) / mu`` and ``sqrt(lam)``. With other rows a rise proves
   a maximum, and no rise proves nothing.
+  Its lam fixed: exact for all rows. The log-likelihood is concave in ``v =
+  sqrt(lam) / mu`` (``fitters.inverse_gaussian_proof``, 1). As ``v`` grows all
+  of the mass moves to 0, so some unit has to have lasted past an age. At ``v
+  = 0``, the infinite mean, its slope is ``sqrt(lam)`` times the units that
+  failed less the sum of ``F / (1 - F)`` over those running, ``F`` that law's
+  chance of a failure by their ages: it has to be above 0.
+  Its mu fixed: exact, but for ranges that end at ``mu``. As lam falls to 0
+  the mass goes to 0, and as it grows to ``mu``. So some unit has to have
+  lasted past an age, and some row's range must not have ``mu`` in it. Where
+  each has it, no member is as likely as the limit (each row's chance is below
+  its own there: 1, or 1/2 for a unit running at ``mu`` itself), but for a
+  unit found failed by just ``mu``, whose chance falls to 1/2: with one the
+  fit has to beat the limit.
 - Exponential, Rayleigh, Poisson and Geometric: exact, with a maximum
   where some row's range ends and some row's starts after the first
   possible value: their one parameter only moves the mass later. A
@@ -151,6 +164,11 @@ rows ask of the law, with the rest of the argument as above:
   from both proves a maximum. Else the fit has to beat the limits.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
+- The shape or the rate of a Gamma or a Gompertz fixed, or either shape of a
+  Beta: the
+  same, as the other alone only moves the mass, all of it to one end of the
+  support or the other, and a row that such a law does not allow loses all of
+  its likelihood on the way.
 - The position fixed (Weibull's alpha, a mu): the log-likelihood is
   concave in ``b`` of ``z = b (y - m)``. There is a maximum unless the
   fixed value lies in every row's range, or, on left and right censored
@@ -265,9 +283,9 @@ class Answer(NamedTuple):
     #: Whether the data are refused though there is a best value, as a whole
     #: curve of parameters has it and the data cannot choose among them
     level: bool = False
-    #: Whether the data are proven to have no maximum, but a fit that ends at
-    #: an ordinary peak keeps it, as a local maximum: only another is refused,
-    #: after the search
+    #: Whether a fit that ends at an ordinary peak is kept where ``limit`` is
+    #: above it, as a local maximum. With a ``refusal`` (the data are proven to
+    #: have no maximum) only another is refused, after the search
     peak_stays: bool = False
     #: Whether nothing is proven, of data that a count of the distinct failures
     #: refuses: a fit that ends at an ordinary peak is given, and compared with
@@ -935,8 +953,9 @@ def _limited_share_inspected(
         "provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
+    peaks = type(dist).__name__ in _GATHER_OR_FLATTEN
     if not step.unbeaten:
-        return Answer(limit=limit)
+        return Answer(limit=limit, peak_stays=peaks)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
         # The family reaches it, for as many shapes as there are
         return Answer(
@@ -949,7 +968,9 @@ def _limited_share_inspected(
                 range_in_words(step.after, at, "time"),
                 family.spread,
                 _FAILED_OR_NEVER,
-            )
+            ),
+            limit=limit if peaks else None,
+            peak_stays=peaks,
         )
     why = edge_law_refusal(
         dist.name,
@@ -958,7 +979,42 @@ def _limited_share_inspected(
         "Provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
-    return Answer(refusal=why, limit=limit)
+    return Answer(refusal=why, limit=limit, peak_stays=peaks)
+
+
+def _limited_share_to_the_end(
+    surv_data: SurpyvalData, dist: Any, rows: Ranges
+) -> Answer:
+    """A limited share of a Beta with no exact failure, where some unit is
+    only known to have failed by 1, or after an age. In the limit a law has
+    one step, or the same share failed at every age inside and all of the
+    units by 1. The rows alone refuse nothing here: the fit has to beat the
+    best of both, and there is no best member known where it does not."""
+    from ._fit_inputs import _row_sets
+
+    start, end, c = _row_sets(surv_data)
+    start = np.where(start <= 0, -np.inf, start)
+    # (every range of a unit that failed has its end, 1 as well)
+    end = np.where(c == 1, np.inf, np.minimum(end, 1.0))
+    says = ~(np.isneginf(start) & np.isposinf(end))
+    weight = np.asarray(surv_data._likelihood_counts(), dtype=float)
+    own = Ranges(start[says], end[says], weight[says], (c != 1)[says])
+    limits = []
+    step = _edge_laws.one_step(own, ROUNDING)
+    if step is not None:
+        what = f"one whose failures all come at {step.age:g}"
+        limits.append(LimitLaw(step.log_likelihood, what))
+    if rows.one_sided:
+        # (of ``rows`` those that failed by 1 are left out, and one that
+        # failed after an age counts as running at it)
+        flat = LimitLaw(0.0, "one with its mass at the ends of its range")
+        if np.any(np.isneginf(rows.start)) and np.any(np.isposinf(rows.end)):
+            flat = flat_law(rows)
+        limits.append(flat)
+    if not limits:
+        return Answer()
+    best = max(limits, key=lambda law: law.log_likelihood)
+    return Answer(limit=best, peak_stays=True)
 
 
 def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
@@ -1015,6 +1071,51 @@ def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
         "censored one, or an interval from 0, can)",
     )
     return gathers or Answer()
+
+
+def _inverse_gaussian_held(
+    held: str, value: float, dist: Any, rows: Ranges
+) -> Answer:
+    """An InverseGaussian with ``mu`` or ``lam`` held at ``value``."""
+    fixed = f"the fixed {held} = {value:g}"
+    advice = f"Fix another value, or leave {held} free"
+    other = "mu" if held == "lam" else "lam"
+    if np.all(rows.start <= 0):
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                f"one with all of its mass at 0 ({other} falling to 0)",
+                "no unit is known to have lasted past any age",
+                "Provide a unit that was seen to last (an exact failure was)",
+            )
+        )
+    if held == "lam":
+        edge = _edge_laws.infinite_mean(rows, float(np.sqrt(value)))
+        if edge.rises:
+            return Answer()
+        law = "one with an infinite mean (mu growing without bound)"
+        why = (
+            f"with {fixed}, too many units outlasted the failures for the "
+            "data to bound the mean"
+        )
+        return Answer(
+            edge_law_refusal(dist.name, law, why, advice),
+            LimitLaw(edge.log_likelihood, law),
+        )
+    near = rounding_share("log") * value
+    if not np.all((rows.start <= value + near) & (rows.end >= value - near)):
+        return Answer()
+    law = f"one with all of its mass at {fixed} (lam growing without bound)"
+    ends, starts = rows.end <= value + near, rows.start >= value - near
+    at_it = bool(np.any(ends & starts))
+    ll = float(np.sum(rows.weight * (ends | starts)) * np.log(0.5))
+    if np.any(ends) and not at_it:
+        return Answer(limit=LimitLaw(ll, law, advice))
+    why = f"a failure at {value:g} is consistent with every observation"
+    return Answer(
+        edge_law_refusal(dist.name, law, why, advice),
+        None if at_it else LimitLaw(ll, law),
+    )
 
 
 def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
@@ -1312,8 +1413,9 @@ def _share_reader(name: str, exact: bool) -> _Reader | None:
     if name in ("Exponential_", "Rayleigh_"):
         return _limited_share_of_one_parameter
     family = _POSITION_SPREAD.get(name)
+    # (an InverseGaussian can also run to an infinite mean)
+    family = family or _GATHER_OR_FLATTEN.get(name)
     if exact:
-        family = family or _GATHER_OR_FLATTEN.get(name)
         return partial(_limited_share, family) if family else None
     return partial(_limited_share_inspected, family) if family else None
 
@@ -1587,7 +1689,17 @@ def _option_reader(
     first = x if x.ndim == 1 else x[:, 0]
     if zi and (dist.discrete or not np.any(~exact | (first > 0))):
         return None
+    # A Beta of which some unit is only known to have failed by 1, or after an
+    # age, without an exact failure, can also run to a law split between its
+    # two ends. (With a share that can fail the first says something too.)
+    ends = x if x.ndim == 1 else x[:, 1]
+    by_the_end = np.isin(c, (-1, 2)) & (ends >= 1)
+    splits = name == "Beta_" and bool(
+        np.any(by_the_end) and not np.any(exact & (first > 0))
+    )
     if lfp and zi:
+        if splits:
+            return None
         reader = _share_reader(name, bool(np.any(exact & (first > 0))))
         return _split_reader(reader, dist, surv_data)
     if offset:
@@ -1596,15 +1708,22 @@ def _option_reader(
             return None
         return _OFFSET_READERS.get(name)
     if lfp:
+        if splits:
+            return partial(_limited_share_to_the_end, surv_data)
         return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
     if zi:
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
         return partial(_zero_inflated, family)
+    held, value = next(iter((fixed or {}).items()))
+    if name in ("Gamma_", "Beta_", "Gompertz_"):
+        # (either of the two only moves the mass earlier or later)
+        return partial(_spread_fixed, _GAMMA._replace(spread=held))
+    if name == "InverseGaussian_" and 0 < value < np.inf:
+        return partial(_inverse_gaussian_held, held, float(value))
     if family is None:
         return None
-    held, value = next(iter((fixed or {}).items()))
     if held == family.spread:
         return partial(_spread_fixed, family)
     if held == family.position and np.isfinite(value):
@@ -1618,8 +1737,12 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    family = _POSITION_SPREAD.get(type(dist).__name__)
-    return family is not None and list(fixed or {}) == [family.position]
+    name = type(dist).__name__
+    family = _POSITION_SPREAD.get(name)
+    position = "mu" if name == "InverseGaussian_" else None
+    if family is not None:
+        position = family.position
+    return position is not None and list(fixed or {}) == [position]
 
 
 def covered(

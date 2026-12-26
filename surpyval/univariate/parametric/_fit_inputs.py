@@ -53,6 +53,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.ordinary_peak import is_ordinary_peak
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .fitters.windowed_gompertz import gompertz_has_maximum
 from .parametric import Parametric
@@ -453,6 +454,71 @@ class FitInputsMixin:
         )
         return True
 
+    def _limit_above(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> tuple[Any, bool]:
+        """What the rows say of a fit with a limited share that ended below a
+        law the family can run to (``Answer.peak_stays``), and whether it is
+        at an ordinary peak; ``None`` where no such law is above it. ``told``
+        has the fit's options."""
+        options = (told["offset"], told["lfp"], told["zi"], None, told["hr"])
+        answer = read_data(self, surv_data, *options) if told["lfp"] else None
+        if answer is None or not answer.peak_stays or answer.limit is None:
+            return None, False
+        reached = -float(results["_neg_ll"])
+        if answer.refusal is None and answer.limit.beaten_by(reached):
+            return None, False
+        below = answer.limit.log_likelihood - reached
+        ran_off = ("_runaway", "_falling_to_0", "_placed")
+        # (a fit as high as the law is next to it, not at a peak below it)
+        at_a_peak = (
+            below > 1e-6
+            and bool(results.get("_verified"))
+            and not any(results.get(name) for name in ran_off)
+            and is_ordinary_peak(
+                self,
+                surv_data,
+                results["params"],
+                float(results.get("f0", 0.0)),
+                float(results["lfp_p"]),
+                below,
+            )
+        )
+        return answer, at_a_peak
+
+    def _refuse_share_without_a_peak(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> LimitLaw | None:
+        """After the search of a maximum-likelihood fit: the law above it,
+        where it ended at an ordinary peak, which is kept as a local maximum
+        (:meth:`_limit_above`). Where it did not, data proven to have no
+        maximum are refused."""
+        answer, at_a_peak = self._limit_above(surv_data, results, told)
+        if answer is None or at_a_peak:
+            return None if answer is None else answer.limit
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if answer.refusal is not None and not wanted:
+            raise NoFiniteMaximumError(answer.refusal)
+        return None
+
+    def _warn_of_a_limit_above(
+        self, limit: LimitLaw | None, results: dict
+    ) -> bool:
+        """Warn, and return ``True``, where the fit is at a peak that
+        ``limit`` is above (:meth:`_refuse_share_without_a_peak`)."""
+        if limit is None:
+            return False
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher in the limit where the "
+            f"distribution tends to {limit.what} (log-likelihood "
+            f"{limit.log_likelihood:.7g} against "
+            f"{-float(results['_neg_ll']):.7g}), which no {self.name} reaches",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice or "compare the fit with another distribution's",
+        )
+        return True
+
     def _warn_if_limit_not_beaten(
         self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
     ) -> bool:
@@ -566,8 +632,10 @@ class FitInputsMixin:
         interval ``(xl, xr]``. The time exists when their intersection
         meets the support. With a limited failure population the right
         censored rows are explained by the units that never fail, so they
-        are left out. Only the families that approach a point mass
-        anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
+        are left out. An exact failure at that time leaves the likelihood
+        without a limit; with none, that time is only sure to be the best
+        where no unit is still running. Only the families that approach a point
+        mass anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
         and any scale family given an offset); a one-parameter family such
         as the Exponential has a maximum on such data.
 
@@ -594,7 +662,13 @@ class FitInputsMixin:
         lower, upper, c = _row_sets(surv_data)
         if lfp:
             kept = c != 1
+            running = not np.all(kept)
             lower, upper, c = lower[kept], upper[kept], c[kept]
+            if running and not np.any(c == 0):
+                # (units found failed by an age, or within an interval, have
+                # chances: a law at the one time is likely, and a member that
+                # tells the running units apart can be likelier, #2348)
+                return None
         if c.size == 0 or np.all(c == 1):
             return None
         if self.name == "Uniform" and not np.any(c == 0):
@@ -1463,6 +1537,14 @@ class FitInputsMixin:
         proven to be the maximum (``fitters.mle``). ``memo`` is a dict for
         the rest of this fit (``fitters.mle.one_fit``; ``None`` outside one),
         for what the proof learnt of the data, keyed by them."""
+        return None
+
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """:meth:`_ceiling_above_fit` for a fit with the parameters ``held``
+        (their positions) fixed, over every value of the others; ``None``
+        where there is no such proof (the default)."""
         return None
 
     def _warn_if_nearly_level(self, results: dict) -> None:
