@@ -605,7 +605,10 @@ def mps(model: "Parametric") -> Any:
     none = _no_best(model) if gap is None and not offset else None
     if not (verified or runs_off.found or none) and _usable(res):
         runs_off.found = runs_off.check(res.x)
-    if not verified and none is None and _usable(res):
+    # (a parameter that runs off here does so in any unit: a search that ends
+    # in silence at another scale has only stopped before it was seen)
+    settled = verified or none is not None or bool(runs_off.found)
+    if not settled and _usable(res):
         again = _at_a_scale_of_1(model)
         if again is not None:
             at = np.asarray(
@@ -614,7 +617,8 @@ def mps(model: "Parametric") -> Any:
             value = float(mps_fun(at, *args))
             if value <= res.fun:
                 res.x, res.fun, params = at, value, again[0]
-                res.success = verified = again[1]
+                runs_off.found = runs_off.check(at)
+                res.success = verified = again[1] and not runs_off.found
     # (a search that a runaway offset ended)
     there_is, runs = None, True
     if not verified and toward_limit is not None and _usable(res):
