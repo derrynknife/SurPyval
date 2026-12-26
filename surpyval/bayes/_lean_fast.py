@@ -21,6 +21,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import digamma, gammaln, log_ndtr
 
+from surpyval.bayes._given_window import is_huge
 from surpyval.bayes.likelihood import _log1mexp
 from surpyval.univariate.parametric.distributions._stable import (
     log1mexp,
@@ -194,9 +195,16 @@ class FastLikelihood:
     form, on data that lie strictly inside the support."""
 
     def __init__(
-        self, family: Callable[..., Pieces], data: Any, k: int, lo: float
+        self,
+        family: Callable[..., Pieces],
+        data: Any,
+        k: int,
+        lo: float,
+        dist: Any,
     ) -> None:
         self.family = family
+        self._of = dist, data
+        self._traced: Callable[..., Any] | None = None
         self.k = k
         self.blocks = [
             (prepare(x), np.asarray(n, dtype=float), kind)
@@ -225,7 +233,20 @@ class FastLikelihood:
                 return None
             if np.isfinite(lo) and np.any(arr <= lo):
                 return None
-        return cls(family, data, dist.k, lo if np.isfinite(lo) else -np.inf)
+        lo = lo if np.isfinite(lo) else -np.inf
+        return cls(family, data, dist.k, lo, dist)
+
+    def _by_autograd(self, P: Any) -> tuple[float, npt.NDArray]:
+        """The value and gradient where the windows are so unlikely that
+        the rows are taken given them (``_given_window``)."""
+        if self._traced is None:
+            from autograd import value_and_grad
+
+            from surpyval.bayes._lean import LeanLikelihood
+
+            self._traced = value_and_grad(LeanLikelihood(*self._of))
+        value, grad = self._traced(np.asarray(P, dtype=float))
+        return float(value), np.asarray(grad, dtype=float)
 
     def _block(
         self, x: Prepared, n: npt.NDArray, kind: str, P: Any
@@ -290,4 +311,6 @@ class FastLikelihood:
         val += v
         grad += g
         v, g = self._windows(self.trunc, P)
+        if is_huge(v):
+            return self._by_autograd(P)
         return val - v, grad - g
