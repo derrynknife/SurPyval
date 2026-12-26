@@ -20,6 +20,9 @@ from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
+from surpyval.univariate.regression.proportional_hazards.proportional_hazards_fitter import (  # noqa: E501
+    ProportionalHazardsFitter,
+)
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
 from surpyval.utils.aliases import ours_behind
@@ -997,6 +1000,18 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
+# Ten units with a covariate, and one beside it that the data cannot tell
+T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
+T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+T_E = ["a", "b", None, "a", "b", None, "a", "b", "a", None]
+ONE = np.array([0, 1, 0, 1, 0, 1, 1, 0, 1, 0.0])
+BESIDE = {"twice": ONE, "constant": np.ones(10), "zero": np.zeros(10)}
+# Four items, two events each and then watched to 10
+R_X = [1, 4, 10, 2, 5, 10, 3, 4, 10, 2, 7, 10]
+R_C = [0, 0, 1] * 4
+R_I = np.repeat([1, 2, 3, 4], 3)
+R_ONE = np.repeat([0.0, 1.0, 1.0, 0.0], 3)
+R_BESIDE = {"twice": R_ONE, "constant": np.ones(12), "zero": np.zeros(12)}
 # One fit of each kind of fitter: some models keep theirs, and some do not
 USERS_FITS = {
     "WeibullPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
@@ -1199,7 +1214,7 @@ def test_a_regression_of_the_users_own_is_told_and_not_refused(family, theirs):
     assert model is None or model.maximum_exists is None
 
 
-class Waves(type(sp.WeibullPH)):
+class Waves(ProportionalHazardsFitter):
     """A hazard of the user's, with many peaks in the coefficient."""
 
     __module__ = "mine"
@@ -1321,18 +1336,6 @@ def test_a_process_of_the_users_own_is_not_known_by_its_name(name, change):
     assert known[1] == ({"distribution"}, None)
 
 
-# Ten units with a covariate, and one beside it that the data cannot tell
-T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
-T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
-T_E = ["a", "b", None, "a", "b", None, "a", "b", "a", None]
-ONE = np.array([0, 1, 0, 1, 0, 1, 1, 0, 1, 0.0])
-BESIDE = {"twice": ONE, "constant": np.ones(10), "zero": np.zeros(10)}
-# Four items, two events each and then watched to 10
-R_X = [1, 4, 10, 2, 5, 10, 3, 4, 10, 2, 7, 10]
-R_C = [0, 0, 1] * 4
-R_I = np.repeat([1, 2, 3, 4], 3)
-R_ONE = np.repeat([0.0, 1.0, 1.0, 0.0], 3)
-R_BESIDE = {"twice": R_ONE, "constant": np.ones(12), "zero": np.zeros(12)}
 ALIASED = {
     "CoxPH": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C),
     "CoxPH strata": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C, strata=[0, 1] * 5),
