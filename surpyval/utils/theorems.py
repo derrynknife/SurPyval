@@ -19,6 +19,8 @@ _FRAILTY = "proofs/frailty"
 _RECURRENT = "proofs/recurrent_frailty"
 _CURVES = "proofs/nonparametric"
 _OTHER = "proofs/other_measures"
+_ADDITIVE = "proofs/additive_distributional"
+_ADDITIVE_WEIBULL = "proofs/additive_weibull"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -61,6 +63,11 @@ READ = frozenset(
         *(f"{_CURVES}: Theorem {k}" for k in range(1, 29)),
         # (4 and 26 were changed since)
         *(f"{_OTHER}: Theorem {k}" for k in range(1, 27) if k not in (4, 26)),
+        *(f"{_ADDITIVE}: Theorem A{k}" for k in range(1, 12)),
+        *(f"{_ADDITIVE}: Theorem E{k}" for k in range(2, 9)),
+        *(f"{_ADDITIVE}: Theorem D{k}" for k in range(1, 7)),
+        *(f"{_ADDITIVE}: Theorem L{k}" for k in range(1, 5)),
+        *(f"{_ADDITIVE_WEIBULL}: Theorem {k}" for k in range(1, 8)),
     }
 )
 
@@ -75,14 +82,16 @@ def theorems_in(text: str) -> "set[str]":
     ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
     >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma 4a"))
     ['p/q: Theorem 1', 'r: Lemma 4a']
+    >>> sorted(theorems_in("proofs/growth: Theorems A1 and A11"))
+    ['proofs/growth: Theorem A1', 'proofs/growth: Theorem A11']
     """
     found = set()
     for page, kind, numbers in re.findall(
         r"(?:^|; |, )([^;,]+): (Theorem|Lemma|Proposition|Corollary)s? "
-        r"(\d+\w?(?:(?:, | and )\d+\w?)*)",
+        r"([A-Z]?\d+\w?(?:(?:, | and )[A-Z]?\d+\w?)*)",
         text,
     ):
-        for number in re.findall(r"\d+\w?", numbers):
+        for number in re.findall(r"[A-Z]?\d+\w?", numbers):
             found.add(f"{page}: {kind} {number}")
     return found
 

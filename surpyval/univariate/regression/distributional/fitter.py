@@ -136,7 +136,7 @@ from ..regression_data import (
     design_matrix_from_df,
     truncation_window,
 )
-from . import _concave, _links, _one_shape
+from . import _by_groups, _concave, _links, _one_shape, _spread_lines
 from ._few_looks import fit_at_the_shares, in_units, looks_alone, only_a_limit
 from ._no_ceiling import has_no_ceiling
 
@@ -365,7 +365,10 @@ class DistributionalFitter(
         """The coordinates of the parameters not ``held`` in which the
         log-likelihood of ``data`` is concave (:class:`._concave.Concave`),
         or ``None`` where none are known."""
-        return _concave.life_alone(self, data, held)
+        found = _concave.life_alone(self, data, held)
+        if found is None:
+            found = _by_groups.coordinates_of(self, data, held)
+        return found
 
     def _own_gap(
         self,
@@ -933,6 +936,7 @@ class DistributionalFitter(
         refuse = refusal_wanted()
         if refuse:
             bound._refuse_no_maximum(data, held, coef_names)
+            _by_groups.refuse(bound, data, held)
 
         center_vec = covariate_center(Z_data, data.n) if p else np.zeros(0)
         fixed_intercept = any(
@@ -2032,6 +2036,43 @@ def _prove_shapes(
     return verdict
 
 
+def _prove_form(form: Any, fun: Any, verdict: Any, space: _SearchSpace) -> Any:
+    """:func:`_prove` of a law of a location and a spread, both on covariates
+    (``._spread_lines``). A fit at a lower peak is searched again from a
+    higher point that the proof met with."""
+    free = np.array(space.free, dtype=int)
+    for _ in range(4):
+        res = verdict.res
+        with np.errstate(all="ignore"):
+            at = np.asarray(space.to_natural(res.x), dtype=float)[free]
+            found = form.check(
+                form.data,
+                form.slopes(at),
+                -float(res.fun),
+                _spread_lines.AT_THE_FIT,
+            )
+        if found.gap is not None:
+            derivatives = verdict.derivatives
+            if derivatives is None or verdict.maximum not in PASSED_CHECKS:
+                derivatives = search_derivatives(fun, res.x)
+            return SearchVerdict(
+                res, "verified", derivatives, [], (), found.gap
+            )
+        if found.better is None:
+            return verdict
+        full = np.array(space.values)
+        full[free] = form.fitted(found.better)
+        start = np.asarray(space.to_search(full), dtype=float)
+        if not float(fun(start)) < float(res.fun):
+            return verdict
+        again = optimise_ph(fun, start, quiet=True)
+        if not float(again.fun) <= float(fun(start)):
+            again.x, again.fun = start, float(fun(start))
+        derivatives = search_derivatives(fun, again.x)
+        verdict = SearchVerdict(again, reached(True), derivatives, [])
+    return verdict
+
+
 def _prove(
     bound: DistributionalFitter,
     fun: Any,
@@ -2055,14 +2096,16 @@ def _prove(
         return _prove_shapes(shapes, fun, verdict, space)
     where = bound._concave(data, held)
     if where is None:
-        if verdict.maximum not in PASSED_CHECKS:
+        if verdict.maximum in PASSED_CHECKS:
+            with np.errstate(all="ignore"):
+                params = np.asarray(space.to_natural(x), dtype=float)
+            gap = bound._own_gap(data, held, params, -float(verdict.res.fun))
+            if gap is not None:
+                return verdict._replace(maximum="verified", gap=gap)
+        form = _spread_lines.form_of(bound, data, held)
+        if form is None or not form.quick:
             return verdict
-        with np.errstate(all="ignore"):
-            params = np.asarray(space.to_natural(x), dtype=float)
-        gap = bound._own_gap(data, held, params, -float(verdict.res.fun))
-        if gap is None:
-            return verdict
-        return verdict._replace(maximum="verified", gap=gap)
+        return _prove_form(form, fun, verdict, space)
     free = np.array(space.free, dtype=int)
 
     def natural(v: Any) -> Any:
@@ -2092,11 +2135,14 @@ def _prove(
                 covariance = J @ inverse @ J.T
             except np.linalg.LinAlgError:
                 pass
-        proven = prove_in(
+        at = np.asarray(natural(x), dtype=float)
+        whole = _by_groups.prove_blocks(neg_ll, where, at, covariance)
+        proven = (whole, at) if whole is not None else None
+        proven = proven or prove_in(
             neg_ll,
             (where.to, where.back, where.inside),
             flat_of(free.size, []),
-            np.asarray(natural(x), dtype=float),
+            at,
             covariance,
         )
     if proven is None or not proven[0].holds:

@@ -498,3 +498,7 @@ def log_sum_exp_shortfall(
     else:
         gap = (y + (1.0 - y) * float(np.log1p(-y))) / R**2
     return not_below_rounding(gap, terms)
+
+
+#: For the proofs that other packages make of their own models
+corners_of, root_of = _corners, _root

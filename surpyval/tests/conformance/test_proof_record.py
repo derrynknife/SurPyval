@@ -106,6 +106,10 @@ def _held_to(model, row):
         # (the data alone can say that there is one, short of the fit's proof)
         assert exists is not False, "there is none, and not by the record"
         return
+    if row["exists"] == "when proven" and not verified:
+        # (the data alone can say that there is one, short of the fit's proof)
+        assert exists is not False, "there is none, and not by the record"
+        return
     expected = {
         "always": True,
         "tested": True,
@@ -179,7 +183,8 @@ def test_a_proof_that_is_lost_fails():
 
 #: A theorem as a row names it: its page, and what it is called there
 THEOREM = re.compile(
-    r"(?P<page>.+): (?P<name>(Theorem|Lemma|Proposition|Corollary) \d+[a-z]?)"
+    r"(?P<page>.+): "
+    r"(?P<name>(Theorem|Lemma|Proposition|Corollary) [A-Z]?\d+[a-z]?)"
 )
 #: How the paragraph after the statement of a theorem begins: "*Proof.*" or
 #: "*Proof that there is one ...*"

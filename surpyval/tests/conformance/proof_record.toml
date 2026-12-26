@@ -1227,6 +1227,24 @@ examples = ['sp.AcceleratedLife(sp.Gamma, sp.life_models.Power).fit(Y, Z=S)']
 
 [[row]]
 section = "Parametric regression"
+models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress"
+data = "Any censoring but intervals, without windows"
+measure = "likelihood"
+exists = "when proven"
+needs = "At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at a stress other than each one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)"
+needs_is = "enough"
+just_enough = ["sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])"]
+proven = "yes"
+where = ["univariate/regression/accelerated_life/_linear_life.py"]
+cases = ["WeibullAL[Linear]"]
+examples = ['sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit(Y, Z=S)']
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem L4"]
+fit = ["proofs/additive_distributional: Theorem L1", "proofs/additive_distributional: Theorem L2", "proofs/additive_distributional: Theorem L3"]
+
+[[row]]
+section = "Parametric regression"
 models = "``AcceleratedLife`` with any other life model"
 data = "Any"
 measure = "likelihood"
@@ -1237,8 +1255,8 @@ where = [
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
 ]
-cases = ["WeibullAL[Linear]"]
-examples = ['sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit(Y, Z=S)']
+cases = []
+examples = ['sp.AcceleratedLife(sp.Normal, sp.life_models.Power).fit(Y, Z=S)']
 
 [[row]]
 section = "Parametric regression"
@@ -1449,10 +1467,25 @@ section = "Parametric regression"
 models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
-exists = "not known"
-exists_on = "the fit says \"local maximum\" where it finds that the baseline can gather at the last failure, and the likelihood rises without limit. It finds that in doubles, so maximum_exists leaves it open"
+exists = "depends"
+exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
+needs = "With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age."
+needs_is = "enough"
+just_enough = [
+    "sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])",
+    "sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)",
+]
 proven = "no"
-where = ["univariate/regression/additive_hazards/_ridge.py"]
+on = "the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma. With a Weibull baseline the highest of all, where a unit seen as late as the last failure and an earlier failure are among units whose covariates cancel, for most such data"
+peak = "some"
+peak_on = "failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit"
+where = [
+    "univariate/regression/additive_hazards/_ridge.py",
+    "univariate/regression/additive_hazards/_earlier_ridge.py",
+    "univariate/regression/additive_hazards/_exists.py",
+    "univariate/regression/additive_hazards/_peak.py",
+    "univariate/regression/additive_hazards/_shape_ceiling.py",
+]
 cases = [
     "WeibullAH",
     "LogNormalAH",
@@ -1462,7 +1495,15 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
-none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0."
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose."
+just_short = [
+    "sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])",
+    "sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])",
+]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem A3", "proofs/additive_distributional: Theorem A4", "proofs/additive_weibull: Theorem 5"]
+none = ["proofs/additive_distributional: Theorem A1", "proofs/additive_distributional: Theorem A2", "proofs/additive_distributional: Theorem A11"]
 
 [[row]]
 section = "Parametric regression"
@@ -1470,11 +1511,18 @@ models = "``Distributional`` regressions"
 data = "Any"
 measure = "likelihood"
 exists = "when proven"
-exists_on = "with covariates on the spread there can be none"
+needs = "Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life."
+needs_is = "enough"
+none_where = "The covariates give each group a law of its own, and in some group one age explains every row; or, with one covariate on both parameters, some line goes through all the failures on one side of a value of it, and those are further from it, added up, than the failures on the other."
+just_enough = ["sp.WeibullDistributional.fit([4, 7, 5, 6], Z=[[0], [0], [1], [1]])"]
+just_short = ["sp.WeibullDistributional.fit([4, 7, 5, 5], Z=[[0], [0], [1], [1]])"]
 proven = "some"
-on = "with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring, within a limit of work (some two thousand censored rows)"
+on = "with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring, within a limit of work (some two thousand censored rows). With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread"
 where = [
     "univariate/regression/distributional/_concave.py",
+    "univariate/regression/distributional/_by_groups.py",
+    "univariate/regression/distributional/_normal_spread.py",
+    "univariate/regression/distributional/_spread_lines.py",
     "Parametric Estimation",
 ]
 cases = [
@@ -1487,6 +1535,9 @@ cases = [
     "LogisticDistributional",
     "LogLogisticDistributional",
 ]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem D1", "proofs/additive_distributional: Theorem D2"]
 
 [[row]]
 section = "Parametric regression"
@@ -1960,11 +2011,19 @@ section = "Parametric regression"
 models = "``ExcessHazard``"
 data = "Any"
 measure = "likelihood"
-exists = "not known"
-exists_on = "some data shown to have none are refused"
-proven = "no"
-where = ["univariate/regression/_no_maximum.py"]
+exists = "when proven"
+needs = "With one interval and covariates that name groups: for each group, add one over the population's rate at each event, and compare with the group's time watched. Either every group's sum is the larger, or none's is (the excess hazard is then 0). Without covariates that vary, nothing is needed."
+needs_is = "exact"
+none_where = "The covariates separate the groups with more events, in that sense, than the population's rates explain from the others."
+proven = "some"
+on = "one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals"
+where = ["univariate/relative/_excess_proof.py"]
 cases = ["ExcessHazard"]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem E3"]
+none = ["proofs/additive_distributional: Theorem E4"]
+fit = ["proofs/additive_distributional: Theorem E2", "proofs/additive_distributional: Theorem E3", "proofs/additive_distributional: Theorem E5"]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -5178,6 +5237,12 @@ state = "Condition checked, fit argued: any censoring. With truncation: a Weibul
 
 [[line]]
 table = "covariates"
+models = "``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress"
+needs = "Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) ([[proofs/additive_distributional: Theorem L4]])"
+state = "Fit shown to be the best: any censoring but intervals, without windows ([[proofs/additive_distributional: Theorem L1; proofs/additive_distributional: Theorem L2; proofs/additive_distributional: Theorem L3]]). Else open"
+
+[[line]]
+table = "covariates"
 models = "``AcceleratedLife`` with any other life model"
 needs = "Not known in advance"
 state = "Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open"
@@ -5227,14 +5292,14 @@ state = "Fit argued for most data: any censoring, with or without left truncatio
 [[line]]
 table = "covariates"
 models = "The other parametric additive hazards models"
-needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure"
-state = "Known, and said (``\"local maximum\"``). Else open"
+needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure ([[proofs/additive_distributional: Theorem A1; proofs/additive_distributional: Theorem A11]]). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) ([[proofs/additive_distributional: Theorem A3]])"
+state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull that none at all is ([[proofs/additive_weibull: Theorem 6]]). Else open"
 
 [[line]]
 table = "covariates"
 models = "``Distributional`` regressions"
-needs = "Not known. With covariates on the spread some data have *none*: the spread shrinks to 0 at one end of a covariate"
-state = "Fit argued with covariates on the life only. Else open"
+needs = "Where the covariates name groups, what each group needs by itself ([[proofs/additive_distributional: Theorem D1]]). Else some data have *none*: every failure on one side of the middle of a covariate of the spread, and at it, is at the age that one line in the covariates of the life gives it ([[proofs/additive_distributional: Theorem D3]])"
+state = "Fit argued with covariates on the life only, and in groups. With one covariate on the spread, small samples of failures and running units, fit shown to be the best ([[proofs/additive_distributional: Theorem D4; proofs/additive_distributional: Theorem D5; proofs/additive_distributional: Theorem D6]]). Else open"
 
 [[line]]
 table = "covariates"
@@ -5293,8 +5358,8 @@ state = "Mostly tested"
 [[line]]
 table = "covariates"
 models = "``ExcessHazard``"
-needs = "Not known; some data have *none*"
-state = "Open"
+needs = "Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none ([[proofs/additive_distributional: Theorem E3]]). Else *none* where the covariates separate the units with more events from the others ([[proofs/additive_distributional: Theorem E4]])"
+state = "Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave ([[proofs/additive_distributional: Theorem E2; proofs/additive_distributional: Theorem E3; proofs/additive_distributional: Theorem E5]]). Else open"
 
 [[line]]
 table = "covariates"

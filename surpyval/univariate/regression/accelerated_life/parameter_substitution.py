@@ -36,6 +36,8 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    estimates_only_active,
+    maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
 )
@@ -45,6 +47,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import (
     SMALL_EFFECTIVE_SIZE,
+    as_weighted,
     effective_sample_size,
     few_effective_said_later,
 )
@@ -96,6 +99,7 @@ from .._robust import note_source_rows
 from .._user_bounds import on_its_bounds, warn_on_its_bounds
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
+from . import _linear_life
 from .lifemodel import LifeModel
 
 
@@ -838,7 +842,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             self._gamma_lives(data),
         )
         if verdict.gap is None:
-            return verdict._replace(res=res)
+            verdict = verdict._replace(res=res)
+            return self._judge_line(
+                fun, verdict, data, fixed, (*maps, free), scales
+            )
         if not verified and verdict.derivatives is not None:
             # An answer that the search did not verify, and so did not
             # take on to the rounding as it does one that it verified
@@ -861,6 +868,57 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 fun, res, derivatives, one_sided
             )
             return verdict._replace(res=res, derivatives=derivatives)
+        return verdict
+
+    def _judge_line(
+        self,
+        fun: Callable,
+        verdict: SearchVerdict,
+        data: SurpyvalData,
+        fixed: dict,
+        maps: tuple[Callable, Callable, list[int]],
+        scales: tuple,
+    ) -> SearchVerdict:
+        """``verdict`` on a life that is a line in one stress, with the proof
+        that the answer is the maximum where there is one (``_linear_life``).
+        An answer at the lower of two peaks is searched again from a higher
+        point that the proof met with."""
+        if estimates_only_active() or verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        found = _linear_life.line_of(
+            self.dist,
+            self.life_model,
+            data,
+            any(name != self.life_parameter for name in fixed),
+        )
+        if found is None:
+            return verdict
+        line, own = found
+        to_search, natural, free = maps
+        life = self.param_map[self.life_parameter]
+        k = len(self.param_map)
+        for _ in range(3):
+            seen = _linear_life.look(line, -float(verdict.res.fun))
+            if seen.gap is not None:
+                return verdict._replace(maximum="verified", gap=seen.gap)
+            if seen.better is None:
+                break
+            b, *lives = seen.better
+            low, high = line.stresses
+            slope = (lives[1] - lives[0]) / (high - low)
+            params = np.array(natural(verdict.res.x), dtype=float)
+            if k == 2:
+                params[1 - life] = b if own else 1.0 / b
+            params[k:] = lives[0] - slope * low, slope
+            start = np.asarray(to_search(params), dtype=float)[free]
+            if not float(fun(start)) < float(verdict.res.fun):
+                break
+            res, verified = _search(fun, start, *scales)
+            if not (verified and res.fun < verdict.res.fun):
+                break
+            verdict = verdict._replace(
+                res=res, derivatives=search_derivatives(fun, res.x)
+            )
         return verdict
 
     def _one_level_message(self, Z: Any, free_phi: list) -> str:
@@ -1314,7 +1372,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
-            model.maximum_gap = verdict.gap
+            model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(

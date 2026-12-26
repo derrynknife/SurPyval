@@ -14,6 +14,7 @@ from scipy.optimize import minimize
 import surpyval as surv
 from surpyval import AcceleratedLife, life_models
 from surpyval.tests.univariate.regression._exact_rise import rise_near
+from surpyval.univariate.regression.accelerated_life import _linear_life
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 mp = pytest.importorskip("mpmath")
@@ -404,8 +405,9 @@ def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(
         # A window's chance, which divides, is not concave in the Gamma's
         # coordinates
         ("Gamma", "Power", "late", {}),
-        # A life that is the wrong kind of sum, at three stresses
-        ("Weibull", "Linear", "right", {}),
+        # A life that is the wrong kind of sum, at three stresses (a Weibull's
+        # that is a line is proven another way, but not with late entry)
+        ("Weibull", "Linear", "late", {}),
         ("Normal", "Power", "right", {}),
         # Late entry is not concave but for a Weibull and an Exponential
         ("LogNormal", "Power", "late", {}),
@@ -420,9 +422,11 @@ def test_nothing_is_claimed_where_nothing_is_proven(name, life, kind, fixed):
     assert m.maximum_gap is None
 
 
-def test_a_linear_life_can_have_two_peaks():
+def test_a_linear_life_can_have_two_peaks(monkeypatch):
     """So no coordinates make its likelihood concave: exponential lives at
-    four stresses, the counts beside their means."""
+    four stresses, the counts beside their means. (The proof that finds the
+    higher of them, ``_linear_life``, is left out.)"""
+    monkeypatch.setattr(_linear_life, "line_of", lambda *args: None)
     x, Z, n = [0.048, 33.34, 0.8, 0.252], [1.0, 3.0, 4.0, 8.0], [2, 9, 3, 9]
     fitter = AcceleratedLife(surv.Exponential, life_models.Linear)
     falling = fitter.fit(x, Z, n=n)
@@ -432,8 +436,9 @@ def test_a_linear_life_can_have_two_peaks():
     assert falling.maximum == rising.maximum == "not proven"
 
 
-def test_a_life_model_of_the_users_own_is_not_proven():
-    class Mine(type(life_models.Power)):
+@pytest.mark.parametrize("life", ["Power", "Linear"])
+def test_a_life_model_of_the_users_own_is_not_proven(life):
+    class Mine(type(getattr(life_models, life))):
         pass
 
     x, Z, c, _ = _power_sample()[0]
