@@ -565,6 +565,29 @@ lemma lognormalLik_eq (rows : List (PHRow p)) (sigma : ℝ) (k : ℝ × (Fin p �
       Function.comp_def] at ih ⊢
     rw [ih]; ring
 
+/-- What the theorem on the LogNormal asks of the covariates is `LineFullRank` on the log scale. -/
+lemma onLog_fullRank {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal)
+    (hf : ∀ (c : ℝ) (kappa : Fin p → ℝ), (∀ r ∈ rows, r.row.Says → c + kappa ⬝ᵥ r.z = 0) →
+      c = 0 ∧ kappa = 0) :
+    (∀ r ∈ (rows.map fun r => (⟨r.row.onLog, r.z⟩ : LineRowZ p)), r.row.Legal) ∧
+      LineFullRank (rows.map fun r => (⟨r.row.onLog, r.z⟩ : LineRowZ p)) := by
+  refine ⟨fun r hr => ?_, fun c kappa h0 => hf c kappa fun r hr hsay =>
+    h0 ⟨r.row.onLog, r.z⟩ (List.mem_map.mpr ⟨r, hr, rfl⟩) ((Row.onLog_says (h r hr)).mpr hsay)⟩
+  obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hr
+  exact Row.onLog_legal (h r' hr')
+
+/-- **Theorem 7 for the LogNormal:** at a held spread the log-likelihood is strictly concave in the
+constant and all the coefficients together. -/
+theorem strictConcave_lognormalLik {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal)
+    (hf : ∀ (c : ℝ) (kappa : Fin p → ℝ), (∀ r ∈ rows, r.row.Says → c + kappa ⬝ᵥ r.z = 0) →
+      c = 0 ∧ kappa = 0) {sigma : ℝ} (hs : 0 < sigma) :
+    StrictConcaveOn ℝ univ (lognormalLik rows sigma) := by
+  obtain ⟨hL, hF⟩ := onLog_fullRank h hf
+  have e : lognormalLik rows sigma = fun k =>
+      lineLik (rows.map fun r => ⟨r.row.onLog, r.z⟩) sigma k + -(rows.map fun r => r.row.logAge).sum := by
+    funext k; rw [lognormalLik_eq]; ring
+  rw [e]; exact (strictConcave_lineLik hL hF hs).add_const _
+
 /-- **The peaks of a LogNormal regression are those of one curve.** Let the rows be legal, of any kind,
 with late entry, right truncation or both, and the 1 and the covariates of the rows that say something of
 full rank. Then the peaks of the log-likelihood in the spread, the constant and the coefficients are one to
@@ -592,5 +615,6 @@ theorem lognormal_peaks_of_curve {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.
 end Surpyval
 
 #print axioms Surpyval.strictConcave_lineLik
+#print axioms Surpyval.strictConcave_lognormalLik
 #print axioms Surpyval.normal_peaks_of_curve
 #print axioms Surpyval.lognormal_peaks_of_curve

@@ -39,6 +39,7 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 | The shapes at which a row has the middle rule are all, none, or those up to some shape. For a failure at `x`, watched from the start and in the data because it came by `r`, that is `log 2 / log(r / x)`. | One row | `middleRule_shapes`, `middleRule_exact` | `OneCurveBelow.lean` |
 | A row has it at some shape exactly if `l = 0 < a`, or `l > 0` and `a b > l r`. So a unit found failed in a window with an end has it at none. | One row, known to be between `a` and `b` in the window from `l` to `r`, and not just in its window | `middleRule_somewhere` | `OneCurveBelow.lean` |
 | Without the middle rule a row is not concave in the log of its rate, so this proof ends there. | One row | `concave_iff_middleRule` | `MiddleRule.lean` |
+| With right truncation the best answers need not lie on one curve in the shape: three failures, two of them right truncated, have two best answers with the same shape. | The three failures of Theorem 5 of `ph_one_curve.rst` | `two_best_at_one_shape` | `TwoBest.lean` |
 | **A LogNormal regression** (`LogNormalAFT`) and a Normal one, any number of covariates of full rank | | | |
 | The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lineLik` | `NormalRegression.lean` |
@@ -52,7 +53,8 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
 - When a Weibull regression has a best answer with right truncation, with late entry and units found failed or ranges, or, without
   truncation, on units only found failed or still running.
-- A Weibull regression with right truncation, at the shapes at which some row has not the middle rule. The proof does not carry over.
+- Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
+  all have.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
@@ -112,7 +114,7 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
 - `SurpyvalProofs/OneCurvePH.lean`, `ph_peaks_of_curve`: **the peaks of a Weibull regression are those of one curve,** for any number
   of covariates. Take the highest log-likelihood that each shape can have, over all scales and coefficients. The peaks in scale, shape
   and coefficients are one to one with the peaks of that curve. It holds for failures, running units, units found failed and
-  ranges, with late entry or without. The proof does not carry over to right truncation, and the covariates have to have full rank.
+  ranges, with late entry or without. It is not true with right truncation (`TwoBest.lean`), and the covariates have to have full rank.
   It does not say how many peaks there are, nor that a peak is the best answer.
 - `SurpyvalProofs/Separation.lean`: when such a regression has a best scale with best coefficients at a shape. Exactly if the
   covariates do not separate the rows (`best_iff_notSeparated`), and the shape is not in that condition. So there is a best at
@@ -137,10 +139,6 @@ two ages. The data have to make sense (`Row.Legal`): ages in order and inside th
   covariates have full rank. If some unit was watched from the start, the two conditions of `ExistencePH.lean` decide
   (`ph_best_iff_from_start`). If every unit came late, the likelihood also has to rise from the best law whose hazard is constant in
   the log of the age (`ph_best_iff_late`). Those laws are the limit as the shape goes to 0 (`edge_is_limit`, `edgeSlope_is_slope`).
-
-As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
-does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
-`Existence.lean`, and with one covariate 387 for `ExistencePH.lean` and 393 for `LateEntryPH.lean`.
 - `SurpyvalProofs/NormalStretch.lean`: the normal law cut to a stretch: its variance is above 0 (`spread_pos`) and grows with the
   stretch (`spread_lt`).
 - `SurpyvalProofs/NormalRegression.lean`: Theorem 7 of `ph_one_curve.rst` with Theorem 1 (b). The rows on the line and the log-likelihood
@@ -148,6 +146,12 @@ does. It refused exactly the data that have no best answer by these theorems, on
   `normal_peaks_of_curve` and `lognormal_peaks_of_curve`. The coefficients of `LogNormalAFT` are
   those of `lognormalLik` with the other sign.
 - `SurpyvalProofs/NormalSeparation.lean`: the second half of Theorem 7, when there is a best answer at a spread (`normal_best_iff`).
+- `SurpyvalProofs/TwoBest.lean`, `two_best_at_one_shape`: Theorem 5a of `ph_one_curve.rst`. The numbers are enclosed by interval
+  arithmetic that Lean checks.
+
+As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
+does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
+`Existence.lean`, and with one covariate 387 for `ExistencePH.lean` and 393 for `LateEntryPH.lean`.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
