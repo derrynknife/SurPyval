@@ -489,17 +489,26 @@ def _better_curve(fitter: Any, data: Any, model: Any) -> Any:
     return None if found is None else found[1]
 
 
-def _warn_at_the_limit(fitter: Any) -> None:
-    """Warn of a fit that is no more likely than the model's limit, where it is
-    not proven that none is."""
+def _warn_at_the_limit(
+    fitter: Any, limit: str | None = None, advice: str | None = None
+) -> None:
+    """Warn of a fit that is no more likely than the model's ``limit`` (in
+    words; the fitter's own by default), where it is not proven that none
+    is, with what to fit in its place."""
     names = " and ".join(fitter.parameter_names)
+    if limit is None:
+        limit = fitter._limit_name
+    if advice is None:
+        advice = (
+            "fit HPP (a constant rate) or CrowAMSAA (a power law) and compare "
+            "them with aic(), or test for longer, until the failures slow"
+        )
     warn_no_maximum(
         f"the {fitter.name} likelihood is no higher anywhere the search went "
-        "than in the model's limit",
+        f"than in the model's limit, {limit}",
         f"The reported {names} are only where the search stopped, and their "
         "standard errors and bounds mean nothing",
-        "fit HPP (a constant rate) or CrowAMSAA (a power law) and compare "
-        "them with aic(), or test for longer, until the failures slow",
+        advice,
     )
 
 
