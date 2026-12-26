@@ -93,6 +93,16 @@ def test_failures_at_one_age_are_refused_with_the_proof(name):
         law.fit([4, 4, 6, 9], [0, 0, 1, 1])
 
 
+@pytest.mark.parametrize("name", ["Weibull", "Gamma", "Own"])
+def test_a_law_of_the_users_own_is_not_known_by_its_name(name):
+    """An Exponential named "Weibull" was refused on failures at one age, as
+    a Weibull is."""
+    law = sp.CustomDistribution(
+        name, lambda x, a: a * x, ["a"], ((0, None),), (0, np.inf)
+    )
+    assert law.fit([4, 4, 4]).params == pytest.approx([0.25], rel=1e-5)
+
+
 def test_three_stages_are_held_to_the_best_two():
     """There is a peak of three stages 0.008 below the best law of two, which
     three tend to as one takes no time: it was "not proven" and no more."""
