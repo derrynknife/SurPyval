@@ -32,3 +32,5 @@ The NegativeBinomial in windows, at `b60fa51d`:
 - `nbe.py`: the best law at each edge against a longer search along it.
 - `nbx2.py`, `nbmp.py`: data whose best law is on the log-series edge, nearer
   to `q = 1` than `edges` looks, and the same in 60 digits.
+- `mends.py`, `nbw7.py`, `nb5.py`: the cases again at `919a3e0e`, and why some
+  NegativeBinomial fits are still not proven.

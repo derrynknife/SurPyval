@@ -19,3 +19,7 @@ and in the code.
   `peaks3.py`: which of the peaks the fit ends at.
 - `ewN.py`: the ExpoWeibull's ceilings between shapes with and without the
   factor `N` on the known function. The code at `dd76d51e` left it out.
+- `bounds.py`: each bound by itself against members inside its own cell (`gg`,
+  `gf`, and `nb` for the NegativeBinomial in windows).
+- `gfs.py`, `gft.py`: the GeneralizedF's bound along `s` that breaks, and the
+  error of `_TwoShapes.tails` against 80 digits, which breaks it.
