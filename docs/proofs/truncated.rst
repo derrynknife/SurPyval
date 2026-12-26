@@ -781,8 +781,8 @@ How many peaks
      - exact failures and running units, no upper limits
      - one (Theorem 16)
    * - all
-     - exact failures with late entry, running units and units found failed (Gompertz: exact
-       failures and running units, some windows with an end and some without)
+     - exact failures with late entry, running units and units found failed (Gompertz: also
+       with some windows that have an end)
      - there can be two (Theorem 9a)
    * - Logistic, LogLogistic
      - exact failures, any windows
@@ -1755,7 +1755,8 @@ row's chance can be brought as near to 1 as one likes. With :math:`b` held and :
 still running adds :math:`\rho \log [(1 - \Phi(a p_i + b)) / (1 - \Phi(a l_i + b))] \to 0` in a window
 from :math:`l_i`, one found failed by :math:`q_i` in a window up to :math:`r_i` adds :math:`o(1)` as
 well, and the units without a window add as little as one likes as :math:`b \to \infty` or
-:math:`-\infty`.
+:math:`-\infty`. For Theorem 4, :math:`T` is approached as without a ratio: gather at :math:`c` with
+:math:`1 - (1 - \Phi(z_k))^\rho = u / (u + v)`. The other rows tend to 0 as the next paragraph says.
 
 Theorem 3 uses that failures gather at :math:`t`. Put :math:`z = 0` at :math:`t`. After :math:`t` the
 chances to live on are powers of those without a ratio, so ratios that tend to 0 still do. Before
@@ -1765,6 +1766,7 @@ to what they did. At :math:`t` the density is :math:`a` times a positive number.
 limits.
 
 For Theorem 7 the hazard :math:`\rho \alpha` has a concave log and is strictly convex and rising, as
-:math:`\alpha` is, and the proof is that one. In Theorem 9 the density before the mode is as above, and
+:math:`\alpha` is, and the proof that no member reaches :math:`B` is that one. :math:`B` is approached,
+as the constant hazard :math:`H` is by members whose own hazard tends to :math:`H / \rho`. In Theorem 9 the density before the mode is as above, and
 after it a row that starts inside at :math:`p_i` has :math:`e^{-\rho a (p_i - \max(l_i, e^*))}` times at
 least a positive number, times :math:`a` for an exact failure. :math:`\blacksquare`
