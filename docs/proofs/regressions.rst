@@ -469,12 +469,11 @@ of
 over the :math:`\gamma` with :math:`z_i \le 0` at every exact failure and running
 unit; :math:`F(\theta) = \infty` if there is none. (A unit failed between two ages is
 a running one at the first and a found failed one at the second.) :math:`F` is
-convex, and a linear programme gives it. The rows are those left above. Let
-:math:`F_*` be the same with the units found failed after :math:`y_K` put back, also
-as the second age of a range: leaving a row out is right for an upper limit of
-:math:`\ell` and wrong for showing that it has none. :math:`F_* \ge F`.
+convex, and a linear programme gives it. Units still running before :math:`y_1` are left
+out of it as above; units found failed after :math:`y_K` are not, also as the second age
+of a range: the coefficients can cost them.
 
-**Theorem 11 (the hazards: no upper limit).** *If* :math:`\kappa F_*(\theta) < n_1
+**Theorem 11 (the hazards: no upper limit).** *If* :math:`\kappa F(\theta) < n_1
 \min(1, 1 - \theta)` *for some* :math:`\theta < 1`, *then* :math:`\ell` *has no upper
 limit.*
 
@@ -512,7 +511,7 @@ otherwise it grows. So it adds at least :math:`-\kappa \tau z_i^- - C` too, with
     z_i^- - C ,
 
 by (c) for :math:`\theta > 0` and by (d) for :math:`\theta \le 0`. The sum is at least
-:math:`\tau [n_1 \min(1, 1 - \theta) - \kappa F_*(\theta)] - C`, which has no upper
+:math:`\tau [n_1 \min(1, 1 - \theta) - \kappa F(\theta)] - C`, which has no upper
 limit. :math:`\blacksquare`
 
 So data as plain as failures at 1, 5, 6, 7 and 8 with a covariate of 0, 1, 1.1, 1 and
@@ -520,10 +519,13 @@ So data as plain as failures at 1, 5, 6, 7 and 8 with a covariate of 0, 1, 1.1, 
 :math:`\gamma = -1` the two at 1.1 lose 0.1 each, and :math:`1 \times 0.2 < 1`.
 
 **Theorem 12 (the hazards: enough).** *If there is no way out and* :math:`\kappa
-F(\theta) > n_1 \min(1, 1 - \theta)` *for every* :math:`\theta \le 1`, *then*
+F(\theta) > n_1 \min(1, 1 - \theta)` *for every* :math:`\theta < 1`, *then*
 :math:`\ell` *has a highest point.*
 
-*Proof.* *First, slopes.* On :math:`\theta \le 1` the function :math:`\kappa F` is
+*So for data with no way out the condition is exact, but for equality.*
+
+*Proof.* *First, slopes.* At :math:`\theta = 1` it holds too: :math:`F(1) = 0` would make
+:math:`m = 1` at every age, with some :math:`\gamma`, a way out. On :math:`\theta \le 1` the function :math:`\kappa F` is
 convex and piecewise linear, and above :math:`n_1 \min(1, 1 - \theta)`, which is
 concave. The gap does not go to 0 as :math:`\theta \to -\infty`: both are straight
 there, the second level, and :math:`F \ge 0` does not fall as :math:`\theta` does. So
@@ -552,14 +554,16 @@ is counted as in Lemma 4. As :math:`\sum n_i s_i x_i = 0`,
 
 .. math::
 
-    J \le C + \sum_i n_i s_i u_{k(i)} \le C + S u_1 + T u_2 + C \, (u_K - u_2) .
+    J \le C + \sum_i n_i s_i u_{k(i)} \le C + S u_1 + T u_2 + C \, (u_L - u_2) ,
+
+with :math:`y_L` the latest age of all, that of the units found failed late included.
 
 Lemma 4 gives another ceiling. Take :math:`1 - \epsilon` of the first and
 :math:`\epsilon` of the second, with :math:`(1 - \epsilon) \kappa |T| > n_1`. Let
 :math:`D = y_2 - y_1`, and let :math:`C` change from line to line. In the first two cases
-below :math:`v_2 \ge b D / 2`, so that :math:`v_K / v_2 \le 1 + 2 (y_K - y_2) / D`. By (c),
-if :math:`v_2 \ge 1`, :math:`u_K - u_2 \le C`. If :math:`v_2 < 1`, :math:`v_2 \ge 0` and
-:math:`v_K \le C`, and the same holds. That term is a constant there.
+below :math:`v_2 \ge b D / 2`, so that :math:`v_L / v_2 \le 1 + 2 (y_L - y_2) / D`. By (c),
+if :math:`v_2 \ge 1`, :math:`u_L - u_2 \le C`. If :math:`v_2 < 1`, :math:`v_2 \ge 0` and
+:math:`v_L \le C`, and the same holds. That term is a constant there.
 
 - *Case* :math:`v_1 \ge 1`. As :math:`S + T \le 0` and :math:`u_1 \ge \psi(1)`,
   :math:`S u_1 + T u_2 \le C + T (u_2 - u_1)`, and by (c) :math:`u_2 - u_1 \ge
@@ -584,11 +588,12 @@ stays bounded, so does every :math:`v_k`, as :math:`|\psi(v)| \to \infty` with
 bounded part of :math:`b > 0` then has :math:`b \to 0`, and the failures' :math:`\log b`
 takes :math:`\ell` to :math:`-\infty`. :math:`\blacksquare`
 
-*Not proven:* what happens where the two sides are equal for some :math:`\theta`, and
-where Theorem 11 fails only because of the units that :math:`F` leaves out.
+*Not proven:* what happens where the two sides are equal for some :math:`\theta` and more
+for no other.
 
-**One best answer, and convergence.** For the hazards both are *false* in general; the
-two examples rest on a computation of the peaks.
+**How many peaks, and convergence.** For the hazards there can be more than one peak, and
+a climb need not get to the highest; the two examples rest on a computation of the peaks.
+The most that there can be is *not known*.
 
 - Under ``LogisticPH`` the data after Theorem 11 have a peak, and no upper limit. A
   climb started near the peak stops there.
@@ -597,7 +602,7 @@ two examples rest on a computation of the peaks.
   peaks, with log-likelihoods of -34.2991 and -33.1935. A climb started near the lower
   one stops there.
 
-For the odds neither is proven, and no data with two peaks are known here. What the proof
+For the odds the most is *not known* either, and no data with two peaks are known here. What the proof
 of Theorem 4 of the first page still gives, where Theorem 9 or 12 gives a highest point,
 is that the slope goes to zero along a climb. *Not proven:* any condition on the data
 under which there is one peak.
@@ -662,6 +667,29 @@ second derivative at a point between. The product :math:`s_i(\delta) \psi(v_i)` 
 \delta)^2`. The slope of :math:`g_i^*` at :math:`s_i` is :math:`-z_i`. So the terms in
 :math:`D_i \delta` alone are :math:`n_i D_i \delta \, (\psi_i - z_i) = -n_i D_i \delta \,
 \gamma_0' x_i`, and their sum is 0. :math:`\blacksquare`
+
+**Lemma 7.** *The second derivative of* :math:`g_i^*` *is one over* :math:`|g_i''|` *at the
+slope* :math:`s`, *and* :math:`|g_i''|` *as a function of* :math:`s` *rises, or falls, or
+rises and then falls. So* :math:`\bar g_i` *is its value at an end of the cell's range of*
+:math:`s_i`.
+
+*Proof.* The first is the rule for the conjugate of a concave function. For the odds
+:math:`|g''| = p (1 - p)` with :math:`p = |s|`, and for an exact failure :math:`2 p (1 - p)`
+with :math:`p = (1 + s)/2`. For the hazards it is :math:`1 - s` for an exact failure and
+:math:`-s` for a running unit. For a unit found failed, with :math:`w = e^z`,
+
+.. math::
+
+    s = \frac{w}{e^w - 1} , \quad q = w + s - 1 , \quad |g''| = s q , \quad
+    \frac{d (s q)}{dz} = s \, [w - q (q + s)] .
+
+:math:`s` is a convex function of :math:`w`, as :math:`s = \tfrac w2 \coth \tfrac w2 -
+\tfrac w2` and :math:`(x \coth x)'' = 2 (x \coth x - 1) / \sinh^2 x \ge 0`; it is 1 with the
+slope :math:`-\tfrac12` at 0. So :math:`q / w = 1 - (1 - s)/w` rises, from
+:math:`\tfrac12`, and :math:`q + s = w + 2 s - 1`, whose slope is at least 0, does not fall,
+from 1. Their product starts at :math:`\tfrac12`, has no limit and passes 1 once: there
+:math:`s q` turns from rising to falling in :math:`z`, and :math:`s` falls with :math:`z`.
+:math:`\blacksquare`
 
 The most of a function of degree two on a square is at a corner, on a side or at its
 own top, each a formula. Where the cell reaches :math:`b = 0`, :math:`\log b` is replaced
@@ -737,14 +765,16 @@ cells outside of the convex hull of that polygon.
 
 **Lemma 6 (the numbers of the curves).** *The bounds that Theorems 13 and 14 use on*
 :math:`\psi''''`, :math:`\lambda''''`, *the rest of* :math:`F` *and* :math:`v \lambda'`,
-*that* :math:`F` *rises, and that* :math:`v \lambda'` *falls for the hazards above 0.*
+*that* :math:`F` *rises, the sign of* :math:`\lambda'` *on each side of 0, and that*
+:math:`v \lambda'` *falls for the hazards above 0.*
 
 *For* :math:`|v|` *up to between 3 and 12, by the curve, this rests on a computation:* ball
 arithmetic (Arb) with the mean value form encloses each quantity on intervals that cover the
 range. A table of :math:`\psi''` and :math:`\lambda''` with cells of width :math:`1/32`
 serves up to :math:`|v| = 64`: in a cell a function is at most the larger of its values at
 the ends and :math:`1/8` of the width squared times a bound on its second derivative.
-Beyond 64 no cell is used.
+Beyond 64 no cell is used. (The table's own numbers are rounded; that is part of *Rounding*
+below.)
 
 *Further out, by hand.*
 
@@ -754,15 +784,18 @@ Beyond 64 no cell is used.
   :math:`v < 0`, :math:`1 < \psi' < 1 + w` and :math:`0 < \lambda' < w`.
 - *Largest, hazards,* :math:`v < 0` (:math:`w = e^{-v}`, :math:`p = e^{-w}`,
   :math:`H = -\log(1 - p)`). :math:`\psi' = w p / ((1 - p) H) \ge w`, as :math:`H \le p /
-  (1 - p)`; :math:`\lambda' = -1 + w (H - p) / ((1 - p) H) \ge -1`, as :math:`H \ge p`. What
-  is left over in both is below :math:`2 w p`.
+  (1 - p)`; :math:`\lambda' = -1 + w (H - p) / ((1 - p) H) \ge -1`, as :math:`H \ge p`. As
+  :math:`H \ge p + p^2/2`, what is left over is at most :math:`w p` in both, and
+  :math:`\lambda' < 0`.
 - *Logistic and largest, hazards,* :math:`v > 0`. :math:`H > v`, and :math:`\psi' = q / H`
   with :math:`q < 1`, so :math:`F < 1`. :math:`\lambda' = q'/q - q/H` with :math:`0 < q'/q
   \le e^{-v}`. So :math:`1 + v \lambda' > 1 - F > 0`, and :math:`v \lambda' < 0` as
   :math:`H e^{-v} < q`. *Logistic,* :math:`v < 0`: :math:`0 < 1 - \psi' < e^v` and :math:`0
   < -\lambda' < e^v`.
 - *Normal,* :math:`v < 0`, :math:`m = |v| \ge 8`, :math:`\varphi / \Phi` between :math:`m`
-  and :math:`m + 1/m - 2/m^3 + 10/m^5`. The rest of :math:`F` is :math:`-m (\varphi / \Phi -
+  and :math:`m + 1/m - 2/m^3 + 10/m^5` (by the series :math:`1 - 1/m^2 + 3/m^4 - \dots` for
+  :math:`m \Phi / \varphi` up to its term :math:`-945/m^{10}`, which is below it). For the
+  odds and :math:`v \ge 8`, :math:`\lambda' > 1/v - 2/v^3 - \varphi / \Phi > 0`. The rest of :math:`F` is :math:`-m (\varphi / \Phi -
   m)`, between :math:`-1` and 0, and :math:`v \lambda'` the same number without the sign,
   both but for terms of the size of :math:`m^2 \varphi(m)`, below the room :math:`2/m^2 -
   10/m^4`.
@@ -772,10 +805,53 @@ Beyond 64 no cell is used.
   \rho - F/v < 0`. :math:`F' = F (1/v + \rho - F/v) > 12 / v^3 > 0`, and :math:`(v \rho)' <
   5 / v^3`, so that :math:`v \lambda'` falls.
 
-*Not proven in full on this page:* the bounds on the two fourth derivatives beyond the
-enclosed range. They are far from sharp there (a fourth derivative of the order of
-:math:`v^{-4}`, or of an exponential in :math:`-|v|`, against 0.25 or more), and the page
-that shows it term by term is still to be written.
+*The fourth derivatives, further out, by hand.* The bounds used are, for :math:`\psi''''` and
+:math:`\lambda''''`: 0.25 and 0.25 (normal and logistic, hazards), 0.5 and 1 (normal, odds),
+and on a steep side :math:`1.25 + 2.5 e^{|v|}` and 4, on the other 1.25 and 4 (extreme
+values). Write :math:`D` for the derivative by :math:`v`.
+
+- *A power series in* :math:`G = e^{-w}`, :math:`w = e^{\pm v} \ge e^3`. :math:`D^4 e^{-u} =
+  (u^4 - 6 u^3 + 7 u^2 - u) e^{-u}` for :math:`u = j w`, at most :math:`u^4 e^{-u}` in size,
+  which is below :math:`3.2 \times 10^{-4}` at :math:`j = 1` and falls fast with :math:`j`.
+  *Smallest, odds,* :math:`v \ge 3`: :math:`\psi = w + \log(1 - G)` and :math:`\lambda = v -
+  \log(1 - G)`, so :math:`|\psi'''' - w|` and :math:`|\lambda''''|` are below
+  :math:`4 \times 10^{-4}`. *Largest, hazards,* :math:`v \le -3`: :math:`\psi = -w + k(G)`
+  with :math:`k = \log(-\log(1 - G) / G)`. For :math:`|G| \le \tfrac12`,
+  :math:`|e^k - 1| \le 2 \log 2 - 1`, so :math:`|k| < \tfrac12`, and by Cauchy's inequality
+  its coefficients are at most :math:`2^j / 2`. And :math:`\lambda = -v + \log(1 + G
+  k'(G))`, where :math:`|G k'| < 0.23` for :math:`|G| \le \tfrac18`, so that the
+  coefficients are at most :math:`0.27 \times 8^j`. So both rests are below :math:`10^{-3}`.
+- *A power series in* :math:`x = e^{-|v|} \le e^{-12}`, *where* :math:`D^4 x^j = j^4 x^j`.
+  *Smallest, odds,* :math:`v \le -12`: :math:`\psi = v + \log((e^x - 1)/x)`, :math:`\lambda =
+  -\log((1 - e^{-x})/x)`; both logs are below 1.3 in size for :math:`|x| \le 1`, and so are
+  their coefficients. *Logistic, hazards,* :math:`v \le -12`: :math:`\psi = v + k(-x)`, with
+  the :math:`k` above but for a sign, and :math:`\lambda = \log \psi'`. All are below
+  :math:`10^{-4}`.
+- *Logistic and largest, hazards,* :math:`v \ge 12`. :math:`H = v + r(e^{-v})`, with
+  coefficients of :math:`r` of at most 1.3 in size (:math:`r = \log(1 + x)`, or
+  :math:`-\log((1 - e^{-x})/x)`). So :math:`H^{(k)}` is below :math:`10^{-4}` for :math:`k =
+  2, \dots, 5` and within that of 1 for :math:`k = 1`. With :math:`h_k = H^{(k)} / H`
+
+  .. math::
+
+      (\log H)'''' = h_4 - 4 h_3 h_1 - 3 h_2^2 + 12 h_2 h_1^2 - 6 h_1^4 ,
+
+  which is below :math:`6/12^4 + 10^{-4} < 10^{-3}`, and so is that of :math:`\lambda = \log
+  H' - \log H`.
+- *Normal,* :math:`|v| \ge 8`. Let :math:`v \ge 8` and let :math:`T > 0` have the density
+  :math:`e^{-v t - t^2/2}` over its integral :math:`K = (1 - \Phi)/\varphi`. The derivatives of
+  :math:`\log K` are, but for the sign, the cumulants :math:`\kappa_k` of :math:`T`. As
+  :math:`E T^k \le (k! / v^{k+1}) / K` and :math:`v K \ge v^2 / (v^2 + 1)`: :math:`\kappa_1
+  \le 1/v`, :math:`E T^2 < 0.032`, :math:`E T^3 < 0.012`, :math:`E T^4 < 0.006`. So
+  :math:`\kappa_2 < 0.032`, :math:`|\kappa_3| \le E T^3 + \kappa_1^3 < 0.014`, and
+  :math:`|\kappa_4| \le \max(E T^4 + \kappa_1^4, \, 3 \kappa_2^2) < 0.0063`. Now
+  :math:`H = v^2/2 - \log K` and a constant, so that :math:`H' = v + \kappa_1`, :math:`H'' = 1 -
+  \kappa_2`, :math:`H''' = \kappa_3` and :math:`H'''' = -\kappa_4`. *Hazards,* :math:`v \ge 8`:
+  :math:`H \ge 32`, :math:`h_1 < 0.255`, :math:`h_2 \le 0.032`, and the formula above gives
+  :math:`|\psi''''| < 0.06`; :math:`\lambda = \log H' - \psi`, :math:`\log H' = -\log K`, gives
+  0.07. *Odds,* and *hazards for* :math:`v \le -8`: here :math:`\psi` and :math:`\lambda` are a
+  function of degree two, :math:`\pm \log K` and a power series in a :math:`1 - \Phi(|v|)` below
+  :math:`10^{-15}`, whose derivatives are below :math:`10^{-10}`. So both are below 0.01.
 
 **Rounding.** The best :math:`\gamma` is taken to where Newton's next step promises less
 than :math:`10^{-20}`, and :math:`10^{-12}` of the sizes of the terms is added to each
@@ -788,8 +864,8 @@ What is not proven here
 - *Part 1:* a bound on the rounding of the slopes.
 - *Part 3:* groups without an exact failure; covariates that are measurements.
 - *Part 4:* what happens with a way out that is no separation; equality in Theorems 11 and
-  12, and data where :math:`F` and :math:`F_*` say different things; any condition for one
+  12; the most peaks there can be, and any condition for one
   peak, and whether the odds can have two; data without an exact failure.
-- *Part 5:* the outer bounds on two fourth derivatives, and a bound on all rounding.
+- *Part 5:* a bound on all rounding.
 - *Not treated:* a Gamma or a Gompertz baseline under the odds, a Gamma under the hazards, a
   DiscreteWeibull under the odds, and baselines of three parameters.

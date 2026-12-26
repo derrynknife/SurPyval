@@ -729,13 +729,13 @@ Parametric regression
 
 - **PH(Rayleigh), AFT(Rayleigh), PO(LogLogistic)** (Any censoring)
 
-  - *Exactly when:* No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for.
+  - *Exactly when:* No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that leaves the age out and is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for.
   - *Just enough:* ``sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]])``, ``sp.PO(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])``
   - *Just short:* ``sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]], c=[0, 1])``, ``sp.PO(sp.LogLogistic).fit([7, 4], Z=[[0], [1]])``
 
 - **PH(Gompertz)** (Failures and right censored rows)
 
-  - *Exactly when:* No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed.
+  - *Exactly when:* No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that leaves the age out and is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed.
   - *Just enough:* ``sp.PH(sp.Gompertz).fit([4, 7, 9], Z=[[0], [0], [1]])``
   - *Just short:* ``sp.PH(sp.Gompertz).fit([7, 4], Z=[[0], [1]])``
 
@@ -754,7 +754,7 @@ Parametric regression
 
 - **LogNormalPH, NormalPH, LogisticPH, PH(LogLogistic), PH(GumbelLEV)** (Any censoring, with a failure at a known age)
 
-  - *Enough:* What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers: take the mix of the covariates that comes nearest to -1 at every later unit, never above it at a failure or a unit still running; the sum of what the failures miss it by, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the number of failures at the first age.
+  - *Enough:* What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers, for every ``e`` below 1: add ``e`` to a mix of the covariates at the first age at which a unit failed or was found failed, and 1 at every later one, the mix chosen so that no failure and no unit still running is above 0. The least that the sum over the failures, and over the units found failed that are below 0, of how far they are below 0 can be, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the smaller of 1 and ``1 - e`` times the number of failures at the first age. Less for some ``e`` means no upper limit.
   - *There is none where:* That sum is less than the number of failures at the first age: the likelihood then has no upper limit, as the baseline tightens about that age. Or the covariates alone separate the units.
   - *Just enough:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [1], [0]])``
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.LogisticPH.fit([1, 5, 6, 7, 8], Z=[[0], [1], [1.1], [1], [1.1]])``

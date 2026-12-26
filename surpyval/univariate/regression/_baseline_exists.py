@@ -4,10 +4,10 @@ data alone, by a linear programme whose answer is checked.
 
 Each row reads its age through ``u = psi(a + b y)``, which never falls with
 the age, and ``z = u + gamma'Z`` (:mod:`._baseline_cover`). Take a number for
-each age that never falls with it, ``m``, and coefficients ``gamma``. They are
-a *way out* if ``m + gamma'Z`` is 0 at every failure at a known age, at most 0
-at every unit still running and at least 0 at every one found failed (a range
-is both), and ``m`` is not 0 throughout.
+each age that never falls with it, ``m``, and coefficients ``gamma``, not all
+of both 0. They are a *way out* if ``m + gamma'Z`` is 0 at every failure at a
+known age, at most 0 at every unit still running and at least 0 at every one
+found failed (a range is both).
 
 **1. The odds: without a way out there is a maximum.** The likelihood of the
 rows given ``(u, gamma)`` is concave, and without a way out it falls along
@@ -30,10 +30,12 @@ running units above it. Then
 
 - if ``kappa Lambda`` is less than the number of failures at the first age,
   the likelihood has no upper limit;
-- if it is more, and there is no way out, there is a maximum.
+- if slopes as in :func:`_bounded` exist, and there is no way out, there is a
+  maximum.
 
-(Where the law tightens at a later age, the ages before it have ``u`` of the
-order of ``-b``, which costs more than any ``log b``.)
+(More ``kappa Lambda`` than failures is not enough: ``v`` at the first age can
+also grow more slowly than ``b``. The exact condition, but for equality, and
+the proofs are in ``docs/proofs/regressions.rst``, Theorems 11 and 12.)
 
 A unit still running before any other row's age, and one found failed after
 all of them, add at most 0 and nothing else depends on their ages: they are
@@ -213,7 +215,7 @@ def _bounded(problem: _Told, law: str) -> bool:
     if not held[-1] > _CLEAR:
         return False
     s = _slopes(problem, full, 0.0)
-    if s is None:
+    if s is None or not _settled(problem, full, s, held[-1]):
         return False
     T = _sums(problem, s)
     good = np.all(s[problem.kind == RUNNING] < -_CLEAR / 2)
@@ -224,13 +226,33 @@ def _bounded(problem: _Told, law: str) -> bool:
         return True
     first = _first(problem)[1] / _KAPPA[law] / total
     s = _slopes(problem, full[:, 1:], first)
-    if s is None:
+    if s is None or not _settled(problem, full[:, 1:], s, held[-1]):
         return False
     T = _sums(problem, s)
-    good = np.all(s < 1.0) and np.all(s[problem.kind == RUNNING] < 0)
-    good &= np.all(s[problem.kind == FAILED] > 0)
-    good &= T[0] - T[1] > 0 and np.all(T < 0)
+    clear = _CLEAR / 2
+    good = np.all(s < 1.0 - clear)
+    good &= np.all(s[problem.kind == RUNNING] < -clear)
+    good &= np.all(s[problem.kind == FAILED] > clear)
+    good &= T[0] - T[1] > clear and np.all(T < -clear)
     return bool(good and T[1] < -first - _CLEAR / 2)
+
+
+def _settled(problem: _Told, columns: _Array, s: _Array, least: float) -> bool:
+    """Whether slopes with ``sum n s`` times each of ``columns`` 0 exactly are
+    within a quarter of :data:`_CLEAR` of ``s``, and so are their sums.
+
+    The least change that does it is, with the weights as shares, at most the
+    size of what the sums are now over ``least``, at most the least singular
+    value of the columns. By Cauchy's inequality no sum moves by more, nor a
+    slope by more than that over the root of its share. Rounding is at most
+    the number of terms times ``2^-52`` times the sizes added up."""
+    share = problem.n / float(problem.n.sum())
+    terms = columns * (share * s)[:, None]
+    off = np.abs(terms.sum(axis=0))
+    size = np.abs(terms).sum(axis=0) + np.abs(share * s).sum()
+    off = off + (len(s) + 4) * 2.0**-52 * size
+    move = 2.0 * float(np.linalg.norm(off)) / least
+    return move < _CLEAR / 4 * float(np.sqrt(share.min()))
 
 
 def _sums(problem: _Told, s: _Array) -> _Array:

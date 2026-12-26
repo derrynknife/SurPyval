@@ -187,6 +187,24 @@ def test_nothing_in_a_wedge_is_above_its_ceiling(link, law):
     assert beyond > 40
 
 
+def test_what_falls_at_the_arc_can_rise_further_out():
+    """A rest below 0 is not set against terms that grow without end."""
+    v = np.array([-1.143, 0.544, 3.893])
+    s = np.array([-0.487, 0.834, -11.24])
+    n, Z = np.ones(3), np.zeros((3, 1))
+    p = Problem(
+        "hazard", "largest", v, Z, np.array([RUNNING, EXACT, EXACT]), n
+    )
+
+    def grows(r):
+        at = p.curve.at(r * v)
+        whole = p.failures + p.exact @ (r * v * at.lam_slope)
+        return whole + s @ (r * v * at.slope)
+
+    assert grows(1.0) < 0 < grows(2.0)
+    assert not p._never_rises(v[None], v[None], s[None], n)[0]
+
+
 @pytest.mark.parametrize("link, law", CURVES)
 def test_the_curves_bends_are_within_their_bounds(link, law):
     """The table against differences of the slopes, and the slopes against

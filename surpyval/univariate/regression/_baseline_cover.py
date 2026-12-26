@@ -968,7 +968,9 @@ class Problem:
                 axis=1,
             )
             line = steep_line * np.exp(-top)
-            others = (np.maximum(powers, 0.0) + constant) * np.exp(-top)
+            # (at least 0: what is below 0 does not grow with the rest)
+            others = np.maximum(powers, 0.0) + constant
+            others = np.maximum(others, 0.0) * np.exp(-top)
         # The steep side alone falls, and so do the powers with the rest; or
         # it makes up for them too
         alone = lost + line <= made

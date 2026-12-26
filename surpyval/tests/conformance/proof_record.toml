@@ -934,7 +934,7 @@ examples = [
     "sp.AFT(sp.Rayleigh).fit(X, Z=Z, c=C)",
     "sp.PO(sp.LogLogistic).fit(X, Z=Z, c=C)",
 ]
-needs = "No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for."
+needs = "No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that leaves the age out and is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for."
 needs_is = "exact"
 just_enough = [
     "sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]])",
@@ -957,7 +957,7 @@ where = [
     "univariate/parametric/fitters/concave.py",
 ]
 examples = ["sp.PH(sp.Gompertz).fit(X, Z=Z, c=C)"]
-needs = "No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed."
+needs = "No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that leaves the age out and is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed."
 needs_is = "exact"
 just_enough = ["sp.PH(sp.Gompertz).fit([4, 7, 9], Z=[[0], [0], [1]])"]
 just_short = ["sp.PH(sp.Gompertz).fit([7, 4], Z=[[0], [1]])"]
@@ -1019,7 +1019,7 @@ where = [
     "univariate/regression/_no_maximum.py",
 ]
 cases = ["LogNormalPH", "NormalPH", "LogisticPH"]
-needs = "What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers: take the mix of the covariates that comes nearest to -1 at every later unit, never above it at a failure or a unit still running; the sum of what the failures miss it by, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the number of failures at the first age."
+needs = "What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers, for every ``e`` below 1: add ``e`` to a mix of the covariates at the first age at which a unit failed or was found failed, and 1 at every later one, the mix chosen so that no failure and no unit still running is above 0. The least that the sum over the failures, and over the units found failed that are below 0, of how far they are below 0 can be, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the smaller of 1 and ``1 - e`` times the number of failures at the first age. Less for some ``e`` means no upper limit."
 needs_is = "enough"
 none_where = "That sum is less than the number of failures at the first age: the likelihood then has no upper limit, as the baseline tightens about that age. Or the covariates alone separate the units."
 just_enough = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [1], [0]])"]
