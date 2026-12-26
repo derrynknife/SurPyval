@@ -397,6 +397,8 @@ def _words(state: str, proofs: dict[str, list[str]], on: str = "") -> str:
         "tested": "Condition checked",
         "mostly tested": "Condition mostly checked",
     }
+    if state == "none":
+        return f"No solution ({_said(proofs.get('existence'))})"
     if state in ("open", "not taken"):
         return state[0].upper() + state[1:]
     before, _, after = state.rpartition(", ")

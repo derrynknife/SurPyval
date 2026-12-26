@@ -178,7 +178,7 @@ def test_whether_there_is_a_maximum(kind):
             continue
         if rows.one_sided and not chance_rises("log", rows):
             continue
-        said = C.exists(P.scaled(*rows))
+        said = C.exists(P.scaled(*rows[:3]))
         counts[said.exists] += 1
         limit = best_cut_off_law(data, logs=True).log_likelihood
         if said.exists:

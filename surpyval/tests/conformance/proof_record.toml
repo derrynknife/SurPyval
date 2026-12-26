@@ -2412,7 +2412,7 @@ silent = true
 #             "written, not read", with links; else say "argued"
 #
 # A state is what the fits do, and says nothing of the grounds: "tested, proven", "tested", "mostly tested, proven", "mostly
-# tested", "proven", "open" or "not taken". The page says what each means.
+# tested", "proven", "none" (there is no solution), "open" or "not taken". The page says what each means.
 
 [[line]]
 table = "without"
@@ -2455,7 +2455,23 @@ table = "without"
 models = "GeneralizedGamma"
 families = ["GeneralizedGamma"]
 notes = {failures = "but for near ties with a limit, and with weights"}
-cells.none = {failures = "tested, proven", running = "open", mixed = "open", inspected = "open"}
+cells.none = {failures = "tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "open"}
+proofs.none = {running = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, mixed = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}}
+
+[[line]]
+table = "without"
+models = "ExpoWeibull"
+families = ["ExpoWeibull"]
+cells.none = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "open"}
+proofs.none = {failures = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, running = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, mixed = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}}
+
+[[line]]
+table = "without"
+models = "Beta4"
+families = ["Beta4"]
+notes = {mixed = "but where a unit is known to have failed before the first exact failure and one to have lasted past the last"}
+cells.none = {failures = "none", running = "none", mixed = "none", inspected = "open"}
+proofs.none = {failures = {existence = ["proofs/larger_families: Theorem 14"]}, running = {existence = ["proofs/larger_families: Theorem 14"]}, mixed = {existence = ["proofs/larger_families: Theorem 14"]}}
 
 [[line]]
 table = "without"
@@ -2491,8 +2507,8 @@ cells.none = {failures = "tested, proven", running = "not taken", mixed = "not t
 
 [[line]]
 table = "without"
-models = "ExpoWeibull, GeneralizedF, Beta4, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``"
-families = ["ExpoWeibull", "GeneralizedF", "Beta4"]
+models = "GeneralizedF, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``"
+families = ["GeneralizedF"]
 cells.none = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 
 [[line]]

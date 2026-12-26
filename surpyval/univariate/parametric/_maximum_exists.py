@@ -1209,7 +1209,7 @@ def _held_to_the_limits(rows: Ranges, proof: Any, laws: str) -> _Reader | None:
     that they reach is ``proof.best_limit``)."""
     from ._shape_profile import scaled
 
-    data = scaled(*rows)
+    data = scaled(*rows[:3])
     best = np.inf if data is None else proof.best_limit(data)
     if not np.isfinite(best):
         return None
@@ -1245,7 +1245,7 @@ def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
             return None
         from . import _generalized_gamma_censored as proof
 
-        exists = proof.exists_on(*rows)
+        exists = proof.exists_on(*rows[:3])
         if exists is None and _few(surv_data):
             return _held_to_the_limits(
                 rows,
@@ -1344,7 +1344,7 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     if estimates_only_active() or fitted_anyway():
         # (as for a GeneralizedGamma)
         return None
-    exists = proof.exists_on(*rows)
+    exists = proof.exists_on(*rows[:3])
     if exists is None and _few(surv_data):
         return _held_to_the_limits(
             rows,

@@ -824,7 +824,7 @@ def of_data(dist: Any, surv_data: Any) -> Scaled | None:
         np.asarray(surv_data.tr) < np.inf
     ):
         return None
-    return scaled(*failure_ranges(dist, surv_data))
+    return scaled(*failure_ranges(dist, surv_data)[:3])
 
 
 def gap(

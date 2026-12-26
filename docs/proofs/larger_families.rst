@@ -378,7 +378,7 @@ the one above. :math:`g''(x) = \int_0^1 2 t^2 (1 - t) / (1 - x t)^3 dt` rises on
 :math:`(1 - x)^{-2} / 6 = \sum_j (j + 1) x^j / 6`, and :math:`6 (j + 2) \le (j + 4)
 (j + 3)`, that is :math:`j^2 + j \ge 0`. :math:`\blacksquare`
 
-**Theorem 5** (next to the Normal). *Take a cell* :math:`[Q_a, Q_b]` *on one side of 0
+**Theorem 5.** (Next to the Normal.) *Take a cell* :math:`[Q_a, Q_b]` *on one side of 0
 within* :math:`|Q| \le 1/4`, *its middle* :math:`Q_m`, *and the three points*
 :math:`x_j` *of Lemma 2 at* :math:`Q_m`. *Hold the slope* :math:`m` *of each row in
 each finite end of its range, in* :math:`w`, *as it is at* :math:`x_j`. *Let*
@@ -500,15 +500,18 @@ x) / m_2`. :math:`w_1 < w_2 \le 0` is the same from the other side, with
 :math:`e^{Q w} \le 1`. The sign of :math:`m_1 + m_2` tells the two apart.
 :math:`\blacksquare`
 
-**Theorem 6** (the ceiling). *If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
+**Theorem 6.** (The ceiling.) *If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
 *down to* :math:`k = 0` *on both sides, and those of Theorem 5 on a cover of*
 :math:`|Q| \le 1/4`, *are all at most* :math:`\ell(\text{fit}) + \epsilon`, *then no
 parameter values are above the fit by more than* :math:`\epsilon`. *If the fit is
 also above both limit laws, and above* :math:`V` *for one-sided rows, there is a best
-answer.* *Proof.* Theorems 1, 3, 4 and 5; the regions cover every :math:`Q`, and 0
-is an end of two cells. :math:`\blacksquare`
+answer.*
 
-**Theorem 7** (there is none). *Let the best power law that stops at an age,* :math:`F =
+*Proof.* Theorem 4 and Lemma 3 bound every member with :math:`|Q| \ge 1/4`, and Theorem 5
+those with :math:`|Q| \le 1/4`, 0 included, as it is an end of two cells. The rest is
+Theorems 1 and 3. :math:`\blacksquare`
+
+**Theorem 7.** (There is none.) *Let the best power law that stops at an age,* :math:`F =
 e^{r (y - m)}`, *stop at the last failure* :math:`m = y_T`, *let every range that is
 not a failure begin before* :math:`m`, *and let it be at least as likely as the other
 limit laws. There is a* :math:`k_0 > 0`, *given in the proof, such that every member
@@ -684,28 +687,27 @@ So Lemma 3 holds with :math:`C = N (\mu \log \mu - \mu)` on :math:`\mu > 0`, fro
 :math:`\mu = 0` on, and with :math:`C = -N (1.75 \log \mu + \frac18 \log^2 \mu)`, whose
 second derivative is the bound of Theorem 9, on :math:`\mu \ge 1`.
 
-**Theorem 10** (beyond a large :math:`\mu`). *Let* :math:`L \ge 15` *and* :math:`K =
-e^{L - 1} / 2`. *Put* :math:`s_1(w) = L (e^{w / L} - 1)`. *Every member with* :math:`\mu
-\ge e^L` *has a log-likelihood of at most the larger of*
+**Theorem 10.** (Beyond a large :math:`\mu`.) *Let* :math:`L \ge 15`, :math:`K = e^{L -
+1} / 2` *and* :math:`s_1(w) = L (e^{w / L} - 1)`. *Put*
 
-- *the highest value over* :math:`(\rho, a)` *of the log-likelihood with the functions*
+.. math::
 
-  .. math::
+    \log \bar g(w) = -(1 - e^{-L}) e^{-s} - s + \tfrac1L \log(1 + e^w) , \quad s = w \;
+    (w \ge 0) , \; s_1(w) \; (w < 0) ,
 
-      \log \bar g(w) = -(1 - e^{-L}) e^{-s} - s + \tfrac1L \log(1 + e^w) , \quad s = w \;
-      (w \ge 0) , \; s_1(w) \; (w < 0) ,
+    \log \bar F(w) = -e^{-s_1(w)} , \qquad \log \bar S(w) = \log \left( 1 - (1 - e^{-w -
+    L})^{e^L} \right) \; (0 \text{ for } w \le -L) .
 
-      \log \bar F(w) = -e^{-s_1(w)} , \qquad \log \bar S(w) = \log \left( 1 - (1 - e^{-w -
-      L})^{e^L} \right) \; (0 \text{ for } w \le -L)
+*Every member with* :math:`\mu \ge e^L` *has a log-likelihood of at most the larger of two
+numbers. One is* :math:`N e^{-K}` *above the highest value over* :math:`(\rho, a)` *of the
+log-likelihood with* :math:`\bar g`, :math:`\bar F` *and* :math:`\bar S` *in place of the
+member's density, chance up to* :math:`w` *and chance past it, and the integral of*
+:math:`\bar g` *for an interval; that is concave in* :math:`(\rho, a)` *where every failure,
+every unit found failed and every beginning of an interval has* :math:`w \ge -L \log L`.
+*The other is* :math:`E \log \rho_0 - \nu (K - 1)`, *with* :math:`\nu` *the least weight of a
+row and* :math:`\rho_0 = 15 (K + 3) / (14 d)`, *provided that* :math:`E \le \nu (K + 3)`.
 
-  *in place of the member's density, chance up to* :math:`w` *and chance past it, and the
-  integral of* :math:`\bar g` *for an interval, plus* :math:`N e^{-K}`; *these are
-  concave in* :math:`(\rho, a)` *where every failure, every unit found failed and every
-  beginning of an interval has* :math:`w \ge -L \log L`; *and*
-- :math:`E \log \rho_0 - \nu (K - 1)`, *with* :math:`\nu` *the least weight of a row and*
-  :math:`\rho_0 = 15 (K + 3) / (14 d)`, *provided that* :math:`E \le \nu (K + 3)`.
-
-*Proof.* *The member's own law.* Let :math:`\lambda = \log \mu \ge L`, :math:`w =
+*Proof.* The member's own law. Let :math:`\lambda = \log \mu \ge L`, :math:`w =
 \lambda (z - \log \lambda)` and :math:`s = v - \lambda = \lambda (e^{w / \lambda} - 1)`.
 The density of :math:`w` and its chances are
 
@@ -774,7 +776,7 @@ cut off there, over it is below :math:`e^{-K}`. At :math:`w = -L \log L`, :math:
 + L \le -K`; the chance of an interval is at most the integral of the cut-off
 :math:`\bar g` plus :math:`e^{-2 K}`. A costly row therefore adds at most :math:`-n_i
 (K - 1)`, and :math:`\ell \le E \log \rho - \nu (K - 1)`. For :math:`\rho \le \rho_0` that
-is at most the second number of the theorem. For :math:`\rho \ge \rho_0`
+is at most the second number. For :math:`\rho \ge \rho_0`
 :eq:`ewspread` holds, which at :math:`\rho_0` is that number, and falls from there on,
 as :math:`E \le \frac{14}{15} \nu d \rho_0`.
 
@@ -785,14 +787,21 @@ functions of the theorem. For an interval with the integral :math:`I \ge e^{-K}`
 The highest value is bounded by Lemma 2, whose three points have to lie where the
 functions are concave. As :math:`L` grows it tends to the best Frechet law's value.
 
-**Theorem 11** (the ceiling). *If the bounds of Lemma 3 with Theorem 8 or Theorem 9 on*
+**Theorem 11.** (The ceiling.) *If the bounds of Lemma 3 with Theorem 8 or Theorem 9 on*
 :math:`0 < \mu \le e^L`, *and that of Theorem 10 past it, are at most*
 :math:`\ell(\text{fit}) + \epsilon`, *no parameter values are above the fit by more
 than* :math:`\epsilon`; *and if the fit is above both limit laws, and* :math:`V` *for
-one-sided rows, there is a best answer.* It needs the fit to be above the Frechet law:
-close to it no :math:`L` is large enough, and the answer is "not proven".
+one-sided rows, there is a best answer.*
 
-**Theorem 12** (there is none). *Theorem 7 holds for the ExpoWeibull with* :math:`\mu` *in
+*Proof.* Every :math:`\mu` is in one of the two regions. In the first Lemma 3 holds with
+:math:`C = N (\mu \log \mu - \mu)` by Theorem 8, down to :math:`\mu = 0`, and for
+:math:`\mu \ge 1` with the other :math:`C` by Theorem 9. The rest is Theorems 1 and 3.
+:math:`\blacksquare`
+
+It needs the fit to be above the Frechet law: close to it no :math:`L` is large enough,
+and the answer is "not proven".
+
+**Theorem 12.** (There is none.) *Theorem 7 holds for the ExpoWeibull with* :math:`\mu` *in
 the place of* :math:`k`, *with* 0 *in the place of* :math:`\gamma`,
 :math:`2 / \sqrt e` *in that of* :math:`1 / e`, *and* :math:`e^{-e^{u / k} / 2}` *in that of*
 :math:`e^{-e^{u / k}}`: *so* :math:`k_0 = \frac{n_T}{2 A} e^{1 - C / A}`, *with*

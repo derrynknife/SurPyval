@@ -335,7 +335,7 @@ def test_whether_there_is_a_maximum(kind):
             continue
         if rows.one_sided and not chance_rises("log", rows):
             continue
-        said = E.exists(P.scaled(*rows))
+        said = E.exists(P.scaled(*rows[:3]))
         counts[said.exists] += 1
         power = best_cut_off_law(data, logs=True, sides=(-1,)).log_likelihood
         y = sp.SurpyvalData(

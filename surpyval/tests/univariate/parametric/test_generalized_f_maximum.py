@@ -43,7 +43,7 @@ def fitted(data):
 
 
 def seen(data):
-    return P.scaled(*failure_ranges(GF, data))
+    return P.scaled(*failure_ranges(GF, data)[:3])
 
 
 def on_the_ages(data, value):

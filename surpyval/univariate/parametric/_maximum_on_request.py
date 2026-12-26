@@ -84,7 +84,7 @@ def shown(
         return Shown(
             False, None, "the chance of failure does not rise with age"
         )
-    data = scaled(*rows)
+    data = scaled(*rows[:3])
     if data is None:
         return None
     gap = None
@@ -122,7 +122,7 @@ def has_one(dist: Any, surv_data: Any) -> bool:
         return False
     from ._maximum_exists import failure_ranges
 
-    return bool(proof.exists_on(*failure_ranges(dist, surv_data)))
+    return bool(proof.exists_on(*failure_ranges(dist, surv_data)[:3]))
 
 
 def _with_a_proof() -> dict[str, Any]:
@@ -147,7 +147,7 @@ def _scaled_rows(dist: Any, surv_data: Any) -> Any | None:
     rows = failure_ranges(dist, surv_data)
     if not _known_ages(rows) or meeting_time(rows) is not None:
         return None
-    return scaled(*rows)
+    return scaled(*rows[:3])
 
 
 def _of_a_beta4(unbounded: Any, dist: Any, surv_data: Any) -> Shown | None:

@@ -476,7 +476,7 @@ WINDOW: dict = {
 DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
 STATES = {
     *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
-    *("proven", "open", "not taken"),
+    *("proven", "none", "open", "not taken"),
 }
 #: Families of three parameters and more, whose searches take seconds each
 SLOW = ("GeneralizedGamma", "GeneralizedF", "ExpoWeibull", "Beta4")
@@ -529,7 +529,12 @@ def test_a_cell_says_what_a_fit_to_standard_data_says(
     said = (model.maximum, model.maximum_exists)
     assert (model.maximum == "verified") == state.endswith("proven"), said
     if "tested" in state:
-        assert model.maximum_exists is True, said
+        # (the test can find that there is none, and a peak below a limit of
+        # the family is kept, as a local maximum)
+        kept = said == ("local maximum", False)
+        assert model.maximum_exists is True or kept, said
+    if state == "none":
+        assert model.maximum_exists is False, said
     if state == "open":
         assert model.maximum_exists is None, said
 
@@ -556,7 +561,8 @@ def test_every_line_of_the_tables_is_whole():
             for window, kinds in line.get("proofs", {}).items():
                 for kind, claims in kinds.items():
                     state = line["cells"][window][kind]
-                    assert "existence" not in claims or "tested" in state
+                    has_condition = "tested" in state or state == "none"
+                    assert "existence" not in claims or has_condition
                     assert "fit" not in claims or state.endswith("proven")
                     assert set(claims) <= {"existence", "fit"}
         elif line["table"] == "checking":

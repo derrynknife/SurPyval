@@ -38,8 +38,18 @@
      - Condition mostly checked (argued)
    * - GeneralizedGamma
      - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
+     - Condition mostly checked (written, not read: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
      - Open
+   * - ExpoWeibull
+     - Condition mostly checked (written, not read: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
      - Open
+   * - Beta4
+     - No solution (written, not read: :doc:`Theorem 14 </proofs/larger_families>`)
+     - No solution (written, not read: :doc:`Theorem 14 </proofs/larger_families>`)
+     - No solution (written, not read: :doc:`Theorem 14 </proofs/larger_families>`) (but where a unit is known to have failed before the first exact failure and one to have lasted past the last)
      - Open
    * - Hypoexponential, two stages
      - Condition checked (argued)
@@ -66,7 +76,7 @@
      - Not taken
      - Not taken
      - Not taken
-   * - ExpoWeibull, GeneralizedF, Beta4, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``
+   * - GeneralizedF, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``
      - Open
      - Open
      - Open
