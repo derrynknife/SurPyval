@@ -29,3 +29,5 @@ Recurrent events with every event at the end of its cluster's watch (Theorem
 exact profile in the rate for large groups that are alike, `off.py` and
 `cmp.py` compare two versions, `hold.py` looks for a rise with the hazards held
 higher, `boot.py` and `later.py` the bounds afterwards.
+`or21.py` holds the answer from the data (Theorem 21 of the frailty page) to
+its definition; `e2e.py` looks for better points; `s48.py` has two peaks.
