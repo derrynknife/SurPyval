@@ -141,3 +141,12 @@ def test_what_is_covered():
         sp.AcceleratedLife(sp.Weibull, Linear).fit(x, Z, tl=x / 3),
     ]
     assert all(fit.maximum_gap is None for fit in fits)
+
+
+def test_the_gap_has_the_weights_as_given():
+    rng = np.random.default_rng(54)
+    x, Z, _ = _sample(rng, 40)
+    w = rng.uniform(50.0, 200.0, 40)
+    model = sp.AcceleratedLife(sp.Weibull, Linear).fit(x, Z, w=w)
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.maximum_gap, 1e-6 * w.mean())

@@ -364,3 +364,24 @@ def test_existence_is_told_before_a_fit():
     z = np.array([[0.0], [0.0], [1.0], [2.0], [3.0], [3.0], [4.0]])
     y = np.array([1.0, 1.0, 2.0, 3.3, 1.0, 5.0, 2.0])
     assert told("Normal", y, z).exists is None
+
+
+@pytest.mark.parametrize("size", [0.01, 1000.0])
+def test_the_size_of_the_weights_decides_nothing(size, monkeypatch):
+    rng = np.random.default_rng(8)
+    Z = rng.normal(size=(50, 1))
+    y = 0.3 * Z[:, 0] + rng.normal(size=50)
+    w = rng.uniform(0.5, 2.0, 50)
+    made = _fit("Weibull", y, Z, w=size * w)
+    # (the gap is in the units of the log-likelihood reported)
+    limit = 1e-6 * size * w.mean()
+    assert made.maximum == "verified" and made.maximum_gap <= limit * 1.001
+    monkeypatch.setattr(_spread_lines, "form_of", lambda *args: None)
+    model = _fit("Weibull", y, Z, w=size * w)
+    assert model.maximum == "not proven"
+    monkeypatch.undo()
+    found = _spread_lines.check_model(model)
+    np.testing.assert_allclose(found.gap, limit)
+    # A fit that is short of it is not proven
+    model._neg_ll += 0.01 * size
+    assert _spread_lines.check_model(model).gap is None

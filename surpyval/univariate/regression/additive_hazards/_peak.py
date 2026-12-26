@@ -72,6 +72,7 @@ from scipy.special import log_ndtr
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.weights import as_weighted
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 _HALF_LOG_2PI = 0.5 * float(np.log(2.0 * np.pi))
@@ -505,7 +506,12 @@ def check_model(model: Any) -> Peak:
         return Peak(None, None, None, _OTHER)
     k = int(model.model.k_dist)
     data.hint = params[[j for j in free if j >= k]] * data.size
-    found = look(data, -float(model._neg_ll), data.place(params[:k]))
+    # (the model's numbers have the weights as given, and the data's a mean
+    # of 1: ``utils.weights.as_weighted``)
+    n, w = model.data.n, model.data.w
+    level = -float(model._neg_ll) / as_weighted(1.0, n, w)
+    found = look(data, level, data.place(params[:k]))
+    found = found._replace(gap=as_weighted(found.gap, n, w))
     if found.up_to is None:
         return found
     s = found.up_to / data.unit

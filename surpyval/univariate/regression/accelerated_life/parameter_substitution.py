@@ -42,6 +42,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import (
     SMALL_EFFECTIVE_SIZE,
+    as_weighted,
     effective_sample_size,
     few_effective_said_later,
 )
@@ -1423,7 +1424,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
-            model.maximum_gap = verdict.gap
+            model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(

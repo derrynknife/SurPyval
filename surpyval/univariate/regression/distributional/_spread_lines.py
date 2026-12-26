@@ -68,6 +68,7 @@ from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.weights import as_weighted
 
 from . import _by_groups, _links, _normal_spread
 from ._by_groups import Existence
@@ -735,7 +736,12 @@ def check_model(model: Any) -> Verdict:
         return Verdict(None, None, _OTHER)
     free = np.array([name not in held for name in names])
     slopes = form.slopes(np.asarray(model.params, dtype=float)[free])
-    return form.check(form.data, slopes, -model._neg_ll)
+    # (the model's numbers have the weights as given, and the data's a mean
+    # of 1: ``utils.weights.as_weighted``)
+    scale = as_weighted(1.0, model.data.n, model.data.w)
+    found = form.check(form.data, slopes, -model._neg_ll / scale)
+    gap = as_weighted(found.gap, model.data.n, model.data.w)
+    return found._replace(gap=gap)
 
 
 _OTHER = (

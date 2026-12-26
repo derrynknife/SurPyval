@@ -165,3 +165,17 @@ def test_what_is_not_covered_says_so():
     assert "entered late" in _peak.check_model(late).reason
     gamma = sp.GammaAH.fit(x, Z)
     assert _peak.check_model(gamma).gap is None
+
+
+@pytest.mark.parametrize("size", [0.01, 1000.0])
+def test_the_size_of_the_weights_decides_nothing(size):
+    rng = np.random.default_rng(46)
+    x, Z, c = _sample(rng, 40, 0.2)
+    w = rng.uniform(0.5, 2.0, 40)
+    model = sp.WeibullAH.fit(x, Z, c=c, w=size * w)
+    found = _peak.check_model(model)
+    np.testing.assert_allclose(found.gap, 1e-6 * size * w.mean())
+    # Another set of parameters, lower by a hundredth, is not proven
+    model._neg_ll += 0.01 * size
+    model.params = model.params * [1.02, 1.0, 1.0]
+    assert _peak.check_model(model).gap is None
