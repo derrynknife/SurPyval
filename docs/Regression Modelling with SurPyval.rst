@@ -2563,11 +2563,14 @@ baseline at :math:`Z = 0` is no Weibull at another :math:`Z`, so on a calendar
 year or a temperature in kelvin the baseline fitted lies at the year 0, or at 0 K,
 far from every life in the data. The likelihood can then have a peak near where
 the search starts that shows next to no effect of the covariate, and a higher one
-far away. SurPyval searches from both; where the higher one cannot be reached in
-floating point the fit is ``"unverified"`` and says to use ``center=True``, which
-has the baseline at the covariate means (``model.center``). That is the better
-model for such a covariate as a rule. The same goes for a PH fit whose baseline
-is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
+far away. SurPyval searches from both. Where the higher one cannot be reached in
+floating point the fit is ``"unverified"``, and the warning says what to use: the
+same model with ``center=True``, which has the baseline at the covariate means
+(``model.center``), where that describes the data better, or else the model that
+the baseline comes to be so far out, such as a log-logistic one. The centred model
+is the better one for such a covariate as a rule, but it is another model, and not
+always. The same goes for a PH fit whose baseline is not a Weibull, Exponential,
+Rayleigh, Gompertz or Gumbel.
 
 A PO model with a baseline on the whole line (Normal, Gumbel, Logistic) has the
 same trouble where the rows were seen in a window (``tl=``, ``tr=``): fitted
