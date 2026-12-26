@@ -16,6 +16,7 @@ comparison. They are no evidence for any theorem.
 | `held_and_birnbaum_saunders.py` | a position or a lam held; BirnbaumSaunders |
 | `jelinski_moranda.py` | whether N has a best value, against fractions |
 | `copulas_near_the_line.py` | rows near, not on, perfect dependence |
+| `birnbaum_saunders_inspected.py` | inspected units: does any member beat the limit of a refusal? |
 | `offsets.py` | an offset: ages a hair skewed either way, and one failure in three at the first age |
 | `one_step_with_units_before.py` | limited share, units running before the first failures |
 | `inverse_gaussian_last_digits.py` | the 80 numbers next to the InverseGaussian's edge |
