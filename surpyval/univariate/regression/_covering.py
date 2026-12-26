@@ -13,11 +13,22 @@ is linear in every number fitted:
 - ``AcceleratedLife`` of the same laws, and of a Normal, Logistic or Gumbel,
   with a life model whose log life, or life for the last three, is a sum of
   terms;
+- ``Distributional`` of the same laws, with covariates on the life alone;
+- ``ZeroInflated`` of a Weibull, an Exponential, a LogNormal or a LogLogistic
+  with covariates on the life and on the share, where every row says whether
+  its unit failed at 0 (or entered later, and so did not);
 
 with any mix of failures, running units, units found failed and ranges, seen
 through any windows; and without windows too, though a proof is had more
 cheaply there. Nothing may be held (``fixed``), but for coefficients that the
 data cannot determine, whose columns are left out.
+
+The log-likelihood of the zero-inflated ones is a binomial regression's of the
+zeros plus the life's on the units that worked, with no parameter in common.
+So it has a maximum exactly where both have one, and a fit is short of it by
+the sum of what each is. The first is concave, and is proven as such
+(:mod:`surpyval.utils.maximum_proof`); the second is covered. A unit that
+entered after 0 is only in the second, as its share cancels.
 
 What is proven is so of the numbers in memory: a log of an age or a stress is
 rounded, and its last place is not asked about.
@@ -31,10 +42,12 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import expit, log_expit, log_ndtr
 
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covering_laws import LAWS, Law, natural, standard
 from surpyval.utils.covering_proof import cover
+from surpyval.utils.maximum_proof import concave_state
 
 from ._no_maximum import (
     _LIFE_LINKS,
@@ -46,6 +59,7 @@ from ._no_maximum import (
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     ACCELERATED_LIFE,
+    DISTRIBUTIONAL,
     PROPORTIONAL_HAZARD,
     PROPORTIONAL_ODDS,
 )
@@ -81,6 +95,15 @@ class Maximum(NamedTuple):
     why: str = ""
 
 
+class _Share(NamedTuple):
+    """The binomial regression of the zeros of a zero-inflated fit."""
+
+    value: float
+    #: How far it can be below its highest, or ``None`` where that is not
+    #: proven.
+    gap: "float | None"
+
+
 class _Terms(NamedTuple):
     """``z = a + b y + g'Z`` of a fitted model."""
 
@@ -94,6 +117,9 @@ class _Terms(NamedTuple):
     g: Array
     #: The parameters of such a ``z``, where that is known.
     back: "Callable[[float, float, Array], Array] | None"
+    #: The rows, where they are not all of the model's, and the zeros'.
+    data: Any = None
+    share: "_Share | None" = None
 
 
 def _unknown(why: str) -> Maximum:
@@ -205,6 +231,126 @@ def _life(model: Any) -> "_Terms | None":
     )
 
 
+def _share_slopes(link: str, eta: Array) -> tuple[Array, Array, Array, Array]:
+    """``log p``, ``log(1 - p)`` and the slope of each in ``eta``: both are
+    concave, for each link."""
+    if link == "logit":
+        p = expit(eta)
+        return log_expit(eta), log_expit(-eta), expit(-eta), -p
+    if link == "probit":
+        log_p, log_q = log_ndtr(eta), log_ndtr(-eta)
+        log_f = -0.5 * (eta**2 + np.log(2 * np.pi))
+        return log_p, log_q, np.exp(log_f - log_p), -np.exp(log_f - log_q)
+    H = np.exp(eta)
+    # (H / (e^H - 1), without the overflow)
+    slope = H * np.exp(-H) / -np.expm1(-H)
+    return np.log(-np.expm1(-H)), -H, slope, -H
+
+
+def _share(link: str, A: Array, zero: Array, n: Array, at: Array) -> _Share:
+    """The binomial regression of ``zero`` on the columns ``A`` at the
+    coefficients ``at``."""
+
+    def slope(t: Array) -> Array:
+        up, down = _share_slopes(link, A @ t)[2:]
+        return A.T @ (n * np.where(zero, up, down))
+
+    log_p, log_q = _share_slopes(link, A @ at)[:2]
+    value = float(n @ np.where(zero, log_p, log_q))
+    # (the second derivative only places the points of the proof)
+    steps = 1e-5 * np.eye(at.size) / np.max(np.abs(A), axis=0)
+    sizes = np.sum(steps, axis=0)
+    H = np.array([slope(at + h) - slope(at - h) for h in steps]) / 2
+    gap = concave_state(slope, at, -(H + H.T) / 2 / sizes)[1]
+    return _Share(value, gap)
+
+
+def _on_the_life(model: Any) -> "_Terms | None":
+    """The terms of a distributional regression with covariates on the life
+    alone, or of a zero-inflated one with others on the share."""
+    from .distributional import _links
+    from .distributional.zero_inflated import ZeroInflatedFitter, row_kinds
+
+    zeros = isinstance(model.model, ZeroInflatedFitter)
+    dist = model.model.latency if zeros else model.distribution
+    if type(model.model).__name__ not in _PLAIN or model.aliased.size:
+        return None
+    name = canonical_name(dist) or ""
+    log = name in ("Weibull", "LogNormal", "LogLogistic", "Exponential")
+    link = {**_LIFE_LINKS[log], "LogLogistic": "logit"}.get(name)
+    spread = name != "Exponential"
+    k = model.k_dist
+    others = [
+        len(cols)
+        for i, cols in enumerate(model.covariate_positions)
+        if i != 0 and not (zeros and i == k - 1)
+    ]
+    if (link is None and spread) or any(others):
+        return None
+    if model.links[0] != _links.default_link(model.distribution.bounds[0]):
+        return None
+    params, data = np.asarray(model.params, dtype=float), model.data
+    Z = np.asarray(data.Z, dtype=float)
+    center = np.broadcast_to(np.asarray(model.center, float), Z.shape[1])
+    Z = Z - center
+    columns = np.asarray(model.covariate_positions[0], dtype=int)
+    p = columns.size
+    signs = model._coefficient_signs
+    c = signs[0] * params[k : k + p]
+    share = None
+    counted = np.asarray(data._likelihood_counts(), dtype=float) > 0
+    if zeros:
+        kinds = row_kinds(data.x, data.c, data.t)
+        if np.any(kinds.coupled & counted):
+            return None
+        asked = counted & (kinds.doa | kinds.worked)
+        if not asked.any():
+            return None
+        of_f0 = np.asarray(model.covariate_positions[k - 1], dtype=int)
+        first = float(_links.link(model.links[-1], params[k - 1]))
+        share = _share(
+            model.links[-1],
+            np.column_stack([np.ones(int(asked.sum())), Z[asked][:, of_f0]]),
+            kinds.doa[asked],
+            np.asarray(data._likelihood_counts(), dtype=float)[asked],
+            np.r_[first, signs[-1] * params[k + p :]],
+        )
+        x = np.asarray(data.x, dtype=float)
+        low = x[:, 0] if x.ndim == 2 else x
+        counted &= ~kinds.doa & (low > 0)
+    if not counted.any():
+        return None
+    Z = Z[:, columns]
+    if not counted.all():
+        data, Z = data[counted], Z[counted]
+    if not spread:
+
+        def rate(a: float, b: float, g: Array) -> Array:
+            out = np.array(params)
+            out[0], out[k : k + p] = np.exp(a), signs[0] * g
+            return out
+
+        a = float(np.log(params[0]))
+        return _Terms("cloglog", False, False, Z, a, 0.0, c, rate, data, share)
+    shaped = name in ("Weibull", "LogLogistic")
+    b = float(params[1] if shaped else 1 / params[1])
+    a = -b * float(np.log(params[0]) if shaped else params[0])
+
+    def back(a: float, b: float, g: Array) -> Array:
+        out = np.array(params)
+        out[0] = np.exp(-a / b) if shaped else -a / b
+        out[1] = b if shaped else 1 / b
+        out[k : k + p] = -signs[0] * g / b
+        return out
+
+    return _Terms(link or "", log, True, Z, a, b, -b * c, back, data, share)
+
+
+#: The regressions of :func:`_on_the_life`, by the class of their fitter: a
+#: cure model's is one of its own.
+_PLAIN = ("DistributionalFitter", "ZeroInflatedFitter")
+
+
 def _times(model: Any) -> "Array | None":
     """What multiplies each unit's age: one over the power of its stress that
     multiplies the life."""
@@ -231,7 +377,7 @@ class _Scaled(NamedTuple):
 def _scaled(model: Any, terms: _Terms) -> "_Scaled | str":
     """The rows, their ages on [0, 1] and their covariates about 0 and of the
     size of 1; or why not."""
-    data = model.data
+    data = model.data if terms.data is None else terms.data
     support = model.distribution.support
     rows = read_rows(data, terms.Z, support, times=_times(model))
     log = terms.log
@@ -339,10 +485,16 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
         terms = _life(model)
     elif model.kind in _ENTERS:
         terms = _log_linear(model)
+    elif model.kind == DISTRIBUTIONAL:
+        with np.errstate(all="ignore"):
+            terms = _on_the_life(model)
     else:
         terms = None
     if terms is None:
         return _unknown("the model's z is not linear in what was fitted")
+    share = terms.share or _Share(0.0, 0.0)
+    if share.gap is None:
+        return _unknown("the share that fails at 0 is not proven")
     if terms.Z.shape[1] > _COVARIATES:
         return _unknown(f"there are more than {_COVARIATES} covariates")
     with np.errstate(all="ignore"):
@@ -350,7 +502,8 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
         if isinstance(scaled, str):
             return _unknown(scaled)
         law = scaled.law
-        here = float(law.value(scaled.at)[0]) + scaled.shift
+        shift = scaled.shift + share.value
+        here = float(law.value(scaled.at)[0]) + shift
     neg_ll = float(model.neg_ll())
     if not abs(here + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
         # (the two likelihoods are one, or nothing here is about the model)
@@ -362,7 +515,7 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
         int(work / max(law.n.size, 10)),
         scaled.exact,
     )
-    higher = found.value + scaled.shift - here
+    higher = found.value + shift - here
     params = None
     if found.higher and terms.back is not None:
         with np.errstate(all="ignore"):
@@ -377,9 +530,9 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
         why = "the work ran out"
         if gap is not None:
             why = "it comes as near to the fit's value far out"
-            gap = float(gap + by)
+            gap = float(gap + by + share.gap)
         return Maximum(None, verified, gap, params, by, why)
-    gap = float((found.gap or 0.0) + max(higher, 0.0))
+    gap = float((found.gap or 0.0) + max(higher, 0.0) + share.gap)
     if found.higher or gap > 1e-6:
         return Maximum(True, False, gap, params, float(max(higher, 0.0)))
     return Maximum(True, True, gap)

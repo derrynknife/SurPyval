@@ -119,6 +119,79 @@ def test_each_family_is_proven(name):
         )
 
 
+@pytest.mark.parametrize(
+    "law", ["Weibull", "LogNormal", "LogLogistic", "Normal", "Exponential"]
+)
+def test_a_distributional_regression_of_the_life(law):
+    law = getattr(sp, law)
+    x, Z, c, tl, tr = data(5)
+    on_the_life = {law.parameter_names[0]: [0]}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Distributional(law).fit(
+            x, Z=Z, c=c, tl=tl, tr=tr, covariates=on_the_life
+        )
+        both = sp.Distributional(law).fit(x, Z=Z, c=c, tl=tl, tr=tr)
+    found = maximum_of(model)
+    assert found.exists and found.verified, found
+    # (covariates on the shape too are more than ``z`` is linear in)
+    if law.k > 1:
+        assert "not linear" in maximum_of(both).why
+
+
+def with_zeros(seed, units=24):
+    """Units that failed at 0, and others that entered late or did not."""
+    rng = np.random.default_rng([seed, 43])
+    Z = np.round(rng.normal(size=(units, 1)), 1)
+    x = 10 * np.exp(0.4 * Z[:, 0] + 0.5 * rng.normal(size=units))
+    late, ends = rng.random(units) < 0.6, rng.random(units) < 0.6
+    x[~late & (rng.random(units) < 0.5)] = 0
+    tl = np.where(late, x * rng.uniform(0.3, 0.95, units), -INF)
+    tr = np.where(late & ends, x * rng.uniform(1.05, 3, units), INF)
+    c = np.where((x > 0) & (rng.random(units) < 0.25), 1, 0)
+    return x, Z, c, tl, tr
+
+
+@pytest.mark.parametrize("link", ["logit", "probit", "cloglog"])
+@pytest.mark.parametrize(
+    "law", ["Weibull", "LogNormal", "LogLogistic", "Exponential"]
+)
+def test_a_zero_inflated_regression_is_two(law, link):
+    x, Z, c, tl, tr = with_zeros(1)
+    fitter = sp.ZeroInflated(getattr(sp, law))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(
+            x, Z=Z, c=c, tl=tl, tr=tr, links={"f0": link}, center=True
+        )
+    found = maximum_of(model)
+    assert found.exists and found.verified and found.gap <= 1e-6, found
+
+
+def test_what_is_higher_in_a_zero_inflated_regression():
+    model = fit(sp.ZeroInflated(sp.Weibull), *with_zeros(1))
+    fitted = np.array(model.params)
+    away = np.array(fitted)
+    # the scale and its coefficient, but not the share's
+    away[[0, 3]] *= [0.6, -1.0]
+    model.params, model._neg_ll = away, -log_likelihood(model, away)
+    found = maximum_of(model)
+    assert found.exists and found.verified is False
+    np.testing.assert_allclose(found.params, fitted, rtol=1e-3)
+    there = log_likelihood(model, found.params)
+    assert there + model.neg_ll() == pytest.approx(found.higher_by, abs=1e-6)
+
+
+def test_an_unproven_share_is_not_passed_over():
+    x, Z, c, tl, tr = with_zeros(1)
+    model = fit(sp.ZeroInflated(sp.Weibull), x, Z, c, tl, tr)
+    params = np.array(model.params)
+    params[2] *= 0.8
+    model.params = params
+    found = maximum_of(model)
+    assert found.verified is None and "share" in found.why
+
+
 def test_an_aliased_column_is_left_out():
     x, Z, c, tl, tr = data(5)
     model = fit(sp.WeibullPH, x, np.column_stack([Z, 2 * Z + 1]), c, tl, tr)
