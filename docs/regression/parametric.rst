@@ -200,6 +200,13 @@ Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
 Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
+A baseline on the whole line (a Normal, Gumbel, GumbelLEV or Logistic) can
+also run off below the data where every unit has an entry time: only the
+hazard from there on is in the likelihood, and it comes as near as one likes
+to a constant. A fit no higher than that of ``ExponentialAH``, whose baseline
+is a constant hazard, is on its way there. It says so in a warning, and its
+``maximum`` is ``"no finite maximum"``: use ``ExponentialAH``.
+
 Likelihood-ratio bounds are offered on an Exponential baseline
 (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull (``WeibullAH``)
 and a Gompertz (``AH(Gompertz)``), where they were checked against an
