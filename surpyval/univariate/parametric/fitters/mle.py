@@ -2407,12 +2407,24 @@ def _prove_the_offset(
     return _Search(res, search.optimizer, True), proven[2], on_it
 
 
+#: How far before the first failure, in ranges of the failures, an offset is
+#: from where the likelihood is so level that a search can stop short.
+_FAR_OFFSET = 2.0
+
+
 def _to_the_formula(
     model: "Parametric", fun: Callable[..., Any], search: _Search
 ) -> _Search:
     """``search``, or the highest peak of a Gamma with an offset on complete
     data (``fitters.offset_formula``) where the search stopped short of it,
-    as it does far out on the way to the Normal."""
+    as it does far out on the way to the Normal: asked where it is not
+    verified, or far enough out (:data:`_FAR_OFFSET`)."""
+    values = model.fitting_info["inv_trans"](np.asarray(search.res.x, float))
+    x = np.asarray(model.surv_data.x_o, dtype=float)
+    if search.verified and x.size:
+        near = np.min(x) - values[0] <= _FAR_OFFSET * np.ptp(x)
+        if near:
+            return search
     found = higher_by_formula(
         model.dist, model.surv_data, float(search.res.fun)
     )

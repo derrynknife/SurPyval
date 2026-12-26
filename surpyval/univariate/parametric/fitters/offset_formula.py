@@ -97,12 +97,12 @@ def _q(t: _Array) -> "tuple[_Array, _Array]":
     u = np.where(small, 1.0, t)
     first = (u - np.log1p(u)) / u**2
     second = 1.0 / (u * (1.0 + u)) - 2.0 * first / u
-    k = np.arange(9)
-    powers = (-t[..., None]) ** k
-    return (
-        np.where(small, powers @ (1.0 / (k + 2.0)), first),
-        np.where(small, powers @ (-(k + 1.0) / (k + 3.0)), second),
-    )
+    if np.any(small):
+        k = np.arange(9)
+        powers = (-t[small][:, None]) ** k
+        first[small] = powers @ (1.0 / (k + 2.0))
+        second[small] = powers @ (-(k + 1.0) / (k + 3.0))
+    return first, second
 
 
 def _shape_gap(t: _Array) -> _Array:
@@ -137,20 +137,19 @@ class _Ages(NamedTuple):
     #: That at the first age
     first: float
 
-    def sums(self, s: _Array) -> "tuple[_Array, ...]":
-        """At each ``s``, the terms of ``C``, ``C'``, ``C''``, ``D / s^2`` and
-        its slope."""
+    def sums(self, s: _Array, logs: bool = True) -> "tuple[_Array, ...]":
+        """At each ``s``, the terms of ``C``, ``C'``, ``C''`` and, for
+        ``logs``, of ``D / s^2`` and its slope."""
         t = s[:, None] * self.d
-        w = 1.0 + t
+        d = self.d / (1.0 + t)
+        first = self.share * self.d * d
+        second = -first * d
+        third = -2.0 * second * d
+        if not logs:
+            return first, second, third
         q, q1 = _q(t)
-        d, n = self.d, self.share
-        return (
-            n * d**2 / w,
-            -n * d**3 / w**2,
-            2.0 * n * d**4 / w**3,
-            n * d**2 * q,
-            n * d**3 * q1,
-        )
+        some = self.share * self.d**2
+        return first, second, third, some * q, some * self.d * q1
 
 
 class _Slope(NamedTuple):
@@ -160,27 +159,37 @@ class _Slope(NamedTuple):
     ages: _Ages
     gamma: bool
 
-    def at(self, s: _Array) -> "tuple[_Array, _Array]":
-        C, C1, _, A, _ = (np.sum(v, axis=1) for v in self.ages.sums(s))
-        size = np.sum(np.abs(self.ages.sums(s)[1]), axis=1)
+    def sums(self, s: _Array) -> "tuple[_Array, ...]":
+        return self.ages.sums(s, self.gamma)
+
+    def at(
+        self, s: _Array, sums: "tuple[_Array, ...] | None" = None
+    ) -> "tuple[_Array, _Array]":
+        sums = self.sums(s) if sums is None else sums
+        C, C1 = np.sum(sums[0], axis=1), np.sum(sums[1], axis=1)
         if self.gamma:
+            A = np.sum(sums[3], axis=1)
             B = C / (1.0 + s * s * C)
             part = _shape_gap(s * s * B) * B
             return A - part, A + part
+        size = np.sum(np.abs(sums[1]), axis=1)
         return (
             1.5 * s * C - 0.5 * C1 / C,
             1.5 * s * C + 0.5 * size / C,
         )
 
-    def bend(self, low: _Array, high: _Array) -> _Range:
-        ends = self.ages.sums(low), self.ages.sums(high)
-        C, C1, C2, A, A1 = (
+    def bend(
+        self, low: _Array, high: _Array, ends: "tuple | None" = None
+    ) -> _Range:
+        ends = ends or (self.sums(low), self.sums(high))
+        ranges = [
             (
                 np.sum(np.minimum(a, b), axis=1),
                 np.sum(np.maximum(a, b), axis=1),
             )
             for a, b in zip(*ends)
-        )
+        ]
+        C, C1, C2 = ranges[:3]
         over = 1.0 / C[1], 1.0 / C[0]
         if not self.gamma:
             ratio = _mul(C1, over)
@@ -194,6 +203,7 @@ class _Slope(NamedTuple):
                 _less(_mul(_mul(C2, over), (half, half))),
                 _mul(square, (half, half)),
             )
+        A1 = ranges[4]
         s2 = low**2, high**2
         whole = 1.0 + s2[0] * C[0], 1.0 + s2[1] * C[1]
         # (B rises with C and falls with s; t = s^2 B rises with both)
@@ -219,8 +229,8 @@ class _Turns(NamedTuple):
     starts: int
 
 
-def _signs(f: _Slope, s: _Array) -> _Array:
-    value, size = f.at(s)
+def _signs(f: _Slope, s: _Array, sums: Any = None) -> _Array:
+    value, size = f.at(s, sums)
     return np.where(np.abs(value) > _ROUNDING * size, np.sign(value), 0.0)
 
 
@@ -236,13 +246,14 @@ def _turns(f: _Slope, end: float) -> "_Turns | None":
             return None
         middle, half = 0.5 * (low + high), 0.5 * (high - low)
         value, size = f.at(middle)
-        bend = f.bend(low, high)
+        sums = f.sums(low), f.sums(high)
+        bend = f.bend(low, high, sums)
         room = np.abs(value) - _ROUNDING * size
         clear = room > half * np.maximum(np.abs(bend[0]), np.abs(bend[1]))
         # (the slope's own rounding)
         least = 1e-9 * (np.abs(bend[0]) + np.abs(bend[1]))
         one_way = (bend[0] > least) | (bend[1] < -least)
-        ends = np.stack([_signs(f, low), _signs(f, high)])
+        ends = np.stack([_signs(f, low, sums[0]), _signs(f, high, sums[1])])
         if f.gamma:
             # J is 0 at s = 0, and has the sign of its slope beside it
             at_0 = low == 0
@@ -276,7 +287,10 @@ def _falls_to_the_first(ages: _Ages, e: float) -> bool:
     f = ages.first
     rest = ages.d > -1.0
     others = ages._replace(d=ages.d[rest], share=ages.share[rest])
-    ends = others.sums(np.array([1.0 - e])), others.sums(np.array([1.0]))
+    ends = (
+        others.sums(np.array([1.0 - e]), False),
+        others.sums(np.array([1.0]), False),
+    )
     c, c1 = (
         (float(np.sum(np.minimum(a, b))), float(np.sum(np.maximum(a, b))))
         for a, b in list(zip(*ends))[:2]
@@ -389,7 +403,7 @@ def _end(ages: _Ages, gamma: bool) -> "float | None":
 
     for k in range(2, 45):
         e = 0.5**k
-        C = np.sum(ages.sums(np.array([1.0 - e]))[0])
+        C = np.sum(ages.sums(np.array([1.0 - e]), False)[0])
         if e <= 0.25 * ages.first and 1.0 / (1.0 + (1.0 - e) ** 2 * C) <= (
             0.25 * ages.first
         ):
