@@ -1,9 +1,11 @@
 """The bounds of the renewal processes on each unit's next failure, against
 answers worked out here (#1602)."""
 
+import warnings
+
 import numpy as np
 import pytest
-from scipy.optimize import brentq
+from scipy.optimize import brentq, minimize
 from scipy.stats import chi2, norm
 
 from surpyval import recurrent
@@ -265,6 +267,105 @@ def _falling():
         c += [0] * (len(times) - 1) + [1] * watched
         i += [item] * (len(times) - 1 + watched)
     return np.array(x), np.array(i), np.array(c)
+
+
+# -- a restoration parameter without an upper end -----------------------------
+
+
+def _kijima(kind, seed, units, failures, alpha, beta, q):
+    """Units watched to their last failure, repaired as Kijima's model I or
+    II has it."""
+    rng = np.random.default_rng(seed)
+    x, i = [], []
+    for unit in range(units):
+        now = age = 0.0
+        for _ in range(failures):
+            need = rng.exponential()
+            gap = alpha * ((age / alpha) ** beta + need) ** (1 / beta) - age
+            now += gap
+            age = age + q * gap if kind == "i" else q * (age + gap)
+            x.append(now)
+            i.append(unit)
+    return np.array(x), np.array(i)
+
+
+def test_a_ratio_bound_at_an_infinite_repair_parameter():
+    # As q goes to infinity (and the shape to 1) Kijima's first model has
+    # one constant rate up to a unit's first failure and another after it.
+    # The bound of the time to the next lies there: 5.3494, where the
+    # search over q stops at 5.328 (up to 4% short on other samples).
+    x, i = _kijima("i", [5, 19], 3, 8, 8.0, 1.3, 0.4)
+    model = GeneralizedRenewal.fit(x, i)
+    first = np.array([x[i == u].min() for u in range(3)])
+    T1 = first.sum()
+    T2 = sum(x[i == u].max() for u in range(3)) - T1
+    n1, n2 = 3, 21
+
+    def beyond(rate):
+        # (twice the fall of the log-likelihood, less the critical value)
+        log_lik = n1 * np.log(n1 / T1) - n1 + n2 * np.log(rate) - rate * T2
+        fall = -log_lik - model._neg_ll(np.asarray(model.params))
+        return 2 * fall - chi2.ppf(0.95, 1)
+
+    slowest = brentq(beyond, 1e-3 * n2 / T2, n2 / T2, xtol=1e-14)
+    with warnings.catch_warnings():
+        # (numpy's of an all-nan slice was one)
+        warnings.simplefilter("error", RuntimeWarning)
+        got = model.next_failure_qf_cb(0.5, method="lr")
+        unit = int(np.argmin(got[:, 1]))
+        sf = model.next_failure_sf_cb(got[unit, 1], method="lr")
+    # (a unit whose end lies at an ordinary q has a wider one)
+    assert got[:, 1].min() == pytest.approx(np.log(2) / slowest, rel=1e-4)
+    # and there the chance to run that long has the bound of one half
+    assert sf[unit, 1] == pytest.approx(0.5, rel=1e-4)
+
+
+def test_a_ratio_bound_at_an_infinite_q_of_kijima_s_second_model():
+    # Its limit is a constant rate after n failures of exp(a + b n).
+    x, i = _kijima("ii", [6, 3], 5, 4, 8.0, 1.3, 0.5)
+    model = GeneralizedRenewal.fit(x, i, kijima="ii")
+    gaps = np.array([np.diff(x[i == u], prepend=0.0) for u in range(5)])
+    n = np.arange(4)
+
+    def neg_ll(at):
+        return -np.sum(at[0] + at[1] * n - np.exp(at[0] + at[1] * n) * gaps)
+
+    best = minimize(neg_ll, [-1.5, 0.1], method="BFGS", options={"gtol": 1e-9})
+    left = chi2.ppf(0.95, 1) - 2 * (
+        best.fun - model._neg_ll(np.asarray(model.params))
+    )
+    got = model.next_failure_qf_cb(0.5, method="lr")
+    slower = furthest(
+        neg_ll,
+        best.x,
+        [(None, None)] * 2,
+        lambda at: -at[0] - 4 * at[1],
+        left,
+        1,
+    )
+    assert got[:, 1].min() == pytest.approx(
+        np.log(2) * np.exp(slower), rel=2e-4
+    )
+    # The first unit's lower end lies on the way there, near q = 100: the
+    # search from the fit, at q = 0, stopped at 2.70.
+    fun, others = model._restricted_maximum(100.0, [np.array([5.7, 1.01])])
+    left = chi2.ppf(0.95, 1) - 2 * (fun - model._neg_ll(model.params))
+
+    def log_time(params):
+        at = model.with_params(params)
+        states = at._units_after(at_the_end, None)
+        return np.log(at.next_failure_qf(0.5, states=states)[0])
+
+    at_the_end = model._histories(None)
+    want = furthest(
+        model._neg_ll,
+        np.r_[100.0, others],
+        model._parameter_bounds(),
+        log_time,
+        left,
+        -1,
+    )
+    assert got[0, 0] == pytest.approx(np.exp(want), rel=5e-4)
 
 
 # -- with covariates ----------------------------------------------------------
