@@ -15,7 +15,7 @@ comes out. A range takes the neighbours (:func:`_down`, :func:`_up`; the
 formula is that of Rump, Zimmermann, Boldo and Melquiond, 2009, "Computing
 predecessor and successor in rounding to nearest", BIT 49, 419-431). One thing
 is taken on trust: that ``exp``, ``expm1``, ``log`` and ``log1p`` as numpy has
-them are within 8 units in the last place (:data:`_TRUSTED`; numpy's own tests
+them are within 8 units in the last place (:data:`_ALLOWED`; numpy's own tests
 hold them to 1). The special functions are not scipy's: each is a series or a
 continued fraction here, with a bound on what is left out.
 
@@ -55,8 +55,11 @@ _U = 2.0**-53
 _PHI = _U * (1.0 + 2.0 * _U)
 _TINY = 5e-324
 _MAX = float(np.finfo(float).max)
-#: The relative error allowed for in numpy's exp, expm1, log and log1p
-_TRUSTED = 16.0 * _U
+#: The relative error allowed for in numpy's exp, expm1, log and log1p, and
+#: what a range is widened by for it: two half units more, for the rounding
+#: of the widening itself
+_ALLOWED = 16.0 * _U
+_TRUSTED = 18.0 * _U
 
 
 def _down(r: Array) -> Array:
@@ -79,9 +82,9 @@ def _up(r: Array) -> Array:
 
 def _down_sum(r: Array) -> Array:
     """:func:`_down` for a sum or a difference, which is exact where it is
-    0 or too small to have all its digits."""
+    0."""
     r = np.minimum(r, _MAX)
-    out = np.asarray(r - _PHI * np.abs(r))
+    out = np.asarray(r - (_PHI * np.abs(r) + _TINY * (r != 0)))
     if out.size and np.isnan(np.min(out)):
         out = np.where(np.isnan(out), -np.inf, out)
     return out
@@ -89,7 +92,7 @@ def _down_sum(r: Array) -> Array:
 
 def _up_sum(r: Array) -> Array:
     r = np.maximum(r, -_MAX)
-    out = np.asarray(r + _PHI * np.abs(r))
+    out = np.asarray(r + (_PHI * np.abs(r) + _TINY * (r != 0)))
     if out.size and np.isnan(np.max(out)):
         out = np.where(np.isnan(out), np.inf, out)
     return out
@@ -204,16 +207,17 @@ class Iv:
     __rmul__ = __mul__
 
     def inverse(self) -> Iv:
-        """``1 / x``: no bound on a side where the range reaches 0."""
+        """``1 / x``: no bound above where the range reaches 0, at which it
+        is taken as infinity."""
         with np.errstate(divide="ignore", invalid="ignore"):
             low, high = 1.0 / self.hi, 1.0 / self.lo
         across = (self.lo < 0) & (self.hi > 0)
         low = np.where(across | (self.hi == 0), -np.inf, low)
-        high = np.where(across | (self.lo == 0), np.inf, high)
+        high = np.where(across | (self.lo == 0) | (self.hi == 0), np.inf, high)
         low, high = _down(low), _up(high)
         # (the sign is known, whatever the last digit)
         low = np.where((self.lo >= 0) & (low < 0) & (self.hi > 0), 0.0, low)
-        high = np.where((self.hi <= 0) & (high > 0) & (self.lo < 0), 0.0, high)
+        high = np.where((self.hi < 0) & (high > 0), 0.0, high)
         return Iv(low, high)
 
     def __truediv__(self, other: Any) -> Iv:
@@ -357,6 +361,16 @@ class Jet:
             self.order,
         )
 
+    def _no_slope(self, none: Array) -> Jet:
+        """This, with no bound on its derivatives in the parameters it
+        depends on where ``none``."""
+        return Jet(
+            self.v,
+            {i: _unless(none, x) for i, x in self.g.items()},
+            {k: _unless(none, x) for k, x in self.h.items()},
+            self.order,
+        )
+
     def __neg__(self) -> Jet:
         return self._each(lambda x: -x)
 
@@ -381,7 +395,9 @@ class Jet:
     def __mul__(self, other: Number) -> Jet:
         if not isinstance(other, Jet):
             k = _iv(other)
-            return self._each(lambda x: x * k)
+            scaled = self._each(lambda x: x * k)
+            jumps = _holds_0(self.v) & _unbounded(k)
+            return scaled._no_slope(jumps) if np.any(jumps) else scaled
         if other is self:
             return self.square()
         a, b = self, other
@@ -401,7 +417,11 @@ class Jet:
                     if i == j:
                         term = 2.0 * term
                     _add_to(h, (min(i, j), max(i, j)), term)
-        return Jet(a.v * b.v, g, h, order)
+        out = Jet(a.v * b.v, g, h, order)
+        # (0 times infinity is 0, next to which there is any number)
+        jumps = _holds_0(a.v) & _unbounded(b.v)
+        jumps = jumps | (_holds_0(b.v) & _unbounded(a.v))
+        return out._no_slope(jumps) if order and np.any(jumps) else out
 
     __rmul__ = __mul__
 
@@ -472,9 +492,17 @@ class Jet:
         )
 
 
+def _holds_0(x: Iv) -> Array:
+    return (x.lo <= 0) & (x.hi >= 0)
+
+
+def _unbounded(x: Iv) -> Array:
+    return np.isinf(x.lo) | np.isinf(x.hi)
+
+
 def _unless_0(x: Iv, y: Iv) -> Iv:
     """``y``, and no bound where ``x`` can be 0."""
-    return _unless((x.lo <= 0) & (x.hi >= 0), y)
+    return _unless(_holds_0(x), y)
 
 
 def _unless(none: Array, y: Iv) -> Iv:
@@ -498,7 +526,7 @@ def _merged(a: dict, b: dict) -> dict:
 @functools.lru_cache(maxsize=1)
 def trusted() -> bool:
     """Whether numpy's ``exp``, ``expm1``, ``log`` and ``log1p`` are within
-    half of what is allowed for them (:data:`_TRUSTED`) at the stored exact
+    half of what is allowed for them (:data:`_ALLOWED`) at the stored exact
     values, on this machine: as whole arrays and one number at a time, which
     can take different paths. Where they are not nothing is called proven.
     (It can find them wrong; it does not prove them right.)"""
@@ -517,7 +545,7 @@ def trusted() -> bool:
         for found in (f(x), np.array([f(float(t)) for t in x])):
             # (exact, for numbers so close)
             off = np.abs((found - value) - rest)
-            if not np.all(off <= 0.5 * _TRUSTED * np.abs(value)):
+            if not np.all(off <= 0.5 * _ALLOWED * np.abs(value)):
                 return False
     return True
 
@@ -831,7 +859,10 @@ def _alternating(y: Array, coefficients: Sequence[Iv], tail: float) -> Iv:
         size = size / 16.0 + float(c.size)
     # Horner's rule is off by at most twice as many half units as there are
     # terms, of the sum of the terms' sizes; the coefficients by one more
-    left = tail * np.abs(y) ** len(coefficients) * (1.0 + 1e-12)
+    power = np.ones_like(y)
+    for _ in coefficients:
+        power = power * np.abs(y)
+    left = tail * power * (1.0 + 1e-12)
     left = left + 4.0 * (len(coefficients) + 2) * _U * size
     return Iv(total) + Iv(-left, left)
 
@@ -847,7 +878,7 @@ def _log1p_ratio_coefficients(order: int) -> list[Iv]:
         falling = 1.0
         for i in range(order):
             falling *= k - i
-        out.append(Iv((-1.0) ** k * falling) / float(k + 1))
+        out.append(Iv(-falling if k % 2 else falling) / float(k + 1))
     return out
 
 
@@ -858,7 +889,7 @@ def _exp_ratio_coefficients(order: int) -> list[Iv]:
         if j:
             factorial = factorial * float(j)
         k = j + order
-        out.append(Iv((-1.0) ** k) / (factorial * float(k + 1)))
+        out.append(Iv(-1.0 if k % 2 else 1.0) / (factorial * float(k + 1)))
     return out
 
 
@@ -1055,11 +1086,14 @@ def power(x: Any, p: Any) -> Any:
     as the power they come to is above 0."""
     xv = x.v if isinstance(x, Jet) else _iv(x)
     a = p.v if isinstance(p, Jet) else _iv(p)
-    u, less, below = iv_log(xv), a - 1.0, xv.lo < 0
+    u, less = iv_log(xv), a - 1.0
+    # Undefined below 0; and 0^p jumps at p = 0
+    below = xv.lo < 0
+    jumps = below | ((xv.lo <= 0) & _holds_0(a))
     order = min((k.order for k in (x, p) if isinstance(k, Jet)), default=0)
 
     def part(power: Iv, k: int) -> Iv:
-        return _unless(below, _power_log(u, power, k))
+        return _unless(jumps, _power_log(u, power, k))
 
     slopes: list[Iv] = []
     bends: dict[tuple[int, int], Iv] = {}
@@ -1067,11 +1101,12 @@ def power(x: Any, p: Any) -> Any:
         slopes = [a * part(less, 0), part(a, 1)]
     if order == 2:
         bends = {
-            (0, 0): _unless(below, a * less * part(a - 2.0, 0)),
+            (0, 0): _unless(jumps, a * less * part(a - 2.0, 0)),
             (0, 1): part(less, 0) + a * part(less, 1),
             (1, 1): part(a, 2),
         }
-    return chain_of([x, p], part(a, 0), slopes, bends)
+    value = _unless(below, _power_log(u, a, 0))
+    return chain_of([x, p], value, slopes, bends)
 
 
 def log1mexp(x: Any) -> Any:

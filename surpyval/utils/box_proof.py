@@ -6,6 +6,9 @@ needed but the formula. The model writes its log-likelihood with the functions
 of :mod:`surpyval.utils.enclosures`, which then hold it, and its first and
 second derivatives, over a whole box of parameters at once, rounding included.
 
+The theorems and their proofs are in ``docs/proofs/general_prover.rst``;
+what follows is the short of it.
+
 **The peak** (:func:`peak`). In units of standard errors, ``t = S u`` with
 ``S`` a root of the inverse of the information at the fit, let every second
 derivative over a box round the fit be within ``e < 1`` of minus the identity
@@ -42,14 +45,14 @@ where one of these is no higher than the level ``K`` asked about:
    the box the plane there is close to that height, so that boxes next to the
    peak need not be small.
 
-or where the slope in one parameter keeps its sign over the box, ``L`` has a
-finite upper end there, and the box is not at the end of the region that the
-slope points to. A point of it cannot be the region's highest: ``L`` rises
-from it, inside the region. (``L`` is continuous where it is finite, falls
-continuously to minus infinity where that ends, and the region is closed and
-bounded, so there is a highest point.) If the box is at that end, ``L`` is at
-most what it is on the box's face there, and only that has to be looked at.
-Any other box is halved.
+or where the slope in one parameter keeps its sign over the box, every slope
+in it is bounded, ``L`` has a finite upper end there, and the box is not at the
+end of the region that the slope points to. ``L`` does not come as close as one
+likes to its highest value over the region there: bounded slopes make it
+continuous, and it rises from each point, inside the region. If the box is at
+that end, ``L`` is at most what it is on the box's face there (whether or not
+the slopes are bounded), and only that has to be looked at. Any other box is
+halved.
 
 So when no box is left, the highest point of the region is in the peak's box,
 or in a box whose ceiling was found, and then no higher than ``K``. A box that
@@ -72,27 +75,29 @@ each is met:
 2. ``outside`` is a ceiling for the *same* ``terms``, constants and weights
    included, for *every* value that the parameters can have outside the
    region, and for what it tends to as they run off. It is worked out with
-   ranges, and is the upper end.
+   ranges, and is the upper end. The best that a search or a grid found on an
+   edge is a floor, and not a ceiling.
 3. The region, its ends included, is in the parameter space. If an end is not
    a value of the model (a rate of 0), "proven" still says that nothing is
    higher, but the highest point may be on that end, and then the model has
    no maximum: say so where the fit is there, and do not use ``exists``.
 4. ``outside=-inf`` says that there is nothing outside: the region is the
    whole parameter space, which is then closed and bounded.
-5. ``L`` is continuous where it is finite, falls continuously to minus
-   infinity where that ends, and is never plus infinity. The functions of
-   ``enclosures`` keep to it where the upper end is finite, but for two that
-   can jump and stay bounded: ``1 / x`` at ``x = 0``, inside a function that
-   levels off (``log_expit(-1 / p)``), and ``power(x, p)`` where ``x`` and
-   ``p`` are both 0. There the top may only be tended to, and reached by no
-   parameters. So :func:`prove_maximum` says that a maximum exists only where
-   nothing but the peak's box is as high as the fit, or where the author says
-   that ``L`` is ``continuous``. A function of one's own (``Jet.chain``) has
-   to keep to all this, and to hold the value and both derivatives over the
-   whole range.
+5. For ``exists`` with ``continuous=True`` alone: ``L`` is continuous on the
+   region, with values from minus infinity up. A formula can jump and stay
+   bounded: at ``1 / x`` with ``x = 0``, inside a function that levels off
+   (``log_expit(-1 / p)``), at ``power(x, p)`` where both are 0, at a
+   product of 0 and infinity, and at infinity less infinity (``log(x) -
+   log(y)`` where both are 0). There the top may only be tended to, and
+   reached by no parameters. "Proven", "higher" and ``only_one`` do not need
+   it: next to such a point the slopes have no bound, or one on the side
+   that the jump goes to, and what is said of them holds. A function of
+   one's own (``Jet.chain``) has to give ranges with no bound at the ends of
+   its domain and where it jumps, and to hold the value and both derivatives
+   over the whole range.
 6. ``lower`` and ``upper`` are given wherever the parameter space ends. The
-   box round a peak, and so a local maximum, is otherwise taken to be all
-   inside.
+   box round a peak, and so a local maximum, ``exists`` and ``only_one``, is
+   otherwise taken to be all inside.
 7. Nothing in ``terms`` uses the range of a parameter (``p[0].v``) as if it
    were a constant: its derivative would be lost.
 8. The data are the numbers meant: a change of units is made with ranges
@@ -369,12 +374,17 @@ def peak(
     assert here.slope is not None
     # (the norm of the slope at the fit, in units of standard errors)
     size = float(np.linalg.norm(here.slope.size[0, free]))
-    size *= 1.0 + 64.0 * _EPS
+    # (squares below 1e-324 are lost in it)
+    size = size * (1.0 + 64.0 * _EPS) + 1e-150
     value = float(here.value.hi[0])
-    if not np.isfinite(value):
+    if not (np.isfinite(value) and np.isfinite(here.value.lo[0])):
         return None
 
-    def judged(box: tuple[Array, Array], g: Iv, h: Iv) -> "Peak | None":
+    def judged(
+        box: tuple[Array, Array], over: Any, g: Iv, h: Iv
+    ) -> "Peak | None":
+        if not np.all(np.isfinite(over)):
+            return None
         return _peak_in(at, box, (low, high), S, free, size, g, h, within)
 
     def finished(found: Peak) -> Peak:
@@ -393,7 +403,12 @@ def peak(
         out = _in_parts(terms, lo, hi, 2, S)
         assert out.slope is not None and out.bend is not None
         for k in range(len(rooms)):
-            best = judged((lo[k], hi[k]), out.slope[k], out.bend[k])
+            best = judged(
+                (lo[k], hi[k]),
+                out.value.hi[k],
+                out.slope[k],
+                out.bend[k],
+            )
             if best is not None:
                 reached = rooms[k]
                 break
@@ -410,7 +425,9 @@ def peak(
         parts = _cut(lo[0], hi[0], (16, 8, 4, 3)[d - 1])
         out = _in_parts(terms, *parts, 2, S)
         assert out.slope is not None and out.bend is not None
-        found = judged((lo[0], hi[0]), _all(out.slope), _all(out.bend))
+        found = judged(
+            (lo[0], hi[0]), out.value.hi, _all(out.slope), _all(out.bend)
+        )
         if found is not None:
             return finished(found)
     return finished(best)
@@ -562,7 +579,8 @@ def _curved(bend: Iv, r: Array) -> Array:
     if not np.any(good):
         return out
     middle = 0.5 * (lo[good] + hi[good])
-    half = 0.5 * (hi[good] - lo[good])
+    # (with what r_i r_j loses where it is next to 0)
+    half = 0.5 * (hi[good] - lo[good]) + 1e-322 * bend.size[good]
     V = np.linalg.eigh(middle)[1]
     turned = np.swapaxes(V, 1, 2)
     size = np.abs(turned) @ (np.abs(middle) + half) @ np.abs(V)
@@ -573,10 +591,13 @@ def _curved(bend: Iv, r: Array) -> Array:
     others = np.abs(M) + wide
     others[:, diagonal, diagonal] = 0.0
     top = np.max(top + np.sum(others, axis=2), axis=1)
-    # V is within a few units of rounding of orthogonal (that is checked),
-    # and |V'x|^2 within as much of |x|^2
+    # V is within a few units of rounding of orthogonal (that is checked:
+    # the norm of V'V - 1 is at most d times its largest entry), and |V'x|^2
+    # within as much of |x|^2
     away = np.max(np.abs(turned @ V - np.eye(d)), axis=(1, 2))
-    top = np.where(away < 1e-12, top + 1e-11 * np.abs(top), np.inf)
+    top = np.where(
+        d * (away + 8.0 * d * _EPS) < 1e-12, top + 1e-11 * np.abs(top), np.inf
+    )
     out[good] = top
     return out
 
@@ -692,14 +713,18 @@ class _Search:
             over, _from_point(at.value.hi, at.slope, c - lo, hi - c, m, r)
         )
         keep = ~self.done(over, small)
-        # Where the slope keeps its sign: gone, or down to a face
+        # Where the slope keeps its sign: gone, or down to a face. Gone only
+        # where every slope along the box is finite, so that the likelihood
+        # is smooth at each point of it
+        flat = hi == lo
+        smooth = np.all(np.isfinite(slope.size) | flat, axis=1)
+        smooth &= bounded & self.by_slope
         for i in range(lo.shape[1]):
             known = keep & bounded & (hi[:, i] > lo[:, i])
             rises = known & (slope.lo[:, i] > 0)
             falls = known & (slope.hi[:, i] < 0)
             last, first = hi[:, i] >= self.hi[i], lo[:, i] <= self.lo[i]
-            if self.by_slope:
-                keep &= ~(rises & ~last) & ~(falls & ~first)
+            keep &= ~(smooth & ((rises & ~last) | (falls & ~first)))
             up, down = rises & last, falls & first
             lo[up, i] = hi[up, i]
             hi[down, i] = lo[down, i]
