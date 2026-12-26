@@ -125,7 +125,12 @@ def test_777_a_life_running_off_has_no_finite_maximum(family):
             model = GeneralizedRenewal.fit(x, dist=ExpoWeibull, kijima="ii")
     said = [str(w.message) for w in caught]
     assert len(said) == 1, said
-    assert said[0].startswith("No finite maximum: the ")
+    # (the G1 gaps are proven to have none; those of Kijima-II enter late,
+    # where nothing is proven, and their fit says so)
+    proven = family == "g1"
+    start = "No finite maximum" + ("" if proven else " found")
+    assert said[0].startswith(f"{start}: the ")
+    assert ("have a maximum is not known" in said[0]) == (not proven)
     assert "likelihood keeps increasing as its ExpoWeibull life runs off" in (
         said[0]
     )

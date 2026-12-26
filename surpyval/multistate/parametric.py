@@ -45,6 +45,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
     refused_in,
+    said_of_none,
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -64,8 +65,7 @@ _METHODS = ("wald", "lr", "bootstrap", "bca")
 #: How far past 0 or 1 a probability can be by the solvers' own accuracy, and
 #: the times looked at on the way to a length of stay
 _ROUNDED, _LOOKED = 1e-6, 65
-#: What ``warn_no_maximum`` and ``warn_unverified`` say of a search
-_NO_MAXIMUM = "No finite maximum: "
+#: What ``warn_unverified`` says of a search
 _UNVERIFIED = "did not reach a verified maximum of the likelihood"
 #: And what an additive hazards fit says where it is on the edge of its
 #: support
@@ -560,9 +560,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 if edge and not apart[h]:
                     continue
                 message: Any = w.message
-                if text.startswith(_NO_MAXIMUM):
-                    rest = text.removeprefix(_NO_MAXIMUM)
-                    message = f"{_NO_MAXIMUM}for {names[h]}, {rest}"
+                none = said_of_none(text)
+                if none is not None:
+                    message = f"{none[0]}for {names[h]}, {none[1]}"
                 warnings.warn_explicit(
                     message, w.category, w.filename, w.lineno
                 )
