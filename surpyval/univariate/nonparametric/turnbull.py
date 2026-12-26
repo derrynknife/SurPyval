@@ -934,7 +934,7 @@ def _warn_fit(
             "entry). Their contributions are conditional on their windows, so "
             "that costs them nothing, and the EM climbs towards the boundary "
             "instead of settling".format(npmle, where),
-            "The result is unreliable",
+            "The curve can be far from the truth",
             "raising `max_iter` will not help. "
             + _no_npmle_cause(npmle_reason).rstrip("."),
         )

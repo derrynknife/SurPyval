@@ -251,9 +251,33 @@ def test_kaplan_meier_that_ends_before_an_entry_has_no_maximum():
             [1, 3, 5, 6], tl=[0, 0, 4, 4], w=[0.3, 0.1, 0.7, 0.2]
         )
     assert weighted.maximum == "no finite maximum"
-    with pytest.warns(UserWarning, match="No finite maximum: the Turnbull"):
+    with pytest.warns(
+        UserWarning,
+        match="No finite maximum: the Turnbull.*far from the truth",
+    ):
         found = sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
     assert found.maximum == "no finite maximum"
+
+
+def test_with_late_entry_the_counts_can_leave_many_best_curves():
+    """Found failed at 2, last seen running at 1, and entered at 1 and still
+    running at 2: S(2) is a half, and S(1) is free unless a second unit was
+    last seen at 1 (docs/proofs/nonparametric.rst, Theorem 26)."""
+
+    def surviving(seen_at_1):
+        model = sp.Turnbull.fit(
+            [2, 1, 2],
+            c=[-1, 1, 1],
+            n=[1, seen_at_1, 1],
+            tl=[-np.inf, -np.inf, 1],
+            turnbull_estimator="Kaplan-Meier",
+        )
+        assert model.maximum == "verified"
+        return model.sf([1.0, 2.0])
+
+    assert surviving(1)[1] == pytest.approx(0.5, abs=1e-6)
+    assert 0.5 <= surviving(1)[0] <= 1.0
+    np.testing.assert_allclose(surviving(2), [1.0, 0.5], atol=1e-6)
 
 
 def test_the_proof_is_of_the_curve_that_is_reported():
