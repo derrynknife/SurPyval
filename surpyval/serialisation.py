@@ -28,6 +28,7 @@ records its meaning under ``"non_finite"`` -- ``{"inf": [...], "-inf":
 puts the original values back; see :func:`encode_non_finite`.
 """
 
+import copy
 import functools
 import inspect
 import itertools
@@ -41,6 +42,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from surpyval.utils.maximum_check import MaximumCheck
 
 # ``"model"`` tag -> defining module. The tag every class writes into
 # its dict is its own class name, so the registry only needs to find
@@ -1434,6 +1438,9 @@ def _read_checked(
             model.unit = unit
         except AttributeError:
             pass
+    from surpyval.utils.maximum_check import restore_existence
+
+    restore_existence(model, model_dict)
     # Only the core univariate parametric dictionary carries no "model"
     # tag; tagged models that also say "parametric" (mixtures, ...) keep
     # their parameters in other shapes.
@@ -1533,7 +1540,9 @@ _UNIT_ATTR = "_surpyval_unit"
 
 def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
     """``to_dict`` with the model's ``unit`` added where it has one, so a
-    dictionary without a unit is what it always was."""
+    dictionary without a unit is what it always was; and its
+    ``maximum_exists`` in the same way, where that is known and not said by
+    its ``maximum`` already."""
 
     @functools.wraps(to_dict)
     def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -1541,6 +1550,14 @@ def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
         unit = getattr(self, "unit", None)
         if isinstance(unit, str) and isinstance(out, dict):
             out["unit"] = unit
+        if isinstance(out, dict):
+            # Whether what it maximises has a highest point, of every model
+            from surpyval.utils.maximum_check import changed, existence_entry
+
+            out.update(existence_entry(self))
+            if changed(self):
+                # (what was proven is not of the parameters it is saved with)
+                out.pop("maximum_gap", None)
         return out
 
     setattr(wrapper, _UNIT_ATTR, True)
@@ -2016,6 +2033,25 @@ def _declared_methods(owner: Any) -> None:
         setattr(owner, "from_dict", classmethod(checked_from_dict(from_dict)))
 
 
+#: What a proof of a fit is kept as, and the attributes that hold what a
+#: model was fitted to be: its parameters, wherever a class keeps them.
+_PROOFS = ("maximum_gap", "_proof")
+PARAMETER_ATTRIBUTES = (
+    "params",
+    "coeffs",
+    "coefficients",
+    "beta",
+    "dist_params",
+    "phi_params",
+    "lfp_p",
+    "f0",
+    "gamma",
+    "hr",
+    "q",
+    "restoration",
+)
+
+
 class SerialisableMixin:
     """Shared ``to_json`` / ``from_json`` plumbing for serialisable
     models: every class keeps only its ``to_dict`` / ``from_dict``
@@ -2052,6 +2088,44 @@ class SerialisableMixin:
     #: names the items measured: a degradation model's unit ids.)
     unit: str | None = None
 
+    #: What the fit optimises, one of ``utils.maximum_check.MEASURES``,
+    #: where that is not a likelihood or the model's ``method``.
+    _optimises: ClassVar[str | None] = None
+    #: Whether the model was read from a dictionary, and what that said of
+    #: ``maximum_exists``, with the reason.
+    _read_back: bool = False
+    _saved_existence: tuple[bool, str] | None = None
+    #: What was proven when the model was fitted by another measure than a
+    #: likelihood, of which ``maximum`` does not speak.
+    _proof: "MaximumCheck | None" = None
+    #: The parameters that a proof is about, by attribute, as they were when
+    #: both were first there; see :meth:`__setattr__`.
+    _proven_params: dict[str, Any] | None = None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set an attribute, and keep a copy of the parameters
+        (``PARAMETER_ATTRIBUTES``) that a proof (``maximum_gap``,
+        ``_proof``) is about: ``maximum_check`` does not repeat it of
+        parameters that were changed since."""
+        super().__setattr__(name, value)
+        if name in _PROOFS:
+            self._keep_proven()
+        elif name in PARAMETER_ATTRIBUTES:
+            self._keep_proven(name)
+
+    def _keep_proven(self, *names: str, anew: bool = False) -> None:
+        """Copy the parameters ``names`` (all, by default) that have no copy
+        yet, where something is proven of them; ``anew``, all of them, for a
+        model that is the same fit put another way (in another unit)."""
+        own = self.__dict__
+        if all(own.get(proof) is None for proof in _PROOFS):
+            return
+        kept = {} if anew else dict(own.get("_proven_params") or {})
+        for name in names or PARAMETER_ATTRIBUTES:
+            if own.get(name) is not None and name not in kept:
+                kept[name] = copy.deepcopy(own[name])
+        own["_proven_params"] = kept
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if "_fields" in cls.__dict__:
@@ -2069,6 +2143,73 @@ class SerialisableMixin:
         shown = cls.__dict__.get("__repr__")
         if callable(shown) and not getattr(shown, _UNIT_ATTR, False):
             setattr(cls, "__repr__", _shows_unit(shown))
+
+    @property
+    def maximum_exists(self) -> bool | None:
+        """Whether what the fit optimises (the likelihood, most often) has
+        a best value at all: ``True`` where it is proven that some
+        parameter values are the best, whether or not the fit is at them;
+        ``False`` where it is proven that none are, as others are always
+        better; ``None`` where neither is known, or where the parameters do
+        not come from such a fit.
+
+        ``maximum`` says what the fit reached. One that is ``"verified"``
+        is proven to be the maximum, so there is one; one that is ``"not
+        proven"`` can have ``True`` here all the same.
+        :meth:`maximum_check` gives the reason.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> surv.Weibull.fit([4, 7, 9, 12, 15]).maximum_exists
+        True
+
+        With an offset, the Weibull's likelihood rises without limit as the
+        offset closes on the first failure:
+
+        >>> x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+        >>> surv.Weibull.fit(x, offset=True).maximum_exists
+        False
+        """
+        from surpyval.utils.maximum_check import existence
+
+        return existence(self).exists
+
+    def maximum_check(self) -> "MaximumCheck":
+        """Try to prove that the fit is the best there is, by an argument
+        that is too slow to make at every fit, and say what came of it.
+
+        The answer is one of: proven the best, within how much; proven to be
+        at a peak, though it is not known to be the highest or there is no
+        highest; proven that there is a best one, but not that the fit is
+        it; beaten, with the better parameters; proven that there is none;
+        or not known, and why. Of a fit that solves equations it is whether
+        the fit is a root of them. A fit that is ``"verified"`` was proven
+        when it was made, and is not proven again. The model is not changed:
+        to use better parameters, fit again from them.
+
+        Returns
+        -------
+        MaximumCheck
+            The answer (``status``), with ``maximum_exists``, ``gap``,
+            ``by``, ``params``, ``distance``, ``region`` and ``why``.
+
+        Raises
+        ------
+        ValueError
+            If the parameters do not come from a fit that looks for a best
+            value (given parameters, a posterior, a curve by a formula).
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> check = surv.Weibull.fit([4, 7, 9, 12, 15]).maximum_check()
+        >>> check.status, check.why
+        ('proven', 'proven when the model was fitted')
+        """
+        from surpyval.utils.maximum_check import maximum_check
+
+        return maximum_check(self)
 
     if TYPE_CHECKING:
         # The contract every user of this mixin fulfils, declared for

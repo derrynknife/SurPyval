@@ -471,7 +471,7 @@ def test_one_failure_in_three_at_the_first_time_can_have_a_maximum():
     # the skewness is above 0, so the likelihood rises from both limits
     x = [1.0, 1.0, 3.0, 3.0, 3.0, 5.0]
     data = sp.SurpyvalData(x=x)
-    assert read_data(sp.InverseGaussian, data, offset=True) == (None, None)
+    assert read_data(sp.InverseGaussian, data, offset=True) == Answer()
     exists, best = search_with_an_offset(
         "InverseGaussian", [("e", v) for v in x]
     )
