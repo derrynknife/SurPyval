@@ -82,12 +82,16 @@ beats `e^(b D(t))`, as `D(t) <= D(e) + n (t - e)`. So the log-likelihood goes to
 The corrections are uniform over the ages in the data, which are finitely many in a bounded range, so the expansion holds; a member above `V` proves a highest point by Theorem 2. (No exact failure is at the end of its window here.) []
 
 **(c) Mirror images.** `y` to `-y` turns failures and running units with late entry into failures and units found failed with right truncation, the Weibull's law of `W` into the GumbelLEV's, and leaves the Normal's and the Logistic's. So for units found failed or exact, `L = -inf` in all, (a) and (b) hold with the two extreme value rows exchanged: *exact both ways for the GumbelLEV*, with `sum_f y < h' sum (R^2 - y^2)/2`,
-`h' = n / sum (R - y)`; the Weibull and Gumbel have the Logistic's condition, mirrored. (But a GumbelLEV's failures at `y = R` fall under Theorem 6 for the rest of the argument; here they give no trouble: with all `L = -inf` and `R` finite the hazard argument is the Weibull's, where a failure at its own entry adds `log k + b y` alone.)
+`h' = n / sum (R - y)`; the Weibull and Gumbel have the Logistic's condition, mirrored.
+
+*With GumbelLEV failures at `y = R` this is not enough.* Mirrored they are Weibull failures at their own entry, which add `log k + b y` and no integral. The log-likelihood is still concave in `(log k, b)`, but its profile can then
+rise for ever as `b` grows, and Theorem 6 says when: if some `R_j < e` and `D >= 0`. So for such data there is a highest point exactly when the slope condition holds *and* not (some `R_j < e` and `D >= 0`): by concavity the profile rises from `b = 0` or not at all, and
+if it rises it has a highest point unless it rises without limit or to a limit; by Theorem 6 it goes to `-inf` when `D < 0` or no `R_j < e`. (If one age explains every row there is none, as always.)
 
 ## What this settles in the table of truncated fits
 
 - For any rows and windows, all seven (GumbelLEV: but for Theorem 6): there is a highest point *exactly when some member reaches the number to beat*. That is a theorem on the fit in hand, not on the data.
-- On the data alone: enough (Theorem 3), none (Theorem 4, Theorem 6), and exact for failures and running units with late entry for the Weibull and Gumbel in every case, for the other five when some unit was watched from the start.
+- On the data alone: enough (Theorem 3), none (Theorem 4, Theorem 6), and exact for failures and running units with late entry: for the Weibull and Gumbel in every case, for the other five when some unit was watched from the start; and the mirror images in (c).
 - Open: a condition on the data where the best limit is finite, for every other mix.
 - **Peaks:** nothing here says how many there are.
 - A known hazard ratio raises `S` to a power: the largest and smallest extreme value and the Logistic change tail by tail. Not done.
