@@ -55,10 +55,10 @@ def steep_windows(
     """Which windows ``(entry, end)`` have a log chance below :data:`STEEP`:
     by the survival to their entry, and else by the chance to fail by their
     end. ``shift`` is the offset, and ``form`` the support's start and
-    whether the model has a limited share and zeros. With a share a unit is
-    alive at its entry with at least that of those that never fail; a mass of
-    zeros is behind a unit that entered after 0, and in a window that begins
-    before it."""
+    whether the model has a limited share and zeros. With a share a unit in a
+    window that does not end is alive at its entry with at least the chance
+    never to fail; a mass of zeros is behind a unit that entered after 0, and
+    in a window that begins before it."""
     entry, end = window
     start, lfp, zi = form
     late = np.isfinite(entry) & (entry - shift > start)
@@ -76,7 +76,8 @@ def steep_windows(
             some[k] = ~(log >= STEEP)
         return some
 
-    alive = steep("log_sf", entry, late & behind & (not lfp))
+    ends = (not lfp) | np.isfinite(end)
+    alive = steep("log_sf", entry, late & behind & ends)
     ending = steep("log_ff", end, np.isfinite(end) & behind & ~alive)
     return alive, ending
 

@@ -189,6 +189,18 @@ def test_with_a_limited_share():
         )
 
 
+def test_with_a_limited_share_and_a_window_far_out_at_both_ends():
+    """Those that never fail are outside it, so the share cancels."""
+    rows = [(24.5, 24.5, -1, 1, 24.0, 26.0), *OTHERS]
+    params = (5.0, 0.4)
+    exact = exactly("Gumbel", rows, params, share=0.8)
+    for form in (LogLikelihood, LeanLikelihood):
+        ours = form(sp.Gumbel, data_of(rows), lfp=True)
+        assert ours(np.array([*params, 0.8])) == pytest.approx(
+            exact, rel=1e-12
+        )
+
+
 def test_ordinary_data_are_added_up_as_they_were(monkeypatch):
     def never(*args):
         raise AssertionError("taken given a window")
