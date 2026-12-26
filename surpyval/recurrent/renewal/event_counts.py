@@ -651,7 +651,7 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         if change <= tol:
             return
         moved = (
-            f"the last refinement changed it by up to {change:.2g}, so take "
+            f"the last refinements changed it by up to {change:.2g}, so take "
             "it as accurate to about that"
             if np.isfinite(change)
             else "it could not be refined once to check it"
