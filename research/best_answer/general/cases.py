@@ -26,10 +26,17 @@ def _value(terms, at):
     return bp.evaluate(terms, np.array([at]), np.array([at])).value
 
 
+#: ``b = 0`` and ``1 / q = 0``. (The frailty's charts end at ``1 / theta = 0``
+#: and at ``v = 0``, where the terms are minus infinity: no highest point.)
+_AT_LIMITS = ("counts_or_times", "loose", "end")
+
+
 def _joined(at, low, high, top, pieces, outside, level):
     """The searches of several charts, taken together: ``pieces`` are
-    ``(terms, lo, hi, whether the peak's box is in this chart)``."""
-    ceiling, boxes = outside, 0
+    ``(terms, lo, hi, whether the peak's box is in this chart)``. In a chart
+    of ``_AT_LIMITS`` an end is a limit and no value of the model, so that its
+    highest point only counts as one of the model where it is the peak."""
+    ceiling, limits, boxes = outside, -np.inf, 0
     status, point, left = "proven", None, None
     if not outside <= level:
         return dict(status="unfinished", why="outside", boxes=0)
@@ -45,13 +52,17 @@ def _joined(at, low, high, top, pieces, outside, level):
         )
         boxes += found.boxes
         ceiling = max(ceiling, found.ceiling)
+        if terms.__name__ in _AT_LIMITS:
+            limits = max(limits, found.ceiling)
+            if own and (top is None or top.within is None):
+                limits = np.inf
         if found.status != "proven":
             status, point, left = found.status, (k, found.point), found.left
             break
     out = dict(status=status, boxes=boxes, point=point, left=left)
     if status == "proven":
         out["gap"] = max(ceiling - low, top.gap if top else 0.0, 0.0)
-        out["exists"] = outside <= low
+        out["exists"] = outside <= low and limits <= low
         out["only_one"] = bool(
             top is not None and top.within is not None and ceiling < low
         )
@@ -88,7 +99,7 @@ def goel_okumoto(events, start, end, counts=(), start_b=None):
     lcw = en.log(cw)
     total = x.sum() + (cl * cn).sum()
 
-    def terms(p):
+    def counts_or_times(p):
         b = p[0]
         watched = (en.exp(-b * s) * wide * en.exp_ratio(b * wide)).sum()
         out = [-(b * total), -N * en.log(watched)]
@@ -97,8 +108,8 @@ def goel_okumoto(events, start, end, counts=(), start_b=None):
         return out
 
     guess = 1.0 / end.max() if start_b is None else start_b
-    at = bp.climb(terms, [guess], lower=[0.0])
-    here = _value(terms, at)
+    at = bp.climb(counts_or_times, [guess], lower=[0.0])
+    here = _value(counts_or_times, at)
     low, high = float(here.lo[0]), float(here.hi[0])
 
     # b >= B: each count's part, log((1 - e^-bw) / b), is at most -log b;
@@ -118,13 +129,13 @@ def goel_okumoto(events, start, end, counts=(), start_b=None):
             if outside <= low:
                 break
         B *= 1.5
-    top = bp.peak(terms, at, lower=[0.0], wide=True)
+    top = bp.peak(counts_or_times, at, lower=[0.0], wide=True)
     out = _joined(
         at,
         low,
         high,
         top,
-        [(terms, [0.0], [B], True)],
+        [(counts_or_times, [0.0], [B], True)],
         outside,
         low + 0.999 * WITHIN,
     )
@@ -521,7 +532,7 @@ def _weibull_gamma_frailty(x, c, group, start):
             out.append(en.log(w + steps) * having)
         return out
 
-    def end(p):
+    def farthest(p):
         """(v = exp(-kappa) / theta, log beta, w), v from 0"""
         v, b, w = p
         beta, S, A, a = shape(b)
@@ -551,12 +562,15 @@ def _weibull_gamma_frailty(x, c, group, start):
     bounds = {"lower": [-np.inf, -np.inf, 0.0]}
     if at[2] > 1:
         moved = [at[0] + np.log(at[2]), at[1], 1.0 / at[2]]
-        at = bp.climb(middle, moved, lower=[-np.inf, -np.inf, 1e-9])
+        # (a start past the least 1 / theta climbed to is put on it)
+        least = np.array([-np.inf, -np.inf, 1e-9])
+        at = bp.climb(middle, np.maximum(moved, least), lower=least)
         chart, terms, bounds = 1, middle, {}
         if at[0] > _FAR:
             moved = [np.exp(-at[0]), at[1], at[2]]
-            at = bp.climb(end, moved, lower=[1e-12, -np.inf, 1e-12])
-            chart, terms = 2, end
+            least = np.array([1e-12, -np.inf, 1e-12])
+            at = bp.climb(farthest, np.maximum(moved, least), lower=least)
+            chart, terms = 2, farthest
     here = _value(terms, at)
     low, high = float(here.lo[0]), float(here.hi[0])
     level = low + 0.999 * WITHIN
@@ -616,7 +630,7 @@ def _weibull_gamma_frailty(x, c, group, start):
     pieces = [
         (near, [K0, ends[0], 0.0], [K1, ends[1], 1.0], chart == 0),
         (middle, [K0, ends[0], 0.0], [_FAR, ends[1], 1.0], chart == 1),
-        (end, [0.0, ends[0], 0.0], [edge, ends[1], 1.0], chart == 2),
+        (farthest, [0.0, ends[0], 0.0], [edge, ends[1], 1.0], chart == 2),
     ]
     top = bp.peak(terms, at, wide=True, **bounds)
     if top is not None:

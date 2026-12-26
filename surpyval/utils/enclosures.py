@@ -16,16 +16,32 @@ formula is that of Rump, Zimmermann, Boldo and Melquiond, 2009, "Computing
 predecessor and successor in rounding to nearest", BIT 49, 419-431). One thing
 is taken on trust: that ``exp``, ``expm1``, ``log`` and ``log1p`` as numpy has
 them are within 8 units in the last place (:data:`_TRUSTED`; numpy's own tests
-hold them to 4). The special functions are not scipy's: each is a series or a
+hold them to 1). The special functions are not scipy's: each is a series or a
 continued fraction here, with a bound on what is left out.
 
-**Outside its domain** a log-likelihood is minus infinity. ``log`` of a range
-that reaches 0 or below has minus infinity as its lower end, and its
-derivatives have no bound, so that nothing is concluded from them.
+The four are compared with stored exact values, once in a process, before
+anything is called proven (:func:`trusted`).
+
+**Outside its domain** a log-likelihood is minus infinity: ``log`` of 0 or
+less is, here, and its slope over a range that reaches there is that of the
+part above 0, from a finite end up to infinity. So a slope known to be above
+0 says that the function rises wherever it is finite. And as it falls
+*continuously* to minus infinity at the end of its domain, a path along which
+it rises, from a point where it is finite, never leaves the domain. That step
+is what lets a search conclude from such a slope. A function that does not
+fall away like that at the end of its domain (``gammaln``, ``power``,
+``log1p_ratio``) has no bound at all over a range that reaches past it, and
+``1 / x`` has no bound on its derivatives over one that holds 0, where it
+jumps from one infinity to the other.
+
+**Numbers put in** are taken as exact, and have to be finite: one that is
+not is refused. ``x / s`` worked out in numpy is another number than the
+exact ratio; ``constant(x) / s`` holds the exact one.
 """
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Sequence
 from typing import Any, Union
 
@@ -84,7 +100,9 @@ def _times(a: Array, b: Array) -> Array:
     numbers as large as one likes, each of which gives 0."""
     r = np.asarray(a * b)
     if r.size and np.isnan(np.min(r)):
-        r = np.where(np.isnan(r), 0.0, r)
+        # (a nan that came in stays one: it ends as no bound)
+        known = ~(np.isnan(a) | np.isnan(b))
+        r = np.where(np.isnan(r) & known, 0.0, r)
     return r
 
 
@@ -104,6 +122,8 @@ class Iv:
 
     def __init__(self, lo: Any, hi: Any = None) -> None:
         self.lo: Array = np.asarray(lo, dtype=float)
+        if hi is None and self.lo.size and np.isnan(np.min(self.lo)):
+            raise ValueError("a nan has no range: take the row out")
         self.hi: Array = self.lo if hi is None else np.asarray(hi, dtype=float)
 
     def __repr__(self) -> str:
@@ -227,18 +247,43 @@ class Iv:
 
 
 def _iv(x: Any) -> Iv:
-    return x if isinstance(x, Iv) else Iv(x)
+    if isinstance(x, Iv):
+        return x
+    x = np.asarray(x, dtype=float)
+    if not np.all(np.isfinite(x)):
+        raise ValueError(
+            "a number put into a proof has to be finite: leave the row out, "
+            "or write its limit"
+        )
+    return Iv(x)
 
 
-def _with_error(total: Array, sizes: Array, terms: float) -> Array:
+#: A sum that leaves the numbers there are is taken again this much smaller
+_SMALLER = 2.0**-40
+
+
+def _with_error(
+    x: Array, terms: float, add: Callable[[Array], Array]
+) -> Array:
+    """A number above the sums ``add(x)`` of at most ``terms`` terms each."""
     # ``terms - 1`` additions in any order are off by at most that many
     # half units of the sum of the sizes (Jeannerod and Rump, 2013). That sum
     # is itself rounded, which the few terms more allow for.
-    with np.errstate(invalid="ignore"):
-        out = total + (terms + 8.0) * 2.0 * _U * sizes
-    out = np.where(np.isnan(out), np.inf, out)
-    # (a term of minus infinity, and none of plus infinity)
-    return np.where(total == -np.inf, -1e300, out)
+    share = (terms + 8.0) * 2.0 * _U
+    with np.errstate(invalid="ignore", over="ignore"):
+        total = add(x)
+        out = total + share * add(np.abs(x))
+        out = np.where(np.isnan(out), np.inf, out)
+        low = total == -np.inf
+        if np.any(low):
+            # A term is minus infinity, or the running total only passed the
+            # largest number, and may have come back
+            small = x * _SMALLER
+            again = add(small)
+            top = again + share * add(np.abs(small))
+            under = (again == -np.inf) | (top <= -2e300 * _SMALLER)
+            out = np.where(low, np.where(under, -1e300, np.inf), out)
+    return out
 
 
 def _sum_up(x: Array) -> Array:
@@ -247,26 +292,16 @@ def _sum_up(x: Array) -> Array:
         # Two levels, so that the allowance grows with the root of the rows
         k = 1024
         cut = n - n % k
-        parts = _sum_up(x[..., :cut].reshape(*x.shape[:-1], -1, k))
-        rest = [parts]
+        parts = [_sum_up(x[..., :cut].reshape(*x.shape[:-1], -1, k))]
         if cut < n:
-            rest.append(_sum_up(x[..., cut:])[..., None])
-        joined = np.concatenate(rest, axis=-1)
-        with np.errstate(invalid="ignore"):
-            total = np.sum(joined, axis=-1)
-        return _with_error(
-            total, np.sum(np.abs(joined), axis=-1), joined.shape[-1]
-        )
-    with np.errstate(invalid="ignore"):
-        total = np.sum(x, axis=-1)
-    return _with_error(total, np.sum(np.abs(x), axis=-1), n)
+            parts.append(_sum_up(x[..., cut:])[..., None])
+        x = np.concatenate(parts, axis=-1)
+    return _with_error(x, x.shape[-1], lambda t: np.sum(t, axis=-1))
 
 
 def _grouped_up(x: Array, starts: Array, longest: float) -> Array:
-    with np.errstate(invalid="ignore"):
-        total = np.add.reduceat(x, starts, axis=-1)
     return _with_error(
-        total, np.add.reduceat(np.abs(x), starts, axis=-1), longest
+        x, longest, lambda t: np.add.reduceat(t, starts, axis=-1)
     )
 
 
@@ -289,8 +324,11 @@ class Jet:
         v: Iv,
         g: "dict[int, Iv] | None" = None,
         h: "dict[tuple[int, int], Iv] | None" = None,
-        order: int = 2,
+        order: "int | None" = None,
     ) -> None:
+        # (with no slope given none is known, which is not a slope of 0)
+        if order is None:
+            order = 0 if g is None else 2
         self.v = v
         self.g: dict[int, Iv] = {} if g is None else g
         self.h: dict[tuple[int, int], Iv] = {} if h is None else h
@@ -407,8 +445,8 @@ class Jet:
     def inverse(self) -> Jet:
         return self.chain(
             Iv.inverse,
-            lambda x: -x.inverse().square(),
-            lambda x: 2.0 * x.inverse().square() * x.inverse(),
+            lambda x: _unless_0(x, -x.inverse().square()),
+            lambda x: _unless_0(x, 2.0 * x.inverse().square() * x.inverse()),
         )
 
     def sum(self) -> Jet:
@@ -434,6 +472,15 @@ class Jet:
         )
 
 
+def _unless_0(x: Iv, y: Iv) -> Iv:
+    """``y``, and no bound where ``x`` can be 0."""
+    return _unless((x.lo <= 0) & (x.hi >= 0), y)
+
+
+def _unless(none: Array, y: Iv) -> Iv:
+    return Iv(np.where(none, -np.inf, y.lo), np.where(none, np.inf, y.hi))
+
+
 def _add_to(into: dict, key: Any, term: Iv) -> None:
     into[key] = into[key] + term if key in into else term
 
@@ -443,6 +490,36 @@ def _merged(a: dict, b: dict) -> dict:
     for key, term in b.items():
         _add_to(out, key, term)
     return out
+
+
+# -- what is trusted ---------------------------------------------------------
+
+
+@functools.lru_cache(maxsize=1)
+def trusted() -> bool:
+    """Whether numpy's ``exp``, ``expm1``, ``log`` and ``log1p`` are within
+    half of what is allowed for them (:data:`_TRUSTED`) at the stored exact
+    values, on this machine: as whole arrays and one number at a time, which
+    can take different paths. Where they are not nothing is called proven.
+    (It can find them wrong; it does not prove them right.)"""
+    from surpyval.utils._exact_values import EXACT
+
+    functions = {
+        "exp": np.exp,
+        "expm1": np.expm1,
+        "log": np.log,
+        "log1p": np.log1p,
+    }
+    for name, table in EXACT.items():
+        # An argument, the exact value rounded, and what that leaves out
+        x, value, rest = np.array(table).T
+        f = functions[name]
+        for found in (f(x), np.array([f(float(t)) for t in x])):
+            # (exact, for numbers so close)
+            off = np.abs((found - value) - rest)
+            if not np.all(off <= 0.5 * _TRUSTED * np.abs(value)):
+                return False
+    return True
 
 
 # -- functions of a range -----------------------------------------------------
@@ -976,39 +1053,25 @@ def power(x: Any, p: Any) -> Any:
     """``x ** p`` for ``x >= 0``, either of which may depend on the
     parameters. Where ``x`` reaches 0 its derivatives have a bound as long
     as the power they come to is above 0."""
-    if not isinstance(x, Jet) and not isinstance(p, Jet):
-        return _power_log(iv_log(_iv(x)), _iv(p), 0)
-    if not isinstance(p, Jet):
-        a = _iv(p)
+    xv = x.v if isinstance(x, Jet) else _iv(x)
+    a = p.v if isinstance(p, Jet) else _iv(p)
+    u, less, below = iv_log(xv), a - 1.0, xv.lo < 0
+    order = min((k.order for k in (x, p) if isinstance(k, Jet)), default=0)
 
-        def log_of(t: Iv) -> Iv:
-            return iv_log(t)
+    def part(power: Iv, k: int) -> Iv:
+        return _unless(below, _power_log(u, power, k))
 
-        return x.chain(
-            lambda t: _power_log(log_of(t), a, 0),
-            lambda t: a * _power_log(log_of(t), a - 1.0, 0),
-            lambda t: a * (a - 1.0) * _power_log(log_of(t), a - 2.0, 0),
-        )
-    if not isinstance(x, Jet):
-        u = iv_log(_iv(x))
-        return p.chain(
-            lambda a: _power_log(u, a, 0),
-            lambda a: _power_log(u, a, 1),
-            lambda a: _power_log(u, a, 2),
-        )
-    u, a = iv_log(x.v), p.v
-    less = a - 1.0
     slopes: list[Iv] = []
     bends: dict[tuple[int, int], Iv] = {}
-    if min(x.order, p.order):
-        slopes = [a * _power_log(u, less, 0), _power_log(u, a, 1)]
-    if min(x.order, p.order) == 2:
+    if order:
+        slopes = [a * part(less, 0), part(a, 1)]
+    if order == 2:
         bends = {
-            (0, 0): a * less * _power_log(u, a - 2.0, 0),
-            (0, 1): _power_log(u, less, 0) + a * _power_log(u, less, 1),
-            (1, 1): _power_log(u, a, 2),
+            (0, 0): _unless(below, a * less * part(a - 2.0, 0)),
+            (0, 1): part(less, 0) + a * part(less, 1),
+            (1, 1): part(a, 2),
         }
-    return chain_of([x, p], _power_log(u, a, 0), slopes, bends)
+    return chain_of([x, p], part(a, 0), slopes, bends)
 
 
 def log1mexp(x: Any) -> Any:
@@ -1158,17 +1221,15 @@ def log_ndtr_between(a: Any, b: Any) -> Any:
     )
 
 
-def _only_above_0(f: Callable[[Iv], Iv]) -> Callable[[Iv], Iv]:
-    """``f``, and no bound for a range that reaches below 0."""
+def _only_from(least: float, f: Callable[[Iv], Iv]) -> Callable[[Iv], Iv]:
+    """``f``, and no bound for a range that reaches below ``least``."""
 
     def enclosed(t: Iv) -> Iv:
-        below = t.lo < 0
+        below = t.lo < least
         if not np.any(below):
             return f(t)
-        out = f(Iv(np.where(below, 1.0, t.lo), np.where(below, 1.0, t.hi)))
-        return Iv(
-            np.where(below, -np.inf, out.lo), np.where(below, np.inf, out.hi)
-        )
+        inside = Iv(np.where(below, 1.0, t.lo), np.where(below, 1.0, t.hi))
+        return _unless(below, f(inside))
 
     return enclosed
 
@@ -1178,19 +1239,20 @@ def gammaln(x: Any) -> Any:
     rises and its second derivative falls."""
     return _apply(
         x,
-        _only_above_0(_iv_gammaln),
-        _only_above_0(lambda t: monotone(_digamma_at, t)),
-        _only_above_0(lambda t: monotone(_trigamma_at, t, False)),
+        _only_from(0.0, _iv_gammaln),
+        _only_from(0.0, lambda t: monotone(_digamma_at, t)),
+        _only_from(0.0, lambda t: monotone(_trigamma_at, t, False)),
     )
 
 
 def log1p_ratio(y: Any) -> Any:
-    """``log(1 + y) / y``, which is 1 at 0 (``y > -1``)."""
+    """``log(1 + y) / y``, which is 1 at 0; no bound is given for a range
+    that reaches below -1."""
     return _apply(
         y,
-        lambda t: monotone(_log1p_ratio_at(0), t, False),
-        lambda t: monotone(_log1p_ratio_at(1), t),
-        lambda t: monotone(_log1p_ratio_at(2), t, False),
+        _only_from(-1.0, lambda t: monotone(_log1p_ratio_at(0), t, False)),
+        _only_from(-1.0, lambda t: monotone(_log1p_ratio_at(1), t)),
+        _only_from(-1.0, lambda t: monotone(_log1p_ratio_at(2), t, False)),
     )
 
 

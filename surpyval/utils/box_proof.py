@@ -42,18 +42,61 @@ where one of these is no higher than the level ``K`` asked about:
    the box the plane there is close to that height, so that boxes next to the
    peak need not be small.
 
-or where the slope in one parameter keeps its sign over the box, and the box
-is not at the end of the region that the slope points to. A point of it cannot
-be the region's highest: ``L`` rises from it, inside the region. (``L`` is
-continuous where it is finite and minus infinity elsewhere, and the region is
-closed and bounded, so there is a highest point.) If the box is at that end,
-only its face there has to be looked at. Any other box is halved.
+or where the slope in one parameter keeps its sign over the box, ``L`` has a
+finite upper end there, and the box is not at the end of the region that the
+slope points to. A point of it cannot be the region's highest: ``L`` rises
+from it, inside the region. (``L`` is continuous where it is finite, falls
+continuously to minus infinity where that ends, and the region is closed and
+bounded, so there is a highest point.) If the box is at that end, ``L`` is at
+most what it is on the box's face there, and only that has to be looked at.
+Any other box is halved.
 
-So when no box is left, the highest point of the region is in a box whose
-ceiling was found, and is no higher than ``K``.
+So when no box is left, the highest point of the region is in the peak's box,
+or in a box whose ceiling was found, and then no higher than ``K``. A box that
+a slope settled may hold points that are higher than ``K`` where the highest
+of all is in the peak's box and above ``K`` itself. So with a ``K`` below the
+top of the peak that is left out the slopes are not used that way.
 
 **Everything else** is the model's own argument: a ceiling for ``L`` outside
 the region (its ``outside``). :func:`prove_maximum` puts the three together.
+
+**What the author of a model's proof answers for.** The code refuses numbers
+that are not finite, a fit outside the region or the parameter space, and a
+region that reaches past the ends given for that space. The rest it cannot
+see. Go through this list, and say in the docstring of the model's proof how
+each is met:
+
+1. ``terms`` is the model's log-likelihood, up to a constant that depends on
+   no parameter, for every value in the region (compare the two at points of
+   *every* chart, not only at the fit).
+2. ``outside`` is a ceiling for the *same* ``terms``, constants and weights
+   included, for *every* value that the parameters can have outside the
+   region, and for what it tends to as they run off. It is worked out with
+   ranges, and is the upper end.
+3. The region, its ends included, is in the parameter space. If an end is not
+   a value of the model (a rate of 0), "proven" still says that nothing is
+   higher, but the highest point may be on that end, and then the model has
+   no maximum: say so where the fit is there, and do not use ``exists``.
+4. ``outside=-inf`` says that there is nothing outside: the region is the
+   whole parameter space, which is then closed and bounded.
+5. ``L`` is continuous where it is finite, falls continuously to minus
+   infinity where that ends, and is never plus infinity. The functions of
+   ``enclosures`` keep to it where the upper end is finite, but for two that
+   can jump and stay bounded: ``1 / x`` at ``x = 0``, inside a function that
+   levels off (``log_expit(-1 / p)``), and ``power(x, p)`` where ``x`` and
+   ``p`` are both 0. There the top may only be tended to, and reached by no
+   parameters. So :func:`prove_maximum` says that a maximum exists only where
+   nothing but the peak's box is as high as the fit, or where the author says
+   that ``L`` is ``continuous``. A function of one's own (``Jet.chain``) has
+   to keep to all this, and to hold the value and both derivatives over the
+   whole range.
+6. ``lower`` and ``upper`` are given wherever the parameter space ends. The
+   box round a peak, and so a local maximum, is otherwise taken to be all
+   inside.
+7. Nothing in ``terms`` uses the range of a parameter (``p[0].v``) as if it
+   were a constant: its derivative would be lost.
+8. The data are the numbers meant: a change of units is made with ranges
+   (``constant(x) / s``) or by a power of 2.
 
 The answers are "proven", "higher" with a point where ``L`` is above ``K``
 (which is a proof too), and "unfinished", with what was left when the budget
@@ -68,7 +111,7 @@ from typing import Any, NamedTuple, Union
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.enclosures import Iv, Jet
+from surpyval.utils.enclosures import Iv, Jet, trusted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, inverse_root
 
 Array = npt.NDArray
@@ -110,6 +153,8 @@ class Peak(NamedTuple):
     within: "Array | None"
     #: The same in standard errors, all parameters taken together.
     radius: float
+    #: The log-likelihood is at most this in the box.
+    top: float = np.inf
 
 
 class Found(NamedTuple):
@@ -194,6 +239,8 @@ def evaluate(
         total = parts[0].sum()
         for part in parts[1:]:
             total = total + part.sum()
+    if not isinstance(total, Jet):
+        raise ValueError("the terms do not depend on the parameters")
 
     def column(x: Iv) -> Iv:
         shape = (boxes, 1)
@@ -239,6 +286,8 @@ def _raised(total: Array, sizes: Array) -> Array:
 #: Half the width of the peak's box tried, in standard errors
 _ROOMS = (3.0, 2.0, 1.4, 1.0, 0.7, 0.5, 0.35, 0.25, 0.15, 0.1, 0.05, 0.02)
 _SMALL_ROOMS = (0.01, 3e-3, 1e-3, 1e-4)
+#: Those tried where any box will do
+_FEW = (0.1, 0.02)
 
 
 def _information(terms: Terms, at: Array) -> "tuple[Array, Array]":
@@ -253,12 +302,25 @@ def _bounded(
     lower: "npt.ArrayLike | None",
     upper: "npt.ArrayLike | None",
 ) -> tuple[Array, Array, Array]:
+    """The point and the ends of the parameter space, checked."""
     at = np.atleast_1d(np.asarray(at, dtype=float))
-    ends = [
-        np.full(at.size, end) if x is None else np.asarray(x, dtype=float)
+    low, high = (
+        (
+            np.full(at.size, end)
+            if x is None
+            else np.atleast_1d(np.asarray(x, dtype=float))
+        )
         for x, end in ((lower, -np.inf), (upper, np.inf))
-    ]
-    return at, np.atleast_1d(ends[0]), np.atleast_1d(ends[1])
+    )
+    if not np.all(np.isfinite(at)):
+        raise ValueError("the point has to be finite")
+    # (a nan fails every comparison)
+    if not np.all((low <= at) & (at <= high)):
+        raise ValueError(
+            "the point has to be in the parameter space, between `lower` "
+            "and `upper`"
+        )
+    return at, low, high
 
 
 def peak(
@@ -267,20 +329,22 @@ def peak(
     lower: "npt.ArrayLike | None" = None,
     upper: "npt.ArrayLike | None" = None,
     wide: bool = False,
+    within: float = PROVEN_WITHIN,
 ) -> "Peak | None":
-    """The largest box tried round ``at`` in which it is proven that nothing
-    is more than :data:`~surpyval.utils.maximum_proof.PROVEN_WITHIN` higher;
-    ``None`` where there is none.
+    """A box round ``at`` in which it is proven that nothing is more than
+    ``within`` higher; ``None`` where there is none.
 
     ``lower`` and ``upper`` are the ends of the parameter space, part of it.
     A parameter that is at one is taken to have its maximum there, and it is
     checked that the likelihood falls off it. The box never leaves them.
 
-    ``wide`` looks for a larger box still, by cutting it into parts and taking
+    ``wide`` looks for the largest, last by cutting it into parts and taking
     the worst of their second derivatives: for a search of the rest, which a
     small box leaves the flat top of the peak to.
     """
     at, low, high = _bounded(at, lower, upper)
+    if not trusted():
+        return None
     d = at.size
     slope, information = _information(terms, at)
     held = (at <= low) | (at >= high)
@@ -306,6 +370,17 @@ def peak(
     # (the norm of the slope at the fit, in units of standard errors)
     size = float(np.linalg.norm(here.slope.size[0, free]))
     size *= 1.0 + 64.0 * _EPS
+    value = float(here.value.hi[0])
+    if not np.isfinite(value):
+        return None
+
+    def judged(box: tuple[Array, Array], g: Iv, h: Iv) -> "Peak | None":
+        return _peak_in(at, box, (low, high), S, free, size, g, h, within)
+
+    def finished(found: Peak) -> Peak:
+        return found._replace(
+            top=float(np.nextafter(value + found.gap, np.inf))
+        )
 
     def boxed(room: Array) -> tuple[Array, Array]:
         reach = np.asarray(room)[:, None] * error
@@ -313,21 +388,21 @@ def peak(
 
     # The boxes from the largest down, a few at a time
     best, reached = None, 0.0
-    for rooms in (_ROOMS, _SMALL_ROOMS):
+    for rooms in (_ROOMS, _SMALL_ROOMS) if wide else (_FEW, _SMALL_ROOMS):
         lo, hi = boxed(np.asarray(rooms))
         out = _in_parts(terms, lo, hi, 2, S)
         assert out.slope is not None and out.bend is not None
         for k in range(len(rooms)):
-            best = _peak_in(
-                at, (lo[k], hi[k]), S, free, size, out.slope[k], out.bend[k]
-            )
+            best = judged((lo[k], hi[k]), out.slope[k], out.bend[k])
             if best is not None:
                 reached = rooms[k]
                 break
         if best is not None:
             break
-    if not wide or d > 4 or best is None:
-        return best
+    if best is None:
+        return None
+    if not wide or d > 4:
+        return finished(best)
     for room in _ROOMS:
         if room <= reached:
             break
@@ -335,12 +410,10 @@ def peak(
         parts = _cut(lo[0], hi[0], (16, 8, 4, 3)[d - 1])
         out = _in_parts(terms, *parts, 2, S)
         assert out.slope is not None and out.bend is not None
-        found = _peak_in(
-            at, (lo[0], hi[0]), S, free, size, _all(out.slope), _all(out.bend)
-        )
+        found = judged((lo[0], hi[0]), _all(out.slope), _all(out.bend))
         if found is not None:
-            return found
-    return best
+            return finished(found)
+    return finished(best)
 
 
 def _cut(lo: Array, hi: Array, parts: int) -> tuple[Array, Array]:
@@ -362,20 +435,28 @@ def _all(x: Iv) -> Iv:
 def _peak_in(
     at: Array,
     box: tuple[Array, Array],
+    space: tuple[Array, Array],
     S: Array,
     free: Array,
     size: float,
     slope: Iv,
     bend: Iv,
+    allowed: float,
 ) -> "Peak | None":
     lo, hi = box
+    low, high = space
+    # (a box so narrow that it rounds to nothing says nothing)
+    if not np.all(((lo < at) & (at < hi))[free]):
+        return None
     d, k = at.size, free.size
     inward = np.ones(d, dtype=bool)
     inward[free] = False
     for i in np.flatnonzero(inward):
         # The likelihood falls off the edge, over the whole box
-        falls = slope.hi[i] < 0 if at[i] == lo[i] else slope.lo[i] > 0
-        if not falls:
+        if low[i] == high[i]:
+            continue
+        falls = slope.hi[i] < 0 if at[i] <= low[i] else slope.lo[i] > 0
+        if not (falls and lo[i] < hi[i]):
             return None
     if not k:
         return Peak(lo, hi, 0.0, np.zeros(d), 0.0)
@@ -386,7 +467,7 @@ def _peak_in(
     if not e < 0.9:
         return None
     gap = 0.5 * size**2 / (1.0 - e) * (1.0 + 64.0 * _EPS) + 1e-300
-    if not gap <= PROVEN_WITHIN:
+    if not gap <= allowed:
         return None
     radius = 2.0 * size / (1.0 - e) * (1.0 + 64.0 * _EPS)
     within: "Array | None" = np.zeros(d)
@@ -474,7 +555,8 @@ def _curved(bend: Iv, r: Array) -> Array:
     as a matrix. Infinite where the ranges are."""
     n, d = r.shape
     scale = r[:, :, None] * r[:, None, :]
-    lo, hi = bend.lo * scale, bend.hi * scale
+    with np.errstate(over="ignore", invalid="ignore"):
+        lo, hi = bend.lo * scale, bend.hi * scale
     good = np.all(np.isfinite(lo) & np.isfinite(hi), axis=(1, 2))
     out = np.full(n, np.inf)
     if not np.any(good):
@@ -543,10 +625,12 @@ class _Search:
         level: float,
         high: float,
         aim: float,
+        by_slope: bool,
         rows: int,
     ) -> None:
         self.terms, self.lo, self.hi = terms, lo, hi
         self.level, self.high, self.aim = level, high, aim
+        self.by_slope = by_slope
         self.at_once = max(4, min(2048, _ENTRIES // max(rows, 1)))
         self.ceiling = -np.inf
         self.point: "Array | None" = None
@@ -559,8 +643,10 @@ class _Search:
         return ok
 
     def higher(self, points: Array, value: Iv) -> bool:
-        k = int(np.argmax(value.lo))
-        if value.lo[k] > self.high:
+        # (never where it may be plus infinity, which is outside its domain)
+        least = np.where(np.isfinite(value.hi), value.lo, -np.inf)
+        k = int(np.argmax(least))
+        if least[k] > self.high:
             self.point = points[k].copy()
             return True
         return False
@@ -577,6 +663,7 @@ class _Search:
         if not np.any(keep):
             return lo[:0], hi[:0]
         lo, hi, over, small = lo[keep], hi[keep], over[keep], small[keep]
+        bounded = np.isfinite(over)
         out = evaluate(self.terms, lo, hi, 2)
         slope, bend = out.slope, out.bend
         assert slope is not None and bend is not None
@@ -607,11 +694,12 @@ class _Search:
         keep = ~self.done(over, small)
         # Where the slope keeps its sign: gone, or down to a face
         for i in range(lo.shape[1]):
-            open_ = hi[:, i] > lo[:, i]
-            rises = keep & open_ & (slope.lo[:, i] > 0)
-            falls = keep & open_ & (slope.hi[:, i] < 0)
+            known = keep & bounded & (hi[:, i] > lo[:, i])
+            rises = known & (slope.lo[:, i] > 0)
+            falls = known & (slope.hi[:, i] < 0)
             last, first = hi[:, i] >= self.hi[i], lo[:, i] <= self.lo[i]
-            keep &= ~(rises & ~last) & ~(falls & ~first)
+            if self.by_slope:
+                keep &= ~(rises & ~last) & ~(falls & ~first)
             up, down = rises & last, falls & first
             lo[up, i] = hi[up, i]
             hi[down, i] = lo[down, i]
@@ -726,7 +814,7 @@ def nowhere_above(
     level : float
         The level.
     but_for : Peak, optional
-        The part that is settled already.
+        The part that is settled already. "proven" says nothing of it.
     boxes : int, optional
         How many boxes to look at before giving up.
     rows : int, optional
@@ -762,11 +850,19 @@ def nowhere_above(
     hi = np.atleast_1d(np.asarray(hi, dtype=float))
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
         raise ValueError("the region's ends have to be finite")
+    if lo.shape != hi.shape or not np.all(lo <= hi):
+        raise ValueError("the region's `lo` has to be at or below its `hi`")
+    if np.isnan(level):
+        raise ValueError("the level is not a number")
+    if not trusted():
+        return Found("unfinished", -np.inf, None, (lo, hi), 1, 0)
     if rows is None:
         rows = _rows(terms, lo)
     high = level if higher is None else max(level, higher)
     aim = level if aim is None else min(aim, level)
-    search = _Search(terms, lo, hi, level, high, aim, rows)
+    # (a box may rise into the part that is left out)
+    by_slope = but_for is None or but_for.top <= level
+    search = _Search(terms, lo, hi, level, high, aim, by_slope, rows)
     waiting = [_around(lo, hi, but_for)]
     looked = 0
     while waiting:
@@ -821,6 +917,7 @@ def prove_maximum(
     upper: "npt.ArrayLike | None" = None,
     within: float = PROVEN_WITHIN,
     boxes: int = BOXES,
+    continuous: bool = False,
 ) -> Maximum:
     """Whether the fit ``at`` is the maximum, over every parameter value.
 
@@ -835,14 +932,21 @@ def prove_maximum(
         The region that is searched.
     outside : float
         What the log-likelihood is at most outside the region, by the
-        model's own argument; ``-inf`` where the region is all there is.
+        model's own argument: for the same ``terms``, for every value
+        there, limits included, and rounded up. ``-inf`` only where the
+        region is the whole parameter space. (The list in the module's
+        docstring is what the argument has to answer for.)
     lower, upper : array like, optional
         The ends of the parameter space, where they are part of it (a
-        variance of 0).
+        variance of 0). The region has to be between them.
     within : float, optional
         How far above the fit is let pass.
     boxes : int, optional
         The budget.
+    continuous : bool, optional
+        The author's word that the log-likelihood is continuous in the
+        region (5. of the module's list). Without it ``exists`` is only said
+        where everything outside the peak's box is lower than the fit.
 
     Returns
     -------
@@ -864,13 +968,24 @@ def prove_maximum(
     >>> found.status, found.gap < 1e-6, found.exists, found.only_one
     ('proven', True, True, True)
     """
-    at = np.atleast_1d(np.asarray(at, dtype=float))
+    at, least, most = _bounded(at, lower, upper)
+    lo = np.atleast_1d(np.asarray(lo, dtype=float))
+    hi = np.atleast_1d(np.asarray(hi, dtype=float))
+    if not np.all((least <= lo) & (hi <= most)):
+        raise ValueError(
+            "the region has to be in the parameter space, between `lower` "
+            "and `upper`"
+        )
+    if not np.all((lo <= at) & (at <= hi)):
+        raise ValueError("the fit has to be in the region")
+    if np.isnan(outside):
+        raise ValueError("`outside` is not a number")
     here = evaluate(terms, at[None], at[None]).value
     low = float(here.lo[0])
-    if not np.isfinite(low):
+    if not (np.isfinite(low) and np.isfinite(here.hi[0])):
         return Maximum("unfinished", None, False, False, None, None, None)
     level = float(np.nextafter(low + within, -np.inf))
-    top = peak(terms, at, lower, upper, wide=True)
+    top = peak(terms, at, lower, upper, wide=True, within=within)
     # With no peak proven the search covers the fit as well, and can settle
     # it only where the likelihood is flatter than ``within``
     found = nowhere_above(
@@ -883,6 +998,8 @@ def prove_maximum(
         higher=float(here.hi[0]) + within,
         aim=float(np.nextafter(low, -np.inf)) if top is not None else None,
     )
+    # (with a peak whose own top is above the level by rounding, the slopes
+    # were not used, and what the search says holds all the same)
     if found.status != "proven" or not outside <= level:
         status = found.status if found.status != "proven" else "unfinished"
         return Maximum(status, None, False, False, top, found, found.point)
@@ -890,13 +1007,11 @@ def prove_maximum(
     gap = max(ceiling - low, 0.0) * (1.0 + 4.0 * _EPS)
     if top is not None:
         gap = max(gap, top.gap)
-    exists = float(outside) <= low
-    only_one = (
-        top is not None
-        and top.within is not None
-        and ceiling < low
-        and bool(np.all((lo <= at) & (at <= hi)))
-    )
+    if not gap <= within:
+        return Maximum("unfinished", None, False, False, top, found, None)
+    alone = top is not None and ceiling < low
+    exists = float(outside) <= low and (alone or continuous)
+    only_one = alone and top is not None and top.within is not None
     return Maximum("proven", gap, exists, only_one, top, found, None)
 
 

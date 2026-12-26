@@ -4,12 +4,13 @@ derivatives, worked out by mpmath to 50 digits: its own functions for the
 values, and its quadrature of ``t``'s density times logs for the derivatives
 (which shares nothing with the series here)."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 from surpyval.utils import enclosures_special as es
 from surpyval.utils.enclosures import Iv, Jet
+
+mp = pytest.importorskip("mpmath")
 
 DIGITS = 40
 
