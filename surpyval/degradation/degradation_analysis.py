@@ -42,7 +42,7 @@ from surpyval.utils.distribution_argument import (
     which_was_meant,
 )
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import psd_project, safe_inv
+from surpyval.utils.linalg import finite_lstsq, psd_project, safe_inv
 from surpyval.utils.no_maximum import (
     combined_maximum,
     reached,
@@ -1598,7 +1598,7 @@ class DegradationAnalysis_(FitterRepr):
             for z in Z_units
         ]
         stacked = np.vstack(designs)
-        gamma, *_ = np.linalg.lstsq(stacked, link_params.ravel(), rcond=None)
+        gamma, *_ = finite_lstsq(stacked, link_params.ravel(), rcond=None)
         residuals = link_params - np.array([d @ gamma for d in designs])
         ddof = 1 if n_units > 1 else 0
         residual_cov = np.atleast_2d(

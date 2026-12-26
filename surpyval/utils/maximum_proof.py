@@ -43,6 +43,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.no_maximum import reached
 
 #: A fit is proven to be the maximum where the log-likelihood is shown to
@@ -234,7 +235,7 @@ def ceiling(
         # The function can be as high as at the point only where every
         # plane is: in a simplex, with a corner opposite each plane
         rise = np.diag(top / w) - heights[:, None]
-        region = np.linalg.pinv(M) @ rise / size
+        region = finite_pinv(M) @ rise / size
         if all(inside(at + S @ region[:, j]) for j in range(d + 1)):
             return top
     return None

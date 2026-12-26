@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.window_sums import WindowSums
 
@@ -550,7 +551,7 @@ def fit_weighted_cox(
                     "singular: a covariate column is constant or a "
                     "combination of the others. Drop it and fit again."
                 ) from None
-            bread = np.linalg.pinv(info)
+            bread = finite_pinv(info)
     else:
         # Nothing estimated: every column aliased
         beta_k, converged, iters = np.zeros(0), True, 0

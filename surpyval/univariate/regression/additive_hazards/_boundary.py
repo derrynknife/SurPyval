@@ -28,6 +28,7 @@ from scipy.optimize import OptimizeResult, minimize, nnls
 
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The share of the baseline's cumulative hazard (or hazard) that is left at
@@ -444,7 +445,7 @@ def held_at(
     bent = (H - limits.bend(params, by)[onp.ix_(free, free)]) * onp.outer(
         unit, unit
     )
-    _, sizes, across = onp.linalg.svd(walls[holds])
+    _, sizes, across = finite_svd(walls[holds])
     along = across[int(onp.sum(sizes > 1e-8)) :].T
     if along.shape[1]:
         try:

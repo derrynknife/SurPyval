@@ -36,6 +36,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import linprog, nnls
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._linear_region import (
@@ -107,7 +108,7 @@ def ceiling_over(region: LinearRegion) -> Ceiling | None:
     room = room + _ROUNDING * (np.abs(rows) @ np.abs(v) + np.abs(offset)) / (
         length
     )
-    _, sizes, turned = np.linalg.svd(np.linalg.qr(bend, mode="r"))
+    _, sizes, turned = finite_svd(np.linalg.qr(bend, mode="r"))
     curved = int(np.sum(sizes > _FLAT * sizes[0]))
     along, level_in = turned[:curved].T, turned[curved:].T
     # One standard error in each direction with curvature
@@ -274,7 +275,7 @@ def _ceiling(
         weights * wide,
         cost / wide,
     )
-    U, sizes, Vt = np.linalg.svd(scaled, full_matrices=False)
+    U, sizes, Vt = finite_svd(scaled, full_matrices=False)
     if sizes.size < d + 1 or not sizes[-1] > _FLAT * sizes[0]:
         return None
     takes_up = (U / sizes) @ Vt
@@ -314,12 +315,12 @@ def _multipliers(
     holds = found > 0
     pushes = walls[holds].T
     level = level_in.T @ pushes
-    exact = np.linalg.lstsq(level, -(level_in.T @ slope), rcond=None)[0]
-    _, sizes, turned = np.linalg.svd(level)
+    exact = finite_lstsq(level, -(level_in.T @ slope), rcond=None)[0]
+    _, sizes, turned = finite_svd(level)
     spare = turned[int(np.sum(sizes > 1e-9)) :].T
     exact += (
         spare
-        @ np.linalg.lstsq(
+        @ finite_lstsq(
             along.T @ pushes @ spare,
             -(along.T @ (slope + pushes @ exact)),
             rcond=None,
