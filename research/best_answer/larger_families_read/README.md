@@ -1,0 +1,14 @@
+# Reading the larger families
+
+Read at `dd76d51e` of `claude/proof-larger-families`. The verdict on the
+mathematics is by hand. These scripts only look for mistakes, in the algebra
+and in the code.
+
+- `ggfacts.py`: the constants and formulas of the GeneralizedGamma's argument
+  in 40 digits. `ggtail.py`: the tails' error against 50 digits.
+- `ggfit.py`, `ggref.py`: what is proven of a GeneralizedGamma against a
+  search over the shape, and which data are refused.
+- `ewfit.py`, `ewtail.py`, `e4.py`: the same for the ExpoWeibull, and the step
+  beyond a large `mu` that is false by 5e-14.
+- `gfb4.py`: the GeneralizedF against laws with two tails, and the Beta4's
+  path to no upper limit (`gf` or `b4`).
