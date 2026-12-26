@@ -921,7 +921,7 @@ class Gamma(Family):
 
     def runs_off(self, phi: NDArray) -> "float | None":
         n = self.h.n[self.h.n > 0]
-        best = _own_rates(self.h, phi)
+        best = own_rates_ceiling(self.h, phi)
         return None if best is None else best + float(n @ np.log(n))
 
     def far(self, theta: NDArray) -> NDArray:
@@ -938,7 +938,7 @@ class Gamma(Family):
         return float(fine[0]) if fine else None
 
 
-def _own_rates(h: Histories, phi: NDArray) -> "float | None":
+def own_rates_ceiling(h: Histories, phi: NDArray) -> "float | None":
     """A ceiling on ``S phi - sum n log A(phi)``, the likelihood with a rate
     for each cluster; ``None`` where there is none."""
     own = h.own_rates()
@@ -1203,7 +1203,7 @@ class LogNormal(_Concave):
 
     def runs_off(self, phi: NDArray) -> "float | None":
         n = self.h.n[self.h.n > 0]
-        best = _own_rates(self.h, phi)
+        best = own_rates_ceiling(self.h, phi)
         return None if best is None else best + float(np.sum(gammaln(n)))
 
     def far(self, theta: NDArray) -> NDArray:

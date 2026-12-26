@@ -26,9 +26,8 @@ an item's:
   without a frailty. So the points as good as the fit are a closed and
   bounded set.
 
-That a nested fit is the highest is not proven: a ceiling has to cover two
-variances, and the :math:`J` of a cluster is an integral with no closed
-form."""
+That a nested fit is the highest is proven on request where both variances
+are above 0 (:mod:`surpyval.recurrent._nested_frailty_proof`)."""
 
 from __future__ import annotations
 
@@ -464,7 +463,7 @@ def prove_shared(
     k = len(dist.parameter_names)
     with np.errstate(all="ignore"):
         phi = np.r_[line.to(params[:k]), params[k + 1 :]]
-        whole = law(h, _edge_of(dist, h, 1))
+        whole = law(h, edge_of(dist, h, 1))
         if in_fit:
             whole = _for_a_fit(whole, family)
         verdict = prove(whole, phi, params[k])
@@ -536,7 +535,7 @@ def no_best_shape(
             "its own cluster, one to a cluster). Watch for longer, or leave "
             "out 'frailty'."
         )
-    edges = _edge_of(dist, h, 1)
+    edges = edge_of(dist, h, 1)
     if not edges:
         return None
     phi[1] = 0.0
@@ -553,7 +552,7 @@ def no_best_shape(
     )
 
 
-def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
+def edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
     """The position ``slope`` of a power law's shape, where its likelihood
     does not fall away as the shape goes to 0: nothing was watched from age
     0 with it. Empty for any other."""
@@ -574,7 +573,7 @@ def _coordinates(
 ) -> "tuple[NDArray, tuple[int, ...]]":
     """Where the baselines' parameters ``bases`` and the coefficients
     ``coefs`` of each type are in ``phi``, and the shapes with an edge
-    (:func:`_edge_of`). A type of no line has a constant rate, over an age in
+    (:func:`edge_of`). A type of no line has a constant rate, over an age in
     units of ``span``."""
     phi: list = []
     edges: tuple = ()
@@ -584,7 +583,7 @@ def _coordinates(
             if line is None:
                 phi.append(np.log(base * span))
             else:
-                edges += _edge_of(dist, h, at + 1)
+                edges += edge_of(dist, h, at + 1)
                 phi.append(line.to(base))
             phi.append(coef)
             at += phi[-2].size + coef.size
