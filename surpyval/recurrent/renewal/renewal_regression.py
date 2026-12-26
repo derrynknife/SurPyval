@@ -144,6 +144,7 @@ from surpyval.utils.recurrent_utils import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 #: As ``ORIGIN_MAPS`` for the baseline intensities ARI takes: the indices
@@ -988,6 +989,7 @@ class RenewalRegressionModel(RenewalModel):
         histories = self._histories(age)
         return self._units_after(histories, self._units_covariates(age, Z))
 
+    @wald_needs_a_maximum
     def next_failure_sf_cb(
         self,
         x: ArrayLike,
@@ -1061,6 +1063,7 @@ class RenewalRegressionModel(RenewalModel):
             x, age, Z, method, alpha_ci, bound, n_boot, random_state
         )
 
+    @wald_needs_a_maximum
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
