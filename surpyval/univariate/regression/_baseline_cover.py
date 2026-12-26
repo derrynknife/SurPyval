@@ -89,6 +89,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._baseline_curves import Curve, curve_of
@@ -1204,7 +1205,7 @@ def _cells(
     """Whether nothing is higher than ``level`` inside the hull of
     ``corners``, by :meth:`Problem.ceilings` on the cells of a box around it
     that lies along ``frame``, halved where they have to be."""
-    inverse = np.linalg.pinv(frame)
+    inverse = finite_pinv(frame)
     u = (corners - t) @ inverse
     low, high = u.min(axis=0), u.max(axis=0)
     # (a little wider, for rounding)

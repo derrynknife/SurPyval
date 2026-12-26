@@ -55,6 +55,8 @@ import numpy.typing as npt
 from scipy.optimize import linprog
 from scipy.sparse import coo_array, csr_array, eye_array, hstack, vstack
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
+
 from ._baseline_cover import FAILED, RUNNING, Problem
 
 _Array = npt.NDArray
@@ -211,7 +213,7 @@ def _columns(problem: _Told) -> tuple[_Array, float]:
         return full, 0.0
     full = full / unit
     root = np.sqrt(n / float(n.sum()))[:, None]
-    return full, float(np.linalg.svd(full * root, compute_uv=False)[-1])
+    return full, float(finite_svd(full * root, compute_uv=False)[-1])
 
 
 def _no_way_out(problem: _Told) -> bool:
@@ -344,5 +346,5 @@ def _slopes(problem: _Told, columns: _Array, first: float) -> "_Array | None":
     # The sums made 0 to the last digits, by the least change
     root = np.sqrt(share)
     G = columns * root[:, None]
-    off = np.linalg.lstsq(G.T, columns.T @ (s * share), rcond=None)[0]
+    off = finite_lstsq(G.T, columns.T @ (s * share), rcond=None)[0]
     return np.asarray(s - off / root)
