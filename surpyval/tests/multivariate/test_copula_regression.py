@@ -31,6 +31,7 @@ from surpyval.multivariate import (
 )
 from surpyval.multivariate.parametric.copula._regression_engine import (
     RowTheta,
+    neg_ll_gradient_of,
     neg_ll_of,
     search,
 )
@@ -496,6 +497,45 @@ def test_the_likelihood_ratio_bounds_are_the_profiles(model, name):
         at = search(layout, model.data, start, model.covariance(), held)
         drops.append(2 * (at.neg_ll - model.neg_ll()))
     np.testing.assert_allclose(drops, chi2.ppf(0.95, 1), rtol=1e-3)
+
+
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Frank, Joe, AMH])
+@pytest.mark.parametrize("follow", [False, True], ids=["one", "follows"])
+def test_the_searches_gradient_is_the_likelihoods(pairs, family, follow):
+    """Taken for every parameter together, the differences are those of
+    the likelihood taken one point at a time."""
+    x, Z, c = (a[:60] for a in pairs)
+    model = CopulaRegression.fit(
+        x,
+        Z=[Z, Z],
+        c=c,
+        copula=family,
+        margins=[sp.WeibullPH, sp.WeibullAFT],
+        Z_dependence=Z if follow else None,
+    )
+    layout = model._parameter_layout()
+    cov = model.covariance()
+    gradient = neg_ll_gradient_of(layout, model.data, cov)
+    f = neg_ll_of(layout, model.data)
+    # (off the maximum, where the gradient is not nought)
+    at = layout.values * 1.03 + 0.01
+    h = 1e-6 * np.maximum(np.abs(at), 1.0)
+    by_hand = [(f(at + e) - f(at - e)) / (2 * e.sum()) for e in np.diag(h)]
+    np.testing.assert_allclose(gradient(at), by_hand, rtol=1e-5, atol=1e-5)
+
+
+def test_the_searches_gradient_at_independence(model):
+    """A parameter for each row is not taken at independence, which a
+    bound's search reaches: the gradient must not ask for one there."""
+    layout = model._parameter_layout()
+    gradient = neg_ll_gradient_of(layout, model.data, model.covariance())
+    f = neg_ll_of(layout, model.data)
+    at = layout.values.copy()
+    at[0] = 1e-300
+    h = 1e-6 * np.maximum(np.abs(at), 1.0)
+    h[0] = 0.0
+    by_hand = [(f(at + e) - f(at - e)) / (2 * e.sum()) for e in np.diag(h)[1:]]
+    np.testing.assert_allclose(gradient(at)[1:], by_hand, rtol=1e-5, atol=1e-5)
 
 
 def test_the_bounds_of_every_kind_hold_the_estimate(pairs):

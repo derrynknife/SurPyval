@@ -133,7 +133,7 @@ def _old_fit_cause(x, Z, e, c, n, cause, center=False):
     neg_ll = partial_neg_ll(Z)
     aliased = aliased_columns(
         _old_information_at_zero(Z, W, n, is_event),
-        Z.shape[0],
+        Z_raw,
         constant_columns(Z_raw),
         float(n_event.sum()) * (n @ Z**2) / n.sum(),
     )

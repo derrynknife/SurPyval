@@ -770,6 +770,7 @@ def _undetermined(
     combination of the others) among the units at risk on each count whose
     hazard is estimated."""
     from surpyval.univariate.regression._aliasing import (
+        Rows,
         aliased_columns,
         constant_columns,
     )
@@ -784,7 +785,7 @@ def _undetermined(
         rows = Z[idx] if idx.size else Z
         centred = rows - rows.mean(axis=0)
         return aliased_columns(
-            centred.T @ centred, rows.shape[0], constant_columns(rows)
+            centred.T @ centred, rows, constant_columns(rows)
         )
     rows, B = design.Zr, design.B(design.k)
     groups = design.k if baseline == "free" else None
@@ -800,7 +801,10 @@ def _undetermined(
         centred = centred - B @ np.linalg.lstsq(B, centred, rcond=None)[0]
     spread = np.sum((rows - rows.mean(axis=0)) ** 2, axis=0)
     return aliased_columns(
-        centred.T @ centred, rows.shape[0], flat, spread=spread
+        centred.T @ centred,
+        Rows(rows, groups, beside=B[:, 1:] if baseline == "log" else None),
+        flat,
+        spread=spread,
     )
 
 

@@ -27,11 +27,13 @@ described below.
 - **Fit again, or compute again, if you used:**
 
   - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
-    of very large or small units, or with groups coded by z-scores;
+    of very large or small units, or with groups coded by z-scores, or a ``cb`` of theirs that
+    gave a survival of 1 to 1;
   - ``ARI`` with a falling baseline;
   - ``cif(x, mode)`` of a running item in a joint model with failure modes (0.30 to 0.35);
   - ``ParametricCompetingRisks`` with causes that can fail at the same instant (two ``f0``,
-    counts), or with a cause on whole counts beside a continuous one;
+    counts), or with a cause on whole counts beside a continuous one, and
+    ``ParametricMultiState`` with two or more transitions on counts out of one state;
   - weights ``w`` in an accelerated-life fit with ``GeneralLinear`` or ``GeneralLogLinear``, or
     ``tr_col`` and ``reached`` in ``ParametricMultiStateRegression.fit_from_df``: they were
     not used;
@@ -41,6 +43,8 @@ described below.
     boundary of its support;
   - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
     ``"probit"`` and very many trials in some rows;
+  - a regression on 8,000 rows or more that dropped a power of a covariate, such as the cube
+    of a year, as a combination of the others;
   - ``CoxPH.fit_case_cohort`` on times that differ by a rounding (0.3 and ``0.1 * 3``), and a
     weighted Cox, case-cohort or Fine-Gray fit where units that enter late have far larger
     risks;
@@ -203,6 +207,15 @@ described below.
   failures all at one age with no unit running on past it. ``PanelMultiStateRegression``
   takes covariates on the misclassification and on the starting state.
   ``DiscreteTimeRegression.fit`` takes a ``SurpyvalData``.
+- **Accelerated joint models with failure modes.** ``JointAFT`` (``WeibullJointAFT``) takes
+  ``e=``, as ``JointPH`` does. Each mode has an effective age of its own, and the item fails
+  by the first to occur. Failures found at an inspection or of an unknown mode, several
+  markers, ``shared=`` and a prediction's ``cif`` work as there.
+- **Joint models take marker readings from before an item came under observation**, such as
+  one at the factory of a pump that joined the records at 400 days. They were refused. In 40
+  simulated fleets that entered at random ages, the average level at age 0 was known twice as
+  closely with them. Not for items put under watch because a reading was high: those are
+  fitted wrongly with such readings or without (:doc:`Joint Models`).
 - **The two-stage joint estimate** (``how="two-stage"``) **takes failure modes** (``e=``),
   each fitted by itself given the predicted paths. It refuses what ties the modes together
   (failures found in an interval or before an age, unknown modes, right truncation,
@@ -629,6 +642,8 @@ described below.
   holds for ``fit_bayes`` and ``fit_bayes_from_df`` of the fitters without a Bayesian
   fit. Refusals that were a ``NotImplementedError`` are a ``ValueError`` too, and each
   says what to do instead; code that catches either still works.
+- A public name that is in a subpackage, asked of ``surpyval`` itself (``surpyval.Vine``), is
+  an ``AttributeError`` that says where it is. Only some names did so.
 - **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
   default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
   ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
@@ -1088,6 +1103,12 @@ described below.
   not. Critical values move by less than 1e-12.
 - ``rmst`` and ``rmst_cb`` of a discrete distribution say which bounds it has, and
   without data to take ``tau`` from they ask for it.
+- **A regression keeps a covariate that only nearly follows from the others.** From some
+  8,000 rows on, the cube of a year beside the year and its square was dropped as a
+  combination of them (a coefficient of ``nan``, with a warning), and the other coefficients
+  were those of the fit without it, in ``CoxPH``, ``BinomialRegression``, the parametric
+  regressions and others. The rows now decide, however many there are. Such powers are so
+  far from 0 that most fits ask for ``center=True``, as they did on fewer rows.
 - **Proportional hazards and proportional odds regressions with a covariate far from 0** (a
   calendar year, a temperature in kelvin) **reach the higher peak.** Such a fit could stop
   at a lower peak of the likelihood, with next to no effect of the covariate, where a move
@@ -1195,6 +1216,16 @@ described below.
   group had left, the fit should have stopped. In 13 of 40 samples of 3,000 units it went
   on, by 8 to hundreds of events, and the curves after that time have no meaning. Groups
   coded 0 and 1 were right.
+- **The default band of AalenAdditive and CoxAalen is no longer a single point.** Where the
+  estimated cumulative hazard had not risen above 0, as for units of low hazard at early
+  ages, ``cb`` gave a survival of 1 to 1. Its lower end is now ``exp(-z se)``, from the
+  estimate's standard error.
+- ``likelihood_ratio_test(parameter=...)`` of a ``Distributional`` regression fitted with
+  ``fit_from_df`` gives the test. It raised "Unknown parameter(s)"; a fit of arrays did not.
+- ``AalenAdditive``: ``hf`` and ``df`` were 0 at some ages where the estimated cumulative
+  hazard stays level, because of a rounding in its last digit.
+- ``AalenAdditive`` on 1,000 rows or more tells apart two covariates that are nearly the same,
+  such as two clocks in milliseconds. It stopped at time 0 and predicted ``nan``.
 - ``CoxAalen.cb``: the Wald band changes a little where the estimated cumulative hazard
   falls. It depended there on the origin of the covariates.
 - ``CoxAalen``: the cumulative coefficients are those of a unit with covariates of 0. Where
@@ -1234,6 +1265,16 @@ described below.
   fails there, split in proportion to them, with a warning if more than 1% of units get
   that far. Causes whose ``f0`` add to more than 1 are refused. Models whose causes
   share no instant are unchanged.
+- **Multi-state models with several transitions on counts out of one state move every unit
+  that is due (#1781).** The hazards of such transitions (``Geometric``, ``DiscreteWeibull``)
+  at one count now add, as in competing risks, so ``ParametricMultiState`` agrees with
+  ``ParametricCompetingRisks`` on the same data. Too many units stayed in the state: in one
+  sample of 400, 26% after 8 counts for 24%. The occupancy, ``cif``, length of stay,
+  simulated paths and bounds of such models change. With ``clock="reset"`` and a transition
+  on counts the predictions were wrong (the shares of the states did not add to 1); they are
+  refused, and the refusal says what to use.
+- ``ParametricCompetingRisks.from_fitted`` refuses a non-parametric cause and says what to
+  use. It ended in a ``TypeError`` when the model was used.
 - Competing risks fitted to interval-censored data integrate a cause that is far
   out in its tail accurately.
 - **Interval-censored moves in the parametric multi-state models.**
@@ -1334,6 +1375,14 @@ described below.
   it) reach their maximum; their curve was ``nan``.
 - ``how="MSE"`` of the growth models finds the closest curve where the squared
   error has several dips, such as with one very early event.
+- **Bayesian proportional intensity fits with a covariate far from 0** (a few of its spreads
+  or more, such as a temperature in kelvin). ``fit_bayes`` of ``ProportionalIntensityHPP``
+  and ``ProportionalIntensityNHPP`` often stopped with "The grid did not reach its
+  accuracy". It now gives the posterior that it gives with the covariate moved near 0. With a
+  ``MusaOkumoto`` baseline, center the covariate yourself.
+- ``Duane.fit_bayes(method="laplace")``: the interval of the expected number of events could
+  be half as wide again as the exact one. It is now within about 10% of it. The default fit
+  does not change.
 - ``BayesianCauseSpecific.count`` over every cause did not refuse ``systems=-1``, which
   could give a negative number of events or an error of Python's. It refuses now, as the
   other fits do.
@@ -1499,9 +1548,14 @@ described below.
   are measured from the most likely of the family's limits, and taken out to the
   generalised gamma (``P = 0``) and the asymmetric Laplace (``P`` to infinity) where those
   join the region. On small samples they were too wide, too short, or 1e304 for a
-  quantile. At a ``P`` below about 1e-16 the functions are those of the generalised gamma;
-  they were wrong or ``nan``. A fit with no finite maximum names the most likely limit.
-  Fits with a finite maximum do not change.
+  quantile. Where the data allow every ``Q`` its bound is infinite at both ends; one end
+  could be a number, such as -1.6, with nothing said. At a ``P`` below about 1e-16 the
+  functions are those of the generalised gamma; they were wrong or ``nan``. A fit with no
+  finite maximum names the most likely limit. Fits with a finite maximum do not change.
+- A likelihood-ratio bound where the likelihood is level a long way out, as on units found
+  failed in two intervals that share an end, no longer ends in a ``MemoryError`` where
+  ``mpmath`` is installed: ``Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001,
+  -inf]).cb([3.0], method="lr")`` is 0.038 to 0.962.
 - A likelihood-ratio bound on a ``GeneralizedF`` could end in a ``TypeError``, and the
   check of a value far from the fit used wrong probabilities where ``P`` is next to 0.
 - Likelihood-ratio bounds of an ``ExponentialAH`` whose fit is on the edge of
@@ -1579,6 +1633,11 @@ is described below.
   no warning. If you had not, and the lives were not sorted, the fit was wrong:
   make it again. A slice of a ``SurpyvalData`` with any of these beside it is
   refused now: give the plain arrays instead (#2277).
+
+A ``CopulaRegression`` parameter's likelihood-ratio bounds with a Clayton,
+Gumbel, Frank, Joe or AMH family are 2 to 5 times faster: the searches are
+given the likelihood's differences, taken together, in place of one likelihood
+at a time. The bounds differ from the earlier ones by about 1e-10.
 
 Most of the slowest likelihood-ratio bounds are faster: on the mean of a
 ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` or ``WeibullPO`` under 1 s

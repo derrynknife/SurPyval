@@ -1545,7 +1545,10 @@ its readings move what is known of the fleet, as if it had been in the fit.
 Two units asked for one after the other each see the fleet and their own
 readings, never each other's; to have them share, fit with both. A unit of
 the fleet is asked for by its label, ``predict_rul(unit=2)``, and is not
-counted twice.
+counted twice. Where a unit's readings contradict the fleet's, the
+posterior is computed again with the unit in it, which takes as long as the
+fit did: a second or so for a few units, and a few seconds for hundreds read
+at times of their own.
 
 **The priors.** A parameter left out has a flat prior: ``a``, ``b``, the
 correlation and ``log sd_noise`` as elsewhere, and ``sd_a`` and ``sd_b`` on

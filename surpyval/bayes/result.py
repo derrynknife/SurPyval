@@ -552,21 +552,21 @@ def _search_scales(
 #: 0.019), 0.74 at 10 and 2.9 at 50. The cut keeps the engine's own
 #: accuracy (0.1 of the width): a covariate about 3 of its spreads from 0
 #: is refused.
-_COLLINEAR = 5e-2
+COLLINEAR = 5e-2
 
 
 def _refuse_collinear(target: Any, bound: BoundPriors) -> None:
     """Refuse a fit the engines would get wrong for want of a centring
     (:meth:`~surpyval.bayes.target.Target.reparam`): where the target's
     collinearity (for a regression whose family has no closed-form
-    baseline at the means, the design's) is below ``_COLLINEAR``."""
+    baseline at the means, the design's) is below ``COLLINEAR``."""
     worst = target.collinearity(bound)
-    if worst is None or worst >= _COLLINEAR:
+    if worst is None or worst >= COLLINEAR:
         return
     raise ValueError(
         "The baseline at covariates of 0 and the coefficients are nearly "
         "collinear (the smallest eigenvalue of the design's correlation "
-        f"matrix, with its constant, is {worst:.2g}, below {_COLLINEAR:g}), "
+        f"matrix, with its constant, is {worst:.2g}, below {COLLINEAR:g}), "
         "and this family has no closed form for its baseline at the "
         "covariates' means, so the normal approximation would miss the "
         "posterior. This is a covariate far from 0: centre it (subtract "

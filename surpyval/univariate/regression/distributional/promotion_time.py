@@ -510,9 +510,15 @@ class PromotionTimeCureModel(CuredShareBounds, DistributionalRegressionModel):
         """Why the Wald bound on the cured share means nothing, or None:
         with no maximum, where the search stopped has no spread to read (60
         units that all failed gave theta = 6e20 and the bound [0, 0])."""
-        if getattr(self, "maximum", None) != "no finite maximum":
-            return None
         theta = float(self.params[list(self.parameter_names).index(THETA)])
+        state = getattr(self, "maximum", None)
+        if state == "unverified" and onp.exp(-theta) < 1e-6:
+            return (
+                "the search did not reach a maximum (as its fit warned): it "
+                f"stopped at theta = {theta:.4g}, a cured share of 0"
+            )
+        if state != "no finite maximum":
+            return None
         return (
             "the fit's likelihood has no finite maximum (as its fit warned; "
             f"theta is {theta:.4g} where its search stopped)"

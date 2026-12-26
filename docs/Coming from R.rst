@@ -377,7 +377,11 @@ Differences that catch people out
   ``bound="lower"`` or ``"upper"`` gives a one-sided bound.
 - **Bound scales.** The Kaplan-Meier default is log(-log), R's is log (see
   above). R's ``conf.type`` names are SurPyval's ``bound_type`` names:
-  ``"log"``, ``"log-log"``, ``"plain"``, ``"logit"``, ``"arcsine"``.
+  ``"log"``, ``"log-log"``, ``"plain"``, ``"logit"``, ``"arcsine"``. The
+  additive hazards models (``AalenAdditive``, ``CoxAalen``,
+  ``AdditiveHazards``) have a default of their own, ``"mixed"``
+  (:doc:`regression/additive_band_scale`); ``timereg`` draws the bands of
+  its ``predict`` on the ``"plain"`` scale.
 - **Models are objects with methods.** Instead of ``predict(fit, type =
   "quantile", p = 0.1)``, call ``model.qf(0.1)`` (and ``model.qf(0.1, Z)``
   for a regression); ``sf``, ``hf``, ``Hf``, ``df`` and ``cb`` work the same

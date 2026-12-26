@@ -328,17 +328,24 @@ def warn_not_proven(
     warn_unverified(what, advice="; and ".join(why))
 
 
-def warn_not_definite(what: str, definite: bool = False) -> None:
+def warn_not_definite(
+    what: str, definite: bool = False, edge: bool = False
+) -> None:
     """The warning of a joint fit (named ``what``) whose answer has a
-    Hessian that is not positive definite, or (``definite``) one whose
-    Newton step is not small: ``maximum`` ``"unverified"``."""
+    Hessian that is not positive definite, or (``definite``) one where the
+    likelihood still rises, next to an additive hazard's ``edge`` maybe:
+    ``maximum`` ``"unverified"``."""
     from surpyval.utils.no_maximum import warn_unverified
 
     warn_unverified(
         what,
         (
-            "the likelihood still rises there, next to where an additive "
-            "hazard would be below 0"
+            "the likelihood still rises there"
+            + (
+                ", next to where an additive hazard would be below 0"
+                if edge
+                else ", so the search stopped short"
+            )
             if definite
             else "the Hessian of the negative log-likelihood is not positive "
             "definite there"
@@ -349,12 +356,14 @@ def warn_not_definite(what: str, definite: bool = False) -> None:
     )
 
 
-def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
+def coefficient_units(models: list, Z: Any, times: Any) -> npt.NDArray | None:
     """Each free parameter's unit in the search (see :func:`fit`): a
     regression coefficient's natural unit for its covariate
     (:func:`~surpyval.utils.covariates.coefficient_floor`, ``1 /
-    range(Z_j)`` where the range is below 1 or above 100), 1 for the
-    others; ``None`` where every unit is 1."""
+    range(Z_j)`` where the range is below 1 or above 100), an additive
+    hazard's per typical one of the ``times`` too, as its own fit has it
+    (it is a rate); 1 for the others; ``None`` where every unit is 1."""
+    from surpyval.multistate._support import is_additive
     from surpyval.utils.covariates import coefficient_floor
 
     Z = np.asarray(Z, dtype=float)
@@ -362,6 +371,10 @@ def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
         return None
     pack = Packer.of(models)
     place = np.cumsum(pack.free) - 1
+    x = np.asarray(times, dtype=float).ravel()
+    x = x[np.isfinite(x) & (x > 0)]
+    typical = float(np.median(x)) if x.size else 1.0
+    per_time = np.ones(pack.k)
     coefs, start = [], 0
     for m, size in zip(pack.models, pack.sizes):
         k_dist = int(getattr(m, "k_dist", size))
@@ -369,8 +382,10 @@ def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
             j = start + k_dist + col
             if pack.free[j]:
                 coefs.append((int(place[j]), col))
+                if is_additive(m):
+                    per_time[place[j]] = typical
         start += size
-    units = coefficient_floor(pack.k, coefs, Z)
+    units = coefficient_floor(pack.k, coefs, Z) / per_time
     return None if np.all(units == 1.0) else units
 
 
@@ -393,43 +408,54 @@ def _every_covariance(
     return cov
 
 
+#: The step of the gradient there, at most: this part of the standard error
+#: that each parameter has with the others known.
+_OF_SD = 1e-3
+#: The most Newton steps from the search's end (:func:`fit`). Nearly every
+#: fit is done after one.
+_NEWTON_STEPS = 10
+
+
 def fit(
     models: list,
     neg_ll: Callable[[list], float],
     what: str,
+    n_obs: float = 1.0,
     covariance: bool = True,
-    polish: bool = False,
     central: bool = False,
     units: npt.NDArray | None = None,
-    warn: bool = True,
     gtol: float = 1e-5,
     edge: Edge | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
     negative log-likelihood of a list of rebuilt models. ``what`` names
-    the fit in a warning. Without ``covariance`` the search only (a
-    covariance of NaN, the maximum unverified, no warning); with
-    ``polish``, a Newton step from the search's end on the Hessian and a
-    central-difference gradient, kept where it lowers the negative
-    log-likelihood (BFGS on numerical gradients stops short by about the
-    rounding of their forward differences). With ``central`` the search
-    takes central-difference gradients (twice the evaluations each, but
-    accurate enough to stop on its tolerance rather than wander where the
-    forward differences' rounding hides the slope) and is run once, to
-    where no slope is above ``gtol``.
+    the fit in the caller's warnings. Without ``covariance`` the search only
+    (a covariance of NaN, the maximum unverified). With it, a Newton step
+    from the search's end on the Hessian and a central-difference gradient,
+    kept where it lowers the negative log-likelihood (BFGS on numerical
+    gradients stops short by about the rounding of their forward
+    differences), and more of them where that gradient is not yet 0 for
+    ``n_obs`` observations. The fit is at a maximum where it gets there and
+    the Hessian is positive definite, and ``"unverified"`` otherwise,
+    whatever the search said of itself: the caller warns of it
+    (:func:`warn_not_definite`), as it may judge the fit first.
+
+    With ``central`` the search takes central-difference gradients (twice
+    the evaluations each, but accurate enough to stop on its tolerance
+    rather than wander where the forward differences' rounding hides the
+    slope) and is run once, to where no slope is above ``gtol``.
     ``units`` (one per free parameter, from :func:`coefficient_units`)
     measures each search value in its own unit: a coefficient of a
     covariate in thousands is searched in steps of its size, so the
     search and its Hessian are as well scaled as with the covariate in
-    ones; the default, a unit of 1 for each, is the plain search.
-    Without ``warn`` a maximum it cannot verify is said by the caller
-    (:func:`warn_not_definite`), which may judge the fit first. With an
+    ones; the default, a unit of 1 for each, is the plain search. With an
     ``edge`` a search that ends near it goes on along it, and the
     covariance of a fit on it is that of the likelihood without the
     limit."""
     from scipy.optimize import minimize
 
+    from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
     from surpyval.utils.linalg import numerical_hessian
     from surpyval.utils.warnings import ignoring_warnings
 
@@ -515,38 +541,43 @@ def fit(
             k=pack.k,
             maximum="unverified",
         )
-    # (a step of the search scale's own size: a log shape near 0, a shape
-    # near 1, would otherwise get a step too small for the rounding of
-    # the likelihood)
-    step = np.finfo(float).eps ** 0.25 * np.maximum(np.abs(theta), 1.0)
-    H = numerical_hessian(f, theta, step)
-    maximum = reached(True)
     cov_t = newton = None
-    far = False
-    try:
-        eig = np.linalg.eigvalsh(0.5 * (H + H.T))
-        if np.all(np.isfinite(H)) and eig.min() > 0:
-            cov_t = np.linalg.inv(H)
-    except np.linalg.LinAlgError:
-        cov_t = None
-    if polish and cov_t is not None and not on_edge:
+    level = False
+    for _ in range(_NEWTON_STEPS):
+        # (a step of the search scale's own size: a log shape near 0, a
+        # shape near 1, would otherwise get a step too small for the
+        # rounding of the likelihood)
+        size = np.maximum(np.abs(theta), 1.0)
+        step = np.finfo(float).eps ** 0.25 * size
+        H = numerical_hessian(f, theta, step)
+        cov_t = _definite_inverse(H)
+        if cov_t is None or on_edge:
+            break
+        # (and one that is short beside its standard error for the slope: a
+        # coefficient known to 0.002 had one of 0.6 at its maximum, of the
+        # third derivative alone)
+        step = np.minimum(step, _OF_SD / np.sqrt(np.diag(H)))
         g = np.empty(theta.size)
         for j in range(theta.size):
             e = np.zeros(theta.size)
             e[j] = step[j]
             g[j] = (f(theta + e) - f(theta - e)) / (2.0 * step[j])
-        newton = -(cov_t @ g) * unit
-        # (at the wall of an additive hazard's edge a search can stop far
-        # from the top)
-        far = edge is not None and bool(g @ cov_t @ g > _SHORT)
+        # The fits' own test of a zero gradient (``is_local_minimum``); and
+        # at the wall of an additive hazard's edge, where a search can stop
+        # far from the top, that Newton's step promises little
+        level = bool(np.max(np.abs(g) * size) < OPTIMUM_GTOL * n_obs)
+        if edge is not None:
+            level = level and bool(g @ cov_t @ g <= _SHORT)
+        if newton is None:
+            newton = -(cov_t @ g) * unit
         trial = theta - cov_t @ g
         f_trial = f(trial)
-        if f_trial < value:
+        lower = f_trial < value
+        if lower:
             theta, value = trial, f_trial
-    if cov_t is None or value >= _BAD or on_edge or far:
-        maximum = "unverified"
-        if warn and not on_edge:
-            warn_not_definite(what)
+        if level or not lower:
+            break
+    at_peak = cov_t is not None and level and value < _BAD and not on_edge
     theta = theta * unit
     values = pack.from_search(theta)
     return JointFit(
@@ -555,10 +586,21 @@ def fit(
         cov=_every_covariance(pack, theta, unit, cov_t),
         neg_ll=value,
         k=pack.k,
-        maximum=maximum,
+        maximum=reached(at_peak),
         step=newton,
         on_edge=on_edge,
     )
+
+
+def _definite_inverse(H: npt.NDArray) -> npt.NDArray | None:
+    """The inverse of ``H``, or ``None`` where it is not positive definite."""
+    try:
+        eig = np.linalg.eigvalsh(0.5 * (H + H.T))
+        if np.all(np.isfinite(H)) and eig.min() > 0:
+            return np.linalg.inv(H)
+    except np.linalg.LinAlgError:
+        pass
+    return None
 
 
 #: How far a parameter is followed (:func:`_runs_off`): so many of its last

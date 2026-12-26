@@ -1272,7 +1272,7 @@ class NonParametric(
             - 'log-log' (the default): on the log(-log) scale,
               :math:`\hat R^{\exp(\pm z \hat\sigma / \log \hat R)}`;
               R's ``conf.type="log-log"``. Within [0, 1]. (Called
-              'exp' until v0.30; that name still works, with a warning.)
+              'exp' until v0.30; that name was removed in v0.31.)
             - 'plain': on the survival itself,
               :math:`\hat R \pm z \hat R \hat\sigma`; R's ``"plain"``
               (called 'normal' until v0.30),

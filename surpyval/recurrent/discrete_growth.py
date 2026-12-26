@@ -42,7 +42,7 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from autograd import hessian, jacobian
+from autograd import grad, hessian, jacobian
 from scipy import optimize, stats
 from scipy.special import xlog1py, xlogy
 
@@ -52,11 +52,21 @@ from surpyval.serialisation import (
     FLOATS,
     Codec,
     Field,
+    Maximum,
     SerialisableMixin,
     declared_to_dict,
 )
+from surpyval.univariate.parametric.fitters import (
+    preconditioned_bfgs,
+    verified_maximum,
+)
+from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     BOUNDS,
@@ -185,6 +195,16 @@ class DiscreteGrowthModel(SerialisableMixin):
     log_likelihood : float
         The binomial log-likelihood at the fit (``nan`` for data given as
         reliabilities).
+    maximum : str
+        Whether a maximum likelihood fit reached the maximum:
+        ``"verified"`` where that is proven (a ``LloydLipow``, whose
+        log-likelihood is concave), ``"not proven"`` where the fit passes
+        the checks at the point it reports, and ``"unverified"`` where it
+        does not, which it warns of. ``"not applicable"`` for least
+        squares.
+    maximum_gap : float or None
+        Where it is ``"verified"``, the most that the log-likelihood can be
+        short of its maximum (at most 0.000001).
 
     The model saves with :meth:`to_dict` (or ``to_json``) and comes back
     with :meth:`from_dict` or ``surpyval.from_dict``.
@@ -213,8 +233,12 @@ class DiscreteGrowthModel(SerialisableMixin):
         method: str,
         data: _Data,
         cov: np.ndarray,
+        maximum: str = "not applicable",
+        maximum_gap: float | None = None,
     ) -> None:
         self._fitter = fitter
+        self.maximum = maximum
+        self.maximum_gap = maximum_gap
         self.name = fitter.name
         self.param_names = fitter.param_names
         self.params = np.asarray(params, dtype=float)
@@ -821,6 +845,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         Field("method"),
         Field("data", Codec(_stage_lists, _stage_frame)),
         Field("cov", ARRAY),
+        Maximum(),
     )
 
     @classmethod
@@ -846,7 +871,19 @@ class DiscreteGrowthModel(SerialisableMixin):
                 f"{params.size}."
             )
         frame = values.pop("data")
-        return cls(fitter, params, method, _Data(frame), values.pop("cov"))
+        maximum = values.pop("maximum")
+        if method == "least_squares":
+            # (a model saved before it said so)
+            maximum = "not applicable"
+        return cls(
+            fitter,
+            params,
+            method,
+            _Data(frame),
+            values.pop("cov"),
+            maximum,
+            values.pop("maximum_gap", None),
+        )
 
     # -- display -----------------------------------------------------------
 
@@ -1407,6 +1444,11 @@ class _GrowthFitter:
     #: Each parameter's ``(lower, upper)`` (``None`` for none), as the
     #: likelihood-ratio searches of ``param_cb`` take them.
     param_bounds: tuple[tuple[Any, Any], ...] = ()
+    #: Whether the search's coordinates are logs (else logits).
+    _log_scale = False
+    #: Whether the log-likelihood is concave in the parameters: the
+    #: reliabilities are straight lines in them.
+    _concave = False
 
     def _support(self, params: np.ndarray) -> np.ndarray:
         """The fitter's own constraints on its parameters, ``>= 0`` where
@@ -1543,9 +1585,11 @@ class _GrowthFitter:
                     "Every trial failed: there is no growth to fit."
                 )
             self._check_identified(data)
-            params, cov = self._fit_mle(data)
-        else:
-            params, cov = self._fit_ls(data)
+            params, cov, state, gap = self._fit_mle(data)
+            return DiscreteGrowthModel(
+                self, params, method, data, cov, state, gap
+            )
+        params, cov = self._fit_ls(data)
         return DiscreteGrowthModel(self, params, method, data, cov)
 
     def _data(
@@ -1663,7 +1707,13 @@ class _GrowthFitter:
         assert best is not None
         return np.asarray(best.x)
 
-    def _fit_mle(self, data: _Data) -> tuple[np.ndarray, np.ndarray]:
+    def _fit_mle(
+        self, data: _Data
+    ) -> tuple[np.ndarray, np.ndarray, str, float | None]:
+        """The parameters, their covariance, and whether the point is a
+        maximum: ``DiscreteGrowthModel``'s ``maximum`` and
+        ``maximum_gap``."""
+
         def nll(u: np.ndarray) -> float:
             return float(self._nll_u(u, data))
 
@@ -1674,6 +1724,20 @@ class _GrowthFitter:
                 found = min((_nelder_mead(nll, v) for v in others), key=nll)
                 if nll(found) < nll(u) - _BETTER:
                     u = self._minimise(nll, [found, u])
+        at_peak = self._at_peak(u, data)
+        if not at_peak:
+            # The search's word is not taken for it: it can stop short
+            with np.errstate(all="ignore"), ignoring_warnings():
+                polish = preconditioned_bfgs(
+                    nll,
+                    u,
+                    (),
+                    grad(lambda v: self._nll_u(v, data)),
+                    obj_scale=float(np.sum(data.trials)),
+                )
+                if np.all(np.isfinite(polish.x)) and nll(polish.x) <= nll(u):
+                    u = np.asarray(polish.x, dtype=float)
+            at_peak = self._at_peak(u, data)
         # (at an edge the derivatives overflow: ``_inverse`` says so)
         with np.errstate(all="ignore"):
             params = np.asarray(self._to_params(u, data), dtype=float)
@@ -1681,8 +1745,37 @@ class _GrowthFitter:
                 hessian(lambda p: self._nll_params(p, data))(params),
                 dtype=float,
             )
-        cov = _inverse(info, self.name)
-        return params, cov
+        state, gap = reached(at_peak), None
+        if not at_peak:
+            warn_unverified(
+                f"The {self.name} fit",
+                advice="give more stages, or fit a model with fewer "
+                "parameters (LloydLipow has two)",
+            )
+        elif self._concave:
+            slope = grad(lambda p: -self._nll_params(p, data))
+            state, gap = concave_state(slope, params, info)
+        return params, _inverse(info, self.name), state, gap
+
+    def _at_peak(self, u: np.ndarray, data: _Data) -> bool:
+        """Whether the likelihood has a peak at ``u``: a zero gradient, and
+        a log-likelihood that curves down, or falls as a parameter comes off
+        an end of its range (``verified_maximum``), in the coordinates
+        within their ranges that ``u`` is the logit, or the log, of."""
+
+        def neg_ll(v: np.ndarray) -> float:
+            with np.errstate(all="ignore"):
+                u = np.log(v) if self._log_scale else _logit(np.asarray(v))
+                return float(self._nll_u(u, data))
+
+        with np.errstate(all="ignore"), ignoring_warnings():
+            at = np.exp(u) if self._log_scale else _expit(np.asarray(u))
+            return verified_maximum(
+                neg_ll,
+                at,
+                [(0, None if self._log_scale else 1)] * len(at),
+                float(np.sum(data.trials)),
+            )
 
     def _fit_ls(self, data: _Data) -> tuple[np.ndarray, np.ndarray]:
         y = data.reliability
@@ -1906,7 +1999,7 @@ def _inverse(info: np.ndarray, name: str) -> np.ndarray:
             "positive definite (the fit is at the edge of the parameters, "
             "or the data do not identify them): its Wald bounds are nan. "
             "Use method='lr' bounds, or more stages.",
-            stacklevel=4,
+            stacklevel=caller_stacklevel(),
         )
         cov = np.full(info.shape, np.nan)
     return cov
@@ -1949,6 +2042,7 @@ class LloydLipow_(_GrowthFitter):
     param_names = ("R_inf", "alpha")
     unit_params = ("R_inf",)
     param_bounds = ((0, 1), (0, None))
+    _concave = True
 
     def _check_stages(self, s: np.ndarray) -> None:
         if np.any(s <= 0):
@@ -2211,6 +2305,7 @@ class CrowAMSAADiscrete_(_GrowthFitter):
     param_bounds = ((0, None), (0, None))
     continuous_stage = False
     least_squares = False
+    _log_scale = True
 
     def _ends(self, data: _Data) -> np.ndarray:
         return np.cumsum(data.trials)

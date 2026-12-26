@@ -7,6 +7,8 @@ digits than memory holds (a ``MemoryError``). Past ``2 ** MP_MOST_BITS``
 the families give the limit; below it they compute as before.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -204,3 +206,78 @@ def test_the_generalized_f_density_below_the_limit_is_the_formula(v):
         got = sp.GeneralizedF._mp_log_df(x, mu, sigma, Q, P)
         assert mpmath.isfinite(got)
         assert abs(got - want) <= abs(want) * mpmath.mpf(10) ** -40
+
+
+@pytest.mark.parametrize("log10_z", [-60, -200, -1000])
+def test_the_expo_weibull_log_cdf_at_a_tiny_z(log10_z):
+    """``log(1 - exp(-z)) = log z - z / 2 + z^2 / 24 - ...``; by ``log1p``
+    it was minus infinity once ``exp(-z)`` rounded to 1."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(50):
+        z = mpmath.mpf(10) ** log10_z
+        log_q = mpmath.log(z) - z / 2 + z**2 / 24
+        for mu in (mpmath.mpf(1), mpmath.mpf("2.5")):
+            got = sp.ExpoWeibull._mp_log_ff(z, 1, 1, mu)
+            assert abs(got - mu * log_q) <= abs(mu * log_q) * 1e-45
+            # the density is (mu - 1) log q and terms of z, not a nan
+            got = sp.ExpoWeibull._mp_log_df(z, 1, 1, mu)
+            want = mpmath.log(mu) - z + (mu - 1) * log_q
+            assert abs(got - want) <= abs(log_q) * 1e-45
+
+
+@pytest.mark.parametrize("z", [200, 10**5])
+def test_the_expo_weibull_log_cdf_keeps_its_tail_at_a_large_z(z):
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(50):
+        tail = mpmath.exp(-z)
+        got = sp.ExpoWeibull._mp_log_ff(mpmath.mpf(z), 1, 1, mpmath.mpf(2))
+        assert abs(got + 2 * tail + tail**2) <= tail * 1e-45
+
+
+def test_a_gamma_tail_mpmath_cannot_sum_is_nan(monkeypatch):
+    """``nan`` is a check that proves nothing, not an error."""
+    import mpmath as real
+
+    def fails(*args, **kwargs):
+        raise real.libmp.NoConvergence
+
+    monkeypatch.setattr(real, "gammainc", fails)
+    with precision.mpmath.workdps(50):
+        assert real.isnan(sp.Gamma._mp_log_ff(2.0, 3.0, 1.0))
+        assert real.isnan(sp.Gamma._mp_log_sf(2.0, 3.0, 1.0))
+
+
+def test_the_gamma_search_scale_is_held_only_where_it_is_none():
+    theta = np.array([3.0, 1.0])
+    ordinary = np.array([0.4, 90.0])
+    np.testing.assert_array_equal(
+        sp.Gamma._lr_search_sd(theta, [0, 1], ordinary), ordinary
+    )
+    np.testing.assert_array_equal(
+        sp.Gamma._lr_search_sd(theta, [0, 1], np.array([2500.0, 0.3])),
+        [1.0, 0.3],
+    )
+    # a regression's coefficient is left as it is
+    np.testing.assert_array_equal(
+        sp.Gamma._lr_search_sd(
+            np.r_[theta, 0.5], [0, 1, 2], np.array([0.4, 0.5, 5000.0])
+        ),
+        [0.4, 0.5, 5000.0],
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(900)
+def test_the_bound_on_a_flat_ridge_of_the_gamma():
+    """The same two rows as the Weibull's ridge: the intervals alone decide
+    the bound, ``-2 log(4 p (1 - p))`` at the critical value. It was
+    ``nan``."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Gamma.fit(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
+        lower, upper = model.cb([3.0], method="lr")[0]
+    p = (1 - np.sqrt(1 - np.exp(-3.841458820694124 / 2))) / 2
+    assert lower == pytest.approx(p, abs=1e-5)
+    assert upper == pytest.approx(1 - p, abs=1e-5)
