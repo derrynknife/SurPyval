@@ -19,8 +19,8 @@ checked them yet.
 | `SplineNHPP`, any system watched late | open | open: `exp(s)` at the start is given back, which is convex |
 | `CauseSpecificFrailty` | as gamma | proven at every fit |
 | `RecurrentCoxFrailty` | always, unless a coefficient runs off | proven on request; at a given `theta` at every fit |
-| nested gamma | yes, as gamma with a rate for each item | open: two variances |
-| `JointFrailty` | not always, see below | open |
+| nested gamma | yes, with one event before the end of its item's watch | open: two variances |
+| `JointFrailty` | log-normal, every terminal event seen: a condition that is enough, see below | open |
 | `pooled_rate`, rates | yes, with one event | proven at every fit |
 | `pooled_rate`, probabilities | yes, exactly where one source has both events and trials without | proven at every fit, up to 100,000 trials a source |
 
@@ -40,12 +40,19 @@ that are left are not a matter of one ceiling: `alpha` multiplies the frailty's
 log inside the integral, which breaks the joint concavity that the log-normal
 has in `theta`.
 
-It need not have a maximum. `joint_run_off.py` has 24 units whose terminal ages
-are exactly log-normal. The best likelihood at a terminal shape `kt` is below
-the limit `B`, a log-normal terminal age that tells the frailty, by about
-`90 / kt^2`: it only rises. (Seen in numbers, not proven: a proof has to show
-that nothing elsewhere is above `B`.) The fit runs to a shape of 28,000 and
-says `unverified`.
+It need not have a maximum, it seems. `joint_run_off.py` has 24 units whose
+terminal ages are exactly log-normal. The best likelihood at a terminal shape
+`kt` is below the limit `B`, a log-normal terminal age that tells the frailty,
+by about `90 / kt^2`: it only rises. (Seen in numbers, not proven: a proof has
+to show that nothing elsewhere is above `B`.) The fit runs to a shape of 28,000
+and says `unverified`.
+
+The `1 / kt^2` has a closed form, with every terminal event seen: `pi^2 / 12`
+over the variance of the log terminal ages, times the square of the coefficient
+of the regression of the counts on the standardised log terminal age, times the
+sum of `(n - mu)^2 - mu` (Theorem 24, `joint_next_to_the_limit.py`). So counts
+that differ more than Poisson counts about that regression are enough for a
+best answer, but for one exception of measure 0.
 
 The other end that looks open, `theta` to 0 with `alpha^2 theta` held, is a
 frailty of the terminal event alone. In the standard deviations of the two
@@ -72,7 +79,11 @@ otherwise. The samples are in `tests/recurrent/test_frailty_verified.py` and
   before the last age of its own cluster (with covariates that differ within a
   cluster: before the end of its own item's watch). Needed: nothing runs off, and not
   every event at the last age of its cluster with two or more in one. Between
-  the two, at most one event to a cluster and each at its end: open. Systems
+  the two, at most one event to a cluster and each at its end, it is decided for
+  each sample: a best answer if and only if some point reaches a limit `B`
+  (Theorems 20 and 21 of the page). For the gamma the fit settles it. *Short:*
+  one failure each at 10, 14, 30, 55. *Enough:* at 10, 28, 30, 33. For the
+  log-normal it is enough that the logs of the ends are skewed to the left. Systems
   without an event, and a variance of 0, are no obstacle.
   *Short:* failures at 10, 10 in system 1 and 14, 14 in system 2, each at the
   end of its watch, and system 3 run to 9 without one. *Enough:* the first of
@@ -95,8 +106,12 @@ otherwise. The samples are in `tests/recurrent/test_frailty_verified.py` and
   a trial without one; or every source with one trial, and both kinds seen
   (then no spread is told from another). *Short:* 0 of 5, 3 of 3, 0 of 5, 0 of
   2, 2 of 2. *Enough:* 1 of 5 for the first.
-- **`SplineNHPP` with covariates or a frailty, watched from 0; `JointFrailty`;
-  positive stable:** open.
+- **`JointFrailty`**, log-normal, every terminal event seen, no covariates.
+  Enough: the counts differ more than Poisson counts about their regression on
+  the log of the terminal age, `sum (n - mu)^2 > sum mu`, and a frailty of the
+  terminal event alone is not the best. The rest: open.
+- **`SplineNHPP` with covariates or a frailty, watched from 0; positive
+  stable:** open.
 
 No refusal here is by a count or a rule of thumb. One statement was: a best
 `theta` above 100 of `RecurrentCoxFrailty` was said not to exist.
