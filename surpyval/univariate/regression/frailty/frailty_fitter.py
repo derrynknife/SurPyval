@@ -83,11 +83,12 @@ from .._fit_skeleton import (
     _gradient,
     alias_coefficients,
     check_baseline_support,
-    finish_search,
+    judge_search,
     natural_information,
     optimise_ph,
     origin_entry,
     require_finite_fit,
+    say_verdict,
 )
 from .._no_maximum import (
     COVARIATES,
@@ -103,8 +104,9 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
+    ran_off,
 )
-from ._late_groups import Climbed, least_at_entry, settled, with_raised_hazard
+from ._late_groups import Climbed, settled, with_raised_hazard
 from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
     NOT_COMPARED,
@@ -285,6 +287,8 @@ _EPS = float(np.finfo(float).eps)
 _NO_FRAILTY = -60.0
 #: The variance from which the peak at, or next to, no frailty is searched.
 _BESIDE_NONE = 1e-3
+#: And one so near it that a search that cannot go up from there ends at none.
+_NEXT_TO_NONE = 1e-8
 
 #: Each group's frailty term, under the name other packages import (the
 #: Bayesian fit's group log-likelihoods, :mod:`surpyval.bayes.frailty`).
@@ -826,9 +830,10 @@ class _Search:
         nat = self.to_nat(u, self.n_beta, _AUTOGRAD)
         return self.fitter._neg_ll_of(nat, self.data, self.n_beta, _AUTOGRAD)
 
-    def start_from(self, u0: npt.NDArray) -> tuple:
+    def start_from(self, u0: npt.NDArray, say: bool = True) -> tuple:
         """The maximum found from ``u0``, and whether the variance is held
-        at 0 there."""
+        at 0 there. A maximum that is not verified is warned of, where to
+        ``say`` it."""
         res = None
         with np.errstate(all="ignore"):
             # The gradient ladder first, on the likelihood's exact gradient,
@@ -873,7 +878,7 @@ class _Search:
         away_at = np.log(1e-6 / (1 - 1e-6)) if stable else np.log(1e-6)
         at_0 = _at_zero_variance(self.plain, res, n_weighted, away_at)
         held = (res.x.size - 1,) if at_0 else ()
-        verdict = finish_search(
+        verdict = judge_search(
             self.traced,
             res,
             [
@@ -885,6 +890,8 @@ class _Search:
             held=held,
             floor=self.floor,
         )
+        if say:
+            say_verdict(verdict)
         return verdict, held
 
     def without(self, res: Any) -> "npt.NDArray | None":
@@ -911,8 +918,19 @@ class _Search:
         can have a peak without a frailty beside one with, and the search
         end at the lower: where the proof, or the best fit without a
         frailty, is higher, the search goes on from there."""
-        verdict, held = self.start_from(u0)
+        verdict, held = self.start_from(u0, say=False)
+        if verdict.maximum == "unverified":
+            # It may have stopped far below the fit without a frailty (#2368)
+            for theta in (_BESIDE_NONE, _NEXT_TO_NONE):
+                there = self.without(verdict.res)
+                if there is None:
+                    break
+                there[-1] = theta
+                other = self.start_from(self.to_unc(there, self.n_beta), False)
+                if other[0].res.fun < verdict.res.fun:
+                    verdict, held = other
         if verdict.maximum not in PASSED_CHECKS or estimates_only_active():
+            say_verdict(verdict)
             return verdict, held, Ceiling(None)
         proof = self.prove(verdict, held)
         there = None
@@ -930,16 +948,6 @@ class _Search:
                 return *other, self.prove(*other)
         return verdict, held, proof
 
-    def at_entry(self, nat: npt.NDArray) -> npt.NDArray:
-        """The cumulative hazards of the groups at their units' entries, at
-        a frailty of 1: 0 for a group followed from the start."""
-        rows = self.data["rows"]
-        with np.errstate(all="ignore"):
-            A = rows.cumulative(
-                *self.fitter._model_of(nat, self.data, self.n_beta)[:3], _NUMPY
-            )[1]
-        return np.asarray(A, dtype=float)
-
     def every_group_late(self) -> bool:
         """Whether every group has a unit that entered late, and is in the
         data as all of its units lived to their entries."""
@@ -956,10 +964,18 @@ class _Search:
         grow without end (``_late_groups``)."""
 
         def climbed(found: tuple) -> Climbed:
-            res = found[0].res
-            at = self.to_nat(res.x, self.n_beta)
-            least = least_at_entry(self.at_entry(at))
-            return Climbed(found, found[0].maximum, float(res.fun), least)
+            verdict = found[0]
+            u = verdict.res.x
+            off = None
+            if not verdict.no_maximum:
+                off = self.fitter._ran_off(
+                    self.traced,
+                    u,
+                    self.to_nat(u, self.n_beta),
+                    self.data,
+                    self.n_beta,
+                )
+            return Climbed(found, verdict.maximum, float(verdict.res.fun), off)
 
         def climb(at: npt.NDArray) -> Climbed:
             u = self.to_unc(at, self.n_beta)
@@ -983,6 +999,12 @@ class _Search:
 
         u0 = self.to_unc(nat, self.n_beta)
         name = proven_name(self.fitter.dist)
+        if estimates_only_active():
+            # (a refit: no other peak is looked for)
+            first = climbed(self.highest(u0))
+            maximum = "no finite maximum" if first.ran_off else first.maximum
+            verdict, held, proof = first.found
+            return verdict._replace(maximum=maximum), held, proof
         with quiet_maximum_warnings(), ignoring_warnings():
             first = climbed(self.highest(u0))
         found, maximum = settled(first, far if name else None, near)
@@ -1138,6 +1160,29 @@ class FrailtyFitter(FitterRepr):
 
         params = nat[: self.k_dist]
         return self.dist, params, eta, theta, self.family, term, ops
+
+    def _ran_off(
+        self,
+        neg_ll: Any,
+        u: npt.NDArray,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        n_beta: int,
+    ) -> "npt.NDArray | None":
+        """The groups' cumulative hazards at their units' entries where the
+        search of ``neg_ll`` that ended at ``u`` (``nat`` in the natural
+        parameters) ran off, as it can where every group entered late
+        (``_entry_interval.ran_off``); ``None`` where it did not."""
+        rows = data.get("rows")
+        if rows is None or rows.by_unit or not rows.entry.size:
+            return None
+        with np.errstate(all="ignore"):
+            model = self._model_of(nat, data, n_beta)
+            at_entry = rows.cumulative(*model[:3], _NUMPY)[1]
+        late = rows.entry
+        units = np.bincount(rows.inv[late], rows.w[late], rows.n_groups)
+        off = ran_off(neg_ll, u, [(self.dist, 0)], at_entry, units)
+        return at_entry if off else None
 
     def _posterior_frailties(
         self, nat: npt.NDArray, data: Mapping[str, Any], n_beta: int
@@ -1318,7 +1363,9 @@ class FrailtyFitter(FitterRepr):
           population. Each group's likelihood is divided by the probability
           that all its rows were at risk at entry. Used for data of the
           other kind, it puts the baseline hazard too high and ``theta``
-          too low.
+          too low. Where every group entered late, the likelihood can be
+          highest as the hazards grow without end; a fit whose hazards grew
+          so, and that is no better than that end, says so with a warning.
         - ``"units"``: the groups are in the data however many of their
           units had failed (every hospital of a region), and each row is
           a unit picked among those alive at its ``tl``. The groups'
@@ -1492,11 +1539,7 @@ class FrailtyFitter(FitterRepr):
         # (each coefficient named by its column of Z)
         columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
         found = _Search(self, data, Zc, list(columns), to_unc, to_nat)
-        if (
-            tied is None
-            and found.every_group_late()
-            and not estimates_only_active()
-        ):
+        if tied is None and found.every_group_late():
             verdict, held, proof = found.late(init_nat)
         elif tied is None:
             verdict, held, proof = found.highest(to_unc(init_nat, n_beta))

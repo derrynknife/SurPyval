@@ -6,9 +6,8 @@ likelihood is divided by the chance of that. Where every group has such a
 unit, the likelihood tends to a finite number as the hazards grow, instead of
 falling to 0: the groups are then those of the smallest frailties, however
 small (Theorem 22 of docs/proofs/frailty.rst). It can be highest there, and
-then no parameters are the best (#2362). A search that ends there has *run
-off*: the groups' cumulative hazards at their entries, for a frailty of 1, are
-all beyond any that a group could have lived through.
+then no parameters are the best (#2362). A search that ends on its way there
+has *run off* (``_entry_interval.ran_off``).
 
 :func:`settled` looks at the end of a search and, for the baselines with a
 level (Weibull, Exponential), at what lies far out: an ordinary peak is kept,
@@ -28,13 +27,11 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     quiet_maximum_warnings,
     warn_local_maximum,
-    warn_no_maximum,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
-#: The cumulative hazard at its entries, at a frailty of 1, from which a group
-#: could not have been there but for a frailty next to 0
-RAN_OFF = 1e4
+from ._entry_interval import warn_ran_off
+
 #: How many times the hazards are raised for a look at the far end
 FAR = 1e8
 #: How much higher the far end has to be, beyond rounding
@@ -53,25 +50,18 @@ _ADVICE = (
 
 class Climbed(NamedTuple):
     """The end of a search: what it ``found``, as the fit has it, its
-    ``maximum``, negative log-likelihood and the least of the groups'
-    cumulative hazards at their entries (:func:`least_at_entry`)."""
+    ``maximum``, negative log-likelihood and, where it ran off, the groups'
+    cumulative hazards at their entries."""
 
     found: Any
     maximum: str
     neg_ll: float
-    at_entry: float
+    off: "npt.NDArray | None" = None
 
     @property
     def ran_off(self) -> bool:
-        """Whether those are all beyond what a group lives through."""
-        return self.at_entry >= RAN_OFF
-
-
-def least_at_entry(at_entry: npt.NDArray) -> float:
-    """The least of the groups' cumulative hazards at their entries, for a
-    frailty of 1 (0 for a group followed from the start)."""
-    least = float(np.min(at_entry)) if at_entry.size else 0.0
-    return np.inf if np.isnan(least) else least
+        """Whether it did."""
+        return self.off is not None
 
 
 def with_raised_hazard(name: str, params: npt.NDArray) -> npt.NDArray:
@@ -111,16 +101,8 @@ def settled(
                 beyond = far()
             except ValueError:
                 return first.found, first.maximum
-    if best.ran_off:
-        warn_no_maximum(
-            f"{_WHY}, and the search went on towards it, to cumulative "
-            f"hazards at the entries of {best.at_entry:.3g} or more for a "
-            "frailty of 1. Whether some parameters are better than that "
-            "limit is not known",
-            "The reported parameters are where the search stopped, and their "
-            "standard errors and bounds are meaningless",
-            _ADVICE,
-        )
+    if best.off is not None:
+        warn_ran_off(best.off)
         return best.found, "no finite maximum"
     if beyond.ran_off and beyond.neg_ll < best.neg_ll - _HIGHER:
         warn_local_maximum(

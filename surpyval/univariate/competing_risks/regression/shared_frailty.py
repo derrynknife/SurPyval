@@ -48,12 +48,14 @@ from __future__ import annotations
 import copy
 import warnings
 from dataclasses import dataclass
+from functools import partial
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
+from autograd import numpy as anp
 from scipy.special import ndtri
 from scipy.stats import chi2, norm
 
@@ -79,11 +81,12 @@ from surpyval.univariate.regression._closed_form_qf import baseline_inverse
 from surpyval.univariate.regression._fit_skeleton import (
     alias_coefficients,
     check_baseline_support,
-    finish_search,
+    judge_search,
     natural_information,
     optimise_ph,
     origin_entry,
     require_finite_fit,
+    say_verdict,
 )
 from surpyval.univariate.regression._no_maximum import (
     baseline_start,
@@ -92,13 +95,14 @@ from surpyval.univariate.regression._no_maximum import (
 from surpyval.univariate.regression._prediction import quantiles_by_inversion
 from surpyval.univariate.regression.frailty._entry_interval import (
     ENTRY_SELECTS,
+    ran_off,
+    warn_ran_off,
 )
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
 from surpyval.univariate.regression.frailty._late_groups import (
     Climbed,
-    least_at_entry,
     settled,
     with_raised_hazard,
 )
@@ -120,6 +124,9 @@ from surpyval.univariate.regression.frailty._variance_proof import (
     watched,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
+    _BESIDE_NONE,
+    _NEXT_TO_NONE,
+    _NO_FRAILTY,
     AUTOGRAD_OPS,
     NUMPY_OPS,
     at_zero_variance,
@@ -2174,9 +2181,7 @@ def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
 
     def climb(at: npt.NDArray) -> Climbed:
         one = _maximise(lik, at, rows)
-        with np.errstate(all="ignore"):
-            A = np.asarray(lik._cumulative(one["at"], NUMPY_OPS)[2], float)
-        return Climbed(one, one["maximum"], one["neg_ll"], least_at_entry(A))
+        return Climbed(one, one["maximum"], one["neg_ll"], one["ran_off"])
 
     def near() -> "list[Climbed]":
         out = []
@@ -2240,8 +2245,46 @@ def _floor(lik: Likelihood, rows: Rows) -> Any:
 
 def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     """The maximum-likelihood search from ``start`` (natural parameters),
-    with a frailty variance on its way to 0 taken there: the parameters,
-    their covariance, and what the search reached."""
+    and a warning where it did not reach a maximum. One that stopped short
+    is not left below the fit without a frailty (#2368)."""
+    found = _climb(lik, start, rows)
+    if found["maximum"] == "unverified":
+        for theta in (_BESIDE_NONE, _NEXT_TO_NONE):
+            there = _without(lik, found, rows)
+            if there is None:
+                break
+            other = _climb(lik, np.r_[there, theta], rows)
+            if other["neg_ll"] < found["neg_ll"]:
+                found = other
+    found["say"]()
+    return found
+
+
+def _without(lik: Likelihood, found: dict, rows: Rows) -> "npt.NDArray | None":
+    """The best parameters without a frailty but for the variance, from what
+    a search ``found``, where they are better; ``None`` where not."""
+    positive = lik.positive()[:-1]
+    traced = _on_the_search_scale(lik)
+    near = np.array(found["at"][:-1], dtype=float)
+    near[positive] = np.log(near[positive])
+    with np.errstate(all="ignore"):
+        none = optimise_ph(
+            lambda v: traced(anp.append(v, _NO_FRAILTY)),
+            near,
+            quiet=True,
+            floor=np.broadcast_to(_floor(lik, rows), lik.size)[:-1],
+        )
+    if not none.fun < found["neg_ll"] - 1e-6:
+        return None
+    at = np.array(none.x, dtype=float)
+    at[positive] = np.exp(at[positive])
+    return at
+
+
+def _climb(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
+    """The search of :func:`_maximise`, with a frailty variance on its way
+    to 0 taken there: the parameters, their covariance, what the search
+    reached, and the warning to ``say`` of it."""
     positive = lik.positive()
 
     def to_natural(u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
@@ -2263,7 +2306,7 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         require_finite_fit(float(res.fun))
         res = settle_on_zero_variance(plain, res)
         theta_zero = at_zero_variance(plain, res, n_units)
-    verdict = finish_search(
+    verdict = judge_search(
         traced,
         res,
         coefs,
@@ -2277,6 +2320,19 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     at[positive] = np.exp(at[positive])
     if theta_zero:
         at[-1] = 0.0
+    off = False
+    if lik.levels_off and not verdict.no_maximum:
+        with np.errstate(all="ignore"):
+            at_entry = lik._cumulative(at, NUMPY_OPS)[2]
+        late = lik.entry
+        off = ran_off(
+            traced,
+            res.x,
+            [(part.dist, part.base.start) for part in lik.parts],
+            at_entry,
+            np.bincount(lik.inv[late], lik.n[late], lik.n_groups),
+        )
+    if theta_zero:
         covariance = held_covariance(lik.neg_ll, at)
     else:
         covariance = _covariance(lik, at, verdict, to_natural)
@@ -2285,7 +2341,14 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         "theta_zero": theta_zero,
         "covariance": covariance,
         "neg_ll": float(lik.neg_ll(at)),
-        "maximum": verdict.maximum,
+        "maximum": "no finite maximum" if off else verdict.maximum,
+        "ran_off": at_entry if off else None,
+        # (one warning: that it ran off says why it is not verified)
+        "say": (
+            partial(warn_ran_off, at_entry)
+            if off
+            else partial(say_verdict, verdict)
+        ),
     }
 
 

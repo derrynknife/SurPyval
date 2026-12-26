@@ -66,7 +66,8 @@ def test_a_fit_that_ran_off_says_so(dist, family):
     said = [m for m in said if m.startswith("No finite maximum: ")]
     assert len(said) == 1
     assert "every group entered late (tl)" in said[0]
-    assert "is not known" in said[0] and "entry_selects='units'" in said[0]
+    assert "as high far beyond" in said[0]
+    assert "entry_selects='units'" in said[0]
 
 
 def test_competing_risks_that_ran_off():
@@ -110,8 +111,8 @@ def test_an_ordinary_fit_is_left_as_it_is(fitter):
     np.testing.assert_allclose(model.theta, plain.theta)
 
 
-def climbed(name, neg_ll, at_entry=0.1, maximum="not proven"):
-    return lg.Climbed(name, maximum, neg_ll, at_entry)
+def climbed(name, neg_ll, off=False, maximum="not proven"):
+    return lg.Climbed(name, maximum, neg_ll, np.ones(2) if off else None)
 
 
 def settle(first, far=None, near=()):
@@ -126,14 +127,14 @@ def settle(first, far=None, near=()):
 def test_what_is_reported():
     """The rule, by itself: an ordinary peak is kept, below a higher far end
     as a local maximum."""
-    usual, away = climbed("usual", 5.0), climbed("away", 4.0, 1e9)
-    lower = climbed("away", 6.0, 1e9)
+    usual, away = climbed("usual", 5.0), climbed("away", 4.0, True)
+    lower = climbed("away", 6.0, True)
     local, none = "local maximum", "no finite maximum"
     assert settle(usual) == ("usual", "not proven", [])
     assert settle(usual, lower) == ("usual", "not proven", [])
     assert settle(usual, away) == ("usual", local, ["A local maximum"])
     # a far end no higher but for rounding is none
-    level = climbed("away", 5.0 - 1e-8, 1e9)
+    level = climbed("away", 5.0 - 1e-8, True)
     assert settle(usual, level) == ("usual", "not proven", [])
     # what ran off, with and without a peak elsewhere
     assert settle(away) == ("away", none, ["No finite maximum"])
@@ -152,9 +153,6 @@ def test_the_hazard_is_raised():
         np.testing.assert_allclose(
             dist.Hf(t, *up), lg.FAR * dist.Hf(t, *params), rtol=1e-9
         )
-    assert lg.least_at_entry(np.array([0.0, np.inf])) == 0
-    assert lg.least_at_entry(np.array([np.nan, 1.0])) == np.inf
-    assert lg.least_at_entry(np.zeros(0)) == 0
 
 
 @pytest.mark.parametrize("fitter", [sp.WeibullFrailty, sp.ExponentialFrailty])
@@ -282,3 +280,46 @@ def test_a_covariate_of_a_late_group_without_a_failure_can_run_off():
     }
     assert _asked(**rows)[0] is True
     assert _asked(**rows, Z=[[0]] * 6 + [[1]])[0] is None
+
+
+def _very_large_groups(seed, many, size):
+    rng = np.random.default_rng(seed)
+    groups = np.repeat(np.arange(many), size)
+    return 10 + rng.exponential(10, groups.size), groups
+
+
+@pytest.mark.parametrize("many, seed", [(2, 0), (5, 2)])
+def test_very_large_groups_are_not_left_below_no_frailty(many, seed):
+    """The search stopped at a rate of 1.92 (#2368). (From the second
+    sample's best fit without a frailty it also stops, if it starts from a
+    variance of 0.001.)"""
+    x, groups = _very_large_groups(seed, many, 16000)
+    model, said = told(
+        lambda: sp.ExponentialFrailty.fit(x, groups=groups, tl=10.0)
+    )
+    plain = sp.Exponential.fit(x, tl=10.0)
+    # (to what a search that has settled leaves, of 264,098)
+    assert model._neg_ll <= plain.neg_ll() + 1e-5
+    np.testing.assert_allclose(model.dist_params, plain.params, rtol=1e-3)
+    assert model.maximum == "not proven"
+    assert not any("did not reach" in m for m in said)
+
+
+def test_nor_are_competing_risks_or_a_penalised_fit():
+    x, groups = _very_large_groups(0, 2, 16000)
+    plain = sp.Exponential.fit(x, tl=10.0)
+    causes = np.array(["a", "b"])[np.arange(x.size) % 2]
+    by = {"groups": groups, "tl": 10.0}
+    both, _ = told(
+        lambda: sp.CompetingRisksFrailty.fit(
+            x, None, causes, distribution=sp.Exponential, **by
+        )
+    )
+    # (the causes are alike: each failure is of either)
+    assert both._neg_ll <= plain.neg_ll() + x.size * np.log(2) + 1e-6
+    assert both.maximum == "not proven"
+    Z = (np.arange(x.size) % 3 == 0)[:, None].astype(float)
+    held, _ = told(
+        lambda: sp.ExponentialFrailty.fit(x, Z=Z, penalizer=0.1, **by)
+    )
+    assert held._neg_ll <= plain.neg_ll() + 1e-6
