@@ -160,6 +160,8 @@ described below.
     (events, terminal event and follow-up together) between the groups. With 5 to 20 units
     a group that are the same it rejected 2.6 to 5.4% at 5%, where the chi-squared test
     (``method="chi2"``) rejected 11 to 13% with 5 units and 7 to 8% with 10.
+    ``TerminalMCF``'s bounds are too narrow with few units: those at 95% held the truth in 73
+    to 76% of samples of 3 units, 85% of 5, 91% of 10 and 94% of 30.
   - ``RecurrentCoxFrailty``: ``AndersenGill`` with a frailty for each item or cluster.
   - ``CauseSpecificFrailty``: several types of event on an item, tied by one frailty.
   - ``frailty="gamma", nested=True`` with ``cluster=`` on the repairable-system models: each
@@ -265,6 +267,8 @@ described below.
 - ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
   cohort's number at risk then, the model has a baseline hazard, the curves and their
   bounds.
+- ``direct_adjustment`` takes every regression that predicts a survival curve, such as
+  ``AdditiveHazards``, ``AalenAdditive``, ``BuckleyJames`` and ``RankAFT``, which it refused.
 - ``MixtureModel`` has ``var``, ``moment``, ``mrl`` and ``rmst``; a ``RoystonParmar`` fit has
   ``mrl``, ``rmst`` and ``mean(tau=...)``. ``ProportionalOdds`` has
   ``likelihood_ratio_test()``.
@@ -460,11 +464,11 @@ described below.
   reason in the printout and the same estimates, or ``"no finite maximum"``, with a warning,
   where the search ran off. With one covariate such a fit no longer says "no finite maximum"
   where there is one.
-- **More fits say in** ``maximum`` **whether they are at a maximum:** ``pooled_rate`` with
-  ``method="MLE"``, a ``DegradationAnalysis`` with ``population_method="reml"``, and the growth
-  models of trials (``LloydLipow``, ``GompertzGrowth``, ``ModifiedGompertzGrowth``,
-  ``CrowAMSAADiscrete``). They are checked as the other fits are, and warn where the search
-  did not reach one.
+- **More fits say in** ``maximum`` **whether they are at a maximum:** ``LandmarkCox``,
+  ``pooled_rate`` with ``method="MLE"``, a ``DegradationAnalysis`` with
+  ``population_method="reml"``, and the growth models of trials (``LloydLipow``,
+  ``GompertzGrowth``, ``ModifiedGompertzGrowth``, ``CrowAMSAADiscrete``). They are checked
+  as the other fits are, and warn where the search did not reach one.
 
 - **Data proven to have no best fit are refused, before the search, with the reason.**
   Most such fits used to warn and return a model from wherever the search stopped, and
@@ -784,11 +788,15 @@ described below.
   ``how="MSE"`` of the intensity models (use ``how="MLE"``).
 - ``ParametricMultiState`` **with right truncation** (``tr``) **and a transition on counts is
   refused.** The answer was wrong, with nothing said: a ``Poisson`` mean of 2.59 where the
-  distribution's own fit gives 1.63. Use that fit, ``Poisson.fit(x, tr=...)``.
+  distribution's own fit gives 1.63. Use that fit, ``Poisson.fit(x, tr=...)``. With covariates
+  and continuous transitions, a fit whose hazard runs to 0 for one group now says "no finite
+  maximum".
 - ``diagnose()`` **of a proportional odds or additive hazards fit with weights**
   (``PO``, ``AH``, ``RoystonParmarPO``) **is refused**, as for the other weighted fits. Its
   simulated refits left the weights out: with every weight 3 it gave a p-value of 0, where
   with every weight 1 it gave 0.68.
+- ``diagnose()`` **of a penalised** ``PH``, ``AFT`` **or** ``PO`` **fit gives no
+  likelihood-ratio tests.** Those that it gave were of the model without the penalty.
 - ``MixtureModel.mean(tau=...)`` is the mean life up to ``tau``. ``tau`` was ignored, and the
   answer was the whole mean. ``NeverOccurs.mean(tau=10)`` is 10; it was infinite. The methods
   of both refuse an argument that they do not take, such as ``random(3, seed=1)``: it was
@@ -1225,6 +1233,16 @@ described below.
   ``ValueError``), says at which time the curve would go wrong, and to use a smaller
   ``df`` or other ``knots``. At the default ``df`` it met 1 in 100 random samples of 15
   failures at most, and none of 30 or more. Other fits do not change.
+- **Regressions on a** ``GeneralizedF`` start from the ``GeneralizedGamma`` and
+  ``LogLogistic`` regressions that they contain, and are no less likely than either. One was
+  0.3 below in log-likelihood, and "verified". They are faster on the samples tried (35 s to
+  1.4 s), and can still take minutes.
+- A fit could run for ever where a matrix overflowed. It now stops, and says so.
+- **A regression whose search stops beside a narrow ridge goes on from there**, by Newton's
+  method, where a coefficient or a shape seemed to run off. It could only say that it was not
+  verified. It is now at the maximum that it arrives at, or says "no finite maximum".
+- ``Weibull`` and ``WeibullPH`` fits of ages above about 1e150 are exact. At 1e170 a
+  ``Weibull`` was "unverified", its scale 1% and its shape 3% off.
 - A regression with a unit whose chance of failing in its range is below the smallest
   floating-point number could stop far below the maximum and still pass its checks: an
   accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
@@ -1414,6 +1432,11 @@ described below.
 - The log-likelihood of a multi-state model with interval-censored moves could leave
   out the units of a state whose moves were all timed, where one of its transitions
   had not been verified on its own.
+- **A rate or a probability of 0 in a panel multi-state model is an answer, not "No finite
+  maximum".** An intensity, a misclassification probability or an initial probability of
+  ``PanelMultiState`` whose best value is 0 is given as 0, with a warning that says so. It has
+  no Wald bound (``nan``), and its likelihood-ratio bound starts at 0. The standard errors of
+  the other parameters take it as known.
 - ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
   has the log-likelihood of the parameters given, and ``maximum`` is
   ``"not applicable"``.
@@ -1550,6 +1573,10 @@ described below.
   and stop, ``"unverified"``, well short of the maximum. In 60 simulated fleets of 150 units
   14 took over 100 seconds, and 5 of those stopped short; all 60 now take 5 seconds at most
   and reach it.
+- **Joint models with several failure modes and right-truncated failures** (``tr=``) start
+  from finite values. Each mode's start ran off, and a fit could end "unverified" with a
+  log-likelihood of ``nan`` or far below the maximum. A second start, for where the first has
+  no likelihood, ended in an ``IndexError`` with several markers or several modes.
 - The two-stage joint estimate's second stage no longer stops short of the peak where few
   items failed. A fit that warned so before can move slightly.
 - **Joint models at an infinite age.** The survival there is the chance that the item
@@ -1662,11 +1689,18 @@ described below.
   three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
   (some 5 s a side) (#2043).
 - Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
-  are right where they could be short with no warning: on 100 random fits 28 of 800 ends
-  were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
-  up to twice as long, and on most of the slowest a fraction of the time. A bound on
-  ``hf`` or ``df`` can still be short, but says so far more often: 96 of 99 such calls had
-  a warning. It takes two to four times as long (#2043).
+  are right where they could be short with no warning: on 100 random fits with one or two
+  covariates 28 of 800 ends were, and none is now. Fewer right bounds have a warning. A band
+  on an ordinary fit takes up to twice as long, and on most of the slowest a fraction of the
+  time (#2043).
+- Those on ``hf`` and ``df`` are followed to their ends too. With one or two covariates, none
+  of 1,140 ends (of ``hf``, ``df``, the survival and quantiles) on 55 random fits was short
+  without a warning (#2043).
+- With three covariates or more, all these bounds could be short with no warning: 35 of 534
+  ends on 45 random fits, and none of 237 on 26 others now. A bound can still miss a part of
+  the region there. They no longer depend on the covariates' units, and warn where the
+  likelihood is found to be higher than at the estimates. Such a bound can take minutes
+  (#2043).
 - **Likelihood-ratio bounds of a model with an offset (#2043)** (``Weibull``,
   ``Gamma``, ``LogLogistic``) could treat a level as one that allows an offset
   at the first failure, where the likelihood is unbounded, when it does not.
