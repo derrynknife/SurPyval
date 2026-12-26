@@ -1341,8 +1341,8 @@ The other important use case is when, for some reason, an alternate estimation m
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = surv.LogLogistic.fit(x, how='MLE', offset=True)
+        model.plot(plot_bounds=False)
     print(str(caught[0].message).splitlines()[0])
-    model.plot(plot_bounds=False)
 
 This shows that the Maximum Likelihood Estimation has failed for this data, and why: the fitted shape is below one, where the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure. There is no maximum to find, and SurPyval warns rather than presenting the point where the search stopped as an estimate. The warning is captured and printed above; in your own code it simply appears as a ``UserWarning``. Such a fit has no Wald bounds either (they are ``nan``, with a warning), so the plot is drawn without them. However, because we have access to other methods, we can use an alternate estimation method:
 
