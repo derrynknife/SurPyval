@@ -12,3 +12,6 @@
   Python, beside the package. Seeds 71000 + the sample's number.
 - `beatg.py FROM TO`: as `beat.py`, for the Gompertz. Seeds 83000 + the
   sample's number.
+- `lean_ph.py`: the Lean definitions of a Weibull regression beside `WeibullPH`,
+  and the Lean conditions for a best answer without windows beside `fit()`. Run
+  beside `defs.py`.
