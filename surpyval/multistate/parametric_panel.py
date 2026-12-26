@@ -399,6 +399,57 @@ def _same(one: float, other: float) -> bool:
     return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
 
 
+def _on_its_grid(
+    lik: Any, models: list, what: str, units: "npt.NDArray | None"
+) -> tuple[list, int]:
+    """The answer of a search of the likelihood ``lik`` from ``models``, on a
+    grid planned at that answer, and the steps left for a last search.
+
+    A grid is right where it was planned, and a search can go far from there:
+    so the grid is planned again at its answer, and the search goes on, until
+    the likelihood there is the one that it was found by. Where that does not
+    come to an end (a law that runs off to ever steeper steps) the best of
+    the answers is taken, each by a grid of its own."""
+    from surpyval.multistate import _joint
+
+    steps = SEARCH_STEPS
+    best, least = models, np.inf
+    before = models
+    lik.plan(models)
+    # (the second grid is searched twice: a search that stops at a step of the
+    # likelihood can get on from there)
+    for search in range(_GRIDS + 1):
+        if search == 2:
+            lik.plan(before)
+        before = models
+        joint = _joint.fit(
+            models,
+            lik.neg_ll,
+            what,
+            covariance=False,
+            central=True,
+            units=units,
+            steps=steps,
+        )
+        stopped = joint.steps >= steps
+        # (what is left of them, for the searches from its answer)
+        steps = max(steps - joint.steps, _LAST_STEPS)
+        models = joint.models
+        lik.plan(models)
+        value = float(lik.neg_ll(models))
+        if value < least:
+            best, least = models, value
+        if _same(value, joint.neg_ll):
+            break
+        # (nor for ever after an answer that runs off)
+        if search >= 2 and stopped:
+            break
+    if least < value - 1e-6:
+        models = best
+        lik.plan(models)
+    return models, steps
+
+
 def _off_its_grid(lik: Any, joint: Any) -> tuple[float, float]:
     """What the negative log-likelihood of the fit ``joint`` is off by on the
     grid that it was found on, against one planned at its estimates, and its
@@ -551,30 +602,7 @@ class _PanelFit:
             )
         steps = SEARCH_STEPS
         if clock == "forward":
-            lik.plan(models)
-            for grid in range(_GRIDS):
-                joint = _joint.fit(
-                    models,
-                    lik.neg_ll,
-                    what,
-                    covariance=False,
-                    central=True,
-                    units=units,
-                    steps=steps,
-                )
-                # (what is left of them, for the searches from its answer)
-                stopped = joint.steps >= steps
-                steps = max(steps - joint.steps, _LAST_STEPS)
-                models = joint.models
-                # A grid is right where it was planned, and the search can go
-                # far from there: planned again at its answer, until the
-                # likelihood there is the one that it was found by.
-                lik.plan(models)
-                if _same(lik.neg_ll(models), joint.neg_ll):
-                    break
-                # (nor for ever after an answer that runs off)
-                if grid and stopped:
-                    break
+            models, steps = _on_its_grid(lik, models, what, units)
 
         def last(steps: int) -> Any:
             return _joint.fit(
