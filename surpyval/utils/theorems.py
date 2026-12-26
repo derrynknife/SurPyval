@@ -39,7 +39,7 @@ _READ = {
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
     "proofs/other_measures": "1-26; Lemma A, B, C",
     "proofs/ph_one_curve": (
-        "1-10, 2a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
+        "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
     ),
     "proofs/recurrent_frailty": "1-18; Lemma 1-8",
     "proofs/regressions": "1-16; Lemma 3-7",
