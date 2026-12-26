@@ -64,7 +64,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    reached,
+)
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -97,6 +101,7 @@ from ._entry_interval import (
     check_entry_selects,
     check_interval_family,
 )
+from ._variance_proof import Cause, Ceiling, prove_gamma, refuse_tied
 from .families import (
     LAPLACE_FAMILIES,
     check_family,
@@ -836,6 +841,37 @@ class FrailtyFitter(FitterRepr):
         # tend to 1) as theta -> 0
         return (1.0 + D * theta) / (1.0 + H * theta)
 
+    # -- the proof ---------------------------------------------------------
+
+    def _prove(
+        self,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        held: Any = (),
+        in_fit: bool = True,
+    ) -> Ceiling:
+        """Whether the parameters ``nat`` of a fit to the rows ``data`` are
+        proven to be the maximum (``_variance_proof``), with the variance at
+        0 where it is ``held``. ``in_fit`` gives up on a proof that would
+        take more than about a fifth of the fit's time."""
+        if self.family != "gamma" or "rows" in data:
+            return Ceiling(None, reason="not a proven kind of fit")
+        k, Z = self.k_dist, data["Z"]
+        if held:
+            nat = np.r_[nat[:-1], 0.0]
+        beta = nat[k:-1]
+        return prove_gamma(
+            data["x"],
+            np.where(data["c"] == 0, 0, -1),
+            data["w"],
+            Z,
+            data["inv"],
+            [Cause(self.dist.name, nat[:k], beta, np.arange(beta.size))],
+            float(nat[-1]),
+            float(self._neg_ll_of(nat, data, beta.size)),
+            in_fit,
+        )
+
     # -- fit ---------------------------------------------------------------
 
     @penalty_argument("_fit_penalised")
@@ -1017,6 +1053,16 @@ class FrailtyFitter(FitterRepr):
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
                 [coefs[j] for j in kept],
             )
+        if refuse and self.dist.name == "Weibull" and "rows" not in data:
+            refuse_tied(
+                data["x"],
+                c == 0,
+                w,
+                inv,
+                self.family,
+                "else use a baseline with no shape of its own, such as "
+                "ExponentialFrailty",
+            )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
         if init is None:
@@ -1062,70 +1108,97 @@ class FrailtyFitter(FitterRepr):
         floor = coefficient_floor(
             u0.size, [(self.k_dist + i, i) for i in range(n_beta)], Zc
         )
-        res = None
-        with np.errstate(all="ignore"):
-            # The gradient ladder first, on the likelihood's exact gradient,
-            # as for the AFT and PO fits (#499): Nelder-Mead took 1800 to
-            # 4000 evaluations and BFGS then differenced the gradient, 44.6 s
-            # for a gamma baseline at 10 000 rows (#515). Its answer is kept
-            # when it is a verified optimum; otherwise the derivative-free
-            # search below runs as before.
-            if _gradient(obj_traced, u0) is not None:
-                fast = optimise_ph(obj_traced, u0, quiet=True, floor=floor)
-                if np.isfinite(fast.fun) and not getattr(
-                    fast, "stopped_short", False
-                ):
-                    res = _settle_on_zero_variance(obj_unc, fast)
-                    converged = True
-            if res is None:
-                res = minimize(
+
+        def search(u0: npt.NDArray) -> tuple:
+            """The maximum found from ``u0``, and whether the variance is
+            held at 0 there."""
+            res = None
+            with np.errstate(all="ignore"):
+                # The gradient ladder first, on the likelihood's exact
+                # gradient, as for the AFT and PO fits (#499): Nelder-Mead
+                # took 1800 to 4000 evaluations and BFGS then differenced the
+                # gradient, 44.6 s for a gamma baseline at 10 000 rows
+                # (#515). Its answer is kept when it is a verified optimum;
+                # otherwise the derivative-free search below runs as before.
+                if _gradient(obj_traced, u0) is not None:
+                    fast = optimise_ph(obj_traced, u0, quiet=True, floor=floor)
+                    if np.isfinite(fast.fun) and not getattr(
+                        fast, "stopped_short", False
+                    ):
+                        res = _settle_on_zero_variance(obj_unc, fast)
+                        converged = True
+                if res is None:
+                    res = minimize(
+                        obj_unc,
+                        u0,
+                        method="Nelder-Mead",
+                        options={
+                            "maxiter": 10000,
+                            "xatol": 1e-8,
+                            "fatol": 1e-8,
+                        },
+                    )
+                    polished = minimize(obj_unc, res.x, method="BFGS")
+                    # BFGS often stops on "precision loss" at the optimum
+                    # Nelder-Mead already found; keep whichever is better, and
+                    # say so only if neither converged.
+                    converged = bool(res.success or polished.success)
+                    if np.isfinite(polished.fun) and (
+                        polished.fun <= res.fun or not np.isfinite(res.fun)
+                    ):
+                        res = polished
+            require_finite_fit(float(res.fun))
+            # One warning: a coefficient with no finite maximum (a level with
+            # no events, #392), or else a search that did not reach a
+            # verified maximum -- with theta left out of that check where it
+            # is a maximum on its boundary, 0.
+            res.stopped_short = not converged
+            n_weighted = float(np.sum(w))
+            held = (
+                (res.x.size - 1,)
+                if _at_zero_variance(
                     obj_unc,
-                    u0,
-                    method="Nelder-Mead",
-                    options={"maxiter": 10000, "xatol": 1e-8, "fatol": 1e-8},
+                    res,
+                    n_weighted,
+                    (
+                        np.log(1e-6 / (1 - 1e-6))
+                        if self.family == "positive_stable"
+                        else np.log(1e-6)
+                    ),
                 )
-                polished = minimize(obj_unc, res.x, method="BFGS")
-                # BFGS often stops on "precision loss" at the optimum
-                # Nelder-Mead already found; keep whichever is better, and
-                # say so only if neither converged.
-                converged = bool(res.success or polished.success)
-                if np.isfinite(polished.fun) and (
-                    polished.fun <= res.fun or not np.isfinite(res.fun)
-                ):
-                    res = polished
-        require_finite_fit(float(res.fun))
-        # One warning: a coefficient with no finite maximum (a level with no
-        # events, #392), or else a search that did not reach a verified
-        # maximum -- with theta left out of that check where it is a
-        # maximum on its boundary, 0.
-        res.stopped_short = not converged
-        n_weighted = float(np.sum(w))
-        held = (
-            (res.x.size - 1,)
-            if _at_zero_variance(
-                obj_unc,
-                res,
-                n_weighted,
-                (
-                    np.log(1e-6 / (1 - 1e-6))
-                    if self.family == "positive_stable"
-                    else np.log(1e-6)
-                ),
+                else ()
             )
-            else ()
-        )
-        verdict = finish_search(
-            obj_traced,
-            res,
-            [
-                (self.k_dist + i, int(kept[i]) if len(aliased) else i)
-                for i in range(n_beta)
-            ],
-            u0,
-            n_weighted,
-            held=held,
-            floor=floor,
-        )
+            verdict = finish_search(
+                obj_traced,
+                res,
+                [
+                    (self.k_dist + i, int(kept[i]) if len(aliased) else i)
+                    for i in range(n_beta)
+                ],
+                u0,
+                n_weighted,
+                held=held,
+                floor=floor,
+            )
+            return verdict, held
+
+        verdict, held = search(u0)
+        proof = Ceiling(None)
+        if verdict.maximum in PASSED_CHECKS and not estimates_only_active():
+            proof = self._prove(to_nat(verdict.res.x, n_beta), data, held)
+            if proof.better is not None:
+                # There is a higher peak: up that one
+                t, [(params, beta)], _ = proof.better
+                there = np.r_[params, beta, max(t, 1e-6)]
+                other = search(to_unc(there, n_beta))
+                if (
+                    other[0].maximum in PASSED_CHECKS
+                    and other[0].res.fun < verdict.res.fun
+                ):
+                    verdict, held = other
+                    proof = self._prove(
+                        to_nat(verdict.res.x, n_beta), data, held
+                    )
         res = verdict.res
         no_maximum, derivatives = verdict.no_maximum, verdict.derivatives
         nat = to_nat(res.x, n_beta)
@@ -1208,6 +1281,9 @@ class FrailtyFitter(FitterRepr):
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
         model.maximum = verdict.maximum
+        if proof.gap is not None:
+            model.maximum = reached(True, proven=True)
+            model.maximum_gap = proof.gap
         # (the frailty's variance, or the baseline, is no covariate's: with
         # it nothing is known to be still)
         model._ran_off = frozenset(

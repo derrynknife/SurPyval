@@ -25,13 +25,13 @@ def _data():
     return x, z[:, None], np.repeat(np.arange(30), 10)
 
 
-def _fit(fitter, **kwargs):
+def _fit(fitter, maximum="not proven", **kwargs):
     x, Z, groups = _data()
     with pytest.warns(UserWarning, match="boundary 0.*method='lr'") as said:
         model = fitter.fit(x, Z, groups=groups, **kwargs)
     assert len(said) == 1
     assert model.theta == 0.0
-    assert model.maximum == "not proven"
+    assert model.maximum == maximum
     return model
 
 
@@ -57,7 +57,8 @@ def test_a_parametric_one_is_the_model_without(family):
         if family == "gamma"
         else FrailtyFitter.create(sp.Weibull, family)
     )
-    model = _fit(fitter)
+    # (that no gamma frailty is better is proven)
+    model = _fit(fitter, "verified" if family == "gamma" else "not proven")
     x, Z, _ = _data()
     without = WeibullPH.fit(x, Z)
     assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-7)
@@ -87,7 +88,7 @@ def test_a_cox_one_is_the_model_without(family):
 
 
 def test_the_likelihood_ratio_interval_starts_at_0():
-    model = _fit(WeibullFrailty)
+    model = _fit(WeibullFrailty, "verified")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         low, high = model.param_cb("theta", method="lr")
