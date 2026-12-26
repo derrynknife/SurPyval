@@ -12,7 +12,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
-from surpyval.utils.aliases import name_of_the_family
+from surpyval.utils.aliases import name_is_ours, name_of_the_family
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.own_law import (
@@ -1030,8 +1030,11 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
         super().__setattr__(name, value)
 
     def _law_was_put(self) -> None:
+        # (not warned of, as where a class is given the name of ours)
         name = self.name.removesuffix(" (changed)")
-        self.name = self._name_of_its_own(name)
+        if name_is_ours(name):
+            changed = self._functions_put_on is not None
+            vars(self)["name"] = f"{name} (changed)" if changed else name
 
     def _name_of_its_own(self, name: str) -> str:
         """``name``, or another where it is that of a distribution of the

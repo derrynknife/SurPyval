@@ -9,6 +9,7 @@ import copy
 import functools
 import pickle
 from typing import Any
+from unittest import mock
 
 import autograd.numpy as np
 import numpy as onp
@@ -342,3 +343,225 @@ def test_a_process_in_one_piece(name, way):
     for written in (("iif",), ("log_iif",), ("iif", "log_iif")):
         with pytest.raises(ValueError, match=r"def cif\(self, x"):
             fitted(written, way)
+
+
+# -- one function alone, of the same law -------------------------------------
+
+
+def _weibull_hazard(x, alpha, beta):
+    """SurPyval's hazard, by another formula."""
+    return np.exp(np.log(beta) - beta * np.log(alpha) + (beta - 1) * np.log(x))
+
+
+SAME = {
+    "hf": _weibull_hazard,
+    "log_hf": lambda x, a, b: np.log(_weibull_hazard(x, a, b)),
+    "df": lambda x, a, b: _weibull_hazard(x, a, b) * np.exp(-((x / a) ** b)),
+    "log_df": lambda x, a, b: np.log(_weibull_hazard(x, a, b)) - (x / a) ** b,
+}
+
+
+@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize("name", SAME)
+def test_a_better_formula_of_the_same_law_is_fitted(name, way):
+    law = _made(sp.Weibull, {name: SAME[name]}, way)
+    x = _ages("Weibull")
+    ours, model = sp.Weibull.fit(x, c=C), law.fit(x, c=C)
+    assert model.neg_ll() == pytest.approx(ours.neg_ll(), abs=1e-7)
+    assert model.params == pytest.approx(ours.params, rel=1e-4)
+    assert model.qf(0.5) == pytest.approx(ours.qf(0.5), rel=1e-4)
+    for regression in ("PH", "AFT", "Distributional"):
+        assert _fitted(regression, law, "Weibull") == pytest.approx(
+            _fitted(regression, sp.Weibull, "Weibull"), abs=1e-6
+        )
+
+
+def test_a_law_that_is_nearly_the_same_is_refused():
+    def hf(x, *p):
+        return sp.Weibull.hf(x, *p) * (1 + 1e-5)
+
+    def late(x, *p):
+        # (at the ages of the data alone it is the family's)
+        return sp.Weibull.hf(x, *p) + np.where(x > 1000, 1.0, 0.0)
+
+    x = _ages("Weibull")
+    with pytest.raises(ValueError, match=r"def Hf\(self, x"):
+        _made(sp.Weibull, {"hf": hf}, "class").fit(x, c=C)
+    law = _made(sp.Weibull, {"hf": late}, "class")
+    assert law.fit(x, c=C).neg_ll() == pytest.approx(
+        sp.Weibull.fit(x, c=C).neg_ll(), abs=1e-7
+    )
+    # each answer is asked anew, where it is wanted
+    with pytest.raises(ValueError, match=r"def Hf\(self, x"):
+        law.sf(2000.0, 1500, 1)
+
+
+def test_a_process_whose_rate_is_the_same_is_fitted():
+    ours = recurrent.CrowAMSAA
+    x = [1, 4, 6, 9, 10, 14, 15, 17, 20]
+
+    def rate(x, alpha, beta):
+        return np.exp(np.log(beta / alpha) + (beta - 1) * np.log(x / alpha))
+
+    law = _made(ours, {"iif": rate}, "class")
+    assert law.fit(x).params == pytest.approx(ours.fit(x).params, rel=1e-4)
+
+
+def test_a_process_that_was_patched_is_the_plain_one_again():
+    law: Any = recurrent.CrowAMSAA
+    kind, x = type(law), [1, 4, 6, 9, 10, 14, 15, 17, 20]
+    plain = law.fit(x)
+    before = law.cif
+    law.cif = lambda x, a, b: (x / a) ** b + 0.08 * x
+    try:
+        assert not is_own(law) and type(law) is not kind
+        assert law.iif(5.0, 10, 2) == pytest.approx(0.18)
+        assert law.fit(x).maximum != "verified"
+    finally:
+        law.cif = before
+    assert type(law) is kind and is_own(law) and "cif" not in vars(law)
+    assert law.fit(x).params.tolist() == plain.params.tolist()
+    assert law.fit(x).maximum == plain.maximum
+
+
+# -- an object with functions put on it --------------------------------------
+
+
+# (written out: one that asks sp.Weibull asks itself where that is patched)
+def _more(x, a, b):
+    return (x / a) ** b + ADDED * x
+
+
+def _more_hazard(x, a, b):
+    return b / a * (x / a) ** (b - 1) + ADDED
+
+
+def _is_the_plain_one(law, kind):
+    x, p = onp.array([1.0, 5.0]), (10, 2)
+    onp.testing.assert_allclose(law.sf(x, *p), onp.exp(-((x / 10) ** 2)))
+    return (
+        type(law) is kind
+        and law.name == "Weibull"
+        and is_own(law)
+        and "hf" not in vars(law)
+        and law.fit([4, 7, 9, 12, 15]).maximum == "verified"
+    )
+
+
+def _patched_by_hand(law):
+    before = law.Hf, law.hf
+    law.Hf, law.hf = _more, _more_hazard
+    yield
+    law.Hf, law.hf = before
+
+
+def _patched_one_after_another(law):
+    first = law.Hf
+    law.Hf = _more
+    second = law.hf
+    law.hf = _more_hazard
+    third = law.Hf
+    law.Hf = _twice_ours
+    law.Hf = third
+    assert law.Hf(5.0, 10, 2) == pytest.approx(0.25 + 5 * ADDED)
+    yield
+    law.hf = second
+    law.Hf = first
+
+
+def _twice_ours(x, a, b):
+    return 2 * (x / a) ** b
+
+
+def _patched_by_deleting(law):
+    law.Hf = _more
+    yield
+    del law.Hf
+
+
+def _patched_by_pytest(law):
+    # (pytest's own, not the fixture of these tests, which knows of this)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(law, "Hf", _more)
+        patch.setattr(law, "hf", _more_hazard)
+        yield
+
+
+def _patched_by_mock(law):
+    with mock.patch.object(law, "Hf", _more):
+        with mock.patch.object(law, "hf", _more_hazard):
+            yield
+
+
+@pytest.mark.parametrize(
+    "patched",
+    [
+        *(_patched_by_hand, _patched_one_after_another, _patched_by_deleting),
+        *(_patched_by_pytest, _patched_by_mock),
+    ],
+)
+@pytest.mark.parametrize("which", ["the shared one", "a copy"])
+def test_a_patch_that_is_taken_back_leaves_the_plain_law(patched, which):
+    law: Any = (
+        sp.Weibull if which == "the shared one" else copy.copy(sp.Weibull)
+    )
+    kind = type(law)
+    assert _is_the_plain_one(law, kind)
+    steps = patched(law)
+    next(steps)
+    try:
+        assert not is_own(law) and law.name == "Weibull (changed)"
+        assert law.sf(5.0, 10, 2) == pytest.approx(onp.exp(-0.25 - 5 * ADDED))
+    finally:
+        assert next(steps, None) is None
+    assert _is_the_plain_one(law, kind)
+
+
+def test_only_a_function_of_the_law_changes_the_class():
+    law: Any = copy.copy(sp.Weibull)
+    kind = type(law)
+    for name in ("qf", "mean", "moment", "random", "note", "bounds"):
+        setattr(law, name, getattr(sp.Weibull, name, "a note"))
+        assert type(law) is kind and law.name == "Weibull"
+    law.sf = "no function"
+    assert type(law) is kind
+    # and the package puts none on its own
+    for family in list(vars(sp).values()) + list(vars(recurrent).values()):
+        assert getattr(family, "_functions_put_on", None) is None
+
+
+def test_two_objects_changed_in_two_ways_share_nothing():
+    one: Any = copy.copy(sp.Weibull)
+    two: Any = copy.copy(sp.Weibull)
+    one.Hf = _twice_ours
+    two.Hf = _more
+    three = copy.copy(one)
+    three.hf = lambda x, a, b: 2 * b / a * (x / a) ** (b - 1)
+    assert type(one) is not type(two) is not type(three)
+    assert one.sf(5.0, 10, 2) == pytest.approx(onp.exp(-0.5))
+    assert two.sf(5.0, 10, 2) == pytest.approx(onp.exp(-0.25 - 5 * ADDED))
+    assert sp.Weibull.sf(5.0, 10, 2) == pytest.approx(onp.exp(-0.25))
+    # (what is put on a copy does not reach what it is a copy of)
+    assert set(one._functions_put_on[1]) == {"Hf"}
+    assert set(three._functions_put_on[1]) == {"Hf", "hf"}
+
+
+def test_both_kinds_are_copied_pickled_and_known_as_before():
+    kind = type(sp.Weibull)
+    changed: Any = copy.copy(sp.Weibull)
+    changed.Hf = functools.partial(_twice, 2.0)
+    x = [4, 7, 9, 12, 15]
+    for law, ours in ((sp.Weibull, True), (changed, False)):
+        for again in (copy.copy(law), copy.deepcopy(law), _pickled(law)):
+            assert isinstance(again, kind) and is_own(again) is ours
+            assert vars(again) == vars(law) or again.name == law.name
+        model = law.fit(x)
+        back = pickle.loads(pickle.dumps(model))
+        assert isinstance(back.dist, kind)
+        assert back.sf(5.0) == model.sf(5.0)
+        assert copy.deepcopy(model).qf(0.5) == model.qf(0.5)
+    model = sp.Weibull.fit(x)
+    assert sp.from_dict(model.to_dict()).dist is sp.Weibull
+    # a model of a changed law is saved under no name of ours
+    with pytest.raises(ValueError, match="changed"):
+        sp.from_dict(changed.fit(x).to_dict())

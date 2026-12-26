@@ -519,8 +519,61 @@ def _slope(law: Any, whole: str, rate: str, x: Any, params: Any) -> Any:
     return slope
 
 
+#: How near a function of the user's has to be to the family's for the law to
+#: be the same (relative; of a logarithm, absolute where that is below 1).
+_AGREES = 1e-6
+
+
+def _agrees(law: Any, made: Any, name: str, x: Any, params: Any) -> bool:
+    """Whether the function ``name`` of ``law``, which the user wrote, is that
+    of the family (``made``, an object of it) at the ages ``x`` that are
+    asked for and the parameters ``params``, and at the ages by which 10%,
+    50% and 90% have failed at those (of a process, at half of ``x``). Only
+    ages at which the family has a cumulative hazard of 1e-8 to 30 are
+    compared: beyond them a steadier formula is not the same to rounding."""
+    x = np.asarray(_numbers(x), dtype=float)
+    given = [_numbers(p) for p in params]
+    process = hasattr(made, "cif")
+    with np.errstate(all="ignore"), ignoring_warnings():
+        if process:
+            ages = [x, x / 2]
+        else:
+            ages = [x, *(made.qf(np.full(x.shape, q), *given) for q in _AT)]
+        for age in ages:
+            whole = (made.cif if process else made.Hf)(age, *given)
+            theirs = getattr(law, name)(age, *given)
+            if hasattr(made, name):
+                ours = getattr(made, name)(age, *given)
+            else:
+                ours = np.log(made.hf(age, *given))
+            size = np.abs(ours)
+            if name.startswith("log"):
+                size = np.maximum(size, 1.0)
+            asked = (whole > 1e-8) & (process | (whole < 30))
+            asked = asked & np.isfinite(ours)
+            if np.any(asked & ~(np.abs(theirs - ours) <= _AGREES * size)):
+                return False
+    return True
+
+
+_AT = (0.1, 0.5, 0.9)
+
+
 def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
-    def refused(self: Any, x: Any, *params: Any) -> Any:
+    """The function ``name`` where the ones that the user wrote, ``failing``,
+    do not settle the law: the family's where theirs are the family's too,
+    written in another way, and refused where they are not."""
+
+    def of_the_family(self: Any, x: Any, *params: Any) -> Any:
+        made = _as_made(family_of(self))  # type: ignore[arg-type]
+        try:
+            same = made is not None and all(
+                _agrees(self, made, theirs, x, params) for theirs in failing
+            )
+        except TypeError:  # (it has other parameters)
+            same = False
+        if same:
+            return getattr(made, name)(x, *params)
         called = " and ".join(failing)
         raise ValueError(
             f"The law of {self.name} has its own {called}, and nothing that "
@@ -530,8 +583,8 @@ def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
             f"family's, let it return super().{needed}(x, *params)."
         )
 
-    refused.__name__ = name
-    return refused
+    of_the_family.__name__ = name
+    return of_the_family
 
 
 def _of_a_process(name: str, left: "list[str]", failing: "list[str]") -> Any:
@@ -560,6 +613,7 @@ def _put_on(function: Callable) -> Callable:
         return function(x, *params, **kwargs)
 
     method.__doc__ = getattr(function, "__doc__", None)
+    vars(method)["_was_put_on"] = function
     return method
 
 
@@ -649,6 +703,14 @@ class ALaw:
             super().__setattr__(name, value)
             return
         kind, functions = self._functions_put_on or (type(self), {})
+        if getattr(value, "__self__", None) is self:
+            # (what it had there before is put back, as a patch does)
+            before = getattr(value.__func__, "_was_put_on", None)
+            if before is None:
+                functions = {n: f for n, f in functions.items() if n != name}
+                self._put(kind, functions)
+                return
+            value = before
         self._put(kind, {**functions, name: value})
 
     def __delattr__(self, name: str) -> None:
