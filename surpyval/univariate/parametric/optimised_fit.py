@@ -251,6 +251,15 @@ class OptimisedFitMixin(FitInputsMixin):
     only the distribution functions are needed.
     """
 
+    #: The parameters that run off with an offset, each with the side it
+    #: runs to, where ``_offset_limit_family`` has a law (its
+    #: ``_core_idx`` place, 1 up or -1 down).
+    _offset_limit_sides: tuple[tuple[int, float], ...] = ()
+
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        return (OptimisedFitMixin, *super()._general_methods())
+
     if TYPE_CHECKING:
         # Supplied by ParametricFitter, which every user of this mixin
         # also inherits. Declared rather than defined so the methods

@@ -191,6 +191,10 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
     #: clock (``ARI`` takes no such baseline).
     can_rise_again: bool = False
 
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        return (NHPPFitter,)
+
     def create_negll_func(self, data: EventHistoryData) -> Callable:
         s = data.split_for_nhpp_likelihood()
 

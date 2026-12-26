@@ -8,7 +8,7 @@ import numpy as np
 from autograd import hessian, jacobian
 from autograd import numpy as anp
 from numpy.typing import ArrayLike
-from scipy.optimize import root
+from scipy.optimize import minimize, root
 
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
@@ -18,6 +18,7 @@ from surpyval.recurrent.parametric.counting_process import (
 )
 from surpyval.recurrent.parametric.nhpp_fitter import (
     log_one_minus_exp,
+    nhpp_log_likelihood,
     poisson_count_sums,
 )
 from surpyval.recurrent.parametric.parametric_recurrence import (
@@ -82,6 +83,8 @@ class HPP(BayesFitMixin, CountingProcess):
     array([ 433.89551258,  867.79102516, 1301.68653774, 1735.58205032,
            2169.4775629 , 2603.37307548])
     """
+
+    _exact_bounds_of = "HPP"
 
     #: The ``repr`` (#614)
     fitter_kind = "homogeneous Poisson process fitter"
@@ -191,6 +194,14 @@ class HPP(BayesFitMixin, CountingProcess):
         # The pieces of the NHPP likelihood (#350): per censoring type, the
         # times and previous times, and the right-truncation window close.
         s = data.split_for_nhpp_likelihood()
+        if self._exact_bounds_of is None:
+            # A subclass of the user's whose intensity is not the rate
+            # (#2360): the likelihood is that of its own functions
+            return lambda log_rate: -nhpp_log_likelihood(
+                lambda x: self.cif(x, anp.exp(log_rate[0])),
+                lambda x: self.log_iif(x, anp.exp(log_rate[0])),
+                s,
+            )
 
         # The HPP's cumulative intensity is rate * x, so every term of the
         # likelihood is the rate (or its log) times a sum the data fix: the
@@ -243,6 +254,18 @@ class HPP(BayesFitMixin, CountingProcess):
             return -ll[0]
 
         return negll_func
+
+    @staticmethod
+    def _searched(neg_ll: Callable, start: ArrayLike) -> np.ndarray:
+        """The log of the rate at which ``neg_ll`` is least, searched for
+        from ``start`` without its slope."""
+
+        def fun(log_rate: np.ndarray) -> float:
+            with np.errstate(all="ignore"):
+                value = float(neg_ll(log_rate))
+            return value if np.isfinite(value) else 1e300
+
+        return minimize(fun, start, method="Nelder-Mead").x
 
     @staticmethod
     def _log_rate_start(data: EventHistoryData) -> float:
@@ -332,6 +355,10 @@ class HPP(BayesFitMixin, CountingProcess):
                 )
             init = np.log(init)
 
+        if self._exact_bounds_of is None:
+            # (the slope can be 0 far from the best rate, so its likelihood
+            # is searched first)
+            init = self._searched(neg_ll, init)
         res = root(jac, init, jac=hess)
         out.res = res
         out.params = np.exp(res.x)
@@ -344,9 +371,19 @@ class HPP(BayesFitMixin, CountingProcess):
                 neg_ll, jac, hess, res.x, obj_scale=max(float(n_obs), 1.0)
             )
         )
+        if self._exact_bounds_of is None:
+            # (nor a flat stretch that a rate on its way to 0, or without
+            # bound, has come to)
+            verified = verified and all(
+                neg_ll(res.x + step) > neg_ll(res.x) for step in (-30.0, 30.0)
+            )
         out.maximum = reached(verified)
         split = data.split_for_nhpp_likelihood()
-        if verified and not (split["sel_to"].size or split["gap_to"].size):
+        if (
+            verified
+            and self._exact_bounds_of is not None
+            and not (split["sel_to"].size or split["gap_to"].size)
+        ):
             # The events times the log of the rate, less the rate times the
             # time watched: concave in the log of the rate
             out.maximum, out.maximum_gap = concave_state(

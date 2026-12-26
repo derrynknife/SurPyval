@@ -94,6 +94,7 @@ class CrowAMSAA(NHPPFitter):
         beta = params[1]
         return alpha * (N ** (1.0 / beta))
 
+    _exact_bounds_of = "CrowAMSAA"
     _shape_parameter = "beta"
     _sooner = "beta falls to 0"
     _curve_edges = ("one time", "level", "last")

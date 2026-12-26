@@ -86,8 +86,10 @@ def _natural_neg_ll(fitter: Any, data: EventHistoryData) -> Any:
     """The fitter's negative log-likelihood of ``data`` as a function of
     its parameters on their own scale (an HPP's is written on the log of
     its rate)."""
+    from surpyval.recurrent.parametric.hpp import HPP
+
     f = fitter.create_negll_func(data)
-    if type(fitter).__name__ == "HPP":
+    if isinstance(fitter, type(HPP)):
         return lambda theta: f(np.log(np.asarray(theta, dtype=float)))
     return lambda theta: f(np.asarray(theta, dtype=float))
 
@@ -502,7 +504,11 @@ class RecurrenceTarget(Target):
     def conjugate(self, bound: Any) -> Any | None:
         """An HPP with a Gamma prior on its rate: the posterior is
         ``Gamma(a + events, b + time watched)``."""
-        if type(self.fitter).__name__ != "HPP" or bound.spec.joint:
+        from surpyval.recurrent.parametric.counting_process import (
+            exact_bounds_of,
+        )
+
+        if exact_bounds_of(self.fitter) != "HPP" or bound.spec.joint:
             return None
         if bound.free_names != ["lambda"]:
             return None

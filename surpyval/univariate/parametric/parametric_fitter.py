@@ -13,6 +13,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.own_law import drop_formulas
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.share_window import (
     FEW_DIGITS,
@@ -694,6 +695,36 @@ DEFAULT_Y_TICKS = [
 ]
 
 
+#: The functions that are a distribution's law, for ``drop_formulas``.
+_LAW = ("hf", "Hf", "sf", "ff", "df", "log_hf", "log_sf", "log_ff", "log_df")
+
+#: What a family works out for its own law, and a subclass of the user's that
+#: changes the law does not take over (#2360): the family's name, estimates
+#: and bounds in closed form, the likelihood at 50 digits, what an offset
+#: that runs off tends to, and the memoryless and other closed forms of what
+#: is left of a life.
+_FORMULAS = (
+    "canonical_name",
+    "_closed_form_mle",
+    "_closed_form_optimizer",
+    "_mom",
+    "_mom_offset",
+    "_lr_closed_form",
+    "_mp_log_df",
+    "_mp_log_sf",
+    "_mp_log_ff",
+    "_offset_limit_family",
+    "_offset_limit_sides",
+    "_offset_unbounded",
+    "_warn_if_at_limit",
+    "_warn_if_below_a_limit",
+    "_start_that_matters",
+    "_flat_offsets",
+    "cs",
+    "_mrl_inside",
+)
+
+
 class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     """
     Base class for all parametric distributions.
@@ -713,7 +744,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
 
     A subclass with an exact analytic MLE may also define
     ``_closed_form_mle(data)``, returning the parameter vector, or
-    ``None`` when the closed form does not apply to *that* data. It is
+    ``None`` when the closed form does not apply to *that* data. A
+    subclass of a family that changes the law does not take over the
+    family's: it is searched. It is
     consulted before any initial guess or optimisation, so an eligible
     fit skips both entirely; ``init`` has no effect on that path because
     the closed form is exact. Structural requests (an offset, limited
@@ -836,6 +869,12 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn, "_number_inputs"
             ):
                 setattr(cls, name, _number_inputs(fn))
+        drop_formulas(cls, _LAW, _FORMULAS, cls._general_methods)
+
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        """The classes with the methods that hold for any law."""
+        return (ParametricFitter,)
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,

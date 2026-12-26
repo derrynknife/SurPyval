@@ -40,7 +40,10 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
-from surpyval.recurrent.parametric.counting_process import CountingProcess
+from surpyval.recurrent.parametric.counting_process import (
+    CountingProcess,
+    exact_bounds_of,
+)
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
@@ -214,7 +217,7 @@ def _not_available(name: str) -> Callable[..., Any]:
 def _fitter(baseline: Any) -> tuple[Any, dict]:
     """The single-type fitter for ``baseline`` and the options that name
     the baseline to it."""
-    if isinstance(baseline, type(HPP)):
+    if exact_bounds_of(baseline) == "HPP":
         return ProportionalIntensityHPP, {}
     refuse_spline(baseline, "CauseSpecificProportionalIntensity")
     if not isinstance(baseline, CountingProcess):

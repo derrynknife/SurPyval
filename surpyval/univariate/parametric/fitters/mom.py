@@ -232,7 +232,7 @@ def mom(model: "Parametric") -> Any:
     # The closed-form moment estimate cannot honour fixed parameters or
     # an offset, so only use it for a plain fit
     if (
-        hasattr(dist, "_mom")
+        getattr(dist, "_mom", None) is not None
         and not offset
         and not model.fitting_info["fixed_idx"]
     ):
@@ -240,7 +240,7 @@ def mom(model: "Parametric") -> Any:
     # Likewise an exact offset solution, where the distribution has one
     # and the sample admits it (see ``LogNormal._mom_offset``)
     if (
-        hasattr(dist, "_mom_offset")
+        getattr(dist, "_mom_offset", None) is not None
         and offset
         and not model.fitting_info["fixed_idx"]
     ):

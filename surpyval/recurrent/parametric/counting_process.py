@@ -7,6 +7,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.own_law import drop_formulas
 
 # The NHPP likelihoods differentiate these functions with autograd, so a
 # parameter (and hence any value computed from one) may be a plain array,
@@ -14,6 +15,25 @@ from surpyval.utils.fitter_repr import FitterRepr
 # distributions use. ``ArrayLike`` would be a trap here: it admits str
 # and bytes, so the concrete models' arithmetic would not type check.
 Boxable = npt.NDArray | float | ArrayBox
+
+
+#: The functions that are a process's law, for ``drop_formulas``.
+_LAW = ("iif", "cif", "log_iif")
+
+#: What a process of the package works out for its own law, and a subclass of
+#: the user's that changes the law does not take over (#2360): estimates and
+#: bounds in closed form, and which data have no best fit. (``HPP`` reads
+#: from ``_exact_bounds_of`` whether its rate is still the whole law.)
+_FORMULAS = (
+    "_exact_bounds_of",
+    "_closed_form_mle",
+    "_likelihood_edge",
+    "_limits_to_beat",
+    "_log_intensity_line",
+    "_curve_edges",
+    "_limit_power",
+    "_reciprocal_limit",
+)
 
 
 class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
@@ -70,6 +90,19 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     #: aliased (#502). False unless a model says so.
     has_scale: bool = False
 
+    #: The process whose exact bounds hold for this one: ``"HPP"``,
+    #: ``"CrowAMSAA"``, or ``None``.
+    _exact_bounds_of: str | None = None
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        drop_formulas(cls, _LAW, _FORMULAS, cls._general_methods)
+
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        """The classes with the methods that hold for any law."""
+        return (CountingProcess,)
+
     def _for_events(self, times: npt.NDArray) -> "CountingProcess":
         """The process to fit to data with events at ``times``: itself,
         unless something of it is placed by the data (``SplineNHPP``'s
@@ -116,6 +149,13 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     def log_iif(self, x: Boxable, *params: Boxable) -> Boxable:
         """Natural logarithm of the instantaneous intensity at ``x``."""
         ...
+
+
+def exact_bounds_of(process: Any) -> str | None:
+    """``"HPP"`` or ``"CrowAMSAA"`` where ``process`` has that model's law,
+    for which its closed forms and exact bounds are built; ``None`` for any
+    other, a subclass of theirs that changes the law among them."""
+    return getattr(process, "_exact_bounds_of", None)
 
 
 class IntensityModel(CountingProcess):
