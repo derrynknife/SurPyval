@@ -3,13 +3,20 @@ variance (``frailty/_cox_variance_proof.py``), against the integrated
 likelihood written out again and searched by scipy. The seeds were fixed
 before the results were seen."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize
 from scipy.special import gammaln, logsumexp
+from scipy.stats import chi2
 
 from surpyval import CoxFrailty, CoxMixedEffects, from_dict
 from surpyval.univariate.regression.frailty import _cox_variance_proof as cp
+from surpyval.univariate.regression.frailty._mixed_cox import (
+    MixedCoxEngine,
+    TermDesign,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -263,3 +270,41 @@ def test_a_lognormal_peak_beside_the_one_at_no_frailty():
     assert 2 < model.theta < 3
     rise = model.log_likelihood - model.log_likelihood_no_frailty
     assert 0.07 < rise < 0.08
+
+
+def test_a_coefficient_is_bounded_where_the_variance_is_past_100():
+    """The likelihood-ratio bound on a coefficient refits the variance at
+    each value, and has to look for it as far as the fit does: at both ends
+    the likelihood is the critical value below the fit's."""
+    rng = np.random.default_rng(3)
+    x, g = np.arange(1.0, 41.0), np.repeat(np.arange(4), 10)
+    Z = rng.normal(size=(40, 1))
+    model = CoxFrailty.fit(x, Z=Z, groups=g, family="lognormal")
+    assert model.theta > 100
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ends = model.param_cb("coef_0", method="lr")
+    for end in ends:
+        # The coefficient held: its part of the hazard is an offset
+        values = []
+        for sd in np.geomspace(12, 80, 25):
+            engine = _engine(x, Z[:, 0] * end, g)
+            values.append(engine.ilik(np.array([sd])))
+        fall = model.log_likelihood - max(values)
+        np.testing.assert_allclose(fall, chi2.ppf(0.95, 1) / 2, atol=2e-3)
+
+
+def _engine(x, offset, g):
+    ones = np.ones((x.size, 1))
+    term = TermDesign("g", np.unique(g), g, ones, ["1"], True, [], True)
+    return MixedCoxEngine(
+        x,
+        np.zeros((x.size, 0)),
+        np.zeros(x.size, dtype=int),
+        np.ones(x.size),
+        np.full(x.size, -np.inf),
+        None,
+        [term],
+        "efron",
+        offset,
+    )

@@ -803,10 +803,10 @@ def _psi_of_variance(terms: "list[TermDesign]", variance: Any) -> np.ndarray:
                 "The variance of term {!r} must be non-negative (positive "
                 "semi-definite); got {!r}.".format(term.name, v)
             )
-        if np.any(sd > SD_MAX):
+        if np.any(sd > SD_FURTHEST):
             raise ValueError(
                 "A fixed standard deviation must be at most {}; term {!r} "
-                "has {}.".format(SD_MAX, term.name, sd.max())
+                "has {}.".format(SD_FURTHEST, term.name, sd.max())
             )
         part = list(sd)
         if term.correlated:
@@ -1627,6 +1627,9 @@ class CoxMixedEffectsModel(
                 i = at + local
                 is_sd = local < k
                 lo, hi = bounds[i]
+                if engine.n_psi == 1:
+                    # (searched as far as the fit does)
+                    hi = SD_FURTHEST
                 free = np.ones(psi_hat.size, dtype=bool)
                 free[i] = False
 
