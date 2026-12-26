@@ -908,8 +908,10 @@ apart by their singular values, and none is close to 0: with :math:`t_k` the sum
 the first :math:`k` of the :math:`v`, a run of pieces has the sum of :math:`t` at one
 end less :math:`t` at the other. So the matrix is that of the edges of a graph with
 :math:`K` nodes, and the least eigenvalue above 0 of a graph's Laplacian is at least
-:math:`4 / K^2`. As :math:`|v| \le 2 |t|`, the least singular value above 0 is at
-least :math:`1 / K`. If better masses
+:math:`4 / K^2`. A :math:`v` at right angles to those that change nothing is no
+longer than any other with the same changes, such as that of :math:`t` less its mean
+over each connected part of the graph, and that is at most twice as long as this
+:math:`t`. So the least singular value above 0 is at least :math:`1 / K`. If better masses
 are met on the way the answer is that the fit is beaten, as it is on the data of
 Theorem 16. With :math:`v = 30` the data of Theorem 13 are shown to have a best
 answer, which no condition here on the windows alone can show.
