@@ -47,6 +47,28 @@ def changes_law(cls: type, law: Iterable[str]) -> bool:
     return bool(taken_over(cls, law, [""]))
 
 
+def formula(obj: Any, law: Iterable[str], name: str) -> Any:
+    """The formula ``name`` of ``obj``, or ``None`` where the law it was
+    made for has been changed since: :func:`drop_formulas` sees the classes
+    as they are made, and this a function of ``law`` that was put on the
+    object itself, or on a class of the user's, afterwards."""
+    held = getattr(obj, "__dict__", {})
+    if name not in held and (
+        not frozenset(law).isdisjoint(held)
+        or taken_over(type(obj), law, [name])
+    ):
+        return None
+    return getattr(obj, name, None)
+
+
+def own_law(obj: Any, law: Iterable[str]) -> bool:
+    """Whether the law of ``obj`` is not that of a class of the package: a
+    class of the user's, or the object itself, has a function of ``law``."""
+    law = frozenset(law)
+    held = getattr(obj, "__dict__", {})
+    return not law.isdisjoint(held) or changes_law(type(obj), law)
+
+
 def drop_formulas(
     cls: type,
     law: Iterable[str],

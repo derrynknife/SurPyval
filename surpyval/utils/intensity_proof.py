@@ -242,6 +242,10 @@ def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
 
 def _process_of(dist: Any) -> "Coordinates | None":
     """The coordinates of the process ``dist``, one of the package's own."""
+    from surpyval.recurrent.parametric.counting_process import has_own_law
+
+    if has_own_law(dist):
+        return None
     return _PROCESSES.get((type(dist).__module__, type(dist).__name__))
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import inspect
 import types
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -13,7 +14,13 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.own_law import drop_formulas, taken_over
+from surpyval.utils.own_law import (
+    changes_law,
+    drop_formulas,
+    formula,
+    own_law,
+    taken_over,
+)
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.share_window import (
     FEW_DIGITS,
@@ -27,6 +34,7 @@ from surpyval.utils.validation import (
     all_in_unit_interval,
     warn_outside_unit_interval,
 )
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
 # The estimation machinery lives in ``optimised_fit`` and ``_fit_inputs``;
@@ -723,6 +731,23 @@ _FORMULAS = (
     "_flat_offsets",
     "cs",
     "_mrl_inside",
+    "isf",
+    "random",
+)
+
+#: And of a continuous law: what ``_from_the_law`` finds from its functions.
+_FROM_THE_LAW = (
+    "qf",
+    "moment",
+    "mean",
+    "entropy",
+    "_of_numbers",
+    "_moment_of_numbers",
+    "_scalar_fn",
+    "_broadcast_Hf",
+    "_invert_Hf_together",
+    "_doubled",
+    "_invert_Hf",
 )
 
 
@@ -743,11 +768,17 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     ``mpp(x, c, n, heuristic, rr, on_d_is_0, offset)``, returning a
     results dict with at least a ``params`` numpy array.
 
+    A subclass of a family that changes the law (any of ``hf``, ``Hf``,
+    ``sf``, ``ff``, ``df`` and their logarithms, which are to agree with one
+    another) does so in the body of its class. The family's own formulas are
+    then left behind, unless the subclass brings its own: it is fitted by a
+    search, and its quantiles, moments and entropy are found from its
+    functions. (Of a discrete family's they are still the family's.) The
+    probability plot stays the family's too, and a fit by it says so.
+
     A subclass with an exact analytic MLE may also define
     ``_closed_form_mle(data)``, returning the parameter vector, or
-    ``None`` when the closed form does not apply to *that* data. A
-    subclass of a family that changes the law does not take over the
-    family's: it is searched. It is
+    ``None`` when the closed form does not apply to *that* data. It is
     consulted before any initial guess or optimisation, so an eligible
     fit skips both entirely; ``init`` has no effect on that path because
     the closed form is exact. Structural requests (an offset, limited
@@ -870,7 +901,18 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn, "_number_inputs"
             ):
                 setattr(cls, name, _number_inputs(fn))
-        drop_formulas(cls, _LAW, _FORMULAS, cls._general_methods)
+        formulas = _FORMULAS + (() if cls.discrete else _FROM_THE_LAW)
+        drop_formulas(cls, _LAW, formulas, cls._general_methods)
+
+    def _formula(self, name: str) -> Any:
+        """The formula ``name`` where it holds for this law, else ``None``
+        (#2360)."""
+        return formula(self, _LAW, name)
+
+    def _own_law(self) -> bool:
+        """Whether the law is one of the user's own, whatever its name:
+        nothing that is known of the package's laws is then said of it."""
+        return own_law(self, _LAW)
 
     @classmethod
     def _of_the_parent(cls, *names: str) -> bool:
@@ -881,7 +923,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
         """The classes with the methods that hold for any law."""
-        return (ParametricFitter,)
+        from ._from_the_law import FromTheLaw
+
+        return (ParametricFitter, FromTheLaw)
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,
@@ -948,7 +992,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         plot_x_scale: str,
         y_ticks: list[float] | None = None,
     ) -> None:
-        self.name: str = name
+        self.name: str = self._name_of_its_own(name)
         self.k: int = k
         self.bounds: tuple[
             tuple[int | float | None, int | float | None], ...
@@ -965,6 +1009,24 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # the model is fitted. The default ``(0, 1)`` matches the legacy
         # behaviour used by ``Uniform``.
         self.support_param_index: tuple[int, int] = (0, 1)
+
+    def _name_of_its_own(self, name: str) -> str:
+        """``name``, or another where it is that of a distribution of the
+        package whose law this one changes: the package knows its own laws
+        by their names."""
+        if not changes_law(type(self), _LAW):
+            return name
+        import surpyval
+
+        if not isinstance(getattr(surpyval, name, None), ParametricFitter):
+            return name
+        warnings.warn(
+            f"{name!r} is the name of a distribution of SurPyval, and this "
+            f"one has another law: it is named '{name} (changed)'. Give it a "
+            "name of its own.",
+            stacklevel=caller_stacklevel(),
+        )
+        return f"{name} (changed)"
 
     def random(
         self,

@@ -308,6 +308,8 @@ def family_of(dist: Any) -> str:
     """The name of ``dist``'s class where it is one of the package's own
     distributions, or ``""``: a distribution of the user's own can have any
     name, and a likelihood of any shape."""
+    if dist._own_law():
+        return ""
     kind = type(dist)
     ours = "surpyval.univariate.parametric.distributions."
     return kind.__name__ if kind.__module__.startswith(ours) else ""

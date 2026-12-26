@@ -7,7 +7,8 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.own_law import changes_law, drop_formulas
+from surpyval.utils.numeric import solve_increasing
+from surpyval.utils.own_law import drop_formulas, formula, own_law
 
 # The NHPP likelihoods differentiate these functions with autograd, so a
 # parameter (and hence any value computed from one) may be a plain array,
@@ -33,6 +34,7 @@ _FORMULAS = (
     "_curve_edges",
     "_limit_power",
     "_reciprocal_limit",
+    "inv_cif",
 )
 
 
@@ -101,7 +103,7 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
         """The classes with the methods that hold for any law."""
-        return (CountingProcess,)
+        return (_FromTheLaw, CountingProcess)
 
     def _for_events(self, times: npt.NDArray) -> "CountingProcess":
         """The process to fit to data with events at ``times``: itself,
@@ -151,11 +153,35 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
         ...
 
 
+class _FromTheLaw:
+    """What is found from the functions of a law of the user's own, where
+    the formula of the model it is built on is not its (#2360)."""
+
+    cif: Any
+
+    def inv_cif(self, N: Any, *params: Any) -> Any:
+        """The time by which ``N`` events are expected, solved for from
+        ``cif``: 0 for none, infinite for more than there will be."""
+        target = np.asarray(N, dtype=float)
+        flat = target.ravel()
+        out = np.where(flat == 0, 0.0, np.where(flat > 0, np.inf, np.nan))
+        todo = np.flatnonzero((flat > 0) & np.isfinite(flat))
+        out[todo] = solve_increasing(
+            lambda t, sel: self.cif(t, *params) - flat[todo[sel]], todo.size
+        )
+        return out.reshape(target.shape)[()]
+
+
+def has_own_law(process: Any) -> bool:
+    """Whether the law of ``process`` is one of the user's own."""
+    return own_law(process, _LAW)
+
+
 def exact_bounds_of(process: Any) -> str | None:
     """``"HPP"`` or ``"CrowAMSAA"`` where ``process`` has that model's law,
     for which its closed forms and exact bounds are built; ``None`` for any
     other, a subclass of theirs that changes the law among them."""
-    return getattr(process, "_exact_bounds_of", None)
+    return formula(process, _LAW, "_exact_bounds_of")
 
 
 def law_name(process: Any) -> str:
@@ -163,8 +189,9 @@ def law_name(process: Any) -> str:
     own models, in a saved model and where a closed form is kept by name: a
     subclass of the user's that changes the law has the name of its class,
     as it can still have the ``name`` of the model it is built on."""
-    if changes_law(type(process), _LAW):
-        return type(process).__name__
+    if has_own_law(process):
+        own = type(process).__name__
+        return own if own != process.name else f"{own} (changed)"
     return process.name
 
 

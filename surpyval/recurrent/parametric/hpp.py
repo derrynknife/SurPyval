@@ -15,6 +15,7 @@ from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric.counting_process import (
     Boxable,
     CountingProcess,
+    exact_bounds_of,
 )
 from surpyval.recurrent.parametric.nhpp_fitter import (
     log_one_minus_exp,
@@ -194,7 +195,7 @@ class HPP(BayesFitMixin, CountingProcess):
         # The pieces of the NHPP likelihood (#350): per censoring type, the
         # times and previous times, and the right-truncation window close.
         s = data.split_for_nhpp_likelihood()
-        if self._exact_bounds_of is None:
+        if exact_bounds_of(self) is None:
             # A subclass of the user's whose intensity is not the rate
             # (#2360): the likelihood is that of its own functions
             return lambda log_rate: -nhpp_log_likelihood(
@@ -355,7 +356,7 @@ class HPP(BayesFitMixin, CountingProcess):
                 )
             init = np.log(init)
 
-        if self._exact_bounds_of is None:
+        if exact_bounds_of(self) is None:
             # (the slope can be 0 far from the best rate, so its likelihood
             # is searched first)
             init = self._searched(neg_ll, init)
@@ -371,7 +372,7 @@ class HPP(BayesFitMixin, CountingProcess):
                 neg_ll, jac, hess, res.x, obj_scale=max(float(n_obs), 1.0)
             )
         )
-        if self._exact_bounds_of is None:
+        if exact_bounds_of(self) is None:
             # (nor a flat stretch that a rate on its way to 0, or without
             # bound, has come to)
             verified = verified and all(
@@ -381,7 +382,7 @@ class HPP(BayesFitMixin, CountingProcess):
         split = data.split_for_nhpp_likelihood()
         if (
             verified
-            and self._exact_bounds_of is not None
+            and exact_bounds_of(self) is not None
             and not (split["sel_to"].size or split["gap_to"].size)
         ):
             # The events times the log of the rate, less the rate times the

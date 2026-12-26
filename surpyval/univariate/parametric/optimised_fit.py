@@ -258,9 +258,10 @@ class OptimisedFitMixin(FitInputsMixin):
 
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
+        from ._from_the_law import FromTheLaw
         from .parametric_fitter import ParametricFitter
 
-        return (OptimisedFitMixin, ParametricFitter)
+        return (OptimisedFitMixin, ParametricFitter, FromTheLaw)
 
     if TYPE_CHECKING:
         # Supplied by ParametricFitter, which every user of this mixin
@@ -1191,6 +1192,14 @@ turnbull_estimator, hr
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
+        if (
+            model.maximum == "verified"
+            and self._own_law()
+            and self._formula("_closed_form_mle") is None
+        ):
+            # (the proofs know a family by its class, and functions put on
+            # its object since have changed the law, #2360)
+            model.maximum = "not proven"
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
@@ -1814,7 +1823,7 @@ turnbull_estimator, hr
         if getattr(surv_data, "w", None) is not None:
             return None
 
-        solver = getattr(self, "_closed_form_mle", None)
+        solver = self._formula("_closed_form_mle")
         if solver is None:
             return None
 

@@ -22,7 +22,11 @@ from surpyval.recurrent.parametric._no_best_fit import (
     run_offs_are_kept,
     run_offs_kept,
 )
-from surpyval.recurrent.parametric.counting_process import IntensityModel
+from surpyval.recurrent.parametric.counting_process import (
+    _LAW,
+    IntensityModel,
+    _FromTheLaw,
+)
 from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
 )
@@ -45,6 +49,7 @@ from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
 )
+from surpyval.utils.own_law import formula
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -193,7 +198,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
 
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
-        return (NHPPFitter,)
+        return (_FromTheLaw, NHPPFitter)
 
     def create_negll_func(self, data: EventHistoryData) -> Callable:
         s = data.split_for_nhpp_likelihood()
@@ -287,6 +292,11 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         clock the curve runs on (:meth:`_curve_times`)."""
         return s
 
+    def _edge_of(self, s: dict) -> str | None:
+        """:meth:`_likelihood_edge`, where it is this law's."""
+        edge = formula(self, _LAW, "_likelihood_edge")
+        return None if edge is None else edge(s)
+
     def _check_identified(
         self, data: EventHistoryData, how: str = "MLE"
     ) -> None:
@@ -297,7 +307,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             self._check_least_squares(data)
             return
         s = self._on_clock(data.split_for_nhpp_likelihood())
-        edge = self._likelihood_edge(s)
+        edge = self._edge_of(s)
         if edge is not None and not run_offs_are_kept():
             raise NoFiniteMaximumError(
                 self._no_maximum(edge, s) + self._clock_note
@@ -316,7 +326,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         if not run_offs_are_kept():
             return False
         s = self._on_clock(data.split_for_nhpp_likelihood())
-        return self._likelihood_edge(s) is not None
+        return self._edge_of(s) is not None
 
     def _check_least_squares(self, data: EventHistoryData) -> None:
         """Refuse data that no curve of the model fits best by least
@@ -443,7 +453,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             return float(value) if np.isfinite(value) else 1e300
 
         ll_func = self.create_negll_func(data) if how == "MLE" else None
-        exact = self._closed_form_mle(data) if how == "MLE" else None
+        closed = formula(self, _LAW, "_closed_form_mle")
+        exact = closed(data) if closed and how == "MLE" else None
         if exact is not None:
             assert ll_func is not None
             return self._closed_form_model(data, exact, ll_func, mcf_hat)

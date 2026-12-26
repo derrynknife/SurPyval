@@ -6,6 +6,7 @@ on a known background hazard was fitted as a plain Exponential, "verified".
 Each reference here is a separate maximisation of the law written out in
 numpy and scipy, or its own closed form."""
 
+import copy
 import importlib
 import inspect
 import pkgutil
@@ -26,11 +27,17 @@ from surpyval.recurrent import (
     CrowAMSAA,
     GoelOkumoto,
 )
+from surpyval.recurrent.parametric import counting_process
 from surpyval.univariate.parametric import parametric_fitter
 from surpyval.utils import own_law
 
 BACKGROUND = 0.05
 X = [2.0, 4.0, 5.0, 7.0, 9.0, 13.0]
+
+# (for the type checker, which takes no computed class as a base)
+Weibull: Any = type(sp.Weibull)
+ConstantRate: Any = type(HPP)
+PowerLaw: Any = type(CrowAMSAA)
 
 
 def on_a_background(name):
@@ -226,26 +233,196 @@ def test_a_changed_law_as_a_margin():
     assert model.margins[1].params[0] == pytest.approx(6 / sum(y))
 
 
-def test_a_plot_or_moments_of_the_parent_are_said_to_be_so():
+def test_the_plot_of_the_parent_is_said_to_be_so():
     law = on_a_background("Exponential")
     with pytest.warns(UserWarning, match="takes over its probability plot"):
         law.fit(X, how="MPP")
-    with pytest.warns(UserWarning, match="takes over its moments"):
-        law.fit(X, how="MOM")
-
-    class WithMoments(type(law)):
-        def moment(self, n, failure_rate):
-            return sp.Exponential.moment(n, failure_rate + BACKGROUND)
-
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        model = WithMoments("WithMoments").fit(X, how="MOM")
-        assert model.params[0] == pytest.approx(0.1, rel=1e-4)
         # A start read off the parent's plot is no fit by it
         on_a_background("Normal").fit(X)
         on_a_background("Weibull").fit(X)
         sp.Exponential.fit(X, how="MPP")
         sp.Exponential.fit(X, how="MOM")
+
+
+class FasterWeibull(Weibull):
+    """A Weibull whose hazard is twice that of its parameters: a Weibull
+    all the same, with another scale."""
+
+    def Hf(self, x, alpha, beta):
+        return 2 * sp.Weibull.Hf(x, alpha, beta)
+
+    def hf(self, x, alpha, beta):
+        return 2 * sp.Weibull.hf(x, alpha, beta)
+
+    def sf(self, x, alpha, beta):
+        return np.exp(-self.Hf(x, alpha, beta))
+
+    def ff(self, x, alpha, beta):
+        return -np.expm1(-self.Hf(x, alpha, beta))
+
+    def df(self, x, alpha, beta):
+        return self.hf(x, alpha, beta) * self.sf(x, alpha, beta)
+
+    def log_sf(self, x, alpha, beta):
+        return -self.Hf(x, alpha, beta)
+
+    def log_ff(self, x, alpha, beta):
+        return np.log(self.ff(x, alpha, beta))
+
+    def log_df(self, x, alpha, beta):
+        return np.log(self.hf(x, alpha, beta)) - self.Hf(x, alpha, beta)
+
+
+def test_what_a_model_answers_is_of_the_changed_law():
+    own = FasterWeibull("FasterWeibull").from_params([10.0, 3.0])
+    same = sp.Weibull.from_params([10.0 / 2 ** (1 / 3), 3.0])
+    p, t = [0.01, 0.5, 0.9], [2.0, 6.0, 15.0]
+    for answer in (
+        lambda m: m.qf(p),
+        lambda m: m.isf(p),
+        lambda m: m.mean(),
+        lambda m: m.moment(3),
+        lambda m: m.var(),
+        lambda m: m.entropy(),
+        lambda m: m.mrl(t),
+        lambda m: m.cs(1.0, t),
+        lambda m: m.random(5, random_state=1),
+    ):
+        onp.testing.assert_allclose(answer(own), answer(same), rtol=1e-7)
+
+
+@pytest.mark.parametrize("how", ["MLE", "MOM", "MSE"])
+def test_the_ways_to_fit_a_changed_law(how):
+    own = FasterWeibull("FasterWeibull").fit(X, how=how)
+    alpha, beta = sp.Weibull.fit(X, how=how).params
+    onp.testing.assert_allclose(
+        own.params, [alpha * 2 ** (1 / beta), beta], rtol=1e-4
+    )
+
+
+def test_the_moments_of_a_law_whose_support_is_its_parameters():
+    # The integral of (1 - x / 10) exp(-x / 20) from 0 to 10
+    model = on_a_background("Uniform").from_params([0.0, 10.0])
+    assert model.mean() == pytest.approx(20 - 40 * (1 - onp.exp(-0.5)))
+    onp.testing.assert_allclose(model.sf(model.qf([0.1, 0.9])), [0.9, 0.1])
+
+
+def test_the_moments_fit_of_the_issue():
+    model = on_a_background("Exponential").fit(X, how="MOM")
+    assert model.params[0] == pytest.approx(0.1, rel=1e-5)
+
+
+def test_a_changed_law_given_the_name_of_a_family():
+    # By that name it had the Exponential's posterior and exact bounds
+    kind = type(on_a_background("Exponential"))
+    with pytest.warns(UserWarning, match="has another law"):
+        law = kind("Exponential")
+    assert law.name == law.canonical_name == "Exponential (changed)"
+    prior = {"failure_rate": sp.Gamma.from_params([2.0, 10.0])}
+    auto = law.fit_bayes(X, priors=prior)
+    grid = law.fit_bayes(X, priors=prior, method="grid")
+    onp.testing.assert_allclose(
+        auto.param_cri("failure_rate"),
+        grid.param_cri("failure_rate"),
+        rtol=1e-3,
+    )
+    with pytest.raises(ValueError, match="exact"):
+        law.fit(X).param_cb("failure_rate", method="exact")
+    # A subclass with the same law may have the name
+
+    class Same(type(sp.Exponential)):
+        pass
+
+    assert Same("Exponential").name == "Exponential"
+
+
+def _put_on_the_object(changed, law):
+    for name in parametric_fitter._LAW:
+        if name in vars(type(changed)):
+            setattr(law, name, getattr(changed, name))
+    return law
+
+
+def _put_on_the_class_later(changed, law):
+    for name in parametric_fitter._LAW:
+        if name in vars(type(changed)):
+            setattr(type(law), name, vars(type(changed))[name])
+    return law
+
+
+@pytest.mark.parametrize("put", [_put_on_the_object, _put_on_the_class_later])
+@pytest.mark.parametrize("name", ["Exponential", "Normal", "LogNormal"])
+def test_functions_put_on_after_the_class_is_made(name, put):
+    changed = on_a_background(name)
+
+    class Later(type(getattr(sp, name))):
+        pass
+
+    model = put(changed, Later("Later")).fit(X)
+    onp.testing.assert_allclose(model.params, changed.fit(X).params, rtol=1e-5)
+    assert model.maximum == "not proven"
+
+
+def test_functions_put_on_a_copy_of_the_package_s_own_object():
+    law = _put_on_the_object(on_a_background("Weibull"), copy.copy(sp.Weibull))
+    model = law.fit(X)
+    assert model.maximum == "not proven"
+    assert sp.Weibull.fit(X).maximum == "verified"
+
+
+def test_every_formula_is_dropped():
+    # (one line for each name, so that none is taken off the lists unseen)
+    names = set(parametric_fitter._FORMULAS) | set(
+        parametric_fitter._FROM_THE_LAW
+    )
+    assert names >= {
+        "canonical_name",
+        "_closed_form_mle",
+        "_closed_form_optimizer",
+        "_var",
+        "_mom",
+        "_mom_offset",
+        "_lr_closed_form",
+        "_mp_log_df",
+        "_mp_log_sf",
+        "_mp_log_ff",
+        "_offset_limit_family",
+        "_offset_limit_sides",
+        "_offset_unbounded",
+        "_warn_if_at_limit",
+        "_warn_if_below_a_limit",
+        "_start_that_matters",
+        "_flat_offsets",
+        "cs",
+        "_mrl_inside",
+        "isf",
+        "random",
+        "qf",
+        "moment",
+        "mean",
+        "entropy",
+    }
+    for family in ("Exponential", "LogNormal", "Gamma", "Uniform", "Weibull"):
+        parent = type(getattr(sp, family))
+        changed = type(on_a_background(family))
+        for name in names & set(vars(parent)):
+            assert getattr(changed, name) is not getattr(parent, name), name
+    processes = set(counting_process._FORMULAS)
+    assert processes >= {
+        "_exact_bounds_of",
+        "_closed_form_mle",
+        "_likelihood_edge",
+        "_limits_to_beat",
+        "_log_intensity_line",
+        "_curve_edges",
+        "_limit_power",
+        "_reciprocal_limit",
+        "inv_cif",
+    }
+    for name in processes & set(vars(PowerLaw)):
+        assert getattr(PowerLawOnABackground, name) != getattr(PowerLaw, name)
 
 
 # -- the counting processes --------------------------------------------------
@@ -254,8 +431,6 @@ T = [3.0, 9.0, 20.0, 35.0, 56.0, 60.0]
 C = [0, 0, 0, 0, 0, 1]
 GROWTH = [40, 110, 210, 340, 500, 690, 920, 1180, 1480, 1800, 2000]
 GROWTH_C = [0] * 10 + [1]
-ConstantRate: Any = type(HPP)
-PowerLaw: Any = type(CrowAMSAA)
 
 
 class RateOnABackground(ConstantRate):
@@ -314,6 +489,33 @@ def test_a_saved_model_of_a_changed_law_does_not_come_back_as_the_parent():
     # One with the same law can come back as the parent
     same = SameRate().fit(T, c=C)
     assert sp.from_dict(same.to_dict()).params == same.params
+
+
+def test_the_time_by_which_so_many_events_are_expected():
+    law = PowerLawOnABackground()
+    n = onp.array([0.0, 1e-9, 0.5, 3.0, 1e6, onp.inf])
+    t = law.inv_cif(n, 100.0, 1.5)
+    assert t[0] == 0 and t[-1] == onp.inf
+    onp.testing.assert_allclose(law.cif(t[1:-1], 100.0, 1.5), n[1:-1])
+    assert law.inv_cif(3.0, 100.0, 1.5) == t[3]
+
+    class Fewer(type(GoelOkumoto)):
+        def cif(self, x, a, b):
+            return 0.5 * super().cif(x, a, b)
+
+    t = Fewer().inv_cif([4.0, 5.0, 6.0], 10.0, 0.1)
+    assert t[0] == pytest.approx(onp.log(5) / 0.1)
+    assert t[2] == onp.inf
+
+
+def test_functions_put_on_a_process():
+    law = SameRate()
+    changed = RateOnABackground()
+    for name in ("cif", "iif", "log_iif"):
+        setattr(law, name, getattr(changed, name))
+    model = law.fit(T, c=C)
+    assert model.params[0] == pytest.approx(5 / 60 - BACKGROUND, rel=1e-6)
+    assert model.maximum == "not proven"
 
 
 def test_a_changed_rate_that_runs_to_zero_is_not_verified():
