@@ -26,6 +26,7 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._npmle_proof import Rows
@@ -308,7 +309,7 @@ class Windows:
         # both are 0), of sum 0
         M = np.vstack([self.S, self.V, np.eye(self.K)[off]])
         M = M - M.mean(axis=1, keepdims=True)
-        _, size, across = np.linalg.svd(M)
+        _, size, across = finite_svd(M)
         across = across[: int(np.sum(size > 1e-9 * max(size[0], 1.0)))]
         if len(across):
             # (each in its own units, or the great hide the small)
