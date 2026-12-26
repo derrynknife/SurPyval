@@ -46,8 +46,8 @@ def _exchanged(
     name[[r, o]] = o, r
     moves = list(zip(hidden.tm.from_index(), hidden.tm.to_index()))
     place = {(int(a), int(b)): h for h, (a, b) in enumerate(moves)}
-    to = [place.get((int(name[a]), int(name[b]))) for a, b in moves]
-    if None in to or np.any(~np.isnan(hidden.held)):
+    to = [place.get((int(name[a]), int(name[b])), -1) for a, b in moves]
+    if -1 in to or np.any(~np.isnan(hidden.held)):
         return None
     out = np.array(theta, dtype=float)
     P, H = layout.P, layout.H

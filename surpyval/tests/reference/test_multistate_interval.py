@@ -56,7 +56,7 @@ def test_exponential_is_msms_likelihood():
     assert_allclose(-model.neg_ll(), v["loglik"], rtol=1e-10)
     assert_allclose(model.params, v["q"], rtol=1e-6)
     assert_allclose(model.standard_errors(), v["q_se"], rtol=1e-4)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_two_state_is_flexsurvs_interval_censored_fit():
