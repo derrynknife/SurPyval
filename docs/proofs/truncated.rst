@@ -32,7 +32,9 @@ LogLogistic, Normal, Logistic, Gumbel, GumbelLEV):
   running units, for four of the seven (Theorem 7), and for the Normal and the
   LogNormal one for failures through any windows (Theorem 8).
 - What is left open is named after Theorem 9.
-- The Logistic can have any number of peaks (Theorem 10).
+- There is one peak at most for some kinds of data (Theorems 7, 8 and 8a), and there can
+  be two for every family but the Gompertz, where that is open (Theorem 9a). The Logistic can have
+  any number (Theorem 10).
 
 *For the others*: the four things are enough for the Gamma and the Beta
 (Theorem 13), two are for the Gompertz (Theorem 16), and none is known that the
@@ -749,11 +751,251 @@ Weibull and the Gumbel with late entry, :math:`D = 0` is settled: there is none.
 How many peaks
 --------------
 
-- *Weibull and Gumbel*, late entry, exact failures and running units: one
-  (Theorem 7). *GumbelLEV*, its mirror image: one.
-- *Normal and LogNormal*, exact failures through any windows: one (Theorem 8).
-- *Logistic and LogLogistic*: no limit, Theorem 10.
-- *All else*: **not proven**, neither that there is one nor that there are more.
+.. list-table::
+   :header-rows: 1
+   :widths: 34 40 26
+
+   * - Families
+     - Data
+     - Peaks
+   * - Weibull, Gumbel, Normal, LogNormal
+     - exact failures and running units, no upper limits
+     - one (Theorems 7 and 8a)
+   * - GumbelLEV, Normal, LogNormal
+     - exact failures and units found failed, no lower limits
+     - one (the mirror images)
+   * - Normal, LogNormal, Gamma, Beta, InverseGaussian
+     - exact failures, any windows
+     - one (Theorems 8, 13 and 14)
+   * - Gompertz
+     - exact failures and running units, no upper limits
+     - one (Theorem 16)
+   * - all but the Gompertz
+     - exact failures with late entry, running units and units found failed
+     - there can be two (Theorem 9a)
+   * - Logistic, LogLogistic
+     - exact failures, any windows
+     - no limit (Theorem 10)
+
+"One" means one at most, and no other point with a slope of zero. Between these lines the
+most that there can be is **not known**, and for the Gompertz it is **not proven** whether
+there can be two.
+
+**Theorem 8a.** *Let every row be an exact failure, one at least, or a unit still running, and
+no window have an upper limit. For the Normal and the LogNormal* :math:`\ell` *then has at most
+one point with a slope of zero, and such a point is its only highest one.*
+
+*Proof.* Let :math:`\alpha = \varphi / (1 - \Phi)` be the hazard of the standard normal. Write
+:math:`g = \alpha - v`, :math:`M = 1 / g`, :math:`N = dM / dv`,
+
+.. math::
+
+    e = \frac{M^2 (1 - N)}{1 + N} , \qquad K = M (1 + N) , \qquad x = v + M ,
+
+and a dot for a slope in :math:`x`. These follow from :math:`\alpha' = \alpha g`:
+
+.. math::
+
+    N = M^2 - v M - 1 , \quad g' = -N g^2 , \quad \alpha'' = \alpha g^2 (1 - N) , \quad
+    \frac{dx}{dv} = 1 + N ,
+
+.. math::
+
+    M \dot N = N - e , \qquad \dot K = 2 N - e , \qquad M \dot e = \frac{2 e (e - N^2)}{1 -
+    N^2} .
+
+*Step 1. At every* :math:`v`: :math:`0 < N < 1`, :math:`N^2 < e < N`, :math:`2 e > N` *and*
+:math:`0 < \ddot K < 2 \dot N`. Each says that some :math:`d(v) > 0`. That holds everywhere if
+it does for all large :math:`v` and if :math:`d' < 0` wherever :math:`d = 0`; for at its last
+zero :math:`d` would go from 0 to above 0. For large :math:`v`, from :math:`(1 - \Phi) /
+\varphi = 1/v - 1/v^3 + 3/v^5 - 15/v^7 + \ldots`,
+
+.. math::
+
+    N = 1 - \frac{2}{v^2} + \ldots , \quad N - e = \frac{2}{v^2} + \ldots , \quad e - N^2 =
+    \frac{8}{v^4} + \ldots , \quad \Delta = \frac{48}{v^6} + \ldots ,
+
+with :math:`\Delta = N - N^3 - e + 2 e N^2 - e^2`, for which :math:`\ddot K = 2 \Delta / (M (1 -
+N^2))`. At the zeros, in this order:
+
+- :math:`N = 0`: :math:`M \, dN / dv = -M^2 < 0`. :math:`1 - N = 0`: :math:`M \, dN / dv = 2`. So
+  :math:`0 < N < 1`, :math:`e > 0`, and :math:`x` rises with :math:`v`, from :math:`-\infty` to
+  :math:`\infty`. From here on slopes in :math:`x` will do.
+- :math:`N - e = 0`: :math:`\dot N = 0` and :math:`M \dot e = 2 N^2 / (1 + N) > 0`. So
+  :math:`\dot N > 0`.
+- :math:`e - N^2 = 0`: :math:`\dot e = 0`, and the slope is :math:`-2 N \dot N < 0`. So
+  :math:`\dot e > 0`.
+- :math:`2 e - N = 0`: the slope times :math:`M` is :math:`N^2 (1 - 2 N) / (1 - N^2) - N / 2`,
+  below 0 as :math:`3 N^2 - 2 N + 1 > 0`.
+- :math:`\Delta = 0`: there :math:`\dot e = 2 \dot N`, and :math:`\dot \Delta = -\dot N (1 - N) (1
+  + N + 4 e) < 0`. And :math:`\ddot K = 2 \dot N - \dot e < 2 \dot N`.
+
+*Step 2. For a given* :math:`v_0`, *with a subscript 0 for the values there and* :math:`\tau = x -
+x_0`, *let*
+
+.. math::
+
+    D = K - K_0 + e_0 \tau - 2 \tau N + \tau^2 N / M .
+
+*Then* :math:`0 < D < \tau^2 / M` *at every other* :math:`v`.
+
+*Above.* By Taylor's theorem with the integral form of the rest, :math:`K - K_0 = (2 N_0 - e_0)
+\tau + \tau^2 \int_0^1 (1 - t) \ddot K dt` and :math:`N - N_0 = \tau \int_0^1 \dot N dt`, both
+taken at :math:`x_0 + t \tau`. So
+
+.. math::
+
+    \frac{\tau^2}{M} - D = \frac{\tau^2 (1 - N)}{M} + \tau^2 \int_0^1 \left[ 2 \dot N - (1 - t)
+    \ddot K \right] dt > 0 .
+
+*Below, for* :math:`v > v_0`. :math:`K` is convex in :math:`x`, so :math:`D \ge \tau [\tau N / M -
+2 (N - N_0)]`. With :math:`P = M / N`, :math:`P` times the bracket is :math:`W(v) - W(v_0)`,
+:math:`W = v - M + 2 N_0 P`. As :math:`P' = (e (1 + N) - N) / N^2`, :math:`W' = 1 - N + 2 N_0
+P'` is above 0 where :math:`P' \ge 0`, and where it is not, :math:`N_0 < N` gives :math:`W' > 1 -
+N + 2 N P' = (1 + N) (2 e - N) / N > 0`.
+
+*Below, for* :math:`v < v_0`. Put :math:`s = -\tau > 0`, :math:`J = K_0 - K + e_0 s`, above 0 as
+:math:`\dot K = 2 N - e > 0`, and :math:`Q = P D = s^2 + 2 s M - P J`. Next to :math:`v_0`,
+:math:`D = \tau^2 e_0 (1 - e_0) / ((1 - N_0^2) M_0) + \ldots > 0`. If :math:`Q` had a zero below
+:math:`v_0`, then :math:`Q' \ge 0` at the last one. There
+
+.. math::
+
+    Q' = C - P' J , \qquad C = -2 s + (1 + N) P (e_0 - e) .
+
+By convexity :math:`J \ge (2 N - e + e_0) s`. With :math:`s^2 + 2 s M = P J` and :math:`P N = M`
+this gives :math:`s \ge P (e_0 - e)`, so :math:`C \le -(1 - N) s < 0`. If :math:`P' \ge 0` then
+:math:`Q' < 0`, which is a contradiction. If :math:`P' < 0` let :math:`f = -P' > 0`. As :math:`1 -
+f = (1 - N)(M^2 - N) / N^2` and :math:`M^2 - N = 1 + v M = \alpha M > 0`, :math:`f < 1`. From
+
+.. math::
+
+    C + J = (e_0 - e)(P + v) - 2 (1 - e_0)(v_0 - v) , \qquad P + v = \frac{(1 + N)(M^2 - N)}{M
+    N} ,
+
+:math:`-Q' = (1 - f)(-C) - f (C + J) \ge (e_0 - e) [(1 - f)(1 - N) P - f (P + v)] + 2 f (1 -
+e_0)(v_0 - v)`. Here :math:`e_0 > e`, and the bracket is :math:`(M^2 - N) M / N` times :math:`(1
+- N)^2 / N^2 - f (1 + N) / M^2`. That is not below 0 where :math:`P^2 (1 - N)^2 \ge f (1 + N)`,
+which with :math:`M^2 (1 - N) = e (1 + N)` says :math:`2 e \ge N`. The last term is above 0, as
+:math:`e_0 < N_0 < 1`. So :math:`Q' < 0` again.
+
+*Step 3.* Write :math:`\beta` for :math:`a` and :math:`c` for :math:`b`, so :math:`z = \beta y +
+c`. As :math:`\varphi = \alpha (1 - \Phi)` and :math:`1 - \Phi = \exp(-\int \alpha)`,
+
+.. math::
+
+    \ell = \sum_{\text{exact}} n_i \left[ \log \beta + \log \alpha(z_i) \right] - \int \alpha(v)
+    \, d\nu(v) ,
+
+:math:`\nu` counting the units watched at :math:`v = z`. For a given :math:`\beta` this is
+strictly concave in :math:`c` (:math:`(\log \alpha)'' = g' < 0`, :math:`\alpha'' > 0`), and it
+goes to :math:`-\infty` both ways. So it has one best :math:`c(\beta)`, smooth in :math:`\beta`,
+and with :math:`G(\beta) = \ell(\beta, c(\beta))` the slope of :math:`\ell` is zero exactly where
+:math:`c = c(\beta)` and :math:`G' = 0`. It is enough that :math:`G'' < 0` there: :math:`G'` then
+goes from above 0 to below 0 at every zero, and has one at most.
+
+:math:`G''` is the second derivative of :math:`\ell` along some direction :math:`(1, \gamma)`, in
+which :math:`z` moves at the rate :math:`y + \gamma = (z - A) / \beta`, with :math:`A = c - \beta
+\gamma`. Written out it is, times :math:`\beta^2`,
+
+.. math::
+
+    - \sum_{\text{exact}} n_i \, q(z_i) - \int \alpha \, (t^2 - q) \, d\nu , \qquad t = 1 + (v -
+    A) g , \quad q = 1 - (v - A)^2 g' .
+
+The slope being zero says :math:`\sum n_i g(z_i) = \int \alpha g \, d\nu` (in :math:`c`) and
+:math:`\sum n_i (1 + z_i g(z_i)) = \int \alpha (1 + v g) \, d\nu` (:math:`\beta` times that in
+:math:`\beta` and :math:`c` times that in :math:`c`). So :math:`\sum n_i w(z_i) = \int \alpha w
+\, d\nu` for each :math:`w = g (\lambda_1 + \lambda_2 x)`. Take the :math:`v_0` with :math:`x_0 =
+A`, :math:`\lambda_2 = e_0` and :math:`\lambda_1 = -K_0 - e_0 x_0`. Then
+
+.. math::
+
+    w + q = g D , \qquad t^2 - q - w = g \left( \tau^2 / M - D \right) ,
+
+both above 0 but at :math:`v_0`, by step 2. So :math:`- \sum n_i q(z_i) \le \sum n_i w(z_i) = \int
+\alpha w \, d\nu < \int \alpha (t^2 - q) \, d\nu`, strictly as some time is watched. That is
+:math:`G'' < 0`. :math:`\blacksquare`
+
+**Theorem 9a.** *For every family on this page but the Gompertz there are data on which*
+:math:`\ell` *has at least two peaks: exact failures seen from a late start, units found failed, and
+units still running.*
+
+*Proof.* Take :math:`n_1` failures at 10, seen from :math:`l_1`, :math:`n_2` units without a window
+found failed by 10, and :math:`n_3` still running at 10, seen from :math:`l_3`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 26 22 22
+
+   * - Family
+     - :math:`(l_1, l_3; \, n_1, n_2, n_3)`
+     - :math:`\ell` inside, above
+     - :math:`\ell` on the border, below
+   * - Normal
+     - (9, 0; 2, 20, 1)
+     - -3.92
+     - -4.11
+   * - LogNormal
+     - (2, 9; 1, 5, 2)
+     - -1.12
+     - -1.30
+   * - Gumbel
+     - (5, 7; 5, 5, 5)
+     - -15.13
+     - -15.25
+   * - Weibull
+     - (9, 5; 2, 10, 1)
+     - -0.19
+     - -0.32
+   * - Logistic
+     - (9, 0; 1, 20, 1)
+     - -4.99
+     - -5.09
+   * - LogLogistic
+     - (2, 9; 1, 5, 2)
+     - -2.08
+     - -2.23
+   * - GumbelLEV
+     - (1, 9; 1, 5, 2)
+     - -4.37
+     - -4.41
+   * - Gamma
+     - (2, 0; 2, 50, 1)
+     - -7.10
+     - -7.55
+   * - Beta (ages over 20)
+     - (2, 0; 5, 50, 1)
+     - -12.50
+     - -13.93
+   * - InverseGaussian
+     - (5, 0; 1, 50, 1)
+     - -4.47
+     - -4.89
+   * - BirnbaumSaunders
+     - (2, 0; 1, 10, 1)
+     - -2.30
+     - -2.81
+
+(For the four families on the age itself :math:`l_3 = 0` is a window from 0 on. For the others it is
+none. The values leave out a constant.)
+
+*There is a peak.* **This step rests on a computation.** In each case there is a rectangle of the
+two parameters with a point inside at which :math:`\ell` is above the first number, while on the
+whole border it is below the second. The border is cut into 16,000 pieces, and on each every term of
+:math:`\ell`, which rises or falls with each of its arguments, is taken at the end where it is the
+highest. So the highest value on the rectangle is inside it. (The rectangles are in
+``research/best_answer/highest_peak/a_peak_beside_one_time.py``.)
+
+*There are two.* The time 10 explains every row here. Now let the :math:`n_2` units be found failed
+by :math:`10 - \epsilon`. On the rectangle :math:`\ell` changes by as little as one likes for a small
+:math:`\epsilon`, so the peak in it stays. No single time explains every row any more: :math:`s^* =
+10 > e^* = 10 - \epsilon`. The best limit :math:`B` stays below a number that does not depend on
+:math:`\epsilon`, as :math:`T` is ruled out and the units found failed add at most 0 to the others.
+And a member with its mode at 10 and a spread of the size of :math:`\epsilon` has :math:`\ell \ge n_1
+\log (1 / \epsilon) - C`, as the other rows stay bounded there. So for a small :math:`\epsilon` there
+is a highest point, far above every value on the rectangle, and it is a second peak.
+:math:`\blacksquare`
 
 **Theorem 10.** *For every* :math:`K` *there are data, exact failures seen through
 windows, on which the likelihood of the Logistic has at least* :math:`K` *peaks.
@@ -830,8 +1072,8 @@ set, and there is one point with a slope of zero. The proof of the first page's
 Theorem 4 uses nothing else. :math:`\blacksquare`
 
 From a start below :math:`B` it can fail: the climb may follow the likelihood up
-towards a limit law. And it is false for the Logistic and the LogLogistic, by
-Theorem 10.
+towards a limit law. And it is false for data as in Theorems 9a and 10: a climb that starts beside
+the lower peak ends there.
 
 The fit in hand: the seven families
 -----------------------------------
@@ -1125,7 +1367,7 @@ all else on both edges, both slopes there are at most 0 (all windows have two li
 then, so there are slopes), and the tangent plane is again nowhere higher.
 :math:`\blacksquare`
 
-With censored rows the number of peaks is **not proven**. Theorem 6 has its like
+With censored rows there can be two peaks (Theorem 9a). Theorem 6 has its like
 here, with the slope in the parameter that is 0; it is enough and not known to be
 necessary.
 
@@ -1182,8 +1424,8 @@ in a window without an upper limit is infinite there. So :math:`\ell` rises into
 For exact failures in other windows the rule of Theorem 13 (b) is exact: a highest
 point exists if and only if :math:`\ell` rises inwards from the best point of the
 edges. With censored rows existence is decided by a comparison with the best limit,
-and no condition that the rows show by themselves is known: **open**. So is the number
-of peaks.
+and no condition that the rows show by themselves is known: **open**. There can be two peaks
+(Theorem 9a).
 
 BirnbaumSaunders
 ----------------
@@ -1236,8 +1478,7 @@ Two of the limits are never ruled out. So the rows alone never decide, except wh
 comparison is with :math:`T`: **open**. *Enough* is that :math:`\ell` rises inwards from
 the best limit. An example: without windows, at :math:`v = 0`, each exact failure has the
 slope :math:`1 / (u x) + u > 0` in :math:`v`, so data of exact failures without windows
-that are not all at one time have a highest point. How many peaks there can be is **not
-proven**.
+that are not all at one time have a highest point. There can be two peaks (Theorem 9a).
 
 Gompertz
 --------
