@@ -677,6 +677,10 @@ def check(model: Any) -> MaximumCheck:
             return replace(answer, theorem=named)
         why = "other parameters are better, too far out for the likelihood "
         why += "here to be worked out at them"
+        if model.kind == ACCELERATED_LIFE:
+            why = "other parameters are better, by "
+            why += f"{found.higher_by:.3g} in the log-likelihood; for an "
+            why += "accelerated life model they are not named"
         if found.exists:
             answer = MaximumCheck.exists(why)
             return replace(answer, theorem=_named("Theorem 4"))

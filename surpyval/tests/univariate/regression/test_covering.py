@@ -338,3 +338,24 @@ def test_a_search_that_ends_at_the_edge_names_no_parameters(unit):
     found = maximum_of(model, work=1e5)
     assert found.exists is None and not found.verified
     assert found.params is None or np.all(np.isfinite(found.params))
+
+
+def test_an_accelerated_life_model_says_that_better_ones_are_not_named():
+    x = [6.7, 21.1, 13.2, 26.2, 19.5, 27.4]
+    stress = np.array([[0.65], [0.89], [1.06], [1.49], [1.1], [0.99]])
+    c = [0, 0, 1, 1, 0, 0]
+    tl = [3.75, -INF, 12.02, 20.16, 9.7, -INF]
+    tr = [10.73, 26.43, INF, 54.55, INF, INF]
+    model = fit(sp.AcceleratedLife(sp.Weibull, Power), x, stress, c, tl, tr)
+    found = maximum_of(model)
+    assert found.exists
+    if not found.verified:
+        # (the same model as an accelerated failure time names them)
+        assert found.higher_by == pytest.approx(0.0677, abs=1e-3)
+        answer = model.maximum_check()
+        assert answer.status == "exists" and "not named" in answer.why
+        assert "too far out" not in answer.why
+    best = -found.higher_by + model.neg_ll()
+    aft = fit(sp.WeibullAFT, x, np.log(stress), c, tl, tr)
+    aft = aft.neg_ll() - maximum_of(aft).higher_by
+    assert best == pytest.approx(aft, abs=1e-5)
