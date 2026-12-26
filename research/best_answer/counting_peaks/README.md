@@ -1,0 +1,35 @@
+# Counting the peaks of one likelihood
+
+`docs/proofs/counting_peaks.rst` has the theorems. `count_peaks.py` counts the
+peaks of a Gompertz or a Weibull on failures and running units, with late
+entry and with a right truncation of its own for each failure, and proves the
+count (Theorems 4 and 5), or says `not settled`. It needs numpy only; `ball.py`
+is the interval arithmetic.
+
+    python count_peaks.py        (the examples of the page, a minute)
+
+`ball.py` assumes `exp`, `expm1` and `log` of numpy right to 4 units of the
+last digit, and a sum of n numbers right to n units of 1.2e-16 of the sum of
+their sizes.
+
+What was tried beside it, not proofs:
+
+- 133 random samples of 3, 6 or 12 units with mixed windows, both families:
+  all were settled, and the counts were compared with a scan of 300 shapes, the
+  best rate found by plain search. 132 agreed. In the other one the peak was
+  between the last two shapes of the scan; the direct likelihood has it.
+  Six Gompertz samples had two peaks, no Weibull had more than one.
+- Not settled, of samples tried before: failures at 79.3 (no end) and 81
+  (truncated at 412.9) with a unit running at 15.8, for a Gompertz: rounding is
+  in the way at large b. And data that one age explains, which have no end b1.
+- Evaluations of the slope: about 90 at the median, 282 at the most in these.
+- Time beside `fit`, one run each. The count is plain Python with intervals,
+  and nothing was done to make it fast. How often `fit` evaluates the
+  likelihood was not counted.
+
+  | failures, truncated at 200 | family | evaluations | count | fit |
+  |---|---|---|---|---|
+  | 8 (the example) | Gompertz | 367 | 9.2 s | 0.15 s |
+  | 8 (the example) | Weibull | 66 | 1.8 s | 0.02 s |
+  | 1,000 | Gompertz | 237 | 12.7 s | 0.16 s |
+  | 1,000 | Weibull | 67 | 4.0 s | 0.14 s |
