@@ -143,6 +143,7 @@ _NON_PARAMETRIC: tuple[ProofEntry, ...] = (
     ProofEntry(
         "NonParametric",
         exists=f"{_CURVES}:curve_exists",
+        check=f"{_CURVES}:curve_check",
         theorem=f"{_CURVES}:curve_theorem",
     ),
     ProofEntry(

@@ -7,11 +7,13 @@ of a model fitted by its likelihood alone: a Nelson-Aalen or Fleming-Harrington
 curve maximises none. The theorems hold for any counts or weights above 0, and
 the verdicts are from the data, not from where a search stopped."""
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
-from surpyval.utils.maximum_check import Existence
+from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
 
@@ -78,6 +80,44 @@ def curve_exists(model: Any) -> Existence:
         None,
         "units truncated on both sides, some of them censored: no condition "
         "that decides it for all such data is known",
+    )
+
+
+def curve_check(model: Any) -> MaximumCheck:
+    """The slower proof for a ``Turnbull`` curve: of censored units with
+    windows closed on both sides, for a few different windows."""
+    if model.model != "Turnbull" or model.maximum == "no finite maximum":
+        return MaximumCheck.not_known("the fit's own proof is all there is")
+    from ._npmle_proof import search
+    from .turnbull import fitted_masses
+
+    if not any(_truncated(model)):
+        return MaximumCheck.not_known("the search stopped short")
+    found = search(*fitted_masses(model.data, model.x, model.R))
+    by = _named(12, 14, 15, 29, 30, 31)
+    if found.better is not None:
+        curve = 1.0 - np.cumsum(found.better)[: len(model.x)]
+        answer = MaximumCheck.beaten(
+            np.clip(curve, 0.0, 1.0),
+            found.by,
+            "the likelihood has more than one peak, or the search stopped "
+            "short: params is the survival at model.x of a better curve",
+            exists=True if found.exists else None,
+        )
+        # (that it is better is seen by working out the two likelihoods)
+        return replace(answer, exists_theorem=by if found.exists else None)
+    if found.gap is not None and found.gap <= PROVEN_WITHIN:
+        answer = MaximumCheck.proven(
+            found.gap,
+            f"{found.boxes} boxes of the windows' probabilities have a "
+            "ceiling no higher",
+            exists=True if found.exists else None,
+        )
+        return replace(answer, theorem=by)
+    return MaximumCheck.not_known(
+        "the ceilings of the windows' probabilities did not come down to the "
+        "fit: there are too many different windows, or the fit is not at a "
+        "single peak"
     )
 
 
