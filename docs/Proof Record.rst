@@ -15,7 +15,7 @@ Whether there is one depends on the data. Under each table is what they need, wh
 
 - *Always*: there is one, on any data that the fit takes.
 - *Tested before the fit*: the data are tested before the fit, and refused where they leave none. Where the data do not settle it, the fit has to be better than every simpler law that it could run to.
-- *Known where the fit is proven*: a fit that is proven to be the best shows that there is one. Of any other it is not known.
+- *Known where the fit is proven*: a fit that is proven to be the best shows that there is one. Of any other it is known only on the data that the row names.
 - *The data decide it*: there is none on some data, where other values are always better. The model says so: its ``maximum_exists`` is ``False``. Where its ``maximum`` is ``'local maximum'`` the fit is the usual estimate, a peak; where it is ``'no finite maximum'`` the search found none.
 - *No*: other values are always better, whatever the data.
 - *Not known*: no proof either way. It is no sign of a fault.

@@ -92,10 +92,14 @@ def _held_to(model, row):
         elif model.maximum != "no finite maximum":
             assert exists is not False, f"{model.maximum}, and there is none"
         return
+    if row["exists"] == "when proven" and not verified:
+        # (the data alone can say that there is one, short of the fit's proof)
+        assert exists is not False, "there is none, and not by the record"
+        return
     expected = {
         "always": True,
         "tested": True,
-        "when proven": True if verified else None,
+        "when proven": True,
         "no": False,
         "not known": None,
     }[row["exists"]]

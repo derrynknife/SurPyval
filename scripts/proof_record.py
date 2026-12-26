@@ -182,7 +182,7 @@ def render() -> str:
         (
             "when proven",
             "a fit that is proven to be the best shows that there is one. "
-            "Of any other it is not known.",
+            "Of any other it is known only on the data that the row names.",
         ),
         (
             "depends",

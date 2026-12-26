@@ -17,7 +17,8 @@
 #               "tested"       the data are tested before the fit (or the fit
 #                              against every simpler law it could run to), and
 #                              a model that is returned has one
-#               "when proven"  known only where the fit is proven to be it
+#               "when proven"  known where the fit is proven to be it, and on
+#                              the data that needs or on names
 #               "depends"      the data decide it, and the model says: its
 #                              maximum_exists is False where there is none,
 #                              whether the search found a peak ("local
