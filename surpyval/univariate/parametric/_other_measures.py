@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .fitters import (
     moments_proof,
@@ -172,11 +173,14 @@ def check_spacings(model: Any) -> MaximumCheck:
     if found.short_by is None:
         return _said(found.exists, found.reason)
     if found.better is not None:
+        # (more than PROVEN_WITHIN better, by the ceiling's own arithmetic)
         by = _spaced(model, found.better) - _spaced(model, params)
         if by > 0:
             return MaximumCheck.beaten(
                 found.better, by, "another offset spaces the data better"
             )
+    if found.better is not None or not found.short_by <= 2 * PROVEN_WITHIN:
+        return _said(found.exists, "the fit is not within 2e-6 of the best")
     return MaximumCheck.proven(
         found.short_by, "by a ceiling over every offset", exists=found.exists
     )
@@ -248,14 +252,20 @@ def check_squares(model: Any) -> MaximumCheck:
     )
     if found is None or found.short_by is None:
         return _said(*known)
+    value = _squares(model, points, model.params)
+    if squares_proof.is_the_least(found, value):
+        why = "by a bound on every member of the family"
+        if known.exists is None:
+            why = (
+                "no member is better by more than that, which is not to say "
+                f"that one is the best: {known.why}"
+            )
+        return MaximumCheck.proven(found.short_by, why, exists=known.exists)
     if found.better is None:
-        return MaximumCheck.proven(
-            found.short_by,
-            known.why or "by a bound on every member of the family",
-            exists=known.exists,
-        )
-    by = _squares(model, points, model.params)
-    by -= _squares(model, points, found.better)
+        return _said(*known)
+    by = value - _squares(model, points, found.better)
+    if not by > 0:
+        return _said(*known)
     return MaximumCheck.beaten(
         found.better, by, "another member is nearer the points"
     )

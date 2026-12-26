@@ -36,6 +36,13 @@ level, whose dual is a proof.
 
 *BuckleyJames.* No measure is behind the equations. :func:`root_beside`
 finds the exact root next to a fit. They can have several, or none.
+
+*When a fit is called a root.* Its loss has to be within a billionth of the
+size of the loss of the least that there is: of the fall from coefficients of 0
+to the best ones (AdditiveHazards), of the loss itself (Gehan), or of one unit
+of the standardised log time for each unit in the data (QuantileRegression, at
+every level). A CoxAalen fit has to be within 1e-6 of the highest log partial
+likelihood, as a Cox fit is held to. Else only that there is a root is said.
 """
 
 from __future__ import annotations

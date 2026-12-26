@@ -440,7 +440,7 @@ def test_one_age_leaves_a_line_of_best_answers(c):
             "LogNormal",
             [16.0, 16.68, 23.95, 36.631],
             [1, 8, 58, 1],
-            None,
+            [-771.0499999999992, 6.677340278535712, 0.003901783869700707],
         ),
         (
             "Weibull",
@@ -454,13 +454,48 @@ def test_a_member_just_above_the_limit_law_is_not_said_to_be_none(
     name, x, n, member
 ):
     # The slope of the ceiling at the limit law was that on the wrong side of
-    # it: below 0, where members with an offset are higher
+    # it, and members with an offset are higher
     dist = getattr(sp, name)
     rows = spacings_of(x, np.zeros(4), np.array(n, float))
+    # The best limit law, and the member above it, in 40 digits
+    over = offset_spacings._Offsets(dist, rows)
+    with np.errstate(all="ignore"):
+        limit, top, (a, b) = over.best_at(1.0, over.start(1.0))
+    gamma, head, second = map(mpmath.mpf, member)
+    with mpmath.workdps(40):
+
+        def law(v):
+            return mpmath.mpf(a) + b * (mpmath.mpf(v) - over.middle), b
+
+        def moved(v):
+            y = mpmath.mpf(v) - gamma
+            if name == "Weibull":
+                return second * mpmath.log(y / head), second / y
+            return (mpmath.log(y) - head) / second, 1 / (second * y)
+
+        assert _in_full(name, law, x, n) == pytest.approx(limit, abs=1e-10)
+        assert _in_full(name, moved, x, n) > top + 1e-3
     assert best_offset(dist, rows).exists is not False
-    if member is not None:
-        assert offset_spacings.beats_the_limit(dist, rows, member)
-        assert best_offset(dist, rows, member).exists is True
+    assert offset_spacings.beats_the_limit(dist, rows, member)
+    assert best_offset(dist, rows, member).exists is True
+
+
+def _in_full(name, line, x, n):
+    """The log of the product with its ties, for ``line`` the ``z`` of an age
+    and its slope."""
+    chances, total = [mpmath.mpf(0)], mpmath.mpf(0)
+    for age, count in zip(x, n):
+        z, slope = line(age)
+        if name == "Weibull":
+            chances.append(1 - mpmath.exp(-mpmath.exp(z)))
+            density = mpmath.exp(z - mpmath.exp(z))
+        else:
+            chances.append(mpmath.ncdf(z))
+            density = mpmath.npdf(z)
+        total += (count - 1) * mpmath.log(density * slope)
+    chances.append(mpmath.mpf(1))
+    steps = zip(chances, chances[1:])
+    return float(total + sum(mpmath.log(b - a) for a, b in steps))
 
 
 @pytest.mark.parametrize("name", WITH_OFFSET)

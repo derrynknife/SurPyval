@@ -199,7 +199,8 @@ def _best_offset(
     if found.exists is False:
         _warn_no_best_offset(dist, gamma)
         return gamma, MaximumCheck.none(found.reason)
-    if found.short_by is None:
+    if found.short_by is None or found.better is not None:
+        # (a second look that still meets a better one settles nothing)
         return gamma, MaximumCheck.exists(found.reason)
     why = "by a ceiling on the correlation over every offset"
     return gamma, MaximumCheck.proven(found.short_by, why)

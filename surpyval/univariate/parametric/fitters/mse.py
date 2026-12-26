@@ -32,7 +32,7 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import deeper_start, limit_family
-from .squares_proof import best_exists, least_squares_ceiling
+from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 
 
 def mse_fun(
@@ -158,7 +158,7 @@ def _prove(
         if found is None or found.short_by is None:
             break
         if found.better is None:
-            if not found.short_by <= 1e-6 * max(1.0, value):
+            if not is_the_least(found, value):
                 break
             if not best_exists(model.dist, x, ff, value)[0]:
                 break

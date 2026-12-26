@@ -402,6 +402,25 @@ class Ceiling(NamedTuple):
     better: "npt.NDArray | None" = None
 
 
+def is_the_least(found: "Ceiling | None", value: float) -> bool:
+    """Whether a fit with the sum of squares ``value`` is proven to be the
+    best by what :func:`least_squares_ceiling` found: no member is lower by
+    more than three millionths of it, or 3e-12 if that is more.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters.squares_proof import (
+    ...     Ceiling,
+    ...     is_the_least,
+    ... )
+    >>> is_the_least(Ceiling(1e-8), 0.1), is_the_least(Ceiling(0.1), 0.13)
+    (True, False)
+    """
+    if found is None or found.short_by is None or found.better is not None:
+        return False
+    return found.short_by <= 3.0 * max(PROVEN_SHARE * value, _NOTHING)
+
+
 def least_squares_ceiling(
     dist: Any,
     x: npt.ArrayLike,

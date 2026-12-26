@@ -83,3 +83,35 @@ def test_the_answer_is_saved_with_the_model(how):
     model, _ = _fit("Weibull", RIGHT, how=how)
     back = sp.from_dict(model.to_dict())
     assert back.maximum_exists is True
+
+
+def test_a_gap_with_no_limit_is_no_proof(monkeypatch):
+    from surpyval.univariate.parametric import _other_measures as ours
+
+    model, _ = _fit("Weibull", RIGHT, how="MPS", offset=True)
+    wide = ours.offset_spacings.Verdict(True, "", 0.13)
+    monkeypatch.setattr(ours.offset_spacings, "best_offset", lambda *a: wide)
+    assert ours.check_spacings(model).status == "exists"
+    model, _ = _fit("Weibull", RIGHT, how="MSE")
+    wide = ours.squares_proof.Ceiling(0.13)
+    monkeypatch.setattr(
+        ours.squares_proof, "least_squares_ceiling", lambda *a: wide
+    )
+    assert ours.check_squares(model).status == "exists"
+
+
+def test_a_fit_no_member_beats_by_much_can_have_no_best():
+    x, c = [[2, 2], [1, 2], [2, 2], [5, 5], [2, 2]], [0, 2, 0, 1, 0]
+    model, caught = _fit("Gumbel", x, c=c, n=[1, 3, 2, 2, 3], how="MSE")
+    found = model.maximum_check()
+    assert "No best least-squares" in str(caught[0].message)
+    assert found.maximum_exists is not True
+    assert "not to say that one is the best" in found.why
+
+
+@pytest.mark.parametrize("x, said", [([1, 3], False), ([2, 4, 4], True)])
+def test_moments_of_an_offset_exponential_on_two_ages(x, said):
+    # At 1 and 3 the member that starts at 1 has both moments
+    model, caught = _fit("Exponential", x, how="MOM", offset=True)
+    assert bool(caught) is said
+    assert model.maximum_exists is (False if said else None)
