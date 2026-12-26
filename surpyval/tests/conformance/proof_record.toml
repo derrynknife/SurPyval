@@ -145,20 +145,21 @@ models = "Poisson"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
-exists_on = "counts that are all 0 have none, and are fitted with a warning"
 proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_fit_inputs.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
 cases = [
     "Poisson",
 ]
-needs = "Some unit is known to have failed, and some to have failed after 0."
+needs = "Some unit is known to have failed. (Where every count can have been 0, the best mu is 0.)"
 needs_is = "exact"
 just_enough = [
     "sp.Poisson.fit([0, 1])",
+    "sp.Poisson.fit([0, 0, 0])",
 ]
 just_short = [
     "sp.Poisson.fit([3, 4], c=[1, 1])",
@@ -173,7 +174,7 @@ exists = "tested"
 proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/distributions/geometric.py",
+    "univariate/parametric/_fit_inputs.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]

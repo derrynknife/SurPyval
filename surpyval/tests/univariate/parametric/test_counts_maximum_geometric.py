@@ -1,6 +1,6 @@
-"""A Geometric whose best ``p`` is 1: every row allows a failure on the first
-cycle. The data are certain there and under no lower ``p``, so it is the
-maximum, reported as one, with no Wald bound."""
+"""A Geometric whose best ``p`` is 1, and a Poisson whose best ``mu`` is 0:
+every row allows the first possible value. The data are certain there and under
+no other value, so it is the maximum, reported as one, with no Wald bound."""
 
 import warnings
 
@@ -93,3 +93,71 @@ def test_a_unit_that_lasted_leaves_an_ordinary_fit():
     assert np.all(np.isfinite(model.param_cb("p")))
     late = sp.Geometric.fit([1, 2, 2], tl=[0, 1, 1])
     assert late.params[0] < 1 or late.maximum != "verified"
+
+
+# -- the Poisson, with a mean of 0 -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        dict(x=[0, 0, 0]),
+        dict(x=[0, 0, 3], c=[0, 0, -1]),
+        dict(x=[2, 4], c=[-1, -1]),
+        dict(x=[0, 0, 0], w=[1.0, 2.0, 0.5]),
+    ],
+)
+def test_a_poisson_mean_of_0_is_the_maximum(data):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", message="The weights leave")
+        model = sp.Poisson.fit(**data)
+    assert model.params.tolist() == [0.0]
+    assert model.maximum == "verified" and model.maximum_gap == 0.0
+    assert model.maximum_exists is True
+    assert model.neg_ll() == 0.0
+
+
+ENDS = [(sp.Geometric, 1.0), (sp.Poisson, 0.0)]
+
+
+@pytest.mark.parametrize("dist, end", ENDS)
+def test_every_unit_has_the_first_value(dist, end):
+    k = [end - 1, end, end + 1, end + 5]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for model in (dist.fit([end] * 4), dist.from_params([end])):
+            assert model.sf(k).tolist() == [1, 0, 0, 0]
+            assert model.ff(k).tolist() == [0, 1, 1, 1]
+            assert model.df(k).tolist() == [0, 1, 0, 0]
+            assert model.hf(end) == 1
+            assert model.Hf(k).tolist() == [0, np.inf, np.inf, np.inf]
+            assert model.qf([0.01, 0.5, 1.0]).tolist() == [end] * 3
+            assert model.random(3, random_state=1).tolist() == [end] * 3
+            assert model.mean() == end and model.var() == 0
+            assert sp.from_dict(model.to_dict()).params.tolist() == [end]
+
+
+@pytest.mark.parametrize("dist, end", ENDS)
+def test_only_the_end_with_a_law_is_taken(dist, end):
+    for other in (1.0 - end if dist is sp.Geometric else -1.0, end - 2):
+        with pytest.raises(ValueError, match="must be in bounds"):
+            dist.from_params([other])
+    # (an Exponential's units never fail as its rate falls to 0: no law)
+    with pytest.raises(ValueError, match="must be in bounds"):
+        sp.Exponential.from_params([0.0])
+
+
+@pytest.mark.parametrize("dist, end", ENDS)
+@pytest.mark.parametrize("kind", ["PH", "PO"])
+def test_a_regressions_functions_at_the_end(dist, end, kind):
+    fitter = getattr(sp, kind)(dist)
+    k, Z = np.array([end - 1, end, end + 1]), np.array([[0.0], [1.0], [2.0]])
+    assert fitter.sf(k, Z, end, 0.3).tolist() == [1, 0, 0]
+    assert fitter.df(k, Z, end, 0.3).tolist() == [0, 1, 0]
+
+
+def test_a_poisson_has_no_wald_bound_there():
+    model = sp.Poisson.fit([0] * 10)
+    with pytest.warns(UserWarning, match="mu = 0, the end of its range"):
+        assert np.all(np.isnan(model.param_cb("mu")))

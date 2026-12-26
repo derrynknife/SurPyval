@@ -1986,7 +1986,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             else:
                 upper_limit = upp
 
-            if not (lower_limit < params[i] < upper_limit):
+            # (an end is a law too where the family has one there: a fit can
+            # return it)
+            at_end = self.k == 1 and params[i] == self._law_at_end
+            if not (lower_limit < params[i] < upper_limit or at_end):
                 names = ", ".join(self.parameter_names)
                 detail = f"Params {names} must be in" f" bounds {self.bounds}"
                 raise ValueError(detail)

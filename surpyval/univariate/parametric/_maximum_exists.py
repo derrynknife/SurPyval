@@ -73,9 +73,9 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   where some row's range ends and some row's starts after the first
   possible value: their one parameter only moves the mass later. A
   Poisson of counts that are all 0, and a Geometric of values that are
-  all 1, are fitted all the same, and held to their limit: the estimate
-  stands for it (a mean of 0), and a bound on the other side is right (no
-  events in ten units bound the mean from above).
+  all 1, have theirs at the end of the range, a law of the family under
+  which the data are certain (``_mle_at_an_end``). With zeros or a limited
+  share, or held at another law, they are held to that limit.
 - NegativeBinomial and BetaGeometric: as the Geometric, and a rise from
   the simpler law (the Poisson, the Geometric), and from a law whose
   units fail at 1 or never, where none is known to have failed after 1.

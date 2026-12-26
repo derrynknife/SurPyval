@@ -38,6 +38,10 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import Geometric
     """
 
+    #: ``p = 1``: every unit fails on its first cycle, ``R(0) = 1`` and
+    #: ``R(1) = 0`` (``_mle_at_an_end``)
+    _law_at_end = 1.0
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -54,20 +58,6 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
             param_map={"p": 0},
             plot_x_scale="linear",
         )
-
-    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
-        """``p = 1``, every unit failing on its first cycle, where every row
-        allows that. The data are then certain, and under any lower ``p``
-        they are not, so it is the maximum, and the only one. It is a law of
-        the family: ``R(0) = 1`` and ``R(1) = 0``."""
-        from .._maximum_exists import failure_ranges
-
-        if np.any(np.isfinite(data.tr)) or np.any(data.tl > 0):
-            return None
-        rows = failure_ranges(self, data)
-        if not rows.start.size or np.any(np.isfinite(rows.start)):
-            return None
-        return np.array([1.0])
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False

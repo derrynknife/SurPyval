@@ -37,6 +37,7 @@ from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import (
     covered,
+    failure_ranges,
     limit_to_beat,
     position_is_fixed,
     read_data,
@@ -287,6 +288,26 @@ class FitInputsMixin:
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
+
+    #: The end of the range of a family's one parameter at which it still has
+    #: a law of its own, under which every unit has the first possible value;
+    #: ``None`` for a family with no such law (an Exponential's units never
+    #: fail as its rate falls to 0).
+    _law_at_end: float | None = None
+
+    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
+        """The parameter at that end, where every row allows the first
+        possible value; else ``None``. The data are then certain, and under
+        any other value they are not, so it is the maximum, and the only one:
+        no law of any kind gives data more than a probability of 1."""
+        if self._law_at_end is None:
+            return None
+        if np.any(np.isfinite(data.tr)) or np.any(data.tl > self.support[0]):
+            return None
+        rows = failure_ranges(self, data)
+        if not rows.start.size or np.any(np.isfinite(rows.start)):
+            return None
+        return np.array([self._law_at_end])
 
     #: Whether a maximum-likelihood fit is refused for fewer distinct
     #: failures than free parameters. The count proves nothing, so a family
@@ -760,9 +781,8 @@ class FitInputsMixin:
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
         # (or their answer is known, at the end of a parameter's range)
-        end = getattr(self, "_mle_at_an_end", None)
         plain = how == "MLE" and not (offset or lfp or zi or fixed)
-        known = plain and end is not None and end(surv_data) is not None
+        known = plain and self._mle_at_an_end(surv_data) is not None
         if not (known or (read and position_is_fixed(self, fixed))):
             self._check_censoring_for_method(surv_data, how, heuristic)
 

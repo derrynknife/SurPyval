@@ -3250,16 +3250,16 @@ class Parametric(
     def _at_an_end(self) -> str:
         """The parameter whose best value is the end of its range, with that
         (``"p = 1"``), of a family that has a law there
-        (``_mle_at_an_end``); ``""`` for any other fit."""
+        (``_law_at_end``); ``""`` for any other fit."""
         if (
             self.maximum != "verified"
-            or getattr(self.dist, "_mle_at_an_end", None) is None
+            or getattr(self.dist, "_law_at_end", None) is None
         ):
             return ""
         for name, value, ends in zip(
             self.dist.parameter_names, self.params, self.dist.bounds
         ):
-            if value in ends:
+            if value in ends and value == self.dist._law_at_end:
                 return f"{name} = {value:g}"
         return ""
 

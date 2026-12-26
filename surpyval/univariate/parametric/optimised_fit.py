@@ -1806,8 +1806,7 @@ turnbull_estimator, hr
             return None
         if offset or lfp or zi or fixed:
             return None
-        end = getattr(self, "_mle_at_an_end", None)
-        end = None if end is None else end(surv_data)
+        end = self._mle_at_an_end(surv_data)
         if end is not None:
             return at_an_end_results(self, surv_data, end)
         # A closed form reads the counts of the data, not its weights

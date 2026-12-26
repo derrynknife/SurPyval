@@ -97,17 +97,17 @@ One sample, by maximum likelihood
    * - Poisson
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: counts that are all 0 have none, and are fitted with a warning
+     - Tested before the fit
      - Yes
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_fit_inputs.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Geometric
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit
      - Yes
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/distributions/geometric.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_fit_inputs.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - BirnbaumSaunders
      - Without windows, any censoring
      - Likelihood
@@ -265,8 +265,8 @@ One sample, by maximum likelihood
 
 - **Poisson** (Without windows, any censoring)
 
-  - *Exactly when:* Some unit is known to have failed, and some to have failed after 0.
-  - *Just enough:* ``sp.Poisson.fit([0, 1])``
+  - *Exactly when:* Some unit is known to have failed. (Where every count can have been 0, the best mu is 0.)
+  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Poisson.fit([0, 0, 0])``
   - *Just short:* ``sp.Poisson.fit([3, 4], c=[1, 1])``
 
 - **Geometric** (Without windows, any censoring)

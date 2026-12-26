@@ -6,8 +6,6 @@ As ``test_maximum_exists``: compared with a direct search of likelihoods
 written by hand, and with exact arithmetic where there is a formula.
 """
 
-import contextlib
-import re
 import warnings
 from fractions import Fraction
 
@@ -32,7 +30,6 @@ from surpyval.univariate.parametric.distributions.lognormal import (
 )
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
-    BootstrapRefitWarning,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
@@ -328,39 +325,37 @@ def test_a_fit_no_better_than_a_simpler_law_is_not_a_maximum(family, data):
 
 
 @pytest.mark.parametrize(
-    "family, x, says, method, bound",
+    "family, x, method, bound",
     [
         # No events in ten units: mu is at most chi2(0.975; 2) / 20
-        ("Poisson", 0, "mass at 0 .mu falling to 0", "exact", 0.368888),
+        ("Poisson", 0, "exact", 0.368888),
+        # and by the likelihood ratio at most chi2(0.95; 1) / 20
+        ("Poisson", 0, "lr", 0.192073),
+        # p is at least exp(-chi2(0.95; 1) / 20)
+        ("Geometric", 1, "lr", 0.825247),
     ],
 )
-def test_counts_at_the_first_value_are_fitted_at_their_limit(
-    family, x, says, method, bound
+def test_counts_at_the_first_value_have_their_maximum_at_the_end(
+    family, x, method, bound
 ):
-    # They came back "verified". The estimate stands for a limit, and the
+    # The end is a law of the family, under which the data are certain. The
     # bound on the other side is right
     model, caught = _fit(getattr(sp, family).fit, x=[x] * 10)
-    assert model.maximum == "no finite maximum"
-    assert len(caught) == 1 and re.search(says, caught[0])
-    assert model.params[0] == pytest.approx(x, abs=1e-5)
-    name = model.dist.parameter_names[0]
-    assert f"param_cb({name!r}, method={method!r})" in caught[0]
-    interval = model.param_cb(name, method=method)
+    assert model.maximum == "verified" and caught == []
+    assert model.params.tolist() == [x]
+    interval = model.param_cb(model.dist.parameter_names[0], method=method)
+    assert interval[x] == x
     assert interval[1 - x] == pytest.approx(bound, rel=1e-5)
 
 
 @pytest.mark.parametrize("family, x", [("Poisson", 0), ("Geometric", 1)])
 def test_a_bootstrap_of_counts_keeps_the_end_at_the_first_value(family, x):
     # A third of the resamples hold the first value alone. Left out, the
-    # bound stopped at the estimate, 0.2 for the Poisson. (A Geometric's
-    # are fits like the others, with p at 1.)
+    # bound stopped at the estimate, 0.2 for the Poisson. They are fits like
+    # the others, with the parameter at its end
     model = getattr(sp, family).fit([x, x, x, x, x + 1])
-    said = (
-        pytest.warns(BootstrapRefitWarning, match="no finite maximum")
-        if family == "Poisson"
-        else contextlib.nullcontext()
-    )
-    with said:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         interval = model.param_cb(
             model.dist.parameter_names[0],
             method="bootstrap",
@@ -432,12 +427,12 @@ def test_a_fit_with_an_option_is_not_read(family, options):
     assert read_data(getattr(sp, family), data, **options) is None
 
 
-def test_other_hypoexponential_fits_keep_the_count():
-    with pytest.raises(NoFiniteMaximumError, match="distinct non-right"):
-        sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
-    # (two stages are read, with any censoring: this has a maximum)
-    model = sp.Hypoexponential.fit(x=[[1, 3], [8, 8]], c=[2, 1], stages=2)
-    assert model.maximum == "verified"
+def test_no_hypoexponential_is_refused_for_a_count_of_its_failures():
+    # (three stages have a maximum where they are above the best two)
+    three = sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
+    assert three.maximum == "not proven" and three.maximum_exists is True
+    two = sp.Hypoexponential.fit(x=[[1, 3], [8, 8]], c=[2, 1], stages=2)
+    assert two.maximum == "verified"
 
 
 @pytest.mark.parametrize(
