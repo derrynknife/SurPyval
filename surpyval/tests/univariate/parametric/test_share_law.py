@@ -6,7 +6,6 @@ to on units that all entered late, and the fits that stop on the way there.
 
 import numpy as np
 import pytest
-from mpmath import mp
 from scipy.optimize import minimize
 from scipy.special import expit
 
@@ -33,7 +32,7 @@ def _power_tailed(seed):
     return x[x > ENTRY], c[x > ENTRY]
 
 
-def _log_logistic(x, c, alpha, beta, odds):
+def _log_logistic(mp, x, c, alpha, beta, odds):
     """The log-likelihood of failures and running units that were alive at
     ``ENTRY``, in mpmath's digits: ``odds`` units never fail for each one of
     a LogLogistic life. (A share next to 1 would lose them.)"""
@@ -142,10 +141,12 @@ def test_a_fit_on_the_way_to_it_has_no_maximum(seed):
     # immune at the entry, is more likely than the fit. In 40 digits, and at
     # the best h and share: the fit can be 2e-11 below it, and is up to 7e-8
     # off in doubles, as its share is within 1e-7 of 1
+    mp = pytest.importorskip("mpmath").mp
+
     def member(h, immune):
         alpha = ENTRY * mp.exp(-400)
         odds = immune / (1 - immune) / (1 + mp.exp(400 * h))
-        return _log_logistic(x, c, alpha, h, odds)
+        return _log_logistic(mp, x, c, alpha, h, odds)
 
     with mp.workdps(40):
         slopes = [
@@ -155,7 +156,7 @@ def test_a_fit_on_the_way_to_it_has_no_maximum(seed):
         best = mp.findroot(slopes, (float(h), float(immune)))
         share = mp.mpf(float(model.lfp_p))
         alpha, beta = (mp.mpf(float(v)) for v in model.params)
-        fit = _log_logistic(x, c, alpha, beta, (1 - share) / share)
+        fit = _log_logistic(mp, x, c, alpha, beta, (1 - share) / share)
         assert fit < member(*best)
 
 
