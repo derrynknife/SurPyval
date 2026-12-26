@@ -1139,9 +1139,10 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             block_diagonal,
         )
 
-        return block_diagonal(
-            [np.atleast_2d(m.covariance()) for m in self._models()]
-        )
+        covs = [np.atleast_2d(m.covariance()) for m in self._models()]
+        out = block_diagonal(covs)
+        self._add_shared(covs, out)
+        return out
 
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
@@ -1252,23 +1253,55 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         from: its start, or 0 for a path with a value at every time."""
         return float(path.start) if np.isfinite(path.start) else 0.0
 
-    def _warn_tied(self) -> None:
-        """Warn where the ways out of a state with masses at one instant
-        have discrete hazards that add to more than 1."""
+    def _ties(self) -> list:
+        """``(columns, causes, ties)`` for each state whose ways out can be
+        taken at one instant (two on counts, say): the transitions'
+        positions, and as competing risks have them. Warns, once, where
+        their discrete hazards add to more than 1."""
         from surpyval.univariate.competing_risks._ties import (
             describe,
             find_ties,
         )
 
-        if "tied" in self._cache:
-            return
-        self._cache["tied"] = True
+        if "tied" not in self._cache:
+            out = []
+            models = self._models()
+            frm = self.transitions.from_index()
+            for a in range(self.transitions.n_states):
+                columns = np.flatnonzero(frm == a)
+                if columns.size < 2 or self.clock != "forward":
+                    continue
+                causes = [describe(models[h]) for h in columns]
+                ties = find_ties(causes)
+                if ties is not None:
+                    out.append((columns, causes, ties))
+            self._cache["tied"] = out
+        return self._cache["tied"]
+
+    def _add_shared(self, covs: list, out: npt.NDArray) -> None:
+        """Put in ``out``, the transitions' covariances on its diagonal,
+        those between the ways out of a state that share instants
+        (``cross_covariance``)."""
+        from surpyval.univariate.competing_risks._ties import cross_covariance
+
         models = self._models()
-        frm = self.transitions.from_index()
-        for a in range(self.transitions.n_states):
-            columns = np.flatnonzero(frm == a)
-            if columns.size > 1:
-                find_ties([describe(models[h]) for h in columns])
+        ends = np.concatenate([[0], np.cumsum([c.shape[0] for c in covs])])
+        for columns, causes, ties in self._ties():
+            these = [models[h] for h in columns]
+            sizes = [covs[h].shape[0] for h in columns]
+            est = self._estimates()
+            for a, b, between in cross_covariance(
+                ties,
+                these,
+                causes,
+                [covs[h] for h in columns],
+                [est[ends[h] : ends[h] + n] for h, n in zip(columns, sizes)],
+                lambda j, v: these[j].with_params(v),
+            ):
+                rows = slice(ends[columns[a]], ends[columns[a] + 1])
+                cols = slice(ends[columns[b]], ends[columns[b] + 1])
+                out[rows, cols] = between
+                out[cols, rows] = between.T
 
     def _cumhaz(self, models: list, z: npt.NDArray) -> Any:
         """The transitions' cumulative hazards at ``t`` (their hazards
@@ -1366,7 +1399,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             tm = self.transitions
             breaks = self._breaks()
             if not _tvc.is_path(z):
-                self._warn_tied()
+                self._ties()
             if _tvc.is_path(z) and times.size:
                 # (grid nodes where the path jumps or bends)
                 breaks += _tvc.path_breaks(z, s, float(np.max(times)))
@@ -2624,9 +2657,19 @@ class ParametricMultiState(_ParametricMultiStateBase):
         covariance). The reloaded model predicts, and bounds, exactly as
         the original.
         """
-        return stamp_schema(
-            {"model": "ParametricMultiState", **self._data_dict()}
-        )
+        out = {"model": "ParametricMultiState", **self._data_dict()}
+        if self._joint is None and self._ties():
+            from surpyval.univariate.competing_risks._ties import (
+                at_risk_table,
+            )
+
+            models = self._models()
+            out["at_risk"] = [
+                [int(h), at_risk_table(models[h], ties.at)]
+                for columns, _, ties in self._ties()
+                for h in columns
+            ]
+        return stamp_schema(out)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> ParametricMultiState:
@@ -2638,7 +2681,10 @@ class ParametricMultiState(_ParametricMultiStateBase):
             "ParametricMultiState",
             "a parametric multi-state model",
         )
-        return cls._from_data_dict(model_dict, Parametric)
+        out = cls._from_data_dict(model_dict, Parametric)
+        for h, table in model_dict.get("at_risk", []):
+            out._models()[h]._at_risk_table = table
+        return out
 
     def __repr__(self) -> str:
         return "\n".join(

@@ -60,12 +60,17 @@ def test_one_state_to_many_is_competing_risks(dist):
             causes.rmtl(k, 5.0)["rmtl"],
             rtol=1e-10,
         )
-    lr = {"method": "lr"}
+    # the covariance, with the term between the two, and so the errors
     np.testing.assert_allclose(
-        states.cb([2.0], "a", from_state="ok", **lr),
-        causes.cb([2.0], event="a", **lr),
-        rtol=1e-6,
+        states.covariance(), causes.covariance(), rtol=1e-6
     )
+    assert states.covariance()[0, 1 if dist is Geometric else 2] != 0
+    for model, kwargs in (
+        (states, {"from_state": "ok"}),
+        (causes, {}),
+    ):
+        with pytest.raises(ValueError, match="method='bootstrap'"):
+            model.cb(2.0, "a", method="lr", **kwargs)
 
 
 def test_bounds_and_saving():
@@ -82,6 +87,7 @@ def test_bounds_and_saving():
         pickle.loads(pickle.dumps(model)),
         ParametricMultiState.from_dict(model.to_dict()),
     ):
+        np.testing.assert_allclose(other.covariance(), model.covariance())
         np.testing.assert_array_equal(
             other.occupancy(T, "a", from_state="ok"),
             model.occupancy(T, "a", from_state="ok"),
@@ -262,16 +268,16 @@ def test_bounds_of_a_chain_take_one_move_a_count():
     model = ParametricMultiState.fit(dist=Geometric, **kw)
     h = model.models[("ok", "dead")].params[0]
     # at the first count only the direct move can have been made
-    for method in ("wald", "lr", "bootstrap"):
+    for method in ("wald", "bootstrap"):
         kwargs = {"method": method, "from_state": "ok"}
         if method == "bootstrap":
             kwargs.update(n_boot=60, random_state=1)
         lower, upper = np.ravel(model.cb(1.0, "dead", **kwargs))
         assert lower < h < upper
-    # and so its bounds are those of that transition's own hazard
-    lr = np.ravel(model.cb(1.0, "dead", method="lr", from_state="ok"))
-    own = model.models[("ok", "dead")].cb(1.0, on="ff", method="lr")
-    np.testing.assert_allclose(lr, np.ravel(own), rtol=1e-4)
+    # and so its bounds are about those of that transition's own hazard
+    wald = np.ravel(model.cb(1.0, "dead", from_state="ok"))
+    own = model.models[("ok", "dead")].cb(1.0, on="ff")
+    np.testing.assert_allclose(wald, np.ravel(own), rtol=0.05)
 
 
 def test_too_many_counts_are_refused(monkeypatch):

@@ -156,12 +156,36 @@ def _step_values(
     comm = q1 @ q2 - q2 @ q1
     omega = _generators(Hb - Ha, frm, to, k, signed=signed)
     omega = omega + (_MAGNUS * d**2)[:, None, None] * comm
-    # (the exponential of 0, between the counts of a model on counts, is
-    # not worth computing)
-    moving = np.any(omega != 0, axis=(1, 2))
-    out = np.tile(np.eye(k), (omega.shape[0], 1, 1))
-    if moving.any():
-        out[moving] = expm(omega[moving])
+    return _exponentials(omega)
+
+
+#: Below this (the maximum absolute row sum) a matrix is exponentiated by
+#: its series to the 8th power, whose remainder is under 0.05^9 / 9! = 6e-18
+_SERIES = 0.05
+
+
+def _exponentials(A: npt.NDArray) -> npt.NDArray:
+    """``expm`` of each of a stack of matrices: by the series, in stacked
+    multiplications, where a matrix is small (the steps of a fine grid are),
+    and by ``scipy`` elsewhere."""
+    if A.ndim != 3 or A.shape[0] == 0:
+        return expm(A)
+    with np.errstate(invalid="ignore"):
+        small = np.abs(A).sum(axis=2).max(axis=1) <= _SERIES
+    if not small.any():
+        return expm(A)
+    out = np.empty_like(A)
+    B = A[small]
+    identity = np.eye(A.shape[1])
+    # (in four multiplications, as Paterson and Stockmeyer group them)
+    B2 = B @ B
+    B4 = B2 @ B2
+    low = identity + B + B2 @ (identity / 2.0 + B / 6.0)
+    high = identity / 24.0 + B / 120.0 + B2 / 720.0 + B2 @ (B / 5040.0)
+    high = high + B4 / 40320.0
+    out[small] = low + B4 @ high
+    if not small.all():
+        out[~small] = expm(A[~small])
     return out
 
 
@@ -206,9 +230,23 @@ def _product(steps: npt.NDArray, P: npt.NDArray) -> npt.NDArray:
     K)``), starting from ``P``."""
     out = np.empty((steps.shape[0] + 1, *P.shape))
     out[0] = P
-    for j in range(steps.shape[0]):
-        P = P @ steps[j]
-        out[j + 1] = P
+    out[1:] = P @ _prefixes(steps)
+    return out
+
+
+def _prefixes(steps: npt.NDArray) -> npt.NDArray:
+    """``steps[0] @ ... @ steps[j]`` for each ``j``, by pairs: the prefixes
+    of the products of each pair give every other one, and one more stacked
+    multiplication the rest, so that a grid of thousands of steps is a few
+    dozen calls of ``matmul``, not one each."""
+    m = steps.shape[0]
+    if m < 2:
+        return steps.copy()
+    pairs = _prefixes(steps[0 : m - 1 : 2] @ steps[1::2])
+    out = np.empty_like(steps)
+    out[0] = steps[0]
+    out[1::2] = pairs
+    out[2::2] = pairs[: (m - 1) // 2] @ steps[2::2]
     return out
 
 
