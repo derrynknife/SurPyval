@@ -60,9 +60,12 @@
    * - ``ProportionalOdds``
      - No combination of the covariates separates the failures from the units at risk with them. *Exact* without entries after the first failure (proven: :doc:`Theorem 4 </proofs/semiparametric>`). Else *enough*, with units that entered before the first failure (proven: :doc:`Theorem 6 </proofs/semiparametric>`)
      - Condition checked. Fit shown to be the best without entries after the first failure (proven: :doc:`Theorem 8 </proofs/semiparametric>`). Else open
-   * - Frailty models, ``CoxMixedEffects``
+   * - Frailty models of lives, ``CoxMixedEffects``
      - Not known
      - Open
+   * - Recurrent-event models with a gamma, log-normal or inverse Gaussian frailty
+     - No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. *Enough.* proven: :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 4 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - Mostly tested
    * - ``ExcessHazard``
      - Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none (proven: :doc:`Theorem E3 </proofs/additive_distributional>`). Else *none* where the covariates separate the units with more events from the others (proven: :doc:`Theorem E4 </proofs/additive_distributional>`)
      - Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave (proven: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>`). Else open

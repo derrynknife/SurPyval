@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 87
+     - 98
      - 0
      - 106
-     - 103
+     - 92
    * - How many peaks?
-     - 52
+     - 60
      - 0
      - 14
-     - 230
+     - 222
    * - Does a climb with halved steps reach it?
-     - 38
+     - 41
      - 0
      - 8
-     - 250
+     - 247
    * - Is the fit in hand it?
-     - 73
+     - 75
      - 0
      - 113
-     - 110
+     - 108
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1405,31 +1405,71 @@ Frailty
      - Open
      - Open
      -
-   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with a gamma, log-normal or inverse Gaussian frailty
-     - Any that they take
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with one of them, with ``frailty="gamma"``
+     - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
-     - Open
-     - Open
-     - Open
-     - At the fit, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 25 and 8 clusters)
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No, *proven*: :doc:`Theorem 8 </proofs/recurrent_frailty>`
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
-   * - ``CauseSpecificFrailty``
-     - Any that it takes
+   * - The same with ``frailty="lognormal"``
+     - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
      - Likelihood
+     - Enough, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
-     - Open
-     - Open
-     - At the fit, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
      - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - The same with ``frailty="inverse_gaussian"``
+     - Watched from age 0 (for ``CoxLewis`` from any age)
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 8 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - ``CrowAMSAA`` and ``Duane`` with a gamma, log-normal or inverse Gaussian frailty
+     - No system watched from age 0
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 25 and 8 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - Nested gamma frailty (``nested=True``)
+     - Watched from age 0 (for ``CoxLewis`` from any age)
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - On request: fits with both variances above 0, *proven*: :doc:`Theorem 25 </proofs/recurrent_frailty>`
+     - ``recurrent/_nested_frailty_proof.py``, ``recurrent/_frailty_proof.py``
    * - ``RecurrentCoxFrailty``
      - Any that it takes
      - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 15 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
-     - Open
-     - Open
-     - At the fit, *proven*: :doc:`Theorem 16 </proofs/recurrent_frailty>` (a variance that is given)
+     - At the fit; on request: any other, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>`, :doc:`Theorem 16 </proofs/recurrent_frailty>` (a variance that is given)
      - ``recurrent/regression/_cox_frailty_proof.py``
-   * - Nested gamma frailty, positive stable frailty and ``JointFrailty``
+   * - ``CauseSpecificFrailty``
+     - Any that it takes
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 14 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
+     - ``recurrent/_frailty_proof.py``, ``utils/frailty_proof.py``
+   * - ``JointFrailty``, log-normal, without covariates
+     - Watched from age 0, every unit's terminal event seen
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 24 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - Open
+     - ``recurrent/_joint_frailty_proof.py``
+   * - The recurrent-event models with a positive stable frailty, ``SplineNHPP`` with a frailty and a system watched late, and ``JointFrailty`` otherwise
      - Any that they take
      - Likelihood
      - Open
@@ -1437,6 +1477,49 @@ Frailty
      - Open
      - Open
      -
+
+*What the data need for a best answer to exist*
+
+- **CrowAMSAA, Duane, CoxLewis and ProportionalIntensityNHPP with one of them, with frailty="gamma"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to. Or, where none is, every cluster has one event at most, and the likelihood reaches somewhere the limit that it has as the shape and the variance run off together: the fit works that out.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 28, 30, 33], i=[1, 2, 3, 4], frailty="gamma")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 14, 30, 55], i=[1, 2, 3, 4], frailty="gamma")``
+
+- **The same with frailty="lognormal"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
+
+  - *Enough:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 21 </proofs/recurrent_frailty>`) Every event is at the last age that its own cluster was watched to, and a cluster has two events or more. With one at most to a cluster, there is none where the likelihood stays below that of a log-normal law of the ends; the fit does not settle that.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
+
+- **The same with frailty="inverse_gaussian"** (Watched from age 0 (for ``CoxLewis`` from any age))
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="inverse_gaussian")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([14, 14, 14, 9], i=[1, 1, 2, 3], c=[0, 0, 0, 1], frailty="inverse_gaussian")``
+
+- **CrowAMSAA and Duane with a gamma, log-normal or inverse Gaussian frailty** (No system watched from age 0)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/recurrent_frailty>`) At every variance of the frailty the likelihood is highest at a shape of 0 or below, or lower than at a shape of 0 with the best variance. The fit works that out.
+
+- **Nested gamma frailty (nested=True)** (Watched from age 0 (for ``CoxLewis`` from any age))
+
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and some event is before the end of its own item's watch.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9, 12], i=[1, 1, 2, 2, 3, 4], c=[0, 0, 0, 0, 1, 1], frailty="gamma", cluster={1: 1, 2: 1, 3: 2, 4: 2}, nested=True)``
+
+- **RecurrentCoxFrailty** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 15 </proofs/recurrent_frailty>`) The coefficients do not run off: the condition of ``AndersenGill``. Without covariates, any one event.
+
+- **CauseSpecificFrailty** (Any that it takes)
+
+  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/recurrent_frailty>`) For no type a covariate separates its events from time watched without one, and each type whose rate has a shape has an event before the end of its item's watch, and something watched from age 0.
+
+- **JointFrailty, log-normal, without covariates** (Watched from age 0, every unit's terminal event seen)
+
+  - *Enough:* (*proven*: :doc:`Theorem 24 </proofs/recurrent_frailty>`) The units' counts differ more than Poisson counts about their regression on the log of the terminal age: the sum of (count - expected)^2 is above that of the expected counts. Also, a frailty of the terminal event alone is not the best, as where the counts less those expected without that regression, added up in the order of the terminal ages, are never of both signs.
+  - *Just enough:* ``sp.recurrent.JointFrailty.fit([1, 2, 5, 3, 6, 2, 3, 4, 5, 6, 7, 9, 10], i=[1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5], c=[0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1], terminal={1: 1, 2: 1, 3: 1, 4: 1, 5: 1}, family="lognormal")``
 
 Non-parametric curves
 ---------------------
