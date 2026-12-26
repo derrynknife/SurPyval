@@ -82,9 +82,10 @@ class Answer(NamedTuple):
     #: and does not reach, where ``exists`` is ``False`` and it has one
     limit: float | None = None
     #: Whether there is none only because a hazard can be infinite at one
-    #: point (an ordinary peak is then the usual estimate, and nothing is
-    #: warned of)
+    #: point (an ordinary peak is then the usual estimate)
     spike: bool = False
+    #: Whether that is as an item failed twice at one instant
+    tied: bool = False
     #: Whether an ordinary peak is ruled out too: refused before the search
     no_peak: bool = False
     #: The law that is neared, in words, where there is a ``limit``
@@ -166,6 +167,7 @@ class RepairProblem:
                 "same instant, and that hazard is infinite at age 0)",
                 "Make the failures of one instant one row",
                 spike=self.pull <= self.reach or self.bounded,
+                tied=True,
             )
         if self.shape is None:
             q = one_age_at(h, 1.0 if self.bounded else np.inf)

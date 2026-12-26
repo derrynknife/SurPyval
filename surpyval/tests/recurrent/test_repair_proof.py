@@ -38,6 +38,10 @@ from surpyval.recurrent import (
     ProportionalIntensityRenewal,
 )
 from surpyval.recurrent.renewal._ari_proof import check_fit as check_ari
+from surpyval.recurrent.renewal._ari_proof import (
+    has_maximum as ari_has_maximum,
+)
+from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._repair_ceiling import (
     History,
     Profile,
@@ -46,7 +50,11 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_ceiling,
     tail_way,
 )
-from surpyval.recurrent.renewal._repair_proof import RepairProblem, check_fit
+from surpyval.recurrent.renewal._repair_proof import (
+    OtherLife,
+    RepairProblem,
+    check_fit,
+)
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -911,3 +919,86 @@ def test_covariates_that_change_are_refused_and_spare_ones_left_out():
     two = ProportionalIntensityARA.fit(x, [[0, 0]] * 4 + [[1, 2]] * 4, item, c)
     assert one.maximum == two.maximum == "verified"
     assert one.log_likelihood == pytest.approx(two.log_likelihood)
+
+
+def test_a_peak_with_no_upper_limit_above_it_is_said_to_be_one():
+    # (one item with a LogNormal life; two failures at one instant)
+    with pytest.warns(UserWarning, match="no highest point.*very old item"):
+        GeneralizedRenewal.fit(
+            [4, 6.5, 12.5, 13.5, 16.5], c=[0, 0, 0, 0, 1], dist=LogNormal
+        )
+    with pytest.warns(UserWarning, match="no highest point.*same instant"):
+        ARA.fit([5, 5, 7, 9, 12, 14], [1, 1, 1, 2, 3, 2], [0, 0, 0, 0, 1, 0])
+
+
+# -- a hair from an edge, "none" is said only where it is so -----------------
+
+HAIRS = (-1e-3, -1e-9, -1e-13, 1e-13, 1e-9, 1e-3)
+
+
+@pytest.mark.parametrize("size", [1.0, 1e6, 1e12])
+@pytest.mark.parametrize("hair", HAIRS)
+def test_a_hair_from_one_age_is_not_one_age(size, hair):
+    # Two items that failed first at one time, or a hair from it, and ran
+    # on: every failure at one age has no maximum, two ages have
+    other = size * (1 + hair)
+    assert other != size
+    for x2, exists in ((size, False), (other, True)):
+        x = [size, 1.5 * size, x2, x2 + size / 2]
+        item, c = [1, 1, 2, 2], [0, 1, 0, 1]
+        data = handle_xicn(x, item, c, None)
+        found = RepairProblem(data, Weibull, "ara", 1.0).has_maximum()
+        assert found.exists is exists
+        # (Kijima: not refused for that)
+        found = RepairProblem(data, Weibull, "i", 1.0).has_maximum()
+        assert ("one age" in found.why) is not exists
+        for dist in (Gamma, LogNormal):
+            found = OtherLife(data, dist, "ara", 1.0).has_maximum()
+            assert found.exists is (None if exists else False)
+        found = OtherLife(data, LogNormal, "i", 1.0).has_maximum()
+        assert found.exists is (None if exists else False)
+
+
+@pytest.mark.parametrize("size", [1.0, 1e6, 1e12])
+@pytest.mark.parametrize("hair", [0.0, *HAIRS])
+@pytest.mark.parametrize("kind", ["i", "ii"])
+def test_a_hair_from_no_trend_none_is_said_only_below_the_limit(
+    size, hair, kind
+):
+    # The rate after a repair is that before it, or nearly: the limit is a
+    # member of the family, or a hair above or below one
+    gap = np.array([1, 3, 2, 2, 2, 2, 1, 3]) * size
+    gap[1] *= 1 + hair
+    x = np.r_[gap[:4].cumsum(), gap[4:].cumsum()]
+    data = handle_xicn(x, [1] * 4 + [2] * 4, [0, 0, 0, 1] * 2, None)
+    problem = RepairProblem(data, Weibull, kind, 1.0)
+    found = problem.has_maximum()
+    limit = limit_law(problem.h).found
+    grid = np.r_[-np.inf, np.linspace(-20, 40, 1201)]
+    highest = problem.p.best_at(grid)[0].max()
+    if highest > limit + 1e-7:
+        assert found.exists is not False
+    if found.exists is False:
+        assert highest < limit
+
+
+@pytest.mark.parametrize("size", [1.0, 1e6, 1e12])
+@pytest.mark.parametrize("hair", [-1e-3, -1e-9, -1e-13])
+def test_a_hair_before_the_last_age_ari_has_a_maximum(size, hair):
+    for last, exists in ((size, False), (size * (1 + hair), True)):
+        data = handle_xicn([last, size, size], [1, 1, 2], [0, 1, 0], None)
+        assert ari_has_maximum(data, CrowAMSAA).exists is exists
+
+
+@pytest.mark.parametrize("size", [1.0, 1e6, 1e12])
+@pytest.mark.parametrize("hair", HAIRS)
+def test_a_hair_from_one_stretched_life_g1_is_not_refused(size, hair):
+    for second, exists in ((size, False), (size * (1 + hair), True)):
+        gap = [size, size / 2, second, size / 2]
+        problem = G1Problem(
+            gap, np.array([0, 1, 0, 1]), np.ones(4, dtype=bool), Weibull
+        )
+        found = problem.has_maximum().exists
+        # (closer than rounding can tell: not known, and so not refused)
+        assert found is exists or (exists and abs(hair) < 1e-12 and not found)
+        assert found is not False or not exists

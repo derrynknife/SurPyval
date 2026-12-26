@@ -518,7 +518,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 and self._verified_maximum(neg_ll, at, bounds, n_obs)
             ]
             if near:
-                return min(near, key=neg_ll), "local maximum", None
+                return min(near, key=neg_ll), "local maximum", answer
             if refusal_wanted():
                 raise NoFiniteMaximumError(
                     no_maximum_refusal(
@@ -531,7 +531,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             neg_ll.maximum_gap = gap  # type: ignore[attr-defined]
             return params, reached(True, proven=True), None
         if self._verified_maximum(neg_ll, params, bounds, n_obs):
-            return params, "local maximum" if none else reached(True), None
+            if none:
+                return params, "local maximum", answer
+            return params, reached(True), None
         try:
             given = self._life_data(data, neg_ll, float(params[0]))
         except Exception:
@@ -960,7 +962,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         if maximum == "verified":
             model.maximum_gap = res.get("maximum_gap")
         below = res.get("run_off") if isinstance(res, dict) else None
-        model._no_highest_point = maximum == "local maximum" and below is None
+        model._no_highest_point = maximum == "local maximum" and bool(
+            getattr(below, "tied", False)
+        )
         if maximum == "local maximum" and below is not None:
             self._warn_below(model, below)
         if maximum == "unverified":
