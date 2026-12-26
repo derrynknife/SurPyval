@@ -19,12 +19,12 @@ not proven is called "not proven" in its place.
      - Peaks
      - The fit in hand
    * - Clayton, Gumbel, Joe, any number of series; Frank, three or more
-     - Theorem 1. Exact for rows seen in two series or more
+     - Theorem 1, both ways, for all data without truncation
      - A ceiling that depends on the number of rows alone (Theorem 3). Two can be
        equally good
      - Theorem 5
    * - Frank and Gaussian, two series
-     - Theorem 1, at both ends
+     - Theorem 1, both ways
      - The same; the Gaussian at most two where every row is seen in both series
      - Theorem 5
    * - AMH
@@ -78,7 +78,8 @@ perfect dependence if no single probability is in all its ranges. It *has room*
 if it is seen in no series and its ranges share an interval of positive length,
 or if it is seen in some, all at one probability :math:`u`, and :math:`u` is inside
 each other range and not at an end of it (0 and 1 are not reached, so an end
-there does not count). A row that is neither only *touches*.
+there does not count). A row that is neither only *touches*: what was seen, or the one
+probability that its ranges share, is an end of some range.
 
 **The families with one number.** The Clayton has :math:`\theta \ge 0`, the Gumbel
 and the Joe :math:`\theta \ge 1`; the Frank any :math:`\theta` for two series and
@@ -232,28 +233,78 @@ and add up to :math:`(k-1)!`, so :math:`E_{k-1}(p) \le (k-1)!`. As :math:`g_j \l
 e^{-\theta}))` is :math:`-1/\theta^2 + 1/(4 \sinh^2(\theta/2)) \le 0`.
 :math:`\blacksquare`
 
-**Lemma 2.** *Where the* :math:`k \ge 2` *series are all seen at one probability*
-:math:`u`, :math:`c_\theta \to \infty` *as* :math:`\theta \to \infty`.
+**Lemma 2.** *Let* :math:`\gamma(u)` *be* :math:`u` *for the Clayton,*
+:math:`-u \log u` *for the Gumbel,* :math:`1 - u` *for the Joe and 1 for the Frank. Let
+a row have* :math:`k` *series seen, all at* :math:`u`, :math:`a` *with the range*
+:math:`[0, u]` *and* :math:`b` *with* :math:`[u, 1]`; *of any others it says nothing.* *As* :math:`\theta \to \infty`, *the
+likelihood of the row over what follows tends to 1:*
 
-*Proof.* The notation is that of Lemma 1, and all :math:`x_j` are :math:`x`.
+.. math::
 
-*Clayton.* :math:`E \le k e^{\theta x}`, so :math:`c \ge \prod_{i<k} (1 + i\theta)
-\, k^{-k - 1/\theta} \, e^{(k-1) x}`.
+    k \ge 1 : \quad & \frac{(k-1)!}{k^k} \left( \frac{\theta}{\gamma(u)}
+    \right)^{k-1} \chi , \qquad \chi = \sum_{j=0}^{b} (-1)^j \binom{b}{j} \left(
+    \frac{k}{k + a + j} \right)^k , \quad 0 < \chi \le 1 ; \\
+    k = 0, \; a, b \ge 1 : \quad & \frac{\gamma(u)}{\theta} \, \omega , \qquad
+    \omega = -\sum_{j=0}^{b} (-1)^j \binom{b}{j} \log(a + j) > 0 .
 
-*Gumbel.* :math:`A = k^{1/\theta} x`, and the coefficient of :math:`A` in :math:`q_k`
-is :math:`\prod_{i<k} (i\theta - 1)`. So :math:`c = e^{-A} A^{-k\theta} q_k(A) \,
-x^{k(\theta - 1)} e^{kx} \ge k^{-k} x^{-k} e^{kx - A} A \prod_{i<k} (i\theta - 1)`, and
-:math:`A \to x`.
+*Proof.* Let :math:`\tau = \psi^{-1}(u)`. The chance that some series are at most
+:math:`u` is :math:`\psi` of :math:`\tau` times their number, and "at least
+:math:`u`" is "any" less "at most". So the likelihood is
 
-*Joe.* The coefficient of :math:`z^k` in :math:`P_k` is :math:`\prod_{i<k} (i -
-1/\theta)`, and :math:`1 - p \le k \bar u^\theta`. So
-:math:`c \ge \theta^{k-1} \prod_{i<k} (i - 1/\theta) \, p^{k-1} (k \bar
-u^\theta)^{1/\theta - k} \bar u^{k(\theta - 1)}`, which is :math:`\theta^{k-1}` times
-a number that tends to :math:`(k-1)! \, k^{-k} \, \bar u^{1-k}`.
+.. math::
 
-*Frank.* :math:`E_{k-1} \ge 1`, :math:`G \le 1`, and :math:`p \ge g^k \ge 1 - k e^{-\theta
-u}`. So :math:`c \ge \theta^{k-1} (k e^{-\theta u})^{-k} e^{-k \theta u} = \theta^{k-1}
-k^{-k}`. :math:`\blacksquare`
+    \left| \frac{d \psi^{-1}}{du} \right|^k \sum_{j=0}^b (-1)^j \binom{b}{j} \,
+    |\psi^{(k)}((k + a + j) \tau)| .
+
+*For* :math:`k \ge 1` it is enough to show, for a fixed :math:`\lambda \ge k`, that
+
+.. math::
+
+    \text{(i)} \;\; \frac{|\psi^{(k)}(\lambda \tau)|}{|\psi^{(k)}(k \tau)|} \to \left(
+    \frac{k}{\lambda} \right)^k , \qquad \text{(ii)} \;\; \text{the density } c \text{ is }
+    \frac{(k-1)!}{k^k} \left( \frac{\theta}{\gamma(u)} \right)^{k-1} (1 + o(1)) .
+
+The notation is that of Lemma 1, and all :math:`x_j` are :math:`x`.
+
+- *Clayton.* :math:`\theta \tau = u^{-\theta} - 1 \to \infty`. (i) is
+  :math:`[(1 + k \theta \tau) / (1 + \lambda \theta \tau)]^{k + 1/\theta}`. And
+  :math:`c = \prod_{i<k} (1 + i\theta) \, E^{-k - 1/\theta} e^{(1 + \theta) k x}` with
+  :math:`E = k e^{\theta x} (1 + o(1))` and :math:`o(1)` of the order :math:`e^{-\theta x}`,
+  so :math:`c = (k-1)! \, \theta^{k-1} k^{-k} e^{(k-1) x} (1 + o(1))`.
+- *Gumbel.* :math:`|\psi^{(k)}(T)|` is :math:`\theta^{-k} T^{-k} e^{-A} q_k(A)` with
+  :math:`A = (\lambda \tau)^{1/\theta} = \lambda^{1/\theta} x \to x`. As :math:`q_k` has no
+  negative coefficient and degree :math:`k`, its values at two :math:`A` whose ratio tends to 1 have a
+  ratio that tends to 1. That is (i). The coefficient of :math:`A` in :math:`q_k` is
+  :math:`\prod_{i<k} (i\theta - 1)`, and that of :math:`A^j` is of the order
+  :math:`\theta^{k-j}`, so :math:`q_k(A) = (k-1)! \, \theta^{k-1} x \, (1 + o(1))` and :math:`c = e^{-A} A^{-k\theta}
+  q_k(A) \, x^{k (\theta - 1)} e^{kx} = (k-1)! \, \theta^{k-1} k^{-k} x^{1-k} e^{(k-1)
+  x} (1 + o(1))`.
+- *Joe.* With :math:`\bar u = 1 - u`, :math:`\tau = -\log(1 - \bar u^\theta)` and
+  :math:`1 - p = 1 - e^{-\lambda \tau}` are :math:`\bar u^\theta` and
+  :math:`\lambda \bar u^\theta`, times :math:`1 + o(1)`. :math:`z \to \infty`, the coefficients of
+  :math:`P_k` are bounded, and that of :math:`z^k` is :math:`\prod_{i<k} (i - 1/\theta)`. So
+  :math:`|\psi^{(k)}|` is :math:`(1 - p)^{1/\theta - k} (k-1)! / \theta`, times :math:`1 + o(1)`. That is
+  (i), as :math:`(\lambda/k)^{1/\theta} \to 1`; and :math:`c = \theta^{k-1} (k-1)! \, (k \bar
+  u^\theta)^{1/\theta - k} \bar u^{k (\theta - 1)} (1 + o(1))`, which is (ii).
+- *Frank.* :math:`\tau = \log(G / g)`, so :math:`1 - p = 1 - G e^{-\lambda \tau}` is
+  :math:`\lambda e^{-\theta u} (1 + o(1))`, and :math:`E_{k-1}(p) \to (k-1)!`. That is (i), and
+  the formula for :math:`c` in Lemma 1's proof gives (ii).
+
+*That* :math:`\chi > 0`: it is the mean of :math:`e^{-as} (1 - e^{-s})^b` for :math:`s`
+with the density :math:`k^k s^{k-1} e^{-ks} / (k-1)!`.
+
+*For* :math:`k = 0`,
+
+.. math::
+
+    \psi(\lambda \tau) = u - \frac{\gamma(u)}{\theta} \log \lambda + o(1/\theta) .
+
+*Clayton:* :math:`\psi(\lambda \tau) = u \, [\lambda (1 - u^\theta) + u^\theta]^{-1/\theta}`.
+*Gumbel:* :math:`\exp(-\lambda^{1/\theta} x)`. *Joe:* :math:`1 - (1 - e^{-\lambda
+\tau})^{1/\theta} = 1 - \bar u \, [\lambda (1 + o(1))]^{1/\theta}`. *Frank:*
+:math:`-\frac1\theta \log(1 - p) = u - \frac1\theta \log(\lambda (1 + o(1)))`. In the sum the
+:math:`u` cancel, as :math:`b \ge 1`. And :math:`\omega = \int_0^\infty e^{-as} (1 -
+e^{-s})^b \, ds / s > 0`. :math:`\blacksquare`
 
 **Lemma 3.** *In each of the four families a row that is ruled out has a likelihood
 of at most* :math:`C (1 + \theta)^D e^{-\theta d}`, *with* :math:`d > 0` *and*
@@ -300,9 +351,10 @@ was seen, which is the second case. :math:`\blacksquare`
     b^2)}{2 (1 + \rho)} .
 
 *As* :math:`\rho \to 1`, *a row that is ruled out has a likelihood of at most*
-:math:`C e^{-1/2} \exp(-d / e)` *with* :math:`d > 0`; *a row seen in both series at one
-probability has one that tends to infinity as* :math:`e^{-1/2}`; *and any other is at
-most 1.*
+:math:`C e^{-1/2} \exp(-d / e)` *with* :math:`d > 0`. *A row seen in both series at one
+probability has* :math:`e^{-1/2} \, e^{a^2/2} (1 + o(1))`; *one seen in one series, at an end of the
+range of the other, tends to* :math:`\frac12`; *and one with the ranges* :math:`[0, u]` *and*
+:math:`[u, 1]` *has* :math:`\frac{1}{2\pi} \, e^{1/2} \, e^{-a^2/2} (1 + o(1))`. *Any other is at most 1.*
 
 *Proof.* The formula is the ratio of the normal densities, with
 :math:`\rho^2 (a^2 + b^2) - 2 \rho a b = \rho (a - b)^2 - \rho (1 - \rho) (a^2 +
@@ -311,7 +363,12 @@ normal with the mean :math:`\rho a` and the variance :math:`e`; a range that doe
 hold :math:`u` stays a positive distance from :math:`\rho a`, so its chance is
 at most :math:`e^{-d/e}`. For two ranges apart, up to :math:`\alpha` and from
 :math:`\beta > \alpha`, the difference of the scores is normal with the variance
-:math:`2 (1 - \rho)` and has to be :math:`\beta - \alpha` or more.
+:math:`2 (1 - \rho)` and has to be :math:`\beta - \alpha` or more. Given :math:`a`, the
+chance of a score below :math:`a` is :math:`\Phi((1 - \rho) a / \sqrt e) \to \frac12`. The
+chance of the last kind of row is 0 at :math:`\rho = 1`, and its slope in :math:`\rho` is minus
+the density at :math:`(a, a)` (Plackett 1954), so it is :math:`\frac{1}{2\pi} \int_\rho^1 (1 - t^2)^{-1/2}
+e^{-a^2/(1 + t)} \, dt`, and :math:`\int_\rho^1 (1 - t^2)^{-1/2} dt = \arccos \rho = \sqrt e \, (1 +
+o(1))`.
 :math:`\blacksquare`
 
 Existence for one number
@@ -321,49 +378,44 @@ Existence for one number
 the Gaussian of two, and the end of perfect dependence* (:math:`\theta \to \infty`,
 :math:`\rho \to 1`).
 
-(a) *If some row is ruled out, then* :math:`\ell \to -\infty` *there.*
+*A row that is not ruled out has a* power: :math:`k - 1` *if it is seen in* :math:`k \ge 1`
+*series;* :math:`-1` *if it is seen in none and its ranges share one point only; 0 if it is seen in none
+and has room. Let* :math:`S` *be the sum of the powers, each times its* :math:`n_i`.
 
-(b) *If some row is seen in two series or more, and every row has room, then*
-:math:`\ell \to \infty` *there: there is no best answer.*
+(a) *If some row is ruled out,* :math:`\ell \to -\infty`.
 
-(c) *If no row is seen in two series, and each row has room and either is seen in one,
-or has only ranges of the form* :math:`[0, w_j]`, *or only of the form* :math:`[w_j, 1]`,
-*then* :math:`\ell` *is everywhere below a limit that it tends to: there is no best
-answer.*
+(b) *If none is,* :math:`\ell \to \infty` *for* :math:`S > 0`, :math:`\ell \to -\infty` *for*
+:math:`S < 0`, *and* :math:`\ell` *tends to a finite limit for* :math:`S = 0`.
 
-(d) *If no row is seen in two series and every row has room, then* :math:`\ell` *tends to a finite limit*
-:math:`B`, *the sum of* :math:`n_i \log` *of the length that the ranges of row*
-:math:`i` *share, over the rows seen in no series.*
+(c) *If every row has room and power 0, and each is seen in one series, or has only ranges of the form*
+:math:`[0, w_j]`, *or only of the form* :math:`[w_j, 1]`, *then* :math:`\ell` *is everywhere below its
+limit.*
 
-*So at each end where some row is ruled out, or no row touches,* :math:`\ell` *has a limit,
-which is* :math:`-\infty`, :math:`\infty` *or a finite* :math:`B`. *Let* :math:`B^*` *be the higher of
-the limits at the two ends for the Frank and the Gaussian of two series, and the one
-limit for the others. Where these limits are there, there is a best answer if and only if* :math:`\ell \ge B^*`
-*at some parameter. In particular there is one where every such end is of kind (a).*
+*Let* :math:`B^*` *be that limit; for the Frank and the Gaussian of two series, the higher of the limits at
+their two ends. There is a best answer if and only if* :math:`\ell \ge B^*` *at some parameter. So there is
+one if* :math:`B^* = -\infty`, *and none if* :math:`B^* = \infty` *or in case (c). Where* :math:`B^*` *is finite the values decide.*
 
 *Proof.* (a) By Lemma 3 the row's log-likelihood is at most :math:`C + D \log(1 +
 \theta) - \theta d` and all the others add at most a constant times :math:`1 + \log(1
 + \theta)`. A line beats a logarithm. For the Gaussian, Lemma 4 gives :math:`-d/e`
 against :math:`\log(1/e)`.
 
-*What the other series do.* Let :math:`k \ge 1` series be seen, all at :math:`u`. The
-chance, given them, that another one is outside :math:`(u - \epsilon, u +
-\epsilon)` is the integral of the density of :math:`k + 1` series over
-:math:`v`, over that of the :math:`k`. The first is at most :math:`C (1 +
-\theta)^k e^{-\theta d}` by the second case in the proof of Lemma 3. The second is 1 for :math:`k = 1`
-and above 1 from some :math:`\theta` on for :math:`k \ge 2`, by Lemma 2. So the
-chance tends to 0, and the chance that all the others are within
-:math:`\epsilon` of :math:`u` tends to 1. (For the Gaussian: the variance
-:math:`e` tends to 0.)
+(b) Take a row that is not ruled out. Let :math:`u` be what was seen, or the single point shared.
+Replace each range that has :math:`u` for its upper end by :math:`[0, u]`, each that has it for its lower end by
+:math:`[u, 1]`, and each that has it inside by :math:`[0, 1]`. Each range has then grown by one or two
+intervals that do not come up to :math:`u`, and the likelihood by at most the sum of those of the rows in which
+such an interval is the range of its series. Each of these rows is ruled out: by :math:`u`, if a series was seen; and if
+none was, by a range :math:`[0, u]` or :math:`[u, 1]` of another series, on the other side of :math:`u` from the interval,
+as there is one of each. So by Lemma 3 the likelihood has grown by at most :math:`C (1 + \theta)^D e^{-\theta d}`. That is
+nothing against the terms of Lemma 2, which are powers of :math:`\theta`. So the row's log-likelihood is its power times
+:math:`\log \theta`, and a constant, and :math:`o(1)`.
 
-And where no series is seen: the chance that two series are on different sides of a
-gap :math:`(s, s')` tends to 0, by the third case. So the copula tends to that of a single
-probability shared by all series, and the chance of ranges that share an interval
-tends to its length.
+If no series is seen and the ranges share an interval: the chance that two series are on different sides of
+a gap :math:`(s, s')` tends to 0, by the third case of Lemma 3. So the copula tends to that of a single probability shared by
+all series, and the likelihood to the length shared.
 
-(b) A row seen in two series or more has a density that tends to infinity (Lemma 2 or
-4) times a chance that tends to 1. Every other row tends to 1 or to the
-length shared, which is above 0.
+The sum is :math:`S \log \theta` and a constant and :math:`o(1)`. For the Gaussian, Lemma 4 gives the same with
+:math:`e^{-1/2}` in the place of :math:`\theta`.
 
 (c) A row seen in one series is a chance below 1, as its other ranges do not take in
 everything and the density is above 0 everywhere, and it tends to 1. A row seen in
@@ -371,30 +423,29 @@ none, with the ranges :math:`[0, w_j]`, is at most the chance of the smallest
 :math:`w_j`, which is the length shared; it is below it, as the density is above 0
 where that series is in its range and another is not. It tends to it. (If no other
 range says anything, the row does not depend on :math:`\theta` and was left out.) The
-same holds for :math:`[w_j, 1]`. So :math:`\ell < B` everywhere, and
-:math:`\ell \to B`.
+same holds for :math:`[w_j, 1]`.
 
-(d) Shown above.
-
-*The last statement.* :math:`\ell` is continuous on its range, a closed end included.
-If :math:`B^* = \infty` there is no best answer, and no parameter reaches it. Let
-:math:`B^* < \infty`. If :math:`\ell > B^*` at some point, the points at least as good
+*The last statement.* :math:`\ell` is continuous on its range, a closed end included. If :math:`B^* = \infty` there is no best
+answer, and no parameter reaches it. Let :math:`B^* < \infty`. If :math:`\ell > B^*` at some point, the points at least as good
 as that one are closed and bounded, and there is a best answer. If
 :math:`\ell \le B^*` everywhere, a point with :math:`\ell = B^*` is a best answer, and
 without one there is none, as the values come near :math:`B^*`. :math:`\blacksquare`
 
-**Corollary.** *Let every row be seen in two series or more, and let none touch. The
+**Corollary.** *Let every row be seen in two series or more. The
 Clayton, Gumbel and Joe, and the Frank of three or more series, have a best answer if
 and only if some row is ruled out. The Frank and the Gaussian of two series have one
 if and only if some row has* :math:`u \ne v` *and some row, the same or another, has*
 :math:`u + v \ne 1`.
 
-*Proof.* A row that is not ruled out has room, as it does not touch. Then (a) or (b)
-holds at each end. :math:`\blacksquare`
+*Proof.* If none is ruled out, each has the power 1 or more, so :math:`S > 0`. :math:`\blacksquare`
 
-**What is open.** Rows that touch, where no row is ruled out: the limit of such a row
-was not worked out. Truncation: the mass of a window divides, and in (a) it can fall
-too. In (b) it is at most 1, so :math:`\ell` still has no bound.
+*For two series* the count is short. Where no row is ruled out, let :math:`n_=` be the weight of the rows seen in both
+series (at one probability), and :math:`n_|` that of the rows with one series found failed and the other still running, or known to intervals, that share
+one probability only. There is none for :math:`n_= > n_|`, and there is one for :math:`n_= < n_|`. A row seen in one series and
+censored in the other at the same probability has the power 0, and changes nothing.
+
+**What is open.** Truncation: the mass of a window divides, and in (a) it can fall too. It is at most 1, so for
+:math:`S > 0` and no row ruled out :math:`\ell` still has no bound.
 
 **Theorem 2.** *The AMH always has a best answer.*
 
@@ -826,18 +877,22 @@ The numbers are :math:`\rho` and :math:`\nu > 0`; :math:`e = 1 - \rho^2`. A row 
 This is the density of :math:`y` given :math:`x` over that of :math:`y`. The two series can change places.
 
 **Theorem 9.** *Let there be no truncation in (b). Let* :math:`T`, :math:`O` *and* :math:`L` *be the weights of the tied, the opposite and the plain
-rows, and* :math:`F` *that of all rows that are not tied and do not have room.*
+rows, and let* :math:`F` *be the weight of the rows that are ruled out (by* :math:`u = v` *) and* :math:`H` *that of the rows seen in no series whose ranges share one point only.*
 
-(a) *If* :math:`T > F`, *then* :math:`\ell` *has no bound, and there is no best answer. The same holds for the opposite rows, one series
+(a) *If* :math:`T > F + H`, *then* :math:`\ell` *has no bound, and there is no best answer. The same holds for the opposite rows, one series
 turned.*
 
 (b) *If* :math:`L > T` *and* :math:`L > O`, *then* :math:`\ell` *has a highest point over the Student-t copulas and the Gaussian ones* (:math:`\nu = \infty`).
 *It is at a finite* :math:`\nu` *if some Student-t copula is better than every Gaussian one.*
 
-*Proof.* (a) Fix :math:`\nu` with :math:`F (\nu + 1) < T`, and let :math:`\rho \to 1`. A tied row has :math:`b \to 1` and :math:`c \ge \gamma \, e^{-1/2}`, with
+*Proof.* (a) Fix :math:`\nu` with :math:`F (\nu + 1) + H < T`, and let :math:`\rho \to 1`. A tied row has :math:`b \to 1` and :math:`c \ge \gamma \, e^{-1/2}`, with
 some :math:`\gamma > 0`. For scores in a bounded set :math:`b \le \text{constant} / e`, so :math:`c \ge \gamma \, e^{(\nu + 1)/2}`; integrated over a part of
-its ranges, any row has a likelihood of at least that. A row with room tends to a number above 0, as the law gathers at :math:`u = v`.
-So :math:`\ell \ge \frac12 [T - F (\nu + 1)] \log(1/e) - \text{constant} \to \infty`. (The mass of a window is at most 1, and divides.)
+its ranges, any row has a likelihood of at least that. A row of :math:`H`, with the ranges up to :math:`w` and from
+:math:`w`, holds all points within :math:`\sqrt e` of :math:`(w, w)` on the right sides of it (as scores). There :math:`b` is bounded and
+the density is at least :math:`\gamma \, e^{-1/2}`, on an area of the order of :math:`e`: at least :math:`\gamma \, e^{1/2}`. The others tend to numbers
+above 0: the law gathers at :math:`u = v`, and a row seen in one series at an end of the range of the other tends to
+:math:`\frac12`, as :math:`y - \rho x` over its scale has a symmetric law and the end is at :math:`(1 - \rho) x`, which over the scale tends to 0. So
+:math:`\ell \ge \frac12 [T - F (\nu + 1) - H] \log(1/e) - \text{constant} \to \infty`. (The mass of a window is at most 1, and divides.)
 
 (b) Rows not seen in both series are chances, at most 0 in the log. Take any sequence :math:`(\rho_n, \nu_n)`; it is enough that along a part of
 it :math:`\ell \to -\infty`, or :math:`(\rho_n, \nu_n)` tends to a point with :math:`|\rho| < 1` and :math:`0 < \nu \le \infty`, where :math:`\ell` is
@@ -1104,8 +1159,8 @@ ceiling over all five is known.
 What the code does with the conditions
 --------------------------------------
 
-Probabilities are computed, so "at one probability" and "has room" are asked with a margin of :math:`10^{-12}`. A fit is refused only in the cases of Theorem 1(b) and
-(c), and of Theorem 9(a). A refusal is the theorem's answer for those numbers. Where
+Probabilities are computed, so "at one probability" and "has room" are asked with a margin of :math:`10^{-12}`. A fit is refused only where Theorem 1 with
+:math:`B^* = \infty` or 1(c), or Theorem 9(a), shows that there is no best answer, and not in every such case: rows that touch are left undecided. A refusal is the theorem's answer for those numbers. Where
 only the margins' rounding made two probabilities equal, the exact ones could have a best answer. Where neither side is proven
 for a fit, ``maximum_exists`` answers ``None``.
 
