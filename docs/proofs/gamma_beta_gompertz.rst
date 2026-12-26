@@ -585,8 +585,8 @@ has a highest value, at a point with members all round it that are no higher: a 
 The same holds for :math:`s > 0`. :math:`\blacksquare`
 
 *Not proven.* The most peaks that a Gompertz can have with units found failed or
-intervals. For a Gamma with fewer exact failures than other rows, by weight: that
-there is one. (All of them but one are at shapes above the :math:`k^*` at which
+intervals. For a Gamma with fewer exact failures than other rows, by weight, and some of those
+others found failed or intervals: that there is one (with running units alone, Theorem 19). (All of them but one are at shapes above the :math:`k^*` at which
 :math:`s(k^*) = m / n`: up to there :math:`K'' \le 0` and :math:`L` is concave, by
 Lemma 6.) For a Beta with rows that are not exact failures, and an InverseGaussian with
 units found failed or intervals: that there is one, or what is the most.
@@ -648,8 +648,270 @@ above 0 to below 0 at a zero, and has one at most. If it has one, :math:`G` is h
 the log-likelihood. :math:`\blacksquare`
 
 (As :math:`q \to 0`, (ii) becomes an equality: :math:`E[e(X)] = \psi' - 2 s + s^2 k = \text{Var}(W)`.)
-That there are such :math:`\alpha` and :math:`\lambda` for every :math:`k` and :math:`s` is **not proven**
-here.
+Theorem 19 shows that there are such :math:`\alpha` and :math:`\lambda` for every :math:`k` and :math:`s`.
+
+**Theorem 19.** *A Gamma with exact failures, one at least, and units still running, with any weights,
+has a log-likelihood with no more than one point at which its slope is zero, and if there is one it is
+the best answer.*
+
+*Proof.* **This proof rests on a computation**: three inequalities are shown by enclosures over boxes,
+as said where they come up. By Lemma 8 it is enough to find :math:`\alpha` and :math:`\lambda`.
+
+**Part 1: shapes up to 2.** Take :math:`\alpha = 0` and :math:`\lambda = (2 s - \psi') / k`. Then
+:math:`e(x) = c x` with :math:`k c = \psi' - 2 s + s^2 k`, above 0 for every :math:`s` as :math:`k
+\psi' > 1` (Lemma 5). That is (i).
+
+For (ii) let :math:`h = q^k e^{-q} / \int_q^\infty x^{k-1} e^{-x} dx`, let :math:`\mu` and :math:`V`
+be the mean and the variance of :math:`\log(X / q)` given :math:`X > q`, and :math:`m = E[X - q | X >
+q] > 0`. By parts :math:`E[X | X > q] = k + h`, so :math:`m = k - q + h`; the variance of :math:`X`
+given :math:`X > q` is :math:`k + h - h m`, and its covariance with :math:`Y` is :math:`1 - h \mu`. So
+the difference of the two sides of (ii) is
+
+.. math::
+
+    h m \, s^2 - 2 h \left( \mu + \frac{1}{k} \right) s + \psi' \left( 1 + \frac{h}{k} \right) - V ,
+
+not below 0 for any :math:`s` if
+
+.. math::
+
+    J = m \left[ \psi' \left( 1 + \frac{h}{k} \right) - V \right] - h \left( \mu + \frac{1}{k}
+    \right)^2 \ge 0 . \tag{J}
+
+*For* :math:`q \ge 8`. Let :math:`w = X - q`. Its density above 0 is a constant times :math:`(1 + w /
+q)^{k - 1} e^{-w}`, so its moments rise with :math:`k`. At :math:`k = 2` the mean is :math:`(q + 2) / (q
++ 1) \le 10/9` and the mean of :math:`w^2` is :math:`2 + 4 / (q + 1) \le 2.45`. At :math:`k = 1` the mean
+is 1, and for every :math:`k > 0` it is at least its limit at 0, :math:`(\int_q^\infty e^{q - x} dx / x)^{-1}
+- q \ge q / (q + 1) \ge 8/9`. And :math:`\mu \le m / q`, :math:`V \le 2.45 / q^2`, :math:`k^2 \psi' > k +
+1/2` (Lemma 5). So :math:`k^3 J / q` is at least
+
+.. math::
+
+    m \left[ \left( k + \tfrac12 \right) \left( 1 + \tfrac{m}{q} \right) - \frac{2.45 \, k^3}{q^3}
+    \right] - k \left( 1 + \frac{m - k}{q} \right) \left( 1 + \frac{k m}{q} \right)^2 .
+
+This is a polynomial in :math:`k`, :math:`m` and :math:`1 / q \le 1/8`, and is above 0 for :math:`k \le
+1`, :math:`8/9 \le m \le 1` and for :math:`1 \le k \le 2`, :math:`1 \le m \le 10/9`: *by enclosures.*
+
+*For* :math:`q \le 1.2`. Let :math:`K(k) = \sum_{j \ge 0} q^j / ((k + 1) \cdots (k + j))`, for which
+:math:`\int_0^q x^{k-1} e^{-x} dx = q^k e^{-q} K / k`, let :math:`\psi_1, \psi_1'` be :math:`\psi, \psi'` at
+:math:`k + 1`, and :math:`y = \psi_1 - \log q`. The moments of :math:`Y` below :math:`q` are slopes of that
+integral in :math:`k`. So those above :math:`q` are known too, and with
+
+.. math::
+
+    U = (K - 1)(y^2 - \psi_1') - 2 y K' + K'' , \qquad
+    Z = 1 + k^2 (U + y^2) + h k (K y - K')^2 ,
+
+.. math::
+
+    \frac{k^3 J}{h (k + h)} = 1 + k^2 U + \frac{h k^2}{k + h} \left[ (K - 1) y - K' \right]^2 -
+    \frac{q}{k + h} Z .
+
+Nothing here is without a limit as :math:`k \to 0`. (:math:`-K'` and :math:`K''` are sums of terms above
+0.)
+
+If :math:`q \le 0.004`, then :math:`y \ge \psi(1) + 5.52 > 4.9`, so :math:`y^2 > \psi_1'` and :math:`U \ge 0`.
+:math:`K - 1` and :math:`-K'` are at most 0.0041 and :math:`K''` at most 0.0082, so :math:`Z \le 1 + 1.01 \, k y^2
+(k + h)`. :math:`k + h` is the mean of :math:`X` above :math:`q`, which rises with :math:`k`, and is at least
+:math:`1 / \log(1 + 1/q)`, as :math:`\int_q^\infty e^{q - x} dx / x < \log(1 + 1/q)`. So the whole is at
+least
+
+.. math::
+
+    1 - q \log(1 + 1/q) - 1.01 \cdot 2 \, q \, (0.923 + \log(1/q))^2 ,
+
+whose two last terms rise with :math:`q` up to 0.004, where they come to less than 0.37.
+
+*For* :math:`0.004 \le q \le 1.2` the right side, and for :math:`1.2 \le q \le 8` the number :math:`k^3 J`, is
+above 0 for all :math:`0 < k \le 2`: *by enclosures.*
+
+**Part 2: shapes from 2 on. The scale.** Put :math:`\epsilon = 1 / \sqrt k \le 0.7072`, and for an age
+:math:`x`
+
+.. math::
+
+    z = \sqrt k \log \frac{x}{k} , \quad t = \frac{x}{k} = e^{\epsilon z} , \quad Q = \frac{t - 1}{\epsilon} ,
+    \quad P = \frac{t - 1 - \log t}{\epsilon^2} .
+
+The density of :math:`z` is a constant times :math:`f = e^{-P}`, and :math:`dP / dz = Q`, :math:`dQ / dz = t`.
+Write :math:`s = (1 + \epsilon \sigma) / k`, :math:`\sigma` any number, and
+
+.. math::
+
+    \omega = P - \ell + \sigma Q , \qquad E = \sigma^2 + S + a (P - \ell) + b Q , \qquad \ell = k (\log k -
+    \psi) , \quad S = k^2 \psi' - k .
+
+:math:`P - \ell` and :math:`Q` have the mean 0. Then :math:`k (W - E[W]) = - \omega`, and with :math:`\alpha =
+a / k` and :math:`\lambda = s^2 - (a + \epsilon b) / k^2` also :math:`k^2 e(x) = E`. So what is to be shown is, for every
+:math:`\sigma`, that there are :math:`a, b` with :math:`E > 0` everywhere and, :math:`q` being on the scale of
+:math:`z` from here on,
+
+.. math::
+
+    A_q := E[E \,|\, z > q] - \text{Var}(\omega \,|\, z > q) \ge 0 \text{ at every } q . \tag{ii'}
+
+From the series of :math:`\psi` and :math:`\psi'`, whose errors have the sign of the next term, :math:`\frac12 \le
+\ell \le \frac{13}{24}` and :math:`\frac12 \le S \le \frac{7}{12}`.
+
+*Three kinds of direction.*
+
+- :math:`\sigma \le -1`: :math:`a = b = 0`, and :math:`E = \sigma^2 + S > 0`.
+- :math:`-1 \le \sigma \le 0.6`: on each of twelve stretches of :math:`\sigma` two numbers, :math:`a` from 0.11
+  to 0.39 and :math:`b` from 0.05 to 0.64 (the list is in the script). As :math:`P \ge Q^2 / 2` where
+  :math:`Q \le 0`, :math:`a P + b Q \ge -b^2 / (2 a)`, so :math:`E > 0` if :math:`\sigma^2 + S - a \ell > b^2 /
+  (2 a)`, which is so on each.
+- :math:`\sigma \ge 0.6`: let :math:`x_0 > 0` be the number with :math:`\frac{x_0}{1 - e^{-x_0}} = 1 + \epsilon
+  \sigma`, let :math:`t_0 = e^{-x_0}`, :math:`N_0 = (1 - t_0) / \epsilon`, :math:`m_0 = 1 - \sigma t_0 / N_0`. At :math:`t =
+  t_0`, :math:`P + \sigma Q = 0`. Take :math:`b = a N_0 / t_0` and the :math:`a` for which the least value of :math:`E`,
+  which is at :math:`t_0`, is :math:`m_0^2 / 5`:
+
+  .. math::
+
+      a = \frac{\sigma^2 + S - m_0^2 / 5}{\ell + k (1 / t_0 - 1 + \log t_0)} .
+
+  :math:`\frac12 \le m_0 \le 1`: :math:`1 - m_0 = (x_0 - 1 + e^{-x_0}) / (4 \sinh^2 (x_0 / 2))` falls from 1/2.
+  So :math:`E > 0`.
+
+*A tail.* Let :math:`A(q) = \int_{-\infty}^q (\omega^2 - E) f \, dz`. As :math:`\int (\omega^2 - E) f = 0` over all :math:`z`,
+
+.. math::
+
+    T := \bar F^2 A_q = \bar F \, A + \left( \int_q^\infty \omega f \, dz \right)^2 , \qquad \bar F = \int_q^\infty f \, dz .
+
+So (ii') holds wherever :math:`A(q) \ge 0`.
+
+**Part 3: far to the left.** *Let* :math:`\sigma \le 0.6` *and* :math:`z \le -4.2`. There :math:`P \ge 4` and, with
+:math:`N = -Q > 0`, :math:`N \ge 1.3` and :math:`N \le \sqrt{2 P}`. For :math:`0 \le \sigma \le 0.6`
+
+.. math::
+
+    \omega \ge P - 0.55 - 0.6 \sqrt{2 P} , \qquad E \le 0.36 + 0.59 + 0.39 P .
+
+At :math:`P = 4` the square of the first is above 3.0 and the second below 2.6, and the square rises faster. For
+:math:`-1 \le \sigma \le 0`, :math:`\omega \ge P - 0.55` and :math:`E \le 1.59 + 0.39 P`. For :math:`\sigma \le -1`,
+:math:`\omega \ge 3.4 + |\sigma|` and :math:`E \le \sigma^2 + 0.59`. So :math:`\omega^2 \ge E` all the way to the left,
+and :math:`A(q) \ge 0`.
+
+*Let* :math:`\sigma \ge 0.6` *and* :math:`z \le -3`. Here :math:`\omega` has a zero far to the left, and :math:`\omega^2 <
+E` around it. Put
+
+.. math::
+
+    \beta = \frac{\sigma t}{N} - 1 , \qquad \delta = \frac{t}{N^2} , \qquad v = \omega - \beta , \qquad R =
+    \frac{v^2}{2 N} .
+
+As :math:`d \omega / dz = Q + \sigma t = N \beta`, :math:`dN / dz = -t` and :math:`d \beta / dz = \sigma t / N^2`
+(:math:`t / N = 1 / N - \epsilon`),
+
+.. math::
+
+    \frac{1}{f} \frac{d}{dz} (R f) = \frac{dR}{dz} + N R = v \beta - \frac{v \sigma \delta}{N} + \frac{\delta v^2}{2}
+    + \frac{v^2}{2} .
+
+With :math:`\omega^2 = v^2 + 2 v \beta + \beta^2` this makes
+
+.. math::
+
+    \omega^2 - E - \frac{1}{f} \frac{d}{dz} (R f) = \Psi := \frac{\omega^2 + \beta^2}{2} + \frac{\sigma \delta}{N} v -
+    \frac{\delta v^2}{2} - E .
+
+*If* :math:`\Psi \ge 0` *for all* :math:`z \le -3`, *then* :math:`A(q) \ge R(q) f(q) \ge 0` *there.* Now write :math:`x`
+for :math:`- \epsilon z`, so that :math:`t = e^{-x}`, :math:`x \ge 3 \epsilon`. :math:`\Psi` is an elementary function of
+:math:`(x, x_0, \epsilon)`.
+
+- *For* :math:`x_0 \le 12` *and* :math:`x \le 18`, :math:`\Psi > 0` *by enclosures* over boxes in :math:`(x, x_0 / x,
+  1 / N)`, and where :math:`x_0 > 10 x` in :math:`(x_0, x / x_0, 1 / N)`. The point :math:`\epsilon = 0` is in them.
+- *The rest is done by hand,* next.
+
+*The rest.* Let :math:`\nu = 1 - t`, :math:`\nu_0 = 1 - t_0`, :math:`\lambda_0 = \epsilon \sigma = x_0 / \nu_0 - 1 < x_0`,
+:math:`w = x_0 - x`, :math:`\hat h = e^w - 1 - w`, :math:`c_0 = e^{x_0} - 1 - x_0` and :math:`D = \omega + \ell`. Then
+
+.. math::
+
+    D = k \left( x - x_0 \frac{\nu}{\nu_0} \right) , \quad E = \frac{m_0^2}{5} + a k \hat h , \quad a k \hat h \le
+    (\lambda_0^2 k + 1) \frac{\hat h}{c_0} , \quad \frac{\sigma t}{N} = \frac{\lambda_0 t}{\nu} , \quad \delta =
+    \frac{t \epsilon^2}{\nu^2} .
+
+:math:`x^2 t / \nu^2 = (x / (2 \sinh (x / 2)))^2 \le 1` and :math:`\epsilon \le x / 3` give :math:`\delta \le 1/9`.
+
+*(a)* :math:`x_0 \ge 12`, :math:`x \ge x_0 - 6`. Then :math:`t \le e^{-6}`, and :math:`|D| \ge 0.97 k |w|`, as :math:`|x_0 (t -
+t_0) / \nu_0| \le 0.03 |w|`. :math:`\hat h \le 11.1 w^2`, as :math:`w \le 6`, and :math:`x_0^2 / c_0 \le 144 / (e^{12} - 13)`. So
+:math:`a k \hat h \le 0.0106 D^2 / k \le 0.0053 D^2`. And :math:`-1 \le \beta \le -0.97`, :math:`\delta \le 0.0013`,
+:math:`\sigma \delta / N \le 0.016`. So with :math:`|v| \le |\omega| + 1` and :math:`D^2 \le 2 \omega^2 + 0.6`
+
+.. math:: \Psi \ge 0.47 - 0.2 - 0.03 + 0.48 \, \omega^2 - 0.016 \, |\omega| > 0 .
+
+*(b)* :math:`x_0 \ge 12`, :math:`x < x_0 - 6`. Then :math:`D < 0`. :math:`\hat h / c_0 \le t`, as :math:`1 - (1 + w) e^{-w}` rises
+with :math:`w`. First, :math:`|D| \ge 2.7 \, \lambda_0 \sqrt t / \epsilon`. For :math:`|D| \ge k (x_0 \nu - x)`, and
+:math:`r = (x_0 \nu - x) / (x_0 \sqrt t \, \epsilon)` is
+
+- for :math:`x \le 2.1`, by :math:`\epsilon \le x / 3`, at least :math:`3 \left( \frac{2 \sinh(x / 2)}{x} - \frac{e^{x /
+  2}}{12} \right) \ge 3 \left( 1 + \frac{x^2}{24} - \frac{e^{x/2}}{12} \right) \ge 2.7`, the least value being
+  where :math:`2 x = e^{x / 2}`;
+- for :math:`2.1 \le x \le 6`, at least :math:`(\nu - x / 12) e^{x / 2} / 0.7072`, which rises, from 2.8;
+- for :math:`x \ge 6`, where :math:`x_0 > x + 6`, at least :math:`(6 / (x + 6) - t) e^{x / 2} / 0.7072`, which rises, from 14.
+
+So :math:`t \lambda_0^2 k \le 0.138 D^2`, and :math:`E \le 0.2 + t + 0.138 D^2`. Also :math:`\sigma t / N = \lambda_0 t / \nu \le
+|D| \sqrt t \epsilon / (2.7 \nu) \le |D| / 8.1`, and :math:`\sigma \delta / N \le |D| \sqrt t \, \epsilon^3 / (2.7 \nu^3) \le 0.068
+|D|`: for :math:`x \le 2.1` by :math:`\epsilon \le x / 3`, as :math:`\sqrt t (x / \nu)^3 = (x / (2 \sinh (x/2)))^3 e^x` rises to
+4.8; beyond by :math:`\epsilon \le 0.7072`. As :math:`v = - (|D| + \ell - 1 + \sigma t / N)`, it is at most 1/2 and at least
+:math:`-1.124 |D|`. So
+
+.. math::
+
+    \Psi \ge \frac{D^2 + \ell^2}{2} - 0.077 D^2 - \left( 0.071 D^2 + 0.014 \right) - 0.2 - t - 0.138 D^2 \ge 0.21 D^2 -
+    0.09 - t .
+
+:math:`|D| \ge 2.7 \cdot 11 \sqrt t / 0.7072 = 42 \sqrt t`. For :math:`x \le 6` that makes :math:`D^2 \ge 1700 t` and
+:math:`D^2 \ge 4`. For :math:`x \ge 6`, :math:`|D| \ge k (x_0 \nu - x) \ge 11` and :math:`t \le 0.003`. So :math:`\Psi > 0`.
+
+*(c)* :math:`x_0 \le 12`, :math:`x \ge 18`. Then :math:`|w| \ge 6`, and :math:`D \ge k (|w| - 1) \ge \frac56 k |w| \ge 10`, as
+:math:`x_0 t_0 / \nu_0 \le 1`. With :math:`q_1 = \lambda_0 / x_0`, :math:`a = \frac{\sigma^2 + S - m_0^2 / 5}{\ell + \sigma^2 c_0
+/ \lambda_0^2} \le 1.07`: :math:`c_0 / \lambda_0^2 = (c_0 / x_0^2) / q_1^2 \ge 1.09`, as :math:`c_0 / x_0^2` rises from 1/2 and
+:math:`q_1` from 1/2 to 1, with :math:`q_1(2) < 0.657` and :math:`c_0 / x_0^2 > 1.09` at 2; and :math:`(S - m_0^2 / 5) / \ell \le
+1.07`. :math:`\hat h \le |w|`, so :math:`a k \hat h \le 1.07 k |w| \le 0.13 D^2`. And :math:`\beta \le -0.99`, while :math:`\delta` and
+:math:`\sigma \delta / N` are below :math:`10^{-5}`. So :math:`\Psi \ge \frac12 \omega^2 + 0.49 - 0.2 - 0.13 D^2 - 10^{-4} D^2 >
+0`, as :math:`\omega \ge 0.94 D`.
+
+**Part 4: far to the right.** Let :math:`z \ge z_1`, with :math:`z_1 = 3` for :math:`\epsilon \le 0.25`, 2.76 up to 0.4 and 2.62
+beyond. Let :math:`p = P - P(q)`, given :math:`z > q`. Its density is a constant times :math:`e^{-p} / Q`, and :math:`Q` rises with
+:math:`p`, so :math:`p` is below an exponential law with the mean 1 in the sense that all its chances to pass a value are smaller, and
+:math:`E(p^2) \le 2`. As :math:`dQ / dP = t / Q = \epsilon + 1 / Q =: r` falls, :math:`Q \le Q(q) (1 + p \, r / Q)`, and :math:`E(p) \ge \int p
+e^{-p} (1 - p \, r / Q) dp = 1 - 2 r / Q`. So
+
+.. math:: \text{Var}(p) \le 2 - (1 - 2 r / Q)^2 ,
+
+with :math:`r` and :math:`Q` at :math:`q`. :math:`\omega` has the slope :math:`1 + \sigma t / Q` in :math:`p`, in size at most :math:`G = 1 +
+\sigma r` for :math:`\sigma \ge 0` and :math:`\max(1, |\sigma| r)` below. So :math:`\text{Var}(\omega | z > q) \le G^2 \, \text{Var}(p)`, while
+the mean of :math:`E` is at least :math:`E` at :math:`q`, as :math:`a, b \ge 0`. From :math:`z_1` on the bound of the variance falls
+and :math:`E` rises. That :math:`E \ge G^2 [2 - (1 - 2 r / Q)^2]` at :math:`z_1` is shown *by enclosures* in :math:`(\epsilon,
+\sigma)`.
+
+**Part 5: between.** For :math:`z` from :math:`-4.2`, or from :math:`-3` if :math:`\sigma \ge 0.6`, to :math:`z_1`, :math:`T > 0` *by
+enclosures.* With :math:`L_n = \int_{-\infty}^q P^n f \, dz / f(q)`, :math:`C_1 = L_1 - \ell L_0` and :math:`C_2 = L_2 - 2 \ell L_1 +
+(\ell^2 - S) L_0`, by parts
+
+.. math::
+
+    \frac{T}{f(q)} = \bar F \left[ \sigma^2 (-Q - \epsilon) - 2 \sigma (P + 1 - \ell) + C_2 - a C_1 + b \right] + f(q) (\sigma -
+    C_1)^2 ,
+
+with :math:`f` scaled to a density in the last term and in :math:`\bar F`; and a like form with the integrals above :math:`q`, used for :math:`q \ge 0`. The
+integrals are enclosed on a grid of :math:`q` for whole stretches of :math:`\epsilon`. From one point of the grid to the next :math:`d
+(T / \bar F) / dq = f [(\omega - E[\omega | z > q])^2 - E] \ge - f E`, and that much is taken off. :math:`\epsilon = 0` is in the first stretch.
+For :math:`\sigma \le -1`, :math:`T` is a quadratic in :math:`|\sigma|` whose coefficients are enclosed; for :math:`\sigma \ge 300`, :math:`T /
+\sigma^2` is enclosed with :math:`1 / \sigma` from 0 to 1/300, :math:`0 \le a \le 1` and :math:`b \ge 0`.
+
+Parts 3 to 5 cover every :math:`q` and :math:`\sigma`. :math:`\blacksquare`
+
+*The computation.* The scripts are in ``research/best_answer/gamma_running``: ``small_shapes.py`` (part 1; half a minute),
+``deep.py`` (part 3; seconds) and ``large_shapes.py`` (parts 4 and 5; about seven minutes on four cores). Every number in them is
+an interval, rounded outwards, and every box is a ceiling or a floor over all of its points, never a value at one. A box on which the
+sign is not shown is cut in two. **What is assumed** is that ``exp``, ``log`` and ``expm1`` are right to four units of the last digit.
+
+So for these data Theorem 9 holds as well: a climb converges to the best answer from any start, and by Theorem 2 there is one exactly when
+no age explains every row.
 
 Convergence
 -----------
