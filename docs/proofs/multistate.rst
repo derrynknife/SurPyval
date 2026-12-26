@@ -822,7 +822,38 @@ another cause's window. SurPyval says that there is none only by
 
 For the last: as the rate grows without end each row's chance tends to 1. :math:`\blacksquare`
 
-*Not proven*: data that meet neither theorem.
+**Theorem 25.** (All the laws at once.) *Let no failure be at a known age, no unit have entered after the start, and every cause have failures of its own.*
+
+1. *Let every law be a location and a slope on one axis* :math:`y` *(all of the age, or all of its logarithm). If there is an age* :math:`\tau` *inside every window, every unit still running was last
+   known to be so before* :math:`\tau`, *and some unit is still running or has a window that is not the whole axis, there is no best answer.*
+2. *Let every law be one that can be moved: its family has, with any law of a life* :math:`T`, *those of* :math:`r T` *for all* :math:`r > 0`, *or those of* :math:`T + r` *for all* :math:`r`. *Let every window go from
+   the start to the one age* :math:`\tau`, *inside the support, and every unit still running have been last known to be so at* :math:`\tau`. *If no unit is still running there is no best answer. If some are, there
+   are best answers, with any shapes of the laws; so more than one, if some family has a parameter besides the one that moves it.*
+
+*Proof.* 1. Let :math:`Y_k` be independent with the laws of a member :math:`\theta`. For :math:`s > 0` the lives :math:`Y_k' = \tau + s (Y_k - \tau)` have the laws of another member, :math:`\theta_s`, with
+:math:`b_k' = b_k / s`. The map is the same for all causes and rises, so the first of the :math:`Y_k'` is of the same cause as the first of the :math:`Y_k`. As :math:`s \to 0` they all tend to :math:`\tau`. So
+the chance under :math:`\theta_s` of a failure from :math:`k` in a window that holds :math:`\tau` inside tends to :math:`P_\theta(k \text{ is first})`, of one from a cause not known to 1, and of a unit running at an
+age before :math:`\tau` to 1. Under :math:`\theta` itself none of these chances is higher than that limit, and that of the unit the theorem asks for is lower, as the laws have a density above 0 on the
+whole axis. So :math:`\ell(\theta_s) > \ell(\theta)` for a small :math:`s`, and :math:`\theta` is not best, whatever it is.
+
+2. Let :math:`p_k` be the chance that the first failure is from :math:`k` and by :math:`\tau`, and :math:`P = \sum p_k = 1 - \prod S_k(\tau) < 1`. With :math:`n_k` failures from :math:`k`, :math:`u` from a cause not known
+   and :math:`m` units running,
+
+   .. math::
+
+       \ell = \sum_k n_k \log p_k + u \log P + m \log (1 - P) ,
+
+   which over all :math:`p_k > 0` with :math:`P \le 1` is highest at :math:`P = 1 - m / n` and :math:`p_k` in proportion to :math:`n_k`, and nowhere else.
+
+   *Any* :math:`p_k > 0` *with* :math:`P < 1` *are reached, whatever the shapes.* Hold the shapes, and let each law move from "never" to "at once". This lowers its :math:`S_k` at every age, continuously, from 1
+   to 0. It raises :math:`p_k`, continuously, from 0 to what is left by the others at the start, which is 1; and it lowers the other :math:`p_j`. Begin with every law at "never", and in turn, over and over, move each
+   to where :math:`p_k` is as asked. After its turn a :math:`p_k` can only be lowered by the others' turns, so no :math:`p_k` is ever above what is asked, and every move is in the one direction. And
+   :math:`S_k(\tau) \ge \prod S_j(\tau) = 1 - P` is at least 1 minus the sum asked, above 0. So each law's place tends to a limit that is not "at once". By continuity the :math:`p_k` there are the limits of the
+   :math:`p_k`, each of which was as asked after every turn of its own. So they are as asked.
+
+   If :math:`m > 0` the highest point is one of these, for each choice of the shapes. If :math:`m = 0` it has :math:`P = 1`, which no member has, and members come as near to it as one likes. :math:`\blacksquare`
+
+*Not proven*: data that meet none of these theorems.
 
 **Theorem 21.** (The ratio of the slopes held.) *Let there be two causes, no window of a cause not known, and* :math:`b_2 = \rho b_1` *with a given* :math:`\rho > 0`, *or both slopes given.
 Then* :math:`\ell` *is concave in the parameters that are left.*

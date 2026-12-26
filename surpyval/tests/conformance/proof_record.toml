@@ -1940,7 +1940,7 @@ cases = [
 ]
 needs = "Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units."
 needs_is = "enough"
-none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows"
+none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or one age is inside the window of every unit"
 just_enough = [
     "sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], [\"a\", \"b\", \"a\", \"b\", \"b\", \"a\", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)",
 ]
@@ -1949,7 +1949,7 @@ just_short = [
 ]
 
 [row.proofs]
-existence = ["proofs/multistate: Theorem 19", "proofs/multistate: Theorem 20"]
+existence = ["proofs/multistate: Theorem 19", "proofs/multistate: Theorem 20", "proofs/multistate: Theorem 25"]
 fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
 
 [[row]]

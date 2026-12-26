@@ -52,6 +52,7 @@ from surpyval.univariate.competing_risks._alone import (
     proven_none,
     seen_by,
     spread_out,
+    together,
 )
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
@@ -667,7 +668,9 @@ def start(
             except NoFiniteMaximumError:
                 low = float(dist.support[0])
                 seen = seen_by(k, causes, low, x, c, n, e, t[:, 0])
-                if proven_none(dist, seen, low):
+                if proven_none(dist, seen, low) or together(
+                    dists, causes, x, c, n, e, t[:, 0]
+                ):
                     raise
                 own = c_k[keep] != 1
                 x_k, flags = spread_out(X_k[keep], c_k[keep], own, low)

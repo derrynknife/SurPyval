@@ -38,6 +38,16 @@ is best there, so are the causes together, and no law of the family is it.
 **An Exponential's rate grows without end** where every unit was found failed
 from this cause, or from one not known, at its first inspection.
 
+**All the laws at once** (:func:`together`). Where every law is a location and
+a scale on one axis, stretching the axis about an age :math:`\tau` gives other
+laws of the families, and leaves which cause comes first, and whether before
+:math:`\tau`, as it is. So if one age is in every unit's window, and none was
+still running then, stretching any laws far enough about it gives higher ones:
+no laws are best. And if every unit was looked at at one age only, found failed
+or running, the data say no more than the chance of each cause by then. Laws of
+any shapes reach the best chances, if each can be moved along the ages: there
+is no single best answer.
+
 The theorems are in ``docs/proofs/multistate.rst``.
 """
 
@@ -65,6 +75,20 @@ _SCALES = {
     "GumbelLEV": "age",
 }
 
+#: Families in which every law can be moved to any later or earlier age: by a
+#: factor on the age, or by a shift of it.
+_MOVED = (
+    *_RATES,
+    *_SCALES,
+    "Gamma",
+    "BirnbaumSaunders",
+    "InverseGaussian",
+    "ExpoWeibull",
+    "GeneralizedGamma",
+    "GeneralizedF",
+    "Gompertz",
+)
+
 #: How far a failure is moved, for rows to start a search from.
 _ABOUT = (0.8, 0.9, 1.0, 1.12, 1.25)
 
@@ -79,8 +103,9 @@ class Alone(NamedTuple):
     #: The cause's own failures, and those from a cause that is not known.
     own: npt.NDArray
     unknown: npt.NDArray
-    #: Failures in a window, of any cause.
+    #: Failures in a window, of any cause, and all failures.
     window: npt.NDArray
+    failed: npt.NDArray
     #: When each unit entered.
     entry: npt.NDArray
     n: npt.NDArray
@@ -114,6 +139,7 @@ def seen_by(
         label_mask(e, label) & (c != 1),
         ~named & (c != 1),
         window,
+        c != 1,
         since,
         np.asarray(n, dtype=float),
     )
@@ -179,6 +205,49 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
     # (means that agree but for rounding decide nothing)
     failed, running, rounding = mean_ages(scale, ranges)
     return running - failed > rounding
+
+
+def together(
+    dists: list,
+    causes: list,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    e: npt.NDArray,
+    entry: "npt.NDArray | None",
+) -> "str | None":
+    """``"none"`` where the causes together are proven to have no best answer,
+    and ``"many"`` where they are proven to have no single one, by laws that
+    all move at once (the module docstring); else ``None``."""
+    names = [own_name(dist) for dist in dists]
+    starts = [float(dist.support[0]) for dist in dists]
+    rows = seen_by(causes[0], causes, max(starts), x, c, n, e, entry)
+    failed = rows.failed
+    if not np.any(failed) or np.any(failed & ~rows.window):
+        return None
+    if entry is not None and np.any(np.asarray(entry) > min(starts)):
+        return None
+    last = float(np.max(rows.low))
+    first = float(np.min(rows.high[failed]))
+    scales = {_SCALES.get(name) for name in names}
+    if len(scales) == 1 and None not in scales and last < first:
+        # (windows that are the whole support say nothing of when)
+        told = (rows.low > max(starts)) | np.isfinite(rows.high)
+        return "none" if np.any(told) else None
+    if not all(name in _MOVED for name in names) or not np.isfinite(first):
+        return None
+    if len(set(starts)) > 1 and np.any(np.asarray(c) == 2):
+        # (what is a window from the start for one law is not for another)
+        return None
+    if np.any(rows.low[failed] > max(starts)) or np.any(
+        rows.high[failed] != first
+    ):
+        return None
+    if np.all(failed):
+        return "none"
+    if np.any(rows.low[~failed] != first):
+        return None
+    return None if all(name in _RATES for name in names) else "many"
 
 
 def _ranges(rows: Alone, start: float) -> Any:

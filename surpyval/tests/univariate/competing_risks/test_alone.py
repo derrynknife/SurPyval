@@ -129,3 +129,88 @@ def test_moves_that_a_law_cannot_be_spread_by_do_not_refuse_the_data():
             dist=surv.Weibull,
         )
     assert np.isfinite(model.neg_ll())
+
+
+W, L, G = surv.Weibull, surv.LogNormal, surv.Gamma
+
+
+@pytest.mark.parametrize(
+    "rows, c, causes, dist",
+    [
+        ([[0, 3]] + [[3, 3]] * 199, [2] + [1] * 199, "a", W),
+        ([[0, 3]] * 5 + [[3, 3]] * 3, [2] * 5 + [1] * 3, "abbbd", (W, L, W)),
+        ([[0, 3]] * 5 + [[3, 3]] * 3, [2] * 5 + [1] * 3, "abbbd", (W, G, W)),
+        ([[0, 1]] * 9 + [[1, 1]] * 4, [2] * 9 + [1] * 4, "aaaabbbbb", (W, L)),
+    ],
+)
+def test_all_seen_at_one_age_have_no_single_best_answer(rows, c, causes, dist):
+    """Any shapes give the shares seen by the one age (Theorem 25)."""
+    causes = list(causes) + [None] * (len(rows) - len(causes))
+    if isinstance(dist, tuple):
+        dist = dict(zip("abd", dist))
+    with pytest.raises(NoFiniteMaximumError, match="no single best answer"):
+        _fit(rows, causes, c, dist)
+
+
+@pytest.mark.parametrize("dist", [surv.Normal, W, L, surv.Gumbel])
+@pytest.mark.parametrize(
+    "rows, c, causes",
+    [
+        ([[0.75, 1]] * 20, [2] * 20, "a" * 8 + "b" * 7 + "d" * 5),
+        ([[0.5, 1]] * 8 + [[0.6, 2]] * 7, [2] * 15, "a" * 8 + "b" * 7),
+    ],
+)
+def test_one_age_in_every_window_has_no_best_answer(rows, c, causes, dist):
+    with pytest.raises(NoFiniteMaximumError, match="no maximum"):
+        _fit(rows, list(causes), c, dist)
+
+
+def test_laws_stretched_about_an_age_in_every_window():
+    """The two halves of Theorem 25 on the likelihood itself."""
+    # (the chances by plain sums)
+    y = np.linspace(-30, 30, 200001)
+
+    def chances(places, slopes, low, high):
+        z = [(y - m) * b for m, b in zip(places, slopes)]
+        s = [np.exp(-np.exp(np.minimum(v, 700))) for v in z]
+        f = [
+            b * np.exp(np.minimum(v, 700)) * w for b, v, w in zip(slopes, z, s)
+        ]
+        inside = (y > low) & (y <= high)
+        step = y[1] - y[0]
+        return [float(np.sum(f[k] * s[1 - k] * inside) * step) for k in (0, 1)]
+
+    places, slopes = np.array([0.7, 1.2]), np.array([1.3, 0.6])
+    tau = 0.4
+    was = chances(places, slopes, -np.inf, tau)
+    inside = chances(places, slopes, 0.1, 0.8)
+    for s in (0.5, 0.2):
+        to = tau + s * (places - tau)
+        now = chances(to, slopes / s, -np.inf, tau)
+        np.testing.assert_allclose(now, was, atol=1e-3)
+        closer = chances(to, slopes / s, 0.1, 0.8)
+        assert np.all(np.array(closer) > inside)
+        inside = closer
+
+
+def _together(rows, c, causes, dists):
+    x, c = np.array(rows, dtype=float), np.array(c)
+    e = np.array(causes, dtype=object)
+    return _alone.together(dists, ["a", "b"], x, c, np.ones(len(x)), e, None)
+
+
+def test_what_is_not_proven_of_all_the_laws_at_once():
+    one = [[0, 3], [0, 3], [3, 3]], [2, 2, 1], ["a", "b", None]
+    assert _together(*one, [W, W]) == "many"
+    # one parameter each: the shares fix it
+    rate = [surv.Exponential, surv.Rayleigh]
+    assert _together(*one, rate) is None
+    # a unit running at another age, or a second age of inspection
+    other = [[0, 3], [0, 3], [2, 2]], [2, 2, 1], ["a", "b", None]
+    assert _together(*other, [W, L]) == "none"
+    assert _together(*other, [W, G]) is None
+    later = [[0, 3], [0, 3], [4, 4]], [2, 2, 1], ["a", "b", None]
+    assert _together(*later, [W, W]) is None
+    # a known age
+    known = [[0, 3], [2, 2]], [2, 0], ["a", "b"]
+    assert _together(*known, [W, W]) is None

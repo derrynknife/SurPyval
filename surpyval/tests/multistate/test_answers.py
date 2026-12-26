@@ -249,8 +249,8 @@ def test_the_page_has_every_theorem_named():
     if not page.exists():
         pytest.skip("the documentation is not here")
     text = page.read_text(encoding="utf-8")
-    named = theorems_in(_answers._by(*range(1, 25)))
-    assert len(named) == 24
+    named = theorems_in(_answers._by(*range(1, 26)))
+    assert len(named) == 25
     for theorem in named:
         number = theorem.rsplit(" ", 1)[1]
         assert f"**Theorem {number}." in text

@@ -18,6 +18,9 @@ from surpyval.univariate.competing_risks._alone import (
     proven_none,
     seen_by,
 )
+from surpyval.univariate.competing_risks._alone import (
+    together as _alone_together,
+)
 from surpyval.univariate.competing_risks._constant_rates import (
     maximum_exists as constant_rates_exist,
 )
@@ -58,6 +61,13 @@ def _of_causes(labels: list, dists: list, data: tuple) -> Existence:
         return _said(constant_rates_exist(rows), _by(1))
     if every_cause_alone(dists, labels, x, c, n, e, entry):
         return Existence(True, _ALONE, _by(19))
+    found = _alone_together(dists, labels, x, c, n, e, entry)
+    if found == "none":
+        why = "all the laws gather at an age that every unit's window holds"
+        return Existence(False, why, _by(25))
+    if found == "many":
+        why = "a whole curve of laws is as good, as all were seen at one age"
+        return Existence(None, why)
     for k, dist in zip(labels, dists):
         start = float(dist.support[0])
         seen = seen_by(k, labels, start, x, c, n, e, entry)
