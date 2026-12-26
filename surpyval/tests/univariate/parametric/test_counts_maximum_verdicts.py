@@ -75,6 +75,10 @@ def test_the_count_is_not_asked_where_the_data_are_read():
         lambda: sp.PromotionTime(sp.Weibull).fit([4, 9], [0, 1], tl=1),
         lambda: sp.PromotionTime(sp.LogLogistic).fit([3, 5, 9], [0, 0, 1]),
         lambda: sp.Hypoexponential.fit([4, 9], [0, 1], tl=1, stages=2),
+        # (three stages, where two have no best answer)
+        lambda: quiet_fit(
+            sp.Hypoexponential, [4, 4, 9], [-1, -1, 1], stages=3
+        ),
     ],
 )
 def test_too_few_failures_are_refused_where_they_are_not(fit):
