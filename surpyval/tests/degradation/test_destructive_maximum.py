@@ -276,3 +276,11 @@ def test_one_time_has_a_line_of_best_paths_or_none():
         warnings.simplefilter("ignore")
         model = DestructiveDegradation.fit(x, y, 9.0, distribution="Normal")
     assert model.maximum_exists is True
+
+
+def test_survivors_at_one_time_are_refused_in_the_words_of_a_path():
+    from surpyval import Normal
+    from surpyval.degradation._destructive_proof import exists
+
+    x, y, c = np.full(4, 10.0), np.full(4, 45.0), np.ones(4, dtype=int)
+    assert exists(Normal, "linear", x, x, y, c) == (False, "path")

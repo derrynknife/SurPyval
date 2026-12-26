@@ -227,7 +227,8 @@ def _refusal(
     elif why == "path":
         said = (
             f"the censored measurements let the path {path} run off: ever "
-            "steeper paths lower no measurement's probability and raise some"
+            "higher or steeper paths lower no measurement's probability and "
+            "raise some"
         )
         advice = (
             "Provide exact measurements (c = 0) at more times, or check that "

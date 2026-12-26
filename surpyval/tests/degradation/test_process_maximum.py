@@ -303,7 +303,9 @@ def test_other_increments_are_fitted(dt, dy, kwargs):
     model = _gamma_case(dt, dy, **kwargs)
     dt, dy = np.array(dt, dtype=float), np.array(dy)
     delta = kwargs.get("resolution", 0.1)
-    assert model._maximum_exists() == (True, "")
+    # the word says whether only an increment of 0 holds the fit
+    alike = np.ptp(dy[dy > 0] / dt[dy > 0]) < 1e-12
+    assert model._maximum_exists() == (True, "zero" if alike else "")
     none = np.zeros((len(dt), 0))
     here = np.log([model.alpha, model.beta])
     best = _with_zeros(here, dt, dy, dy == 0, delta, none)
@@ -520,3 +522,9 @@ def test_a_stress_that_never_repeats_takes_little_memory():
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert peak < 300e6
+
+
+def test_the_reason_names_the_increment_of_0_that_holds_the_fit():
+    model = GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)
+    assert model.maximum_exists is True
+    assert "increment of 0 lasted too long" in str(model.maximum_check())

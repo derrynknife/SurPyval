@@ -271,6 +271,11 @@ def marker_held(model: Any) -> "tuple[bool, str]":
     if layout.loaded is not None:
         return False, "a correlation held at its edge"
     markers = _markers_of(path_model, layout)
+
+    def held_by(more: Any, fewer: Any) -> bool:
+        # an item that counts w times is w items
+        return bool(np.sum(arrays.w * more) > np.sum(arrays.w * fewer))
+
     for k, (_, own_model, place) in enumerate(markers):
         if not isinstance(
             own_model, (LinearPath_, QuadraticPath_, SplinePath)
@@ -279,7 +284,7 @@ def marker_held(model: Any) -> "tuple[bool, str]":
         inside = [j for j in layout.varying if place.start <= j < place.stop]
         columns = arrays.columns(k) if layout.n_markers > 1 else slice(None)
         mask = arrays.mask[:, columns]
-        if layout.n_markers > 1 and mask.sum() <= exact.sum():
+        if layout.n_markers > 1 and not held_by(mask.sum(axis=1), exact):
             return False, "fewer readings of a marker than failures"
         stacked, right = [], []
         for i, (on, ages, values) in enumerate(
@@ -323,7 +328,7 @@ def marker_held(model: Any) -> "tuple[bool, str]":
         level = np.max(np.abs(arrays.values[:, columns][mask]))
         if not np.max(np.abs(y)) > _NEAR * level:
             return False, "readings all but on their paths"
-    if not whole.sum() > np.sum(exact & ~whole):
+    if not held_by(whole, exact & ~whole):
         return False, "too few items whose readings determine their path"
     for j in np.setdiff1d(varying, common):
         design = np.column_stack(

@@ -951,7 +951,9 @@ def gamma_exists(
 ) -> "tuple[bool | None, str]":
     """Whether the gamma process has a maximum on these increments, the
     ``zero`` ones below the ``resolution`` (``None`` for the least of the
-    others): ``(True, "")``; ``(False, why)``,
+    others): ``(True, "")``, or ``(True, "zero")`` where only a zero
+    increment, longer than the clock of the others allows, holds it;
+    ``(False, why)``,
     proven in exact arithmetic (``"noise-free"``, or ``"still"``: the clock
     stops at the stresses of some zero increments); or ``(None, why)``."""
     pos = ~zero
@@ -975,7 +977,7 @@ def gamma_exists(
             return False, "noise-free"
         if Z is None and _noise_free(exact(), None, zero, np.inf):
             # a zero increment is expected above the resolution
-            return True, ""
+            return True, "zero"
         return None, "noise-free to rounding"
     return settled, "" if settled else "the stresses of zero increments"
 

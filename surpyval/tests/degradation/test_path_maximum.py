@@ -153,3 +153,18 @@ def test_a_saturating_path_with_b_below_0_is_not_said_to_be_the_best():
     y = -4.0 * x / (-5.0 + x)
     found = path_answer(dg.MichaelisMentenPath, x, y, [-4.0, -5.0])
     assert found.exists is None and not found.reached
+
+
+def test_a_path_that_falls_can_be_as_good_as_one_that_rises():
+    # docs/proofs/degradation_joint.rst, Theorem 14: the same in reverse
+    x = np.arange(1.0, 6.0)
+    y = np.array([1.0, 0.05, 0.05, 0.05, 1.0])
+
+    def explained(c):
+        v = np.exp(c * (x - 3.0))
+        return (y @ v) ** 2 / (v @ v)
+
+    up = max(explained(c) for c in np.linspace(0.5, 6.0, 200))
+    down = max(explained(c) for c in np.linspace(-6.0, -0.5, 200))
+    assert up == pytest.approx(down, rel=1e-12)
+    assert up > 1.0 > explained(0.0)

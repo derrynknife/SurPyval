@@ -11,6 +11,8 @@ from surpyval.utils.maximum_check import MaximumCheck
 _REASONS = {
     "noise-free": "the readings are noise-free: every increment is "
     "proportional to its time step",
+    "zero": "the increments above 0 are proportional to their time steps, but "
+    "an increment of 0 lasted too long for that rate, and holds the fit",
     "still": "nothing moved at some stress, whose clock slows to a stop",
     "law": "every exact measurement lies on one path",
     "one time": "every unit was measured at the same time, so a whole line of "

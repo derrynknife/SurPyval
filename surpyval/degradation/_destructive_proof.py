@@ -112,6 +112,9 @@ _LAWS = {
 #: Why a whole line, or curve, of parameters is best.
 MANY = ("one time", "level")
 
+#: The words of ``no_maximum_proof`` for the reasons given here.
+_WORDS = {"covariates": "path"}
+
 
 def law_of(dist: Any) -> "_Law | None":
     """What is known of the response distribution ``dist``."""
@@ -165,7 +168,7 @@ def exists(
         rows = rows_of(low, high, np.zeros((len(x), 0)), start=start)
         found = prove(rows, Model(log=law.log, concave=True, link=law.link))
         if found.why and found.why != "level":
-            return False, found.why
+            return False, _WORDS.get(found.why, found.why)
         if found.why or found.exists:
             return True, "one time"
         return None, "the exact arithmetic did not settle it"
@@ -178,7 +181,7 @@ def exists(
     if found.why == "level":
         return True, "level"
     if found.why:
-        return False, {"covariates": "path"}.get(found.why, found.why)
+        return False, _WORDS.get(found.why, found.why)
     if found.exists:
         return True, ""
     return None, "the exact arithmetic did not settle it"
