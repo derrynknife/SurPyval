@@ -337,3 +337,30 @@ def test_every_way_out_is_seen():
         moved[[0, 1, 2]] += [way[0], -way[0], way[1]]
         f = _normal_spread.Spread(moved, ones, np.c_[ones, z], z[:, None])
         assert f.away() is not None
+
+
+def test_existence_is_told_before_a_fit():
+    def told(name, y, Z, on=([0], [0]), c=None):
+        # (what a fit is made with, of data that have a best answer)
+        rng = np.random.default_rng(6)
+        other = rng.normal(size=(20, Z.shape[1]))
+        bound = _fit(name, rng.normal(size=20), other, on=on).model
+        x = np.exp(y) if LAWS[name][1] else y
+        data = sp.SurpyvalData(x, c, Z=Z)
+        return _spread_lines.existence(bound, data, {})
+
+    rng = np.random.default_rng(7)
+    z = rng.normal(size=(12, 1))
+    y = rng.normal(size=12)
+    for name in LAWS:
+        assert told(name, y, z).exists is True
+    # Two groups, one of a single age
+    groups = np.repeat([[0.0], [1.0]], 6, axis=0)
+    assert told("Weibull", y, groups).exists is True
+    y[6:] = 1.0
+    found = told("Weibull", y, groups)
+    assert found.exists is False and "of its own" in found.reason
+    # Failures on a line at one end: not known here
+    z = np.array([[0.0], [0.0], [1.0], [2.0], [3.0], [3.0], [4.0]])
+    y = np.array([1.0, 1.0, 2.0, 3.3, 1.0, 5.0, 2.0])
+    assert told("Normal", y, z).exists is None

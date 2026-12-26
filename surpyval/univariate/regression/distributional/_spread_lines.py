@@ -69,7 +69,8 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from . import _links, _normal_spread
+from . import _by_groups, _links, _normal_spread
+from ._by_groups import Existence
 from ._concave import _full_rank
 from ._normal_spread import _SPREAD, AT_THE_FIT, Spread, Verdict  # noqa: F401
 
@@ -694,6 +695,25 @@ def form_of(bound: Any, data: Any, held: dict) -> "Form | None":
         (bound.links[0] == "log", not shape),
         (first, second if shape else -second),
     )
+
+
+def existence(bound: Any, data: Any, held: dict) -> Existence:
+    """Whether a distributional fit has a best answer, from the data alone:
+    each group's own where it is one regression to a group (``_by_groups``),
+    and otherwise by the fourth step of this module, which shows only that
+    there is one. That the likelihood has no upper limit is
+    ``_no_ceiling.has_no_ceiling``'s to show."""
+    found = _by_groups.existence(bound, data, held)
+    if found.exists is not None:
+        return found
+    form = form_of(bound, data, held)
+    if form is None:
+        return Existence(None, _OTHER)
+    # (either form's failures, alone)
+    failures = getattr(form.data, "failures", form.data)
+    if failures.away() is None:
+        return Existence(None, _SPIKE)
+    return Existence(True)
 
 
 def check_model(model: Any) -> Verdict:
