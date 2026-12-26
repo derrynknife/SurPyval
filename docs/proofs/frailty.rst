@@ -467,7 +467,68 @@ less that at 0, is
 Each entry is computed: it is the highest value of a concave function (Theorem
 11), and Lemma 3 at the point found leaves less than :math:`10^{-11}` above it. So
 the function falls from 0, where there is a peak, and rises to a higher one.
-*There can be more than one peak, then; the most that there can be is not known.*
+
+There can be any number of them.
+
+**Theorem 14.** *Take an Exponential baseline, no covariates, and a gamma, lognormal
+or inverse Gaussian frailty. For every* :math:`K` *there are* :math:`2 K` *groups for
+which the best log-likelihood at* :math:`\theta` *has at least* :math:`K` *peaks in*
+:math:`\theta > 0`. *Each is a peak of* :math:`\ell` *over all parameters too.*
+
+*Proof.* A group is its failures :math:`D` and its total time watched :math:`T`.
+With :math:`l` the log of the rate, :math:`D (w + l) - T e^{w + l}` is highest at
+:math:`w + l = \log(D / T)`. So the group adds, but for a constant, the log of the
+mean over :math:`w` of :math:`\exp(-D \, h(w + l - \log(D / T)))`,
+:math:`h(y) = e^y - 1 - y`.
+
+*The data.* Let :math:`R` and :math:`B` be numbers to be chosen,
+:math:`a_j = R^j` and :math:`t_j^2 = B a_j` for :math:`j = 1, \dots, K`. For a small
+:math:`e > 0` take, for each :math:`j`, two groups with :math:`T = 1 / (e a_j)` and
+with :math:`D` the whole numbers nearest to :math:`T e^{\pm t_j \sqrt e}`. The
+rounding moves :math:`\log(D / T)` by the order of :math:`e`, and
+:math:`D / T \to 1` as :math:`e \to 0`.
+
+*The limit.* Put :math:`\theta = e s`, :math:`l = \sqrt e \, m`,
+:math:`w = \sqrt e \, x`. As :math:`e \to 0` the law of :math:`x` tends to the normal
+with variance :math:`s`: the lognormal's is that, and for the other two
+:math:`\nu (w - e^w + 1)` and :math:`-w / 2 - \nu (\cosh w - 1)` tend to
+:math:`-x^2 / 2 s`. The exponent of a group tends to
+:math:`-(x + m \mp t_j)^2 / 2 a_j`. Both factors are log-concave in :math:`x`, and
+log-concave functions that converge at each point to one with a finite integral
+above 0 have integrals that converge. So a group adds, but for a constant,
+
+.. math::
+
+    -\tfrac12 \log(a_j + s) - \frac{(m \mp t_j)^2}{2 (a_j + s)}
+
+in the limit, uniformly for :math:`(m, s)` in closed bounded sets with
+:math:`s > 0`. The two groups of each :math:`j` mirror each other, so :math:`m = 0` is
+best in the limit. Each log-likelihood is concave in :math:`m`, so the best values
+converge too, uniformly for :math:`s` in a closed range above 0, to
+
+.. math::
+
+    F(s) = - \sum_{j=1}^{K} \left[ \log(a_j + s) + \frac{t_j^2}{a_j + s} \right] ,
+    \qquad
+    -s F'(s) = \sum_{j=1}^{K} \left[ \frac{s}{a_j + s} - \frac{s \, t_j^2}
+    {(a_j + s)^2} \right] .
+
+*The peaks of* :math:`F`. At :math:`s = a_i` the first terms add up to less than
+:math:`K`, and the second term of :math:`j = i` is :math:`B / 4`. Take
+:math:`B > 4 K`: there :math:`F' > 0`. At :math:`s = a_i \sqrt R` the first term of
+:math:`j = 1` is at least :math:`1/2`, and the second terms add up to at most
+:math:`B \sum_j \min(a_j / s, s / a_j) \le 2 B R^{-1/2} / (1 - 1 / R)`. For a large
+:math:`R` that is below :math:`1/2`: there :math:`F' < 0`. So between :math:`a_i` and
+:math:`a_i \sqrt R`, for each :math:`i`, :math:`F` has a point higher than at both, and
+for a small :math:`e` so has the best log-likelihood at :math:`\theta`.
+
+*Peaks of the whole.* At each :math:`\theta` the log-likelihood is strictly concave
+in :math:`l` (Theorem 7), with one best :math:`l` that moves continuously with
+:math:`\theta`. So a peak of the best values, with its :math:`l`, is one of
+:math:`\ell`. :math:`\blacksquare`
+
+For the Weibull and the Cox baselines, and for the positive stable, the most that
+there can be is *not known*.
 
 Convergence
 -----------
@@ -1025,8 +1086,8 @@ What is not proven here
   The rest is not written out.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
-- *How many peaks* there can be over the variance: more than one, and the most is
-  not known.
+- *How many peaks* there can be over the variance, but for the Exponential of
+  Theorem 14: more than one for the Cox gamma, and the most is not known.
 - *The positive stable*: one peak at a given :math:`\alpha > 1/2` with two
   failures in a group; and a ceiling over :math:`\alpha`. No fit is
   ``"verified"``.
