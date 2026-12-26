@@ -226,7 +226,7 @@ def test_ages_far_from_0():
     assert model.params[0] == pytest.approx(0.2394, abs=1e-4)
 
 
-@pytest.mark.parametrize("unit", [1.0, 7.0, 1e3])
+@pytest.mark.parametrize("unit", [1e-3, 1.0, 7.0, 1e3])
 def test_a_regression_on_right_truncated_data(unit):
     """In the ages' unit the search came to a limit 2.4 below this, and said
     that there was no maximum."""

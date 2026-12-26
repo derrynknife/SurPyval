@@ -159,7 +159,8 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
         r"""The exponential member (``shape = 0``), fitted to the data, as a
-        second start on right-truncated data.
+        second start on right-truncated data, and a falling hazard as a
+        third.
 
         Where every failure is in a window that ends, the likelihood has a
         finite limit as the rate falls to 0: the density inside a window
@@ -170,19 +171,27 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         maximum, and from that member the search only rises above the limit.
         Of 200 random samples 20 were said to have none, and two stopped at
         a lower peak near the edge. With the best :math:`a` positive no
-        exponential fits the data best, and there is no such start."""
+        exponential fits the data best, and there is no such start.
+
+        The likelihood of such data can also have two peaks, one with a
+        shape near 0 and one with a clearly negative shape, either the
+        higher (#2385). The first start and the exponential can both lead to
+        the one near 0, so the third is a shape of minus one over the mean
+        age."""
         if offset or not self._has_limit_at_0(data):
             return []
         from surpyval.univariate.parametric import Exponential
 
+        shape = float(self._parameter_initialiser(data)[0])
+        falling = onp.array([-shape, shape])
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
         except (ValueError, ArithmeticError):
-            return []
+            return [falling]
         if fit.maximum not in PASSED_CHECKS:
-            return []
-        return [onp.array([0.0, float(fit.params[0])])]
+            return [falling]
+        return [onp.array([0.0, float(fit.params[0])]), falling]
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict

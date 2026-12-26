@@ -97,6 +97,7 @@ from ._far_start import (
     inside_starts,
     is_far,
     law_of,
+    peaks_in_windows,
     without_windows,
 )
 from ._likelihood import tail_is_known
@@ -3870,6 +3871,14 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
+        if log_linear and not fixed and inside is None:
+            for base in peaks_in_windows(fitter.dist, data):
+                start = np.append(base, np.zeros(len(init_t) - base.size))
+                other = _from_another(
+                    searched, transform, start, verdict, init_t
+                )
+                if other[0].maximum in PASSED_CHECKS:
+                    verdict, init_t = other
         if ridge and init is None and inside is None:
             far = law()
             if far is not None:

@@ -702,8 +702,8 @@ class AdditiveHazardsFitter(
                 floor[pos] = min(spread, 1.0)
         # (a Gompertz's shape is a rate, and has the ages' unit, #2374)
         at = [self.param_map[name] for _, name in free_baseline(self, fixed)]
-        unit = in_age_units(np.ones(size), self.dist, at, x)
-        return np.where(unit != 1.0, unit, floor)
+        own = in_age_units(np.ones(size), self.dist, at, x)
+        return np.where(own != 1.0, own, floor)
 
     @staticmethod
     def _gradient_first(

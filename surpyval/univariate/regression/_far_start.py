@@ -181,6 +181,16 @@ def can_begin_below(dist: Any, data: SurpyvalData) -> bool:
     )
 
 
+def peaks_in_windows(dist: Any, data: SurpyvalData) -> "list[npt.NDArray]":
+    """Baselines beside that of the fit without covariates to search a
+    regression from: those that a Gompertz itself is searched from on
+    right-truncated data, whose likelihood can have two peaks (#2385). With
+    covariates the other can be the higher."""
+    if getattr(dist, "name", "") != "Gompertz":
+        return []
+    return dist._alternative_base_starts(data, False)
+
+
 def without_windows(dist: Any, data: SurpyvalData) -> npt.NDArray | None:
     """The parameters of ``dist`` fitted to ``data`` as if no row had been
     seen in a window; ``None`` where that has no maximum."""
