@@ -788,7 +788,10 @@ or 0, and a rest in a known range, and :math:`v \lambda'(v)` is at most a known 
 :math:`r_0`, it does so further out. For the exponentials, take the rows with a negative
 term whose :math:`|c|` is nowhere in the wedge below that of a row with a positive one.
 Over their sum every other term above 0 falls as :math:`r` grows, and a rest below 0 is
-counted as 0. So the inequality at :math:`r_0` gives it for every :math:`r \ge r_0`.
+counted as 0. So the inequality at :math:`r_0` gives it for every :math:`r \ge r_0`. Where
+:math:`F` has the exponential, a failure's :math:`v \lambda' \le |v|` is paid for by half
+of its own term where that is negative: :math:`v (1 - c e^v) \le \max(\log(1/c), 0)`, a
+number.
 
 *By order.* :math:`F` rises, and :math:`v` rises with :math:`y`. Number the ages upwards
 and let :math:`T_k` be the sum of :math:`n_i s_i` from age :math:`k` on. Then
