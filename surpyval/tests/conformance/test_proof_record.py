@@ -14,6 +14,7 @@ import tomllib
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import surpyval as sp
@@ -27,9 +28,10 @@ PACKAGE = HERE.parent.parent
 ROOT = PACKAGE.parent
 SCRIPT = ROOT / "scripts" / "proof_record.py"
 
-ROWS = tomllib.loads((HERE / "proof_record.toml").read_text(encoding="utf-8"))[
-    "row"
-]
+RECORD = tomllib.loads(
+    (HERE / "proof_record.toml").read_text(encoding="utf-8")
+)
+ROWS, LINES = RECORD["row"], RECORD["line"]
 ROW_OF = {name: row for row in ROWS for name in row.get("cases", [])}
 EXAMPLES = [(text, row) for row in ROWS for text in row.get("examples", [])]
 
@@ -283,6 +285,103 @@ def test_a_row_is_whole(row):
             assert (PACKAGE / place).is_file(), place
         elif (ROOT / "docs").is_dir():
             assert (ROOT / "docs" / f"{place}.rst").is_file(), place
+
+
+# -- the cells of "When a Fit Has a Solution" -------------------------------
+
+#: The standard data of each kind of row (with the interval 2 to 5 among the
+#: mixed ones), and windows that hold them all.
+AGES = np.array([4, 7, 9, 12, 15, 21, 8, 10], dtype=float)
+CENSORED = {
+    "failures": [0] * 8,
+    "running": [0, 0, 1, 0, 1, 0, 0, 1],
+    "mixed": [2, 0, -1, 0, 1, 0, 0, 1],
+    "inspected": [1, 1, -1, 1, -1, -1, 1, -1],
+}
+WINDOW: dict = {
+    "none": {},
+    "left": {"tl": 1.0},
+    "right": {"tr": 30.0},
+    "both": {"tl": 1.0, "tr": 30.0},
+}
+#: Counts more dispersed than a geometric's, without which a BetaGeometric
+#: has no maximum
+DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
+STATES = {
+    *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
+    *("proven", "open", "not taken"),
+}
+#: Families of three parameters and more, whose searches take seconds each
+SLOW = ("GeneralizedGamma", "GeneralizedF", "ExpoWeibull", "Beta4")
+CELLS = [
+    pytest.param(
+        *(family, line, window, kind, state),
+        id=f"{family}-{window}-{kind}",
+        marks=[pytest.mark.slow] * (family in SLOW),
+    )
+    for line in LINES
+    if "cells" in line
+    for family in line["families"]
+    for window, states in line["cells"].items()
+    for kind, state in states.items()
+]
+
+
+def _standard(family, window, kind):
+    """The data of a cell for ``family``, inside its support."""
+    x, limits = AGES, dict(WINDOW[window])
+    if family == "BetaGeometric":
+        # (a count of 1 is no later than a window that opens at 1)
+        x = DISPERSED + ("tl" in limits)
+        limits = {k: 200.0 if k == "tr" else 1.0 for k in limits}
+    scale = 31.0 if family in ("Beta", "Beta4") else 1.0
+    if kind == "mixed":
+        x = np.column_stack([x, x])
+        x[0] = [2, 5]
+    limits = {k: v / scale for k, v in limits.items()}
+    return dict(x=x / scale, c=CENSORED[kind], **limits)
+
+
+@pytest.mark.parametrize("family, line, window, kind, state", CELLS)
+def test_a_cell_says_what_a_fit_to_standard_data_says(
+    family, line, window, kind, state
+):
+    """One data set can show that a cell is wrong, not that it is right."""
+    if family == "Discretize(Weibull)":
+        dist = sp.Discretize(sp.Weibull)
+    else:
+        dist = getattr(sp, family)
+    data = {**_standard(family, window, kind), **line.get("fit", {})}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if state == "not taken":
+            with pytest.raises(ValueError, match="does not support"):
+                dist.fit(**data)
+            return
+        model = dist.fit(**data)
+    said = (model.maximum, model.maximum_exists)
+    assert (model.maximum == "verified") == state.endswith("proven"), said
+    if "tested" in state:
+        assert model.maximum_exists is True, said
+    if state == "open":
+        assert model.maximum_exists is None, said
+
+
+def test_every_line_of_the_tables_is_whole():
+    for line in LINES:
+        assert line["models"]
+        if "cells" in line:
+            windows = ["none"]
+            if line["table"] == "with":
+                windows = ["left", "right", "both"]
+            assert list(line["cells"]) == windows
+            for states in line["cells"].values():
+                assert list(states) == list(CENSORED)
+                assert set(states.values()) <= STATES
+        elif line["table"] == "checking":
+            assert line["covers"]
+        else:
+            assert line["needs"] and line["state"]
 
 
 @pytest.mark.skipif(

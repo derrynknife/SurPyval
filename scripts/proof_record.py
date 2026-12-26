@@ -4,7 +4,9 @@ each model, whether a best answer exists and whether the fit is proven to be
 it.
 
 The page is made from ``surpyval/tests/conformance/proof_record.toml``,
-which says at its top what a row holds. Nothing is fitted here;
+which says at its top what a row holds, and so are the tables of
+``docs/When a Fit Has a Solution.rst``, whose text is by hand: they are
+written to ``docs/solution_tables`` and included there. Nothing is fitted here;
 ``surpyval/tests/conformance/test_proof_record.py`` holds the rows to what
 the fits say, and the page to the rows. Steps::
 
@@ -24,6 +26,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 PAGE_PATH = ROOT / "docs" / "Proof Record.rst"
 RECORD_PATH = ROOT / "surpyval" / "tests" / "conformance" / "proof_record.toml"
+
+TABLES_PATH = ROOT / "docs" / "solution_tables"
 
 #: The answers, as the page prints them.
 EXISTS = {
@@ -265,11 +269,137 @@ def render() -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+# -- the tables of "When a Fit Has a Solution" ------------------------------
+
+KINDS = {
+    "failures": "Failures only",
+    "running": "Failures and running units",
+    "mixed": "Any mix with an exact failure or an interval",
+    "inspected": "Only units found failed or still running",
+}
+WINDOWS = {
+    "left": "Left truncation (late entry)",
+    "right": "Right truncation",
+    "both": "Both",
+}
+#: Each table: its caption, its columns and their widths
+TABLES: dict[str, tuple[str, list[str], list[int]]] = {
+    "without": (
+        "By maximum likelihood, without truncation",
+        ["Family", *KINDS.values()],
+        [28, 18, 18, 18, 18],
+    ),
+    "with": (
+        "By maximum likelihood, with truncation",
+        ["Family", *WINDOWS.values()],
+        [28, 24, 24, 24],
+    ),
+    "options": (
+        "With an option, by maximum likelihood, without truncation",
+        ["Option", "What the data need", "In the package"],
+        [24, 46, 30],
+    ),
+    "methods": (
+        "By the other fitting methods",
+        ["Method", "What is known", "In the package"],
+        [24, 38, 38],
+    ),
+    "covariates": (
+        "By maximum likelihood (Cox models: by the partial likelihood)",
+        ["Model", "What the data need", "In the package"],
+        [34, 40, 26],
+    ),
+    "recurrent": (
+        "By maximum likelihood",
+        ["Model", "What the data need", "In the package"],
+        [34, 40, 26],
+    ),
+    "others": (
+        "",
+        ["Model", "What the data need", "In the package"],
+        [34, 40, 26],
+    ),
+    "checking": ("", ["Model", "What the argument covers"], [38, 62]),
+}
+
+
+def _state(state: str, note: str = "") -> str:
+    text = state[0].upper() + state[1:]
+    return f"{text} ({note})" if note else text
+
+
+def _over_kinds(states: dict[str, str]) -> str:
+    """One cell for the four kinds of rows: what holds of all that the
+    family takes, and the kinds on which the fit is proven besides."""
+    taken = {k: v for k, v in states.items() if v != "not taken"}
+    if len(set(taken.values())) == 1:
+        return _state(next(iter(taken.values())))
+    proven = [k for k, v in taken.items() if v.endswith("proven")]
+    rest = {v.removesuffix(", proven") for v in taken.values()} - {"proven"}
+    if proven not in (["failures"], ["failures", "running"]) or len(rest) != 1:
+        raise ValueError(f"no words for the cells {states}")
+    on = "failures" if proven == ["failures"] else "failures and running units"
+    only = " only" if proven == ["failures"] else ""
+    if rest == {"open"}:
+        return f"Proven on {on}{only}, else open"
+    return f"{_state(rest.pop())}; proven on {on}{only}"
+
+
+def solution_table(name: str) -> str:
+    """One table of the page, as reStructuredText."""
+    record = tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    caption, header, widths = TABLES[name]
+    body = []
+    for line in (e for e in record["line"] if e["table"] == name):
+        notes = line.get("notes", {})
+        if name == "without":
+            cells = [
+                _state(line["cells"]["none"][kind], notes.get(kind, ""))
+                for kind in KINDS
+            ]
+        elif name == "with":
+            cells = [_over_kinds(line["cells"][w]) for w in WINDOWS]
+        elif name == "checking":
+            cells = [line["covers"]]
+        else:
+            cells = [line["needs"], line["state"]]
+        body.append([line["models"], *cells])
+    lines = [
+        ".. This table is written by scripts/proof_record.py from",
+        "   surpyval/tests/conformance/proof_record.toml; do not edit it.",
+        "",
+        f".. list-table:: {caption}".rstrip(),
+        "   :header-rows: 1",
+        "   :class: wrap-cells",
+        f"   :widths: {' '.join(map(str, widths))}",
+        "",
+    ]
+    for row in [header, *body]:
+        for k, cell in enumerate(row):
+            lines.append(f"   {'* -' if k == 0 else '  -'} {cell}")
+    return "\n".join(lines) + "\n"
+
+
+def written() -> dict[Path, str]:
+    """Every file that the record makes, with its text."""
+    return {
+        PAGE_PATH: render(),
+        **{
+            TABLES_PATH / f"{name}.inc": solution_table(name)
+            for name in TABLES
+        },
+    }
+
+
 def check() -> int:
-    have = PAGE_PATH.read_text(encoding="utf-8") if PAGE_PATH.exists() else ""
-    if have != render():
+    stale = [
+        path.name
+        for path, text in written().items()
+        if not path.exists() or path.read_text(encoding="utf-8") != text
+    ]
+    if stale:
         print(
-            f"{PAGE_PATH.name} is stale; run python scripts/proof_record.py",
+            f"stale: {', '.join(stale)}; run python scripts/proof_record.py",
             file=sys.stderr,
         )
         return 1
@@ -285,7 +415,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     if parser.parse_args(argv).check:
         return check()
-    PAGE_PATH.write_text(render(), encoding="utf-8")
+    TABLES_PATH.mkdir(exist_ok=True)
+    for path, text in written().items():
+        path.write_text(text, encoding="utf-8")
     return 0
 
 
