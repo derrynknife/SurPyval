@@ -4993,14 +4993,15 @@ covariates). ``Frailty(dist)`` takes any baseline distribution
 baseline's), and at least two groups are required. Units that you started to
 watch late, and failures found at inspections, are taken too
 (:ref:`see below <frailty-entry>`). When the data show
-little between-group variation the estimate of ``theta`` goes to its boundary
-at zero, and the frailty fit then coincides with the ordinary ``WeibullPH`` fit
-(the same baseline, coefficients and likelihood). The frailty model has the
+little between-group variation the estimate of ``theta`` is 0, the end of its
+range. The fit says so in a warning, and coincides with the ordinary
+``WeibullPH`` fit (the same baseline, coefficients and likelihood). The frailty model has the
 same ``neg_ll()``, ``aic()`` and ``bic()`` as the parametric families, counting
 ``theta`` as one more parameter, so the two fits can be compared directly —
 here on grouped data with no frailty at all:
 
 .. jupyter-execute::
+    :stderr:
 
     rng = np.random.default_rng(2)
     z_ff = rng.normal(size=300)
@@ -5016,8 +5017,9 @@ here on grouped data with no frailty at all:
 
 The likelihoods agree and the frailty model pays 2 AIC units for its unused
 ``theta``: report the proportional-hazards model, since a variance on its
-boundary has no meaningful Wald interval (``param_cb('theta')`` is then
-``[0, inf]``). The profile-likelihood interval, ``param_cb('theta',
+boundary has no Wald interval (``param_cb('theta')`` is then ``nan``, with a
+warning, and the other parameters' standard errors take ``theta`` as known).
+The profile-likelihood interval, ``param_cb('theta',
 method='lr')``, does have a finite upper end: the largest frailty variance
 the data do not rule out. It inverts the likelihood-ratio test: a ``theta``
 inside the space against :math:`\chi^2_1`, ``theta = 0`` against the even
@@ -5041,10 +5043,13 @@ of its integrated likelihood in ``theta``.
     :hide-code:
     :hide-output:
 
-    assert no_frailty.theta < 1e-6
+    import warnings
+    assert no_frailty.theta == 0
     assert np.isclose(no_frailty.neg_ll(), ph_ff.neg_ll())
     assert np.isclose(no_frailty.aic() - ph_ff.aic(), 2)
-    assert np.array_equal(no_frailty.param_cb('theta'), [0, np.inf])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert np.all(np.isnan(no_frailty.param_cb('theta')))
     _lo, _hi = no_frailty.param_cb('theta', method='lr')
     assert _lo == 0 and 0 < _hi < np.inf
 

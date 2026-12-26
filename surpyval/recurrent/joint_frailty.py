@@ -84,6 +84,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.linalg import no_wald_at_an_end
 from surpyval.utils.model_data import event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -114,6 +115,7 @@ from surpyval.utils.validation import (
     not_a_caller,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
@@ -3498,6 +3500,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -3576,6 +3579,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -3624,6 +3628,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -3672,6 +3677,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def sf_cb(
         self,
         x: ArrayLike,
@@ -3773,6 +3779,7 @@ class JointFrailtyModel(
             check_refits(n_boot, random_state)
 
     @_summarising_not_found
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -3874,11 +3881,12 @@ class JointFrailtyModel(
             return aliased
         if method == "wald":
             self._check_inference()
+            if self.params[idx] == 0 and not self._estimated()[idx]:
+                # (theta at the end of its range, which alpha has no value
+                # beside)
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[idx]:
-                value = float(self.params[idx])
-                return np.array(
-                    [value, value] if bound == "two-sided" else [value]
-                )
+                return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             from surpyval._likelihood_ratio.check import bound_as_asked

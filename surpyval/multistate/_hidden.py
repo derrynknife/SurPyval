@@ -74,6 +74,9 @@ def held_rest(values: Any) -> tuple[float, float]:
 #: diagonal, an initial probability's against the reference state's)
 #: beyond this has run off: the probability is going to 0 or to 1.
 RUNAWAY_LOGIT = 14.0
+#: The logit at which a probability is held on an end of its range: the
+#: exponential of minus it is 0.
+END_LOGIT = 1000.0
 #: Where the search starts each estimated misclassification probability.
 START_PROBABILITY = 0.1
 #: A logit beyond which the softmax is scaled down (_scaled_exp). Below
@@ -543,11 +546,12 @@ class Hidden:
                 o = self.pairs[k][1]
                 E[r, o] = rest * w[a] / denom
                 dE[where[a], r, r] = -rest * w[a] * s / denom**2
+                # (its distance from 1 as the sum of the others: where it is
+                # 1 but for them, 1 - p has none of their digits)
+                left = s + float(np.sum(np.delete(w, a)))
                 for b in range(len(free)):
-                    dE[where[b], r, o] = rest * (
-                        (w[a] / denom if a == b else 0.0)
-                        - w[a] * w[b] / denom**2
-                    )
+                    by = left if a == b else -w[b]
+                    dE[where[b], r, o] = rest * w[a] * by / denom**2
         return E, dE
 
     def _by_state(self, eta_e: npt.NDArray, V: npt.NDArray) -> Any:
@@ -621,7 +625,8 @@ class Hidden:
         dpi = np.zeros((self.n_pi, K))
         for j in range(self.n_pi):
             d = -p * p[j + 1]
-            d[j + 1] += p[j + 1]
+            # (as in emission)
+            d[j + 1] = p[j + 1] * np.sum(np.delete(p, j + 1))
             dpi[j, f] = d
         return pi, dpi
 
@@ -762,6 +767,86 @@ class Hidden:
                 counts[1:] / counts[0]
             )
         return eta
+
+    def _softmaxes(self) -> list[tuple]:
+        """Each set of estimated probabilities that no covariate acts on
+        (a true state's readings, the initial states): the name of the one
+        without a logit, the places of the others' in the search vector, and
+        their names."""
+        tm, out = self.tm, []
+        if not self.effects.n:
+            for r, _, free, where in self._rows:
+                if free:
+                    own = f"{tm.states[r]} recorded as {tm.states[r]}"
+                    names = [_pair_name(tm, *self.pairs[k]) for k in free]
+                    out.append((f"{own}: probability", where, names))
+        if self.n_pi and not self.initial_effects.n:
+            first, *others = [_initial_name(tm, r) for r in self.initial_free]
+            where = self.n_emit + np.arange(self.n_pi)
+            out.append((first, where, others))
+        return out
+
+    def at_the_ends(self, eta: npt.NDArray) -> tuple:
+        """``eta`` with each probability that has run off to 0 or 1, and that
+        no covariate acts on, held there: the search vector, and the ends by
+        the probabilities' names."""
+        out, ends = np.array(eta, dtype=float), {}
+        for first, where, names in self._softmaxes():
+            logits = np.r_[0.0, out[where]]
+            logits -= np.max(logits)
+            gone = logits < -RUNAWAY_LOGIT
+            if not np.any(gone):
+                continue
+            if gone[0]:
+                # (the others against the largest of them, which is held)
+                out[where] = END_LOGIT + logits[1:]
+            out[where[gone[1:]]] = -END_LOGIT
+            alone = np.sum(~gone) == 1
+            if gone[0] and not alone:
+                ends[first] = 0.0
+            for name, at_0 in zip(names, gone[1:]):
+                if at_0 or (gone[0] and alone):
+                    ends[name] = 0.0 if at_0 else 1.0
+        return out, ends
+
+    def by_an_effect(self, names: list[str]) -> list[str]:
+        """Those of the probabilities ``names`` (:meth:`runaway`) that a
+        covariate acts on: it is its coefficient that has run off then."""
+        return [
+            name
+            for name in names
+            if (
+                self.initial_effects.n
+                if name.endswith(": initial probability")
+                else self.effects.n
+            )
+        ]
+
+    def beside(self, j: int) -> npt.NDArray:
+        """The places of the logits of the set of the one at ``j``."""
+        for _, where, _ in self._softmaxes():
+            if j in where:
+                return np.asarray(where)
+        return np.array([j])
+
+    def room(self, j: int) -> float:
+        """The most that the probability with the logit at ``j`` can be: what
+        those held at a value in its set leave."""
+        for _, fixed, _, where in self._rows:
+            if j in where:
+                return held_rest([self.held[k] for k in fixed])[0]
+        return 1.0
+
+    def anchors(self, eta: npt.NDArray) -> dict:
+        """Where the probability without a logit is held at 0
+        (:meth:`at_the_ends`): the place of the logit held in its stead, and
+        those of all the logits of its set."""
+        out = {}
+        for _, where, _ in self._softmaxes():
+            top = int(where[int(np.argmax(eta[where]))])
+            if eta[top] >= END_LOGIT:
+                out[top] = where
+        return out
 
     def runaway(
         self,

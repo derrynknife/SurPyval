@@ -353,7 +353,7 @@ the data given changed the fit, 25 Dec 2026.
 | Dabrowska | | | | |
 | *States* (a stay still going on is the censored row) | | | | |
 | MultiState, MultiStateProportionalHazards | | yes | | |
-| ParametricMultiState, ParametricMultiStateRegression (`tr`: on the forward clock) | | yes | yes | |
+| ParametricMultiState, ParametricMultiStateRegression (`tr`: on the forward clock, with every transition continuous) | | yes | yes | |
 | *Recurrent events* ("interval": events counted between two ages) | | | | |
 | HPP, the NHPPs, ProportionalIntensityHPP, ProportionalIntensityNHPP | yes | yes | yes | |
 | NonParametricCounting, CauseSpecificMCF | | yes | | |

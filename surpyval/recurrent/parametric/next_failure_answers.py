@@ -28,7 +28,7 @@ from scipy.special import exp1, gamma, gammaincc
 from scipy.stats import norm
 
 from surpyval.recurrent.inference import check_alpha_ci
-from surpyval.utils.linalg import bound_signs, delta_method_se
+from surpyval.utils.linalg import bound_signs, delta_method_se, finite_pinv
 from surpyval.utils.validation import (
     BOUNDS,
     canonical_bound_method,
@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     collecting_warnings,
@@ -211,7 +212,7 @@ def _whitened(covariance: np.ndarray) -> np.ndarray:
     error for a ``z`` of length 1: the identity where the covariance gives
     none."""
     try:
-        values, vectors = np.linalg.eigh(np.linalg.pinv(covariance))
+        values, vectors = np.linalg.eigh(finite_pinv(covariance))
     except np.linalg.LinAlgError:
         return np.eye(len(covariance))
     return vectors / np.sqrt(np.maximum(values, 1e-10))
@@ -857,6 +858,7 @@ class NextFailureAnswersMixin:
                 break
         return float(np.exp(sign * best[0])) if best[0] > -np.inf else np.nan
 
+    @wald_needs_a_maximum
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
@@ -978,6 +980,7 @@ class NextFailureAnswersMixin:
         out = out.reshape((now.size, flat.size) + width)
         return out[:, 0] if values.ndim == 0 else out
 
+    @wald_needs_a_maximum
     def next_failure_mean_cb(
         self,
         age: ArrayLike | None = None,

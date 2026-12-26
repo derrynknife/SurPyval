@@ -218,8 +218,10 @@ def test_frailty_warns_once(name):
     assert str(w[0].message).startswith(NO_MAXIMUM)
     assert w[0].filename == __file__
     assert model.beta[0] < -9
+    # (the groups of these data differ no more than chance: theta is 0)
     _, w = _fit(lambda: getattr(sp, name).fit(**grouped_reg_data()))
-    assert not w, [str(x.message) for x in w]
+    assert len(w) == 1, [str(x.message) for x in w]
+    assert "theta is estimated at its boundary 0" in str(w[0].message)
 
 
 def _competing(d):
@@ -402,14 +404,16 @@ def test_an_ordinary_fit_reads_no_profile(monkeypatch, fit):
     assert calls == [] and not w, [str(x.message) for x in w]
 
 
-def test_an_ordinary_frailty_fit_is_quiet():
+def test_a_frailty_fit_at_its_limit_says_only_that():
     # The frailty variance of these data sits at its limit of 0. Whether
     # the Newton step then reaches the optimiser's tolerance in every
     # coefficient depends on where scipy's BFGS stops (1.17 yes; 1.18 stops
     # at a gradient of 1.6e-5 and reads two profiles): either way the
-    # verdict is an ordinary maximum, without a warning.
-    _, w = _fit(lambda: sp.WeibullFrailty.fit(**grouped_reg_data()))
-    assert not w, [str(x.message) for x in w]
+    # verdict is an ordinary maximum, and the one warning is of the limit.
+    model, w = _fit(lambda: sp.WeibullFrailty.fit(**grouped_reg_data()))
+    assert model.maximum in ("verified", "not proven")
+    (said,) = w
+    assert "theta is estimated at its boundary 0" in str(said.message)
 
 
 @pytest.mark.parametrize(

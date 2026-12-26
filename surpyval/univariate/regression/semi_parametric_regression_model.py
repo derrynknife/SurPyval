@@ -16,6 +16,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
@@ -37,6 +38,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._concordance import ConcordanceMixin
@@ -50,6 +52,7 @@ from ._prediction import (
     step_quantiles,
     unique_rows,
 )
+from ._ran_off import at_its_limit, rows_that_stay
 from ._step_mean import StepRestrictedMeanMixin
 from ._summary import (
     coefficient_names,
@@ -1275,7 +1278,7 @@ class SemiParametricRegressionModel(
         >>> x, c = df["week"].values, 1 - df["arrest"].values
         >>> model = CoxPH.fit(x, df[["fin", "prio"]].values, c=c)
         >>> model.rmst(52, [[0, 0], [0, 10]])["rmst"].round(2)
-        array([47.13, 39.49])
+        array([46.72, 38.96])
         """
         return self._rmst(tau, Z, stratum=stratum)
 
@@ -1375,7 +1378,29 @@ class SemiParametricRegressionModel(
         """
         return LifeAtCovariates(self, Z, stratum=stratum)
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which rows' curves, of a fit with no finite maximum, do not
+        depend on the coefficients that ran off (``utils.wald_maximum``):
+        those that agree in their columns with every unit that failed
+        (``_ran_off`` has the argument). The fit marks those coefficients
+        with a ``nan`` variance."""
+        data = getattr(self, "_fit_data", None)
+        if not isinstance(data, dict) or "tl" not in data:
+            return False
+        estimated = onp.isfinite(onp.atleast_1d(self.params))
+        lost = onp.isnan(onp.diag(onp.atleast_2d(self.covariance())))
+        columns = onp.flatnonzero(estimated & lost).tolist()
+        if not at_its_limit(self, columns, data):
+            return False
+        if name == "param_cb":
+            names = list(self.parameter_names)
+            asked = given["name"]
+            return asked in names and names.index(asked) not in columns
+        rows = covariate_rows(self._prepare_Z(given["Z"]), self.params.size)
+        return rows_that_stay(rows, columns, data["Z"], data["c"])
+
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1596,6 +1621,7 @@ class SemiParametricRegressionModel(
         return lo
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -1780,6 +1806,7 @@ class SemiParametricRegressionModel(
         )
         return fits.values.reshape(len(fits.fits), u.size)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2170,6 +2197,7 @@ class SemiParametricRegressionModel(
         "0.28",
     )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The coefficients' covariance: the inverse of the observed
@@ -2199,6 +2227,7 @@ class SemiParametricRegressionModel(
             )
         return self._covariance
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The coefficients' standard errors, the square roots of the diagonal

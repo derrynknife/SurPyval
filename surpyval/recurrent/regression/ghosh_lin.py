@@ -62,6 +62,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import numeric_columns
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -93,6 +94,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
@@ -328,6 +330,7 @@ class GhoshLinModel(SerialisableMixin):
         """The support of each parameter: the whole line."""
         return [(None, None)] * self.beta.size
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The robust (sandwich) covariance of the coefficients: the sum over
@@ -353,6 +356,7 @@ class GhoshLinModel(SerialisableMixin):
         """
         return self._covariance.copy()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The square roots of the diagonal of :meth:`covariance`.
@@ -457,6 +461,7 @@ class GhoshLinModel(SerialisableMixin):
             self, np.ones(units.size, dtype=int), units, refit, zero
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -629,6 +634,7 @@ class GhoshLinModel(SerialisableMixin):
         return self._mean(*self._query(x, Z))
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,

@@ -52,6 +52,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names, numeric_columns
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -62,7 +63,7 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import no_wald_at_an_end, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     MAXIMUM_STATES,
@@ -90,6 +91,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -515,6 +517,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         k = int(np.isfinite(self.beta).sum()) + (not self.theta_given)
         return k, self.n_events
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``: the inverse of the observed
@@ -536,6 +539,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         """
         return self._covariance.copy()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The square roots of the diagonal of :meth:`covariance`.
@@ -654,6 +658,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         return engine, state, kept, mean, sd
 
     # -- bounds on the parameters -------------------------------------------
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -742,6 +747,8 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
             return aliased
         k = names.index(name)
         if method == "wald":
+            if name == "theta" and self.theta == 0 and not self.theta_given:
+                return no_wald_at_an_end(name, bound)
             return self._wald(k, alpha_ci, bound)
         if method == "lr":
             from surpyval.univariate.regression._likelihood_ratio import (
@@ -996,6 +1003,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
             return np.sqrt(np.where(var >= 0, var, np.nan))
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: Any,

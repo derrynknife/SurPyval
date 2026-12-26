@@ -217,8 +217,10 @@ def test_an_end_off_the_data_is_not_on_an_observation():
     assert model.params[2] < -1e6
     assert model.params[3] - data["x"].max() == pytest.approx(0.0264, abs=1e-3)
     assert model._no_maximum() is None
-    low, high = model.quantile_cb(0.5)
-    assert low < model.qf(0.5) < high
+    # Not refused: with no finite maximum the Wald bound is nan, and the
+    # warning names the likelihood-ratio one (which takes 90 s here)
+    with pytest.warns(UserWarning, match="Use method='lr'"):
+        assert np.isnan(model.quantile_cb(0.5)).all()
     # An end on its observation, or one with a shape below 1, still is
     seen, x = model.surv_data, data["x"]
     for beta, b in ((2.8, x.max() + 1e-10), (0.9, x.max() + 0.02)):

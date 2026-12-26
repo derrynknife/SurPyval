@@ -1231,9 +1231,14 @@ None}``. A held probability is not a parameter; it shows in
 Some cautions. The data must be able to tell a misreading from a move:
 that needs several visits a unit, close enough together that a
 there-and-back between two of them is unlikely, and enough units (a few
-hundred here). On small data, or with no misreadings to find, an
-estimated probability runs to 0; the fit then warns "No finite
-maximum" and names it: leave that pair out, or hold it at a value. The
+hundred here). On small data, or with no misreadings to find, the best
+value of a probability can be 0. The fit gives it as 0, the end of its
+range, and says so in a warning and in the printed model. It has no Wald
+bound (``nan``), and the other parameters' standard errors take it as
+known; its likelihood-ratio bound (``method="lr"``) runs from 0. An
+intensity estimated at 0 is reported in the same way. (One that covariates
+or ``pci`` periods act on is not: only an effect that grows without end
+takes it to 0, and the fit warns "No finite maximum".) The
 likelihood of a hidden Markov model can have more than one maximum;
 ``maximum`` verifies that the fit is one, and the search starts each
 probability at 0.1. A probability's bounds differ from ``msm``'s for a
@@ -1396,7 +1401,10 @@ not tell how fast: the hazards then grow without end, and the likelihood
 rises less and less. The search is stopped there, and so is the grid,
 after far more steps and points than data that settle the hazards need.
 The fit's ``maximum`` is then ``"unverified"`` or ``"no finite maximum"``,
-with a warning that says what was left. With exponential
+with a warning that says what was left. (``"not proven"`` says that the fit
+passed every check, not that no other is likelier: of 92 such fits to simulated
+visits, 3 had a likelier one that a search from other shapes found, by 0.1, 2.1
+and 4.1 in log-likelihood.) With exponential
 distributions it matches ``PanelMultiState`` and R ``msm`` to
 :math:`10^{-7}`; with Weibull hazards on the forward clock it matches R
 ``nhm`` (Titman 2011); on the reset clock it is checked against
@@ -1881,9 +1889,11 @@ Aalen-Johansen estimate, which is Markov by construction (for a
 non-Markov process its occupation probabilities are still consistent,
 Datta and Satten, 2001, but its transition probabilities from a later
 time are not). The Cox model has no expected length of stay, and on the reset clock it takes
-each row as a stay from its start (no ``carry_on``). Covariates that change over a stay are taken by
-``ParametricMultiStateRegression`` only (not by the Cox or panel models),
-and predictions along a covariate path on the forward clock only.
+each row as a stay from its start (no ``carry_on``). On the forward clock
+the Cox model takes a covariate that changes over a stay as the stay cut
+into rows at the changes, and has no argument for it nor predictions along a
+covariate path; ``ParametricMultiStateRegression`` has both (the path on the
+forward clock only), and the panel models neither.
 
 References
 ----------

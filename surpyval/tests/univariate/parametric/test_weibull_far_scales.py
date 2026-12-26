@@ -55,3 +55,61 @@ def test_ordinary_scales_are_as_they_were():
             sp.Weibull.log_sf(X, alpha, beta).tolist()
             == (-((X / alpha) ** beta)).tolist()
         )
+
+
+#: A scale that the search met on 131 late entries with a hazard ratio of 0.3,
+#: where ``43.4 / alpha`` is more than the largest double
+FAR = (1.494452102565073e-307, 0.007742032470626186)
+
+
+@pytest.mark.parametrize("ages", [[5.0, 43.4], [0.0, 5.0, 43.4]])
+def test_an_age_over_the_scale_that_no_double_holds(ages):
+    """The survival at 43.4 was 0 and its log -inf; with an age of 0 beside
+    it, every function was still so."""
+    x = np.array(ages)
+    alpha, beta = (mpmath.mpf(v) for v in FAR)
+    with mpmath.workdps(50):
+        t = [(mpmath.mpf(v) / alpha) ** beta for v in ages if v]
+        t = [mpmath.mpf(0)] * (len(ages) - len(t)) + t
+        expected = {
+            "sf": [mpmath.exp(-v) for v in t],
+            "ff": [-mpmath.expm1(-v) for v in t],
+            "Hf": t,
+            "log_sf": [-v for v in t],
+            "hf": [beta / v * w if v else mpmath.inf for v, w in zip(ages, t)],
+        }
+        expected["df"] = [
+            h * s for h, s in zip(expected["hf"], expected["sf"])
+        ]
+    for name, values in expected.items():
+        np.testing.assert_allclose(
+            getattr(sp.Weibull, name)(x, *FAR),
+            [float(v) for v in values],
+            rtol=1e-12,
+            err_msg=name,
+        )
+
+
+def test_the_slope_beside_an_age_of_0():
+    """An age of 0 has a survival of 1 whatever the parameters are."""
+
+    def total(u, x):
+        return anp.sum(sp.Weibull.log_sf(x, u[0], u[1]))
+
+    at = np.array([1e-200, 0.05])
+    alone = grad(total)(at, X)
+    assert np.isfinite(alone).all() and (alone != 0).all()
+    assert grad(total)(at, np.r_[0.0, X]).tolist() == alone.tolist()
+
+
+def test_the_other_functions_at_ordinary_scales_are_as_they_were():
+    for alpha, beta in ((10.0, 2.0), (1e-3, 0.7), (1e9, 3.0)):
+        t = (X / alpha) ** beta
+        power = (X / alpha) ** (beta - 1)
+        assert sp.Weibull.sf(X, alpha, beta).tolist() == np.exp(-t).tolist()
+        assert sp.Weibull.ff(X, alpha, beta).tolist() == (
+            (-np.expm1(-t)).tolist()
+        )
+        assert sp.Weibull.hf(X, alpha, beta).tolist() == (
+            (beta / alpha * power).tolist()
+        )

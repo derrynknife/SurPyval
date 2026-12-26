@@ -523,6 +523,13 @@ The checks of an accelerated failure time model
 ``functional_form``
     As for the proportional hazards model, of log time.
 
+A penalised fit (``penalizer=``) of either family leaves out the
+likelihood-ratio tests (proportional hazards, common shape, functional form),
+which would test the unpenalised model, and ``influence``, which is measured
+in standard errors it does not have; a note in the report says so. To test
+the model, diagnose the same fit without the penalty, on covariates chosen
+before seeing the data.
+
 The advice: a time-varying effect (``fit_tvc``), an AFT model or, for a
 binary or categorical covariate, a stratified Cox model for a covariate
 that breaks proportional hazards; each level fitted on its own, or a Cox
@@ -860,7 +867,8 @@ Counts (``n``), delayed entry (``tl``), ``fit_from_df`` and formulas,
 ``center=True``, fixed parameters and, for the parametric models,
 time-varying covariates (``fit_tvc``). ``diagnose()`` refuses, saying
 what to do: a model restored with ``from_dict`` (it has no data), one
-with an aliased coefficient, one whose fit has no finite maximum and a
+with an aliased coefficient, a penalised fit (``penalizer=``: every check here
+is a test, and it has none), one whose fit has no finite maximum and a
 parametric model fitted to left- or interval-censored or right-truncated
 data, whose rows cannot be split at the cut times. That last refusal is
 permanent: fit the PH and AFT models with the same baseline to the same
@@ -2074,9 +2082,11 @@ frailty, the AIC of each baseline and the marginal Cox-Snell residuals:
     fig = d.plot()
 
 With the disease type as well the frailty vanishes: the Cox frailty
-model's variance is 0, and the report advises the model without it.
+model's variance is 0, which the fit says in a warning, and the report
+advises the model without it.
 
 .. jupyter-execute::
+    :stderr:
 
     kidney['pkd'] = (kidney['disease'] == 'PKD').astype(float)
     cox = surv.CoxFrailty.fit_from_df(

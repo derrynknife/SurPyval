@@ -57,6 +57,7 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
@@ -76,6 +77,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.wald_maximum import wald_by_name_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1468,6 +1470,7 @@ class PanelCountMCF(SerialisableMixin):
         return step_lookup(panel.grid, lam, self.x, "step")
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,
@@ -1945,6 +1948,7 @@ class PanelCountRegression(SerialisableMixin):
         """Every coefficient is unbounded."""
         return [(None, None)] * self.n_covariates
 
+    @says_its_state
     def standard_errors(
         self, n_boot: int = 1000, random_state: Any = None
     ) -> npt.NDArray:
@@ -1969,6 +1973,7 @@ class PanelCountRegression(SerialisableMixin):
                 out[k] = float(np.std(col, ddof=1))
         return out
 
+    @wald_by_name_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2071,6 +2076,7 @@ class PanelCountRegression(SerialisableMixin):
         return np.asarray(percentile_bounds(col, alpha_ci, bound))
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,

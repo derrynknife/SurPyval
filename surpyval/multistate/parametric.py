@@ -39,6 +39,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -54,6 +55,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1144,6 +1146,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             ]
         )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of every transition's parameter estimates, in the
@@ -1170,6 +1173,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         self._add_shared(covs, out)
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
         roots of the diagonal of :meth:`covariance`."""
@@ -1663,6 +1667,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         added = [
             (m, n) for m, n in zip(self._models(), names) if is_additive(m)
         ]
+        if not added:
+            self._warn_no_value(count, size)
+            return
         named = " and ".join(repr(n) for _, n in added)
         later = (
             ""
@@ -1679,6 +1686,37 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             "fit a proportional hazards model"
             f"{ph_model_named(added[0][0].distribution)}, which has no such "
             "limit.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _warn_no_value(self, count: int, size: int) -> None:
+        """The warning that the prediction is ``nan`` at ``count`` of the
+        ``size`` times with no additive hazard to be outside the support
+        of: a hazard goes from almost 0 to past the largest float between
+        two instants, and no grid of times can follow it."""
+        from surpyval.utils.warnings import caller_stacklevel
+
+        names = [
+            repr(n)
+            for m, n in zip(
+                self._models(), self.transitions.transition_names()
+            )
+            if getattr(m, "maximum", None) == "no finite maximum"
+        ]
+        which = (
+            f" The fit of {' and '.join(names)} has no finite maximum: "
+            "its warning says what to do."
+            if names
+            else ""
+        )
+        warnings.warn(
+            f"The prediction could not be worked out at {count} of the "
+            f"{size} queried times, and is nan there: the hazard of a "
+            "transition goes from almost 0 to past the largest number a "
+            f"float holds within an instant.{which} Query earlier times, or "
+            "fit that transition with a distribution of fewer parameters, "
+            "such as the Exponential.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -2421,6 +2459,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2594,6 +2633,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,
@@ -3571,6 +3611,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3690,6 +3731,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,

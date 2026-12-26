@@ -58,6 +58,7 @@ from surpyval.univariate.regression._no_maximum import (
     PENALISE_IT,
     refusal_wanted,
 )
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 
@@ -203,10 +204,10 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     )
     span, square = y - w, 0.5 * (y - w) * (y + w)
     # (a full set of columns: a combination of the others changes nothing)
-    _, held, V = np.linalg.svd(X, full_matrices=False)
+    _, held, V = finite_svd(X, full_matrices=False)
     basis = V[held > 1e-10 * held[0]].T
     X, at = X @ basis, at @ basis
-    theta = np.linalg.lstsq(
+    theta = finite_lstsq(
         X, np.full(len(X), np.log(v.size / span.sum())), rcond=None
     )[0]
     seen = at.sum(axis=0)
@@ -226,7 +227,7 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     slope = float(v.sum() - rate @ square)
     # How far off the best rate can still be, and what it is worth
     score = seen - X.T @ (rate * span)
-    off = np.linalg.lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
+    off = finite_lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
     error = 10.0 * abs(float((X.T @ (rate * square)) @ off))
     return slope + error > _TIE * v.size * -float(w.min())
 

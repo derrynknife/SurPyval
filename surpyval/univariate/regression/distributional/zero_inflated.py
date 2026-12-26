@@ -59,6 +59,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
@@ -1298,7 +1299,7 @@ class ZeroInflatedModel(DistributionalRegressionModel):
             return False
         start = root @ along * need / size
         # (the directions at right angles to ``along`` leave f0 as it is)
-        others = root @ onp.linalg.svd(along.reshape(1, -1))[2][1:].T
+        others = root @ finite_svd(along.reshape(1, -1))[2][1:].T
         least = search.neg_ll(params)
 
         def drop(v: npt.NDArray) -> float:

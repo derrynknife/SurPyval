@@ -89,7 +89,11 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
-from surpyval.utils.linalg import delta_method_se, log_transformed_cb
+from surpyval.utils.linalg import (
+    delta_method_se,
+    log_transformed_cb,
+    no_wald_at_an_end,
+)
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -112,6 +116,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     ignoring_warnings,
@@ -440,7 +445,8 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         found_at = maximise(
             data, h, dists, kept, start, coefficient_names(p, names, [])
         )
-        out.params = found_at["params"]
+        # (a theta held at 0 comes back from its log scale as -0)
+        out.params = found_at["params"] + 0.0
         out.maximum = found_at["maximum"]
         if found_at["theta_zero"]:
             _warn_theta_zero(len(h.items))
@@ -1493,6 +1499,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1572,6 +1579,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1618,6 +1626,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -1663,6 +1672,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -1708,6 +1718,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def correlation_cb(
         self,
         x: ArrayLike,
@@ -1805,6 +1816,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         out[(r == 0) & (x != 0)] = np.nan
         return out
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1884,6 +1896,8 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
             return aliased
         if method == "wald":
             self._check_inference()
+            if name == "theta" and self.theta == 0:
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[names.index(name)]:
                 return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)

@@ -89,6 +89,8 @@ from surpyval.univariate.trials_maximum import (
     turned,
     warn_state,
 )
+from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.shapes import numeric_array
@@ -98,6 +100,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
@@ -602,8 +605,9 @@ def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
             "Right truncation (a finite tr) is not taken: the likelihood "
             "of a life seen only if it failed by tr divides by F(tr), which "
             "is not a product of Bernoulli trials. Fit the units without it "
-            "(their tr infinite), or fit a parametric life with "
-            "surpyval.DiscreteWeibull or surpyval.Geometric, which take tr."
+            "(their tr infinite), or fit a parametric life, which takes tr: "
+            "surpyval.PH(surpyval.DiscreteWeibull) with the covariates, or "
+            "surpyval.DiscreteWeibull without."
         )
     if np.any(x != np.floor(x)) or np.any(~np.isfinite(x)):
         raise ValueError(
@@ -637,8 +641,9 @@ _CENSORING = (
     "are not taken: their likelihood, S(l) - S(r), is not a product of "
     "Bernoulli trials. For the grouped proportional hazards model "
     "(cloglog) fit surpyval.IntervalCoxPH to the counts as intervals; "
-    "otherwise fit a parametric life (surpyval.DiscreteWeibull, "
-    "surpyval.Geometric), which takes every kind of censoring."
+    "otherwise fit a parametric life, which takes every kind of censoring: "
+    "surpyval.PH(surpyval.DiscreteWeibull) with the covariates, or "
+    "surpyval.DiscreteWeibull without."
 )
 
 
@@ -798,7 +803,7 @@ def _undetermined(
             total = np.bincount(at, weights=centred[:, j], minlength=design.q)
             centred[:, j] -= (total / size)[at]
     elif baseline == "log":
-        centred = centred - B @ np.linalg.lstsq(B, centred, rcond=None)[0]
+        centred = centred - B @ finite_lstsq(B, centred, rcond=None)[0]
     spread = np.sum((rows - rows.mean(axis=0)) ** 2, axis=0)
     return aliased_columns(
         centred.T @ centred,
@@ -869,6 +874,7 @@ class CountModelMixin(SerialisableMixin):
         is unbounded."""
         return [(None, None)] * self.params.size
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`."""
         with np.errstate(invalid="ignore"):
@@ -1242,6 +1248,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         information of the person-period likelihood, as R's ``vcov`` of
@@ -1432,6 +1439,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         H, _ = self._curve.along(k, j, self._design.at(rows))
         return shaped(np.exp(-H))
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: Any,
@@ -1516,6 +1524,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
 
     # -- bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -1935,6 +1944,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         start = len(names) - self.beta.size
         return [names[start + j] for j in self.aliased.tolist()]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | int,
@@ -2396,7 +2406,7 @@ def _held(
         try:
             sol = np.linalg.solve(K, rhs)
         except np.linalg.LinAlgError:
-            sol = np.linalg.lstsq(K, rhs, rcond=None)[0]
+            sol = finite_lstsq(K, rhs, rcond=None)[0]
         step, mu = sol[:p], sol[p]
         nu = float(mu)
         size = float(step @ info @ step)

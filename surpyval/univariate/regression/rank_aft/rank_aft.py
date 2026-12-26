@@ -155,6 +155,8 @@ import numpy.typing as npt
 from scipy.special import ndtr
 from scipy.stats import norm
 
+from surpyval.utils.linalg import finite_lstsq
+
 if TYPE_CHECKING:
     import pandas as pd
 
@@ -485,7 +487,7 @@ def _newton(
         try:
             step = np.linalg.solve(hess, grad)
         except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(hess, grad, rcond=None)[0]
+            step = finite_lstsq(hess, grad, rcond=None)[0]
         t = 1.0
         while True:
             trial = gamma - t * step

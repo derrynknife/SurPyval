@@ -5,6 +5,7 @@ from surpyval.univariate.regression.accelerated_life.lifemodel import (
     LifeModel,
     LinearForm,
 )
+from surpyval.utils.linalg import finite_lstsq
 
 
 class PowerExponential_(LifeModel):
@@ -68,7 +69,7 @@ class PowerExponential_(LifeModel):
         A[:, 1] = 1.0 / A[:, 1]
         A[:, 2] = np.log(A[:, 2])
         y = np.log(life)
-        c, a, n = np.linalg.lstsq(A, y, rcond=None)[0]
+        c, a, n = finite_lstsq(A, y, rcond=None)[0]
         return [np.exp(c), a, n]
 
     def _stress_terms(

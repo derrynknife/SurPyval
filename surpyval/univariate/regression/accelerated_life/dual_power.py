@@ -5,6 +5,7 @@ from surpyval.univariate.regression.accelerated_life.lifemodel import (
     LifeModel,
     LinearForm,
 )
+from surpyval.utils.linalg import finite_lstsq
 
 
 class DualPower_(LifeModel):
@@ -61,7 +62,7 @@ class DualPower_(LifeModel):
         A = np.atleast_2d(Z)
         A = np.hstack([np.ones(Z.shape[0]).reshape(-1, 1), np.log(Z)])
         y = np.log(life)
-        c, m, n = np.linalg.lstsq(A, y, rcond=None)[0]
+        c, m, n = finite_lstsq(A, y, rcond=None)[0]
         return [np.exp(c), m, n]
 
     def _stress_terms(

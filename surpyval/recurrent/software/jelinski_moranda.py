@@ -1055,7 +1055,11 @@ class JelinskiMorandaModel(SerialisableMixin):
                 "x is time ahead of now, so it cannot be negative; got "
                 "{}".format(values[values < 0][:5])
             )
-        return np.exp(-self.current_rate() * values)
+        rate = self.current_rate()
+        # (no fault left: no failure, however long the time)
+        if not rate:
+            return np.where(np.isnan(values), np.nan, 1.0)
+        return np.exp(-rate * values)
 
     def cif(self, x: ArrayLike) -> np.ndarray:
         """
@@ -1259,7 +1263,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             wald_undefined,
             warn_wald_undefined,
         )
-        from surpyval.utils.warnings import caller_stacklevel
 
         method, quantity = what
         g = np.asarray(gradient, dtype=float)
@@ -1269,7 +1272,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             warn_wald_undefined(
                 quantity,
                 reason,
-                stacklevel=caller_stacklevel(),
                 advice="method='lr' (the default) needs no variance",
             )
             return np.full(2 if bound == "two-sided" else 1, np.nan)

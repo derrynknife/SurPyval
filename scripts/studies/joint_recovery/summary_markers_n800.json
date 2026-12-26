@@ -1,0 +1,190 @@
+{
+ "design": "The rerun at 800 items (``ITEMS=800``; design fixed 26 Nov 2026, before\nit ran): the same fleets four times the size, 200 of them (seeds 3200 to\n3399, so none is a fleet of the first run grown), the same fit, written\nto ``results_markers_n800.jsonl`` and ``summary_markers_n800.json``. It\nasks whether the vibration effect's bias at 200 items (+3.3%, Monte\nCarlo se 1.0%) shrinks as 1/n, to about +0.8% (se about 0.5%), as the\none-marker log-link bias did. Each fit takes about four times as long\nas at 200 items (about four minutes), so the run is about seven hours\non two processes.\n",
+ "items": 800,
+ "fits": 200,
+ "verified": 200,
+ "failed": 0,
+ "median_seconds": 722.9176629781723,
+ "parameters": {
+  "vibration.a": {
+   "truth": 3.0,
+   "mean": 2.9963604504568457,
+   "bias": -0.0036395495431542635,
+   "bias_mc_se": 0.0017058194085241504,
+   "relative_bias": -0.001213183181051421,
+   "coverage_95": 0.93,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "vibration.b": {
+   "truth": 0.0027397260273972603,
+   "mean": 0.0027391489189853807,
+   "bias": -5.771084118796031e-07,
+   "bias_mc_se": 3.930705733493703e-06,
+   "relative_bias": -0.00021064457033605514,
+   "coverage_95": 0.935,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "temperature.a": {
+   "truth": 60.0,
+   "mean": 59.99222295782755,
+   "bias": -0.007777042172449455,
+   "bias_mc_se": 0.009864413680921919,
+   "relative_bias": -0.00012961736954082427,
+   "coverage_95": 0.96,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "temperature.b": {
+   "truth": 0.0136986301369863,
+   "mean": 0.013691757037273678,
+   "bias": -6.873099712622829e-06,
+   "bias_mc_se": 2.4909776175812667e-05,
+   "relative_bias": -0.0005017362790214665,
+   "coverage_95": 0.94,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "sd_vibration.a": {
+   "truth": 0.6,
+   "mean": 0.5982717916739136,
+   "bias": -0.0017282083260863335,
+   "bias_mc_se": 0.0013090032147160203,
+   "relative_bias": -0.0028803472101438894,
+   "coverage_95": 0.92,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "sd_vibration.b": {
+   "truth": 0.0013698630136986301,
+   "mean": 0.0013708327851111772,
+   "bias": 9.697714125470915e-07,
+   "bias_mc_se": 3.3287224406247254e-06,
+   "relative_bias": 0.0007079331311593768,
+   "coverage_95": 0.935,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "sd_temperature.a": {
+   "truth": 4.0,
+   "mean": 3.9945333332278192,
+   "bias": -0.005466666772180773,
+   "bias_mc_se": 0.0077227571406693445,
+   "relative_bias": -0.0013666666930451932,
+   "coverage_95": 0.96,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "sd_temperature.b": {
+   "truth": 0.00821917808219178,
+   "mean": 0.008196560297401106,
+   "bias": -2.2617784790674236e-05,
+   "bias_mc_se": 1.8626685530120955e-05,
+   "relative_bias": -0.0027518304828653656,
+   "coverage_95": 0.935,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "vibration.sd_noise": {
+   "truth": 0.5,
+   "mean": 0.5000025286991097,
+   "bias": 2.5286991096606926e-06,
+   "bias_mc_se": 0.0002243862073618875,
+   "relative_bias": 5.057398219321385e-06,
+   "coverage_95": 0.925,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "temperature.sd_noise": {
+   "truth": 2.0,
+   "mean": 2.0008795735029383,
+   "bias": 0.0008795735029383245,
+   "bias_mc_se": 0.0012551165875997114,
+   "relative_bias": 0.00043978675146916224,
+   "coverage_95": 0.965,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "alpha": {
+   "truth": 800.0,
+   "mean": 802.0598152318786,
+   "bias": 2.059815231878588,
+   "bias_mc_se": 1.7292457695861256,
+   "relative_bias": 0.0025747690398482347,
+   "coverage_95": 0.95,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "beta": {
+   "truth": 2.0,
+   "mean": 2.007901569197632,
+   "bias": 0.007901569197632075,
+   "bias_mc_se": 0.007959973992451247,
+   "relative_bias": 0.003950784598816037,
+   "coverage_95": 0.945,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "vibration.marker_effect": {
+   "truth": 0.8,
+   "mean": 0.8064748455080157,
+   "bias": 0.006474845508015692,
+   "bias_mc_se": 0.003916010549658071,
+   "relative_bias": 0.008093556885019615,
+   "coverage_95": 0.94,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "temperature.marker_effect": {
+   "truth": 0.08,
+   "mean": 0.08036010973916788,
+   "bias": 0.00036010973916787703,
+   "bias_mc_se": 0.0006334783658648646,
+   "relative_bias": 0.004501371739598463,
+   "coverage_95": 0.935,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_vibration.a_vibration.b": {
+   "truth": 0.2,
+   "mean": 0.2021527079438907,
+   "bias": 0.0021527079438906915,
+   "bias_mc_se": 0.003049826741307683,
+   "relative_bias": 0.010763539719453458,
+   "coverage_95": 0.955,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_vibration.a_temperature.a": {
+   "truth": 0.5,
+   "mean": 0.5003303708359865,
+   "bias": 0.0003303708359865265,
+   "bias_mc_se": 0.001888717073178083,
+   "relative_bias": 0.000660741671973053,
+   "coverage_95": 0.975,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_vibration.a_temperature.b": {
+   "truth": 0.0,
+   "mean": 0.0026565972529784517,
+   "bias": 0.0026565972529784517,
+   "bias_mc_se": 0.0030803315690634907,
+   "relative_bias": null,
+   "coverage_95": 0.95,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_vibration.b_temperature.a": {
+   "truth": 0.0,
+   "mean": 0.0005318175830619701,
+   "bias": 0.0005318175830619701,
+   "bias_mc_se": 0.0029919125391609518,
+   "relative_bias": null,
+   "coverage_95": 0.955,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_vibration.b_temperature.b": {
+   "truth": 0.3,
+   "mean": 0.30356767108687466,
+   "bias": 0.0035676710868746686,
+   "bias_mc_se": 0.0029492661111168057,
+   "relative_bias": 0.011892236956248897,
+   "coverage_95": 0.945,
+   "coverage_mc_se": 0.015411035007422441
+  },
+  "corr_temperature.a_temperature.b": {
+   "truth": 0.1,
+   "mean": 0.09666312328694829,
+   "bias": -0.0033368767130517174,
+   "bias_mc_se": 0.002939342320993677,
+   "relative_bias": -0.033368767130517174,
+   "coverage_95": 0.96,
+   "coverage_mc_se": 0.015411035007422441
+  }
+ }
+}

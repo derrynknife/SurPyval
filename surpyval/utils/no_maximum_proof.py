@@ -73,6 +73,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
+
 #: A row this close to not moving, in the columns' own spread, is taken as
 #: not moving, for the exact arithmetic to confirm.
 _STILL = 1e-7
@@ -392,7 +394,7 @@ def _programme(model: Model, rows: Rows, spread: bool) -> _Programme:
     basis, clear = np.eye(size), True
     if len(still) and size:
         r = np.linalg.qr(still, mode="r")
-        _, held, V = np.linalg.svd(r)
+        _, held, V = finite_svd(r)
         limit = max(still.shape) * np.finfo(float).eps * held[0]
         clear = not np.any((held > limit) & (held <= 1e4 * limit))
         basis = V[int(np.sum(held > limit)) :].T
@@ -1068,7 +1070,7 @@ def _level(model: Model, rows: Rows) -> npt.NDArray | None:
     programme = _programme(model, rows, True)
     ages = programme.falls[:, 1]
     others = np.delete(programme.falls, 1, axis=1)
-    mix = np.linalg.lstsq(others, -ages, rcond=None)[0]
+    mix = finite_lstsq(others, -ages, rcond=None)[0]
     if np.max(np.abs(others @ mix + ages)) > _STILL:
         return None
     d = np.insert(mix, 1, 1.0)

@@ -297,7 +297,10 @@ Estimation
 
     A share or an offset whose best value is the end of its range is
     returned exactly there, not where the search stopped short of it
-    (``univariate/parametric/test_ends_of_the_range.py``).
+    (``univariate/parametric/test_ends_of_the_range.py``). So is a panel
+    multi-state model's intensity or probability of 0, a maximum at the end
+    of the range and not a parameter that runs off
+    (``multistate/test_panel_at_an_end.py``).
 
 13. **Failure is never silent.** An optimiser that does not converge warns,
     and a fit never quietly returns its starting values.
@@ -310,7 +313,11 @@ Estimation
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
     with no finite maximum is refused where that is proven from the data,
-    and otherwise warns so (#392), whatever the model. And by
+    and otherwise warns so (#392), whatever the model. A Wald bound of a
+    fit with none is ``nan``, with one warning, unless what it bounds does
+    not depend on what ran off (``utils/wald_maximum.py``;
+    ``test_wald_without_maximum.py`` compares those that stay with the fit
+    of the data that are left). And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and

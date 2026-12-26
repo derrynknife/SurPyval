@@ -99,10 +99,10 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     def _phi(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
         return LogLinearPhi.phi(Z, *phi_params)
 
-    def ages_in_range(
+    def _ages_in_range(
         self, x: npt.NDArray, Z: npt.NDArray, *params: float
     ) -> npt.NDArray:
-        """``RegressionFitter.ages_in_range``, and whether ``phi`` and
+        """``RegressionFitter._ages_in_range``, and whether ``phi`` and
         ``F_0``, whose ratio the odds are, have their digits."""
         ages, dist_params, phi = split_log_linear(self, x, Z, params)
         factors = [phi, self.ff_dist(ages, *dist_params)]
@@ -205,12 +205,12 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_F0 = _log_far_out(F0, self.dist.log_ff, x, dist_params)
         return log_F0 - np.log(F0 + phi * S0)
 
-    def phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
+    def _phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
         """The odds multiplier at the rows ``Z``."""
         return self._phi(Z, *phi_params)
 
     @staticmethod
-    def baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
+    def _baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
         """The baseline cumulative hazard at the time where the model's,
         with the multiplier ``phi``, is ``h``."""
         return np.logaddexp(0.0, np.log(phi) + h + np.log(-np.expm1(-h)))
@@ -235,14 +235,14 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
             - log_D(x)
         )
 
-    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """``log F`` where ``F`` is below the smallest numbers: there it is
         ``F_0 / phi``, with the baseline's own ``log F_0``
         (``_likelihood.log_window``)."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         return self.dist.log_ff(x, *dist_params) - np.log(phi)
 
-    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density there, ``f_0 / phi``."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         return self.dist.log_df(x, *dist_params) - np.log(phi)

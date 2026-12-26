@@ -108,6 +108,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import check_c_and_e, check_e_and_x, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -150,6 +151,10 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_outside_unit_interval,
     warn_past_tested,
+)
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -1048,6 +1053,7 @@ class ParametricCompetingRisksRegression(
         )
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the parameter estimates, named by
@@ -1073,6 +1079,7 @@ class ParametricCompetingRisksRegression(
         )
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the estimates, the square roots of the
         diagonal of :meth:`covariance`."""
@@ -1149,6 +1156,18 @@ class ParametricCompetingRisksRegression(
 
     # -- confidence bounds --------------------------------------------------
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): as the causes' own models
+        say, the one cause's for a net function and every cause's for the
+        others, which are functions of them all."""
+        event, on = given.get("event"), given.get("on", "cif")
+        if event is not None and on != "cif" and event in self.models:
+            return stays_in_every_part([self.models[event]], name, given)
+        parts = [self.models[k] for k in self.causes]
+        return stays_in_every_part(parts, name, given)
+
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

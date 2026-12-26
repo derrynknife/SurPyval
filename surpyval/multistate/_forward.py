@@ -227,8 +227,9 @@ def _step_values(
     q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
-    omega = _generators(Hb - Ha, frm, to, k, signed=signed)
     with np.errstate(over="ignore", invalid="ignore"):
+        # (past the largest number the increment is nan, and said so)
+        omega = _generators(Hb - Ha, frm, to, k, signed=signed)
         comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
         # (a generator with elements below 0 off its diagonal has
         # "probabilities" that grow: over a step far too long for its

@@ -146,6 +146,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.quantile_bounds import (
@@ -168,6 +169,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -445,7 +447,7 @@ def _solve(
         try:
             step = np.linalg.solve(I_, U)
         except np.linalg.LinAlgError:
-            step = np.linalg.lstsq(I_, U, rcond=None)[0]
+            step = finite_lstsq(I_, U, rcond=None)[0]
         size = float(np.linalg.norm(U))
         t = 1.0
         while True:
@@ -611,7 +613,7 @@ def _collapsed(
     units (``unit``, :func:`_units`), and the inverse of ``info`` over the
     other directions (the coefficients held along the collapsed ones)."""
     scale = np.outer(unit, unit)
-    left, size, right = np.linalg.svd(info / scale)
+    left, size, right = finite_svd(info / scale)
     low = ~(size > floor)
     off = np.flatnonzero(np.any(np.abs(left[:, low]) > 1e-3, axis=1))
     inverse = (right[~low].T / size[~low]) @ left[:, ~low].T / scale
@@ -647,7 +649,7 @@ def _undetermined(
     for step in (0.0, 0.5, -0.7):
         beta = step / reach / np.arange(1, p + 1)
         info = _pieces(x, c, n, tl, Xs, Z - centre, beta, times)["I"]
-        left, size, _ = np.linalg.svd(info / np.outer(unit, unit))
+        left, size, _ = finite_svd(info / np.outer(unit, unit))
         low = size <= _rounding(x.size)
         if not np.any(low):
             return np.zeros(0, dtype=int)
@@ -1023,6 +1025,7 @@ class CoxAalenModel(
             alpha_ci,
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | None = None,
@@ -1171,6 +1174,7 @@ class CoxAalenModel(
             columns=[self.term_names[j] for j in cols],
         )
 
+    @wald_needs_a_maximum
     def cumulative_coefficients_cb(
         self,
         x: npt.ArrayLike | None = None,
@@ -1376,6 +1380,10 @@ class CoxAalenModel(
         H_star = np.where(bad, np.nan, np.where(x <= 0, 0.0, H_star))
         return H_star, H, X, Zm, x, risk
 
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.additive.size + self.multiplicative.size)
+
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """
@@ -1461,6 +1469,7 @@ class CoxAalenModel(
         var = np.where(self._index(t) >= 0, var, 0.0)
         return np.sqrt(np.maximum(var, 0.0))
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1540,6 +1549,7 @@ class CoxAalenModel(
     # -- the bootstrap ----------------------------------------------------
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,

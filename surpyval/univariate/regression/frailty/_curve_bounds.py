@@ -35,8 +35,10 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    not_a_caller,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from .._prediction import paired_probabilities
 from .families import kendall_tau
@@ -80,7 +82,7 @@ def refuses_group(method: F) -> F:
             f"group not yet seen, or use {one}."
         )
 
-    return wrapper  # type: ignore[return-value]
+    return not_a_caller(wrapper)
 
 
 def _quantiles(
@@ -173,6 +175,7 @@ class FrailtyBoundsMixin:
             )
         return self._covariate_rows(Z)
 
+    @wald_needs_a_maximum
     def kendall_tau_cb(
         self: Any,
         alpha_ci: float = 0.05,
@@ -288,6 +291,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
 
     @refuses_group
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self: Any,
         x: npt.ArrayLike,
@@ -402,6 +406,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
 
     @refuses_group
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self: Any,
         p: npt.ArrayLike,
@@ -463,6 +468,7 @@ class CurveBoundsMixin(FrailtyBoundsMixin):
 
     @refuses_group
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cs_cb(
         self: Any,
         x: npt.ArrayLike,

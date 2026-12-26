@@ -56,6 +56,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
 
@@ -887,9 +888,9 @@ def flat_of(d: int, equations: "list[tuple[Any, float]]") -> Flat:
         return Flat(onp.eye(d), onp.zeros(d))
     C = onp.array([row for row, _ in equations], dtype=float)
     e = onp.array([right for _, right in equations], dtype=float)
-    k = onp.linalg.lstsq(C, e, rcond=None)[0]
+    k = finite_lstsq(C, e, rcond=None)[0]
     # The directions that leave every equation as it is
-    V = onp.linalg.svd(C)[2]
+    V = finite_svd(C)[2]
     return Flat(V[len(equations) :].T, k)
 
 

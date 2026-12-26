@@ -76,6 +76,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.bayes.transforms import Transform
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -478,7 +479,7 @@ class PathTarget(Target):
             left = []
             for k in self.whole:
                 X = self.design(self.times[k])
-                line = np.linalg.lstsq(X, sample[k], rcond=None)[0]
+                line = finite_lstsq(X, sample[k], rcond=None)[0]
                 left.append(sample[k] - X @ line)
             every = np.concatenate(left)
             return float(np.max(np.abs(every)) / np.sqrt(np.mean(every**2)))

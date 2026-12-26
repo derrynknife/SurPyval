@@ -79,11 +79,12 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -98,6 +99,10 @@ from surpyval.utils.validation import (
     check_option,
     no_covariance_error,
     warn_past_tested,
+)
+from surpyval.utils.wald_maximum import (
+    wald_by_name_needs_a_maximum,
+    wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -454,7 +459,7 @@ class _Fit:
         # directions the likelihood sees.
         try:
             inner = (
-                np.linalg.pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
+                finite_pinv(Hdd, rcond=1e-10, hermitian=True) @ Hbd.T
                 if free.any()
                 else 0.0
             )
@@ -507,7 +512,7 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     try:
         cov = np.linalg.inv(info)
     except np.linalg.LinAlgError:
-        cov = np.linalg.pinv(info)
+        cov = finite_pinv(info)
     bad = ~(np.diag(cov) > 0)
     cov[bad, :] = np.nan
     cov[:, bad] = np.nan
@@ -1560,6 +1565,7 @@ class CoxNPMLEModel(
             )
         return self._covariance
 
+    @says_its_state
     def covariance(
         self,
         method: str = "profile",
@@ -1595,6 +1601,7 @@ class CoxNPMLEModel(
             return cov
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(
         self,
         method: str = "profile",
@@ -1678,6 +1685,7 @@ class CoxNPMLEModel(
             self._boot[key] = (res, fits)
         return res
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2074,6 +2082,7 @@ class CoxNPMLEModel(
         return bool(allowed.any() if cause is None else allowed[cause].any())
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

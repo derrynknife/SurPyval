@@ -19,6 +19,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -677,10 +678,10 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
         else:
             if rr == "y":
                 x_pp = x_pp[:, np.newaxis]
-                failure_rate = np.linalg.lstsq(x_pp, y_pp, rcond=None)[0]
+                failure_rate = finite_lstsq(x_pp, y_pp, rcond=None)[0]
             elif rr == "x":
                 y_pp = y_pp[:, np.newaxis]
-                mttf = np.linalg.lstsq(y_pp, x_pp, rcond=None)[0]
+                mttf = finite_lstsq(y_pp, x_pp, rcond=None)[0]
                 failure_rate = 1.0 / mttf
             return {"params": np.array([failure_rate[0]])}
 

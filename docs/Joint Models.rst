@@ -2488,7 +2488,16 @@ refused for a model of several.
   -0.9% (1.5%), the noise sds and the paths' spreads within 0.3%. The
   marker effect's small-sample bias is of the size the one-marker
   studies found for the log-link path at 300 items (+2.0%), which
-  shrank with more items there; not run at a larger size here.
+  shrank with more items there.
+- The same study with 800 items a fleet (200 other fleets, the design
+  and seeds fixed before it ran; run 2026-12-26), to see whether that
+  bias shrinks as one over the number of items, to +0.8%: it was +0.8%
+  (Monte Carlo se 0.5%). All 200 fits passed every check of their
+  maximum (12 minutes each, the median). The intervals covered the truth
+  92.0% to 97.5% of the time (Monte Carlo se 1.5%): the effects 94.0%
+  (vibration) and 93.5% (temperature). Biases are within two Monte Carlo
+  errors but the vibration's mean start, -0.12% (0.06%); ``alpha``'s is
+  +0.3% (0.2%).
 - On the Mayo PBC trial (``pbc2``: 312 patients, 140 deaths; log
   bilirubin and albumin, each a line in years with a level and a rate of
   each patient's own, the four correlated; the hazard in both current

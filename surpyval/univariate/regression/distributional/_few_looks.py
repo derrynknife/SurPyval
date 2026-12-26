@@ -19,6 +19,7 @@ from autograd import value_and_grad
 from scipy.optimize import least_squares, minimize
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._no_maximum import fit_to_the_ages, read_rows, shares_alone
@@ -77,7 +78,7 @@ def _units(bound: Any, at: npt.NDArray, space: Any, start: Any) -> Any:
         D = np.column_stack([column for _, column in design])
         scale = np.sqrt(np.mean(D**2, axis=0))
         scale = np.where(scale > 0, scale, 1.0)
-        _, r, turn = np.linalg.svd(D / scale, full_matrices=True)
+        _, r, turn = finite_svd(D / scale, full_matrices=True)
         # (as many as the columns; one the looks say nothing of stays small)
         r = np.r_[r, np.zeros(len(where) - r.size)] / np.sqrt(len(at))
         step = turn.T / np.where(r > 1e-12 * r[0], r, 1.0)

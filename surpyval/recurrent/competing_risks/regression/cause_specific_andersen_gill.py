@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -98,6 +99,11 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
     unknown_cause_error,
+)
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_is_nan,
+    wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -789,6 +795,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         out[:, missing] = np.nan
         return out
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The robust covariance of every type's coefficients together, each
@@ -820,6 +827,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         """
         return np.array(self._joint, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The robust standard errors of every type's coefficients, in the
@@ -960,6 +968,17 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             total = value if total is None else total + value
         return total
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one type whose
+        own fit has one, as each type is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: npt.ArrayLike,
@@ -1066,6 +1085,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         return H, labels, scaled, np.isnan(tq + log_risk)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: npt.ArrayLike,
@@ -1222,6 +1242,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         p = rows.shape[1]
         # (the robust bound is refused with an aliased column)
         alternative = None if self.aliased.size else "method='wald'"
+        if alternative and wald_is_nan():
+            alternative = "a fit without the covariate that runs off"
         draws = curve_draws(
             Resampling(counts, refit, units=units.ravel()),
             q,

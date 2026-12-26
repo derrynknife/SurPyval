@@ -131,6 +131,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import standard_errors_of, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -155,6 +156,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1471,6 +1473,7 @@ class ServicedLife:
         self.model._warn_beyond(self._plan, tau)
         return self.model._mean(self._plan, tau)
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float, alpha_ci: float = 0.05) -> dict:
         """
         The mean life up to the age ``tau`` with its Wald interval, by the
@@ -1496,6 +1499,7 @@ class ServicedLife:
         self.model._warn_beyond(self._plan, tau)
         return _bounds.rmst(self.model, self._plan, tau, alpha_ci)
 
+    @wald_needs_a_maximum
     def cb(self, x: npt.ArrayLike, **kwargs: Any) -> Any:
         """
         Confidence bounds on ``sf``, ``ff`` or ``Hf`` at ages ``x``, with
@@ -1518,12 +1522,14 @@ class ServicedLife:
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model._cb(x, self._plan, "cb", **kwargs)
 
+    @wald_needs_a_maximum
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``, with the options of
         ``model.quantile_cb_at_interval``."""
         check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model._quantile_cb(p, self._plan, **kwargs)
 
+    @wald_needs_a_maximum
     def mean_cb(self, **kwargs: Any) -> Any:
         """Confidence bounds on the mean life :meth:`mean`, with the
         options of ``model.mean_cb_at_interval``; :meth:`rmst` gives those
@@ -1705,6 +1711,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             log_rate(self.rate_shape, s, self._core, self._ref), dtype=float
         )
 
+    @wald_needs_a_maximum
     def ageing_rate_cb(
         self,
         s: npt.ArrayLike,
@@ -2104,6 +2111,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         with np.errstate(all="ignore"):
             return _shaped(np.exp(life.of(self)), tau.shape)
 
+    @wald_needs_a_maximum
     def interval_effect_cb(
         self,
         interval: npt.ArrayLike,
@@ -2173,6 +2181,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         return self._draw(size, Schedule(tau), random_state)
 
     # -- uncertainty ----------
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         The covariance of ``params``: the inverse observed information at
@@ -2212,6 +2221,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         """Whether the power rate was fitted at no effect."""
         return self.rate_shape == "power" and np.isinf(self.rate_params[0])
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         The standard errors of ``params``, the square roots of the diagonal
@@ -2237,6 +2247,12 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         check_option("bound", bound, BOUNDS)
         return check_bound_method(self, name, method, _METHODS)
 
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Of a fit with no finite maximum, a parameter held at the fit
+        (``utils.wald_maximum``)."""
+        return name == "param_cb" and given["name"] in self.fixed
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2433,6 +2449,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             "reference": "chi2(1)",
         }
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2479,6 +2496,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             random_state=random_state,
         )
 
+    @wald_needs_a_maximum
     def cb_at_interval(
         self,
         x: npt.ArrayLike,
@@ -2559,6 +2577,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         )
         return _shaped(out, shape, two)
 
+    @wald_needs_a_maximum
     def quantile_cb_at_interval(
         self,
         p: npt.ArrayLike,
@@ -2632,6 +2651,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         )
         return _shaped(out, shape, two)
 
+    @wald_needs_a_maximum
     def mean_cb_at_interval(
         self,
         interval: npt.ArrayLike,

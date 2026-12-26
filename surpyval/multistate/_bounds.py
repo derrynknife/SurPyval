@@ -591,6 +591,27 @@ def logit_bounds(
     return out if bound == "two-sided" else out[:, 0]
 
 
+def _warn_no_value(lost: int, n_refits: int, alternative: str | None) -> None:
+    """Warn that ``lost`` of the bootstrap's refits have no value at some
+    of the times: a hazard of theirs goes from almost 0 to past the largest
+    float within an instant."""
+    import warnings
+
+    from surpyval._bootstrap import NO_REFITS
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        f"{lost} of the {n_refits} bootstrap refits have no value at some of "
+        "the queried times: the hazard of a transition goes from almost 0 to "
+        "past the largest number a float holds within an instant in them (in "
+        "their resample, nearly every such move came at the same time). The "
+        "bounds there are from the other refits, and nan where more than half "
+        f"have none: compare them with {alternative or NO_REFITS}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def _warn_absent(
     names: Any, absent: int, n_refits: int, alternative: str | None
 ) -> None:
@@ -640,6 +661,7 @@ def bootstrap_bounds(
     no value of one of the ``names`` is left out of its bound, and counted;
     past half of the refits the bound is refused."""
     from surpyval._bootstrap import percentile_interval
+    from surpyval.multistate._support import is_additive
 
     found = refits(model, n_boot, random_state)
 
@@ -659,6 +681,15 @@ def bootstrap_bounds(
     there.warn(advice=refit_advice(model), at_limit=True)
     if absent:
         _warn_absent(names, absent, len(found.fits), alternative)
+    # (nor has a refit a value past an instant its hazard leaps in; one
+    # outside the support of an additive hazard makes the bound nan)
+    if not nan_skip and not any(map(is_additive, model._models())):
+        lost = np.isnan(draws) & ~np.isnan(est)
+        nan_skip = bool(lost.any())
+        if nan_skip:
+            _warn_no_value(
+                int(np.sum(lost.any(axis=1))), len(found.fits), alternative
+            )
     if method == "bootstrap":
         return np.asarray(
             percentile_interval(

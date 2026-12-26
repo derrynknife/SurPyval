@@ -41,6 +41,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Numeric,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
@@ -840,6 +841,7 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
 
     param_cb.__doc__ = DistributionalRegressionModel.param_cb.__doc__
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         cov = super().covariance()
         names = list(self.parameter_names)

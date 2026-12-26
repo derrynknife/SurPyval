@@ -70,6 +70,9 @@ from autograd import hessian, jacobian
 from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 
+from surpyval.univariate.parametric.distributions.exponential import (
+    Exponential,
+)
 from surpyval.univariate.parametric.fitters import (
     Gradient,
     is_local_minimum,
@@ -96,6 +99,7 @@ from surpyval.utils.no_maximum import (
     UNPROVEN,
     estimates_only_active,
     reached,
+    warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.rng import as_generator
@@ -116,6 +120,7 @@ from .._fit_skeleton import (
     free_baseline,
     free_coefficients,
     free_parameters,
+    gain_tol,
     inside_and_known,
     judge_search,
     keep_information,
@@ -155,6 +160,17 @@ _STOPPED_SHORT = (
     " The fit may also have stopped short of the maximum: a fit from another "
     "start (init=) with a lower neg_ll() is better."
 )
+
+#: The baselines on the whole line, and which of their parameters run on as
+#: the hazard tends to a constant ``r``: a Normal's with ``sigma**2 = -mu /
+#: r``, a Gumbel's with ``mu = -sigma log(r sigma)``, a Logistic's and a
+#: GumbelLEV's with ``sigma = 1 / r``.
+_TO_A_CONSTANT = {
+    "Normal_": ("mu", "sigma"),
+    "Gumbel_": ("mu", "sigma"),
+    "Logistic_": ("mu",),
+    "GumbelLEV_": ("mu",),
+}
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -214,6 +230,12 @@ class AdditiveHazardsFitter(
     highest point: see :doc:`/regression/parametric`. The fit is then the
     interior estimate, a local maximum, and the model's ``maximum`` is
     ``"local maximum"``.
+
+    Where every row has an entry time, a baseline on the whole line (the
+    Normal, the Gumbel, the GumbelLEV and the Logistic) can run off below
+    the data, towards a constant hazard. A fit no higher than that of
+    ``ExponentialAH``, whose baseline is a constant hazard, is on its way
+    there: it warns, and its ``maximum`` is ``"no finite maximum"``.
     """
 
     #: The ``repr`` (#614)
@@ -910,6 +932,84 @@ class AdditiveHazardsFitter(
             return None, converged and verdict.maximum == "unverified"
         return verdict, False
 
+    def _constant_as_high(
+        self, data: SurpyvalData, fixed: dict, neg_ll: float
+    ) -> float | None:
+        """The negative log-likelihood of ``data`` with a constant baseline
+        hazard, where that is not above the fit's own ``neg_ll`` and the
+        baseline tends to a constant hazard; ``None`` for any other fit.
+
+        Where every row has an entry time, only the hazard from there on
+        is in the likelihood, and that of a baseline on the whole line
+        tends to any constant as its location runs off below the data
+        (``_TO_A_CONSTANT``). So the likelihood comes as near as one likes
+        to every value it has with a constant baseline, which none of the
+        family's members has. A fit that is not above the highest of those
+        is on its way there, and is not a maximum. (A constant hazard has
+        no origin of time, so times before 0 are counted from the first
+        entry.)"""
+        if (
+            family_of(self.dist) not in _TO_A_CONSTANT
+            or estimates_only_active()
+            or any(name in fixed for name in self.dist.parameter_names)
+        ):
+            return None
+        windows = onp.asarray(data.t, dtype=float)
+        if not onp.all(onp.isfinite(windows[:, 0])):
+            return None
+        origin = min(float(windows[:, 0].min()), 0.0)
+        with ignoring_warnings(), collect_aliased():
+            try:
+                fit = AdditiveHazardsFitter.create(Exponential).fit(
+                    onp.asarray(data.x, dtype=float) - origin,
+                    onp.asarray(data.Z),
+                    c=data.c,
+                    n=data.n,
+                    t=windows - origin,
+                    fixed=dict(fixed) or None,
+                    w=data.w,
+                )
+            except ValueError:
+                return None
+        level = float(fit.neg_ll())
+        near = as_weighted(gain_tol(neg_ll), data.n, data.w)
+        if (
+            fit.maximum == "no finite maximum"
+            or not as_weighted(neg_ll, data.n, data.w) >= level - near
+        ):
+            return None
+        return level
+
+    def _say_constant_as_high(
+        self, data: SurpyvalData, params: npt.NDArray, level: float
+    ) -> None:
+        """Warn that the likelihood has no finite maximum, as the baseline
+        tends to a constant hazard (:meth:`_constant_as_high`), whose
+        negative log-likelihood is ``level``."""
+        names = _TO_A_CONSTANT[family_of(self.dist)]
+        at = dict(zip(self.dist.parameter_names, params, strict=False))
+        one = len(names) == 1
+        before_0 = float(onp.min(onp.asarray(data.t, dtype=float)[:, 0])) < 0
+        warn_no_maximum(
+            "every row has an entry time, so the data show the baseline's "
+            "hazard only from there on, and the likelihood keeps increasing "
+            f"as the {self.dist.name} baseline's "
+            + " and ".join(f"{name} ({at[name]:.4g})" for name in names)
+            + f" run{'s' if one else ''} on, towards a constant hazard, "
+            "which none of the family's members has (its log-likelihood, "
+            f"{-level:.7g}, is at least as high as this fit's)",
+            "The fit stopped where the increase became too small to follow, "
+            f"and the reported {' and '.join(names)}, "
+            + (
+                "its standard error and its bounds"
+                if one
+                else "their standard errors and their bounds"
+            )
+            + " are meaningless",
+            "use ExponentialAH, whose baseline is a constant hazard"
+            + (", with the times counted from the first entry" * before_0),
+        )
+
     def _say_short(
         self,
         data: SurpyvalData,
@@ -1260,9 +1360,18 @@ class AdditiveHazardsFitter(
             find_ridge, self, data, params, set(range(len(params))) - set(free)
         )
         at = None
-        if held is not None or not settled:
+        level = self._constant_as_high(data, fixed, final_neg_ll)
+        if level is None and (held is not None or not settled):
             at = self._warn_if_on_support_boundary(data, params, held, find)
-        if at is not None or settled:
+        if level is not None:
+            verdict = SearchVerdict(
+                res,
+                "no finite maximum",
+                None,
+                [],
+                _TO_A_CONSTANT[family_of(self.dist)],
+            )
+        elif at is not None or settled:
             # On the boundary, at its maximum (``held``) or short of it,
             # which the search's checks take for a likelihood still rising
             # (said in its own words); or settled, which they cannot better.
@@ -1295,7 +1404,9 @@ class AdditiveHazardsFitter(
         if denied and maximum in PASSED_CHECKS:
             maximum = "unverified"
             self._say_short(data, params, free, center, UNPROVEN)
-        if verdict.no_maximum:
+        if level is not None:
+            self._say_constant_as_high(data, params, level)
+        elif verdict.no_maximum:
             say_verdict(verdict)
         elif (
             at is None

@@ -1,7 +1,9 @@
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.validation import check_bound_method, warn_past_tested
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from . import _royston_bounds
 from ._maximum_exists import failure_ranges, range_in_words
@@ -840,6 +842,7 @@ class RoystonParmarModel(
     # -- confidence bounds -------------------------------------------------
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -968,6 +971,7 @@ class RoystonParmarModel(
         return method
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -1032,6 +1036,7 @@ class RoystonParmarModel(
             random_state,
         )
 
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         alpha_ci: float = 0.05,
@@ -1071,6 +1076,7 @@ class RoystonParmarModel(
             self, method, alpha_ci, bound, n_boot, random_state
         )[0]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1121,6 +1127,7 @@ class RoystonParmarModel(
     def k(self) -> int:  # type: ignore[override]
         return len(self.params)
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The spline coefficients' covariance, in the order of ``params``
         (#605). It was an attribute before v0.23.
@@ -1136,6 +1143,7 @@ class RoystonParmarModel(
             raise no_covariance_error()
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """The spline coefficients' standard errors, the square roots of
         the diagonal of ``covariance()`` in the order of ``params``

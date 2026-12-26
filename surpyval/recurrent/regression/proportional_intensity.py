@@ -41,6 +41,7 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -59,6 +60,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
@@ -304,6 +306,7 @@ class ProportionalIntensityModel(
             return penalised_k
         return super()._ic_k()
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance (see the likelihood-inference
         mixin); a penalised fit (``fit_penalised``) has none, and raises
@@ -619,6 +622,7 @@ class ProportionalIntensityModel(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -692,6 +696,7 @@ class ProportionalIntensityModel(
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -881,6 +886,12 @@ class ProportionalIntensityModel(
             method == "bca",
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

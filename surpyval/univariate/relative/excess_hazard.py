@@ -85,6 +85,7 @@ from surpyval.univariate.regression._no_maximum import (
     refusal_wanted,
     refuse_separated,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
@@ -106,6 +107,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1009,6 +1011,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             )
         return self._cov_log
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params`` (the baseline rates, then the
@@ -1036,6 +1039,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         out[np.ix_(idx, idx)] = cov * np.outer(J, J)
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of ``params``, the square roots of the
@@ -1077,6 +1081,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         else:
             _excess_bounds.refit_bounds(self).check(n_boot, random_state)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1163,6 +1168,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         return np.array([lo, hi], dtype=float)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

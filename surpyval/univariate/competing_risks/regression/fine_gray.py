@@ -151,6 +151,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.dataframe import (
     cause_column,
@@ -189,6 +190,10 @@ from surpyval.utils.validation import (
     missing_cause_error,
     no_covariance_error,
     unknown_cause_error,
+)
+from surpyval.utils.wald_maximum import (
+    wald_by_name_needs_a_maximum,
+    wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -2613,6 +2618,7 @@ class FineGrayModel(
     )
 
     @value_method
+    @says_its_state
     def covariance(self, robust: bool = ROBUST_BY_DEFAULT) -> npt.NDArray:
         """The coefficients' covariance (a ``nan`` row and column for an
         aliased coefficient). It was ``cov`` before v0.23.
@@ -2676,6 +2682,7 @@ class FineGrayModel(
         return self._model_covariance
 
     @value_method
+    @says_its_state
     def standard_errors(self, robust: bool = ROBUST_BY_DEFAULT) -> npt.NDArray:
         """The coefficients' standard errors, the square roots of the
         diagonal of :meth:`covariance`: the robust ones by default, the
@@ -3000,6 +3007,7 @@ class FineGrayModel(
         return 1.0 - self.cif(x, Z, stratum=stratum)
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3233,6 +3241,7 @@ class FineGrayModel(
 
         return Resampling(counts, refit, units=data.get("cluster"))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
