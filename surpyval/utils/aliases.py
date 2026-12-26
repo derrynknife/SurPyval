@@ -87,6 +87,25 @@ def is_own(dist: Any) -> bool:
     )
 
 
+def own_name(dist: Any) -> str:
+    """The name of ``dist`` where it is one of SurPyval's own distributions
+    (:func:`is_own`), by which a theorem about a family is chosen; ``""`` for
+    any other, whatever it is called.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import own_name
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> own_name(surv.Weibull), own_name(Mine("Weibull"))
+    ('Weibull', '')
+    """
+    if dist is None or not is_own(dist):
+        return ""
+    return str(getattr(dist, "name", ""))
+
+
 def canonical_life_model_name(life_model: Any) -> Any:
     """The canonical name of a life model, or of a life-model name:
     ``"Arrhenius"`` gives ``"Exponential"``, any other name itself."""

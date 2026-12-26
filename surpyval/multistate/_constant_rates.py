@@ -105,6 +105,7 @@ from surpyval.multistate import (
     _unknown_times_proof,
 )
 from surpyval.utils import constant_rates_proof as proof
+from surpyval.utils.aliases import own_name
 from surpyval.utils.constant_rates_proof import LEFT, STAYED, WINDOW, Rows
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, combined_gap
@@ -585,9 +586,7 @@ def _baseline(model: Any) -> Any:
 
 def _constant(models: list) -> bool:
     """Whether every transition's hazard is constant in time."""
-    return all(
-        getattr(_baseline(m), "name", "") == "Exponential" for m in models
-    )
+    return all(own_name(_baseline(m)) == "Exponential" for m in models)
 
 
 def constant_fitters(fitters: list) -> bool:
@@ -598,7 +597,7 @@ def constant_fitters(fitters: list) -> bool:
     kinds = [getattr(f, "_penalised_kind", None) for f in fitters]
     return all(
         kind in (None, PROPORTIONAL_HAZARD)
-        and getattr(f if kind is None else f.dist, "name", "") == "Exponential"
+        and own_name(f if kind is None else f.dist) == "Exponential"
         for f, kind in zip(fitters, kinds)
     )
 

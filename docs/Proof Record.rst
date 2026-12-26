@@ -37,13 +37,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - 143
      - 136
    * - How many peaks?
-     - 21
-     - 1
+     - 14
+     - 8
      - 0
      - 274
    * - Does a climb with halved steps reach it?
-     - 18
-     - 1
+     - 11
+     - 8
      - 0
      - 277
    * - Is the fit in hand it?
@@ -1272,7 +1272,7 @@ Competing risks and multi-state
    * - ``PanelMultiState``
      - Every move into a state that is never left
      - Likelihood
-     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/multistate>`
+     - Exact condition, *written, not read*: :doc:`Theorem 5 </proofs/multistate>`
      - One, *written, not read*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
      - Yes, *written, not read*: :doc:`Theorem 1 </proofs/multistate>`
      - At the fit, *written, not read*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
@@ -1280,26 +1280,26 @@ Competing risks and multi-state
    * - ``PanelMultiState``
      - No state that can be come back to
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
-     - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/multistate>`
-     - No, *proven*: :doc:`Theorem 14 </proofs/multistate>`
-     - At the fit; on request: healthy, ill and dead, *proven*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
+     - Enough, *written, not read*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
+     - More than one, the most not known, *written, not read*: :doc:`Theorem 14 </proofs/multistate>`
+     - No, *written, not read*: :doc:`Theorem 14 </proofs/multistate>`
+     - At the fit; on request: healthy, ill and dead, *written, not read*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
      - ``multistate/_constant_rates.py``, ``multistate/_illness_proof.py``
    * - ``PanelMultiState``
      - Two states, each left for the other, visits at equal gaps
      - Likelihood
-     - Exact condition, *proven*: :doc:`Theorem 9 </proofs/multistate>`
-     - One, *proven*: :doc:`Theorem 9 </proofs/multistate>`
-     - Yes, *proven*: :doc:`Theorem 9 </proofs/multistate>`
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/multistate>`
+     - Exact condition, *written, not read*: :doc:`Theorem 9 </proofs/multistate>`
+     - One, *written, not read*: :doc:`Theorem 9 </proofs/multistate>`
+     - Yes, *written, not read*: :doc:`Theorem 9 </proofs/multistate>`
+     - At the fit, *written, not read*: :doc:`Theorem 6 </proofs/multistate>`
      - ``multistate/_constant_rates.py``
    * - ``PanelMultiState``
      - Two states, each left for the other, visits at any gaps
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
-     - No limit, *proven*: :doc:`Theorem 11 </proofs/multistate>`
-     - No, *proven*: :doc:`Theorem 11 </proofs/multistate>`
-     - On request: most data; the cover can give up, *proven*: :doc:`Theorem 12 </proofs/multistate>`
+     - Enough, *written, not read*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
+     - No limit, *written, not read*: :doc:`Theorem 11 </proofs/multistate>`
+     - No, *written, not read*: :doc:`Theorem 11 </proofs/multistate>`
+     - On request: most data; the cover can give up, *written, not read*: :doc:`Theorem 12 </proofs/multistate>`
      - ``multistate/_two_way_proof.py``
    * - ``PanelMultiStateRegression``
      - Every move into a state that is never left, no move seen across a change of the rates
@@ -1345,16 +1345,16 @@ Competing risks and multi-state
      - Any other: states with a way back, covariates and moves out of a state that is moved into, a distribution for each move
      - Likelihood
      - Open
-     - More than one, the most not known, *proven*: :doc:`Theorem 11 </proofs/multistate>`, :doc:`Theorem 14 </proofs/multistate>`
-     - No, *proven*: :doc:`Theorem 11 </proofs/multistate>`
+     - More than one, the most not known, *written, not read*: :doc:`Theorem 11 </proofs/multistate>`, :doc:`Theorem 14 </proofs/multistate>`
+     - No, *written, not read*: :doc:`Theorem 11 </proofs/multistate>`
      - Open
      - ``multistate/_constant_rates.py``
    * - ``PanelMultiState``, ``PanelMultiStateRegression``
      - States that can be recorded wrongly: two states that can be exchanged have every peak twice
      - Likelihood
      - Open
-     - More than one, the most not known, *proven*: :doc:`Theorem 24 </proofs/multistate>`
-     - No, *proven*: :doc:`Theorem 24 </proofs/multistate>`
+     - More than one, the most not known, *written, not read*: :doc:`Theorem 24 </proofs/multistate>`
+     - No, *written, not read*: :doc:`Theorem 24 </proofs/multistate>`
      - Open
      -
 
@@ -1395,26 +1395,26 @@ Competing risks and multi-state
 
 - **PanelMultiState** (Every move into a state that is never left)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/multistate>`) In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time.
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 5 </proofs/multistate>`) In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time.
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 2, 0, 1], ["a", "a", "a", "d", "a", "w"], [0, 0, 1, 1, 2, 2], transitions=[("a", "d"), ("a", "w")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 2, 0, 1], ["a", "d", "a", "w"], [0, 0, 1, 1], transitions=[("a", "d"), ("a", "w")])``
 
 - **PanelMultiState** (No state that can be come back to)
 
-  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first.
+  - *Enough:* (*written, not read*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first.
   - *There is none where:* (*argued*) No visit but a unit's first saw a state that is left only for final states, and a unit must have left it
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "b", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "d", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
 
 - **PanelMultiState** (Two states, each left for the other, visits at equal gaps)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/multistate>`) The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1.
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 9 </proofs/multistate>`) The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1.
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "b", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
 
 - **PanelMultiState** (Two states, each left for the other, visits at any gaps)
 
-  - *Enough:* (*proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
+  - *Enough:* (*written, not read*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
   - *There is none where:* (*argued*) Every visit after a unit's first saw the same state, and a unit moved
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 2], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 2], ["a", "b", "b", "b"], [0, 0, 1, 1], transitions=[("a", "b"), ("b", "a")])``

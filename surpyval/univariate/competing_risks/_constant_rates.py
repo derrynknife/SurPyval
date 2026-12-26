@@ -23,6 +23,7 @@ from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
 )
+from surpyval.utils.aliases import own_name
 from surpyval.utils.constant_rates_proof import (
     LEFT,
     STAYED,
@@ -44,7 +45,7 @@ _POWERS = {"Exponential": 1, "Rayleigh": 2}
 def power_of(dists: list) -> "int | None":
     """The power of the time in which the hazards of all of ``dists`` are
     constant, or ``None`` where there is none."""
-    powers = {_POWERS.get(getattr(dist, "name", "")) for dist in dists}
+    powers = {_POWERS.get(own_name(dist)) for dist in dists}
     return powers.pop() if len(powers) == 1 else None
 
 

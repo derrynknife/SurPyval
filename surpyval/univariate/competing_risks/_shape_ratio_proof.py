@@ -74,6 +74,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import log_ndtr
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.linalg import finite_lstsq, finite_pinv, finite_svd
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
@@ -1058,7 +1059,7 @@ def gap_of(
     """The most that the log-likelihood of a competing-risks fit of two
     causes together, ``dists`` with ``params``, can be above the fit's;
     ``None`` where it is not proven. ``data`` is ``(x, c, n, e, tl)``."""
-    names = [getattr(dist, "name", "") for dist in dists]
+    names = [own_name(dist) for dist in dists]
     if len(names) != 2 or any(name not in _FAMILIES for name in names):
         return None
     if _FAMILIES[names[0]][1] != _FAMILIES[names[1]][1]:
@@ -1106,7 +1107,7 @@ def regression_gap(
 
     if len(causes) != 2:
         return None
-    names = [cause.model.distribution.name for cause in causes]
+    names = [own_name(cause.model.distribution) for cause in causes]
     if any(name not in _FAMILIES for name in names):
         return None
     if _FAMILIES[names[0]][1] != _FAMILIES[names[1]][1]:

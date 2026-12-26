@@ -49,6 +49,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.labels import label_mask
+from surpyval.utils.aliases import own_name
 
 #: Families of one parameter, a rate, with all of the support open to it.
 _RATES = ("Exponential", "Rayleigh")
@@ -132,17 +133,17 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         _mean_ages,
         meeting_time,
     )
-    from surpyval.utils.aliases import canonical_name
 
     own, window = rows.own, rows.window
     other = ~own & ~rows.unknown & window
     if not np.any(own):
         return False
-    if getattr(dist, "name", "") in _RATES:
+    name = own_name(dist)
+    if name in _RATES:
         return bool(
             np.all((own | rows.unknown) & window & (rows.low <= rows.entry))
         )
-    if dist.discrete or canonical_name(dist) not in _POINT_MASS_FAMILIES:
+    if dist.discrete or name not in _POINT_MASS_FAMILIES:
         return False
     exact = own & ~window
     mine = (own | rows.unknown) & window
@@ -166,7 +167,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         or np.any(rows.low[other] <= start)
     ):
         return False
-    scale = _SCALES.get(getattr(dist, "name", ""))
+    scale = _SCALES.get(name)
     ranges = _ranges(rows, start)
     if scale is None or np.all(np.isneginf(ranges.start)):
         return False
@@ -219,7 +220,7 @@ def alone_is_enough(dist: Any, rows: Alone, start: float) -> bool:
     own = rows.own
     if not np.any(own):
         return False
-    name = getattr(dist, "name", "")
+    name = own_name(dist)
     if name in _RATES:
         since = np.maximum(rows.entry, start)
         return bool(np.any(rows.low > since))
