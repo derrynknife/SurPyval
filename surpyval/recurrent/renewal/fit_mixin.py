@@ -502,6 +502,30 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     )
                 )
             return params, "no finite maximum", answer
+        if known and none and known[0].running(params):
+            # No upper limit, and the search went after it: an ordinary peak
+            # by a repair of the usual size is the estimate, if there is one
+            near = [
+                self._polish_unverified(neg_ll, np.array(at), bounds, n_obs)
+                for at in self._aged_starts(
+                    data, dist, neg_ll, (1e-4, 0.5, 1.0, 2.0)
+                )
+            ]
+            near = [
+                at
+                for at in near
+                if not known[0].running(at)
+                and self._verified_maximum(neg_ll, at, bounds, n_obs)
+            ]
+            if near:
+                return min(near, key=neg_ll), "local maximum", None
+            if refusal_wanted():
+                raise NoFiniteMaximumError(
+                    no_maximum_refusal(
+                        type(self).__name__, answer.why, answer.advice
+                    )
+                )
+            return params, "no finite maximum", answer
         params, gap = self._prove_maximum(neg_ll, params, bounds, n_obs)
         if gap is not None:
             neg_ll.maximum_gap = gap  # type: ignore[attr-defined]

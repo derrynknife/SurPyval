@@ -36,14 +36,13 @@ Lives with other laws are not looked at.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from fractions import Fraction
-from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.recurrent.renewal._no_maximum import _GATHERS
 from surpyval.recurrent.renewal._repair_ceiling import (
     _TOPS,
     History,
@@ -91,6 +90,20 @@ class Answer(NamedTuple):
     no_peak: bool = False
     #: The law that is neared, in words, where there is a ``limit``
     law: str = ""
+
+
+def _one_age(kind: str, q: float, within: str) -> Answer:
+    """That there is none, as the repair ``q`` puts every failure at one
+    age."""
+    said = f"rho = {1.0 - q:.4g}" if kind == "ara" else f"q = {q:.4g}"
+    return Answer(
+        False,
+        "it has no upper limit as the life concentrates on one "
+        f"age (with {said}, every failure{within} is at "
+        "the same age, and no item reached a higher one)",
+        "Give more failures, or a life whose shape is known "
+        "(Exponential or Rayleigh)",
+    )
 
 
 class RepairProblem:
@@ -158,17 +171,7 @@ class RepairProblem:
         if self.shape is None:
             q = one_age_at(h, 1.0 if self.bounded else np.inf)
             if q is not None:
-                said = f"rho = {1.0 - float(q):.4g}"
-                if not self.bounded:
-                    said = f"q = {float(q):.4g}"
-                return Answer(
-                    False,
-                    "it has no upper limit as the life concentrates on one "
-                    f"age (with {said}, every failure{self._within()} is at "
-                    "the same age, and no item reached a higher one)",
-                    "Give more failures, or a life whose shape is known "
-                    "(Exponential or Rayleigh)",
-                )
+                return _one_age(self.kind, float(q), self._within())
         if self.bounded:
             return Answer(True)
         if self.pull > self.reach:
@@ -487,14 +490,66 @@ class RepairProblem:
         return float(np.exp(log_q)), np.array(scales), shape
 
 
-def uncounted(dist: Any, lives: Iterable[str] = tuple(_SHAPES)) -> Any:
-    """What ``validate_renewal_times`` reads of the life ``dist``: without its
-    number of parameters where the condition for a maximum is proven
-    (``docs/proofs/repair.rst``), so that no data are refused by a count of
-    their distinct times."""
-    if canonical_name(dist) not in lives:
-        return dist
-    return SimpleNamespace(name=dist.name, support=dist.support)
+class OtherLife:
+    """The likelihood of a life that nothing shows a maximum of, without
+    covariates: when it is proven to have none (Theorems 16 and 17 of
+    ``docs/proofs/repair.rst``)."""
+
+    def __init__(self, data: Any, dist: Any, kind: str, m: float) -> None:
+        gap = np.asarray(data.get_interarrival_times(), dtype=float)
+        failed = np.asarray(data.c) == 0
+        self.kind, self.name = kind, str(canonical_name(dist))
+        self.h = History(
+            gap, failed, data.i, kind, m, _exact_gaps(data.x, data.i)
+        )
+
+    def has_maximum(self) -> Answer:
+        """``False`` where that is proven, else ``None``."""
+        h = self.h
+        if np.any(h.gap[h.kept] == 0):
+            return Answer(None)
+        if self.name in _GATHERS:
+            q = one_age_at(h, 1.0 if self.kind == "ara" else np.inf)
+            if q is not None:
+                return _one_age(self.kind, float(q), "")
+        if self._old_as_new():
+            return Answer(
+                False,
+                "it has no upper limit as the life concentrates on the first "
+                "time between failures and q runs off (the hazard of this "
+                "life falls with age in the end, so that a very old item can "
+                "have any rate of failure)",
+                "Fit ARA, whose repairs cannot make an item older, or a "
+                "Weibull life",
+                spike=True,
+            )
+        return Answer(None)
+
+    def _old_as_new(self) -> bool:
+        """The condition of Theorem 17."""
+        gain = {"LogNormal": 0.5, "LogLogistic": 1.0}.get(self.name)
+        if gain is None or self.kind == "ara":
+            return False
+        h = self.h
+        first = np.flatnonzero(h.position == 0).tolist()
+        ages = {exactly(h.exact[r]) for r in first if h.fails[r]}
+        if len(ages) != 1:
+            return False
+        age = ages.pop()
+        if any(exactly(h.exact[r]) > age for r in first):
+            return False
+        later = h.fails & (h.position > 0)
+        # (0 for Kijima I, whose ages are all of one power of q)
+        lost = float((h.degree[later] - 1).sum())
+        return gain * sum(h.fails[r] for r in first) > lost
+
+    def running(self, params: Array) -> bool:
+        """Whether a fit is on the way of Theorem 17, or far out."""
+        return self.kind != "ara" and bool(params[0] > 1e6)
+
+    def settle(self, params: Array, log_likelihood: float) -> tuple:
+        """No ceiling is known."""
+        return None, None
 
 
 def _exact_gaps(x: npt.ArrayLike, item: npt.ArrayLike) -> list:
@@ -526,12 +581,13 @@ def groups_of(Z: Array) -> tuple[Array, Array] | None:
 
 def repair_problem(
     data: Any, dist: Any, ages: tuple, Z: Array | None = None
-) -> RepairProblem | None:
+) -> RepairProblem | OtherLife | None:
     """The problem of a fit of the life ``dist`` to ``data`` with the ages
     ``(kind, m)`` and the covariates ``Z``, which only name groups; ``None``
     where nothing is known of it."""
     if canonical_name(dist) not in _SHAPES:
-        return None
+        plain = Z is None or Z.shape[1] == 0
+        return OtherLife(data, dist, *ages) if plain else None
     if Z is None or Z.shape[1] == 0:
         return RepairProblem(data, dist, *ages)
     groups = groups_of(Z)

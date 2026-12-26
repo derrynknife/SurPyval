@@ -15,7 +15,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
-from surpyval.recurrent.renewal._repair_proof import repair_problem, uncounted
+from surpyval.recurrent.renewal._repair_proof import repair_problem
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.renewal_model import (
     RenewalModel,
@@ -816,7 +816,7 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         reject_gapped_observation(data, type(self).__name__)
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
-        validate_renewal_times(data, uncounted(dist), type(self).__name__)
+        validate_renewal_times(data, dist, type(self).__name__)
         self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(data, dist, kijima=kijima)

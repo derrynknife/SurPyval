@@ -43,7 +43,7 @@ that G1 uses, are in :doc:`../Proofs That a Fit Has a Solution`.
      - Not one: every repair is as good
      - Closed form
    * - Any other life
-     - Not proven (G1: Theorem 1 gives data with none)
+     - Not proven. Data with none: Theorems 1 (G1), 16 and 17
      - Not known
      - Not proven
 
@@ -491,6 +491,55 @@ point if :math:`\bar d < D` and none if :math:`\bar d > D`. If they are equal
 **The Exponential life.** :math:`b = 1`, :math:`J_r = x_r`, and :math:`L` does not
 depend on :math:`q`: a Poisson regression of constant rate, without covariates
 highest at :math:`k = N / \sum x_r`. Every :math:`q` is as good.
+
+**Other lives.** Say that a life *gathers* if for every time :math:`\tau` some
+members of it have a density at :math:`\tau` that grows without limit, a chance of
+passing :math:`\tau` of at least some :math:`\kappa > 0`, and one of passing any
+earlier time that tends to 1. A LogNormal, LogLogistic, Gamma, Gompertz and
+BirnbaumSaunders do, and what has a Weibull among its members.
+
+**Theorem 16.** (one age, other lives). *Let the life gather, no failure be tied, and
+some* :math:`q` *(from 0 to 1 for ARA) put every failure at one age* :math:`\tau`
+*and no row past it. Then the ARA or Kijima likelihood, without covariates, has no
+upper limit.*
+
+*Proof.* Hold that :math:`q` and take those members. A row that ends in a failure
+adds :math:`\log f(\tau) - \log S(v_r) \ge \log f(\tau) \to \infty`. Any other
+adds :math:`\log S(u_r) - \log S(v_r) \ge \log S(\tau) \ge \log \kappa`.
+:math:`\blacksquare`
+
+**Theorem 17.** (a very old item). *Take Kijima I or II without covariates, and a
+LogNormal* :math:`(g = 1/2)` *or LogLogistic* :math:`(g = 1)` *life. Let no failure
+be tied, every first gap that ended in a failure be the same,* :math:`x_1`, *and no
+first gap be longer. With* :math:`n_1` *the number of these failures, the likelihood
+has no upper limit if* :math:`g \, n_1 > \sum (d_r - 1)`, *summed over the later
+failures.*
+
+(For Kijima I the sum is 0. So with one item, that failed at least once, there is
+never a best answer, whatever the data. Several items rarely share a first gap.)
+
+*Proof.* *LogNormal.* Put :math:`\mu = \log x_1` and :math:`\sigma^2 = \log q / q`,
+and let :math:`q \to \infty`. A first failure adds :math:`-\log(\sigma x_1 \sqrt{2
+\pi}) = \frac{1}{2} \log q - \frac{1}{2} \log \log q + C`, and a first gap without
+one at least :math:`\log \frac{1}{2}`. In a later row the ages are :math:`t = a_r
+q^{d_r} (1 + o(1))`, with :math:`y = \log(t / x_1) / \sigma \to \infty`. The hazard
+there is :math:`y / (\sigma t)` times :math:`1 + o(1)`, that is
+
+.. math::
+
+    \frac{\log(t / x_1)}{\sigma^2 t} (1 + o(1)) = \frac{d_r}{a_r} q^{1 - d_r} (1 +
+    o(1)) .
+
+As :math:`d_r \ge 1` its integral over the gap is bounded, and its log at a failure
+is :math:`-(d_r - 1) \log q + O(1)`. All together :math:`[n_1 / 2 - \sum (d_r - 1)]
+\log q - (n_1 / 2) \log \log q + O(1) \to \infty`. *LogLogistic.* Put the median at
+:math:`x_1` and the shape at :math:`\beta = q`. A first failure adds :math:`\log(q /
+4 x_1)`, a first gap without one at least :math:`\log \frac{1}{2}`, and the hazard
+in a later row is :math:`(q / t) (1 + o(1)) = q^{1 - d_r} / a_r \, (1 + o(1))`.
+:math:`\blacksquare`
+
+ARA has no such way out, as its :math:`q` ends at 1. That there is a maximum for these
+lives on other data is *not proven*.
 
 How many peaks
 --------------
@@ -1084,7 +1133,8 @@ What is open
 ------------
 
 - Lives other than the Weibull, Rayleigh and Exponential in the Kijima and ARA
-  models: existence, peaks and ceiling.
+  models: that there is a best answer (Theorems 16 and 17 give data with none),
+  peaks and ceiling.
 - The most peaks that a likelihood of this page can have, but for G1 and Theorem 7.
 - Condition 4 of Theorem 4 as a statement about the data alone, where
   :math:`c^* \Delta \le 0`.

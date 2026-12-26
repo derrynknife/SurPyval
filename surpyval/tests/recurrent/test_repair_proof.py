@@ -823,3 +823,31 @@ def test_a_rounding_share_that_is_too_large_gives_no_ceiling():
     p = Profile(h)
     at = p.ends([1e13])[1]
     assert not np.isfinite(p.error(at, np.array([1.5]), np.zeros(1))[0])
+
+
+@pytest.mark.parametrize("dist", [LogNormal, LogLogistic])
+def test_one_item_has_no_best_kijima_fit_with_a_hazard_that_falls(dist):
+    # Theorem 17: the way out, whatever the data
+    gap = np.array([4.0, 2.5, 6.0, 1.0, 3.0])
+    x, c = gap.cumsum(), [0, 0, 0, 0, 1]
+    model = GeneralizedRenewal.fit(x, c=c, dist=dist)
+    assert model.maximum == "local maximum" and model.q < 1e6
+    assert model.maximum_exists is False
+    value = []
+    for q in (1e3, 1e8, 1e16, 1e32):
+        life = [4.0, q]
+        if dist is LogNormal:
+            life = [np.log(4.0), (np.log(q) / q) ** 0.5]
+        value.append(-model._neg_ll([q, *life]))
+    assert np.all(np.diff(value) > 4) and value[-1] > model.log_likelihood
+    assert ARA.fit(x, c=c, dist=dist).maximum_exists is None
+
+
+@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA])
+def test_other_lives_are_refused_on_a_proof_and_not_by_a_count(fitter):
+    # Two parameters, and one distinct time between failures
+    model = fitter.fit([10.0, 20.0, 40.0], c=[0, 0, 1], dist=Gamma)
+    assert model.maximum == "not proven"
+    for x, c in (([10.0, 20.0], [0, 0]), ([10.0, 12.0], [0, 1])):
+        said = refusal(fitter, x, c=c, dist=Gamma)
+        assert "the life concentrates on one age" in said

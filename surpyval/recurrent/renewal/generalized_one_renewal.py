@@ -16,8 +16,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
-from surpyval.recurrent.renewal._g1_proof import _LAWS, G1Problem
-from surpyval.recurrent.renewal._repair_proof import uncounted
+from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.renewal_model import (
@@ -391,7 +390,7 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
         data = measure_from_entry(data, type(self).__name__)
         validate_renewal_times(
             data,
-            uncounted(dist, _LAWS),
+            dist,
             type(self).__name__,
             every_gap_from_new=True,
         )
