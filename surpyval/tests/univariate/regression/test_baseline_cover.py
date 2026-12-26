@@ -590,7 +590,8 @@ def test_no_proof_is_taken_to_another_link_or_to_bounds(phi, bounds):
     assert m.maximum != "local maximum"
     assert m.maximum_exists is None
     found = m.maximum_check()
-    assert found.status == "not known" and "exp(beta'Z)" in found.why
+    assert found.status == "not known"
+    assert "proofs for this model are not about one with " in found.why
 
 
 @pytest.mark.parametrize("name", ["LogisticPH", "NormalPO", "NormalAFT"])
