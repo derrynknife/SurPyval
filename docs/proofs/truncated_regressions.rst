@@ -19,10 +19,12 @@ What is proven, in short
   is a best answer exactly when *no straight line through the (log) ages agrees with every row* (Corollary 1). Three weaker things are enough in general
   (Theorem 7), and two kinds of data have none (Theorem 6).
 - There is one peak at most for a Weibull or a Gumbel on failures and running units with late entry, and for a LogNormal or a Normal on failures in any
-  windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 11).
+  windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 12).
 - So a fit is proven by a ceiling over every parameter value, worked out for the data in hand (Theorems 1 to 4). It proves at the same time that
   there is a best answer. The same way it can be proven that there is none (Theorem 5).
-- What is not proven is in the last section: above all, data in which every unit entered late.
+- For the kinds of data with one peak the condition is exact, where every unit entered late too: the likelihood then also has to rise from the best
+  law whose hazard is constant in the (log) age (Theorem 11).
+- What is not proven is in the last section: above all, data of other kinds in which every unit entered late.
 
 The models and the data
 -----------------------
@@ -718,7 +720,40 @@ is exact, or the exact ones are of lower rank, the finite ends stand in, as in t
 same :math:`z`. They are the same point if the ends' :math:`(x_i, v)` have full rank; if not, some :math:`(\kappa, \beta)` leaves :math:`\ell` as it is all along, and there is
 no single highest point. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
 
-**Theorem 11** (*more than one*). *For each of the three laws there are regressions with a covariate, on units seen through windows, whose likelihood has two peaks at least. For the
+**Theorem 11** (*exact both ways for these kinds, where every unit entered late too*). *Let the data be of the kind (a) or (b) of Theorem 10, with covariates of full rank. In the coordinates
+used there, let* :math:`\ell` *be continued to* :math:`b = 0`, *or* :math:`q = 0`, *by its limit: the laws there are those with a hazard that is constant in* :math:`v` *for (a), and with a
+density* :math:`e^{-\mu v}` *cut to the window for (b); a row whose window is open on the side where such a law has no end adds* :math:`-\infty`. *There is a highest point if and only if*
+
+1. *no* :math:`\kappa` *is as in Theorem 6 (b);*
+2. *no rule explains every row;*
+3. *either every law at the edge adds* :math:`-\infty`, *or, at the best of them, the slope of* :math:`\ell` *in* :math:`b`, *or* :math:`q`, *is above 0.*
+
+*For an Exponential and data of the kind (a), 1 alone is the condition.*
+
+*Proof.* Without 1 there is none by Theorem 6 (b), as :math:`\kappa \ne 0` and the rank is full. Without 2 there is none by Theorem 6 (a) if some row is an exact failure. If none is, all are running units, and
+:math:`-1` times the constant is a :math:`\kappa` as in Theorem 6 (b).
+
+Let 1 and 2 hold. The continued :math:`\ell` is concave on the closed half-space, and its value at a point is no lower than its limit along any sequence there: for (a) a unit watched from the start has
+:math:`H = e^{\mu + b s} / b \to \infty` as :math:`b \to 0`, and the others are continuous; for (b) :math:`I_{lr}` is continuous where it is finite and tends to infinity elsewhere. For such a function the points as good as a given one are a
+closed and bounded set, if along every direction :math:`(\kappa, \beta) \ne 0`, :math:`\beta \ge 0`, the slope at infinity is below 0: otherwise some points :math:`\theta_m` of it have :math:`|\theta_m| \to \infty` with directions that tend to a
+:math:`D`, and by concavity and closedness :math:`\ell` does not fall along :math:`D`.
+
+*(a)* Write :math:`c_i = x_i' \kappa + \beta s_i`, the largest value of :math:`x_i' \kappa + \beta v` for :math:`v \le s_i`. If some :math:`c_i > 0` that row's hazard grows exponentially and the slope is :math:`-\infty`. If not, no hazard grows and the slope at infinity
+is the sum of :math:`n_i c_i` over the exact failures. It is 0 only if :math:`c_i = 0` for each of these and :math:`c_i \le 0` for the running units. For :math:`\beta = 0` that is Theorem 6 (b); for :math:`\beta > 0` the rule :math:`-\kappa / \beta` explains
+every row. Both are excluded.
+
+*(b)* Let :math:`c_i(v) = x_i' \kappa \, v + \beta v^2 / 2`. By Lemma 10 the slope at infinity of row :math:`i` is the least value of :math:`c_i` in its window less :math:`c_i(s_i)`, which is not above 0. It is 0 for every row only if each :math:`s_i` is a lowest point of :math:`c_i`
+in its window. For :math:`\beta > 0`, :math:`c_i` is lowest at :math:`t_i = -x_i' \kappa / \beta`, or at the window's nearest point to it: then :math:`s_i = t_i`, or :math:`s_i = r_i < t_i`, and the rule explains the row. (:math:`s_i = l_i` is excluded.) For :math:`\beta = 0` it means :math:`x_i' \kappa = 0`, or
+:math:`x_i' \kappa < 0` and :math:`s_i = r_i`, which is Theorem 6 (b).
+
+So :math:`\ell` has a highest value on the closed half-space, at one point only, by the strict concavity. (On the edge itself it is strictly concave in :math:`\mu` as well.) If every law at the edge adds :math:`-\infty`, that point is inside. If not, the laws at the edge have a best one, by the same argument, and :math:`\ell` has a slope there, 0
+along the edge. A concave function that has at a point of the edge a slope of 0 along it and not above 0 inwards is highest there, so no point inside is as high, by strictness. If the slope inwards is above 0, points inside are higher than every one of the edge.
+
+For an Exponential :math:`\ell` is concave in :math:`k` on the whole space, and :math:`\beta = 0`. :math:`\blacksquare`
+
+In words, for units that all entered late: *besides the two conditions on the covariates and the ages, the likelihood has to rise from the best law whose hazard is constant in the (log) age.*
+
+**Theorem 12** (*more than one*). *For each of the three laws there are regressions with a covariate, on units seen through windows, whose likelihood has two peaks at least. For the
 logistic there is no limit to their number.*
 
 *Proof.* The one-sample page's Theorems 9a and 10 give data, and closed regions of :math:`(k_0, b)` that do not meet, in each of which :math:`\ell_1` is somewhere higher than
@@ -732,20 +767,22 @@ How many there can be for the smallest value's and the normal law is not known.
 A climb
 -------
 
-**Theorem 12.** *Let the data be of a kind in Theorem 10 and have 1 to 3 of Theorem 7. Then a climb, as defined on the first page, reaches the best answer from any start.*
+**Theorem 13.** *Let the data be of a kind in Theorem 10 and have a highest point. Then a climb, as defined on the first page, reaches it from any start if 1 to 3 of Theorem 7 hold or, under Theorem 11, if every law at the edge
+adds* :math:`-\infty`; *and in the other cases of Theorem 11 from any start that is better than the best law at the edge.*
 
-*Proof.* The points as good as the start are a closed and bounded set of the half-space, by the proof of Theorem 7, and there is one point there with a slope of 0. The first page's Theorem 4
+*Proof.* The points as good as the start are a closed and bounded set of :math:`b > 0`, by the proof of Theorem 7 or of Theorem 11, and there is one point there with a slope of 0. The first page's Theorem 4
 says the rest. :math:`\blacksquare`
 
-For other data it is false: by Theorem 11 there are data with a lower peak, from which a climb does not leave. So for those a fit is not known to be the best answer until Theorem 4 has been worked out for it.
+For other data it is false: by Theorem 12 there are data with a lower peak, from which a climb does not leave. So for those a fit is not known to be the best answer until Theorem 4 has been worked out for it.
 
 What is open
 ------------
 
 - *Data on which 1 of Theorem 7 fails and Theorem 6 does not apply.* Then a direction :math:`\kappa` is held only by rows whose window is shut on the side that matters. As the parameters run off along it, the law of
   each such unit tends to one that falls or rises exponentially, or to the odds of a logistic law, and :math:`\ell` to a finite limit. There is a best answer if some member is at least as good as the best such limit.
-  For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression *the limits are not listed here, and no condition on the rows is proven*. Every
-  regression in which all units entered late is of this kind for :math:`\kappa` the constant. Theorem 4 or 5 still decides many of them, one at a time.
+  For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression Theorem 11 has it for its two kinds of data. For all others *the limits
+  are not listed here, and no condition on the rows is proven*: so for a regression in which all units entered late, if the law is logistic, or some units were found failed or failed between two ages, or windows end (but for failures under the normal law).
+  Theorem 4 or 5 still decides many of them, one at a time.
 - *Data on which 2 fails*: every failure at a known age, and every range with two finite ends, has a window that is shut on both sides.
 - *A rule that explains every row, some* :math:`t_i` *at an end, and no exact failure.*
 - *That the search ends.* Theorem 4 is about a finite set of cells. That cutting cells comes to such a set whenever there is one highest point is not proven. The code stops after a number of cells and says "not known".
