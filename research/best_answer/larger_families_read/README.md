@@ -12,3 +12,6 @@ and in the code.
   beyond a large `mu` that is false by 5e-14.
 - `gfb4.py`: the GeneralizedF against laws with two tails, and the Beta4's
   path to no upper limit (`gf` or `b4`).
+- `peaks.py`, `peaks2.py`: samples whose likelihood has two peaks or more, a
+  value above a ceiling on either side of it, and one of each family again in
+  40 digits.
