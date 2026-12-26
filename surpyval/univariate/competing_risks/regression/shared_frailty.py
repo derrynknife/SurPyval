@@ -96,6 +96,12 @@ from surpyval.univariate.regression.frailty._entry_interval import (
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
+from surpyval.univariate.regression.frailty._late_groups import (
+    Climbed,
+    least_at_entry,
+    settled,
+    with_raised_hazard,
+)
 from surpyval.univariate.regression.frailty._ordinary_peak import (
     LOCAL_LINE,
     NO_INTERVAL,
@@ -115,6 +121,7 @@ from surpyval.univariate.regression.frailty._variance_proof import (
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     AUTOGRAD_OPS,
+    NUMPY_OPS,
     at_zero_variance,
     grouped_rows,
     held_covariance,
@@ -145,6 +152,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_entry,
+    quiet_maximum_warnings,
     reached,
     refused_in,
     restored_gap,
@@ -2031,7 +2039,9 @@ def _fit_rows(
     tied = None
     if refusal_wanted() and rows.tl is None:
         tied = _tied(rows, dists)
-    if tied is None:
+    if tied is None and lik.levels_off and not estimates_only_active():
+        found_at, proof = _late(lik, start, rows), Ceiling(None)
+    elif tied is None:
         found_at = _maximise(lik, start, rows)
         proof = _prove(lik, found_at)
     else:
@@ -2152,6 +2162,44 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
         found["neg_ll"],
         in_fit,
     )
+
+
+def _late(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
+    """:func:`_maximise` where every group entered late: the likelihood can
+    then be highest as the hazards grow without end
+    (``frailty._late_groups``)."""
+
+    def climb(at: npt.NDArray) -> Climbed:
+        one = _maximise(lik, at, rows)
+        with np.errstate(all="ignore"):
+            A = np.asarray(lik._cumulative(one["at"], NUMPY_OPS)[2], float)
+        return Climbed(one, one["maximum"], one["neg_ll"], least_at_entry(A))
+
+    def near() -> "list[Climbed]":
+        out = []
+        for theta in (0.05, 0.3, 0.9):
+            try:
+                out.append(climb(np.r_[start[:-1], theta]))
+            except ValueError:
+                continue
+        return out
+
+    names = [proven_name(part.dist) for part in lik.parts]
+
+    def far() -> Climbed:
+        at = np.array(first.found["at"], dtype=float)
+        for part, name in zip(lik.parts, names):
+            at[part.base] = with_raised_hazard(name, at[part.base])
+        at[-1] = min(max(at[-1], 0.3), 0.9)
+        return climb(at)
+
+    with quiet_maximum_warnings(), ignoring_warnings():
+        first = climb(start)
+    found, maximum = settled(first, far if all(names) else None, near)
+    if maximum not in (*PASSED_CHECKS, "local maximum") and not first.ran_off:
+        # (with what it has to say)
+        return _maximise(lik, start, rows)
+    return {**found, "maximum": maximum}
 
 
 def _natural(positive: npt.NDArray, u: Any, ops: Any = AUTOGRAD_OPS) -> Any:

@@ -546,8 +546,8 @@ range* :math:`[0, \Theta]` *of the variance.*
 :math:`H - A \ge H_f - A_f`, the first terms are at most :math:`\log [b / (1 - (\tau_f /
 x_f)^b)] \le \log [C (1 + b)]`, and at most :math:`\log b` where the failure was watched
 from the start. Suppose that :math:`\ell(\phi_n, \theta_n) \ge -M` with :math:`r_n =
-|\phi_n| \to \infty`, and pass to a part with :math:`\phi_n / r_n \to v`. Every term is
-at most :math:`C (1 + \log r_n)`, so each is at least :math:`-C' (1 + \log r_n)`. For the
+|\phi_n| \to \infty`, and pass to a part with :math:`\phi_n / r_n \to v`. As
+:math:`\log b \le \log r_n`, every term is at most :math:`C (1 + \log r_n)`, so each is at least :math:`-C' (1 + \log r_n)`. For the
 failure watched from the start this gives :math:`b_n \ge r_n^{-C''}`.
 
 As :math:`H - A = \sum_i H_i (1 - (\tau_i / x_i)^b)`, with factors between
@@ -603,7 +603,9 @@ an Exponential of rate :math:`\lambda` with a gamma frailty the time after the e
 the survival :math:`(1 + y / \kappa)^{-\nu}`, :math:`\kappa = 1 + \nu / \lambda`: a Lomax law
 with :math:`\kappa > 1`. Its best log-likelihood at :math:`\kappa` falls all the way from
 :math:`-20.644` at :math:`\kappa = 1`, which is :math:`\lambda = \infty`, through
-:math:`-22.10` at 2 and :math:`-24.37` at 5. So any rate can be bettered by a higher one.
+:math:`-22.10` at 2 and :math:`-24.37` at 5. So from any
+parameters the best at a smaller :math:`\kappa` are better, and as :math:`\kappa \to
+1` their rate :math:`\nu / (\kappa - 1)` grows without end: no rate is the best.
 The data ask for more spread than a frailty can leave among groups that were all still
 running at one age.
 
@@ -1642,8 +1644,10 @@ What is not proven here
   holds with that in place of :math:`x`. For a Weibull with it Theorem 9a holds,
   and Theorem 7 is not shown. With ``"groups"`` neither is, and there are data
   with two peaks: an Exponential with a gamma frailty can have a peak at
-  :math:`\theta = 0` and another at 0.64. Theorems 20 to 22 say when there is a best
-  answer; no fit says so yet, and none is shown to be it.
+  :math:`\theta = 0` and another at 0.64. Theorems 20 and 21 say when there is a best
+  answer; ``maximum_exists`` does not yet. Where every group entered late (Theorem
+  22) a fit that ran off, or whose far end is higher, says so, and no fit is shown to
+  be the best.
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
   variances can be had. Theorems 16 to 18 say on which data there is a best answer;

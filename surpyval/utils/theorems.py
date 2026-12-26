@@ -22,7 +22,7 @@ READ = frozenset(
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
         *(
             f"{_FRAILTY}: Theorem {k}"
-            for k in (*range(1, 20), "9a", "13a", "17a", "19a")
+            for k in (*range(1, 23), "9a", "13a", "17a", "19a")
         ),
     }
 )

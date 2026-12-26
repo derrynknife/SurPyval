@@ -67,12 +67,13 @@ from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     estimates_only_active,
+    quiet_maximum_warnings,
     reached,
 )
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import refuses_other_letters, who_takes
 
 from .._aliasing import expand, fit_columns
@@ -102,6 +103,7 @@ from ._entry_interval import (
     check_entry_selects,
     check_interval_family,
 )
+from ._late_groups import Climbed, least_at_entry, settled, with_raised_hazard
 from ._ordinary_peak import ordinary_peak, variances, warn_ordinary
 from ._variance_proof import (
     NOT_COMPARED,
@@ -902,6 +904,70 @@ class _Search:
                 return *other, self.prove(*other)
         return verdict, held, proof
 
+    def at_entry(self, nat: npt.NDArray) -> npt.NDArray:
+        """The cumulative hazards of the groups at their units' entries, at
+        a frailty of 1: 0 for a group followed from the start."""
+        rows = self.data["rows"]
+        with np.errstate(all="ignore"):
+            A = rows.cumulative(
+                *self.fitter._model_of(nat, self.data, self.n_beta)[:3], _NUMPY
+            )[1]
+        return np.asarray(A, dtype=float)
+
+    def every_group_late(self) -> bool:
+        """Whether every group has a unit that entered late, and is in the
+        data as all of its units lived to their entries."""
+        rows = self.data.get("rows")
+        return (
+            rows is not None
+            and not rows.by_unit
+            and rows.entered.size == rows.n_groups
+        )
+
+    def late(self, nat: npt.NDArray) -> "tuple[Any, tuple, Ceiling]":
+        """:meth:`highest` from the natural parameters ``nat``, where every
+        group entered late: the likelihood can then be highest as the hazards
+        grow without end (``_late_groups``)."""
+
+        def climbed(found: tuple) -> Climbed:
+            res = found[0].res
+            at = self.to_nat(res.x, self.n_beta)
+            least = least_at_entry(self.at_entry(at))
+            return Climbed(found, found[0].maximum, float(res.fun), least)
+
+        def climb(at: npt.NDArray) -> Climbed:
+            u = self.to_unc(at, self.n_beta)
+            return climbed((*self.start_from(u), Ceiling(None)))
+
+        def near() -> "list[Climbed]":
+            out = []
+            for theta in (0.05, 0.3, 0.9):
+                try:
+                    out.append(climb(np.r_[nat[:-1], theta]))
+                except ValueError:
+                    continue
+            return out
+
+        def far() -> Climbed:
+            at = self.to_nat(first.found[0].res.x, self.n_beta).copy()
+            k = self.fitter.k_dist
+            at[:k] = with_raised_hazard(name, at[:k])
+            at[-1] = min(max(at[-1], 0.3), 0.9)
+            return climb(at)
+
+        u0 = self.to_unc(nat, self.n_beta)
+        name = proven_name(self.fitter.dist)
+        with quiet_maximum_warnings(), ignoring_warnings():
+            first = climbed(self.highest(u0))
+        found, maximum = settled(first, far if name else None, near)
+        if maximum in ("unverified", "no finite maximum") and not (
+            first.ran_off
+        ):
+            # (with what it has to say)
+            return self.highest(u0)
+        verdict, held, proof = found
+        return verdict._replace(maximum=maximum), held, proof
+
     def ordinary(self, nat: npt.NDArray, tied: "tuple[str, str]") -> tuple:
         """:meth:`start_from` the highest ordinary peak, near the natural
         parameters ``nat``, of a likelihood that ``tied`` says has no highest
@@ -1400,7 +1466,13 @@ class FrailtyFitter(FitterRepr):
         # (each coefficient named by its column of Z)
         columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
         found = _Search(self, data, Zc, list(columns), to_unc, to_nat)
-        if tied is None:
+        if (
+            tied is None
+            and found.every_group_late()
+            and not estimates_only_active()
+        ):
+            verdict, held, proof = found.late(init_nat)
+        elif tied is None:
             verdict, held, proof = found.highest(to_unc(init_nat, n_beta))
         else:
             verdict, held = found.ordinary(init_nat, tied)
