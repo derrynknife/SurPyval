@@ -870,7 +870,7 @@ whole axis. So :math:`\ell(\theta_s) > \ell(\theta)` for a small :math:`s`, and 
    give a chance to the ages before :math:`\sigma` grow without end, that chance goes to 0, and so does :math:`P_0`. The chances between :math:`\sigma` and :math:`\tau` then tend to what was asked. :math:`\blacksquare`
 
 **Theorem 26.** (Inside the last window.) *Let there be two causes,* :math:`k` *and* :math:`j`, *each with a law that has a density above 0 on its whole axis, no unit have entered after the start, and the family of*
-:math:`k` *have laws that gather at any age inside the support, as those of a location and a slope do. Let all the failures of* :math:`k`, *and at least one, be in one window* :math:`(L, R]`, *and every other unit be one of
+:math:`k` *have laws that gather at any age inside the support, as those of a location and a slope do. Let all the failures of* :math:`k`, *and at least one, be in one window* :math:`(L, R]`, :math:`R` *finite, and every other unit be one of
 these: failed from* :math:`j`, *or from a cause not known, in the same window; failed from* :math:`j` *at* :math:`L` *or before, at a known age or in a window; or last known to be running at* :math:`L` *or before. Then there is no best
 answer.*
 
@@ -889,8 +889,14 @@ With two other causes that both failed in the window this does not hold as it st
 *A law that gathers inside a window.* Where a cause alone has no best law and nothing is proven of the causes together, a fit in which that law, but for a thousandth, lies inside one window that holds all its failures is not
 taken for an answer. This is a rule, and not a theorem.
 
-*Near a limit.* Let every unit have been found failed, of a known cause, in windows that end and of which any two are the same or do not meet, and none have entered after the start. Then the chances of the windows, each with its cause, have a sum below 1 under every member. So :math:`\ell` is
-below :math:`\sum n_i \log (n_i / n)`, with :math:`n_i` the units of one window and cause. A search that comes to that number has not found a best answer: it is on its way to a limit.
+*Near a limit.* Let every unit have been found failed, in windows that end and of which any two are the same or do not meet, and none have entered after the start. Let :math:`N_w` of the :math:`n` units be in the window
+:math:`w`, and :math:`n_{wk}` of them known to have failed from :math:`k`, :math:`K_w = \sum_k n_{wk}`. The chances :math:`P_w` of the windows have a sum below 1 under every member, and a known cause has a share of :math:`P_w`, the shares with the sum 1. So :math:`\ell` is below
+
+.. math::
+
+    \sum_w \left\{ N_w \log \frac{N_w}{n} + \sum_k n_{wk} \log \frac{n_{wk}}{K_w} \right\} .
+
+A search that comes to that number has not found a best answer: it is on its way to a limit.
 
 *Not proven*: data that meet none of these theorems.
 

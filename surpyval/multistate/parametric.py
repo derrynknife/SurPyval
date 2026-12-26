@@ -39,9 +39,11 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
@@ -642,11 +644,16 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         for spread in (False, True):
             placed = placed_data(data, lik.succ, spread)
             try:
-                return cls._fit_transitions(
+                model = cls._fit_transitions(
                     placed, Z, fitters, clock, this, found
                 )[pair]
             except NoFiniteMaximumError:
-                pass
+                continue
+            # (a law of the user's own is not refused where ours is: from
+            # where it ran off to, the search takes minutes)
+            law = getattr(fitters[h], "dist", fitters[h])
+            if is_own(law) or model.maximum in PASSED_CHECKS:
+                return model
         rows = np.tile(np.flatnonzero(data.g == lik.frm[h]), 3)
         length = _durations(placed) if clock == "reset" else placed.x
         usual = float(np.median(length[rows]))

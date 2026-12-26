@@ -428,3 +428,17 @@ def test_a_failure_in_an_earlier_window_too_is_not_covered():
     assert _alone.in_the_last_window(*args, e, None) is None
     e[0] = "a"
     assert _alone.in_the_last_window(*args, e, None) == "b"
+
+
+def test_the_limit_of_the_shares_with_causes_not_known():
+    """The laws spread over both windows, and what they come to is the most
+    that there is for these shares."""
+    windows, causes = [[0, 1], [1, 2], [1, 2], [1, 2]], [None, "a", "b", None]
+    x, n = np.array(windows, dtype=float), np.array([4, 3, 3, 4])
+    most = 4 * np.log(4 / 14) + 10 * np.log(10 / 14) + 6 * np.log(1 / 2)
+    e = np.array(causes, dtype=object)
+    args = x, [2] * 4, n, e, np.zeros(4), 0.0
+    assert _alone.at_a_limit(*args, -most + 1e-7)
+    assert not _alone.at_a_limit(*args, -most + 1e-3)
+    with pytest.raises(NoFiniteMaximumError, match="is not known"):
+        ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)

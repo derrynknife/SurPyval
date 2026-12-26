@@ -399,25 +399,30 @@ def at_a_limit(
     neg_ll: float,
 ) -> bool:
     """Whether a fit with ``neg_ll`` has come to the most that there is for
-    these windows, which no laws reach: every unit was found failed, of a
-    known cause, in windows that are the same or apart, and none entered
-    after the ``start``. (The chances of the windows, each with its cause,
-    then have a sum below 1.)"""
+    these windows, which no laws reach: every unit was found failed, in
+    windows that are the same or apart, and none entered after the
+    ``start``. (The chances of the windows then have a sum below 1, and a
+    window's own is shared by the causes.)"""
     c, n = np.asarray(c), np.asarray(n, dtype=float)
     low, high = _ends(x)
     if not np.all((c == 2) & np.isfinite(high)):
         return False
-    if np.any(np.asarray(entry) > start) or any(map(is_missing_event, e)):
+    if np.any(np.asarray(entry) > start):
         return False
     windows = np.unique(np.column_stack([low, high]), axis=0)
     if np.any(windows[1:, 0] < windows[:-1, 1]):
         return False
-    count: dict = {}
-    for row in zip(low, high, e, n):
-        count[row[:3]] = count.get(row[:3], 0.0) + row[3]
-    units = np.array(list(count.values()))
-    most = float(np.sum(units * np.log(units / units.sum())))
-    return -neg_ll > most - 1e-5 * max(1.0, units.sum())
+    most = 0.0
+    named = np.array([not is_missing_event(k) for k in e])
+    for a, b in windows:
+        here = (low == a) & (high == b)
+        most += n[here].sum() * np.log(n[here].sum() / n.sum())
+        count: dict = {}
+        for k, units in zip(e[here & named], n[here & named]):
+            count[k] = count.get(k, 0.0) + units
+        of = np.array(list(count.values()))
+        most += float(np.sum(of * np.log(of / of.sum())))
+    return bool(-neg_ll > most - 1e-5 * max(1.0, n.sum()))
 
 
 #: What to do about data that :func:`lacks` speaks of.
