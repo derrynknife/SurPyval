@@ -372,11 +372,11 @@ def _weibull_above(
     """The most likely Weibull F0 and ``theta``, by the profile over its
     shape."""
     from surpyval.univariate.regression.distributional._one_shape import (
-        _highest,
+        highest,
     )
 
     problem = _shapes(dist, surv_data)
-    found = None if problem is None else _highest(problem)
+    found = None if problem is None else highest(problem)
     if found is None:
         return None
     b = found[0]
