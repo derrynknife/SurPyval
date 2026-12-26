@@ -183,6 +183,16 @@ def test_what_the_fit_says(name):
     assert said >= 1
 
 
+def test_units_running_on_the_only_line_there_is():
+    # Two of them, on either side of a failure: their ages say that one slope
+    # will do, to a digit that their differences have lost
+    y = np.array([1000000.004, 1000000.002, 1000000, 1000000.006, 999999.999])
+    z = np.array([0.003, 0.002, 0.001, 0.004, 0.001])
+    c, n = np.array([0, 1, 0, 1, 0]), np.ones(5, dtype=int)
+    assert _way_up(y, z, c, n) is not None
+    assert _claimed("Normal", y, z, c, n) is None
+
+
 def test_a_line_serves_what_it_can():
     y, z = np.array([5.0, 7.0, 6.0]), np.array([0.0, 1.0, 2.0])
     failed = np.array([True, True, True])

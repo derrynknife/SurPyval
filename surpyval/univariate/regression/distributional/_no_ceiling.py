@@ -234,9 +234,9 @@ def _a_line_serves(
     rise = level - ages[0]
     if np.any(rise[away == 0] > same):
         return False
+    # (what is lost is of the ages, not of their differences)
+    rise = rise + margin
     past, before = away > 0, away < 0
     least = np.max(rise[past] / away[past], initial=-np.inf)
     most = np.min(rise[before] / away[before], initial=np.inf)
-    if not np.isfinite(most):
-        return True
-    return bool(least < most - np.copysign(_CLEAR, margin) * abs(most))
+    return bool(least < most)
