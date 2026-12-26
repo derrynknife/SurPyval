@@ -699,10 +699,13 @@ is at most a number that depends on :math:`n` alone.
 
 Both are polynomials in the chain, with degrees that depend on :math:`n` alone. For
 any numbers :math:`c_1, c_2` so are :math:`g_1 = M (\partial_s P + c_1)` and
-:math:`g_2 = M (\partial_t P + c_2)`, and their degrees do not depend on
-:math:`c_1, c_2`.
+:math:`g_2 = M (\partial_t P + c_2)`, and their degrees are at most numbers that do
+not depend on :math:`c_1, c_2`.
 
-*From peaks to solutions.* Take any :math:`k` strict peaks with :math:`q > 0` (for ARA
+*From peaks to solutions.* A strict peak of :math:`L` is one of :math:`P`: at its
+:math:`(q, b)` the :math:`a` is the best, as :math:`L` is strictly concave in it, and
+near by the best :math:`a` is near too (it is continuous in :math:`q` and :math:`b`),
+so that :math:`P` is lower there. Take any :math:`k` strict peaks with :math:`q > 0` (for ARA
 also :math:`q < 1`). Around each take a closed disc, so small that no two meet and that
 :math:`P` is lower on its edge than at its centre: by at least some :math:`\delta > 0`,
 the same for all. If :math:`c_1, c_2` are small enough, :math:`P + c_1 s + c_2 t` is
@@ -729,7 +732,7 @@ the peaks: between two such values there can be more than one, as far as is know
 
 *Proof.* By Theorem 6 :math:`\hat b(q) - 1` has the sign of :math:`S(q)`. In a row after
 a failure :math:`v_r = q T_r` and :math:`u_r = T_r (q + a_r)`, with :math:`a_r = x_r /
-T_r > 0`. With :math:`X = \sum_r x_r`
+T_r > 0` (a row of length 0 is a tied failure, or is left out). With :math:`X = \sum_r x_r`
 
 .. math::
 

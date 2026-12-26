@@ -39,7 +39,7 @@ _READ = {
     "proofs/other_measures": "1-26; Lemma A, B, C",
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7",
-    "proofs/repair": "1-18; Lemma 1-6",
+    "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
     "proofs/truncated": "1-21, 4a, 8a, 9a; Lemma 1-3; Corollary 1-3",
     "proofs/truncated_regressions": ("1-13; Lemma 1-19; Corollary 1-3"),
@@ -71,7 +71,11 @@ READ = frozenset(
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source
 QUOTING = frozenset(
-    {"proofs/copulas: Theorem 3", "proofs/recurrent_frailty: Theorem 27"}
+    {
+        "proofs/copulas: Theorem 3",
+        "proofs/recurrent_frailty: Theorem 27",
+        "proofs/repair: Theorem 19",
+    }
 )
 
 
