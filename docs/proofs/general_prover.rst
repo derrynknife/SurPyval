@@ -912,8 +912,13 @@ it is 1 is no proof that the count is right: a peak and a saddle that were both 
      - one peak found, at :math:`\theta = 0.35`
      - 500,000, then stopped
 
-The third parameter makes the last one long: that the fit is the highest point (Theorem 5) took 39,644 boxes for it. In the Kijima
-model a peak can also be on the edge :math:`q = 0`, which is not in these regions.
+The third parameter makes the last one long: that the fit is the highest point (Theorem 5) took 39,644 boxes for it.
+
+The edge :math:`q = 0`, at which a repair makes a unit as good as new, is not in the Kijima regions, and on both data sets it is a
+peak of its own: with the best :math:`\beta` and scale at each :math:`q` the log-likelihood falls as :math:`q` leaves 0, by 0.009
+down to the saddle for Mettas and Zhao, and by 1.29 for Kaminskiy and Krivtsov. (These two are values that were worked out, and
+no proof.) The peak in the table is higher than the edge, by 0.13 and 0.73. For a user this means that a search which starts close to
+:math:`q = 0` may end on that edge, and miss the best answer.
 
 *What stops it.* If the second derivative at a level point *cannot* be inverted (:math:`-x^4` at 0, or a ridge, where the data do not
 determine the parameters), no box that holds the point is ever closed: its slopes hold 0, and so does the determinant. Then there is no
