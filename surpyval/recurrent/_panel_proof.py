@@ -107,8 +107,10 @@ end only where :math:`t` is held with :math:`N > 0` and does not rise with
 :math:`N = 0`, which is the condition of the first; and a concave function that
 falls along every line has bounded level sets, so a maximum.
 
-What stays open: with so many events (from some 10^5) that the rounding of the
-sums hides the slopes, nothing is proven, and the fit is ``"not proven"``.
+What stays open: the allowance for the rounding of the sums grows with the
+number of events, and hides the slopes from about :math:`10^5` events on (of 40
+simulated fits all were proven at :math:`10^4`, 16 at :math:`10^5` and none at
+:math:`10^6`). Nothing is proven then, and the fit is ``"not proven"``.
 """
 
 from __future__ import annotations
@@ -205,23 +207,34 @@ def settled_steps(
 ) -> npt.NDArray:
     """The steps after Newton's method among those above 0, from ``delta``
     near the maximum: a few steps to the last digits, which a search that
-    compares likelihoods cannot see."""
+    compares likelihoods cannot see. Where they are the best of their kind
+    and a cell without a step has a slope above 0, it is let in."""
     if not len(counts.n):
         return np.zeros(counts.L)
     runs = counts.runs
     R = counts.watched(w)
     some = delta > 1e-10 * float(delta.max())
     delta = np.where(some, delta, 0.0)
-    best, kept = np.inf, delta
-    for _ in range(12):
+    # The worst share by which a slope is off: among the steps above 0, and
+    # of all cells for the one that is kept
+    best, least, kept = np.inf, np.inf, delta
+    for _ in range(24):
         D = runs.sums(delta)
         if not np.all(D > 0):
             break
         slope = runs.cover(counts.n / D) - R
-        off = float(np.max(np.abs(slope[some]) / R[some]))
+        share = slope / R
+        off = float(np.max(np.abs(share[some])))
+        out = float(np.max(share, where=~some, initial=0.0))
+        if max(off, out) < least:
+            least, kept = max(off, out), delta
         if not off < 0.5 * best:
-            break
-        best, kept = off, delta
+            if not out > max(1e-11, 2.0 * off):
+                break
+            some = some | (share >= 0.5 * out)
+            best = np.inf
+        else:
+            best = off
         bend = counts.n / D**2
         ridge = 1e-13 * runs.cover(bend) + 1e-300
         step = network_step(counts.lo, counts.hi, bend, some, ridge, slope)

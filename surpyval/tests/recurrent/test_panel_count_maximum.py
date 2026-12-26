@@ -219,6 +219,26 @@ def test_coefficients_that_stop_short_are_taken_to_the_maximum(how):
     np.testing.assert_allclose(lam, model.baseline_hat, rtol=1e-3, atol=1e-9)
 
 
+def test_a_step_that_the_fit_has_not_is_let_in():
+    """The best mean function at one of the points about this fit has a step
+    more than the fit's own: held to the fit's it falls 0.0002 short."""
+    rng = np.random.default_rng([20, 1, 4, 4])
+    rows = []
+    for unit in range(20):
+        t = np.sort(rng.uniform(1, 20, rng.integers(1, 6)))
+        rows.append((unit, t, rng.normal(size=1)))
+    rate = [np.exp(-0.5 * z[0]) for _, _, z in rows]
+    ends = sum(r * t[-1] ** 1.3 for r, (_, t, _) in zip(rate, rows))
+    x, n, i, Z = [], [], [], []
+    for r, (unit, t, z) in zip(rate, rows):
+        x += list(t)
+        n += list(rng.poisson(np.diff(np.r_[0, t**1.3]) * r * 1e4 / ends))
+        i += [unit] * len(t)
+        Z += [z] * len(t)
+    model = PanelCountRegression.fit(x, np.array(Z), n, i=i, how="MLE")
+    assert model.maximum == "verified"
+
+
 @pytest.mark.parametrize("how", HOWS)
 def test_covariates_that_separate_are_refused_and_never_proven(how):
     x, i = [4.0] * 6, range(6)
