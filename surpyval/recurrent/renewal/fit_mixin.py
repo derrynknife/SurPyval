@@ -27,6 +27,7 @@ from surpyval.utils.no_maximum import (
     no_maximum_refusal,
     quiet_maximum_warnings,
     reached,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -130,8 +131,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
 
     @staticmethod
     def _known_maximum(neg_ll: Any, problem: Any, name: str) -> None:
-        """Refuse data that are proven to have no maximum, and keep what is
-        known of them for :meth:`_prove_maximum`, on ``neg_ll``. ``problem()``
+        """Refuse data that are proven to have no maximum and no peak, and
+        keep what is known of them for :meth:`_judge_maximum`, on
+        ``neg_ll``. ``problem()``
         is what is known of the model on the data (``_repair_proof``,
         ``_g1_proof``), or ``None``. Nothing is asked for a caller that needs
         the estimates alone (a bootstrap)."""
@@ -142,7 +144,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             return
         answer = found.has_maximum()
         neg_ll.known = found, answer
-        if answer.exists is False and not answer.spike and refusal_wanted():
+        if answer.no_peak and refusal_wanted():
             raise NoFiniteMaximumError(
                 no_maximum_refusal(name, answer.why, answer.advice)
             )
@@ -315,20 +317,43 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
 
     @staticmethod
     def _default_start(
-        start: Callable[[], np.ndarray], init: "ArrayLike | None"
+        start: Callable[[], np.ndarray],
+        init: "ArrayLike | None",
+        neg_ll: Any = None,
+        seed: "Callable[[], ArrayLike] | None" = None,
     ) -> "np.ndarray | None":
         """``start()``, the default initial distribution parameters. With
         a user ``init`` they are only the fallback starts (see
         ``_multistart``), so a failure to find them is ``None``, not an
-        error."""
+        error.
+
+        A plain fit that is refused says nothing of the renewal model:
+        where something is known of that (``_known_maximum``), the search
+        starts from ``seed()`` instead, and what it reaches is judged in the
+        model's own terms."""
         if init is None:
-            return start()
+            try:
+                return start()
+            except NoFiniteMaximumError:
+                known = getattr(neg_ll, "known", None)
+                if seed is None or known is None:
+                    raise
+                if known[1].exists is False and not refusal_wanted():
+                    # (a resample with no fit is left out, and counted)
+                    raise
+                return np.asarray(seed(), dtype=float)
         try:
             with np.errstate(all="ignore"):
                 params = np.asarray(start(), dtype=float)
         except Exception:
             return None
         return params if np.all(np.isfinite(params)) else None
+
+    @staticmethod
+    def _seed(data: Any, dist: Any) -> np.ndarray:
+        """The lifetime's own initial guess for the interarrival times."""
+        given = SurpyvalData(data.interarrival_times, data.c, data.n)
+        return np.asarray(dist._parameter_initialiser(given), dtype=float)
 
     @staticmethod
     def _renewal_dist_params(data: Any, dist: Any) -> "np.ndarray | None":
@@ -453,7 +478,29 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         known = getattr(neg_ll, "known", None)
         answer = None if known is None else known[1]
         none = answer is not None and answer.exists is False
-        if answer is not None and none and not answer.spike:
+        if known is not None and none and not answer.spike:
+            # An ordinary peak is kept, though a limit fits better. The
+            # search can have gone past it, so it is looked for as well.
+            def peak(at: np.ndarray) -> bool:
+                return not known[0].running(at) and self._verified_maximum(
+                    neg_ll, at, bounds, n_obs
+                )
+
+            if not answer.no_peak:
+                if peak(params):
+                    return params, "local maximum", answer
+                find = getattr(known[0], "ordinary_peak", None)
+                near = None if find is None else find()
+                if near is not None:
+                    near = self._polish_unverified(neg_ll, near, bounds, n_obs)
+                    if peak(near):
+                        return near, "local maximum", answer
+            if refusal_wanted():
+                raise NoFiniteMaximumError(
+                    no_maximum_refusal(
+                        type(self).__name__, answer.why, answer.advice
+                    )
+                )
             return params, "no finite maximum", answer
         params, gap = self._prove_maximum(neg_ll, params, bounds, n_obs)
         if gap is not None:
@@ -542,6 +589,25 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             if np.all(np.isfinite(climbed)) and best < float(neg_ll(x)):
                 return climbed
         return x
+
+    @staticmethod
+    def _warn_below(model: Any, answer: Any) -> None:
+        """Say that ``model`` is at an ordinary peak, and that a limit of the
+        family fits better (``answer``, a ``_repair_proof.Answer``)."""
+        what = (
+            f"the {model.kind} likelihood has no highest point: {answer.why}"
+        )
+        if answer.limit is not None:
+            more = answer.limit - float(model.log_likelihood)
+            what = (
+                f"a limit that no {model.kind} model reaches fits better, by "
+                f"{more:.3g} in log-likelihood: {answer.law}"
+            )
+        warn_local_maximum(
+            what,
+            "The reported parameters are the best near them",
+            answer.advice[0].lower() + answer.advice[1:],
+        )
 
     @staticmethod
     def _warn_run_off(model: Any, said: Any) -> None:
@@ -869,7 +935,10 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         model.maximum = maximum
         if maximum == "verified":
             model.maximum_gap = res.get("maximum_gap")
-        model._no_highest_point = maximum == "local maximum"
+        below = res.get("run_off") if isinstance(res, dict) else None
+        model._no_highest_point = maximum == "local maximum" and below is None
+        if maximum == "local maximum" and below is not None:
+            self._warn_below(model, below)
         if maximum == "unverified":
             warn_unverified(f"The {model.kind} fit")
         elif maximum == "no finite maximum":

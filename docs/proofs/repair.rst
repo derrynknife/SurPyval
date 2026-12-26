@@ -213,7 +213,7 @@ bounded set in :math:`b > 0`, and one point has a slope of zero. So Theorem 4 of
 the page named above holds, with its proof: a climb of the kind described there
 converges to the best answer from every start.
 
-**Theorem 2** (the fit in hand). *Let* :math:`t_0, \dots, t_n` *be points in*
+**Theorem 2.** (the fit in hand). *Let* :math:`t_0, \dots, t_n` *be points in*
 :math:`b > 0`, *and weights* :math:`\omega_i > 0` *adding up to 1 with*
 :math:`\sum \omega_i \nabla L(t_i) = 0`. *Then nowhere is* :math:`L` *above*
 :math:`\sum_i \omega_i [L(t_i) - \nabla L(t_i) \cdot t_i]`.
@@ -408,7 +408,7 @@ first row :math:`J_r = x_r^b / b \to x_r`. So :math:`L \to F(a, \gamma, c) = B`.
   it is: for it the sum is at most :math:`-(b - 1)(\log q - C)`. This beats
   :math:`N \log b`. :math:`\blacksquare`
 
-**Theorem 4** (some item failed twice). *Kijima I or II with a Weibull life and
+**Theorem 4.** (some item failed twice). *Kijima I or II with a Weibull life and
 any covariates has a highest point if and only if*
 
 1. *no failure is tied,*
@@ -451,7 +451,7 @@ Where :math:`c^* \Delta \le 0` the data alone, in this form, do not say. Then it
 is settled by a point above :math:`B`, which proves a maximum, or by a ceiling
 below :math:`B` (Theorems 8 to 10), which proves that there is none.
 
-**Theorem 5** (no item failed twice). *Let* :math:`G(b, a, \gamma)` *be the
+**Theorem 5.** (no item failed twice). *Let* :math:`G(b, a, \gamma)` *be the
 log-likelihood of the first gaps alone and* :math:`B'` *its least upper bound for*
 :math:`0 < b \le 1`. *Kijima I or II with a Weibull life has a highest point if
 and only if the covariates do not separate, one age does not explain the data
@@ -618,7 +618,7 @@ its slope in :math:`v` is :math:`((v + x)^{b-1} - v^{b-1}) T^{-b}`. The ages: Le
 :math:`c_j q^j`, whose ratios favour higher ones as :math:`q` grows.
 :math:`\blacksquare`
 
-**Theorem 8** (cells). *Let* :math:`0 \le q_1 < q_2`.
+**Theorem 8.** (cells). *Let* :math:`0 \le q_1 < q_2`.
 
 1. *Bounds on the slopes of* :math:`P` *in* :math:`b` *and of Lemma 5's*
    :math:`G`, *valid for all* :math:`q` *in* :math:`[q_1, q_2]` *(and all*
@@ -666,7 +666,7 @@ highest, or falls. :math:`\blacksquare`
 
 For ARA :math:`Q = 1` is all there is. For Kijima take :math:`s = \log Q`.
 
-**Theorem 9** (the tail). *Let some item have failed twice and no failure be tied.
+**Theorem 9.** (the tail). *Let some item have failed twice and no failure be tied.
 Write* :math:`F(c)` *for* :math:`F` *at the best* :math:`(a, \gamma)`, *and*
 :math:`\lambda_r = \log t - d_r \log q` *for an age* :math:`t` *of row*
 :math:`r`. *Let* :math:`K` *be at least* :math:`|\sum_F \lambda_r(u_r) -
@@ -697,7 +697,7 @@ mean between :math:`\log x_r - 2` and :math:`\log x_r - 2/3`, as it is
 :math:`\log(u_r / q^{d_r})`, which falls to :math:`\log a_r` as :math:`q` grows,
 so its value at :math:`\log q = s` will do.
 
-**Theorem 10** (which way the tail goes). *Let* :math:`c^* \ne 0` *be the highest
+**Theorem 10.** (which way the tail goes). *Let* :math:`c^* \ne 0` *be the highest
 point of* :math:`F(c)`, *and* :math:`c_1 < c^* < c_2` *of one sign, with*
 :math:`e = \max |c_i| / s \le 1/2`. *Let* :math:`\Delta(q, b) = \sum_F \lambda_r(u_r) -
 \sum N E[\lambda]` *and* :math:`H(q, b) = \sum_F d_r - \sum N E[d]`. *Suppose that
@@ -727,7 +727,7 @@ s)}` times its value at :math:`s`, and :math:`1 / \theta` falls more slowly for
 :math:`\theta \ge 1`. So by 3 :math:`|R| < |\Delta| / \theta`, and the slope has
 the sign of :math:`-c^* \Delta`. :math:`p \to B` by Lemma 4. :math:`\blacksquare`
 
-**Theorem 11** (the two together). *Let* :math:`V` *be the bound of Theorem 8 on*
+**Theorem 11.** (the two together). *Let* :math:`V` *be the bound of Theorem 8 on*
 :math:`[0, Q]`.
 
 - *If Theorem 9 bounds the tail by* :math:`V'`, *or Theorem 10 says that* :math:`p`
@@ -752,11 +752,12 @@ sums of the sizes of the terms that it is made of. Suppose that every sum, produ
 exponential and logarithm is right to 4 units in the last place,
 :math:`\epsilon = 2^{-53}`. Let :math:`\Lambda` be the largest :math:`|\log t|` in
 the cell. The logs of the ages are then right to a few :math:`\epsilon (1 +
-\Lambda)`, a row's integral to a share of a few :math:`\epsilon (1 + b)(1 +
-\Lambda)^2` (its exponent is at most :math:`b` times a difference of two such
-logs, itself at most :math:`2 \Lambda`), and a sum of :math:`n` terms adds
-:math:`n \epsilon`. The code takes :math:`\pi = \epsilon [512 (1 + b)(1 +
-\Lambda)^2 + 4 n]`. That 512 covers the "few" is a count of the operations made by
+\Lambda)`, and so is the log of :math:`u_r / v_r`, as a share of itself where it
+is small. A row's integral is :math:`e^{b (\log u_r - \log T)}` times a function
+of :math:`b \log(u_r / v_r)` whose log has a slope of at most 1: it is right to a
+share of a few :math:`\epsilon (1 + b)(1 + \Lambda)`. A sum of :math:`n` terms adds
+:math:`n \epsilon`. The code takes :math:`\pi = \epsilon [512 (1 + b)(1 + \Lambda)
++ 4 n]`. That 512 covers the "few" is a count of the operations made by
 hand and not written out here: *not proven*.
 
 ARI
@@ -928,4 +929,7 @@ What is open
   :math:`c^* \Delta \le 0`.
 - A ceiling with two or more covariates that are numbers, and for Kijima with one
   where the bound outside the box is too loose.
+- Where there is no best answer the fit is kept at an ordinary peak, the highest that
+  a grid of :math:`q` meets. That it is the highest of them, and that there always
+  is one, is not proven.
 - That the cells always end; the count behind the rounding share.

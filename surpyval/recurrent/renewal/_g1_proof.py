@@ -116,11 +116,11 @@ class G1Problem:
             self.link = None
 
     def has_maximum(self) -> Answer:
-        """Whether there is a maximum, of the model without covariates."""
+        """Whether there is a maximum."""
         if self.link is None:
             return self._other_life()
         until = np.where(self.failed, self.x, np.inf)
-        rows = rows_of(self.x, until, self.j[:, None])
+        rows = rows_of(self.x, until, np.column_stack([self.Z, self.j]))
         found = prove_data(
             rows,
             Model(True, self.b is None, True, concave=True, link=self.link),
@@ -249,6 +249,7 @@ _RUNS_OFF = Answer(
     "told apart from those that did not by how many failures came before, as "
     "where no item failed twice)",
     _ADVICE + "such as GeneralizedRenewal",
+    no_peak=True,
 )
 _TIGHTENS = Answer(
     False,
@@ -257,4 +258,5 @@ _TIGHTENS = Answer(
     "ran longer without a failure)",
     "Give more failures, or a life whose shape is known (Exponential or "
     "Rayleigh)",
+    no_peak=True,
 )

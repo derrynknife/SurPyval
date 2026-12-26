@@ -24,6 +24,7 @@ from surpyval import (
 from surpyval.recurrent import (
     ARA,
     ARI,
+    HPP,
     CoxLewis,
     CrowAMSAA,
     Duane,
@@ -154,6 +155,12 @@ def test_fits_and_refusals_against_a_grid(name, seed):
             assert best >= near - 1e-9
             assert not name.startswith("ara")
             continue
+        if model.maximum == "local maximum":
+            # an ordinary peak that the limit is above
+            assert model.maximum_exists is False
+            assert not name.startswith("ara")
+            assert best >= model.log_likelihood - 1e-6
+            continue
         assert model.maximum in ("verified", "not proven")
         if model.maximum == "verified":
             met["verified"] += 1
@@ -275,9 +282,13 @@ def test_one_age_for_every_failure():
 
 def test_no_failure_after_a_repair():
     x, item, c = [3, 9, 5, 9, 1, 9], [1, 1, 2, 2, 3, 3], [0, 1] * 3
-    # Three first gaps with a falling hazard, or a rising one that the
-    # quiet time after the repairs contradicts
-    said = refusal(GeneralizedRenewal, x, item, c)
+    # A rising hazard that the quiet time after the repairs contradicts: an
+    # ordinary peak at perfect repair, below the limit
+    with pytest.warns(UserWarning, match="A local maximum: a limit"):
+        model = GeneralizedRenewal.fit(x, item, c)
+    assert model.q < 1e-6 and model.maximum_exists is False
+    # First gaps with a falling hazard: no peak at all
+    said = refusal(GeneralizedRenewal, [0.1, 9, 1, 9, 100, 101], item, c)
     assert "no item failed again after a repair" in said
     model = ARA.fit(x, item, c)
     assert model.maximum == "verified"
@@ -314,7 +325,7 @@ def test_a_failure_at_the_same_instant_leaves_no_highest_point(name):
 def test_a_fit_made_all_the_same_says_so():
     with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = GeneralizedRenewal.fit(
-            [3, 9, 5, 9, 1, 9], [1, 1, 2, 2, 3, 3], [0, 1] * 3
+            [0.1, 9, 1, 9, 100, 101], [1, 1, 2, 2, 3, 3], [0, 1] * 3
         )
     assert model.maximum == "no finite maximum" and model.maximum_gap is None
 
@@ -614,3 +625,138 @@ def test_the_higher_of_two_peaks_with_a_covariate():
         assert model.log_likelihood >= renewal.log_likelihood - 1e-6
         lower += model.params[0] < 1 - 1e-6
     assert lower
+
+
+# -- the limit law, and the condition ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "x, q",
+    [
+        ([1.1, 9.3, 10.2, 12.1, 12.2, 13.8], 1.4463),
+        ([1.9, 2.1, 7.9, 9.8, 10.2], 0.0),
+    ],
+)
+def test_an_ordinary_peak_below_the_limit_is_kept(x, q):
+    """No best answer, and a fit that is at a peak: it is kept, and says what
+    fits better."""
+    c = [0] * (len(x) - 1) + [1]
+    with pytest.warns(UserWarning, match="^A local maximum: a limit") as said:
+        model = GeneralizedRenewal.fit(x, c=c)
+    assert "a constant rate for each gap" in str(said[0].message)
+    assert model.maximum == "local maximum"
+    assert model.q == pytest.approx(q, abs=1e-3)
+    assert model.maximum_exists is False
+    assert model.maximum_check().status == "none"
+    # One rate for the first gap, and one for those after it
+    gap, n = np.diff(x, prepend=0), len(x) - 2
+    B = -np.log(gap[0]) + n * np.log(n / gap[1:].sum()) - n - 1
+    assert B > model.log_likelihood
+    far = [
+        -model._neg_ll([q, *best_life(gap, c, q)]) for q in (1e30, 1e60, 1e100)
+    ]
+    assert np.all(np.diff([*far, B]) > 0)
+
+
+def best_life(gap, c, q):
+    """The Weibull that is best for Kijima I at ``q`` (one item)."""
+    h = History(gap, np.array(c) == 0, np.zeros(gap.size), "i")
+    p = Profile(h)
+    b = p.best_at([np.log(q)])[2]
+    total = 0.0
+    v = q * np.r_[0, np.cumsum(gap)[:-1]]
+    with np.errstate(divide="ignore"):
+        ratio = np.log1p(gap / v)
+    total = np.sum((v + gap) ** b[0] * -np.expm1(-b[0] * ratio))
+    return (total / h.N) ** (1 / b[0]), b[0]
+
+
+def test_two_peaks_by_the_slope_at_shape_one():
+    """Theorem 6's data: the best shape is above 1 at perfect repair and below
+    it at minimal repair, and at 1 every repair is alike."""
+    gap = np.array([1.0, 1, 5, 5, 4])
+    h = History(gap, np.array([1, 1, 1, 1, 0]) == 1, np.zeros(5), "ara", 1)
+    p = Profile(h)
+    value, _, shape = p.best_at([-np.inf, 0.0])
+    assert shape[0] > 1 > shape[1]
+    flat = 4 * np.log(4 / 16) - 4 + h.shift
+    inside, _, _ = p.best_at(np.linspace(-6, 0, 400))
+    assert min(value) > inside.min() > flat - 1e-12
+    np.testing.assert_allclose(inside.min(), flat, atol=1e-4)
+
+
+@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA])
+def test_no_data_are_refused_by_a_count_of_their_times(fitter):
+    """One distinct time between failures, and an item that ran longer; or a
+    single failure."""
+    model = fitter.fit([10, 20, 40], c=[0, 0, 1])
+    assert model.maximum == "verified"
+    assert GeneralizedOneRenewal.fit([10, 20, 40], c=[0, 0, 1]).maximum == (
+        "verified"
+    )
+    assert ARA.fit([10, 40], c=[0, 1]).maximum == "verified"
+
+
+def test_a_limit_with_no_trend_is_a_member():
+    """The same rate before and after a repair (two failures in 5 and two in
+    5): the limit is the Exponential, so some member is as good."""
+    gap, item = [2, 3, 3, 2], [1, 1, 2, 2]
+    model = GeneralizedRenewal.fit([2, 5, 3, 5], item)
+    assert limit_law(
+        History(np.array(gap, float), np.ones(4), np.array(item), "i")
+    ).c == pytest.approx(0, abs=1e-12)
+    assert model.maximum_exists is True
+
+
+@pytest.mark.parametrize(
+    "fitter, options, exists, status",
+    [
+        (GeneralizedRenewal, {}, True, "proven"),
+        (GeneralizedRenewal, {"dist": Gamma}, None, "not known"),
+        (GeneralizedOneRenewal, {}, True, "proven"),
+        (GeneralizedOneRenewal, {"dist": Gamma}, None, "not known"),
+        (ARA, {"m": 2}, True, "proven"),
+        (ARI, {}, True, "proven"),
+        (ARI, {"baseline": HPP}, True, "exists"),
+    ],
+)
+def test_maximum_exists_and_maximum_check(fitter, options, exists, status):
+    x = [3, 5.5, 9, 10, 4, 6, 11, 12, 2, 7, 12.5, 14]
+    item, c = np.repeat([1, 2, 3], 4), np.tile([0, 0, 0, 1], 3)
+    model = fitter.fit(x, item, c, **options)
+    assert model.maximum_exists is exists
+    found = model.maximum_check()
+    assert found.status == status
+    again = type(model).from_dict(model.to_dict())
+    assert again.maximum_exists is exists
+
+
+def test_maximum_exists_with_covariates():
+    x = [3, 5.5, 9, 10, 4, 6, 11, 12, 2, 7, 12.5, 14]
+    item, c = np.repeat([1, 2, 3], 4), np.tile([0, 0, 0, 1], 3)
+    z = np.repeat([0.3, -1.0, 0.8], 4)
+    model = ProportionalIntensityARI.fit(x, z, item, c)
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "proven"
+    model = ProportionalIntensityARA.fit(x, z, item, c, dist=Rayleigh)
+    assert model.maximum_exists is True
+    model = ProportionalIntensityARA.fit(x, z, item, c)
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "proven"
+
+
+def test_a_failure_at_age_0_is_not_covered():
+    model = ARI.fit(
+        [0, 4, 7, 3, 9], [1, 1, 1, 2, 2], [0, 0, 1, 0, 1], baseline=CoxLewis
+    )
+    assert model.maximum_exists is None
+
+
+def test_a_peak_that_the_search_went_past_is_kept():
+    # The likelihood keeps rising toward the law of the first gaps alone,
+    # and has an ordinary peak at perfect repair.
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = GeneralizedRenewal.fit([10.0, 40.0], c=[0, 1])
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert model.q < 1e-6

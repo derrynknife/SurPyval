@@ -114,6 +114,11 @@ _RECURRENT: tuple[ProofEntry, ...] = (
         "ParametricRecurrenceModel",
         exists="surpyval.recurrent.parametric.software_growth:growth_exists",
     ),
+    ProofEntry(
+        "RenewalModel",
+        exists="surpyval.recurrent.renewal._maximum:exists",
+        check="surpyval.recurrent.renewal._maximum:check",
+    ),
 )
 
 # -- competing risks and multi-state

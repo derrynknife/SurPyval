@@ -21,20 +21,24 @@ The argument, and the ceiling it rests on, are in
 - *Kijima, Weibull*: not where some ``q`` does that. Otherwise ``q`` can run
   off with the shape going
   to 1, to a law of value ``B``: there is a maximum where the likelihood is
-  above ``B`` somewhere, or comes down to it, and none where it stays below.
+  above ``B`` somewhere, or comes down to it, and none where it stays below. A
+  fit at an ordinary peak below ``B`` is kept, as a ``"local maximum"``, with a
+  warning that names ``B``.
 - *Kijima, Rayleigh*: always, but where a repair is seen mainly through
   failures at the same instant: those are the likelier the older the repair
   leaves the item, and ``q`` runs off.
 
 Open: failures at the same instant that pull just as hard as the time watched
 at the highest age (Kijima; the mean of the failures' places is then the
-highest place watched), a limit law without a trend whose value nothing found
-is above, and what rounding hides. :func:`has_maximum` is then ``None``. Lives
-with other laws are not looked at.
+highest place watched), and what rounding hides. The answer is then ``None``.
+Lives with other laws are not looked at.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -80,8 +84,13 @@ class Answer(NamedTuple):
     #: and does not reach, where ``exists`` is ``False`` and it has one
     limit: float | None = None
     #: Whether there is none only because a hazard can be infinite at one
-    #: point (an ordinary peak is then the usual estimate, and is kept)
+    #: point (an ordinary peak is then the usual estimate, and nothing is
+    #: warned of)
     spike: bool = False
+    #: Whether an ordinary peak is ruled out too: refused before the search
+    no_peak: bool = False
+    #: The law that is neared, in words, where there is a ``limit``
+    law: str = ""
 
 
 class RepairProblem:
@@ -181,6 +190,9 @@ class RepairProblem:
         self.limit = limit_law(h)
         if self.limit is None:
             return Answer(None)
+        if self._no_trend():
+            # the limit is itself a member, of shape 1
+            return Answer(True)
         B = self.limit.value
         margin = 1e-9 * (1 + abs(B) + N)
         with np.errstate(all="ignore"):
@@ -201,10 +213,44 @@ class RepairProblem:
             return self._runs_off(B)
         return Answer(None)
 
+    def _no_trend(self) -> bool:
+        """Whether the best limit law has the same rate after a repair, in
+        exact arithmetic: the failures' powers of ``q`` add up to what the time
+        watched has of them."""
+        h = self.h
+        gaps = [exactly(h.exact[r]) for r in h.kept]
+        powers = h.degree[h.kept].tolist()
+        over = Fraction(self.pull)
+        for rows, _, N in h.groups:
+            own = np.arange(len(gaps))[rows].tolist()
+            time = sum((gaps[r] for r in own), Fraction(0))
+            over -= (
+                int(N)
+                * sum((gaps[r] * powers[r] for r in own), Fraction(0))
+                / time
+            )
+        return over == 0
+
+    def running(self, params: Array) -> bool:
+        """Whether a fit is on its way to the limit, and at no peak: from
+        some ``q`` on the best likelihood is proven to rise; with no failure
+        after a repair, wherever the shape is not above 1."""
+        if self.bounded or not params[0] > 0:
+            return False
+        if self.pull == 0:
+            return self.name == "Weibull" and bool(params[2] <= 1)
+        if not self.way:
+            return bool(params[0] > 1e6)
+        return self.way == "up" and bool(np.log(params[0]) >= self.top)
+
     def _within(self) -> str:
         return " of a group" if len(self.h.groups) > 1 else ""
 
     def _runs_off(self, value: float) -> Answer:
+        assert self.limit is not None
+        times = f"{np.exp(self.limit.c):.3g} times"
+        law = f"a constant rate for each gap, {times} the first one's "
+        law += "after a repair" if self.kind == "i" else "for every repair"
         return Answer(
             False,
             "it keeps rising as q runs off and the life's shape goes to 1 "
@@ -213,6 +259,7 @@ class RepairProblem:
             "Fit GeneralizedOneRenewal, whose gaps grow or shrink with the "
             "repairs, or ARA, whose repairs cannot make an item older",
             value - self.h.shift,
+            law=law,
         )
 
     def _no_later_failure(self) -> Answer:
@@ -250,6 +297,8 @@ class RepairProblem:
                 "Watch the items for longer, or fit ARA, whose repairs "
                 "cannot make an item older",
                 bound - h.shift,
+                law="that of the first gaps alone, with no failure ever after "
+                "a repair",
             )
         return Answer(None)
 
@@ -322,8 +371,31 @@ class RepairProblem:
             gap, point = None, self._look(params, log_likelihood)
         else:
             gap, point = self.shortfall(log_likelihood)
-        if point is None:
-            return gap, None
+        return gap, None if point is None else self._as_params(point)
+
+    def ordinary_peak(self) -> Array | None:
+        """The highest ordinary peak a fine grid of repairs meets, as the
+        model's own parameters: where there is no maximum, the search can go
+        past it on its way to the limit. It is a start for the search, not
+        proven to be the highest."""
+        if self.name == "Exponential":
+            return None
+        end = min(self.top, 14.0)
+        grid = np.r_[-np.inf, np.arange(-6.0, end + 0.025, 0.05)]
+        with np.errstate(all="ignore"):
+            value, _, b = self.p.best_at(grid)
+        # (nothing past the ends of the grid is known: its last is no peak)
+        up = np.r_[True, value[1:] > value[:-1]]
+        down = np.r_[value[:-1] > value[1:], False]
+        peaks = np.flatnonzero(up & down & np.isfinite(value))
+        if not peaks.size:
+            return None
+        j = int(peaks[np.argmax(value[peaks])])
+        with np.errstate(all="ignore"):
+            return self._as_params(self._point(float(grid[j]), float(b[j])))
+
+    def _as_params(self, point: tuple) -> Array:
+        """``(q, scale, shape)`` as the model's own parameters."""
         q, scales, shape = point
         scale, coefficients = float(scales[0]), np.zeros(0)
         if self.names is not None:
@@ -337,7 +409,7 @@ class RepairProblem:
             rayleigh = self.name == "Rayleigh"
             life = [scale / 2**0.5 if rayleigh else 1.0 / scale]
         restoration = 1.0 - q if self.bounded else q
-        return None, np.r_[restoration, life, coefficients]
+        return np.r_[restoration, life, coefficients]
 
     def _look(self, params: Array, log_likelihood: float) -> tuple | None:
         """A point of a grid of repairs, each with its best life, that is
@@ -401,6 +473,16 @@ class RepairProblem:
             total += np.log(shape / N)
             scales.append(np.exp(total / shape) * self.h.unit)
         return float(np.exp(log_q)), np.array(scales), shape
+
+
+def uncounted(dist: Any, lives: Iterable[str] = tuple(_SHAPES)) -> Any:
+    """What ``validate_renewal_times`` reads of the life ``dist``: without its
+    number of parameters where the condition for a maximum is proven
+    (``docs/proofs/repair.rst``), so that no data are refused by a count of
+    their distinct times."""
+    if canonical_name(dist) not in lives:
+        return dist
+    return SimpleNamespace(name=dist.name, support=dist.support)
 
 
 def _exact_gaps(x: npt.ArrayLike, item: npt.ArrayLike) -> list:

@@ -15,7 +15,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
-from surpyval.recurrent.renewal._repair_proof import repair_problem
+from surpyval.recurrent.renewal._repair_proof import repair_problem, uncounted
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.generalized_renewal import VirtualAgeLikelihood
 from surpyval.recurrent.renewal.renewal_model import (
@@ -383,7 +383,7 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
         reject_gapped_observation(data, type(self).__name__)
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
-        validate_renewal_times(data, dist, type(self).__name__)
+        validate_renewal_times(data, uncounted(dist), type(self).__name__)
         self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, dist, m)
@@ -393,7 +393,10 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
             type(self).__name__,
         )
         dist_params0 = self._default_start(
-            lambda: self._initial_dist_params(data, dist), init
+            lambda: self._initial_dist_params(data, dist),
+            init,
+            neg_ll,
+            lambda: self._seed(data, dist),
         )
         res, params = self._fit_restoration_ml(
             data,

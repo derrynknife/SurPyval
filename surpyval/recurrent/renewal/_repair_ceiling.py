@@ -85,8 +85,10 @@ item's first gap then grows as ``1 / b``, whatever ``q``). With ``q`` in ``[0,
 1]``, a closed range, that is all there is: ARA has a maximum on all other
 data.
 
-Rounding: every slope and value is widened by :data:`_PAD` of the size of the
-sums it is made of, thousands of times what they lose.
+Rounding: every slope and value is widened by a share (:func:`_share`) of the
+size of the sums it is made of.
+
+These are Theorems 3 to 11 of ``docs/proofs/repair.rst``, proven there.
 """
 
 from __future__ import annotations
@@ -103,12 +105,14 @@ from surpyval.utils.no_maximum_proof import exactly
 
 Array = npt.NDArray
 
-#: What sums are widened by for rounding, of their size.
-_PAD = 1e-12
+_EPS = 0.5 * float(np.finfo(float).eps)
 #: The most cells looked at before a proof is given up.
 _BUDGET = 20000
 #: The logs of q past which the tail is tried to be bounded.
-_TOPS = (3.0, 5.0, 8.0, 14.0, 25.0, 45.0, 80.0, 150.0, 300.0, 600.0)
+_TOPS = (
+    *(3.0, 5.0, 8.0, 14.0, 25.0, 45.0, 80.0, 150.0, 300.0, 600.0),
+    *(1200.0, 2400.0, 5000.0, 10000.0),
+)
 #: The log of q below which it is one cell, with 0, at first.
 _LOW = -7.0
 #: The row evaluations a round of cells aims at.
@@ -158,6 +162,22 @@ class Ages(NamedTuple):
     log_v: Array
     log_slope: Array
     log_q: Array
+
+
+def _share(ends: tuple[Ends, ...], shape: Array) -> Array:
+    """What sums over the rows of a cell are widened by for rounding, of their
+    size: the logs of the ages are right to a few units in the last place of
+    their size, a row's integral to that times ``b`` and them again, and a sum
+    to its number of terms."""
+    size = np.zeros(shape.size)
+    for at in ends:
+        began = np.where(np.isinf(at.delta), 0.0, at.top - at.delta)
+        for logs in (at.top, began):
+            size = np.maximum(
+                size, np.max(np.abs(np.nan_to_num(logs, neginf=0.0)), axis=1)
+            )
+    rows = ends[0].top.shape[1]
+    return _EPS * (512.0 * (1.0 + shape) * (1.0 + size) + 4.0 * rows)
 
 
 def _part(t: Any, k: int, i: int) -> Any:
@@ -412,6 +432,7 @@ class Profile:
         ``q`` from one end of the cell to the other."""
         b = shape[:, None]
         low_s = high_s = np.zeros(shape.size)
+        share = _share((one, two), shape)
         for rows, f, N in self.h.groups:
             x = Ends(*(t[:, rows] for t in one))
             y = Ends(*(t[:, rows] for t in two))
@@ -427,7 +448,7 @@ class Profile:
             least, most = _averages(low, high, L2, L1, about)
             most_f = (log_T - x.top)[:, f].sum(axis=1)
             least_f = (log_T - y.top)[:, f].sum(axis=1)
-            pad = _PAD * (N * (most + 1.0) + most_f)
+            pad = share * (N * (most + 1.0) + most_f)
             low_s = low_s + N * least - most_f - pad
             high_s = high_s + N * most - least_f + pad
         return low_s, high_s
@@ -495,6 +516,7 @@ class Profile:
         g2 = np.where(counts, r2 * i2, 0.0)
         ends_low, ends_high = pick(b2 >= 1, one, two), pick(b1 >= 1, two, one)
         least_g = most_g = np.zeros(log_unit.size)
+        share = _share((one, two), shapes[1])
         for rows, f, N in self.h.groups:
             log_T = two.top[:, rows].max(axis=1, keepdims=True)
             low = _log_mass(Ends(*(x[:, rows] for x in ends_low)), b2, log_T)
@@ -508,8 +530,8 @@ class Profile:
             least = np.where(np.isnan(least), 0.0, least)
             f1 = r1[:, rows][:, f].sum(axis=1)
             f2 = r2[:, rows][:, f].sum(axis=1)
-            least_g = least_g + (f1 - N * most) - _PAD * (f1 + N * most)
-            most_g = most_g + (f2 - N * least) + _PAD * (f2 + N * least)
+            least_g = least_g + (f1 - N * most) - share * (f1 + N * most)
+            most_g = most_g + (f2 - N * least) + share * (f2 + N * least)
         e1, e2 = shapes[0] - 1, shapes[1] - 1
         four = np.array([e1 * least_g, e1 * most_g, e2 * least_g, e2 * most_g])
         s1, s2 = four.min(axis=0), four.max(axis=0)
@@ -519,9 +541,8 @@ class Profile:
     def error(self, at: Ends, shape: Array, value: Array) -> Array:
         """What rounding can have made of a value."""
         log_T = np.abs(at.top).max(axis=1)
-        return _PAD * (
-            np.abs(value) + self.N * (1 + np.log(self.N) + log_T * (2 + shape))
-        )
+        own = 16.0 * _EPS * (np.abs(value) + self.N * log_T * (2 + shape))
+        return own + _share((at,), shape) * self.N * (2 + np.log(self.N))
 
     def best_at(self, log_q: npt.ArrayLike) -> tuple[Array, Array, Array]:
         """``p`` at each log of ``q``: its value, the most it can be, and
@@ -754,7 +775,7 @@ def _bends(h: History, lim: Limit, top: float, e: float) -> _Bends:
     with np.errstate(all="ignore"):
         end = _ends(h.log_x, h.ages([top]).log_v).top[0]
         over = np.where(new, 0.0, end - lim.d * top - lim.log_a)
-    over = np.maximum(over, 0.0) + _PAD * (1 + lim.d * top)
+    over = np.maximum(over, 0.0) + 1e-12 * (1 + lim.d * top)
     return _Bends(
         np.where(new, log_x - 1 / (1 - e), lim.log_a),
         np.where(new, log_x - 1 / (1 + e), lim.log_a + over),

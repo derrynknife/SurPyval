@@ -189,9 +189,6 @@ OWN_RULE: dict[tuple[str, str], str] = {
     ("CrowAMSAA[bayes]", "t"): _NARROW,
     ("CauseSpecificNHPP[bayes]", "tl"): _NARROW,
     ("ARI[bayes]", "tl"): _NARROW,
-    ("GeneralizedRenewal[kijima ii]", "tl"): (
-        "counted from their entries the ages have no best fit: q runs off"
-    ),
     ("LandmarkCox", "i"): "a unit's rows out of order, of a SurpyvalData",
     ("LandmarkCox", "a"): "a unit whose only event did not end its life",
     ("ExactEventTime", "c=1"): "a check of 'not yet' after an 'already'",

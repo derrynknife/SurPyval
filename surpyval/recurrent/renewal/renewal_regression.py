@@ -1521,7 +1521,7 @@ class ProportionalRenewalFitter(
     def _warn_run_off(model: Any, said: Any) -> None:
         """The plain fits', or why the data have no maximum
         (``RunOff``)."""
-        if isinstance(said, str):
+        if not isinstance(said, RunOff):
             RenewalFitMixin._warn_run_off(model, said)
             return
         advice = said.advice
@@ -1714,6 +1714,8 @@ class ProportionalRenewalFitter(
                 self._initial_dist_params(data, dist), dtype=float
             ),
             init,
+            neg_ll,
+            lambda: self._seed(data, dist),
         )
         life = ProportionalLife(dist, Z_fit, names, runs_off)
         res, params = self._fit_restoration_ml(

@@ -1,6 +1,8 @@
 r"""Whether an ARI model, with covariates or not, has a maximum on its data,
 and whether a fit is it.
 
+This is Theorems 12 and 13 of ``docs/proofs/repair.rst``.
+
 **The likelihood.** The baseline intensity is ``k phi(t)``, with ``phi(t) =
 t**(b - 1)`` for a power law (CrowAMSAA, Duane) and ``exp(b t)`` for CoxLewis.
 Write ``s = 1 - rho``. After failures at ``T_1 < ... < T_n`` what the repairs
@@ -86,6 +88,8 @@ def has_maximum(data: Any, baseline: Any) -> Answer:
     """Whether there is a maximum, without covariates (this module's
     docstring)."""
     kind = _kind(baseline)
+    if kind == "HPP":
+        return Answer(True)
     if kind not in (*_POWER, _TREND):
         return Answer(None)
     x = np.asarray(data.x, dtype=float)
@@ -104,7 +108,27 @@ def has_maximum(data: Any, baseline: Any) -> Answer:
             "where every failure is",
             "Give more failures, at different ages",
         )
+    if np.any(x[failed] == 0):
+        # (CoxLewis alone takes such a failure; nothing is proven with some
+        # there and some not)
+        return Answer(None)
     return Answer(True)
+
+
+def within_the_watch(data: Any, baseline: Any) -> bool:
+    """Whether some item failed before the last age it was watched to, or the
+    rate is constant: then nothing but covariates that separate the items
+    takes the maximum away (Theorem 12)."""
+    kind = _kind(baseline)
+    x, failed = np.asarray(data.x, dtype=float), np.asarray(data.c) == 0
+    if kind == "HPP":
+        return True
+    if kind not in (*_POWER, _TREND) or np.any(x[failed] == 0):
+        return False
+    _, item = np.unique(np.asarray(data.i), return_inverse=True)
+    last = np.zeros(item.max() + 1)
+    np.maximum.at(last, item, x)
+    return bool(np.any(x[failed] < last[item[failed]]))
 
 
 class ARIProblem:
@@ -119,6 +143,10 @@ class ARIProblem:
 
     def settle(self, params: Array, log_likelihood: float) -> tuple:
         return None, None
+
+    def running(self, params: Array) -> bool:
+        """Nothing runs off but the baseline, which passes no check."""
+        return False
 
 
 # -- the likelihood on boxes --------------------------------------------------
@@ -470,6 +498,8 @@ def check_fit(model: Any) -> tuple[Answer, float | None, Array | None]:
     kind = _kind(baseline)
     unknown = Answer(None), None, None
     if kind not in (*_POWER, _TREND):
+        return unknown
+    if np.any(np.asarray(data.x)[np.asarray(data.c) == 0] == 0):
         return unknown
     group = z = None
     coefficient = []
