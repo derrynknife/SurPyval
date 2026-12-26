@@ -242,14 +242,11 @@ def test_kaplan_meier_is_the_most_likely_curve(seed):
 
 
 def test_kaplan_meier_that_ends_before_an_entry_has_no_maximum():
-    # (without a word, as ever: the curve is the usual one)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.warns(UserWarning, match="reaches 0 at 3, .* Before 3 the"):
         model = sp.KaplanMeier.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
     assert (model.maximum, model.maximum_gap) == ("no finite maximum", None)
     assert sp.from_dict(model.to_dict()).maximum == "no finite maximum"
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # (few effective units)
+    with pytest.warns(UserWarning, match="reaches 0 at 3"):
         weighted = sp.KaplanMeier.fit(
             [1, 3, 5, 6], tl=[0, 0, 4, 4], w=[0.3, 0.1, 0.7, 0.2]
         )

@@ -62,9 +62,7 @@ def test_aalen_johansen_is_the_most_likely_pair_of_incidences(seed):
 
 
 def test_incidences_that_end_before_an_entry_have_no_maximum():
-    # (without a word, as ever: the estimate is the usual one)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.warns(UserWarning, match="every cause reaches 0 at 3"):
         model = CompetingRisks.fit([1, 3, 5], ["a", "b", "a"], tl=[0, 0, 4])
     assert (model.maximum, model.maximum_gap) == ("no finite maximum", None)
 

@@ -46,7 +46,7 @@ from surpyval.univariate.competing_risks.rmtl import (
     rmtl_result,
 )
 from surpyval.univariate.nonparametric._npmle_proof import (
-    ends_before_an_entry,
+    warn_ends_before_an_entry,
 )
 from surpyval.univariate.nonparametric._scales import survival_bound
 from surpyval.univariate.nonparametric._support import (
@@ -1931,11 +1931,11 @@ class CompetingRisks(SerialisableMixin):
         """The Aalen-Johansen incidences are the most likely ones, but where
         the survival is 0 before a later unit enters (the argument is in
         ``univariate.nonparametric._npmle_proof``)."""
-        if ends_before_an_entry(self.r, self.d) < 0:
-            self.maximum, self.maximum_gap = "verified", 0.0
-        else:
-            # (the usual estimate all the same: no warning)
+        name = "estimate of surviving every cause"
+        if warn_ends_before_an_entry(self.r, self.d, self.x, name):
             self.maximum = "no finite maximum"
+        else:
+            self.maximum, self.maximum_gap = "verified", 0.0
 
     @classmethod
     def _fit_npmle(

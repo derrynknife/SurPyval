@@ -176,12 +176,15 @@ compared is added to the gap.
 
 from __future__ import annotations
 
-from typing import NamedTuple
+import warnings
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.no_maximum import maximum_warnings_quiet
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._turnbull_npmle import (
     DOES_NOT_EXIST,
@@ -225,6 +228,27 @@ def ends_before_an_entry(r: npt.ArrayLike, d: npt.ArrayLike) -> int:
     later = np.cumsum((r > 0)[::-1])[::-1] > 1
     at = np.flatnonzero(all_failed & later)
     return int(at[0]) if len(at) else -1
+
+
+def warn_ends_before_an_entry(r: Any, d: Any, x: Any, name: str) -> bool:
+    """Whether the curve ``name`` over the times ``x`` ends before an entry
+    (:func:`ends_before_an_entry`), saying what can still be read off it."""
+    at = ends_before_an_entry(r, d)
+    if at < 0:
+        return False
+    if not maximum_warnings_quiet():
+        when = f"{x[at]:.4g}"
+        warnings.warn(
+            f"The {name} reaches 0 at {when}, where every unit then being "
+            "watched failed, although other units are watched from then on or "
+            "later. No distribution is the most likely one for such data. "
+            f"Before {when} the curve can be used as usual; from {when} on it "
+            "says nothing of the units that entered later. Fit those on "
+            "their own to see their survival from their entry on.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return True
 
 
 def _gathered(
@@ -609,12 +633,12 @@ def _polish_exact(rows: Rows, p: npt.NDArray) -> npt.NDArray:
 
     # Each mass at what the windows of the others give it: quick where it
     # settles, which it need not
-    start = p
+    start, enough = p, 1e-9 / np.sqrt(rows.n.sum())
     for _ in range(50):
         new = d / windows.cover(rows.n / windows.sums(p))
         change = float(np.abs(new / p - 1.0).max())
         p = new
-        if change < 1e-13:
+        if change < enough:
             return p / p.sum()
         if not np.isfinite(change):
             break
@@ -972,6 +996,13 @@ def _gap(
     """The most that a distribution can be above the masses ``p`` of the
     rows ``whole``, from a ceiling for ``less`` (:func:`simplify`), on whose
     pieces the masses are ``q``."""
+    if len(less.lo) == len(whole.lo) and less.K == whole.K:
+        b = blocks(less)
+        if len(b.start) == 1 and b.exact[0] and not (b.left[0] or b.right[0]):
+            # The bound is of the difference itself: nothing to subtract
+            short = _exact_shortfall(less, q)
+            size = float(np.sum(less.n))
+            return None if short is None else not_below_rounding(short, size)
     here, slack = log_likelihood(whole, p)
     if not np.isfinite(here):
         return None
@@ -1050,7 +1081,9 @@ def _moved(less: Rows, q: npt.NDArray) -> npt.NDArray:
             new = _polish_exact(rows, mass / share)
         else:
             continue
-        if np.all(np.isfinite(new)) and _as_high(rows, new, mass):
+        # (one block alone is compared by the caller)
+        alone = len(b.start) == 1
+        if np.all(np.isfinite(new)) and (alone or _as_high(rows, new, mass)):
             q[at] = new * share
     return q
 

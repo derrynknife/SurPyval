@@ -63,14 +63,14 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         if self.how != "Kaplan-Meier":
             return
         from surpyval.univariate.nonparametric._npmle_proof import (
-            ends_before_an_entry,
+            warn_ends_before_an_entry,
         )
 
-        if ends_before_an_entry(out.r, out.d) < 0:
-            out.maximum, out.maximum_gap = "verified", 0.0
-        else:
-            # (the usual curve all the same, 0 from there on: no warning)
+        name = "Kaplan-Meier estimate"
+        if warn_ends_before_an_entry(out.r, out.d, out.x, name):
             out.maximum = "no finite maximum"
+        else:
+            out.maximum, out.maximum_gap = "verified", 0.0
 
     def _compute_var(
         self, estimator: str, r: npt.ArrayLike, d: npt.ArrayLike

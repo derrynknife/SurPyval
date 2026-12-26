@@ -816,10 +816,11 @@ def _at_the_maximum(
     rows = (ranges.lo, ranges.hi, *windows, ranges.n)
     answer = prove(*rows, em.d / total, move=move)
     if answer.moved:
-        p = answer.p
-        d = _expected_events(p, ranges, identifiable, any_truncated)
+        # (at the maximum each piece's share of the expected events is its
+        # mass, so the masses that are proven are the ones reported)
+        p = answer.p / answer.p.sum()
+        d = p * _expected_events(p, ranges, identifiable, any_truncated).sum()
         em = em._replace(p=p, r=d.sum() - d.cumsum() + d, d=d)
-        answer = prove(*rows, d / d.sum(), move=False)
     near = answer.gap is not None and answer.gap <= PROVEN_WITHIN
     if near and exists:
         return _Reached(
@@ -1333,6 +1334,10 @@ def _turnbull(
                 units if weighted else None,
             )
 
+        if proves and any_truncated and bool(np.all(lo == hi)):
+            # (with thousands of failures ``tol`` is some steps short of
+            # what the proof needs, and each step is quick)
+            tol = tol * min(1.0, (1000.0 / float(np.sum(n))) ** 3)
         # An EM that has not settled soon is slow, and mostly the proof takes
         # it to the maximum from where it is
         soon = (
