@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import inspect
 import types
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -11,9 +12,16 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
-from surpyval.utils.aliases import is_own
+from surpyval.utils.aliases import is_own, name_of_the_family
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.own_law import (
+    changes_law,
+    drop_formulas,
+    formula,
+    own_law,
+    taken_over,
+)
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.share_window import (
     FEW_DIGITS,
@@ -27,6 +35,7 @@ from surpyval.utils.validation import (
     all_in_unit_interval,
     warn_outside_unit_interval,
 )
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
 # The estimation machinery lives in ``optimised_fit`` and ``_fit_inputs``;
@@ -720,6 +729,54 @@ DEFAULT_Y_TICKS = [
 ]
 
 
+#: The functions that are a distribution's law, for ``drop_formulas``.
+_LAW = ("hf", "Hf", "sf", "ff", "df", "log_hf", "log_sf", "log_ff", "log_df")
+
+#: What a family works out for its own law, and a subclass of the user's that
+#: changes the law does not take over (#2360): the family's name, estimates
+#: and bounds in closed form, the likelihood at 50 digits, what an offset
+#: that runs off tends to, and the memoryless and other closed forms of what
+#: is left of a life.
+_FORMULAS = (
+    "canonical_name",
+    "_closed_form_mle",
+    "_closed_form_optimizer",
+    "_var",
+    "_mom",
+    "_mom_offset",
+    "_lr_closed_form",
+    "_mp_log_df",
+    "_mp_log_sf",
+    "_mp_log_ff",
+    "_offset_limit_family",
+    "_offset_limit_sides",
+    "_offset_unbounded",
+    "_warn_if_at_limit",
+    "_warn_if_below_a_limit",
+    "_start_that_matters",
+    "_flat_offsets",
+    "cs",
+    "_mrl_inside",
+    "isf",
+    "random",
+)
+
+#: And of a continuous law: what ``_from_the_law`` finds from its functions.
+_FROM_THE_LAW = (
+    "qf",
+    "moment",
+    "mean",
+    "entropy",
+    "_of_numbers",
+    "_moment_of_numbers",
+    "_scalar_fn",
+    "_broadcast_Hf",
+    "_invert_Hf_together",
+    "_doubled",
+    "_invert_Hf",
+)
+
+
 class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     """
     Base class for all parametric distributions.
@@ -736,6 +793,14 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     A subclass can take over an entire estimation method by defining
     ``mpp(x, c, n, heuristic, rr, on_d_is_0, offset)``, returning a
     results dict with at least a ``params`` numpy array.
+
+    A subclass of a family that changes the law (any of ``hf``, ``Hf``,
+    ``sf``, ``ff``, ``df`` and their logarithms, which are to agree with one
+    another) does so in the body of its class. The family's own formulas are
+    then left behind, unless the subclass brings its own: it is fitted by a
+    search, and its quantiles, moments and entropy are found from its
+    functions. (Of a discrete family's they are still the family's.) The
+    probability plot stays the family's too, and a fit by it says so.
 
     A subclass with an exact analytic MLE may also define
     ``_closed_form_mle(data)``, returning the parameter vector, or
@@ -862,6 +927,31 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn, "_number_inputs"
             ):
                 setattr(cls, name, _number_inputs(fn))
+        formulas = _FORMULAS + (() if cls.discrete else _FROM_THE_LAW)
+        drop_formulas(cls, _LAW, formulas, cls._general_methods)
+
+    def _formula(self, name: str) -> Any:
+        """The formula ``name`` where it holds for this law, else ``None``
+        (#2360)."""
+        return formula(self, _LAW, name)
+
+    def _own_law(self) -> bool:
+        """Whether the law is one of the user's own, whatever its name:
+        nothing that is known of the package's laws is then said of it."""
+        return own_law(self, _LAW)
+
+    @classmethod
+    def _of_the_parent(cls, *names: str) -> bool:
+        """Whether this is a law of the user's own that takes over one of
+        ``names`` from the family it is built on (#2360)."""
+        return bool(taken_over(cls, _LAW, names))
+
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        """The classes with the methods that hold for any law."""
+        from ._from_the_law import FromTheLaw
+
+        return (ParametricFitter, FromTheLaw)
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,
@@ -881,7 +971,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         an alias (``Gauss`` and ``Galton`` give ``"Normal"`` and
         ``"LogNormal"``). The package identifies a distribution by it, so
         a model fitted with an alias behaves as one fitted with the
-        canonical name (see :mod:`surpyval.utils.aliases`).
+        canonical name (see :mod:`surpyval.utils.aliases`). So does a
+        subclass that changes nothing of the distribution but its name.
 
         Examples
         --------
@@ -889,7 +980,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         >>> sp.Gauss.canonical_name, sp.Weibull.canonical_name
         ('Normal', 'Weibull')
         """
-        return self.name
+        return name_of_the_family(self) or self.name
 
     @property
     def parameter_roles(self) -> dict[str, str]:
@@ -928,7 +1019,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         plot_x_scale: str,
         y_ticks: list[float] | None = None,
     ) -> None:
-        self.name: str = name
+        self.name: str = self._name_of_its_own(name)
         self.k: int = k
         self.bounds: tuple[
             tuple[int | float | None, int | float | None], ...
@@ -945,6 +1036,24 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # the model is fitted. The default ``(0, 1)`` matches the legacy
         # behaviour used by ``Uniform``.
         self.support_param_index: tuple[int, int] = (0, 1)
+
+    def _name_of_its_own(self, name: str) -> str:
+        """``name``, or another where it is that of a distribution of the
+        package whose law this one changes: the package knows its own laws
+        by their names."""
+        if not changes_law(type(self), _LAW):
+            return name
+        import surpyval
+
+        if not isinstance(getattr(surpyval, name, None), ParametricFitter):
+            return name
+        warnings.warn(
+            f"{name!r} is the name of a distribution of SurPyval, and this "
+            f"one has another law: it is named '{name} (changed)'. Give it a "
+            "name of its own.",
+            stacklevel=caller_stacklevel(),
+        )
+        return f"{name} (changed)"
 
     def random(
         self,

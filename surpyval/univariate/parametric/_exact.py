@@ -62,7 +62,7 @@ def refusal(model: Any) -> str | None:
     """Why ``model`` (not its data) has no exact interval here, or
     ``None`` where it has one."""
     name = model.dist.name
-    if name not in FAMILIES:
+    if name not in FAMILIES or model.dist._own_law():
         return "no closed-form (exact) interval is built for it"
     if model.data is None:
         return (

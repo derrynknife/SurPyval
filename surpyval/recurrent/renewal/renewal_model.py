@@ -1479,10 +1479,12 @@ class RenewalModel(
 
     def _dict_entries(self) -> dict:
         """What :meth:`to_dict` stores, before its schema stamp."""
+        from surpyval.recurrent.serialisation import saved_dist
+
         out: dict = {
             "model": "RenewalModel",
             "family": self._family(),
-            "dist": self.model.dist.name,
+            "dist": saved_dist(self.model.dist),
             "params": np.asarray(self.model.params, dtype=float).tolist(),
             "restoration": float(self.restoration),
             "how": self.how,

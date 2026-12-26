@@ -956,9 +956,11 @@ def only_own_laws(model: Any) -> bool:
     >>> from surpyval.utils.maximum_check import only_own_laws
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
     >>> x = [4, 7, 9, 12, 15]
     >>> only_own_laws(surv.Weibull.fit(x)), only_own_laws(
-    ...     Mine("Weibull").fit(x)
+    ...     Mine("Mine").fit(x)
     ... )
     (True, False)
     """

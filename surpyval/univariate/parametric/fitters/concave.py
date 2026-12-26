@@ -75,6 +75,8 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
+from surpyval.utils import own_law
+from surpyval.utils.aliases import is_own
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
@@ -345,12 +347,14 @@ def kinds_of_data(data: Any, support: npt.ArrayLike) -> frozenset:
 
 
 def family_of(dist: Any) -> str:
-    """The name of ``dist``'s class where it is one of the package's own
-    distributions, or ``""``: a distribution of the user's own can have any
-    name, and a likelihood of any shape."""
-    kind = type(dist)
+    """The name of the class of the package that ``dist`` is one of its
+    distributions by, or ``""``: a distribution of the user's own can have
+    any name, and a likelihood of any shape."""
+    kind = own_law.family_of(dist) if is_own(dist) else None
     ours = "surpyval.univariate.parametric.distributions."
-    return kind.__name__ if kind.__module__.startswith(ours) else ""
+    if kind is None or not kind.__module__.startswith(ours):
+        return ""
+    return kind.__name__
 
 
 def lost_proof_tells(dist: Any) -> bool:

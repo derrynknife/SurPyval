@@ -56,6 +56,29 @@ from .fitters.windowed_check import share_cancels
 from .parametric import Parametric
 
 
+def _within(
+    init: npt.ArrayLike,
+    bounds: tuple[tuple[float | None, float | None], ...],
+) -> npt.NDArray:
+    """``init`` with each parameter that is not inside its range moved into
+    it: to the middle, or 1 from the end that a range with one has."""
+    start = np.array(np.atleast_1d(init), dtype=float)
+    if len(start) != len(bounds):
+        return start
+    for i, (low, high) in enumerate(bounds):
+        if (low is None or start[i] > low) and (
+            high is None or start[i] < high
+        ):
+            continue
+        if low is not None and high is not None:
+            start[i] = (low + high) / 2
+        elif low is not None:
+            start[i] = low + 1
+        elif high is not None:
+            start[i] = high - 1
+    return start
+
+
 def _search_units(
     init: npt.NDArray,
     bounds: tuple[tuple[float | None, float | None], ...],
@@ -319,6 +342,18 @@ class OptimisedFitMixin(FitInputsMixin):
     only the distribution functions are needed.
     """
 
+    #: The parameters that run off with an offset, each with the side it
+    #: runs to, where ``_offset_limit_family`` has a law (its
+    #: ``_core_idx`` place, 1 up or -1 down).
+    _offset_limit_sides: tuple[tuple[int, float], ...] = ()
+
+    @classmethod
+    def _general_methods(cls) -> "tuple[type, ...]":
+        from ._from_the_law import FromTheLaw
+        from .parametric_fitter import ParametricFitter
+
+        return (OptimisedFitMixin, ParametricFitter, FromTheLaw)
+
     if TYPE_CHECKING:
         # Supplied by ParametricFitter, which every user of this mixin
         # also inherits. Declared rather than defined so the methods
@@ -358,6 +393,8 @@ class OptimisedFitMixin(FitInputsMixin):
         def hf(self, x: Any, *params: Any) -> Any: ...
         def Hf(self, x: Any, *params: Any) -> Any: ...
         def qf(self, u: Any, *params: Any) -> Any: ...
+        def _formula(self, name: str) -> Any: ...
+        def _own_law(self) -> bool: ...
         def mpp_x_transform(self, x: Any, *args: Any) -> Any: ...
         def mpp_y_transform(self, y: Any, *params: Any) -> Any: ...
         def mpp_inv_y_transform(self, y: Any, *params: Any) -> Any: ...
@@ -2121,7 +2158,7 @@ turnbull_estimator, hr
         if getattr(surv_data, "w", None) is not None:
             return None
 
-        solver = getattr(self, "_closed_form_mle", None)
+        solver = self._formula("_closed_form_mle")
         if solver is None:
             return None
 
@@ -2177,6 +2214,9 @@ turnbull_estimator, hr
                     init = mps_offset_start(
                         self, surv_data, tl[0], tr[0], init
                     )
+                if self._own_law():
+                    # (the family's guess knows its own ranges only)
+                    init = _within(init, model.bounds)
 
             init = np.atleast_1d(init)
             if fixed and len(init) == len(not_fixed):

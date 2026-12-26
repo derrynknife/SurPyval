@@ -32,6 +32,7 @@ from surpyval import plotting
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent.inference import check_alpha_ci, require_data
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
+from surpyval.recurrent.parametric.counting_process import exact_bounds_of
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
@@ -39,7 +40,10 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     refuse_crow,
 )
 from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -377,7 +381,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         return stamp_schema(
             {
                 "model": "CauseSpecificNHPP",
-                "dist": self.dist.name,
+                "dist": saved_dist(self.dist),
                 "event_types": to_native(list(self.event_types)),
                 "models": [
                     self.models[cause].to_dict() for cause in self.event_types
@@ -1027,7 +1031,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([1.041, 6.006])
         """
         self._check_cause(event)
-        hpp = self.models[event].dist.name == "Homogeneous Poisson Process"
+        hpp = exact_bounds_of(self.models[event].dist) == "HPP"
         method = self._kind(
             "cif_cb",
             method,
@@ -1137,10 +1141,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         cause ``event``, checked: ``"wald"``, or ``"exact"`` where that
         cause's model is a ``CrowAMSAA`` or an ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
-        if self.models[event].dist.name == "Crow-AMSAA":
+        exact = exact_bounds_of(self.models[event].dist)
+        if exact == "CrowAMSAA":
             offered = ("wald", "exact")
             refuse_crow(f"CauseSpecificNHPP.{name}", method)
-        elif self.models[event].dist.name == "Homogeneous Poisson Process":
+        elif exact == "HPP":
             offered = ("wald", "exact")
         return self._kind(
             name,

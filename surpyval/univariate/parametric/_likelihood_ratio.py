@@ -1683,7 +1683,7 @@ class LikelihoodRatioMixin:
         ``_lr_summary``'s. The level and the side are settled
         here, as the searches settle them, and what is not a bound (an
         unknown name, ``on`` or ``bound``) is left to them to refuse."""
-        own = getattr(self.dist, "_lr_closed_form", None)
+        own = self.dist._formula("_lr_closed_form")
         if own is None or self.method != "MLE" or bound not in BOUNDS:
             return None
         self._ensure_surv_data()

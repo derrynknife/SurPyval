@@ -40,7 +40,10 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
-from surpyval.recurrent.parametric.counting_process import CountingProcess
+from surpyval.recurrent.parametric.counting_process import (
+    CountingProcess,
+    exact_bounds_of,
+)
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
@@ -60,7 +63,10 @@ from surpyval.recurrent.regression.tvc import (
     handle_recurrent_tvc,
     handle_recurrent_tvc_timeline,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -214,7 +220,7 @@ def _not_available(name: str) -> Callable[..., Any]:
 def _fitter(baseline: Any) -> tuple[Any, dict]:
     """The single-type fitter for ``baseline`` and the options that name
     the baseline to it."""
-    if isinstance(baseline, type(HPP)):
+    if exact_bounds_of(baseline) == "HPP":
         return ProportionalIntensityHPP, {}
     refuse_spline(baseline, "CauseSpecificProportionalIntensity")
     if not isinstance(baseline, CountingProcess):
@@ -1211,7 +1217,7 @@ class CauseSpecificProportionalIntensity(
         """
         out: dict = {
             "model": _NAME,
-            "baseline": self.models[self.event_types[0]].dist.name,
+            "baseline": saved_dist(self.models[self.event_types[0]].dist),
             "event_types": to_native(list(self.event_types)),
             "models": [
                 self.models[cause].to_dict() for cause in self.event_types

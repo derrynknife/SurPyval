@@ -985,13 +985,18 @@ def test_bounds_silence_a_claim_from_the_data(monkeypatch):
         assert mc.asked(model).exists is exists
 
 
+#: In a class of the user's: a law that is theirs, with SurPyval's functions
+CANNOT_TELL = {"__module__": "users", "_a_change": True}
+
+
 def _users(base):
     """A law, or a process of events, of the user's own that kept the name
-    of SurPyval's class, and what it inherits."""
+    of SurPyval's class, and what it inherits: all but one thing of which the
+    package cannot tell what it does."""
     if isinstance(base, type):
-        return type(base.__name__, (base,), {"__module__": "users"})
+        return type(base.__name__, (base,), {**CANNOT_TELL})
     kind = type(base)
-    own = type(kind.__name__, (kind,), {"__module__": "users"})
+    own = type(kind.__name__, (kind,), {**CANNOT_TELL})
     law = own.__new__(own)
     law.__dict__.update(base.__dict__)
     return law
@@ -1102,7 +1107,7 @@ def test_every_fitter_tells_a_class_of_the_users_own_apart():
 
 def _own(name):
     law = type(getattr(sp, name))
-    return type("Mine", (law,), {"__module__": "mine"})(name)
+    return type("Mine", (law,), {**CANNOT_TELL})(name)
 
 
 @pytest.mark.parametrize("tl", [None, [0, 1, 1]])

@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence
+from surpyval.utils.own_law import known_class
 from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
@@ -272,7 +273,7 @@ def _on_the_page(model: Any) -> bool:
     """Whether the theorems of the first page of proofs cover ``model``: the
     families that are a location and a scale, on data without windows and
     with no option."""
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if name not in (*_POSITION_SPREAD, "DiscreteWeibull_") or not plain:
         return False
