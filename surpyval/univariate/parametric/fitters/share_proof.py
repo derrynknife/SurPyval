@@ -1440,7 +1440,10 @@ def _rows_of(
         return (y - middle) / spread
 
     n = [np.asarray(v, float) for v in (data.n_o, data.n_r, data.n_l)]
-    from_zero = data.x_il <= 0 if zeros else np.zeros(data.x_il.size, bool)
+    # (on the log of the ages an interval from 0 is a unit found failed)
+    from_zero = data.x_il <= 0
+    if not (zeros or logs):
+        from_zero = np.zeros(data.x_il.size, bool)
     sure, exact, running = 0.0, data.x_o, data.x_r
     if zeros:
         zero = exact == 0

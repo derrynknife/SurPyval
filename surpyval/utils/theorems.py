@@ -23,6 +23,7 @@ _ADDITIVE = "proofs/additive_distributional"
 _ADDITIVE_WEIBULL = "proofs/additive_weibull"
 _COUNTS = "proofs/counts"
 _LARGER = "proofs/larger_families"
+_WINDOWS = "proofs/truncated"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -79,36 +80,51 @@ READ = frozenset(
             )
         ),
         *(f"{_LARGER}: Theorem {k}" for k in range(1, 15)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in range(1, 22)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in ("4a", "8a", "9a")),
     }
 )
 
 
+#: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
+_NAMED = re.compile(
+    r"(?:of (?:\([^();]*\)|[^,;]+), )?(?P<page>[^;,:]+): "
+    r"(?P<kind>Theorem|Lemma|Proposition|Corollary)s? "
+    r"(?P<numbers>[0-9A-Z]+[a-z]?(?:(?:, | and )[0-9A-Z]+[a-z]?)*)"
+)
+
+
 def theorems_in(text: str) -> "set[str]":
-    """The theorems that ``text`` names, each by itself.
+    """The theorems that ``text`` names, each by itself. A text that is not
+    names alone is refused: what was not understood was not read.
 
     Examples
     --------
     >>> from surpyval.utils.theorems import theorems_in
     >>> sorted(theorems_in("proofs/gamma: Theorems 5 and 6"))
     ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
-    >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma 4a"))
-    ['p/q: Theorem 1', 'r: Lemma 4a']
-    >>> sorted(theorems_in("proofs/growth: Theorems A1 and A11"))
-    ['proofs/growth: Theorem A1', 'proofs/growth: Theorem A11']
+    >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma C"))
+    ['p/q: Theorem 1', 'r: Lemma C']
+    >>> theorems_in("of ('well', 'ill'), p/q: Theorem 1")
+    {'p/q: Theorem 1'}
     """
     found = set()
-    for page, kind, numbers in re.findall(
-        r"(?:^|; |, )([^;,]+): (Theorem|Lemma|Proposition|Corollary)s? "
-        r"([A-Z]?\d+\w?(?:(?:, | and )[A-Z]?\d+\w?)*)",
-        text,
-    ):
-        for number in re.findall(r"[A-Z]?\d+\w?", numbers):
-            found.add(f"{page}: {kind} {number}")
+    for part in text.split("; ") if text else ():
+        named = _NAMED.fullmatch(part)
+        if named is None:
+            raise ValueError(
+                f"{part!r} is not the name of a theorem: write "
+                "'page: Theorem 2', or 'page: Theorems 2, 3 and 4a', and a "
+                "semicolon between pages."
+            )
+        for number in re.split(", | and ", named["numbers"]):
+            found.add(f"{named['page']}: {named['kind']} {number}")
     return found
 
 
 def is_read(text: str) -> bool:
-    """Whether ``text`` names theorems and somebody has read each of them.
+    """Whether ``text`` names theorems, and nothing else, and somebody has
+    read each of them.
 
     Examples
     --------
@@ -117,6 +133,11 @@ def is_read(text: str) -> bool:
     True
     >>> is_read("proofs/nowhere: Theorem 1"), is_read("")
     (False, False)
+    >>> is_read("Proofs That a Fit Has a Solution: Theorems 1 to 9")
+    False
     """
-    named = theorems_in(text)
+    try:
+        named = theorems_in(text)
+    except ValueError:
+        return False
     return bool(named) and named <= READ

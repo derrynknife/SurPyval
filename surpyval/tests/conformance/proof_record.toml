@@ -872,6 +872,7 @@ on = "Weibull and Gumbel: failures and right censored rows, with left truncation
 where = [
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
+    "univariate/parametric/fitters/windowed_proof.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
@@ -879,7 +880,7 @@ cases = ["Weibull[xcnt]"]
 examples = ["sp.Weibull.fit(X, tl=1)", "sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
 needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
 needs_is = "enough"
-none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is not above sum(y^2 - l^2) / (2 sum(y - l)) over all the units; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out."
 just_enough = [
     "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
     "sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])",
@@ -890,38 +891,126 @@ just_short = [
     "sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
     "sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])",
 ]
+on_request = "any"
+peaks = "more than one"
+peaks_on = "Logistic and LogLogistic: no limit. One at most: for the Weibull and Gumbel, failures and units still running, with left truncation; for the Normal and LogNormal those too, and failures with any truncation"
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 5"]
+none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 9"]
+peaks = ["proofs/truncated: Theorem 9a", "proofs/truncated: Theorem 10"]
+fit = ["proofs/truncated: Theorem 12"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Gompertz"
 data = "With truncation"
 measure = "likelihood"
-exists = "when proven"
+exists = "tested"
+exists_on = "where the rows do not settle it, the fit has to beat the best law that the family tends to; a failure at the age 0 is not covered"
 proven = "some"
 on = "any censoring, with left truncation"
+on_request = "any"
 where = [
     "univariate/parametric/fitters/concave.py",
     "univariate/parametric/fitters/gompertz_proof.py",
+    "univariate/parametric/fitters/windowed_gompertz.py",
     "Parametric Estimation",
 ]
-examples = ["sp.Gompertz.fit(X, tl=1)"]
-counted = "with a right truncation, unless some unit without one, running after its entry, is known to have failed by a later age"
-counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
+examples = [
+    "sp.Gompertz.fit(X, tl=1)",
+    "sp.Gompertz.fit(X, tl=1, tr=30)",
+    "sp.Gompertz.fit([5, 7], c=[0, 1], tl=0, tr=9)",
+]
+needs = "Two things: some unit with no right truncation failed at a known age, or is known to have been running at an age after its entry and to have failed by a later one; and no single failure time explains every row. Where the first is not so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it; or every row is explained by units that fail at their entry or never: each unit known to have been running after its entry is still running and has no right truncation, and it entered later than every unit found failed that has none."
+just_enough = [
+    "sp.Gompertz.fit([4, 5], tl=1)",
+    "sp.Gompertz.fit([5, 7], c=[0, 1], tl=0, tr=9)",
+]
+just_short = ["sp.Gompertz.fit([5, 5], tl=1)"]
+peaks = "more than one"
+peaks_on = "One at most: failures and units still running, with left truncation"
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 16"]
+none = ["proofs/truncated: Theorem 16"]
+peaks = ["proofs/truncated: Theorem 9a"]
+fit = ["proofs/truncated: Theorem 18"]
 
 [row.proofs]
 fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families"
+models = "Gamma, Beta"
+data = "With truncation"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "some data shown to have none are refused"
+proven = "no"
+on_request = "any"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/windowed_natural.py",
+]
+examples = [
+    "sp.Gamma.fit(X, tl=1)",
+    "sp.Gamma.fit(X, c=C, tl=[0, 1, 1, 2, 3])",
+]
+needs = "The four things that the families of a position and a spread need with truncation, without a condition on failures at the end of their own windows: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (For the Beta, a window from 0 or up to 1 is none on that side.)"
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it; or ranges only touch at one age and one window does at least as well as each of theirs."
+just_enough = ["sp.Gamma.fit([4, 5], tl=[0, 1])"]
+just_short = ["sp.Gamma.fit([5, 5], tl=[0, 1])"]
+peaks = "more than one"
+peaks_on = "One at most: failures alone"
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 13"]
+none = ["proofs/truncated: Theorem 13"]
+peaks = ["proofs/truncated: Theorem 9a"]
+fit = ["proofs/truncated: Theorem 18"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "BirnbaumSaunders, InverseGaussian"
+data = "With truncation"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "some data shown to have none are refused; which data have one is not known from the rows alone"
+proven = "no"
+on_request = "any"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/windowed_natural.py",
+    "univariate/parametric/fitters/windowed_birnbaum_saunders.py",
+]
+examples = [
+    "sp.InverseGaussian.fit(X, tl=1)",
+    "sp.BirnbaumSaunders.fit(X, c=C, tl=1)",
+]
+none_where = "One failure time explains every row, with an exact failure at it or some room about it; or ranges only touch at one age and one window does at least as well as each of theirs."
+just_short = ["sp.InverseGaussian.fit([5, 5], tl=[0, 1])"]
+peaks = "more than one"
+peaks_on = "One at most: failures alone, for the InverseGaussian"
+
+[row.proofs]
+none = ["proofs/truncated: Theorem 14", "proofs/truncated: Theorem 15"]
+peaks = ["proofs/truncated: Theorem 9a"]
+fit = ["proofs/truncated: Theorem 18"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "The other families"
 data = "With truncation"
 measure = "likelihood"
 exists = "not known"
-exists_on = "some data shown to have none are refused"
 proven = "no"
 where = ["univariate/parametric/fitters/_truncated_maximum.py"]
-examples = ["sp.Gamma.fit(X, tl=1)"]
-counted = "every family but the Gamma, Beta, BirnbaumSaunders and InverseGaussian; and any family with an option, unless the rows that the option cannot explain settle that there is a best answer"
+examples = ["sp.ExpoWeibull.fit(X, tl=1)"]
+counted = "all"
 counted_fits = [
     "sp.GeneralizedGamma.fit(X, tl=1)",
     "sp.NegativeBinomial.fit(X, tl=1)",
@@ -1330,6 +1419,33 @@ counted = "all but the Gamma, Beta, Gompertz and InverseGaussian without an offs
 counted_fits = [
     'sp.Weibull.fit(X, offset=True, fixed={"beta": 2})',
 ]
+
+[[row]]
+section = "One sample, with an option"
+models = "With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "where every unit has a right truncation the likelihood says nothing of the share, and the fit says so"
+proven = "some"
+on = "zeros alone, and a limited share that comes out as 1, on data that the fit without the option is shown to be best on"
+on_request = "zeros alone, where no unit is only found failed and no window from the start ends; a limited share alone, where every unit has a right truncation"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/windowed_check.py",
+]
+examples = [
+    "sp.Weibull.fit(X, tl=[0, 1, 1, 1, 1], lfp=True)",
+    "sp.LogNormal.fit([0, *X], tl=[0 * 1.0 - float('inf'), 0, 1, 1, 1, 1], zi=True)",
+]
+needs = "Take away the units still running without right truncation, for a limited share, and the zeros and the units found failed without left truncation, for zeros. The rows that are left need the four things that a fit without the option needs with truncation."
+needs_is = "enough"
+just_enough = ["sp.Weibull.fit(X, tl=[0, 1, 1, 1, 1], lfp=True)"]
+counted = "where those rows do not settle it, and with an ``offset`` or a parameter ``fixed``"
+counted_fits = ["sp.Weibull.fit(X, tl=1, lfp=True)"]
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 20"]
 
 [[row]]
 section = "One sample, with an option"
@@ -5494,9 +5610,9 @@ cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mo
 table = "with"
 models = "Gompertz"
 families = ["Gompertz"]
-cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
-cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
-cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 
 [line.proofs.left.failures]
 fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
@@ -5951,6 +6067,11 @@ covers = "The condition, and the answer, with any censoring"
 table = "checking"
 models = "The families of a position and a spread, with truncation"
 covers = "The answer, and more of the data that have none"
+
+[[line]]
+table = "checking"
+models = "Gamma, Beta, InverseGaussian, BirnbaumSaunders and Gompertz, with truncation"
+covers = "The answer, with any censoring"
 
 [[line]]
 table = "checking"

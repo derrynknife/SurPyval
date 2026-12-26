@@ -48,6 +48,8 @@ from ._maximum_exists import (
 from ._other_measures import data_have_one
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
     own_end_proves_none,
     windows_decide,
     windows_prove_none,
@@ -786,6 +788,13 @@ class FitInputsMixin:
         if ll is None:
             ll = -float(results.get("_neg_ll", np.inf))
         if np.isfinite(ll) and ll > limit + 1e-6 * max(1.0, abs(limit)):
+            return False
+        # (seen through windows, a location-scale family's fit has been held
+        # to every such limit, more finely)
+        windowed = best_limit(self, surv_data)
+        if windowed is not None and windowed.beaten_by(
+            likelihood_at(self, surv_data, results["params"])
+        ):
             return False
         reached = self._reached(results)
         share = below / (below + above)

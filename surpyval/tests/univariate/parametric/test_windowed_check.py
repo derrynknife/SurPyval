@@ -1,0 +1,141 @@
+"""What a model fitted to truncated data says of its best answer: the quick
+answer, the slower proof, and a limited share that cancels."""
+
+import warnings
+
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import windowed_check as wc
+
+INF = np.inf
+LATE = {"x": [4, 7, 9, 12, 15], "tl": [0, 2, 2, 3, 5]}
+
+
+def quietly(dist, **data):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(**data)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic"),
+        *("Gumbel", "GumbelLEV", "Gamma", "InverseGaussian"),
+        *("BirnbaumSaunders", "Gompertz"),
+    ],
+)
+def test_a_fit_is_shown_to_be_the_best_on_request(name):
+    model = quietly(getattr(sp, name), **LATE, c=[0, 0, 1, 0, 1])
+    check = model.maximum_check()
+    assert check.status == "proven" and check.gap <= 1e-6
+    assert check.maximum_exists is True
+
+
+def test_what_a_fit_with_late_entry_rests_on():
+    """That there is a best answer is a theorem; that a Weibull's fit is it is
+    an argument of its own (``one_peak``)."""
+    model = quietly(sp.Weibull, x=LATE["x"], tl=1)
+    assert model.maximum == "verified"
+    check = model.maximum_check()
+    assert check.exists_theorem == "proofs/truncated: Theorem 7"
+    assert not check.theorem
+
+
+def test_a_beta_too():
+    x = np.array(LATE["x"]) / 20.0
+    model = quietly(sp.Beta, x=x, tl=np.array(LATE["tl"]) / 20.0)
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "proven"
+
+
+def test_the_gap_is_in_the_units_of_the_weights():
+    plain = quietly(sp.Gamma, **LATE)
+    heavy = quietly(sp.Gamma, **LATE, w=[10.0] * 5)
+    gaps = [m.maximum_check().gap for m in (plain, heavy)]
+    assert_allclose(gaps[1], 10 * gaps[0])
+
+
+def test_the_lower_of_two_peaks_is_beaten():
+    data = {"x": [2, 9, 10], "n": [1, 1, 20], "tl": [0, 8, 8]}
+    model = quietly(sp.Logistic, **data)
+    assert model.maximum_check().status == "proven"
+    lower = quietly(sp.Logistic, **data)
+    lower.params = np.array([1.4074, 1.8982])
+    check = wc.check_in_windows(lower)
+    assert check.status == "beaten" and check.by > 0
+
+
+def test_a_fit_on_its_way_out_has_no_best_answer():
+    model = quietly(sp.Logistic, x=[1, 2, 3, 9], tl=[0, 1, 2, 3])
+    assert model.maximum == "no finite maximum"
+    check = model.maximum_check()
+    assert check.status == "none" and check.maximum_exists is False
+
+
+def test_nothing_is_said_with_a_known_hazard_ratio():
+    """The proof does not cover one."""
+    model = quietly(sp.Logistic, x=[1, 2, 3, 9], tl=[0, 1, 2, 3], hr=2.0)
+    check = model.maximum_check()
+    assert check.status == "not known" and check.maximum_exists is None
+
+
+# Limits of the Gompertz that a fit is held to
+# --------------------------------------------
+
+
+def test_a_gompertz_with_one_failure_in_windows_that_end():
+    """It was refused for having one distinct failure for two parameters, and
+    has a maximum."""
+    model = quietly(sp.Gompertz, x=[5, 7], c=[0, 1], tl=0, tr=9)
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "proven"
+
+
+def test_a_gompertz_below_its_limits_says_so():
+    data = {"x": [5, 7, 2], "c": [0, 1, -1], "n": [4, 3, 2], "tl": 0}
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gompertz.fit(**data, tr=[9, 9, 6])
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is not True
+
+
+def test_a_gompertz_that_a_law_of_entry_explains_has_no_best_answer():
+    model = quietly(sp.Gompertz, x=[2, 5], c=[-1, 1], tl=0, tr=[6, INF])
+    assert model.maximum_exists is False
+
+
+# A limited share where every unit has a tr
+# -----------------------------------------
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Exponential"])
+def test_a_share_that_the_data_say_nothing_of_is_said_to_be_so(name):
+    dist = getattr(sp, name)
+    data = {"x": [1, 2, 2.5, 3, 5], "tr": 9.0}
+    with pytest.warns(UserWarning, match="every lfp_p is equally likely"):
+        model = dist.fit(**data, lfp=True)
+    plain = quietly(dist, **data)
+    assert_allclose(model.neg_ll(), plain.neg_ll(), atol=1e-6)
+    if name != "Exponential":
+        assert model.maximum_exists is True
+        check = model.maximum_check()
+        assert check.status == "proven" and "every share" in check.why
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"tr": [9, 9, 9, 9, INF], "lfp": True},
+        {"tr": 9.0, "lfp": True, "fixed": {"lfp_p": 0.7}},
+        {"tr": 9.0},
+    ],
+)
+def test_nothing_is_said_of_a_share_elsewhere(more):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*equally likely")
+        warnings.filterwarnings("ignore", message="(?!.*equally likely)")
+        sp.Weibull.fit([1, 2, 2.5, 3, 5], **more)
