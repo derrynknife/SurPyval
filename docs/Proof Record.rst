@@ -200,7 +200,7 @@ One sample, by maximum likelihood
    * - Beta4
      - Without windows: failures, with or without right censored rows
      - Likelihood
-     - No: the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1. A fit with both ends away from the data is at a peak of its own, a local maximum, and is meant as the highest among the members with both shapes at least 1, which is not proven
+     - No: the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1. A fit with both ends away from the data is at a peak of its own, a local maximum, and at best the highest of a part of the family
      - No
      - No
      - ``univariate/parametric/_beta4_maximum.py``

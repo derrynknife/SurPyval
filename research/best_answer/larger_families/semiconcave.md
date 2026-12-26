@@ -1,5 +1,8 @@
 # The profile over a shape is concave but for a known function
 
+**The proofs are now in `docs/proofs/larger_families.rst`.** Where the two differ
+that page is right: these are the notes that it came from.
+
 Working notes: the arguments behind `_shape_profile`, `_power_law_limit`,
 `_generalized_gamma_censored` and `_expo_weibull_maximum`, for a second
 reader. No windows (`tl`, `tr`) anywhere here. Rows of every other kind, with
