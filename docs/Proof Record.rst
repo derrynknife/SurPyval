@@ -39,15 +39,15 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 56
-     - 13
+     - 57
+     - 12
      - 8
      - 77
    * - Known where the fit is proven
      - 17
-     - 54
+     - 55
      - 0
-     - 71
+     - 72
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 137
+     - 137
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -119,23 +119,23 @@ One sample, by maximum likelihood
      - Without windows, any other censoring
      - Likelihood
      - Tested before the fit: where the data do not settle it, the fit has to beat the law with an infinite mean
-     - No
+     - Yes
      -
-     - ``univariate/parametric/_maximum_exists.py``
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/inverse_gaussian_proof.py``
    * - Gamma, Beta
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit
-     - On some data: failures
+     - On some data: for a Gamma any censoring; for a Beta failures, and any censoring beside failures at two different ages. Within a limit of work (model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/gamma_proof.py``, ``univariate/parametric/fitters/beta_proof.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: with left and right censored rows alone, some data are left to the fit
-     - On some data: failures and right censored rows
+     - Yes
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/gompertz_proof.py``, :doc:`Parametric Estimation`
    * - GeneralizedGamma
      - Failures, without weights
      - Likelihood
@@ -210,9 +210,9 @@ One sample, by maximum likelihood
      - With truncation
      - Likelihood
      - Known where the fit is proven
-     - On some data: failures and right censored rows, with left truncation
+     - On some data: any censoring, with left truncation
      -
-     - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/gompertz_proof.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families
      - With truncation
      - Likelihood
@@ -469,7 +469,7 @@ One sample, with an option
 
 - **With a parameter fixed: any other family, or with an offset too** (Any that it takes)
 
-  - *Still refused by a count:* all
+  - *Still refused by a count:* all but the Gamma, Beta and Gompertz without an offset
 
 - **MixtureModel** (Any)
 
@@ -513,9 +513,9 @@ Parametric regression
      - Any
      - Likelihood
      - Known where the fit is proven: data proven to have none are refused
-     - On some data: failures; with the shape ``fixed``, any censoring
+     - On some data: failures, and any censoring beside at least one failure, within a limit of work; with the shape ``fixed``, any censoring
      -
-     - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - ``univariate/regression/_fit_skeleton.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and of a Gumbel with one of those two
      - Any censoring; or failures and right censored rows with left truncation
      - Likelihood
@@ -541,9 +541,9 @@ Parametric regression
      - Any
      - Likelihood
      - Known where the fit is proven
-     - On some data: failures; with the shape ``fixed``, any censoring
+     - On some data: failures, and any censoring beside at least one failure, within a limit of work; with the shape ``fixed``, any censoring
      -
-     - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - ``univariate/regression/_fit_skeleton.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - ``AcceleratedLife`` with any other life model
      - Any
      - Likelihood
@@ -583,7 +583,7 @@ Parametric regression
      - Any
      - Likelihood
      - Known where the fit is proven: with covariates on the spread there can be none
-     - On some data: with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma
+     - On some data: with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring beside at least one failure
      -
      - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
    * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or Exponential
@@ -615,12 +615,12 @@ Parametric regression
      -
      - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
    * - ``GammaZeroInflated``
-     - Any
+     - Any censoring that leaves it said which units failed at 0
      - Likelihood
-     - Not known
-     - No
+     - Known where the fit is proven
+     - On some data: with covariates on ``f0`` and the life, and beside at least one failure; without weights where the failures are fewer than the censored rows
      -
-     -
+     - ``univariate/regression/distributional/_concave.py``, ``univariate/parametric/fitters/gamma_proof.py``
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
      - Likelihood

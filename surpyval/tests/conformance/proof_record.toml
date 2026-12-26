@@ -223,8 +223,11 @@ data = "Without windows, any other censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the data do not settle it, the fit has to beat the law with an infinite mean"
-proven = "no"
-where = ["univariate/parametric/_maximum_exists.py"]
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/inverse_gaussian_proof.py",
+]
 needs = "As for failures and right censored rows."
 needs_is = "enough"
 none_where = "One failure time explains every row."
@@ -238,17 +241,19 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 proven = "some"
-on = "failures"
+on = "for a Gamma any censoring; for a Beta failures, and any censoring beside failures at two different ages. Within a limit of work (model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/gamma_proof.py",
+    "univariate/parametric/fitters/beta_proof.py",
     "Parametric Estimation",
 ]
 cases = [
     "Gamma",
     "Beta",
 ]
-examples = ["sp.Gamma.fit(X)"]
+examples = ["sp.Gamma.fit(X)", "sp.Gamma.fit(X, c=[0, 0, 1, -1, 1])", "sp.Beta.fit([0.2, 0.3, 0.4, 0.5], c=[0, 0, 1, 1])"]
 needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
@@ -268,11 +273,11 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "with left and right censored rows alone, some data are left to the fit"
-proven = "some"
-on = "failures and right censored rows"
+proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/gompertz_proof.py",
     "Parametric Estimation",
 ]
 cases = ["Gompertz"]
@@ -477,9 +482,10 @@ data = "With truncation"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "failures and right censored rows, with left truncation"
+on = "any censoring, with left truncation"
 where = [
     "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/gompertz_proof.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, tl=1)"]
@@ -679,9 +685,8 @@ proven = "some"
 on = "without an offset, where the fixed value is a linear equation in the coordinates in which the log-likelihood is concave, as the shape of a Gamma is"
 where = ["univariate/parametric/fitters/concave.py", "Parametric Estimation"]
 examples = ['sp.Gamma.fit(X, fixed={"alpha": 2})', 'sp.ExpoWeibull.fit(X, fixed={"mu": 2})']
-counted = "all"
+counted = "all but the Gamma, Beta and Gompertz without an offset"
 counted_fits = [
-    'sp.Gamma.fit(X, fixed={"alpha": 2})',
     'sp.Weibull.fit(X, offset=True, fixed={"beta": 2})',
 ]
 
@@ -793,9 +798,10 @@ measure = "likelihood"
 exists = "when proven"
 exists_on = "data proven to have none are refused"
 proven = "some"
-on = "failures; with the shape ``fixed``, any censoring"
+on = "failures, and any censoring beside at least one failure, within a limit of work; with the shape ``fixed``, any censoring"
 where = [
     "univariate/regression/_fit_skeleton.py",
+    "univariate/parametric/fitters/gamma_proof.py",
     "Parametric Estimation",
 ]
 cases = ["GammaAFT"]
@@ -876,9 +882,10 @@ data = "Any"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "failures; with the shape ``fixed``, any censoring"
+on = "failures, and any censoring beside at least one failure, within a limit of work; with the shape ``fixed``, any censoring"
 where = [
     "univariate/regression/_fit_skeleton.py",
+    "univariate/parametric/fitters/gamma_proof.py",
     "Parametric Estimation",
 ]
 examples = ['sp.AcceleratedLife(sp.Gamma, sp.life_models.Power).fit(Y, Z=S)']
@@ -991,7 +998,7 @@ measure = "likelihood"
 exists = "when proven"
 exists_on = "with covariates on the spread there can be none"
 proven = "some"
-on = "with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma"
+on = "with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring beside at least one failure"
 where = [
     "univariate/regression/distributional/_concave.py",
     "Parametric Estimation",
@@ -1086,11 +1093,15 @@ cases = [
 [[row]]
 section = "Parametric regression"
 models = "``GammaZeroInflated``"
-data = "Any"
+data = "Any censoring that leaves it said which units failed at 0"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
+exists = "when proven"
+proven = "some"
+on = "with covariates on ``f0`` and the life, and beside at least one failure; without weights where the failures are fewer than the censored rows"
+where = [
+    "univariate/regression/distributional/_concave.py",
+    "univariate/parametric/fitters/gamma_proof.py",
+]
 cases = ["GammaZeroInflated"]
 
 [[row]]

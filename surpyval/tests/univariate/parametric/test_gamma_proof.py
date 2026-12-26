@@ -447,3 +447,14 @@ def test_a_few_failures_among_thousands():
     n = [1, 1, 1, 1, 2000]
     model = fitted(sp.Gamma, [400, 650, 900, 980, 1000], [0, 0, 0, 0, 1], n)
     assert model.maximum == "verified"
+
+
+def test_the_check_goes_on_where_a_fit_stops():
+    rng = np.random.default_rng([20261226, 11])
+    x, q = rng.gamma(2.5, 10, 4000), rng.uniform(2, 25, 4000)
+    model = fitted(sp.Gamma, q, np.where(x > q, 1, -1))
+    check = model.maximum_check()
+    assert check.status == "proven" and check.gap <= PROVEN_WITHIN
+    assert model.maximum_exists is True
+    late = fitted(sp.Gamma, LIVES, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], tl=1.0)
+    assert late.maximum_check().status != "proven"

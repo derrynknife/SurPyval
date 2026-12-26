@@ -90,7 +90,7 @@ def one_sample_exists(model: Any) -> Existence:
     ... )
     >>> model = surv.Gamma.fit([4, 7, 9, 12, 15], c=[0, 0, 1, 0, 1])
     >>> model.maximum, one_sample_exists(model).exists
-    ('not proven', True)
+    ('verified', True)
     """
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
