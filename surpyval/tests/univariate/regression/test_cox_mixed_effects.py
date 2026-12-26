@@ -120,7 +120,7 @@ def test_lognormal_cox_frailty_fixed_theta_and_refusals(kidney):
         CoxFrailty.fit(x, Z=Z, c=c, groups=df["id"], family="weibull")
     with pytest.raises(ValueError, match="at most"):
         CoxFrailty.fit(
-            x, Z=Z, c=c, groups=df["id"], family="lognormal", theta=1e4
+            x, Z=Z, c=c, groups=df["id"], family="lognormal", theta=1e9
         )
 
 

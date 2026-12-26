@@ -913,6 +913,12 @@ def fit(
             "fit_bayes starts from the maximum-likelihood fit, which "
             f"refuses these data: {e}"
         ) from None
+    if mle.n_groups < 2:
+        raise ValueError(
+            "fit_bayes needs at least two groups: one says nothing of how "
+            "groups differ, and the posterior of theta would be its prior. "
+            "Use a model without a frailty."
+        )
     for w in caught:
         if str(w.message).startswith("Dropped "):
             warnings.warn(

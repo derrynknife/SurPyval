@@ -111,8 +111,15 @@ from ..semi_parametric_regression_model import (
     hazard_steps,
 )
 from ._cox_curve_bounds import MixedEffectsCurvesMixin
-from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
+from ._mixed_cox import (
+    SD_FURTHEST,
+    SD_MAX,
+    MixedCoxEngine,
+    Solution,
+    TermDesign,
+)
 from .families import lognormal_log_integral
+from .frailty_fitter import warn_large_variance
 
 _TIE_METHODS = ("efron", "breslow")
 _ORIGIN_HINT = (
@@ -797,10 +804,10 @@ def _psi_of_variance(terms: "list[TermDesign]", variance: Any) -> np.ndarray:
                 "The variance of term {!r} must be non-negative (positive "
                 "semi-definite); got {!r}.".format(term.name, v)
             )
-        if np.any(sd > SD_MAX):
+        if np.any(sd > SD_FURTHEST):
             raise ValueError(
                 "A fixed standard deviation must be at most {}; term {!r} "
-                "has {}.".format(SD_MAX, term.name, sd.max())
+                "has {}.".format(SD_FURTHEST, term.name, sd.max())
             )
         part = list(sd)
         if term.correlated:
@@ -928,13 +935,17 @@ def _fit(
             if engine.ilik(alt) > engine.ilik(psi) + 1e-9:
                 psi = alt
         upper = np.array([b[1] for b in engine.bounds()])
-        at_top = np.isclose(psi, upper) & (upper == SD_MAX)
+        end = SD_MAX
+        if engine.n_psi == 1 and maximum in PASSED_CHECKS:
+            psi, end = engine.best_single(psi), SD_FURTHEST
+            upper = np.array([end])
+        at_top = np.isclose(psi, upper) & (upper == end)
         if at_top.any():
             maximum = "no finite maximum"
             warn_no_maximum(
                 "a random effect's standard deviation runs to the edge of "
                 "its search, {} (groups that differ more than any finite "
-                "variance explains)".format(SD_MAX),
+                "variance explains)".format(end),
                 "The reported variances and the random effects are "
                 "meaningless",
                 "check for groups whose events all come first, or fix the "
@@ -1035,6 +1046,8 @@ def _fit(
     # The checked data and the fit's options, for the cluster bootstrap
     model._prep = data
     model._options = (tie_method, variance, center)
+    if engine.n_psi == 1 and not fixed:
+        warn_large_variance(float(psi[0]) ** 2, maximum, "random effect")
     return model
 
 
@@ -1619,6 +1632,9 @@ class CoxMixedEffectsModel(
                 i = at + local
                 is_sd = local < k
                 lo, hi = bounds[i]
+                if engine.n_psi == 1:
+                    # (searched as far as the fit does)
+                    hi = SD_FURTHEST
                 free = np.ones(psi_hat.size, dtype=bool)
                 free[i] = False
 
@@ -2143,23 +2159,26 @@ def lognormal_cox_frailty(
         alt, _, _ = engine.maximise(np.array([0.05]))
         if engine.ilik(alt) > engine.ilik(psi) + 1e-9:
             psi = alt
-        if psi[0] >= SD_MAX * (1 - 1e-9):
+        end = SD_MAX
+        if maximum in PASSED_CHECKS:
+            psi, end = engine.best_single(psi), SD_FURTHEST
+        if psi[0] >= end * (1 - 1e-6):
             maximum = "no finite maximum"
             warn_no_maximum(
                 "the log-frailty's standard deviation runs to the edge of "
                 "its search, {} (groups that differ more than any finite "
-                "variance explains)".format(SD_MAX),
+                "variance explains)".format(end),
                 "The reported theta, its standard error and its bounds are "
                 "meaningless",
                 "check for groups whose events all come first, or fix "
                 "theta with theta=",
             )
     else:
-        if theta > SD_MAX**2:
+        if theta > SD_FURTHEST**2:
             raise ValueError(
                 "theta must be at most {} for the log-normal frailty (a "
                 "standard deviation of {} on the log-hazard); got "
-                "{!r}.".format(SD_MAX**2, SD_MAX, theta)
+                "{!r}.".format(SD_FURTHEST**2, SD_FURTHEST, theta)
             )
         psi = np.array([np.sqrt(theta)])
     sol = engine.solve(psi, beta0)
@@ -2252,4 +2271,6 @@ def lognormal_cox_frailty(
     # pickled)
     model._theta_profile = lambda t: -engine.ilik(np.array([np.sqrt(t)]))
     model.maximum = maximum
+    if theta is None:
+        warn_large_variance(theta_hat, maximum)
     return model

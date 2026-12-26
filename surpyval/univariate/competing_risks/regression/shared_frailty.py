@@ -96,6 +96,20 @@ from surpyval.univariate.regression.frailty._entry_interval import (
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
+from surpyval.univariate.regression.frailty._ordinary_peak import (
+    ordinary_peak,
+    variances,
+    warn_ordinary,
+)
+from surpyval.univariate.regression.frailty._variance_proof import (
+    Cause,
+    Ceiling,
+    prove_gamma,
+    proven_name,
+    refuse_tied,
+    tied_words,
+    watched,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     AUTOGRAD_OPS,
     at_zero_variance,
@@ -103,6 +117,7 @@ from surpyval.univariate.regression.frailty.frailty_fitter import (
     held_covariance,
     settle_on_zero_variance,
     warn_boundary,
+    warn_large_variance,
 )
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import (
@@ -124,9 +139,13 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
+    estimates_only_active,
     maximum_entry,
+    reached,
     refused_in,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.shapes import (
@@ -310,9 +329,11 @@ class CompetingRisksFrailty(
         With delayed entry, the sampling the fit assumed (see
         :meth:`fit`).
     maximum : str
-        What the fit reached: ``"not proven"`` (it passes the checks of a
-        maximum; that none is higher is not proven), ``"unverified"`` or
-        ``"no finite maximum"``.
+        What the fit reached: ``"verified"`` (no parameters have a
+        log-likelihood more than ``maximum_gap`` higher, proven where every
+        baseline is a Weibull or an Exponential and no unit entered late),
+        ``"not proven"`` (it passes the checks of a maximum; that none is
+        higher is not proven), ``"unverified"`` or ``"no finite maximum"``.
 
     Examples
     --------
@@ -353,6 +374,7 @@ class CompetingRisksFrailty(
     frailties: dict
     entry_selects: str | None = None
     maximum: str = "unknown"
+    maximum_gap: "float | None" = None
     n_groups: int
     n_obs: int
     n_events: int
@@ -417,6 +439,14 @@ class CompetingRisksFrailty(
 
     def _param_vector(self) -> npt.NDArray:
         return self.params
+
+    def _proof_of(self, at: npt.NDArray) -> Ceiling:
+        """Whether the fit, with the parameters ``at`` in the order of its
+        likelihood, is proven to be the maximum (``maximum_check()``)."""
+        if self._lik is None:
+            return Ceiling(None, reason="the model has no data")
+        found = {"maximum": self.maximum, "at": at, "neg_ll": self._neg_ll}
+        return _prove(self._lik, found, in_fit=False)
 
     @value_method
     @says_its_state
@@ -1475,7 +1505,7 @@ class CompetingRisksFrailty(
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),
             "k": int(self.k),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._neg_ll is not None:
             out["_neg_ll"] = float(self._neg_ll)
@@ -1522,6 +1552,7 @@ class CompetingRisksFrailty(
         cov = model_dict.get("covariance")
         out._covariance = None if cov is None else np.array(cov, dtype=float)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         selects = model_dict.get("entry_selects")
         if selects is not None and selects not in ENTRY_SELECTS:
             raise ValueError(
@@ -1816,6 +1847,7 @@ def _read(
         None if tl is None else np.asarray(t, dtype=float)[first, 0],
         selects,
         exact_only=True,
+        one_group=True,
     )
     cause = cause[first][held.given]
     # (a cause whose failures were all on rows left out is not in the data)
@@ -1987,7 +2019,25 @@ def _fit_rows(
                 "init must be finite, and above 0 for the baselines' "
                 f"positive parameters and theta; got {given.tolist()}."
             )
-    found_at = _maximise(lik, start, rows)
+    tied = None
+    if refusal_wanted() and rows.tl is None:
+        tied = _tied(rows, dists)
+    if tied is None:
+        found_at = _maximise(lik, start, rows)
+        proof = _prove(lik, found_at)
+    else:
+        found_at = _ordinary(lik, start, rows, tied)
+        proof = Ceiling(None)
+    if proof.better is not None:
+        # There is a higher peak: up that one
+        t, parts, _ = proof.better
+        there = np.concatenate([np.r_[p, b] for p, b in parts])
+        other = _maximise(lik, np.r_[there, max(t, 1e-6)], rows)
+        if (
+            other["maximum"] in PASSED_CHECKS
+            and other["neg_ll"] < found_at["neg_ll"]
+        ):
+            found_at, proof = other, _prove(lik, other)
     at, theta_zero = found_at["at"], found_at["theta_zero"]
     params = expand(at, free, len(model.parameter_names))
     model._set_params(params)
@@ -1999,6 +2049,8 @@ def _fit_rows(
     model._covariance = cov
     if theta_zero:
         warn_boundary("gamma", lik.n_groups)
+    else:
+        warn_large_variance(float(at[-1]), found_at["maximum"])
     model.frailties = {
         label: float(u)
         for label, u in zip(rows.labels, lik.posterior_means(at))
@@ -2011,8 +2063,121 @@ def _fit_rows(
     model._neg_ll = found_at["neg_ll"]
     model._ic_n = float(np.sum(rows.n[rows.cause >= 0]))
     model.maximum = found_at["maximum"]
+    if proof.gap is not None:
+        model.maximum = reached(True, proven=True)
+        model.maximum_gap = proof.gap
     model._lik = lik
     return model
+
+
+def _tied(rows: Rows, dists: list) -> "tuple[str, str] | None":
+    """What to say of failures that are all together at the last age of
+    their groups, where every cause's baseline is a Weibull: there is then no
+    maximum (``_variance_proof.tied_words``). ``None`` of other data."""
+    if not all(proven_name(dist) == "Weibull" for dist in dists):
+        return None
+    return tied_words(
+        rows.x,
+        rows.cause >= 0,
+        rows.n,
+        rows.inv,
+        "gamma",
+        "else use baselines with no shape of their own, such as the "
+        "Exponential",
+    )
+
+
+def _ordinary(
+    lik: Likelihood, start: npt.NDArray, rows: Rows, tied: "tuple[str, str]"
+) -> dict:
+    """:func:`_maximise` from the highest ordinary peak of a likelihood that
+    ``tied`` says has no highest point; refused where it has none."""
+    positive = lik.positive()
+    at = variances("gamma")
+    found = ordinary_peak(
+        _on_the_search_scale(lik),
+        lambda u: _maximise(
+            lik,
+            np.where(positive, np.exp(np.where(positive, u, 0.0)), u),
+            rows,
+        ),
+        lambda one: (one["maximum"], one["neg_ll"], float(one["at"][-1])),
+        np.where(positive, np.log(np.where(positive, start, 1.0)), start)[:-1],
+        np.log(at),
+        np.asarray(_floor(lik, rows))[:-1],
+        float(at[-1]),
+    )
+    if found is None:
+        refuse_tied(tied)
+    warn_ordinary(*tied)
+    return {**found, "maximum": "local maximum"}
+
+
+def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
+    """Whether what a search ``found`` is proven to be the maximum
+    (``regression.frailty._variance_proof``)."""
+    if found["maximum"] not in PASSED_CHECKS or estimates_only_active():
+        return Ceiling(None, reason="the fit does not pass its own checks")
+    x = None
+    if lik.tl is None or lik.by_unit:
+        x = watched(
+            lik.x, lik.tl, [proven_name(part.dist) for part in lik.parts]
+        )
+    if x is None:
+        return Ceiling(None, reason="late entry")
+    at = found["at"]
+    return prove_gamma(
+        x,
+        lik.cause,
+        lik.n,
+        lik.Z,
+        lik.inv,
+        [
+            Cause(
+                proven_name(part.dist),
+                at[part.base],
+                at[part.coef],
+                part.kept,
+            )
+            for part in lik.parts
+        ],
+        float(at[-1]),
+        found["neg_ll"],
+        in_fit,
+    )
+
+
+def _natural(positive: npt.NDArray, u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
+    """The natural parameters of those of the search's scale, which has the
+    logs of the ``positive`` ones."""
+    xp = ops.np
+    return xp.array(
+        [xp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)]
+    )
+
+
+def _on_the_search_scale(lik: Likelihood) -> Any:
+    """The negative log-likelihood there, to be differentiated."""
+    positive = lik.positive()
+
+    def traced(u: npt.NDArray) -> Any:
+        return lik.neg_ll(_natural(positive, u), AUTOGRAD_OPS)
+
+    return traced
+
+
+def _coefficients(lik: Likelihood) -> "list[tuple[int, int]]":
+    """Where each coefficient is, and its column."""
+    return [
+        (part.coef.start + j, int(col))
+        for part in lik.parts
+        for j, col in enumerate(part.kept)
+    ]
+
+
+def _floor(lik: Likelihood, rows: Rows) -> Any:
+    """The search's least unit for each parameter."""
+    return coefficient_floor(lik.size, _coefficients(lik), rows.Z)
 
 
 def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
@@ -2022,25 +2187,17 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     positive = lik.positive()
 
     def to_natural(u: Any, ops: Any = AUTOGRAD_OPS) -> Any:
-        xp = ops.np
-        return xp.array(
-            [xp.exp(u[j]) if pos else u[j] for j, pos in enumerate(positive)]
-        )
+        return _natural(positive, u, ops)
 
-    def traced(u: npt.NDArray) -> Any:
-        return lik.neg_ll(to_natural(u), AUTOGRAD_OPS)
+    traced = _on_the_search_scale(lik)
 
     def plain(u: npt.NDArray) -> float:
         v = np.array(u, dtype=float)
         v[positive] = np.exp(v[positive])
         return float(lik.neg_ll(v))
 
-    coefs = [
-        (part.coef.start + j, int(col))
-        for part in lik.parts
-        for j, col in enumerate(part.kept)
-    ]
-    floor = coefficient_floor(lik.size, coefs, rows.Z)
+    coefs = _coefficients(lik)
+    floor = _floor(lik, rows)
     u0 = np.where(positive, np.log(np.where(positive, start, 1.0)), start)
     n_units = float(np.sum(rows.n))
     with np.errstate(all="ignore"):
