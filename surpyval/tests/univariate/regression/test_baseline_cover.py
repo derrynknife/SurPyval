@@ -447,6 +447,18 @@ def test_a_peak_is_not_left_for_a_baseline_that_runs_off():
     assert m.params[1] == pytest.approx(3.106, abs=1e-3)
 
 
+def test_a_search_that_settled_nowhere_is_no_local_maximum():
+    """It ends with a spread of 1e-17: the likelihood has no upper limit, and
+    these are not the usual estimates."""
+    x = [4.4, 15.6, 2.1, 10.8, 8.5, 8.7]
+    Z = [20.1, 19.6, 14.0, 20.0, 20.6, 20.9]
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        m = surv.LogisticPH.fit(x, Z, c=[0, 0, 0, 1, 0, 0])
+    assert m.maximum == "unverified" and m.maximum_exists is False
+    assert m.maximum_check().status == "none"
+    assert "usual estimates" not in repr(m)
+
+
 def test_where_a_baseline_closes_on_one_age():
     """From 0.0499 to 0.0501 of the range between the 1% and 99% ages."""
     spread = 2.0 * np.log(99.0)

@@ -3774,7 +3774,8 @@ def _no_more_than_local(
     upper limit, or is higher with a baseline that closes on one age
     (``beside``, of :func:`_from_the_best`). Of that it warns, and keeps those
     parameters for ``maximum_check``."""
-    if model.maximum in (*PASSED_CHECKS, "unverified") and (
+    # (a search that settled nowhere stays "unverified": it found no peak)
+    if model.maximum in PASSED_CHECKS and (
         not estimates_only_active() and rises_without_limit(model)
     ):
         model.maximum, model._no_highest_point = "local maximum", True
