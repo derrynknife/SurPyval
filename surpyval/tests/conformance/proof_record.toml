@@ -1550,7 +1550,7 @@ examples = [
     "sp.recurrent.ChangePoint(sp.recurrent.CoxLewis, tau=9.0).fit([1, 3, 4, 9, 11, 12, 13, 14, 15])",
     "sp.recurrent.ChangePoint(sp.recurrent.GoelOkumoto).fit([1, 2, 3, 6, 9, 10, 11, 13, 30], c=[0] * 8 + [1])",
 ]
-needs = "Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). That is all for ``CoxLewis``. For ``GoelOkumoto`` also, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1."
+needs = "Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). For ``CoxLewis`` also, one of them before the change and not at it, and that is all. For ``GoelOkumoto``, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1."
 needs_is = "enough"
 none_where = "For ``GoelOkumoto``: no curve is as likely as a constant rate that changes, which is tested over all of them."
 

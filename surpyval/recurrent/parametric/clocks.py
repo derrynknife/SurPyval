@@ -875,6 +875,37 @@ class ChangePoint(_ClockFitter):
             )
         )
 
+    def _check_no_burst(self, s: dict) -> None:
+        """Refuse a ``CoxLewis`` on one system whose failures up to ``tau``
+        are all at ``tau``. With ``b = v p / (tau - s)`` its log-likelihood
+        rises as ``n1 log(v)`` with ``v``: a rate that rises to a burst at that
+        instant (docs/proofs/growth.rst)."""
+        from ._change_point_region import _kind
+
+        x, tau = onp.asarray(s["x_o"], dtype=float), self._tau()
+        if (
+            _kind(self.base) != "CoxLewis"
+            or onp.size(s["n_i"])
+            or onp.size(s["n_left"])
+            or onp.size(s["sel_to"])
+            or onp.size(s["gap_to"])
+            or x.min() < tau
+        ):
+            return
+        starts = onp.concatenate([s["x_o_prev"], s["x_right_prev"]])
+        ends = onp.concatenate([s["x_o"], s["x_right"]])
+        if onp.sum(ends - starts) > ends.max() - starts.min() + 1e-9 * tau:
+            # (more than one system)
+            return
+        raise NoFiniteMaximumError(
+            f"The {self.name} model has no maximum-likelihood fit to these "
+            f"data: every failure up to tau = {tau:g} is at tau itself, so "
+            "the likelihood rises without limit as beta grows, a burst of "
+            "failures at that instant. Put the change before them (tau="
+            "numpy.nextafter(tau, 0) counts them after it) if there are "
+            "earlier failures, or fit CoxLewis or ChangePoint(HPP, tau=...)."
+        )
+
     def _check_identified(self, data: Any, how: str = "MLE") -> None:
         """Refuse a ``tau`` with no failure on one of its sides: the
         likelihood then has no maximum in ``ratio``."""
@@ -891,6 +922,8 @@ class ChangePoint(_ClockFitter):
             before += int(onp.sum(n[onp.asarray(lo, dtype=float) < tau]))
             after += int(onp.sum(n[onp.asarray(hi, dtype=float) > tau]))
         if before and after:
+            if how == "MLE" and not run_offs_are_kept():
+                self._check_no_burst(s)
             return
         last = max(
             (float(onp.max(s[k])) for k in _TIME_KEYS if onp.size(s[k])),

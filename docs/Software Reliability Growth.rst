@@ -205,9 +205,9 @@ it were not, no growth model should be believed, whatever it printed.
 
 ``model.maximum`` says whether the fit is proven to be the most likely curve
 of its model. All of these are but the inflection S-shaped one, whose proof
-takes longer than its fit: ask for it with ``maximum_check()``. Counts can have
-two best curves for the S-shaped models, and ``maximum_check()`` then gives
-the other one, whose forecast can be quite different. The data each model
+takes longer than its fit: ask for it with ``maximum_check()``. Counts from
+systems that were watched over different times can have two best curves, and
+``maximum_check()`` then gives the other one, whose forecast can be quite different. The data each model
 needs for a best fit are in :doc:`Proof Record`.
 
 ``cramer_von_mises`` tests whether the failures follow the fitted curve (a

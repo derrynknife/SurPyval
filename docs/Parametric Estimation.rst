@@ -1330,8 +1330,8 @@ two peaks. With the scale at its best it is a convex function less a convex
 function of the shape, so on any range of shapes it lies below a straight line.
 Ranges that cover every shape, each with its line no higher than the fit, are a
 ceiling whatever the number of peaks. *Two* curves can then be the best: where
-2 failures are counted between 1 and 3 in one system, and 6 and 3 by 5 in two
-others, two different ``YamadaDelayedS`` curves are equally likely, and
+21 failures are counted between 1 and 3 in one system, and 50 by 5 in another,
+two different ``GoelOkumoto`` curves are equally likely, and
 ``model.maximum_check()`` gives the other one.
 
 A fit that is not proven to be the maximum can still have a proof that there is

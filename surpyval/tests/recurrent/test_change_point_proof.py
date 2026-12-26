@@ -241,3 +241,25 @@ def test_a_failure_at_the_time_of_the_change():
     )
     over = prove_change(CoxLewis, data, value + 0.7, tau=30.87, fit=fit)
     assert over == (None, None)
+
+
+@pytest.mark.parametrize("x", [[5, 9, 12, 20], [5, 5, 9, 12, 20]])
+def test_a_burst_at_the_change_has_no_best_fit(x):
+    c = [0] * (len(x) - 1) + [1]
+    with pytest.raises(NoFiniteMaximumError, match="a burst of failures"):
+        ChangePoint(CoxLewis, tau=5.0).fit(x, c=c)
+    # The likelihood written out, with beta growing: it has no top
+    early, late = np.array([v for v in x[:-1] if v <= 5]), [9.0, 12.0]
+    value = []
+    for beta in (10.0, 1e3, 1e5):
+        ratio = 5.0 / (15.0 * (beta * 5.0))
+        n = early.size + 2
+        v = beta * (5.0 + ratio * 15.0)
+        logs = beta * (early - 5.0).sum()
+        logs += sum(beta * ratio * (t - 5.0) + np.log(ratio) for t in late)
+        whole = (np.exp(v - 5.0 * beta) - np.exp(-5.0 * beta)) / beta
+        value.append(logs - n * np.log(whole))
+    assert np.all(np.diff(value) > 4.0)
+    # A failure before the change is enough for a best fit
+    model = ChangePoint(CoxLewis, tau=5.0).fit([3, *x], c=[0, *c])
+    assert model.maximum == "verified"

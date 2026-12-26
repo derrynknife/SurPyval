@@ -1055,7 +1055,7 @@ Recurrent events
 
 - **ChangePoint of GoelOkumoto or CoxLewis** (One system's failures at known times; ``tau`` given or estimated)
 
-  - *Enough:* Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). That is all for ``CoxLewis``. For ``GoelOkumoto`` also, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1.
+  - *Enough:* Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). For ``CoxLewis`` also, one of them before the change and not at it, and that is all. For ``GoelOkumoto``, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1.
   - *There is none where:* For ``GoelOkumoto``: no curve is as likely as a constant rate that changes, which is tested over all of them.
 
 - **LloydLipow** (Failures and trials by stage)
