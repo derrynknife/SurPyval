@@ -195,6 +195,41 @@ def is_custom_distribution(dist: Any) -> bool:
     return isinstance(dist, CustomDistribution)
 
 
+def check_name_reads_back_as_itself(dist: Any) -> None:
+    """Refuse to save ``dist`` under a name that reads back as another law.
+
+    A dictionary holds only the distribution's name. A distribution that is
+    not a ``CustomDistribution`` is read back by that name among SurPyval's
+    own distributions, so a subclass of one of them that keeps its name (for
+    instance ``class Capped(type(Weibull))`` with the name ``"Weibull"``)
+    would come back as SurPyval's law, with the same parameters and other
+    numbers. This raises a ``ValueError`` saying what to do, rather than
+    save that.
+    """
+    from .distributions.custom_distribution import registered_custom
+    from .distributions.discretize import DiscretizedFitter
+    from .parametric_fitter import ParametricFitter
+
+    if isinstance(dist, DiscretizedFitter):
+        dist = dist.dist
+    if is_custom_distribution(dist):
+        return
+    name = str(dist.name)
+    shadow = getattr(surv, name, None)
+    if isinstance(shadow, ParametricFitter):
+        if shadow is dist:
+            return
+    elif registered_custom(name) is None:
+        return
+    raise ValueError(
+        f"The distribution '{name}' is not SurPyval's own '{name}' (it is "
+        "derived from one, or another distribution given that name), so "
+        "a saved model would be read back as the wrong distribution. Give "
+        "it a name of its own, or build it as a CustomDistribution, which "
+        "can be saved and read back. Then save the model again."
+    )
+
+
 def resolve_distribution(name: str, custom: bool = False) -> Any:
     """The distribution a serialised model names, for ``from_dict``.
 
@@ -1219,6 +1254,7 @@ class Parametric(
         >>> d["distribution"], d["params"]
         ('Weibull', [10, 2])
         """
+        check_name_reads_back_as_itself(self.dist)
         out: dict[str, Any] = {}
         out["parameterization"] = "parametric"
         out["distribution"] = self.dist.name

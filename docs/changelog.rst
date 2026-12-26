@@ -331,6 +331,13 @@ somewhat less than they did. These likelihood-ratio bounds are slower than in
 
 **Fixed.**
 
+- **A model of a distribution derived from one of SurPyval's, and named as
+  one of them, is refused when saved (#2375).** A dictionary holds only the
+  name, so such a model was read back as SurPyval's own law, with the same
+  parameters and other numbers. ``to_dict`` now raises a ``ValueError`` that
+  says to give the distribution a name of its own, or to build it as a
+  ``CustomDistribution``, which can be saved and read back. Files already
+  written this way are not repaired: refit the model under the new name.
 - **A likelihood-ratio bound on a parameter could stop short, with no warning,
   on a model with an offset, a limited-failure proportion or zero inflation**
   (#2074). With the parameter held at a value, the other parameters can have
