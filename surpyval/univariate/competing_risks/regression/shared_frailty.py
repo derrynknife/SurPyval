@@ -439,8 +439,6 @@ class CompetingRisksFrailty(
     def _param_vector(self) -> npt.NDArray:
         return self.params
 
-    @value_method
-    @says_its_state
     def _proof_of(self, at: npt.NDArray) -> Ceiling:
         """Whether the fit, with the parameters ``at`` in the order of its
         likelihood, is proven to be the maximum (``maximum_check()``)."""
@@ -449,6 +447,8 @@ class CompetingRisksFrailty(
         found = {"maximum": self.maximum, "at": at, "neg_ll": self._neg_ll}
         return _prove(self._lik, found, in_fit=False)
 
+    @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of ``params``, over every cause's parameters and
         ``theta`` at once: the inverse of the marginal likelihood's

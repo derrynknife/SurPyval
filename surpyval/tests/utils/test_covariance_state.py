@@ -52,3 +52,43 @@ def test_a_table_that_reads_them_does_not_repeat_it():
     model.maximum = "unverified"
     caught = told(lambda: model.summary().to_numpy(dtype=float))[1]
     assert not any("mean little" in str(w.message) for w in caught)
+
+
+def _frailty_rows():
+    """Six groups that differ (a variance above 0, and no nan with it)."""
+    rng = np.random.default_rng(3)
+    groups = np.repeat(np.arange(6), 5)
+    u = np.array([0.1, 0.3, 0.8, 1.5, 3.0, 6.0])[groups]
+    x = np.round(10 * (rng.exponential(1, 30) / u) ** 0.7, 2) + 0.01
+    return {"x": x, "groups": groups}
+
+
+FRAILTY = {
+    "frailty": lambda: sp.WeibullFrailty.fit(**_frailty_rows()),
+    "mixed effects": lambda: sp.CoxMixedEffects.fit(
+        **_frailty_rows(), Z=np.random.default_rng(4).normal(size=(30, 1))
+    ),
+    "competing risks": lambda: sp.CompetingRisksFrailty.fit(
+        Z=None, e=["a", "b"] * 15, **_frailty_rows()
+    ),
+}
+
+
+@pytest.mark.parametrize("which", FRAILTY)
+def test_every_frailty_model_says_it_too(which):
+    model = copy.copy(FRAILTY[which]())
+    names = [
+        name
+        for name in ("covariance", "standard_errors")
+        if hasattr(type(model), name)
+    ]
+    assert "covariance" in names
+    for name in names:
+        want, caught = told(getattr(model, name))
+        assert np.all(np.isfinite(want)) and not caught
+        model.maximum, before = "unverified", model.maximum
+        found, caught = told(getattr(model, name))
+        model.maximum = before
+        np.testing.assert_array_equal(found, want)
+        assert len(caught) == 1
+        assert "is not at a maximum" in str(caught[0].message)
