@@ -423,8 +423,9 @@ class DistributionalFitter(
         rise, there = higher.rise, higher.params
         if higher.vanishing:
             warn_local_maximum(
-                f"the log-likelihood is higher by {rise:.3g} at parameters "
-                "with which the spread all but vanishes at some failures",
+                f"the log-likelihood is higher by about {rise:.3g} at "
+                "parameters with which the spread all but vanishes at some "
+                "failures",
                 "That is seldom what is meant, and the estimates are those of "
                 "the ordinary peak",
                 "keep them, or give the spread fewer covariates "
@@ -433,8 +434,8 @@ class DistributionalFitter(
         elif there is not None and np.all(np.isfinite(there)):
             init = ", ".join(f"{v:.6g}" for v in there)
             warn_local_maximum(
-                f"the likelihood has another peak, higher by {rise:.3g} in "
-                "log-likelihood",
+                "the likelihood has another peak, higher by about "
+                f"{rise:.3g} in log-likelihood",
                 "The estimates, their standard errors and their bounds are of "
                 "the lower one, where the search ended",
                 f"fit it again with init=[{init}] and compare the two",

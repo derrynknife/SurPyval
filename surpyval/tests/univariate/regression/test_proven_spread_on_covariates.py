@@ -475,7 +475,9 @@ def test_the_start_of_a_higher_ordinary_peak_is_told(center):
     assert model.maximum == "local maximum"
     text = re.search(r"init=\[(.*?)\]", str(said[0].message))
     init = [float(v) for v in text[1].split(",")]
-    rise = float(re.search(r"higher by ([\d.]+)", str(said[0].message))[1])
+    rise = float(
+        re.search(r"higher by about ([\d.]+)", str(said[0].message))[1]
+    )
     found = model.maximum_check()
     assert found.status == "beaten" and "best there are" in found.why
     # The fit from there is that peak, and the best there is
