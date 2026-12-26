@@ -2,8 +2,6 @@
 their maximum, against likelihoods written from the rows on random samples
 (seeds fixed before the results were seen)."""
 
-import warnings
-
 import numpy as np
 import pytest
 
