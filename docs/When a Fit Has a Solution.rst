@@ -262,6 +262,9 @@ are so there is a solution, and otherwise there may still be one.
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
+   * - Uniform (failures only)
+     - Failures at two ages, and the first of them not exactly at the end of
+       its own window: the likelihood would rise without limit there. *Exact.*
    * - The others
      - Not known.
 
@@ -754,10 +757,15 @@ not pass the check will not be.
 
    * - Model
      - What the argument covers
-   * - Gamma, Beta, ``GammaAFT``
+   * - Gamma, Beta, Gompertz, ``GammaAFT``
      - The answer, with any censoring
    * - GeneralizedGamma, ExpoWeibull
      - The condition, and the answer, with any censoring
+   * - GeneralizedF
+     - That there is an answer, on some data
+   * - Beta4
+     - That there is *none* with any failure at a known age: the likelihood has
+       no upper limit
    * - ``Discretize``, NegativeBinomial, BetaGeometric, Hypoexponential of two
        stages, ``PromotionTime``
      - The condition, and the answer, with any censoring
@@ -787,6 +795,9 @@ not pass the check will not be.
        ``MusaOkumoto``, ``InflectionS``, ``LittlewoodVerrall``,
        ``ChangePoint``; ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` on counts
      - The answer, or that there is none
+   * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI``
+       with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)
+     - The condition, and the answer, for most data
    * - Equivalent time scales, service ageing
      - The answer
    * - Competing risks and panel multi-state models with constant rates; two
