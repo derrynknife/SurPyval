@@ -62,7 +62,7 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.linalg import no_wald_at_an_end, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     MAXIMUM_STATES,
@@ -742,6 +742,8 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
             return aliased
         k = names.index(name)
         if method == "wald":
+            if name == "theta" and self.theta == 0 and not self.theta_given:
+                return no_wald_at_an_end(name, bound)
             return self._wald(k, alpha_ci, bound)
         if method == "lr":
             from surpyval.univariate.regression._likelihood_ratio import (
