@@ -597,15 +597,53 @@ def test_many_pieces_are_searched_a_few_at_a_time(late, monkeypatch):
     assert seen and max(seen) <= 500 and len(seen) <= 12
 
 
-def test_a_model_without_its_rows_can_still_be_asked():
-    for extra in ({}, {"tl": [0, 0, 1, 1, 2]}):
-        model = sp.Turnbull.fit(
-            xl=[1, 2, 3, 3, 9], xr=[5, 3, 6, 3, np.inf], **extra, **KM
+INF = np.inf
+SAVED = {
+    "no window": dict(xl=[1, 2, 3, 3, 9], xr=[5, 3, 6, 3, INF]),
+    "late": dict(x=[2, 3, 4, 5], tl=[0, 0, 1, 1]),
+    "right": dict(x=[2, 3, 4, 5], tr=[4, 5, 9, 9]),
+    "failures in both": dict(x=[1, 2, 3], tl=[0, 0, 1], tr=[2, 3, 3]),
+    "two peaks": dict(
+        xl=[3, 2, 1, 0],
+        xr=[4, 4, 3, 2],
+        n=[6, 7, 4, 2],
+        tl=[1, 1, -INF, -INF],
+        tr=[4, 4, INF, 3],
+    ),
+    "undetermined": dict(
+        xl=[0, 1, 0, 3],
+        xr=[1, 3, 1, 4],
+        n=[1, 1, 30, 4],
+        tl=[0, 0, 0, 2],
+        tr=[4, 4, 2, 4],
+    ),
+    "none": LATE,
+}
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("name", SAVED)
+def test_a_restored_model_can_still_be_asked(name):
+    """Saved with its data it gives the answer of the fit, theorems included;
+    without, the same but for them; pickled, the same."""
+    model = sp.Turnbull.fit(**SAVED[name], **KM)
+    check = model.maximum_check()
+    again = pickle.loads(pickle.dumps(model))
+    assert again.maximum_check() == check
+    for with_data in (True, False):
+        saved = model.to_dict(with_data=with_data)
+        restored = type(model).from_dict(saved)
+        assert restored.maximum == model.maximum
+        assert restored.maximum_exists is model.maximum_exists
+        found = restored.maximum_check()
+        assert (found.status, found.maximum_exists, found.gap) == (
+            check.status,
+            check.maximum_exists,
+            check.gap,
         )
-        again = type(model).from_dict(model.to_dict())
-        assert again.maximum_exists is model.maximum_exists is True
-        check = again.maximum_check()
-        assert (check.status, check.gap) == ("proven", model.maximum_gap)
+        if with_data:
+            assert found.theorem == check.theorem
+            assert found.exists_theorem == check.exists_theorem
 
 
 def test_a_model_pickled_before_there_was_a_maximum():
