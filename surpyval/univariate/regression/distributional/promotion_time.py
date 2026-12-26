@@ -44,7 +44,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     log1mexp,
     unboxed,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import called, canonical_name, name_here
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -257,7 +257,6 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "PromotionTimeCure takes the distribution F0 (Weibull, "
@@ -272,11 +271,11 @@ def _check_latency(latency: Any) -> None:
             "itself a cure model: fit Gompertz (or Distributional(Gompertz)) "
             "instead."
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_here(latency, LATENCIES) is None:
         raise ValueError(
             "A promotion-time cure model is not available with a {} F0: "
             "F0 is one of {} (continuous lifetimes on the positive "
-            "half-line).".format(name, ", ".join(LATENCIES))
+            "half-line).".format(called(latency), ", ".join(LATENCIES))
         )
 
 
@@ -856,5 +855,7 @@ def PromotionTimeCure(
     """
     _check_latency(latency)
     return PromotionTimeCureFitter(
-        _promotion_time(latency.name), covariates, dict(links or {})
+        _promotion_time(name_here(latency, LATENCIES) or latency.name),
+        covariates,
+        dict(links or {}),
     )

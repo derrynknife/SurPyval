@@ -18,6 +18,7 @@ Examples
 ('Gauss', 'Normal')
 """
 
+from collections.abc import Collection
 from functools import lru_cache
 from typing import Any
 
@@ -110,6 +111,25 @@ def _name_of(family: "type | None") -> "str | None":
     return None
 
 
+def family_name(dist: Any) -> str:
+    """The canonical name of the family that ``dist`` is built on, changed or
+    not: what its parameters are called and mean, and nothing that is known
+    of its law. That of a law on no family is its own.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import canonical_name, family_name
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> canonical_name(Mine("Mine")), family_name(Mine("Mine"))
+    ('Mine', 'Weibull')
+    """
+    return _name_of(family_of(dist)) or canonical_name(dist) or ""
+
+
 def name_of_the_family(dist: Any) -> "str | None":
     """The canonical name of the distribution of SurPyval's that ``dist`` is
     under a name of the user's; ``None`` where it is none, or a changed one.
@@ -118,6 +138,34 @@ def name_of_the_family(dist: Any) -> "str | None":
     if name is None or name == dist.name or not is_own(dist):
         return None
     return name
+
+
+def name_here(dist: Any, names: "Collection[str]") -> "str | None":
+    """The name by which the package has ``dist``, where that is one of
+    ``names`` and nothing of its law is changed; else ``None``. For a model
+    that is made of the package's own distribution of that name."""
+    import surpyval
+
+    if canonical_name(dist) not in names or not is_own(dist):
+        return None
+    if type(getattr(surpyval, dist.name, None)) is family_of(dist):
+        return str(dist.name)
+    return str(canonical_name(dist))
+
+
+def called(dist: Any) -> str:
+    """What a refusal calls ``dist``: its name, and that it is not the
+    package's where it has the name of one."""
+    name = str(getattr(dist, "name", None))
+    changed = "changed)" not in name and name_is_ours(name)
+    return f"{name} (changed)" if changed and not is_own(dist) else name
+
+
+def name_is_ours(name: str) -> bool:
+    """Whether the package has a distribution of that name."""
+    import surpyval
+
+    return is_a_law(getattr(surpyval, name, None))
 
 
 def ours_behind(dist: Any) -> Any:

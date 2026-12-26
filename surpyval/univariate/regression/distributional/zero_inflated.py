@@ -58,7 +58,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import called, canonical_name, name_here
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
@@ -287,18 +287,17 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "ZeroInflated takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_here(latency, LATENCIES) is None:
         raise ValueError(
             "Zero-inflated regression is not available with a {} latency: "
             "the time to failure of the units that work is one of {} "
             "(lifetimes on the positive half-line).".format(
-                name, ", ".join(LATENCIES)
+                called(latency), ", ".join(LATENCIES)
             )
         )
 
@@ -1442,4 +1441,8 @@ def ZeroInflated(
             "incidence only."
         )
     given[INCIDENCE] = incidence
-    return ZeroInflatedFitter(_zero_inflated(latency.name), covariates, given)
+    return ZeroInflatedFitter(
+        _zero_inflated(name_here(latency, LATENCIES) or latency.name),
+        covariates,
+        given,
+    )
