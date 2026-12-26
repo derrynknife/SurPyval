@@ -131,6 +131,14 @@ One sample, by maximum likelihood
      - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
      - At the fit, *argued*
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - Gamma
+     - Without windows: failures at known ages, and units still running that weigh more than them
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
+     - One, *proven*: :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
+     - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>` (within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta
      - Without windows, any other rows
      - Likelihood
@@ -316,10 +324,16 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Gamma.fit([4, 5])``, ``sp.Beta.fit([0.4, 0.5])``
   - *Just short:* ``sp.Gamma.fit([5, 5])``, ``sp.Beta.fit([0.5, 0.5])``
 
+- **Gamma** (Without windows: failures at known ages, and units still running that weigh more than them)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`) Failures at two different ages, or one and a unit still running at a later age.
+  - *Just enough:* ``sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])``
+  - *Just short:* ``sp.Gamma.fit([5, 3, 4], c=[0, 1, 1])``
+
 - **Gamma, Beta** (Without windows, any other rows)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`) No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Beta, a higher mean of log(x / (1 - x))). Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
-  - *Just enough:* ``sp.Gamma.fit([5, 8, 9], c=[0, 1, 1])``
+  - *Just enough:* ``sp.Gamma.fit([5, 8, 9], c=[0, -1, 1])``
   - *Just short:* ``sp.Gamma.fit([10, 20], c=[-1, 1])``, ``sp.Beta.fit([0.4, 0.5], c=[-1, 1])``
 
 - **Gompertz** (Failures and right censored rows)
