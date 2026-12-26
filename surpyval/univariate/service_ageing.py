@@ -119,6 +119,7 @@ from surpyval.univariate._service_data import (
 from surpyval.univariate._service_mean import mean_life
 from surpyval.univariate._service_proof import (
     judge,
+    judge_p,
     judge_power,
     refuse_no_maximum,
 )
@@ -634,6 +635,8 @@ def _fit(
     answer = _choose(d, shape, dist, fixed, found, null, unbounded)
     if answer.maximum != "no finite maximum" and not _is_peak(answer, d, dist):
         answer.maximum = "unverified"
+    if answer.maximum in PASSED_CHECKS and list(fixed) == ["theta"]:
+        _no_effect_does_better(dist, d, answer)
     gap = None
     if tell and not (fitted_anyway() or estimates_only_active()):
         proof = _proof(fitter.name, dist, d, shape, fixed, answer)
@@ -684,6 +687,18 @@ def _fit(
     return model
 
 
+def _no_effect_does_better(dist: Any, d: ServiceData, answer: _Answer) -> None:
+    """With ``theta`` held a rate goes back to a constant one as ``p`` goes
+    to 0, and to infinity where no gap is longer than ``theta``. Where a
+    constant one does as well as the answer, ``p`` has no best value: the
+    likelihood is only flat where the search stopped."""
+    none = _profile(dist, d, "power", (0.0, 1.0))
+    found = answer.found
+    if none is None or found is None or found.value > none[0]:
+        return
+    found.ran, answer.maximum = "p", "no finite maximum"
+
+
 def _proof(
     name: str,
     dist: Any,
@@ -699,6 +714,9 @@ def _proof(
     if list(fixed) == ["p"]:
         kappa = float(answer.core[0])
         return judge_power(name, dist, d, answer.theta, kappa, fixed["p"])
+    if list(fixed) == ["theta"] and answer.found is not None:
+        at = float(answer.core[1])
+        return judge_p(dist, d, answer.theta, fixed["theta"], at)
     return Verdict()
 
 

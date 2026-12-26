@@ -41,8 +41,15 @@ Three facts, each a proof and not a sign, and looked for before the search
   no effect (which the model has) and an age of nothing but the rate's rise
   (which it does not: where that is highest there is no maximum).
 
-Not proven: late entry, no exact failure, a Gamma with rows that are not exact
-failures, ``theta`` held with ``p`` free, and both free.
+- *A power rate with* ``theta`` *held*: :class:`ByPower`. ``p`` to 0 is no
+  effect, which has to do worse; so has ``p`` to infinity.
+- *Late entry*: an Exponential's failures and running units with the
+  exponential rate, by tangent planes; a Weibull's with a power rate whose
+  ``p`` is held, by :mod:`~surpyval.univariate._late_entry_proof`.
+
+Not proven: a power rate with both numbers free; a Gamma with rows that are
+not exact failures; late entry but for those two; and some data with intervals
+whose ends come together as ``b`` goes to minus infinity.
 """
 
 from __future__ import annotations
@@ -57,6 +64,9 @@ from surpyval.univariate._equivalence_proof import (
     Units,
     rises_to_infinity,
 )
+from surpyval.univariate._late_entry_proof import LateEntry
+from surpyval.univariate._late_entry_proof import judge as judge_late
+from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
     SLACK,
@@ -69,6 +79,7 @@ from surpyval.univariate._profile_proof import (
     ceilings,
     climbed,
     concave_verdict,
+    fit_nodes,
     from_z,
     lowest,
     rows_of,
@@ -77,7 +88,7 @@ from surpyval.univariate._profile_proof import (
     to_z,
 )
 from surpyval.univariate._service_data import ServiceData
-from surpyval.univariate._service_rate import to_natural
+from surpyval.univariate._service_rate import P_RANGE, to_natural
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
@@ -358,9 +369,13 @@ class Exponentially(Path):
         first = ceilings(self.rows, nodes, S, none, size)
         step = to - q
         S, size = lowest(nodes.pull, y, slope * step[:, None], y_to - y)
-        # (C bends down)
-        rise = (self.since - slope[:, : self.rows.exact]) @ self.n * step
+        rise = self._risen(q, to, slope)
         return np.maximum(first, ceilings(self.rows, nodes, S, rise, size))
+
+    def _risen(self, q: _Array, to: _Array, slope: _Array) -> _Array:
+        """The most that ``C`` is higher at ``to``: it bends down."""
+        rise = (self.since - slope[:, : self.rows.exact]) @ self.n
+        return rise * (to - q)
 
     def to_end(self, nodes: Nodes, y: _Array, q: _Array, up: bool) -> _Array:
         none = np.zeros(1)
@@ -487,6 +502,90 @@ class Exponentially(Path):
         return np.unique(self.best + np.concatenate([-far, [0.0], far]))
 
 
+class ByPower(Exponentially):
+    """The log effective age of each point as the ``p`` of a power rate
+    moves, ``theta`` held: the log of a sum of ``g`` and of the exponentials
+    of ``p log(g / theta) - log(p + 1) + log g``, which bend up in ``p``, and
+    so it bends up too. A failure adds ``log(1 + (s / theta)^p)``, which bends
+    up, less its log age. The model has no ``p`` of 0, where the rate is 2 at
+    any time, which is no effect."""
+
+    def __init__(
+        self, rows: Rows, d: ServiceData, points: _Array, theta: float
+    ) -> None:
+        super().__init__(rows, d, points)
+        self.log_g = np.log(self.unique * d.longest / theta)
+        self.log_s = np.log(self.since * d.longest / theta)
+        #: The slopes that the log ages rise to
+        self.steepest = np.maximum(np.log(self.longest * d.longest / theta), 0)
+
+    def _work_out(self, p: _Array) -> tuple[_Array, _Array]:
+        p = p[:, None]
+        rise = p * self.log_g - np.log1p(p)
+        less = np.maximum(rise, 0.0)
+        # g (1 + exp(rise)), and its slope, over exp(less)
+        whole = np.exp(-less) + np.exp(rise - less)
+        steep = np.exp(rise - less) * (self.log_g - 1.0 / (1.0 + p))
+        less = less[:, self.back]
+        top = np.maximum.reduceat(less, self.at, axis=1)
+        w = self.many * self.gap * np.exp(less - top[:, self.which])
+        total = np.add.reduceat(w * whole[:, self.back], self.at, axis=1)
+        slope = np.add.reduceat(w * steep[:, self.back], self.at, axis=1)
+        return top + np.log(total), slope / total
+
+    def _rates(self, p: _Array) -> _Array:
+        """The log of each failure's rate."""
+        return np.logaddexp(0.0, p[:, None] * self.log_s)
+
+    def ages(self, q: _Array) -> tuple[_Array, None, _Array]:
+        y, _ = self._of(q)
+        return y, None, (self._rates(q) - y[:, : self.rows.exact]) @ self.n
+
+    def _risen(self, q: _Array, to: _Array, slope: _Array) -> _Array:
+        step = (to - q)[:, None]
+        rates = self._rates(to) - self._rates(q)
+        return (rates - slope[:, : self.rows.exact] * step) @ self.n
+
+    def to_end(self, nodes: Nodes, y: _Array, q: _Array, up: bool) -> _Array:
+        if not up:
+            return np.array([-np.inf if q[0] == 0 else np.inf])
+        pull, none = nodes.pull, np.array([np.inf])
+        _, slope = self._of(q)
+        if np.all(self.steepest == 0) and np.all(self.log_s < 0):
+            # No gap is longer than theta: all of it falls back to no effect
+            if np.any(slope > 0):
+                return none
+            back = np.log(np.add.reduceat(self.many * self.gap, self.at))
+            S, size = lowest(pull, y, 0.0 * y, back - y)
+            most = np.array([(y - back)[0, : self.rows.exact] @ self.n])
+            return ceilings(self.rows, nodes, S, most, size)
+        most_of = np.maximum(self.log_s, 0.0)
+        # (log(1 + e^x) is at most x above 0 and falls to it from log 2)
+        falls = (most_of - slope[0, : self.rows.exact]) @ self.n
+        if pull.ndim == 3:
+            rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
+            steady = bool(np.all(np.sum(rise, axis=-1) >= 0))
+        else:
+            rise = np.fmin(pull[0] * slope[0], pull[0] * self.steepest)
+            steady = bool(np.sum(rise) >= 0)
+        if not (steady and falls <= 0):
+            return none
+        S, size = as_it_is(pull, y)
+        return ceilings(self.rows, nodes, S, np.zeros(1), size)
+
+    def between(self, one: _Array, two: _Array) -> _Array:
+        return np.where(
+            one == 0, 0.5 * two, np.maximum(super().between(one, two), 0.0)
+        )
+
+    def further(self, q: float, up: bool) -> float | None:
+        return 2.0 * q + 1.0 if up and q < 1e6 else None
+
+    def grid(self, theta: _Array, shape: float) -> _Array:
+        at = super().grid(theta, shape)
+        return np.concatenate([[0.0], at[at > 0]])
+
+
 def _points(dist: Any, d: ServiceData) -> tuple[Rows, _Array] | None:
     """The rows as the proof takes them, and which of the data's points each
     of theirs is; ``None`` where the ceiling does not serve."""
@@ -553,16 +652,62 @@ def power_path_of(
     return path, units
 
 
+def _power_with_late_entry(
+    d: ServiceData, own: _Array, kappa: float, p: float
+) -> Verdict:
+    """The proof for a Weibull with a power rate and ``p`` held, of failures
+    and units running of which some entered late."""
+    if d.i_left.size or d.i_int.size or not d.i_obs.size:
+        return Verdict()
+    order = np.concatenate([d.i_obs, d.i_right])
+    gap = d.gap / d.ref
+    ages = np.column_stack(
+        [
+            np.bincount(d.point, gap, d.since.size),
+            np.bincount(d.point, gap ** (p + 1.0) / (p + 1.0), d.since.size),
+        ]
+    )
+    unit = np.max(ages, axis=0)
+    entries = np.zeros((d.x.size, 2))
+    entries[d.i_tl] = ages[d.p_tl]
+    w = (d.since[d.i_obs] / d.ref) ** p * unit[0] / unit[1]
+    rows = LateEntry(
+        ages[order] / unit, entries[order] / unit, d.n[order], d.i_obs.size, w
+    )
+    inner = kappa * unit[1] / unit[0]
+    q = inner / (1.0 + inner)
+    alpha, s = float(own[0]) / d.ref, float(own[1])
+
+    def total(kappa: float, s: float, alpha: float) -> float:
+        end, start = (
+            each[:, 0] + kappa * each[:, 1]
+            for each in (ages[: d.x.size], entries)
+        )
+        return float(d.n @ ((end / alpha) ** s - (start / alpha) ** s))
+
+    short = scale_short(total(kappa, s, alpha), rows.R)
+    found, better = judge_late(rows, q, s, short)
+    if better is None:
+        return Verdict(gap=found)
+    q, s = better
+    kappa = q / (1.0 - q) * unit[0] / unit[1]
+    alpha = (total(kappa, s, 1.0) / rows.R) ** (1.0 / s) * d.ref
+    natural = to_natural("power", (kappa, p), d.ref)
+    return Verdict(better=np.concatenate([[alpha, s], natural]))
+
+
 def judge_power(
     name: str, dist: Any, d: ServiceData, own: _Array, kappa: float, p: float
 ) -> Verdict:
     """What is proven of a fit with a power rate whose ``p`` was held, of
     the distribution's parameters ``own`` and ``kappa``."""
+    family = canonical_name(dist)
+    if family == "Weibull" and d.i_tl.size:
+        return _power_with_late_entry(d, own, kappa, p)
     made = power_path_of(dist, d, kappa, p)
     if made is None:
         return Verdict()
     path, units = made
-    family = canonical_name(dist)
 
     def shift(q: float) -> float:
         return units.shift(q) + float(np.log(d.ref))
@@ -581,6 +726,39 @@ def judge_power(
         own, _ = from_z(family, theta, s, path.rows, shift(q))
     natural = to_natural("power", (units.outer(q), p), d.ref)
     return Verdict(better=np.concatenate([own, natural]))
+
+
+def judge_p(
+    dist: Any, d: ServiceData, own: _Array, theta: float, p: float
+) -> Verdict:
+    """What is proven of a fit with a power rate whose ``theta`` was
+    held."""
+    made = _points(dist, d)
+    if made is None:
+        return Verdict()
+    rows, points = made
+    path = ByPower(rows, d, points, theta)
+    path.best = p
+    if rows.interval:
+        fewer, kept = rows.without_intervals()
+        path.relaxed = ByPower(fewer, d, points[kept], theta)
+        path.relaxed.best = p
+    family, shift = canonical_name(dist), float(np.log(d.longest))
+    with np.errstate(all="ignore"):
+        z, s = to_z(family, own, np.empty(0), rows, shift)
+        found = settle(path, p, z, s)
+        if found.better is None:
+            # (p = 0 is not in the model: no effect has to do worse)
+            at_none = path.ages(np.zeros(1))
+            none = fit_nodes(rows, at_none[0])
+            if not none.value[0] + at_none[2][0] < found.value - 1e-7:
+                return Verdict()
+            return Verdict(gap=found.gap)
+        p, z, s = found.better
+        if not P_RANGE[0] < p < P_RANGE[1]:
+            return Verdict()
+        own, _ = from_z(family, z, s, rows, shift)
+    return Verdict(better=np.concatenate([own, [theta, p]]))
 
 
 def _no_ageing_without_gaps(name: str) -> str:

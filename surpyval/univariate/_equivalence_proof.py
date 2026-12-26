@@ -10,8 +10,8 @@ and so does a covariate's pace, which adds to them. The ceilings of
 bends down in the share ``k / (1 + k)``, being the log of a straight line,
 and up in ``log k``.
 
-**There is a maximum, or none** (at least one exact failure, no late entry;
-Weibull, LogNormal, LogLogistic, and a Gamma with failures alone):
+**There is a maximum, or none** (at least one exact failure; Weibull,
+LogNormal, LogLogistic, and a Gamma with failures alone):
 
 1. *One combined age.* Some ``k`` gives every failure one combined age that
    every other row allows: no upper limit (:func:`refuse_one_age`). The only
@@ -29,8 +29,13 @@ Weibull, LogNormal, LogLogistic, and a Gamma with failures alone):
 Where *no* failure has a reading on one of the clocks, what happens at that
 clock's end is decided only where the ceilings settle it.
 
-Not proven: late entry, no exact failure (but for the first case), and a
-Gamma with rows that are not exact failures.
+**Late entry** is proven for an Exponential with any rows, which is concave
+in the rate and the rate times ``k`` (:func:`_exponential`), and for a
+Weibull with failures and running units
+(:mod:`~surpyval.univariate._late_entry_proof`), both without covariates.
+
+Not proven: other late entry, and a Gamma with rows that are not exact
+failures.
 """
 
 from __future__ import annotations
@@ -41,6 +46,9 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate._late_entry_proof import LateEntry
+from surpyval.univariate._late_entry_proof import judge as judge_late
+from surpyval.univariate._late_entry_proof import scale_short
 from surpyval.univariate._profile_proof import (
     NO_PATH,
     SLACK,
@@ -387,6 +395,35 @@ def _exponential(d: Any, rate: float, k: float) -> Verdict:
     )
 
 
+def _with_late_entry(d: Any, own: _Array, k: float) -> Verdict:
+    """The proof for a Weibull, of failures and units running of which some
+    entered late (:mod:`~surpyval.univariate._late_entry_proof`)."""
+    if d.i_left.size or d.i_int.size or not d.i_obs.size:
+        return Verdict()
+    order = np.concatenate([d.i_obs, d.i_right])
+    unit = np.array([np.max(d.h), np.max(d.s)])
+    if not np.all(unit > 0):
+        return Verdict()
+    rows = LateEntry(
+        np.column_stack([d.h, d.s])[order] / unit,
+        np.column_stack([d.hl, d.sl])[order] / unit,
+        d.n[order],
+        d.i_obs.size,
+    )
+    inner = k * unit[1] / unit[0]
+    q = inner / (1.0 + inner)
+    alpha, s = float(own[0]), float(own[1])
+    hazard = d.n @ (((d.h + k * d.s) / alpha) ** s)
+    hazard -= d.n @ (((d.hl + k * d.sl) / alpha) ** s)
+    gap, better = judge_late(rows, q, s, scale_short(hazard, rows.R))
+    if better is None:
+        return Verdict(gap=gap)
+    q, s = better
+    k = q / (1.0 - q) * unit[0] / unit[1]
+    W = d.n @ ((d.h + k * d.s) ** s) - d.n @ ((d.hl + k * d.sl) ** s)
+    return Verdict(better=np.array([(W / rows.R) ** (1.0 / s), s, k]))
+
+
 def judge(
     name: str, dist: Any, d: Any, own: _Array, k: float, beta: _Array
 ) -> Verdict:
@@ -397,6 +434,8 @@ def judge(
         concave = _exponential(d, float(own[0]), k)
         if concave.gap is not None or concave.better is not None:
             return concave
+    if family == "Weibull" and d.i_tl.size and not d.names:
+        return _with_late_entry(d, own, k)
     made = path_of(dist, d, k)
     if made is None:
         return Verdict()

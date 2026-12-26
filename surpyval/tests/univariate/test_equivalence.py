@@ -186,7 +186,7 @@ def test_censoring_and_late_entry():
     d = _fleet(3000, seed=303, tl=True)
     # late entry: keep the units that had not failed by entry
     model = _fit(d)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.k == pytest.approx(K_TRUE, rel=0.15)
     # left-censored rows are taken
     c = d["c"].copy()

@@ -1009,7 +1009,7 @@ def settle(
         return Settled(None, higher, bool(np.isinf(at)), best)
     gap = max(found.top - own, 0.0)
     if gap <= PROVEN_WITHIN and found.far < own:
-        return Settled(not_below_rounding(gap, size), None)
+        return Settled(not_below_rounding(gap, size), None, value=own)
     return none._replace(value=value)
 
 

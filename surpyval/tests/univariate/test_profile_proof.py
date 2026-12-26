@@ -19,7 +19,7 @@ from surpyval.univariate import _profile_proof as proof
 from surpyval.univariate import _service_proof as service
 from surpyval.univariate._service_data import ServiceData
 from surpyval.univariate.equivalence import _Data
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, estimates_only
 
 FAMILIES = ("Weibull", "LogNormal", "LogLogistic", "Exponential", "Gamma")
 KINDS = np.array([0, 1, -1, 2])
@@ -591,3 +591,116 @@ def test_whether_there_is_a_maximum_is_known_without_a_fit():
             if found.exists is False:
                 assert state in ("refused", "no finite maximum")
     assert said[True] >= 35 and said[False] >= 3
+
+
+def _on_two_schedules(seed, size):
+    rng = np.random.default_rng(seed)
+    life = 20 * rng.weibull(2.0, size) + 0.2
+    gaps = rng.choice([2, 5, 9], size)
+    services = [np.arange(g, t, g) for g, t in zip(gaps, life)]
+    return life, services, (rng.random(size) < 0.3).astype(int)
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_a_power_rate_with_theta_held(name):
+    """``p`` free: proven, and no ``p`` on a wide grid does better."""
+    fitter, proven = getattr(sp, name + "ServiceAgeing"), 0
+    for seed, theta in ((0, 3.0), (3, 8.0), (4, 8.0), (6, 60.0)):
+        x, services, c = _on_two_schedules(seed, (12, 40)[seed % 2])
+        c = None if name == "Gamma" else c
+        model = fitter.fit(
+            x, services, c=c, rate="power", fixed={"theta": theta}
+        )
+        if model.maximum != "verified":
+            continue
+        proven += 1
+        assert model.maximum_gap <= 1e-6
+        for p in (0.06, 0.2, 0.7, 1.5, 3.0, 6.0, 9.0):
+            held = fitter.fit(
+                x, services, c=c, rate="power", fixed={"theta": theta, "p": p}
+            )
+            assert -held.neg_ll() <= -model.neg_ll() + model.maximum_gap
+    assert proven >= 3
+
+
+def test_the_ceilings_with_theta_held():
+    rng = np.random.default_rng(2032)
+    looked = 0
+    with np.errstate(all="ignore"):
+        for turn in range(60):
+            name = FAMILIES[turn % 5]
+            x, services, kind, n = _serviced(rng, name)
+            d = ServiceData(x, services, kind, n)
+            rows, points = service._points(getattr(sp, name), d)
+            theta = d.longest * float(np.exp(rng.normal(-0.3, 0.7)))
+            path = service.ByPower(rows, d, points, theta)
+            for start, to in ((1.0, 1.1), (1.0, 3.0), (2.0, 0.0), (0.0, 0.5)):
+                q = np.array([start])
+                y, _, c = path.ages(q)
+                node = proof.fitted(rows, y, -np.inf)
+                if not node.found[0]:
+                    continue
+                top = path.half(node, y, q, np.array([to]))[0] + c[0]
+                y, _, c = path.ages(np.linspace(start, to, 9))
+                inside = proof.fit_nodes(rows, y)
+                there = (inside.value + c)[inside.found]
+                assert np.all(there <= top + 1e-9)
+                looked += there.size
+            for start in (3.0, 20.0):
+                q = np.array([start])
+                y, _, c = path.ages(q)
+                node = proof.fitted(rows, y, -np.inf)
+                top = path.to_end(node, y, q, True)[0] + c[0]
+                y, _, c = path.ages(start * np.array([1, 1.1, 2, 5, 20.0]))
+                inside = proof.fit_nodes(rows, y)
+                there = (inside.value + c)[inside.found]
+                assert np.all(there <= top + 1e-9)
+    assert looked > 1000
+
+
+def test_a_p_that_no_effect_beats_is_said_to_run_off():
+    """No gap is as long as ``theta``, and the larger ``p`` the nearer to a
+    constant rate, which does best: the search only stops where the
+    likelihood is flat."""
+    x, services, c = _on_two_schedules(7, 40)
+    held = {"rate": "power", "fixed": {"theta": 60.0}}
+    with pytest.warns(UserWarning, match="No finite maximum: p"):
+        model = sp.WeibullServiceAgeing.fit(x, services, c=c, **held)
+    assert model.maximum == "no finite maximum"
+    assert -sp.Weibull.fit(x, c).neg_ll() >= -model.neg_ll()
+
+
+TWO_PEAKS = {
+    "x": [
+        [2.2, 2.2],
+        [0.93, 1.02],
+        [1.24, 1.24],
+        [2.33, 2.33],
+        [11.84, 11.84],
+        [8.67, 8.67],
+    ],
+    "services": [
+        [0.56, 1.06],
+        [],
+        [0.41, 1.02],
+        [1.69, 1.85],
+        [2.39, 6.81],
+        [],
+    ],
+    "c": [0, 2, -1, -1, 0, 0],
+    "n": [2, 2, 2, 3, 2, 1],
+}
+
+
+def test_a_fit_leaves_a_lower_peak():
+    """Two peaks in ``b``, 0.23 apart in the log-likelihood: the search alone
+    stops at the lower one, and the proof leads to the other."""
+    x = np.array(TWO_PEAKS["x"])
+    given = {k: TWO_PEAKS[k] for k in ("services", "c", "n")}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with estimates_only():
+            alone = sp.WeibullServiceAgeing.fit(x, **given)
+        model = sp.WeibullServiceAgeing.fit(x, **given)
+    assert alone.maximum == "not proven" and model.maximum == "verified"
+    assert alone.neg_ll() - model.neg_ll() > 0.2
