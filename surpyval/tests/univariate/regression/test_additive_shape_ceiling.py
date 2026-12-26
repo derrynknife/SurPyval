@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate import regression
 from surpyval.univariate.regression.additive_hazards import (
     _shape_ceiling as sc,
 )
@@ -290,8 +291,6 @@ def test_covariates_too_far_apart_have_no_balance():
 
 
 def _gompertz(seed, p=1):
-    from surpyval.univariate.regression import AdditiveHazardsFitter
-
     rng = np.random.default_rng([96, seed])
     n = int(rng.integers(10, 80))
     Z = [
@@ -308,7 +307,7 @@ def _gompertz(seed, p=1):
     cut = np.quantile(x, rng.uniform(0.6, 0.95))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = AdditiveHazardsFitter.create(sp.Gompertz).fit(
+        model = regression.AdditiveHazardsFitter.create(sp.Gompertz).fit(
             np.minimum(x, cut), Z, c=(x > cut).astype(int)
         )
     return model, rng
@@ -419,6 +418,54 @@ def test_a_model_without_its_data():
 # -- each step against its own exact value ------------------------------------
 
 
+def _late_exact(mp, rows, s, floor):
+    """The functions of theorem 11 from the baselines themselves: of a hazard
+    1 where the law's unit says so."""
+    x = [mp.mpf(float(v)) for v in rows.x]
+    e = [mp.mpf(float(v)) for v in rows.e]
+    last, first = max(x), min(e)
+    edge = [v if v > 0 else u for u, v in zip(x, e)]
+    if rows.law in (sc.WEIBULL, sc.NEXT):
+        # H = (x / last)^s, or that over s
+        by = 1 if rows.law is sc.WEIBULL or s == 0 else s
+
+        def hazard(u):
+            return (
+                (s if rows.law is sc.WEIBULL else 1)
+                * (mp.power(u / last, s) + floor)
+                / u
+            )
+
+        def between(u, v):
+            if s == 0:
+                return mp.log(u / v)
+            low = mp.power(v / last, s) if v > 0 else mp.mpf(0)
+            return (mp.power(u / last, s) - low) / by
+
+    else:
+        # H at the last age 1; a falling one times e^{-g first}
+        g = s / last * (1 if rows.law is sc.RISING else -1)
+        whole = mp.expm1(g * last) / g if g else last
+        by = 1 if rows.law is sc.RISING else mp.exp(-g * first)
+
+        def hazard(u):
+            return mp.exp(g * u) * by / whole + floor / last
+
+        def between(u, v):
+            if not g:
+                return (u - v) / whole
+            return (mp.exp(g * u) - mp.exp(g * v)) / g / whole * by
+
+    none = rows.law in (sc.NEXT, sc.FALLING)
+    return (
+        [hazard(u) for u in x],
+        [mp.mpf(0)] * len(x) if none else edge,
+        [mp.mpf(0) if none else between(u, mp.mpf(0)) + floor for u in edge],
+        [between(u, v) for u, v in zip(x, e)],
+        [u - v for u, v in zip(x, e)],
+    )
+
+
 def _true_ceiling(mp, rows, by, i, s):
     """``K`` of the multipliers that the ``i``-th plan stands for at the
     shape ``s``, with the balances solved for in 40 digits, and the least of
@@ -429,7 +476,7 @@ def _true_ceiling(mp, rows, by, i, s):
     Z = [[mp.mpf(float(v)) for v in row] for row in rows.Z]
     floor = mp.mpf(float(np.broadcast_to(by.floor, (len(by.c), 1))[i, 0]))
     last = max(x)
-    if rows.law is sc.WEIBULL:
+    if rows.law in (sc.WEIBULL, sc.NEXT):
         e = [mp.exp(s * mp.log(v / last)) for v in x]
         a = [s * (v + floor) / u for u, v in zip(x, e)]
     else:
@@ -438,11 +485,15 @@ def _true_ceiling(mp, rows, by, i, s):
         whole = mp.expm1(g * last) / g
         e = [mp.expm1(g * v) / g / whole for v in x]
         a = [mp.exp(g * v) / whole + floor / last for v in x]
+    edge, limit, loss, watched = x, [v + floor for v in e], e, x
+    if rows.e is not None:
+        a, edge, limit, loss, watched = _late_exact(mp, rows, s, floor)
     G = mp.matrix(d, 2 * size)
     for u in range(size):
-        G[0, u], G[0, size + u] = a[u], e[u] + floor
+        G[0, u], G[0, size + u] = a[u], limit[u]
         for j in range(1, d):
-            G[j, u], G[j, size + u] = Z[u][j - 1], x[u] * Z[u][j - 1]
+            G[j, u] = Z[u][j - 1]
+            G[j, size + u] = edge[u] * Z[u][j - 1]
     ds = s - mp.mpf(float(by.c[i]))
     w = mp.matrix(
         [
@@ -451,9 +502,9 @@ def _true_ceiling(mp, rows, by, i, s):
         ]
     )
     g = mp.matrix(
-        [sum(a * b for a, b in zip(n, e))]
+        [sum(a * b for a, b in zip(n, loss))]
         + [
-            sum(n[u] * x[u] * Z[u][j] for u in range(size))
+            sum(n[u] * watched[u] * Z[u][j] for u in range(size))
             for j in range(d - 1)
         ]
     )
@@ -466,9 +517,20 @@ def _true_ceiling(mp, rows, by, i, s):
     return -sum(n[u] * (1 + mp.log(q[int(u)] / n[u])) for u in failed), least
 
 
-@pytest.mark.parametrize("law", ["WEIBULL", "RISING", "FALLING"])
+@pytest.mark.parametrize(
+    "law, late",
+    [
+        ("WEIBULL", False),
+        ("RISING", False),
+        ("FALLING", False),
+        ("WEIBULL", True),
+        ("NEXT", True),
+        ("RISING", True),
+        ("FALLING", True),
+    ],
+)
 @pytest.mark.parametrize("p", [1, 2])
-def test_a_range_against_the_exact_ceiling(p, law):
+def test_a_range_against_the_exact_ceiling(p, law, late):
     """Theorem 2 holds for any numbers: also for a plan that was spoiled, of
     which much is left for the further move to make up."""
     mp = pytest.importorskip("mpmath")
@@ -481,16 +543,28 @@ def test_a_range_against_the_exact_ceiling(p, law):
             x = 4.0 * rng.weibull(rng.uniform(0.7, 3), size) + 0.05
             rows = _rows(x, Z, rng.uniform(size=size) < 0.7)
             rows = rows._replace(law=getattr(sc, law))
+            if late:
+                # (some from 0, but for the law of those that all are late)
+                some = rng.uniform(size=size) < (1 if law == "NEXT" else 0.7)
+                e = x * rng.uniform(0.02, 0.95, size) * some
+                rows = rows._replace(e=e)
             if not rows.failed.any():
                 continue
-            s = np.exp(rng.uniform(-1, 1.2))
+            s = np.exp(rng.uniform(-1, 0 if law == "NEXT" else 1.2))
             floor = float(rng.choice([0.0, 1e-3]))
             at = sc.best_at(rows, s, floor)
             q = sc._multipliers(rows, at, s, floor)
             # (large multipliers of H, not those next to 0 of the best)
             on_H = q[1] + 0.05 * rng.uniform(size=size)
+            if rows.numbers(1.0)[1] is None:
+                on_H = 0.0 * on_H
             width = rng.choice([1e-6, 1e-3, 1e-2, 0.03])
             lo, hi = np.array([s * (1 - width)]), np.array([s * (1 + width)])
+            if law == "NEXT" and trial % 3 == 0:
+                # (from the limit at a shape of 0 on)
+                lo, hi = np.zeros(1), np.array([0.02 * width])
+                at = sc.best_at(rows, 0.5 * hi[0], floor)
+                q = sc._multipliers(rows, at, 0.5 * hi[0], floor)
             by = sc.plan(
                 rows,
                 lo,
@@ -662,17 +736,16 @@ def test_the_ranges_cover_every_shape(monkeypatch, seed):
     assert found.gap >= max(top for _, _, top in closed) - level
 
 
-@pytest.mark.parametrize("window", ["tl", "tr"])
-def test_late_entries_and_windows_are_not_covered(window):
+def test_windows_that_end_are_not_covered():
     x, Z, c, n, _ = _data(0)
-    ends = np.full(x.size, -np.inf if window == "tl" else np.inf)
-    ends[3] = 0.5 * x[3] if window == "tl" else 2.0 * x[3]
+    ends = np.full(x.size, np.inf)
+    ends[3] = 2.0 * x[3]
     c = np.where(np.arange(x.size) == 3, 0, c)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullAH.fit(x, Z[:, None], c=c, n=n, **{window: ends})
+        model = sp.WeibullAH.fit(x, Z[:, None], c=c, n=n, tr=ends)
     found = sc.check_shapes(model)
-    assert found.gap is None and "windows" in found.reason
+    assert found.gap is None and "``tr``" in found.reason
 
 
 def test_nothing_is_proven_where_numpy_is_off(monkeypatch):
@@ -806,3 +879,277 @@ def test_a_better_answer_next_to_a_shape_of_0():
     assert ends.top <= level and ends.grid[0] < 0.2
     found = sc.ceiling(rows, 2.0, level)
     assert found.gap is None and found.reason == "higher"
+
+
+# -- late entry ---------------------------------------------------------------
+
+
+def _late(seed, some=True):
+    """Lives of which each, or each but some, was watched from later on."""
+    rng = np.random.default_rng([102, seed])
+    n = int(rng.integers(12, 60))
+    Z = rng.integers(0, 2, n) * 2.0 - 1 if seed % 2 else rng.normal(size=n)
+    x = np.minimum(
+        5 * rng.weibull(rng.uniform(0.6, 4), n),
+        rng.exponential(size=n) / (0.01 + 0.1 * np.abs(Z)),
+    )
+    x = x + 0.02
+    cut = np.quantile(x, rng.uniform(0.6, 1))
+    c, x = (x > cut).astype(int), np.minimum(x, cut)
+    e = x * rng.uniform(0.02, 0.95, n)
+    if some:
+        e = e * (rng.random(n) < 0.6)
+    return x, e, c, Z, rng
+
+
+def _late_fit(kind, x, e, c, Z, w=None):
+    fitter = sp.WeibullAH
+    if kind == "Gompertz":
+        fitter = regression.AdditiveHazardsFitter.create(sp.Gompertz)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fitter.fit(
+            x,
+            np.reshape(Z, (len(x), -1)),
+            c=c,
+            w=w,
+            tl=np.where(np.asarray(e) > 0, e, -np.inf),
+        )
+
+
+def _own_scale(rows, s, t):
+    """The package's parameters of the baseline, from a law's ``(s, t)``."""
+    last = rows.x.max()
+    if rows.law in (sc.WEIBULL, sc.NEXT):
+        t = t if rows.law is sc.WEIBULL else t / s
+        return last * t ** (-1 / s), s
+    if rows.law is sc.RISING:
+        return s / last, t * s / last / np.expm1(s)
+    t = t * np.exp(s * rows.e.min() / last)
+    return -s / last, t * s / last / -np.expm1(-s)
+
+
+@pytest.mark.parametrize("some", [True, False])
+@pytest.mark.parametrize("kind", ["Weibull", "Gompertz"])
+@pytest.mark.parametrize("seed", range(3))
+def test_a_fit_with_late_entry(kind, some, seed):
+    """Proven; nothing tried is above it; and a member's value is the one
+    that the package gives it."""
+    x, e, c, Z, rng = _late(seed, some)
+    model = _late_fit(kind, x, e, c, Z)
+    found = sc.check_shapes(model)
+    assert found.gap is not None and found.gap <= 1e-6
+    rows, level = sc.rows_of(model), -model.neg_ll()
+    assert np.all(rows.e > 0) != some
+    laws = [sc.WEIBULL] if kind == "Weibull" else [sc.RISING, sc.FALLING]
+    if laws == [sc.WEIBULL] and not some:
+        laws.append(sc.NEXT)
+    tried = 0
+    for law in laws:
+        mine = rows._replace(law=law)
+        for _ in range(15):
+            s = np.exp(rng.uniform(-3, 0 if law is sc.NEXT else 1.5))
+            at = sc.best_at(mine, s)
+            if at is None:
+                continue
+            value = sc.log_likelihood(mine, s, at[0], at[1:])
+            assert value.lo <= level + found.gap + 1e-9
+            if np.isfinite(value.lo):
+                tried += 1
+                own = -float(
+                    model.model.neg_ll(
+                        model.data, *_own_scale(mine, s, at[0]), *at[1:]
+                    )
+                )
+                assert own == pytest.approx(value.lo, rel=1e-8, abs=1e-8)
+    assert tried > 10
+
+
+def _far_with_entries(rows, S, held, balances, kind):
+    """Theorems 12 and 13 in doubles, written out from the page."""
+    x, e, n, k = rows.x, rows.e, rows.n, held.units[0]
+    D, last = x - e, x.max()
+    a = S if kind == "Weibull" else S / last
+    j = min(held.units, key=lambda i: e[i])
+    if kind == "falling":
+        J = [b for b in balances if min(x[b.units]) > e[j]]
+    else:
+        J = [b for b in balances if max(x[b.units]) < x[k]]
+    if not J:
+        return np.inf
+    own = {b.units[0] for b in J}
+    others = [i for i in np.flatnonzero(rows.failed) if i not in own]
+    theta = {i: 0.5 if i in held.units else 1.0 for i in others}
+    least = min(
+        n[i] * (0.5 if theta.get(i) == 0.5 else 1.0) * D[i] / float(w)
+        for i, w in zip(held.units, held.weights)
+    )
+    N = n[rows.failed].sum()
+    out = -sum(n[i] * np.log(theta[i] * D[i]) for i in others)
+    R = 0.0
+    for b in J:
+        m = n[b.units[0]]
+        if kind == "Weibull":
+            R += m * np.log(x[k] / max(x[b.units]))
+            A = sum(float(v) / x[i] for i, v in zip(b.units, b.weights))
+        else:
+            V = sum(float(v) for v in b.weights)
+            A = V if kind == "falling" else V / x[k]
+            R += m * (
+                min(x[b.units]) - e[j]
+                if kind == "falling"
+                else x[k] - max(x[b.units])
+            )
+        out += m * np.log(A)
+    if kind == "falling":
+        N = sum(n[i] for i in own)
+        w = float(held.weights[held.units.index(j)])
+        kappa = w / D[j] * -np.expm1(-a * D[j]) * least
+        if a < N / R:
+            return np.inf
+        return out - R * a + N * np.log(a * N / kappa) - N
+    if a < N / R or (kind == "Weibull" and a < 1):
+        return np.inf
+    if kind == "Weibull":
+        kappa, U = least / D[k] * (1 - (e[k] / x[k]) ** a), a
+    else:
+        kappa = least / D[k] * (-np.expm1(-a * D[k]) if e[k] > 0 else 1.0)
+        U = a * x[k] / -np.expm1(-a * x[k])
+    return out - R * a + max(0.0, N * np.log(U * N / kappa) - N)
+
+
+@pytest.mark.parametrize("kind", ["Weibull", "rising", "falling"])
+def test_the_ends_with_entries_are_the_formulas_of_the_page(kind):
+    law, end = {
+        "Weibull": (sc.WEIBULL, sc.far_up),
+        "rising": (sc.RISING, sc.gompertz_up),
+        "falling": (sc.FALLING, sc.late_down),
+    }[kind]
+    closed = halves = below = entered = 0
+    for seed in range(12):
+        x, e, c, Z, _ = _late(seed, seed % 3 > 0)
+        if seed % 2:
+            c = np.where(x == x.max(), 0, c)
+        rows = _rows(x, Z, c == 0)._replace(law=law, e=e)
+        balances = sc.early_balances(rows, last=kind != "falling")
+        held = sc.late_balances(rows)
+        for one in held + (balances[:3] if kind == "falling" else []):
+            halves += any(rows.failed[i] for i in one.units)
+            entered += e[one.units[0]] > 0
+            for S in (0.3, 1.0, 1.7, 4.0, 15.0, 60.0):
+                want = _far_with_entries(rows, S, one, balances, kind)
+                got = end(rows, S, one, balances)
+                below += not np.isfinite(want)
+                closed += np.isfinite(want)
+                if np.isfinite(want):
+                    assert want - 1e-9 <= got <= want + 1e-6
+                else:
+                    assert got == np.inf
+    assert min(closed, halves, below, entered) > 2
+
+
+def _example(entry):
+    """The page's: two failures at 1, and two units watched from 1 to 10."""
+    rows = _rows([1.0, 1, 10, 10], [0.0, 0, 1, -1], [1, 1, 0, 0])
+    return rows._replace(e=np.array([entry, entry, 1.0, 1.0]))
+
+
+def test_a_likelihood_whose_best_is_at_a_shape_of_0():
+    """No Weibull reaches the limit there: a fit further up is told that
+    something is higher, whatever its shape."""
+    rows = _example(0.5)
+    limit = rows._replace(law=sc.NEXT)
+    at = sc.best_at(limit, 0.0)
+    best = sc.log_likelihood(limit, 0.0, at[0], at[1:]).lo
+    want = 2 * np.log(2 / (2 * np.log(2) + 2 * np.log(10))) - 2
+    assert best == pytest.approx(want, abs=1e-6)
+    before = best
+    for s in (1e-4, 0.01, 0.1, 0.5):
+        at = sc.best_at(limit, s)
+        value = float(sc.log_likelihood(limit, s, at[0], at[1:]).lo)
+        assert value < before
+        before = value
+        found = sc.ceiling(rows, s, value)
+        assert found.gap is None and found.reason == "higher"
+        assert found.shape < s
+
+
+def test_a_likelihood_whose_best_shape_is_next_to_0():
+    """With the entry at 0.01 some members are above the limit."""
+    rows = _example(0.01)
+    shapes = np.linspace(0.2, 0.45, 26)
+    limit = rows._replace(law=sc.NEXT)
+
+    def value(s):
+        at = sc.best_at(limit, s)
+        return float(sc.log_likelihood(limit, s, at[0], at[1:]).lo)
+
+    best = max(shapes, key=value)
+    for _ in range(40):
+        step = 0.01 * 0.6**_
+        best = max((best - step, best, best + step), key=value)
+    assert value(best) > value(0.0) + 0.3
+    found = sc.ceiling(rows, best, value(best))
+    assert found.gap is not None and found.gap <= 1e-6
+
+
+@pytest.mark.parametrize("seed", [0, 2])
+def test_the_two_laws_of_a_weibull_join(monkeypatch, seed):
+    """Where all entered late: every shape from 0 to 1 in one, from 1 to the
+    far end in the other."""
+    x, e, c, Z, _ = _late(seed, False)
+    model = _late_fit("Weibull", x, e, c, Z)
+    seen, over = {}, sc.over_ranges
+
+    def watched(rows, lo, hi, q):
+        out = over(rows, lo, hi, q)
+        seen.setdefault(id(rows.law), []).extend(zip(lo, hi, out))
+        return out
+
+    monkeypatch.setattr(sc, "over_ranges", watched)
+    found = sc.check_shapes(model)
+    assert found.gap is not None
+    level = -model.neg_ll()
+    for law, start, end in ((sc.NEXT, 0, 1), (sc.WEIBULL, 1, found.far)):
+        at = start
+        for a, b, top in sorted(seen[id(law)]):
+            if top <= level + 1e-6:
+                assert a <= at
+                at = max(at, b)
+        assert at == end
+
+
+def test_a_fit_that_is_not_the_best_with_late_entry():
+    """Two peaks: the search stops at the one on the edge."""
+    x = [3.66, 3.66, 3.59, 3.56, 1.4, 1.88, 2.76, 3.66, 2.61, 3.66, 3.66]
+    x += [2.86, 1.59]
+    e = [2.45, 0.0069, 1.33, 0.444, 0.293, 1.23, 0.387, 2.24, 1.8, 0.76]
+    e += [2.79, 1.74, 0.758]
+    Z = [0.0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0]
+    c = [1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0]
+    rows = _rows(x, Z, np.array(c) == 0)._replace(e=np.array(e))
+    at = sc.best_at(rows, 2.2)
+    lower = float(sc.log_likelihood(rows, 2.2, at[0], at[1:]).lo)
+    found = sc.ceiling(rows, 2.2, lower)
+    assert found.gap is None and found.reason == "higher"
+
+
+@pytest.mark.parametrize("law", ["WEIBULL", "NEXT", "RISING", "FALLING"])
+def test_a_floor_is_added_to_the_limits_and_not_to_the_loss(law):
+    """A loss that is too large would put the ceiling too low."""
+    law = getattr(sc, law)
+    x, e = np.array([2.0, 5.0, 7.0, 9.0]), np.array([0.5, 1.0, 3.0, 4.0])
+    y, floor = law.late_ages(x, e), 0.01
+    for s in (0.2, 0.9):
+        without = law.late_parts(x, e, y, Iv(s), None)
+        with_it = law.late_parts(x, e, y, Iv(s), floor)
+        exact = law.late_numbers(x, e, s, floor)
+        for k, was in enumerate(law.late_numbers(x, e, s, 0.0)):
+            if was is None:
+                assert without[k] is None and with_it[k] is None
+                continue
+            np.testing.assert_allclose(without[k].lo, was, rtol=1e-12)
+            np.testing.assert_allclose(without[k].hi, was, rtol=1e-12)
+            np.testing.assert_allclose(with_it[k].lo, exact[k], rtol=1e-12)
+            np.testing.assert_allclose(with_it[k].hi, exact[k], rtol=1e-12)
+            assert np.all(exact[k] == was if k == 2 else exact[k] > was)
