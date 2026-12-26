@@ -487,6 +487,8 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 joint = _ridge.flag_ridge(
                     joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
+            if together.size and not truncated:
+                joint = cls._prove(joint, data, Z, together)
             models = dict(zip(data.tm.transitions, joint.models))
         else:
             models = cls._fit_transitions(data, Z, fitters, clock)
@@ -502,6 +504,24 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         out._fitters = list(fitters)
         out._setup()
         return out
+
+    @staticmethod
+    def _prove(
+        joint: Any, data: SpellData, Z: Any, together: npt.NDArray
+    ) -> Any:
+        """The fit ``joint`` of every transition with the gap that it is
+        proven to be within, where the transitions fitted ``together`` are
+        proven (``_constant_rates.spells_gap``) and so is each of the
+        others, whose likelihoods are factors of their own."""
+        from surpyval.multistate import _constant_rates
+        from surpyval.utils.no_maximum import combined_gap
+
+        gap = _constant_rates.spells_gap(data, Z, joint.models, together)
+        apart = [m for h, m in enumerate(joint.models) if h not in together]
+        rest = combined_gap(apart) if apart else 0.0
+        if gap is None or rest is None:
+            return joint
+        return _constant_rates.prove_joint(joint, gap + rest)
 
     @classmethod
     def _starting_fits(
@@ -1201,7 +1221,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         that is proven of every transition's fit (:attr:`maximum`
         ``"verified"``); otherwise ``None``."""
         if self._joint is not None:
-            return None
+            return self._joint.gap
         from surpyval.utils.no_maximum import combined_gap
 
         return combined_gap(self._models())

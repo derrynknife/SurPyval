@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate import _constant_rates
 from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
@@ -27,6 +28,7 @@ from surpyval.multistate.parametric import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.units import takes_unit
 
 #: The accuracy of each row of the transition probabilities on the
@@ -102,7 +104,7 @@ def _exponential_starts(pdata: Any, fitters: list) -> list:
     from surpyval.multistate.panel import PanelMultiState
     from surpyval.utils.warnings import ignoring_warnings
 
-    with ignoring_warnings():
+    with ignoring_warnings(), _constant_rates.starts_for(fitters):
         markov = PanelMultiState._fit(pdata, [], None)
         q = np.ravel(markov.params)[: pdata.tm.n_transitions]
     span = float(pdata.x.max() - pdata.x.min()) or 1.0
@@ -134,7 +136,7 @@ def _regression_starts(pdata: Any, fitters: list, names: list) -> list:
     from surpyval.utils.warnings import ignoring_warnings
 
     H = pdata.tm.n_transitions
-    with ignoring_warnings():
+    with ignoring_warnings(), _constant_rates.starts_for(fitters):
         markov = PanelMultiStateRegression._fit(pdata, list(names), None)
         q = np.ravel(markov.params)[:H]
         B = np.nan_to_num(np.asarray(markov.betas, dtype=float))
@@ -488,8 +490,10 @@ class _PanelFit:
         clock: str,
         models: list,
         max_moves: int = MAX_MOVES,
+        alone: "list | None" = None,
     ) -> Any:
-        """The joint fit from the starting ``models``."""
+        """The joint fit from the starting ``models``. ``alone`` are the
+        transitions' own fits, where the likelihood is their product."""
         from surpyval.multistate import _joint
 
         lik = cls._likelihood(pdata, fitters, clock, max_moves)
@@ -555,6 +559,11 @@ class _PanelFit:
             joint = flag_ridge(
                 joint, visit_moves(pdata, clock), lambda h, last: [lik.neg_ll]
             )
+        if joint.maximum == reached(True):
+            gap = _constant_rates.panel_gap(
+                pdata, joint.models, -joint.neg_ll, alone
+            )
+            joint = _constant_rates.prove_joint(joint, gap)
         return joint
 
     def _refit_panel(self, pdata: Any) -> Any:
@@ -1179,12 +1188,14 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
+        alone = _constant_rates.one_way_fits(pdata, fitters, clock)
         joint = cls._search(
             pdata,
             fitters,
             clock,
-            _exponential_starts(pdata, fitters),
+            alone or _exponential_starts(pdata, fitters),
             max_moves,
+            alone,
         )
         out = cls()
         out.transitions = pdata.tm
@@ -1716,8 +1727,9 @@ class ParametricPanelMultiStateRegression(
 
         spells = pl.midpoint_spells(pdata)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
+        alone = _constant_rates.one_way_fits(pdata, fitters, clock, names)
         starts = _regression_starts(pdata, fitters, names)
-        joint = cls._search(pdata, fitters, clock, starts, max_moves)
+        joint = cls._search(pdata, fitters, clock, starts, max_moves, alone)
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))

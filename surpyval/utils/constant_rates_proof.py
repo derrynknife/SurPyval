@@ -82,8 +82,8 @@ along which no row changes (Rockafellar, 1970, *Convex Analysis*, theorem
   :math:`\log(\lambda_k / \Lambda) + \log(1 - e^{-\Lambda w})`);
 
 and it does not change where every :math:`e_j` is 0, which is where all of
-these hold with equality. The conditions are linear in :math:`\delta`, so a linear program
-answers it (:func:`has_maximum`).
+these hold with equality. The conditions are linear in :math:`\delta`, so a
+linear program answers it (:func:`has_maximum`).
 """
 
 from __future__ import annotations

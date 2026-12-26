@@ -1,0 +1,625 @@
+r"""Constant intensities seen at visits: which data have no maximum, and
+which fits are proven to have reached it.
+
+**Moves only into states that are never left.** Where no state can be both
+moved into and left (healthy to dead or withdrawn, say), a unit makes one
+move at most, and what a gap between two visits says of it is a row of
+:mod:`surpyval.utils.constant_rates_proof`: still there, gone by a known way
+in the gap, or gone by it at a known time. Each state's ways out are
+competing risks. So the likelihood splits, or is concave in the log
+intensities with covariates, and the fit is proven (:func:`gap_of`); and it
+is known of all such data whether they have a maximum
+(:func:`has_maximum`). Not covered: a visit that saw one of several states;
+a move in a gap across a time at which the intensities change (``pci``),
+whose chance is a sum of concave-log terms and need not be one itself.
+
+An intensity whose move was never seen is best at 0: no row's likelihood
+rises with it, and that of every gap in its state falls. So with the same
+intensities for every unit it is 0 at the maximum, which is proven with the
+others.
+
+**Visits at equal gaps.** Whatever the intensities, the chance of the states
+seen at the ends of the gaps of one length and one row of covariates is that
+of a Markov chain. No chain gives them a higher one than that whose moves
+have the shares seen, :math:`\sum_{ab} n_{ab} \log(n_{ab} / n_a)` (Gibbs'
+inequality). Added over the lengths this bounds the log-likelihood. A model
+in which every move is allowed often reaches it with equal gaps
+(:func:`observed_shares`), and is then proven at once: no value anywhere is
+higher, and the fit is on a peak, as its log-likelihood curves down there.
+
+**Two states, each left for the other, at equal gaps.** The likelihood is
+concave in the two chances :math:`(p, q)` of being seen in the other state
+at the end of a gap, and constant intensities give exactly the pairs with
+:math:`p + q < 1` (:math:`1 - p - q = e^{-(\lambda + \mu) t}`). If units were
+seen at the start of a gap in both states, its highest value over all pairs
+is at the shares seen, and only there. So there is a maximum exactly where
+those have a sum below 1. If not, any maximum inside :math:`p + q < 1`
+would be a peak of a concave function elsewhere than its only one: the
+likelihood keeps rising as both intensities run to infinity.
+
+**A state that no visit saw, and that is only left for states that are never
+left.** Let every intensity out of it grow by the same factor. The path of a
+unit that goes through it reaches its last state sooner, by the same move,
+and any other path keeps its chance. So the chance of being seen in that
+last state rises, that of no other visit moves (nobody was seen in the
+state itself), and there is no maximum if such a move was seen from a state
+that leads there: the likelihood keeps rising as the state is left at once.
+This needs the last move's time to be unknown (the *density* of the time
+does not rise for ever), and holds with covariates and periods, as every
+transition has an intensity of its own to grow.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils import constant_rates_proof as proof
+from surpyval.utils.constant_rates_proof import LEFT, STAYED, WINDOW, Rows
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError, combined_gap
+
+#: How a visit was made (``panel._PanelData.kind``).
+_PANEL, _EXACT, _ENTRY = 0, 1, 2
+
+
+def ends_there(tm: Any) -> bool:
+    """Whether every move is into a state that is never left."""
+    return not np.intersect1d(tm.from_index(), tm.to_index()).size
+
+
+def _single(data: Any) -> bool:
+    """Whether every visit saw one state."""
+    return bool(np.all(data.obs.sum(axis=1) == 1))
+
+
+class GapRows:
+    """The gaps between visits as rows of ``constant_rates_proof``, for
+    moves that all end in states never left: ``rows``, with the state each
+    is in (``state``), the visit it starts at (``visit``, whose covariates
+    are the gap's) and its period."""
+
+    def __init__(self, data: Any) -> None:
+        from surpyval.multistate.panel import _pieces
+
+        ends = data.intervals()
+        state = np.argmax(data.obs, axis=1)
+        left = np.isin(np.arange(data.tm.n_states), data.tm.from_index())
+        ends = ends[left[state[ends - 1]]]
+        a, b, kind = state[ends - 1], state[ends], data.kind[ends]
+        owner, _, dt, period = _pieces(
+            data.x[ends - 1], data.x[ends], np.asarray(data.cuts, dtype=float)
+        )
+        last = np.append(owner[1:] != owner[:-1], True)[: owner.size]
+        moved = a[owner] != b[owner]
+        pieces = np.bincount(owner, minlength=ends.size)
+        in_window = moved & (kind[owner] == _PANEL)
+        #: Whether every row is one that the proof takes.
+        self.covered = not np.any(in_window & (pieces[owner] > 1))
+        way = {
+            (int(f), int(t)): h
+            for h, (f, t) in enumerate(
+                zip(data.tm.from_index(), data.tm.to_index())
+            )
+        }
+        ways = np.array([way.get((int(f), int(t)), -1) for f, t in zip(a, b)])
+        gone = moved & last
+        self.state, self.period = a[owner], period
+        self.visit = ends[owner] - 1
+        self.rows = Rows(
+            kind=np.where(gone, np.where(in_window, WINDOW, LEFT), STAYED),
+            way=np.where(gone, ways.astype(int)[owner], -1).astype(int),
+            time=np.where(in_window, 0.0, dt),
+            width=np.where(in_window, dt, 0.0),
+            n=np.ones(owner.size),
+        )
+
+
+def _within(rows: Rows, own: npt.NDArray, here: npt.NDArray) -> Rows:
+    """The rows ``here``, their ways out numbered among its ``own``."""
+    where = np.full(int(own.max(initial=-1)) + 2, -1)
+    where[own] = np.arange(own.size)
+    return Rows(
+        rows.kind[here],
+        where[rows.way[here]],
+        rows.time[here],
+        rows.width[here],
+        rows.n[here],
+    )
+
+
+def _by_state(gaps: GapRows) -> list[tuple[npt.NDArray, Rows]]:
+    """Each state's rows, their ways out numbered among those that some unit
+    was seen to take, with these ways."""
+    out = []
+    for state in np.unique(gaps.state):
+        here = gaps.state == state
+        ways = gaps.rows.way[here]
+        own = np.unique(ways[ways >= 0])
+        out.append((own, _within(gaps.rows, own, here)))
+    return out
+
+
+def _masked(tm: Any, gaps: GapRows, design: npt.NDArray) -> tuple:
+    """``design`` (rows, transitions, parameters) with the transitions out
+    of other states taken out, and the offset that does so."""
+    own = tm.from_index()[None, :] == gaps.state[:, None]
+    return (
+        np.where(own[:, :, None], design, 0.0),
+        np.where(own, 0.0, -np.inf),
+    )
+
+
+def has_maximum(
+    data: Any, design: "npt.NDArray | None" = None
+) -> "tuple[bool | None, str]":
+    """Whether visits have a maximum under constant intensities, and why:
+    ``True`` (an intensity of 0 counted as one of its values), ``False``, or
+    ``None`` where that is not known. ``design(gaps)`` gives the log
+    intensities' design of the :class:`GapRows` with covariates or
+    periods."""
+    if not _single(data):
+        return None, "a visit saw one of several states"
+    why = unseen_state(data)
+    if why is not None:
+        return False, f"no visit saw state {why!r}, which is left at once"
+    if not ends_there(data.tm):
+        if design is None:
+            sums = _two_way_shares(data)
+            if sums is not None:
+                return sums < 1.0, f"the shares seen to move add to {sums:g}"
+        return None, "the unit can go on from a state it has moved into"
+    gaps = GapRows(data)
+    if design is None:
+        for own, rows in _by_state(gaps):
+            if own.size:
+                exists, why = proof.has_maximum(rows)
+                if not exists:
+                    return exists, why
+        return True, "in every state left, a unit is known to have stayed"
+    if not gaps.covered:
+        return None, "a move was in a gap across a change of the intensities"
+    return proof.has_maximum(gaps.rows, _masked(data.tm, gaps, design)[0])
+
+
+def _two_way_shares(data: Any) -> "float | None":
+    """Where there are two states, each left for the other, seen at equal
+    gaps: the sum of the shares of the gaps, from each, at the end of which
+    the other was seen. ``None`` where that is not so, or no gap starts in
+    one of them."""
+    tm, ends = data.tm, data.intervals()
+    if tm.n_states != 2 or tm.n_transitions != 2 or len(data.cuts):
+        return None
+    gap = data.x[ends] - data.x[ends - 1]
+    # (rounding apart: 0.1 to 0.2 and 0.2 to 0.3)
+    spread = 8.0 * np.finfo(float).eps * np.abs(data.x[ends]).max(initial=0.0)
+    if np.any(data.kind[ends] != _PANEL) or np.ptp(gap) > spread:
+        return None
+    state = np.argmax(data.obs, axis=1)
+    a, b = state[ends - 1], state[ends]
+    if np.unique(a).size < 2:
+        return None
+    return float(np.mean(b[a == 0]) + np.mean(1 - b[a == 1]))
+
+
+def unseen_state(data: Any) -> Any:
+    """The label of a state that no visit can have seen, that is only left
+    for states never left, and that some unit may have passed through to one
+    of those at a time not known; ``None`` where there is none. The data
+    then have no maximum (the module docstring)."""
+    tm = data.tm
+    frm, to = tm.from_index(), tm.to_index()
+    left = np.isin(np.arange(tm.n_states), frm)
+    reach = np.eye(tm.n_states, dtype=bool)
+    for _ in range(tm.n_states):
+        reach[:, to] |= reach[:, frm]
+    ends = data.intervals()
+    one = data.obs.sum(axis=1) == 1
+    ends = ends[(data.kind[ends] == _PANEL) & one[ends] & one[ends - 1]]
+    state = np.argmax(data.obs, axis=1)
+    moves = {(int(a), int(b)) for a, b in zip(state[ends - 1], state[ends])}
+    for r in np.flatnonzero(left & ~data.obs.any(axis=0)):
+        out = to[frm == r]
+        if np.any(left[out]):
+            continue
+        through = {
+            (a, int(b)) for a in np.flatnonzero(reach[:, r]) for b in out
+        }
+        # (an entry at a known time that may have been by way of the state)
+        timed = np.flatnonzero(data.kind == _ENTRY)
+        if np.any(data.obs[timed][:, out]):
+            continue
+        if through & moves:
+            return tm.states[r]
+    return None
+
+
+def refuse(data: Any, design: Any, names: list) -> None:
+    """Refuse (``NoFiniteMaximumError``) visits proven to have no maximum
+    under constant intensities. ``design`` as for :func:`has_maximum`, of
+    the covariates as given, and ``names`` its parameters' names."""
+    from surpyval.univariate.regression._no_maximum import refusal_wanted
+
+    if not refusal_wanted() or not _single(data):
+        return
+    state = unseen_state(data)
+    if state is not None:
+        raise NoFiniteMaximumError(
+            f"No finite maximum: no visit saw a unit in state {state!r}, and "
+            "units were seen that may have passed through it, so the "
+            "likelihood keeps rising with the intensities of the moves out "
+            "of it: the data say nothing of the time spent there. Leave "
+            f"the state {state!r} out of 'transitions' (allow the moves "
+            "past it in its place), or take visits that saw it."
+        )
+    if not ends_there(data.tm):
+        shares = _two_way_shares(data) if design is None else None
+        if shares is not None and shares >= 1.0:
+            raise NoFiniteMaximumError(
+                "No finite maximum: the shares of the gaps over which each "
+                "of the two states was left for the other add to "
+                f"{shares:.4g}, 1 or more, so the likelihood keeps rising "
+                "with both intensities: the state at a visit says nothing "
+                "of that at the next. Take visits closer together."
+            )
+        return
+    gaps = GapRows(data)
+    if design is None:
+        for own, rows in _by_state(gaps):
+            if own.size and proof.has_maximum(rows)[0] is False:
+                first = int(data.tm.from_index()[own[0]])
+                raise NoFiniteMaximumError(
+                    "No finite maximum: every unit seen in state "
+                    f"{data.tm.states[first]!r} had left it by its next "
+                    "visit, so the likelihood keeps rising with the "
+                    "intensities of the moves out of it. Take visits closer "
+                    "together, or the exact times of the moves (obstype)."
+                )
+        return
+    if not gaps.covered or not gaps.rows.n.size:
+        return
+    along = proof.rising_direction(
+        gaps.rows, _masked(data.tm, gaps, design(gaps))[0]
+    )
+    if along is None or not along.size:
+        return
+    listed = ", ".join(repr(n) for n, by in zip(names, along) if by)
+    raise NoFiniteMaximumError(
+        f"No finite maximum: the likelihood keeps rising as {listed} run "
+        "off to 0 or infinity: for some covariate values or periods a move "
+        "was never seen, or no unit was seen to stay for any time. Leave "
+        "the covariate, period or transition out of the model, or merge "
+        "the group with another."
+    )
+
+
+def gap_of(data: Any, rates: npt.ArrayLike) -> "float | None":
+    """The most that the log-likelihood of the visits can be above its value
+    at the intensities ``rates``, one for each transition and the same for
+    every unit at every time; ``None`` where that is not proven. An
+    intensity may be 0."""
+    if not (_single(data) and ends_there(data.tm) and not len(data.cuts)):
+        return None
+    rates = np.asarray(rates, dtype=float)
+    total, taken = 0.0, np.zeros(rates.size, dtype=bool)
+    gaps = GapRows(data)
+    for own, rows in _by_state(gaps):
+        taken[own] = True
+        if not own.size:
+            continue
+        gap = proof.split_shortfall(rows, rates[own])
+        if gap is None:
+            return None
+        total += gap
+    # A move never seen, from a state that was: its best intensity is 0
+    return None if np.any(rates[~taken] != 0) else total
+
+
+def regression_gap(
+    data: Any, design: Any, theta: npt.NDArray, offset: Any = None
+) -> "float | None":
+    """:func:`gap_of` where the log intensities of the :class:`GapRows` are
+    ``design(gaps) @ theta`` (and ``offset(gaps)``)."""
+    if not (_single(data) and ends_there(data.tm)):
+        return None
+    gaps = GapRows(data)
+    if not gaps.covered:
+        return None
+    of_rows, left_out = _masked(data.tm, gaps, design(gaps))
+    if offset is not None:
+        left_out = left_out + offset(gaps)
+    return proof.concave_shortfall(gaps.rows, of_rows, theta, left_out)
+
+
+def observed_shares(
+    data: Any, groups: npt.NDArray
+) -> "tuple[float, float] | None":
+    """The most that the log-likelihood of the visits can be under any
+    Markov chain that has one matrix of chances for all the gaps of one of
+    the ``groups`` (a number for each gap: its length, covariates and
+    periods), and the size of the terms it was added up from; ``None``
+    where a visit saw one of several states or a time was exact."""
+    ends = data.intervals()
+    if not _single(data) or np.any(data.kind[ends] != _PANEL):
+        return None
+    K = data.tm.n_states
+    state = np.argmax(data.obs, axis=1)
+    key = (groups * K + state[ends - 1]) * K + state[ends]
+    cells, n = np.unique(key, return_counts=True)
+    _, start = np.unique(cells // K, return_inverse=True)
+    of_start = np.bincount(start, n)[start]
+    terms = n * np.log(n / of_start)
+    return float(terms.sum()), float(np.abs(terms).sum())
+
+
+def shares_gap(
+    data: Any, groups: npt.NDArray, log_lik: float
+) -> "float | None":
+    """How far ``log_lik`` is below the highest that :func:`observed_shares`
+    allows, rounding taken against it; ``None`` where that is more than a
+    proof may leave."""
+    found = observed_shares(data, groups)
+    if found is None:
+        return None
+    top, size = found
+    rounding = 1e3 * np.finfo(float).eps * (1.0 + size)
+    gap = max(top - log_lik, 0.0) + rounding
+    return gap if gap <= PROVEN_WITHIN else None
+
+
+# -- the parametric models, a distribution for each transition -------------
+
+
+def _baseline(model: Any) -> Any:
+    """The distribution of a transition's model, or of its baseline."""
+    return model.distribution if hasattr(model, "kind") else model.dist
+
+
+def _constant(models: list) -> bool:
+    """Whether every transition's hazard is constant in time."""
+    return all(
+        getattr(_baseline(m), "name", "") == "Exponential" for m in models
+    )
+
+
+def starts_for(fitters: list) -> Any:
+    """The context in which constant intensities are fitted for the starting
+    values of a fit with ``fitters``: data that have no maximum under them
+    are refused only where the fit is of the same model."""
+    from contextlib import nullcontext
+
+    from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
+    from surpyval.utils.no_maximum import fit_anyway
+
+    same = all(
+        getattr(f if kind is None else f.dist, "name", "") == "Exponential"
+        and kind in (None, PROPORTIONAL_HAZARD)
+        for f in fitters
+        for kind in [getattr(f, "_penalised_kind", None)]
+    )
+    return nullcontext() if same else fit_anyway()
+
+
+def log_linear_design(
+    models: list, Z: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray] | None":
+    """The log hazards of regressions with a constant baseline at the rows
+    ``Z``, as ``design @ theta + offset``: ``(design, theta, offset)``, with
+    a constant and a coefficient for each parameter that was free; ``None``
+    where they are not linear in the covariates."""
+    from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
+    from surpyval.univariate.regression.kinds import (
+        ACCELERATED_FAILURE_TIME,
+        PROPORTIONAL_HAZARD,
+    )
+
+    linear = LogLinearPhi.make_param_map
+    size, p = Z.shape
+    centre = Z.mean(axis=0)
+    own = Z - centre
+    far = np.abs(own).max(axis=0, initial=0.0)
+    far = np.where(far > 0, far, 1.0)
+    at = centre + np.vstack([np.zeros(p), np.diag(far)])
+    columns, theta = [], []
+    offset = np.zeros((size, len(models)))
+    for h, m in enumerate(models):
+        if m.kind not in (PROPORTIONAL_HAZARD, ACCELERATED_FAILURE_TIME) or (
+            getattr(m.model, "phi_param_map", linear) is not linear
+        ):
+            return None
+        names, held = list(m.parameter_names), m._held()
+        if len(names) != 1 + p or names[0] in held:
+            return None
+        with np.errstate(all="ignore"):
+            logs = np.log(np.ravel(m.Hf(np.ones(1 + p), at)))
+        effects = (logs[1:] - logs[0]) / far
+        for j in range(1 + p):
+            if names[j] in held:
+                offset[:, h] += own[:, j - 1] * effects[j - 1]
+                continue
+            columns.append(np.zeros((size, len(models))))
+            columns[-1][:, h] = 1.0 if j == 0 else own[:, j - 1]
+            theta.append(logs[0] if j == 0 else effects[j - 1])
+    if not np.all(np.isfinite([*theta, *offset.ravel()])):
+        return None
+    return np.stack(columns, axis=2), np.array(theta), offset
+
+
+def panel_gap(
+    data: Any, models: list, log_lik: float, alone: "list | None"
+) -> "float | None":
+    """The most that the log-likelihood of visits can be above ``log_lik``,
+    its value for the transitions' ``models`` (``ParametricPanelMultiState``
+    or its regression), where every move is into a state never left; ``None``
+    where that is not proven.
+
+    Where each state has one way out, ``alone`` are the fits of
+    :func:`one_way_fits`. Each has a proof of its own, and what their
+    log-likelihood is above this one's is added to it. With constant hazards
+    it is :func:`gap_of`, whichever the clock."""
+    if alone is not None:
+        gap = combined_gap(alone)
+        best = -float(sum(m.neg_ll() for m in alone))
+        return None if gap is None else gap + max(best - log_lik, 0.0)
+    if not (_single(data) and ends_there(data.tm) and _constant(models)):
+        return None
+    if not hasattr(models[0], "kind"):
+        return gap_of(data, [float(np.ravel(m.Hf(1.0))[0]) for m in models])
+    gaps = GapRows(data)
+    found = log_linear_design(models, data.Z[gaps.visit])
+    if found is None or not gaps.covered:
+        return None
+    design, theta, offset = found
+    return regression_gap(data, lambda _: design, theta, lambda _: offset)
+
+
+def one_way_fits(
+    data: Any, fitters: list, clock: str, names: "list | None" = None
+) -> "list | None":
+    """Each transition's own fit to the visits, where every state that is
+    left is left by one way, for a state never left: the units in it are
+    lives of which the end is known to be between two visits, or not to have
+    come by the last, and the likelihood is the product of those of the
+    fits. With covariates called ``names``. ``None`` where the visits are
+    not of that kind, or there is no such fit; data proven to have no
+    maximum are refused."""
+    frm = data.tm.from_index()
+    if (
+        not (_single(data) and ends_there(data.tm))
+        or np.unique(frm).size < frm.size
+    ):
+        return None
+    lives = [_lives(data, int(state)) for state in frm]
+    if any(found is None for found in lives):
+        return None
+    from surpyval.univariate.regression._aliasing import collect_aliased
+    from surpyval.utils.no_maximum import refused_in
+    from surpyval.utils.warnings import ignoring_warnings
+
+    out = []
+    for found, fitter, pair in zip(lives, fitters, data.tm.transitions):
+        assert found is not None
+        x, c, since, at = found
+        extra: dict = {}
+        if clock == "reset":
+            x = x - since[:, None]
+        else:
+            # (an entry by the start of the support truncates nothing)
+            dist = fitter if names is None else getattr(fitter, "dist", None)
+            low = np.ravel(getattr(dist, "support", [-np.inf]))[0]
+            tl = np.where(since <= low, -np.inf, since)
+            if np.any(np.isfinite(tl)):
+                extra["tl"] = tl
+        try:
+            with ignoring_warnings(), refused_in(f"the transition {pair!r}"):
+                if names is None:
+                    out.append(fitter.fit(x, c=c, **extra))
+                else:
+                    with collect_aliased():
+                        out.append(fitter.fit(x, data.Z[at], c=c, **extra))
+        except NoFiniteMaximumError:
+            raise
+        except (ValueError, TypeError):
+            return None  # (what the fit does not take)
+    return out
+
+
+def _lives(data: Any, state: int) -> "tuple | None":
+    """The units first seen in ``state``: ``(x, c, entry, row)``, the times
+    between which each left it, for good; ``None`` where there are none, or
+    the covariates of one change while it is there."""
+    seen = np.argmax(data.obs, axis=1)
+    first = data.first_rows()
+    x, c, entry, at = [], [], [], []
+    for a, b in zip(first, np.append(first[1:], data.size)):
+        if seen[a] != state or b - a < 2:
+            continue
+        stays = int(np.sum(seen[a:b] == state))
+        moved = a + stays < b
+        if np.ptp(data.Z[a : min(a + stays, b - 1)], axis=0).any():
+            return None
+        low = high = data.x[a + stays - 1]
+        if moved:
+            high = data.x[a + stays]
+            if data.kind[a + stays] != _PANEL:
+                low = high
+        x.append((low, high))
+        c.append((0 if low == high else 2) if moved else 1)
+        entry.append(data.x[a])
+        at.append(a)
+    if not x:
+        return None
+    return np.array(x, float), np.array(c), np.array(entry, float), at
+
+
+def spells_gap(
+    data: Any, Z: npt.NDArray, models: list, which: npt.NDArray
+) -> "float | None":
+    """The most that the factor of the likelihood of spells that is of the
+    transitions ``which`` (positions, with every way out of the states they
+    leave) can be above its value for their ``models``, where some of their
+    moves are known only to lie between two times: constant hazards, with
+    every such move into a state never left. ``None`` where that is not
+    proven."""
+    tm = data.tm
+    frm = tm.from_index()
+    chosen = [models[h] for h in which]
+    if not _constant(chosen):
+        return None
+    here = np.isin(data.g, frm[which])
+    interval = data.interval
+    if np.any(interval & here & np.isin(data.h, frm)):
+        return None
+    way = {
+        (int(f), int(t)): k
+        for k, (f, t) in enumerate(zip(frm[which], tm.to_index()[which]))
+    }
+    g, h = data.g[here], data.h[here]
+    x = data.x[here]
+    since = np.where(np.isfinite(data.tl[here]), data.tl[here], 0.0)
+    low = x if data.xl is None else data.xl[here]
+    rows = Rows(
+        kind=np.where(h < 0, STAYED, np.where(low < x, WINDOW, LEFT)),
+        way=np.array(
+            [way.get((int(a), int(b)), -1) for a, b in zip(g, h)], dtype=int
+        ),
+        time=low - np.minimum(np.maximum(since, 0.0), low),
+        width=x - low,
+        n=np.asarray(data.n[here], dtype=float),
+    )
+    if hasattr(chosen[0], "kind"):
+        found = log_linear_design(chosen, np.asarray(Z, float)[here])
+        if found is None:
+            return None
+        own = frm[which][None, :] == g[:, None]
+        design, theta, offset = found
+        return proof.concave_shortfall(
+            rows,
+            np.where(own[:, :, None], design, 0.0),
+            theta,
+            np.where(own, offset, -np.inf),
+        )
+    rates = np.array([float(np.ravel(m.Hf(1.0))[0]) for m in chosen])
+    total = 0.0
+    for state in np.unique(g):
+        own = np.flatnonzero(frm[which] == state)
+        gap = proof.split_shortfall(_within(rows, own, g == state), rates[own])
+        if gap is None:
+            return None
+        total += gap
+    return total
+
+
+def prove_joint(joint: Any, gap: "float | None") -> Any:
+    """The joint fit ``joint`` with the ``gap`` it is proven to be within,
+    where that is a proof."""
+    from dataclasses import replace
+
+    from surpyval.utils.no_maximum import reached
+
+    found = proof.proven(gap, joint.neg_ll)
+    if found is None or joint.maximum != reached(True):
+        return joint
+    return replace(joint, maximum=reached(True, proven=True), gap=found)

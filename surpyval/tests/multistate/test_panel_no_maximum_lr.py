@@ -28,6 +28,7 @@ from scipy.stats import chi2
 from surpyval.multistate import PanelMultiState, PanelMultiStateRegression
 from surpyval.tests.conformance.registry import CASES
 from surpyval.tests.multistate._misclassified import simulate
+from surpyval.utils.no_maximum import fit_anyway
 
 NO_MAXIMUM = "^method='lr' is refused by Panel.*has none"
 REMEDY = "leave the transition, covariate or period that runs off"
@@ -223,14 +224,16 @@ def test_an_intensity_at_0_keeps_its_bounds():
 
 def test_an_intensity_that_runs_to_infinity_refuses():
     # No unit is seen 'ill': the move out of it is as fast as can be, and
-    # its upper bound was 8.5e37 with no warning.
-    model = _quiet(
-        PanelMultiState.fit,
-        x=[0, 1, 0, 1, 2, 0, 1],
-        s=["healthy", "dead", "healthy", "healthy", "dead"] + ["healthy"] * 2,
-        i=[1, 1, 2, 2, 2, 3, 3],
-        transitions=ILLNESS[:2],
-    )
+    # its upper bound was 8.5e37 with no warning. (Such visits are refused.)
+    with fit_anyway():
+        model = _quiet(
+            PanelMultiState.fit,
+            x=[0, 1, 0, 1, 2, 0, 1],
+            s=["healthy", "dead", "healthy", "healthy", "dead"]
+            + ["healthy"] * 2,
+            i=[1, 1, 2, 2, 2, 3, 3],
+            transitions=ILLNESS[:2],
+        )
     assert model.maximum == "no finite maximum"
     assert model.params[1] > 1e6
     for form, m in _forms(model).items():

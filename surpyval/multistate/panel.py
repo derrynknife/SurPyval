@@ -41,6 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.multistate import _constant_rates
 from surpyval.multistate import _hidden as hmm
 from surpyval.multistate._base import check_bound_args, probability_bounds
 from surpyval.multistate._entry import refuses_surpyval_data
@@ -59,6 +60,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.constant_rates_proof import proven
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
@@ -69,6 +71,7 @@ from surpyval.utils.no_maximum import (
     maximum_entry,
     reached,
     restored_edge,
+    restored_gap,
     restored_maximum,
     warn_at_an_end,
     warn_no_maximum,
@@ -1022,6 +1025,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     last: float
     #: What the fit reached (see ``surpyval.utils.no_maximum``).
     maximum: str
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (``maximum`` ``"verified"``); else ``None``.
+    maximum_gap: "float | None" = None
     # The intensities and probabilities whose best value is an end of their
     # range, by name, and that end; None where there is none.
     _at_edge: "dict | None" = None
@@ -1055,10 +1061,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         hidden: hmm.Hidden | None = None,
         on_intensities: npt.NDArray | None = None,
     ) -> Any:
-        from surpyval.univariate.parametric.fitters import (
-            is_local_minimum,
-            preconditioned_bfgs,
-        )
+        from surpyval.univariate.parametric.fitters import is_local_minimum
         from surpyval.univariate.regression._aliasing import (
             aliased_columns,
             covariate_columns,
@@ -1178,19 +1181,12 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         if hidden is not None:
             _refuse_separated(lik, theta0, Pq, hidden, data, covariate_names)
+        else:
+            _constant_rates.refuse(
+                data, out._gap_design(False), out.covariance_names
+            )
         n_obs = lik.n_obs
-        with np.errstate(all="ignore"), ignoring_warnings():
-            theta, converged = _scoring(lik, theta0)
-            if not converged:
-                res = preconditioned_bfgs(
-                    lik.fun, theta, jac=lik.jac, floor=1.0, obj_scale=n_obs
-                )
-                if lik.fun(res.x) <= lik.fun(theta):
-                    theta = np.asarray(res.x, dtype=float)
-            if not is_local_minimum(
-                lik.fun, lik.jac, lik.hess, theta, obj_scale=n_obs
-            ):
-                theta = _newton_polish(lik, theta)
+        theta = _searched(lik, theta0)
         H = out._layout.H
         maximum = reached(True)
         names = data.tm.transition_names()
@@ -1207,7 +1203,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             or (Pq > H and bool(np.any(to_0)))
             or bool(by_effect)
         )
-        if (runaway or edge) and not without_end:
+        out._theta, out._neg_ll = theta, float(lik.fun(theta))
+        if without_end or not runaway:
+            # (a proof settles it: a coefficient far out can be the best one)
+            out.maximum_gap = out._proven_gap(lik)
+        if out.maximum_gap is not None:
+            maximum = reached(True, proven=True)
+        elif (runaway or edge) and not without_end:
             theta, maximum = out._at_the_ends(lik, theta, to_0)
         elif without_end:
             edge = by_effect
@@ -1275,14 +1277,71 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 out._at_edge,
                 "the likelihood of the visits is highest there",
             )
-        out.maximum = maximum
         out.n_obs = n_obs
         out._theta = theta
         out._neg_ll = float(lik.fun(theta))
+        if maximum == reached(True):
+            # (with what is held at an end of its range)
+            out.maximum_gap = out._proven_gap(lik)
+            maximum = reached(True, proven=out.maximum_gap is not None)
+        out.maximum = maximum
         information = lik.hess(theta)
         out._information_finite = bool(np.all(np.isfinite(information)))
         out._cov_theta = out._inverse(information)
         return out
+
+    def _gap_design(self, standardised: bool) -> Any:
+        """The design of the log intensities of a
+        ``_constant_rates.GapRows``, in the search vector's order, with the
+        covariates standardised as they are searched or as they were given;
+        ``None`` for the same intensities for every unit at every time."""
+        layout, Z = self._layout, self._data.Z
+        if layout.P == layout.H:
+            return None
+        U = self._standardise(Z) if standardised else Z[:, self._kept]
+        return lambda gaps: layout.design(U[gaps.visit], gaps.period)
+
+    def _proven_gap(self, lik: _Likelihood) -> float | None:
+        """The most that the log-likelihood can be above the fit's, where it
+        is proven that that is next to nothing (:mod:`._constant_rates`);
+        ``None`` where it is not. A few passes over the visits."""
+        if self._hidden is not None:
+            return None
+        data, theta, unit = self._data, self._theta, np.log(self._scale)
+        design = self._gap_design(True)
+        if design is None:
+            log_q = np.where(theta <= -hmm.END_LOGIT, -np.inf, theta - unit)
+            gap = _constant_rates.gap_of(data, np.exp(log_q))
+        elif self._at_edge is None:
+            gap = _constant_rates.regression_gap(
+                data, design, theta, lambda gaps: -unit
+            )
+        else:
+            gap = None
+        if gap is None and self._curves_down(lik):
+            ends = data.intervals()
+            t0, t1 = data.x[ends - 1], data.x[ends]
+            # (one length, but for the rounding of the times)
+            same = np.round((t1 - t0) / (np.abs(t1).max() * 1e-14))
+            key = [same[:, None], data.Z[ends - 1][:, self._kept]]
+            if len(data.cuts):
+                key += [t0[:, None], t1[:, None]]
+            groups = np.unique(np.hstack(key), axis=0, return_inverse=True)[1]
+            gap = _constant_rates.shares_gap(
+                data, np.ravel(groups), -self._neg_ll
+            )
+        return proven(gap, self._neg_ll)
+
+    def _curves_down(self, lik: _Likelihood) -> bool:
+        """Whether the log-likelihood curves down at the fit in every
+        direction of what is not held at an end: by more than a log
+        intensity that has all but run off leaves of it."""
+        free = np.setdiff1d(np.arange(self._theta.size), self._held_places())
+        information = lik.hess(self._theta)[np.ix_(free, free)]
+        return bool(
+            np.all(np.isfinite(information))
+            and np.all(np.linalg.eigvalsh(information) > 1e-3)
+        )
 
     def _inverse(self, information: npt.NDArray) -> npt.NDArray | None:
         """The inverse of the ``information``, or ``None``. The places held
@@ -2177,7 +2236,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if self._hidden is not None:
             out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
         out._neg_ll = float(out._likelihood().fun(out._theta))
-        out.maximum = "not applicable"
+        out.maximum, out.maximum_gap = "not applicable", None
         return out
 
     def neg_ll(self) -> float:
@@ -2549,7 +2608,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "sd": self._sd.tolist(),
             "kept": self._kept.tolist(),
             **({} if self._hidden is None else self._hidden.to_dict()),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
             **edge_entry(self._at_edge),
         }
 
@@ -2618,6 +2677,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._neg_ll = float(model_dict["_neg_ll"])
         out.n_obs = int(model_dict["n_obs"])
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._at_edge = restored_edge(model_dict)
         return out
 
@@ -2960,6 +3020,30 @@ def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
         if done:
             return theta, True
     return theta, False
+
+
+def _searched(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
+    """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
+    does not converge, and Newton steps where neither ends on a peak."""
+    from surpyval.univariate.parametric.fitters import (
+        is_local_minimum,
+        preconditioned_bfgs,
+    )
+    from surpyval.utils.warnings import ignoring_warnings
+
+    with np.errstate(all="ignore"), ignoring_warnings():
+        theta, converged = _scoring(lik, theta)
+        if not converged:
+            res = preconditioned_bfgs(
+                lik.fun, theta, jac=lik.jac, floor=1.0, obj_scale=lik.n_obs
+            )
+            if lik.fun(res.x) <= lik.fun(theta):
+                theta = np.asarray(res.x, dtype=float)
+        if not is_local_minimum(
+            lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+        ):
+            theta = _newton_polish(lik, theta)
+    return theta
 
 
 class _Rest:

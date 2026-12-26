@@ -89,16 +89,23 @@ def gap_of(rows: Rows, models: list, neg_ll: float) -> "float | None":
     return proven(split_shortfall(rows, rates), neg_ll)
 
 
-def _log_linear(fitter: Any) -> bool:
-    """Whether the log of a constant baseline's hazard is linear in the
-    covariates under ``fitter``."""
+def links_linearly(fitter: Any) -> bool:
+    """Whether the covariates act on ``fitter`` by the exponential of a sum
+    with a coefficient each."""
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     linear = LogLinearPhi.make_param_map
-    return getattr(fitter, "_penalised_kind", None) in (
+    return getattr(fitter, "phi_param_map", linear) is linear
+
+
+def _log_linear(fitter: Any) -> bool:
+    """Whether the log of a constant baseline's hazard is linear in the
+    covariates under ``fitter``."""
+    kind = getattr(fitter, "_penalised_kind", None)
+    return links_linearly(fitter) and kind in (
         PROPORTIONAL_HAZARD,
         ACCELERATED_FAILURE_TIME,
-    ) and (getattr(fitter, "phi_param_map", linear) is linear)
+    )
 
 
 def design_of(
