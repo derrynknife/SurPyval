@@ -250,6 +250,24 @@ is compared with the unit running at 2, and the failure by 2 with the one runnin
 at 3.) No proof is claimed of such a fit by Theorem 7, whose planes do not span
 the space.
 
+**Corollary.** *Let a covariate have the same value in every two units that are
+compared, one known to have failed by an age at which the other is known to be
+running. Then its coefficient drops out: with any value of it the best
+log-likelihood over the rest is the same.*
+
+*Proof.* By Lemma C its direction :math:`d` and :math:`-d` both separate, with
+some :math:`g` and :math:`g^-`. From any point the step along
+:math:`(d, g)` lowers no row's chance, at any length, and so does the step along
+:math:`(-d, g^-)`. So the best log-likelihood at one value of the coefficient is
+at least that at any other, both ways round. :math:`\blacksquare`
+
+The same holds with late entry, several causes and right truncation where a
+covariate has, for each step, one value :math:`z^{(j)}` in all the units whose
+chance depends on the hazard in that step. Adding :math:`s` to its coefficient,
+for every cause, and multiplying the hazards in step :math:`j` by
+:math:`e^{-s z^{(j)}}` changes no unit's hazard anywhere. The fit reports such a
+coefficient as aliased, ``nan``.
+
 In words: a maximum is missing exactly when some covariate, or some combination
 of them, is at least as high in each unit known to have failed by an age as in
 each unit known to be running then, and not all of these comparisons can be held
@@ -258,7 +276,9 @@ level by the curve. A group in which nothing failed is the common case.
 *What the fit refuses.* It refuses where a separating direction is proven in
 exact arithmetic (``_baseline_runoff.curve_rows``, ``cox_separation``), and says
 "no finite maximum" where that is strict and "no single best fit" where it could
-not show that. In the second case a best answer may exist.
+not show that. With one covariate both signs are looked at, each exactly, so in
+the second case no direction separates strictly and by Theorem 1 a best answer
+exists. With more covariates another direction may, and nothing is said.
 
 Proportional hazards, late entry, failures at known ages
 ---------------------------------------------------------

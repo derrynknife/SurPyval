@@ -113,7 +113,12 @@ from .._aliasing import (
     constant_columns,
     warn_aliased,
 )
-from .._baseline_exists import hazards_exist
+from .._baseline_exists import (
+    UNUSED,
+    hazards_exist,
+    unused_by_curve,
+    unused_by_steps,
+)
 from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
@@ -405,7 +410,29 @@ def _aliased(rows: _Rows) -> tuple[npt.NDArray, npt.NDArray]:
             for k in range(K)
         ]
     )
+    aliased = np.union1d(aliased, _unused(rows, K)).astype(int)
     return aliased, informative[:, None] * var[None, :]
+
+
+def _unused(rows: _Rows, K: int) -> npt.NDArray:
+    """The columns of which every coefficient is equally good, as they are the
+    same in all the units compared (:mod:`.._baseline_exists`)."""
+    s = engine.build(rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K)
+    if s.verdict != EXISTS:
+        return np.zeros(0, dtype=int)
+    N, end = rows.n.size, s.left.size - 1
+    a, b = s.a[:N], s.b[:N]
+    if K == 1 and s.a.size == N:
+        return unused_by_curve(np.where(b < end, b + 1, 0), a, rows.Z)
+    # (a unit still running depends on nothing past its age)
+    ran = (rows.cause < 0) & (b == end)
+    first, last = a.copy(), np.where(ran, a - 1, b)
+    first[:] = 0
+    window = s.row[N:]
+    first[window] = s.a[N:]
+    closes = s.b[N:] < end
+    last[window[closes]] = np.maximum(last[window[closes]], s.b[N:][closes])
+    return unused_by_steps(first, last, s.allowed, rows.Z)
 
 
 class _Fit:
@@ -734,9 +761,15 @@ def fit_npmle(
     p = rows.Z.shape[1]
     aliased, scale = _aliased(rows)
     kept = np.setdiff1d(np.arange(p), aliased)
-    if aliased.size:
+    # (a constant column is the baseline's to absorb, and is said to be)
+    unused = _unused(rows, K)
+    unused = unused[~constant_columns(rows.Z)[unused]]
+    if unused.size:
+        warn_aliased(unused, UNUSED)
+    others = np.setdiff1d(aliased, unused)
+    if others.size:
         warn_aliased(
-            aliased,
+            others,
             "the likelihood does not depend on them beyond a combination "
             "of the other columns (a constant column, which the baselines "
             "absorb, or a linear combination of the others)",

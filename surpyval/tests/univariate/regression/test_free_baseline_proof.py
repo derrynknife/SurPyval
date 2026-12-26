@@ -493,3 +493,71 @@ def test_the_proof_is_saved_and_not_kept_by_other_coefficients():
     hazards = IntervalCoxPH.fit(x, group)
     assert hazards.maximum == "verified"
     assert hazards.with_params([0.1]).maximum_gap is None
+
+
+@pytest.mark.parametrize("fitter", [IntervalCoxPH, CoxPH])
+def test_a_coefficient_that_drops_out_is_said_to(fitter):
+    """The two intervals share the ages 1 to 2, at which both may have
+    failed: nothing compares the two units, and any coefficient is as good.
+    The fit said that it ran off."""
+    with pytest.warns(UserWarning, match="equally good") as said:
+        model = fitter.fit([[0, 2], [1, 3]], [0, 1], c=[2, 2])
+    assert len(said) == 1
+    assert np.isnan(model.params[0])
+    assert model.maximum != "no finite maximum"
+    assert model.maximum_exists is True
+
+
+def test_only_the_column_that_drops_out_does():
+    x, Z = [1, 2, 3], np.array([[1.0, 5], [0, 5], [2, 5]])
+    with pytest.warns(UserWarning, match="constant column"):
+        constant = IntervalCoxPH.fit(x, Z)
+    # The last unit's second covariate is its own, and it is compared with
+    # nothing: no other had failed by the age at which it was running
+    x = [1, 2, 3, 0.5]
+    Z = np.array([[1.0, 5], [0, 5], [2, 5], [1, 7]])
+    with pytest.warns(UserWarning, match="equally good"):
+        model = IntervalCoxPH.fit(x, Z, c=[0, 0, 0, 1])
+    for each in (constant, model):
+        np.testing.assert_array_equal(np.isnan(each.beta), [False, True])
+        assert each.maximum == "verified"
+
+
+def test_a_coefficient_that_drops_out_changes_no_likelihood():
+    """Moved to any value, the likelihood with its best baseline stays."""
+    rng = np.random.default_rng(20270106)
+    seen = 0
+    for i in range(300):
+        kind = ("wide", "wide late", "exact late")[i % 3]
+        x, Z, keywords = sample(rng, kind)
+        x, Z = x[:4], Z[:4, :1]
+        keywords = {name: v[:4] for name, v in keywords.items()}
+        try:
+            data = interval_cox._validate(
+                x, Z, keywords["c"], None, keywords.get("tl")
+            )
+        except ValueError:
+            continue
+        if np.ptp(Z) == 0 or not interval_cox._unused(data).size:
+            continue
+        with np.errstate(all="ignore"):
+            fit = interval_cox._Fit(data, np.array([0]), 1e-10)
+            tops = [fit.profile_value(np.array([b])) for b in (-2.0, 0, 1.5)]
+        seen += 1
+        np.testing.assert_allclose(tops, tops[1], atol=1e-6)
+    assert seen > 0
+
+
+def test_a_segment_of_best_answers_is_not_said_to_be_one():
+    """The curve can take up any coefficient from -0.46 to 0.54: a best
+    answer exists, and no single one."""
+    x, Z = [[1, 1], [1, 3], [3, 3], [2, 2], [2, 2]], [0, 0, 0, 1, 1]
+    model = IntervalCoxPH.fit(x, Z, c=[-1, 2, 1, -1, 1])
+    assert model.maximum == "not proven"
+    assert model.maximum_exists is True
+    top = -3 * np.log(3) - 2 * np.log(2)
+    assert model.log_likelihood == pytest.approx(top, abs=1e-9)
+    fit = interval_cox._Fit(model._fit_data, np.array([0]), 1e-10)
+    for beta, there in ((-0.45, True), (0.53, True), (-0.6, False)):
+        value = fit.profile_value(np.array([beta]))
+        assert (value > top - 1e-7) == there

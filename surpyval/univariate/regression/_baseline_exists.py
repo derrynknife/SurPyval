@@ -55,6 +55,19 @@ none (or no single one) by the other, but for what rounding hides. Between the
 two are the failures whose interval holds an entry or another cause's atoms,
 the closing windows, and proportional odds with late entry. Of those the answer
 is ``None`` where neither proof holds.
+
+
+**Columns that drop out** (:func:`unused_by_curve`, :func:`unused_by_steps`).
+With one curve and every unit seen from the start, let a column have the same
+value in every two units that are compared, one known to have failed by an age
+at which the other is known to be running. Then its direction and the opposite
+one both separate, neither strictly: its coefficient can go either way, and the
+curve with it, and no unit's chance falls, whichever way. So none changes.
+Otherwise, let it have one value in all the units whose part depends on the
+hazard in a step, for each step. Multiplying each step's hazard by ``exp(-s
+z)``, with that value, undoes a move of ``s`` in the coefficient. Either way
+every value of the coefficient is as good as any other, and the fit reports it
+as aliased.
 """
 
 from __future__ import annotations
@@ -94,6 +107,10 @@ class Answer(NamedTuple):
 
 SEPARATED = "the coefficients run off with the baseline"
 LEVEL = "the likelihood never falls along some direction: no single best"
+SEGMENT = (
+    "there is a best answer and no single one: along some direction the "
+    "likelihood never falls, and along none does it always rise"
+)
 BOUNDED = "the units compared bound every coefficient"
 OPEN = (
     "no proof either way: the units compared leave some combination of the "
@@ -146,6 +163,59 @@ def _bounded(apart: npt.NDArray) -> bool:
     return True
 
 
+def unused_by_curve(
+    failed_by: npt.NDArray, running_at: npt.NDArray, Z: npt.NDArray
+) -> npt.NDArray:
+    """The columns of ``Z`` that have the same value in every two units that
+    are compared: one that had failed by the step ``failed_by`` with one
+    running at ``running_at`` or later (0 where that is not known), as in
+    ``_baseline_runoff.curve_rows``."""
+    dead, runs = failed_by > 0, running_at > 0
+    if not (dead.any() and runs.any()):
+        return np.arange(Z.shape[1])
+    steps = 1 + int(max(failed_by.max(), running_at.max()))
+    least = np.full((steps, Z.shape[1]), np.inf)
+    most = np.full((steps, Z.shape[1]), -np.inf)
+    np.minimum.at(least, failed_by[dead], Z[dead])
+    np.maximum.at(most, failed_by[dead], Z[dead])
+    low = np.minimum.accumulate(least)[running_at[runs]]
+    high = np.maximum.accumulate(most)[running_at[runs]]
+    own = Z[runs]
+    # (no unit had failed by then: nothing is compared)
+    alone = low > high
+    return np.flatnonzero(
+        np.all(alone | ((low == own) & (high == own)), axis=0)
+    )
+
+
+def unused_by_steps(
+    first: npt.NDArray,
+    last: npt.NDArray,
+    allowed: npt.NDArray,
+    Z: npt.NDArray,
+) -> npt.NDArray:
+    """The columns of ``Z`` that have, at each step ``allowed`` to some cause,
+    one value in all the units whose part of the likelihood depends on the
+    hazard there: those of the steps ``first`` to ``last``."""
+    left = np.arange(Z.shape[1])
+    for j in np.flatnonzero(allowed.any(axis=0)):
+        if not left.size:
+            break
+        there = Z[(first <= j) & (j <= last)][:, left]
+        if len(there):
+            left = left[np.all(there == there[0], axis=0)]
+    return left
+
+
+#: What a fit says of them.
+UNUSED = (
+    "the likelihood does not depend on them, as they are the same in all the "
+    "units that these data compare (each that had failed by some age with "
+    "each still running then), so every value of the coefficient is equally "
+    "good and the data cannot choose"
+)
+
+
 def _pairs(
     low: npt.NDArray, high: npt.NDArray, Z: npt.NDArray, holds: npt.NDArray
 ) -> npt.NDArray:
@@ -175,6 +245,8 @@ def hazards_exist(
         inside = open_ & failed & (a >= w[i]) & (b <= closes[i])
         if not np.any(inside):
             return None
+    if not Z.shape[1]:
+        return True
     ran = a > w
     j = np.arange(last + 1)
     through = (w[:, None] <= j) & (j < a[:, None])
@@ -245,13 +317,14 @@ def interval_rows_exist(data: "_Data") -> "Answer":
     from .proportional_hazards import interval_cox as fit
 
     kept = np.setdiff1d(np.arange(data.Z.shape[1]), fit._aliased(data)[0])
-    s = structure_of(
-        fit.find_atoms(data.xl, data.xr, data.c, data.tl, data.n), data.n
-    )
+    atoms = fit.find_atoms(data.xl, data.xr, data.c, data.tl, data.n)
+    s = structure_of(atoms, data.n)
     return _answer(
         s.verdict,
         lambda: fit._refuse_runoff(data, kept),
         lambda: hazards_exist(s, data.n, data.Z[:, kept]),
+        # Theorem 1: of one covariate both ways are looked at, exactly
+        decided=kept.size < 2 and not np.any(atoms.w > 0),
     )
 
 
@@ -307,6 +380,7 @@ def cox_rows_exist(rows: "_Rows", causes: list, single: bool) -> "Answer":
         s.verdict,
         lambda: fit._refuse_runoff(rows, causes, single, kept),
         lambda: hazards_exist(s, rows.n, rows.Z[:, kept]),
+        decided=kept.size < 2 and len(causes) == 1 and s.a.size == rows.n.size,
     )
     if answer.why == OPEN and np.any(np.isfinite(rows.tr)):
         return Answer(None, f"{OPEN} (or {WINDOW})")
@@ -354,9 +428,10 @@ def odds_rows_exist(
     )
 
 
-def _answer(verdict, refuse, exists) -> Answer:  # type: ignore
+def _answer(verdict, refuse, exists, decided=False) -> Answer:  # type: ignore
     """The answer from the baseline's own ``verdict``, the refusal of a fit
-    and the proof that there is a maximum."""
+    and the proof that there is a maximum. Where the data are ``decided`` by
+    the refusal alone, there is one unless it proves that there is none."""
     if verdict == DOES_NOT_EXIST:
         return Answer(False, GAP)
     if verdict != EXISTS:
@@ -366,6 +441,8 @@ def _answer(verdict, refuse, exists) -> Answer:  # type: ignore
     except NoFiniteMaximumError as error:
         runoff = getattr(error, "runoff", None)
         if runoff is not None and runoff.level:
-            return Answer(None, LEVEL)
+            return Answer(True, SEGMENT) if decided else Answer(None, LEVEL)
         return Answer(False, SEPARATED)
-    return Answer(True, BOUNDED) if exists() else Answer(None, OPEN)
+    if exists():
+        return Answer(True, BOUNDED)
+    return Answer(True, SEGMENT) if decided else Answer(None, OPEN)

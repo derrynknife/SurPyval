@@ -1212,12 +1212,13 @@ models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
 data = "One cause: any censoring without truncation, or failures at known ages and right censored rows with late entry"
 measure = "likelihood"
 exists = "tested"
-exists_on = "a coefficient that the units compared leave out of the likelihood has no single best value, and nothing is said"
+exists_on = "a coefficient that drops out of the likelihood is reported as aliased, as every value of it is equally good; there can be more than one best answer, and data on which that is a whole half-line are refused"
 proven = "yes"
 where = [
     "univariate/regression/_baseline_runoff.py",
     "univariate/regression/_baseline_exists.py",
     "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
 ]
 cases = ["CoxPH[interval]", "IntervalCoxPH"]
 examples = ["sp.IntervalCoxPH.fit([1, 2, 3, 2, 3], [1, 0, 2, 2, 0], tl=[0, 0, 1, 1, 1])"]
@@ -1244,6 +1245,7 @@ where = [
     "univariate/regression/_baseline_runoff.py",
     "univariate/regression/_baseline_exists.py",
     "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
 ]
 examples = [
     "sp.CoxPH.fit([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [6, 6]], [0, 1, 1, 0, 0, 1], c=[0, 0, 0, 0, 2, 1], e=['a', 'a', 'b', 'b', 'a', None])",
@@ -1269,6 +1271,7 @@ where = [
     "univariate/regression/_baseline_runoff.py",
     "univariate/regression/_baseline_exists.py",
     "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
     "univariate/regression/proportional_hazards/_profile_cover.py",
 ]
 cases = ["CoxPH[interval, causes]", "CoxPH[right-truncated]"]
@@ -1293,6 +1296,7 @@ where = [
     "univariate/regression/_baseline_runoff.py",
     "univariate/regression/_baseline_exists.py",
     "univariate/regression/proportional_odds/_proof.py",
+    "proofs/semiparametric",
 ]
 cases = ["ProportionalOdds"]
 needs = "No covariate, and no combination of them, separates the failures from the units at risk with them: some failure has a higher value than another unit still under watch at its age, or failing at it, and some failure a lower one, whichever covariate or combination is taken. (Units censored before the first failure say nothing.)"

@@ -142,7 +142,13 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
-from .._baseline_exists import hazards_exist, structure_of
+from .._baseline_exists import (
+    UNUSED,
+    hazards_exist,
+    structure_of,
+    unused_by_curve,
+    unused_by_steps,
+)
 from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
@@ -291,7 +297,8 @@ def _validate(
 
 def _aliased(data: _Data) -> tuple[npt.NDArray, npt.NDArray]:
     """The columns the likelihood cannot determine (constant, which the
-    baseline absorbs, or a combination of the others), and each column's
+    baseline absorbs, or a combination of the others; or one that drops out
+    of it, :func:`_unused`), and each column's
     scale for the no-maximum check: the count of informative rows times
     the column's variance."""
     Z, n = data.Z, data.n
@@ -301,7 +308,23 @@ def _aliased(data: _Data) -> tuple[npt.NDArray, npt.NDArray]:
     informative = float(np.sum(n[data.c != 1]))
     with np.errstate(invalid="ignore", divide="ignore"):
         scale = informative * np.diag(gram) / float(np.sum(n))
-    return aliased, scale
+    return np.union1d(aliased, _unused(data)).astype(int), scale
+
+
+def _unused(data: _Data) -> npt.NDArray:
+    """The columns of which every coefficient is equally good, as they are the
+    same in all the units compared (:mod:`.._baseline_exists`)."""
+    at = find_atoms(data.xl, data.xr, data.c, data.tl, data.n)
+    if at.verdict != EXISTS:
+        return np.zeros(0, dtype=int)
+    if np.any(at.w > 0):
+        return unused_by_steps(
+            at.w,
+            np.where(at.finite, at.b, at.a - 1),
+            np.ones((1, at.left.size), dtype=bool),
+            data.Z,
+        )
+    return unused_by_curve(np.where(at.finite, at.b + 1, 0), at.a, data.Z)
 
 
 class _Fit:
@@ -1726,9 +1749,15 @@ def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
     p = data.Z.shape[1]
     aliased, scale = _aliased(data)
     kept = np.setdiff1d(np.arange(p), aliased)
-    if aliased.size:
+    # (a constant column is the baseline's to absorb, and is said to be)
+    unused = _unused(data)
+    unused = unused[~constant_columns(data.Z)[unused]]
+    if unused.size:
+        warn_aliased(unused, UNUSED)
+    others = np.setdiff1d(aliased, unused)
+    if others.size:
         warn_aliased(
-            aliased,
+            others,
             "the likelihood does not depend on them beyond a "
             "combination of the other columns (a constant column, "
             "which the baseline absorbs, or a linear combination of "

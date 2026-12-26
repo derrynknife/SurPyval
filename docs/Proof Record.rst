@@ -752,31 +752,31 @@ Semi-parametric regression
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - One cause: any censoring without truncation, or failures at known ages and right censored rows with late entry
      - Likelihood
-     - Tested before the fit: a coefficient that the units compared leave out of the likelihood has no single best value, and nothing is said
+     - Tested before the fit: a coefficient that drops out of the likelihood is reported as aliased, as every value of it is equally good; there can be more than one best answer, and data on which that is a whole half-line are refused
      - Yes
      -
-     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike
      - Likelihood
      - Known where the fit is proven: some data proven to have none are refused
      - Yes
      -
-     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation
      - Likelihood
      - The data decide it: some data proven to have none are refused; proven to have one in most of the rest, and else not known
      - No: ``maximum_check()`` proves it for one cause without right truncation, with one covariate or two
      - No
-     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, ``univariate/regression/proportional_hazards/_profile_cover.py``
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`, ``univariate/regression/proportional_hazards/_profile_cover.py``
    * - ``ProportionalOdds``, without a penalty
      - Failures and right censored rows; late entry only before the first failure
      - Likelihood
      - Tested before the fit
      - Yes
      -
-     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_odds/_proof.py``
+     - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_odds/_proof.py``, :doc:`proofs/semiparametric`
    * - ``ProportionalOdds``, without a penalty
      - Some unit entered after the first failure
      - Likelihood
