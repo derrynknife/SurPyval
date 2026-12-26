@@ -600,7 +600,7 @@ class ProportionalHazardsFitter(
         # parameters need not be coefficients at all.
         if self.phi is not LogLinearPhi.phi:
             raise ValueError(
-                "fit_penalised needs the log-linear covariate function "
+                "A penalised fit needs the log-linear covariate function "
                 "exp(beta'Z); this fitter has a custom phi, whose "
                 "parameters are not one coefficient per covariate. Use "
                 "PH(distribution) for a penalised fit."

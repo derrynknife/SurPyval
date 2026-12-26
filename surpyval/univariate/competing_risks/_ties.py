@@ -136,6 +136,11 @@ def describe(model: Any) -> Cause:
         if support is None:
             support = dist.support
         low, high = (float(v) for v in support)
+        gamma = float(getattr(model, "gamma", 0) or 0)
+        if gamma:
+            # (an offset model's support begins at the offset itself, the
+            # family's one count before its first)
+            low = gamma + float(dist.support[0])
         return Cause(model.sf, points, first=low + 1.0, last=high)
     return Cause(model.sf, points)
 
@@ -376,6 +381,101 @@ def tied_draws(
     draws["x"] = x
     draws["e"] = e
     return draws
+
+
+def at_points_only(model: Any) -> bool:
+    """Whether the cause has all its failures at single instants that are
+    not counts (an ``ExactEventTime``, a ``FixedEventProbability``,
+    ``InstantlyOccurs``): it has no density."""
+    import surpyval
+
+    if model is surpyval.InstantlyOccurs:
+        return True
+    return getattr(model, "dist", None) in (
+        surpyval.FixedEventProbability,
+        surpyval.ExactEventTime,
+    )
+
+
+def _at_risk(data: Any, t: npt.NDArray) -> npt.NDArray | None:
+    """The units at risk at the times ``t`` in the data a cause's model was
+    fitted to: those not gone before then that had entered. ``None`` where
+    the model keeps no such rows."""
+    if not isinstance(data, dict) or "x" not in data:
+        return None
+    x = np.asarray(data["x"], dtype=float)
+    if x.ndim != 1:
+        return None
+    n = np.asarray(data["n"], dtype=float)
+    entry = np.asarray(data["t"], dtype=float)[:, 0]
+    here = (x >= t[:, None]) & (entry < t[:, None])
+    return (here * n).sum(axis=1)
+
+
+def cross_covariance(
+    ties: Ties,
+    models: Sequence[Any],
+    causes: Sequence[Cause],
+    covs: list[npt.NDArray],
+    estimates: list[npt.NDArray],
+    rebuild: Callable[[int, npt.NDArray], Any],
+) -> list[tuple[int, int, npt.NDArray]]:
+    r"""The covariance between the estimates of causes that share instants,
+    ``(a, b, C_ab)`` for each such pair.
+
+    Each cause's parameters are estimated from its own likelihood, which
+    counts a unit that another cause failed at an instant as at risk. At
+    one instant the numbers failing of the causes are multinomial, not
+    independent binomials, so their scores there have the covariance
+    :math:`-n_t \, (\partial h_a / (1 - h_a)) (\partial h_b /
+    (1 - h_b))'`, :math:`n_t` the units at risk, and
+
+    .. math::
+        \mathrm{Cov}(\hat\theta_a, \hat\theta_b) = -V_a \left[
+        \sum_t n_t \frac{\partial h_a}{1 - h_a}
+        \frac{\partial h_b'}{1 - h_b} \right] V_b,
+
+    :math:`V` each cause's own covariance. Causes fitted to different units
+    (their numbers at risk differ) are independent, and have none."""
+    from surpyval.univariate.competing_risks._assembly import (
+        central_differences,
+    )
+
+    at = ties.at
+    risk = [_at_risk(getattr(m, "data", None), at) for m in models]
+    slopes: dict[int, tuple[npt.NDArray, npt.NDArray]] = {}
+
+    def slope(a: int) -> tuple[npt.NDArray, npt.NDArray]:
+        if a not in slopes:
+
+            def hazard(values: npt.NDArray) -> npt.NDArray:
+                return describe(rebuild(a, values)).masses(at)[0]
+
+            h = causes[a].masses(at)[0]
+            h = np.where(ties.proportion[:, a] > 0, h, 0.0)
+            with np.errstate(all="ignore"), ignoring_warnings():
+                G = central_differences(hazard, estimates[a], covs[a], at.size)
+                G = G.T  # (one row an instant)
+                G = np.where(
+                    (h < 1.0 - 1e-9)[:, None], G / (1 - h)[:, None], 0
+                )
+            G = np.where((h > 0)[:, None], np.nan_to_num(G), 0.0)
+            slopes[a] = (h, G)
+        return slopes[a]
+
+    out = []
+    for a in range(len(models)):
+        for b in range(a + 1, len(models)):
+            n_a, n_b = risk[a], risk[b]
+            both = (ties.proportion[:, a] > 0) & (ties.proportion[:, b] > 0)
+            if n_a is None or n_b is None or not both.any():
+                continue
+            if not np.array_equal(n_a[both], n_b[both]):
+                continue
+            G_a, G_b = slope(a)[1], slope(b)[1]
+            middle = (G_a[both] * n_a[both, None]).T @ G_b[both]
+            out.append((a, b, -covs[a] @ middle @ covs[b]))
+    return out
 
 
 def check_masses_at_zero(models: dict) -> None:

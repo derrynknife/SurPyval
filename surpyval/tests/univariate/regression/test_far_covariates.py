@@ -123,9 +123,12 @@ def test_a_year_that_cannot_be_fitted_at_0_says_so(kind, name):
             told += 1
             assert model.maximum == "unverified"
             assert "a covariate is far from 0" in said[0]
-        elif model.maximum in ("verified", "not proven"):
+        elif kind == "PO" and model.maximum in ("verified", "not proven"):
+            # (a PH baseline at Z = 0 can be in its upper tail, where it is
+            # another model than the centred one, at its maximum 5 behind it)
             assert behind < 2.5
-    assert told >= 1
+    # (a LogNormalPH's peak can be held, and is found)
+    assert told >= 1 if kind == "PO" else told == 0
 
 
 @pytest.mark.parametrize("mean, sd", [(200.0, 1.0), (2010.0, 5.0)])
@@ -150,3 +153,141 @@ def test_a_start_that_is_given_is_the_only_one(monkeypatch):
     model = quietly(sp.WeibullPO, x, Z, c=c, init=best.params)
     assert model.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
     quietly(sp.WeibullPO, x, Z, c=c, center=True)
+
+
+def _told(fitter, x, Z, **given):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fitter.fit(x, Z, **given)
+    return model, " ".join(str(w.message) for w in caught)
+
+
+def _of_a_date(seed, slope, odds):
+    """Lives whose log is linear in a date in days, over a year: ``slope``
+    above 0 and the life is longer the later."""
+    rng = np.random.default_rng(seed)
+    z = 738000.0 + rng.integers(0, 365, 60)
+    if odds:
+        error = rng.logistic(size=60)
+    else:
+        error = np.log(-np.log(rng.random(60)))
+    x = 100 * np.exp((error + slope * (z - 738182)) / 2) + 0.01
+    return np.round(x, 2), z
+
+
+def test_a_ph_fit_at_its_maximum_is_not_doubted():
+    # The hazard falls as the covariate rises, so the baseline at Z = 0 is in
+    # its upper tail, where no GumbelLEV is close to a Gumbel: that the Gumbel
+    # regression is 30 better says nothing. (With center=True it is 28 worse.)
+    rng = np.random.default_rng(3)
+    z = np.round(rng.normal(30, 1, 100), 2)
+    g = np.log(-np.log(rng.random(100)))
+    x = np.round(10 + g + 0.7 * (z - 30), 2)
+    model, said = _told(sp.PH(sp.GumbelLEV), x, z)
+    assert model.maximum == "not proven" and not said
+    assert model.neg_ll() == pytest.approx(182.6589, abs=1e-4)
+
+
+@pytest.mark.parametrize("slope", [0.005, -0.005])
+@pytest.mark.parametrize(
+    "kind, name",
+    [
+        ("PO", "Weibull"),
+        ("PO", "LogNormal"),
+        ("PO", "Gumbel"),
+        ("PH", "LogNormal"),
+        ("PH", "LogLogistic"),
+    ],
+)
+def test_a_date_does_not_make_an_estimate_infinite(kind, name, slope):
+    # They said "No finite maximum ... a covariate separates the events from
+    # the survivors"
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    for seed in (0, 4, 10):
+        x, z = _of_a_date(seed, slope, odds=kind == "PO")
+        model, said = _told(fitter, x, z)
+        assert model.maximum != "no finite maximum"
+        assert "separates" not in said
+        if model.maximum == "unverified":
+            # center=True is advised where it is better, and only there
+            centred = quietly(fitter, x, z, center=True)
+            better = centred.neg_ll() < model.neg_ll()
+            assert ("center=True" in said) == better
+
+
+def test_a_ph_peak_with_a_baseline_that_begins_before_the_first_failure():
+    # The cumulative hazard is as (log t - m)^2, m a little before the first
+    # failure; 133.864 is a lower peak.
+    x = [31.4, 38.2, 45.1, 49.8, 55.6, 61.3, 64.2, 70.7, 77.9, 83.4]
+    x += [88.8, 97.1, 104.6, 112.3, 121.7, 133.9, 148.2, 166.5, 190.8, 236.1]
+    z = 200 + np.array(
+        [-1.6, -0.9, -1.3, -0.4, -1.1, -0.2, -0.7, 0.1, -0.5, 0.3]
+        + [-0.1, 0.6, 0.0, 0.9, 0.4, 1.2, 0.7, 1.5, 1.1, 1.9]
+    )
+    model = quietly(sp.PH(sp.LogNormal), x, z)
+    starts = [
+        quietly(sp.PH(sp.LogNormal), x, z, init=[m, s, b])
+        for m, s, b in (
+            (3.4, 1e-60, -1.4),
+            (4.6, 0.6, -0.01),
+            (6.0, 1.5, 0.01),
+        )
+    ]
+    assert model.maximum == "not proven"
+    assert model.neg_ll() <= min(m.neg_ll() for m in starts) + 1e-6
+
+
+@pytest.mark.parametrize("name", ["ExpoWeibull", "GeneralizedGamma"])
+@pytest.mark.parametrize("slope", [0.08, -0.08])
+def test_a_family_is_no_worse_than_the_one_it_contains(name, slope):
+    # The one with a third shape stopped 2.5 below the Weibull it contains
+    rng = np.random.default_rng(10)
+    z = rng.integers(1995, 2025, 60) * 1.0
+    error = rng.logistic(size=60) + slope * (z - 2010)
+    x = np.round(100 * np.exp(error / 2) + 0.01, 2)
+    inside = quietly(sp.WeibullPO, x, z)
+    model = quietly(sp.PO(getattr(sp, name)), x, z)
+    assert model.neg_ll() <= inside.neg_ll() + 1e-6
+
+
+def test_the_ways_a_family_contains_another():
+    x = np.array([1.0, 3.0, 8.0, 20.0, 50.0])
+    for name, kinds in _far_start._CONTAINED.items():
+        for inner, own in kinds.values():
+            np.testing.assert_allclose(
+                getattr(sp, name).sf(x, *own(9.0, 1.7)),
+                getattr(sp, inner).sf(x, 9.0, 1.7),
+                rtol=1e-12,
+            )
+
+
+def test_a_family_of_one_parameter_finds_the_higher_peak_or_says_so():
+    # With a year it is at a scale of 1e-26, and was missed by 3.6; with a
+    # date it is at one that no double holds, and that is said
+    rng = np.random.default_rng([18, 0])
+    z = rng.integers(1995, 2025, 60) * 1.0
+    error = rng.logistic(size=60)
+    x = 100 * np.exp((error - 0.08 * (z - 2010)) / 2) + 0.01
+    model = quietly(sp.PO(sp.Rayleigh), np.round(x, 2), z)
+    assert model.neg_ll() == pytest.approx(341.187, abs=1e-3)
+    rng = np.random.default_rng([10, 0])
+    z = rng.integers(738000, 738365, 60) * 1.0
+    error = rng.logistic(size=60)
+    x = 100 * np.exp((error - 2.4 / 365 * (z - 738182.5)) / 2) + 0.01
+    model, said = _told(sp.PO(sp.Rayleigh), np.round(x, 2), z)
+    assert model.maximum == "unverified"
+    assert "by about 8.77 in log-likelihood" in said
+
+
+def test_a_bootstraps_refits_have_one_start(monkeypatch):
+    x, Z, c = sample(3, 200.0)
+    model = quietly(sp.WeibullPO, x, Z, c=c)
+    monkeypatch.setattr(
+        _far_start, "_member", lambda *_: pytest.fail("a second start")
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        band = model.cb(
+            [50.0], Z[0], method="bootstrap", n_boot=8, random_state=1
+        )
+    assert np.all(np.isfinite(band))

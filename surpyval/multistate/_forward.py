@@ -85,6 +85,36 @@ def _generators(
     return with_diagonal(A)
 
 
+#: Below this (the maximum absolute row sum) a matrix is exponentiated by
+#: its series to the 8th power, whose remainder is under 0.05^9 / 9! = 6e-18
+_SERIES = 0.05
+
+
+def _exponentials(A: npt.NDArray) -> npt.NDArray:
+    """``expm`` of each of a stack of matrices: by the series, in stacked
+    multiplications, where a matrix is small (the steps of a fine grid are),
+    and by ``scipy`` elsewhere."""
+    if A.ndim != 3 or A.shape[0] == 0:
+        return expm(A)
+    with np.errstate(invalid="ignore"):
+        small = np.abs(A).sum(axis=2).max(axis=1) <= _SERIES
+    if not small.any():
+        return expm(A)
+    out = np.empty_like(A)
+    B = A[small]
+    identity = np.eye(A.shape[1])
+    # (in four multiplications, as Paterson and Stockmeyer group them)
+    B2 = B @ B
+    B4 = B2 @ B2
+    low = identity + B + B2 @ (identity / 2.0 + B / 6.0)
+    high = identity / 24.0 + B / 120.0 + B2 / 720.0 + B2 @ (B / 5040.0)
+    high = high + B4 / 40320.0
+    out[small] = low + B4 @ high
+    if not small.all():
+        out[~small] = expm(A[~small])
+    return out
+
+
 #: The largest norm of a step's generator that scipy's ``expm`` takes. Its
 #: error is about the rounding times the norm wherever units go back and
 #: forth between states (1e-9 at 1e7, 1e-5 at 1e11): past the accuracy of a
@@ -107,16 +137,16 @@ def exponential(omega: npt.NDArray) -> npt.NDArray:
         norm = np.abs(omega).sum(axis=-1).max(axis=-1, initial=0.0)
         far = np.flatnonzero((norm > _EXPM_MAX_NORM) & (norm < np.inf))
     if far.size == 0:
-        return expm(omega)
+        return _exponentials(omega)
     out = np.empty(omega.shape)
     near = np.setdiff1d(np.arange(norm.size), far)
     if near.size:
-        out[near] = expm(omega[near])
+        out[near] = _exponentials(omega[near])
     squarings = np.frexp(norm[far])[1]
     # (the most squarings first, so that those still to do are a slice)
     order = np.argsort(-squarings, kind="stable")
     far, squarings = far[order], squarings[order]
-    P = expm(np.ldexp(omega[far], -squarings[:, None, None]))
+    P = _exponentials(np.ldexp(omega[far], -squarings[:, None, None]))
     for j in range(int(squarings[0])):
         p = P[: int(np.count_nonzero(squarings > j))]
         p[:] = p @ p
@@ -248,11 +278,24 @@ def _product(steps: npt.NDArray, k: int) -> npt.NDArray:
     """``(m, K, K)``: the running products of ``steps`` (``(m - 1, K,
     K)``), starting from the identity."""
     out = np.empty((steps.shape[0] + 1, k, k))
-    P = np.eye(k)
-    out[0] = P
-    for j in range(steps.shape[0]):
-        P = P @ steps[j]
-        out[j + 1] = P
+    out[0] = np.eye(k)
+    out[1:] = _prefixes(steps)
+    return out
+
+
+def _prefixes(steps: npt.NDArray) -> npt.NDArray:
+    """``steps[0] @ ... @ steps[j]`` for each ``j``, by pairs: the prefixes
+    of the products of each pair give every other one, and one more stacked
+    multiplication the rest, so that a grid of thousands of steps is a few
+    dozen calls of ``matmul``, not one each."""
+    m = steps.shape[0]
+    if m < 2:
+        return steps.copy()
+    pairs = _prefixes(steps[0 : m - 1 : 2] @ steps[1::2])
+    out = np.empty_like(steps)
+    out[0] = steps[0]
+    out[1::2] = pairs
+    out[2::2] = pairs[: (m - 1) // 2] @ steps[2::2]
     return out
 
 

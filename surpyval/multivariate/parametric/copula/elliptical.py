@@ -28,6 +28,7 @@ from scipy.special import (
 )
 
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
+from surpyval.multivariate.parametric.data import axes_of
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
@@ -312,7 +313,7 @@ class _AnyAxes(Copula):
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: "npt.ArrayLike | None" = None,
         n: "npt.ArrayLike | None" = None,
         t: "npt.ArrayLike | None" = None,
@@ -387,17 +388,10 @@ class _AnyAxes(Copula):
         >>> exchangeable.params.round(2)
         array([0.36])
         """
-        from surpyval.multivariate.parametric.data import (
-            MultivariateSurpyvalData,
-        )
-
         from .elliptical_nd import STRUCTURES, for_axes
 
         check_option("structure", structure, STRUCTURES)
-        if isinstance(x, MultivariateSurpyvalData):
-            axes = x.D
-        else:
-            axes = MultivariateSurpyvalData._as_2d(x).shape[1]
+        axes = axes_of(x, xl)
         family: Any = self
         if axes > 2:
             family = for_axes(self.name, axes, structure)

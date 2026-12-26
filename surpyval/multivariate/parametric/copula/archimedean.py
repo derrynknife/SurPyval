@@ -22,6 +22,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
+from surpyval.multivariate.parametric.data import axes_of
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -87,7 +88,7 @@ class IndependenceCopula(Copula):
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
@@ -154,7 +155,7 @@ class _AnySeries(Copula):
     @takes_unit
     def fit(
         self,
-        x: npt.ArrayLike,
+        x: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
@@ -219,14 +220,7 @@ class _AnySeries(Copula):
         >>> model.kendall_tau_cb().round(2)
         array([0.43, 0.5 ])
         """
-        from surpyval.multivariate.parametric.data import (
-            MultivariateSurpyvalData,
-        )
-
-        if isinstance(x, MultivariateSurpyvalData):
-            axes = x.D
-        else:
-            axes = MultivariateSurpyvalData._as_2d(x).shape[1]
+        axes = axes_of(x, xl)
         family: Any = self
         fit: Any = Copula.fit
         if axes > 2:

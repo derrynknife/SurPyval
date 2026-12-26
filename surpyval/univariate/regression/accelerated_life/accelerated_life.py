@@ -4,6 +4,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.distribution_argument import require_distribution
 
 from ..kinds import ACCELERATED_LIFE
 from .lifemodel import LifeModel
@@ -68,6 +69,9 @@ def AcceleratedLife(
     >>> model.params.round(3)
     array([  1.   ,   2.831, 558.686,  -0.828])
     """
+    require_distribution(
+        distribution, "AcceleratedLife", "AcceleratedLife({}, life_model)"
+    )
     # By its canonical name: an alias (Gauss, Galton) is its distribution
     family = canonical_name(distribution)
     if family not in _LIFE_PARAM_MAP:

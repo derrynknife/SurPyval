@@ -26,15 +26,20 @@ The references and optimality conditions of each fit are in
 ``univariate/regression/test_penalised_second_wave.py``.
 """
 
+import importlib
+import inspect
 import json
 import pickle
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval as sp
+from surpyval.tests.conformance.registry import CASES as MODELS
 
 REFUSED = "fitted with a penalty"
 
@@ -253,3 +258,62 @@ def test_large_lasso_penalty_sets_every_coefficient_to_zero(case):
     model = _fit(case, penalizer=1e3, l1_ratio=1.0)
     assert model.maximum == "not proven"
     np.testing.assert_array_equal(case.coefficients(model), 0.0)
+
+
+# ---------------------------------------------------------------------------
+# A fit that takes no penalty
+# ---------------------------------------------------------------------------
+def _fits():
+    """Every registered fitter whose ``fit`` takes covariates, by name."""
+    out = {}
+    for case in MODELS:
+        for path in case.fitters:
+            module, _, name = path.rpartition(".")
+            fitter = getattr(importlib.import_module(module), name)
+            fit = getattr(fitter, "fit", None)
+            if fit and "Z" in inspect.signature(fit).parameters:
+                out[name] = fitter
+    return out
+
+
+def _penalises(fitter):
+    return "penalizer" in inspect.signature(fitter.fit).parameters
+
+
+#: Trees have no coefficients, and Python's own refusal of the argument.
+NO_COEFFICIENTS = ("RandomSurvivalForest", "SurvivalTree")
+
+
+@pytest.mark.parametrize(
+    "name",
+    sorted(
+        name
+        for name, fitter in _fits().items()
+        if not _penalises(fitter) and name not in NO_COEFFICIENTS
+    ),
+)
+def test_a_fit_without_a_penalty_says_which_take_one(name):
+    # "got an unexpected keyword argument 'penalizer'"
+    fits = _fits()
+    fitter = fits[name]
+    for given in ({"penalizer": 0.1}, {"penalizer": 0.1, "l1_ratio": 1.0}):
+        with pytest.raises(ValueError, match="no penalised fit of") as said:
+            fitter.fit([1.0, 2.0, 3.0], **given)
+        text = str(said.value)
+        assert f"{name}.fit does not take {', '.join(given)} " in text
+        others = [
+            other
+            for other in fits
+            if other != name and re.search(rf"\b{other}\b", text)
+        ]
+        assert others or "PanelMultiState" in name, text
+        assert all(_penalises(fits[other]) for other in others), others
+
+
+@pytest.mark.parametrize("name", ["WeibullAH", "CoxFrailty", "RankAFT"])
+def test_nor_does_its_fit_from_a_frame(name):
+    df = pd.DataFrame({"x": [1.0, 2, 3, 4], "z": [0.0, 1, 0, 1]})
+    fit = getattr(sp, name).fit_from_df
+    groups = {"group_col": "z"} if name == "CoxFrailty" else {}
+    with pytest.raises(ValueError, match="fit_from_df does not take penal"):
+        fit(df, "x", Z_cols="z", penalizer=0.1, **groups)

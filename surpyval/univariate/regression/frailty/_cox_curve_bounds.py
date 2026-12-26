@@ -20,7 +20,7 @@ from .._resampled_curves import (
     curve_cb,
     curve_quantile_cb,
 )
-from ._curve_bounds import FrailtyBoundsMixin
+from ._curve_bounds import FrailtyBoundsMixin, refuses_group
 
 _NO_WALD = (
     "the covariance of the baseline, one parameter for each event time, is "
@@ -75,6 +75,7 @@ class CoxFrailtyCurvesMixin(CurveHooks, FrailtyBoundsMixin):
         out = self.sf(x, Z, frailty=frailty)
         return _at_risk(out, x, self._fit_data["x"], None)
 
+    @refuses_group
     @keeps_query_shape
     def cb(
         self: Any,
@@ -162,6 +163,7 @@ class CoxFrailtyCurvesMixin(CurveHooks, FrailtyBoundsMixin):
             frailty=frailty,
         )
 
+    @refuses_group
     @keeps_query_shape
     def quantile_cb(
         self: Any,
@@ -254,6 +256,7 @@ class MixedEffectsCurvesMixin(CurveHooks):
         entries = data.tl[of] if data.truncated else None
         return _at_risk(out, x, data.x[of], entries)
 
+    @refuses_group
     @keeps_query_shape
     def cb(
         self: Any,
@@ -336,6 +339,7 @@ class MixedEffectsCurvesMixin(CurveHooks):
             marginal=marginal,
         )
 
+    @refuses_group
     @keeps_query_shape
     def quantile_cb(
         self: Any,
