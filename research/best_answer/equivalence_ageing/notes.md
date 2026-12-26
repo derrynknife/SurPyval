@@ -1,6 +1,6 @@
 # Two clocks and ageing since a service
 
-Working notes; the short argument is in the docstrings of
+Working notes. The theorems are in `docs/proofs/equivalence_ageing.rst`; the short argument is in the docstrings of
 `surpyval/univariate/_profile_proof.py`, `_equivalence_proof.py`,
 `_service_proof.py` and `_late_entry_proof.py`.
 
@@ -69,13 +69,10 @@ exponentials of `p log(g/theta) - log(p+1)`.
    rest have ages that `k` only scales, so their best is the same at each `k`, and every `k` is below it.
    Where something running has a reading on that clock its survival goes to 0 instead.
 
-**A new case for the exponential rate, not coded.** `b` to minus infinity with every failure having the
-same number of gaps and the same last gap `s`, the shortest of its gaps, and units running having no
-more gaps than that. Then `y_i = log K - log|b| - c_i e^(-|b| s)/K + ...`: the shape can grow like
-`e^(|b| s)`, `R log s` gives `R |b| s`, `C` takes it back, and `R log|b|` is left: no upper limit. If the
-numbers of gaps of length `s` are the same too, the next gap gives more. `minus_infinity.py`
-shows it in 60 digits: each doubling of `|b|` adds `3 log 2` for three failures. *Not read by anyone
-else; what the fits there say has not been looked at.*
+**Failures drawing together as `b` runs off.** At either end, without any finite `b` giving one age.
+Theorem 8 of `docs/proofs/equivalence_ageing.rst`; refused for failures alone, in fractions. Before it was
+written out the record said that one failure short of its item's longest gap was enough, which is false: gaps
+(3, 10) and (10, 1). With other rows it is still open which of them stop it. `minus_infinity.py` has one case.
 
 ## 4. Late entry
 
