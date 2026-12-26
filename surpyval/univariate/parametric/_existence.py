@@ -21,9 +21,9 @@ from ._maximum_exists import (
     _POSITION_SPREAD,
     Answer,
     failure_ranges,
-    meeting_time,
     read_data,
 )
+from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters._truncated_maximum import (
     best_limit,
@@ -152,9 +152,7 @@ def _share_alone(model: Any) -> bool:
     return bool(model.lfp and not others and not model._user_fixed_idx())
 
 
-_LARGER_PAGE = "proofs/larger_families"
-#: The theorem that there is none where the best limit law stops at a failure.
-_LARGER = {"GeneralizedGamma_": "7", "ExpoWeibull_": "12"}
+_LARGER = ("GeneralizedGamma_", "ExpoWeibull_")
 
 
 def _without_options(model: Any) -> bool:
@@ -162,20 +160,6 @@ def _without_options(model: Any) -> bool:
     options = model.offset or model.lfp or model.zi or model.hr != 1
     windows = np.any(np.isfinite(np.asarray(model.surv_data.t)))
     return not (options or model._user_fixed_idx() or windows)
-
-
-def _of_a_larger_family(name: str, rows: Any, exists: bool) -> str:
-    """The theorem of the GeneralizedGamma or the ExpoWeibull."""
-    if exists:
-        return f"{_LARGER_PAGE}: Theorem 1"
-    if meeting_time(rows) is not None:
-        return f"{_LARGER_PAGE}: Theorem 2"
-    if rows.one_sided:
-        return f"{_LARGER_PAGE}: Theorem 3"
-    if name == "GeneralizedGamma_" and np.all(rows.start == rows.end):
-        # (failures alone have a ceiling of their own, not on the page)
-        return ""
-    return f"{_LARGER_PAGE}: Theorem {_LARGER[name]}"
 
 
 def _theorem_of_rows(model: Any, exists: bool) -> str:
@@ -186,7 +170,7 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
     name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
     if name in _LARGER and _without_options(model):
-        return _of_a_larger_family(name, rows, exists)
+        return theorem_of(model, exists)
     if not _share_alone(model):
         return ""
     if name in ("Exponential_", "Rayleigh_"):

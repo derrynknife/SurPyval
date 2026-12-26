@@ -90,6 +90,11 @@ class Law:
         rounding."""
         return _log_between(self, w1, w2, shape)
 
+    def pace(self, shape: npt.NDArray) -> npt.NDArray:
+        """How fast the variable in whose unit the density turns a corner (the
+        log of a Gamma variable, say) moves with ``w``."""
+        raise NotImplementedError
+
     def size(self, shape: npt.NDArray) -> npt.NDArray:
         """That of the terms that ``log g`` is a sum of, beside its own."""
         return np.zeros(np.shape(shape))
@@ -166,8 +171,9 @@ def _log_between(
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The log of the chance between ``w1`` and ``w2``, and its rounding.
     A narrow range by an integral (24 nodes: exact to rounding where the
-    log density changes by no more than about 2), the others as the
-    difference of the smaller two tails."""
+    log density changes by no more than about 2, and the density's own
+    variable by no more than 3: small slopes at both ends can have a corner
+    between them), the others as the difference of the smaller two tails."""
     log_s1, log_f1 = law.tails(w1, q)
     log_s2, log_f2 = law.tails(w2, q)
     by_s = log_s1 < log_f2
@@ -181,7 +187,7 @@ def _log_between(
     ) / share
     half = 0.5 * (w2 - w1)
     steep = np.maximum(np.abs(law.slope(w1, q)), np.abs(law.slope(w2, q)))
-    narrow = half * (1 + steep) <= 1
+    narrow = (half * (1 + steep) <= 1) & (2 * half * law.pace(q) <= 3)
     if np.any(narrow):
         a, h, q = w1[narrow], half[narrow], q[narrow]
         mid = a + h
@@ -191,9 +197,9 @@ def _log_between(
         near = peak + np.log(h * (inside @ _WEIGHTS))
         far[narrow] = near
         # (the range's width loses the digits of its ends)
-        error[narrow] = 32 * EPS * (1 + np.abs(peak)) + 4 * EPS * (
-            np.abs(w1[narrow]) + np.abs(w2[narrow])
-        ) / (2 * h)
+        error[narrow] = 32 * EPS * (
+            1 + np.abs(peak) + law.size(q)
+        ) + 4 * EPS * (np.abs(w1[narrow]) + np.abs(w2[narrow])) / (2 * h)
     return far, error
 
 

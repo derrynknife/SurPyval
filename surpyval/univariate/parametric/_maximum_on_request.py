@@ -6,13 +6,18 @@ maximum can be shown, in 0.3 to 5 seconds."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import as_weighted
+
+#: Where the theorems are
+PAGE = "proofs/larger_families"
 
 
 class Shown(NamedTuple):
@@ -187,6 +192,35 @@ def _plain(model: Any) -> bool:
     )
 
 
+def named(number: int) -> str:
+    """The theorem of that number on the page, once somebody who did not write
+    its proof has read it; else ``""``."""
+    by = f"{PAGE}: Theorem {number}"
+    return by if is_read(by) else ""
+
+
+def theorem_of(model: Any, exists: bool) -> str:
+    """The theorem that a plain fit's data have a best answer by, or none
+    (:func:`named`); ``""`` for a GeneralizedGamma that has none on failures
+    alone, whose own ceiling is not on the page."""
+    from ._maximum_exists import failure_ranges, meeting_time
+
+    name = type(model.dist).__name__
+    if name == "Beta4_":
+        return "" if exists else named(14)
+    rows = failure_ranges(model.dist, model.surv_data)
+    if meeting_time(rows) is not None:
+        return named(2)
+    if exists:
+        return named(1)
+    if rows.one_sided:
+        return named(3)
+    if name == "ExpoWeibull_":
+        return named(12)
+    alone = bool(np.all(rows.start == rows.end))
+    return "" if alone else named(7)
+
+
 def one_sample_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of a ``Parametric``: what :func:`shown` says.
 
@@ -213,11 +247,15 @@ def one_sample_check(model: Any) -> MaximumCheck:
         )
     if said.gap is not None:
         gap = as_weighted(said.gap, data.n, data.w)
-        return MaximumCheck.proven(float(gap or 0.0), said.reason)
+        check = MaximumCheck.proven(float(gap or 0.0), said.reason)
+        number = {"GeneralizedGamma_": 6, "ExpoWeibull_": 11}
+        return replace(check, theorem=named(number[type(model.dist).__name__]))
     if said.exists is None:
         return MaximumCheck.not_known(said.reason)
     made = MaximumCheck.exists if said.exists else MaximumCheck.none
-    return made(said.reason)
+    return replace(
+        made(said.reason), theorem=theorem_of(model, bool(said.exists))
+    )
 
 
 def beta4_exists(model: Any) -> Existence:
@@ -232,5 +270,5 @@ def beta4_exists(model: Any) -> Existence:
     said = shown(model.dist, model.surv_data, model.params)
     if said is None:
         return Existence(None)
-    page = "proofs/larger_families: Theorem 14" if said.exists is False else ""
-    return Existence(said.exists, said.reason, page)
+    by = theorem_of(model, False) if said.exists is False else ""
+    return Existence(said.exists, said.reason, by)

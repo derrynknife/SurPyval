@@ -10,6 +10,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric import _expo_weibull_maximum as E
+from surpyval.univariate.parametric import _generalized_f_maximum as F
 from surpyval.univariate.parametric import _generalized_gamma_censored as G
 from surpyval.univariate.parametric import _shape_profile as P
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -160,3 +161,61 @@ def test_what_is_proven_holds_in_60_digits(name):
             fit = exact(law, data.rows, module.member(data, model.params))
         assert top - fit <= 1e-6
     assert settled >= 6
+
+
+def two_shapes(w, x, law):
+    """The GeneralizedF's chances past ``w`` and up to it, as ``law`` places
+    ``w``: one by the incomplete beta at an argument up to 1/2, where it keeps
+    its digits, and the other as what is left."""
+    s1, s2, mean, sd = (float(v[0]) for v in law._of(np.array([x])))
+    z = mp.mpf(mean) + mp.mpf(sd) * w
+    if z < 0:
+        low = mp.betainc(s1, s2, 0, 1 / (1 + mp.exp(-z)), regularized=True)
+        return 1 - low, low
+    high = mp.betainc(s2, s1, 0, 1 / (1 + mp.exp(z)), regularized=True)
+    return high, 1 - high
+
+
+def chances(name, law, w, shape):
+    if name == "GeneralizedF":
+        return two_shapes(w, shape, law)
+    return FAMILIES[name][0](w, mp.mpf(shape))[1:]
+
+
+@pytest.mark.parametrize(
+    "name", ["GeneralizedGamma", "ExpoWeibull", "GeneralizedF"]
+)
+def test_the_chance_of_an_interval(name):
+    """Intervals from very narrow to wide about the corner of the density,
+    where its slopes at both ends are small: 24 nodes gave a log chance up to
+    6.5e-4 out there, and said that it was exact."""
+    rng = np.random.default_rng([20261249, len(name)])
+    shapes = {
+        "GeneralizedGamma": (0.02, 0.5, 3.0, 30.0, -100.0),
+        "ExpoWeibull": (-12.0, -8.0, -3.0, 0.0, 6.0),
+        "GeneralizedF": (0.0015, 0.0125, 0.1, 3.0, 300.0),
+    }[name]
+    given = 0
+    with mp.workdps(60), np.errstate(all="ignore"):
+        for i in range(250):
+            shape = shapes[i % 5]
+            law = P.Law()
+            if name == "GeneralizedF":
+                law, shape = F._TwoShapes(shape), rng.uniform(-3, 3)
+            else:
+                law = FAMILIES[name][2]
+            width = 10 ** rng.uniform(-5, 0.5)
+            first = rng.normal(0, 1) - width * rng.uniform()
+            ends = np.array([first]), np.array([first + width])
+            got, error = law.between(*ends, np.array([shape]))
+            if not np.isfinite(got[0] + error[0]):
+                continue
+            one, two = (
+                chances(name, law, mp.mpf(float(w[0])), shape) for w in ends
+            )
+            inside = max(one[0] - two[0], two[1] - one[1])
+            if not inside > mp.mpf(10) ** -40:
+                continue
+            assert abs(got[0] - mp.log(inside)) <= error[0], (shape, *ends)
+            given += 1
+    assert given > 150

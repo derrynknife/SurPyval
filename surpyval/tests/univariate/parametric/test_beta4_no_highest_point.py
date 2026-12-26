@@ -41,7 +41,7 @@ def everything(x, c):
         lambda: model.param_cb("alpha"),
         lambda: model.quantile_cb([0.1]),
         lambda: model.cb(at, on="sf", method="lr"),
-        lambda: model.cb(at, on="sf", method="bootstrap", n_boot=5, seed=3),
+        lambda: model.cb(at, on="sf", method="bootstrap", n_boot=5, random_state=3),
     ):
         bound, more = told(ask)
         out.append(bound)

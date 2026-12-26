@@ -195,6 +195,9 @@ class _ExpoWeibull(Law):
         c = np.where(v < 1e-3, v / 2 + v * v / 12, v - 1 + r)
         return -((mu_r - r) * c + v) / _place(shape)[0] ** 2
 
+    def pace(self, shape: npt.NDArray) -> npt.NDArray:
+        return 1 / _place(shape)[0]
+
     def size(self, shape: npt.NDArray) -> npt.NDArray:
         return 4 * np.abs(shape)
 
@@ -372,7 +375,8 @@ def _beyond(rows: Rows, L: float, rho: float, a: float) -> float:
     # (an interval's chance below -L log L: e^{-K} for a unit, at most)
     apart = rows.units * float(np.exp(-0.5 * np.exp(L - 1)))
     out = float((t.value + t.error).max() + above[0]) + apart
-    # (the three points are where every bound is log-concave)
+    # (the best point, and so the three close to it, is where every bound is
+    # log-concave)
     ends = np.concatenate([rows.x, rows.l, rows.s, rows.e])
     lowest = float(np.min(top.rho[0] * ends - top.a[0], initial=0.0))
     if not lowest > -L * np.log(L) + 1:
@@ -581,6 +585,9 @@ class _Frechet(Law):
 
     def curve(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         return -np.exp(-w)
+
+    def pace(self, shape: npt.NDArray) -> npt.NDArray:
+        return np.ones(np.shape(shape))
 
     def exponents(self, shape: npt.NDArray) -> list[tuple]:
         return [(np.full(len(shape), -1.0), np.zeros(len(shape)))]

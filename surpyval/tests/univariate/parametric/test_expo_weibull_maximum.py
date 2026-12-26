@@ -177,19 +177,23 @@ def test_a_cell_is_above_every_profile_of_its_kind(known):
 def test_the_second_bound_holds_in_every_cell():
     """``v - c r + g (p D V - c) >= 0`` for ``p D <= 1`` and ``1 <= v_0 <=
     162``: with ``v = v_0 e^D`` and each of its parts taken at the end of a
-    cell that makes it least. (``c`` and ``V`` rise with ``v``, ``r`` falls.)
-    The margin is far above the rounding of doubles."""
+    cell that makes it least. (``c`` rises with ``v`` and ``r`` falls; ``V = c
+    m r + v``, ``m = mu - 1``, has ``m r`` at its own least.) The margin
+    is far above the rounding of doubles."""
 
     def r(v):
         return v / np.expm1(v)
 
     def least(low, high, u1, u2):
         """At least the left side for ``v_0`` from ``low`` to ``high`` and
-        ``p D`` from ``u1`` to ``u2``, ``p`` that of ``low``: less than its
-        own is no loss, as ``p D`` only helps."""
-        log_mu = np.log1p((low - 1) * np.expm1(low) / low)
-        p = E._A0 - 1 + E._A1 * log_mu
-        D1, D2 = u1 / p, u2 / p
+        ``p D`` from ``u1`` to ``u2``. ``p`` rises with ``v_0``, so ``D`` is
+        from ``u1`` over that of ``high`` to ``u2`` over that of ``low``."""
+
+        def p(v0):
+            log_mu = np.log1p((v0 - 1) * np.expm1(v0) / v0)
+            return E._A0 - 1 + E._A1 * log_mu
+
+        D1, D2 = u1 / p(high), u2 / p(low)
         v1, v2 = low * np.exp(D1), high * np.exp(D2)
         # m r = (v_0 - 1) r(v) / r(v_0), and r(v) / r(v_0) falls with v_0
         # at a D
@@ -300,7 +304,7 @@ def test_a_fit_is_proven_with_any_censoring(kind, size):
             model = fitted(data)
         except NoFiniteMaximumError:
             continue
-        seen = P.scaled(*rows_of(data))
+        seen = P.scaled(*rows_of(data)[:3])
         shown = E.gap(seen, model.params, PROVEN_WITHIN)
         if shown is None:
             continue
@@ -317,7 +321,7 @@ def test_a_fit_is_proven_with_any_censoring(kind, size):
 def test_a_member_off_the_top_is_not_proven():
     data = sample("running", 80, 0)
     alpha, beta, mu = fitted(data).params
-    seen = P.scaled(*rows_of(data))
+    seen = P.scaled(*rows_of(data)[:3])
     for off in [(1.02 * alpha, beta, mu), (alpha, beta, 1.1 * mu)]:
         assert E.gap(seen, off, PROVEN_WITHIN) is None
 

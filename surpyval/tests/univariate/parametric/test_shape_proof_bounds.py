@@ -119,11 +119,22 @@ def two_tailed(rows, p, rate, peak):
     return out + np.sum(rows.n_i * np.log(inside))
 
 
+def wide_rows(seed):
+    """Failures and intervals up to thirty times as long as the age that they
+    begin at: some hold the corner of a law with two tails."""
+    rng = np.random.default_rng([20261250, seed])
+    low = np.exp(rng.normal(0, 1, 12))
+    high = low * (1 + 10 ** rng.uniform(-3, 1.5, 12))
+    high[:3] = low[:3]
+    return P.scaled(low, high, rng.integers(1, 7, 12)).rows, rng
+
+
+@pytest.mark.parametrize("rows_from", [rows_of, wide_rows])
 @pytest.mark.parametrize("seed", range(6))
-def test_the_laws_with_two_tails(seed):
+def test_the_laws_with_two_tails(seed, rows_from):
     """What bounds them at one share ``p``, from the smallest ``s`` tried and
     the next, against the laws on a grid of places and rates."""
-    rows, rng = rows_of(seed)
+    rows, rng = rows_from(seed)
     x = rng.uniform(-2.5, 2.5, 3)
     _, top = best(G._LAW, rows, np.zeros(1) + 0.01)
     start = np.repeat(top.rho, 3), np.repeat(top.a, 3)

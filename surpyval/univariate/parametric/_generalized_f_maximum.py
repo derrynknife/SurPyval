@@ -140,6 +140,14 @@ class _TwoShapes(Law):
         z = mean + sd * w
         return -self.s * sd**2 * expit(z) * expit(-z)
 
+    def pace(self, shape: npt.NDArray) -> npt.NDArray:
+        return self._of(shape)[3]
+
+    def size(self, shape: npt.NDArray) -> npt.NDArray:
+        s1, s2, mean, sd = self._of(shape)
+        terms = np.abs(betaln(s1, s2)) + np.abs(np.log(sd))
+        return 2 * terms + self.s * (1 + np.abs(mean))
+
     def exponents(self, shape: npt.NDArray) -> list[tuple]:
         return []
 

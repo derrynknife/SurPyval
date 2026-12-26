@@ -108,6 +108,9 @@ class _GeneralizedGamma(Law):
     def curve(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         return -np.exp(shape * w)
 
+    def pace(self, shape: npt.NDArray) -> npt.NDArray:
+        return np.abs(shape)
+
     def exponents(self, shape: npt.NDArray) -> list[tuple]:
         return [(shape, np.zeros(len(shape)))]
 

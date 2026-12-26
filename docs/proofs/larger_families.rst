@@ -278,9 +278,13 @@ By Theorem 4 below :math:`\Lambda'' \le N c''` in :math:`k`. So a peak that stan
 :math:`\delta` above a valley is at least :math:`\sqrt{2 \delta / (N \max c'')}` from
 it, with the largest :math:`c''` between the two: at the valley the slope is 0, and
 from there :math:`\Lambda` rises by at most :math:`N \max c'' \, (k - k_0)^2 / 2`.
-On a closed range of shapes there are finitely many, or :math:`\Lambda` is constant: it
-is analytic, as the best place and spread are where a strictly concave analytic function
-has the slope 0. The same holds for the ExpoWeibull by Theorems 8 and 9.
+On a closed range of :math:`k > 0` there are finitely many, or :math:`\Lambda` is
+constant there: it is analytic, as the best place and spread are where an analytic function
+has the slope 0 and a second derivative below 0 in every direction. (For a failure that is
+plain. For a range, Lemma 4 with :math:`h = \log g` bounds it by the mean of
+:math:`h_{tt} v^2`, and :math:`v` is not 0 where an end moves.) For a range of :math:`Q`
+that holds 0 this is *not proven*: there :math:`\Lambda` is smooth, but :math:`c_w` is
+not analytic. The same holds for the ExpoWeibull by Theorems 8 and 9.
 
 *Two can be equally good.* On ages whose logs lie evenly about a middle,
 :math:`Q` and :math:`-Q` are equally likely, so a best answer with
@@ -538,7 +542,7 @@ the rows. For :math:`0 < k \le 1` the density of :math:`u` is at most
 (Euler's constant), and the chance past 0 is at most :math:`e^{\gamma k} k / e`. So
 over its value for the law a row's highest value is higher by at most
 
-- :math:`\gamma k` for a failure before :math:`m`;
+- :math:`\gamma k` for a failure or a unit found failed before :math:`m`;
 - :math:`\gamma k + k \bar h (\log (k \bar h) - 1)`, :math:`\bar h = 1 - \lambda_T`,
   for one at :math:`m`: the highest value of :math:`\bar h u - e^{u / k}`;
 - :math:`\gamma k + (1 + t) k / e` for any other row with a beginning, where
@@ -676,10 +680,14 @@ With :math:`(\mu - 1) \kappa = v - 1 - g` it is to be shown that :math:`V - c^2 
 1`, as :math:`V \ge v \ge c` and :math:`c \kappa \le v - c \le v`. The rest,
 :math:`0 \le p D \le 1` and :math:`1 \le v_0 = e^{z_0} \le 162`, which is
 :math:`0 \le \log \mu \le 160`, is a bounded set of two numbers.
-*This step rests on a computation:* that set is covered by rectangles, and on each the
-expression is bounded from below with every part taken at the end that makes it least
-(:math:`c` and :math:`V` rise with :math:`v`, and :math:`\kappa(v) / \kappa(v_0)`
-falls with :math:`v_0` at a fixed :math:`D`). Every rectangle has a bound above
+*This step rests on a computation:* that set is covered by rectangles in
+:math:`(v_0, p D)`, and on each the expression is bounded from below with every part
+taken at the end that makes it least. :math:`p` rises with :math:`v_0`, so :math:`D` goes
+from the least :math:`p D` over the largest :math:`p` to the largest over the least.
+:math:`c` rises with :math:`v` and :math:`\kappa` falls. :math:`V` is taken as :math:`c
+\, (\mu - 1) \kappa + v`, with :math:`(\mu - 1) \kappa(v) = (v_0 - 1) \kappa(v) /
+\kappa(v_0)` at its own least end: that ratio falls with :math:`D`, and with
+:math:`v_0` at a fixed :math:`D`. Every rectangle has a bound above
 :math:`10^{-3}`, in double precision (``test_the_second_bound_holds_in_every_cell``).
 :math:`\blacksquare`
 
@@ -759,8 +767,8 @@ is :math:`\mu \log (1 - 1 / \mu) \le -1` with the slope :math:`1 / (1 - 1 / \mu)
 :math:`w / \lambda \le 0` for :math:`w \le 0`; and for :math:`w \ge 0` it is above.)
 
 So no row adds more than 0 beside :math:`E \log \rho`, and a row whose range ends at
-:math:`w < 0`, or begins at :math:`w > 0`, adds at most :math:`n_i (2 - \frac{14}{15}
-|w|)`. Take the row with the earliest end and the one with the latest beginning. In
+:math:`w < 0`, or begins at :math:`w > 0`, adds at most :math:`n_i \min(0, 2 -
+\frac{14}{15} |w|)`, which is at most :math:`\nu` times the same. Take the row with the earliest end and the one with the latest beginning. In
 :math:`w` the second is :math:`\rho d` past the first, so the parts of the two that
 count add up to at least :math:`\rho d`, and
 
@@ -951,7 +959,9 @@ known function, and adds it to the side that makes a claim harder. Those bounds 
 It is taken as :math:`4 \cdot 10^{-13}` for the GeneralizedGamma, :math:`10^{-13}` for the
 ExpoWeibull, :math:`10^{-12}` for the functions of Theorem 10 and :math:`10^{-11}` for
 the GeneralizedF, each a few times the largest error found against arithmetic with many
-more digits. A fit said to be proven rests on these numbers.
+more digits. The chance of an interval is the difference of two such chances, with their
+errors, or, where the interval is narrow on the scale of the density, an integral by 24
+nodes, whose error is measured too. A fit said to be proven rests on these numbers.
 
 What is not proven here
 -----------------------
