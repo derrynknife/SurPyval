@@ -38,7 +38,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
     "dist, x, c, extra",
     [
         # Families with no proof on these data
-        (sp.Gamma, LIVES, CENSORED, {}),
+        (sp.Gamma, LIVES, CENSORED, {"tl": 0.5}),
         (sp.Beta, UNIT, CENSORED, {}),
         (sp.GeneralizedGamma, LIVES, CENSORED, {}),
         # ... with a limited share, or zeros, on data that have none
@@ -63,10 +63,9 @@ def test_no_proof_is_not_proven_and_warns_of_nothing(dist, x, c, extra):
     "fit",
     [
         lambda z: sp.WeibullPO.fit(LIVES, z, c=CENSORED),
-        lambda z: sp.GammaAFT.fit(LIVES, z, c=CENSORED),
         lambda z: sp.WeibullAH.fit(LIVES, np.exp(z), c=CENSORED),
     ],
-    ids=["WeibullPO", "GammaAFT", "WeibullAH"],
+    ids=["WeibullPO", "WeibullAH"],
 )
 def test_a_regression_with_no_proof_is_not_proven(fit):
     z = np.random.default_rng([13, 3]).normal(size=(60, 1))
@@ -81,6 +80,7 @@ def test_a_regression_with_no_proof_is_not_proven(fit):
     [
         (sp.Weibull, LIVES, CENSORED, {}),
         (sp.Gamma, LIVES, None, {}),
+        (sp.Gamma, LIVES, CENSORED, {}),
         (sp.GeneralizedGamma, LIVES, None, {}),
         (sp.Exponential, LIVES, CENSORED, {"tl": 0.5}),
         (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
@@ -136,17 +136,22 @@ def test_the_word_changes_no_choice_and_no_bound():
     # ``fit_best`` ranks a fit that is not proven among the proven ones,
     # and its bounds are offered with no word said
     best, said = _fit(
-        sp.fit_best, LIVES, c=CENSORED, include=["Weibull", "Gamma"]
+        sp.fit_best,
+        LIVES,
+        c=CENSORED,
+        tl=0.5,
+        include=["Weibull", "Gamma"],
     )
     assert best.dist.name in ("Weibull", "Gamma") and said == []
-    gamma, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED)
+    gamma, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED, tl=0.5)
+    assert gamma.maximum == "not proven"
     for method in ("wald", "lr"):
         bound, said = _fit(gamma.cb, 5.0, on="sf", method=method)
         assert np.all(np.isfinite(bound)) and said == []
 
 
 def test_the_word_survives_a_save():
-    model, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED)
+    model, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED, tl=0.5)
     saved = model.to_dict()
     assert saved["maximum"] == "not proven" and "maximum_gap" not in saved
     again = sp.Gamma.fit(LIVES, c=CENSORED).from_dict(saved)

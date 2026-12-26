@@ -31,6 +31,11 @@ parameter at a value is, where it is a linear equation in them.
   range less that inside its window, which is the wider.
 - *Normal and LogNormal, exact failures in windows, Gamma and Beta, exact
   failures*: exponential families in their natural parameters.
+- *Gamma, any censoring*: with at least as many exact failures as censored
+  rows, or with its shape or its rate held (:func:`gamma_data`). With fewer
+  exact failures the likelihood is not known to be concave, and a fit is
+  proven by a ceiling over the shape (``fitters.gamma_proof``, which has the
+  argument).
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
@@ -322,6 +327,8 @@ def coordinates(
     known = _FAMILIES.get(family_of(dist))
     if known is None:
         return None
+    if known == (_NATURAL,) and family_of(dist) == "Gamma_":
+        known += _gamma_censored(data, fixed)
     kinds = kinds_of_data(data, dist.support)
     for each in known:
         if kinds <= each.data and set(fixed) <= set(each.held):
@@ -384,8 +391,9 @@ _LOG_RATES = {
 }
 #: A Gamma's shape ``k`` and ``k`` times the log of its mean, which a linear
 #: predictor times ``k`` adds to: the argument is that for the accelerated
-#: life models (:func:`life_coordinates`). With the shape held at a value
-#: they serve for any censoring; the rate held at one is no linear equation.
+#: life models (:func:`life_coordinates`), and ``fitters.gamma_proof`` has it
+#: for censored rows, on which they serve as :func:`gamma_data` says. The
+#: rate held at a value is no linear equation.
 _LOG_MEAN = Coordinates(
     frozenset({"exact"}),
     (1,),
@@ -393,6 +401,41 @@ _LOG_MEAN = Coordinates(
     lambda t: _both(t[1], t[1] * np.exp(-t[0] / t[1])),
     {0: lambda v: ((0.0, 1.0), v)},
 )
+
+
+def gamma_data(data: Any, shape_held: bool = False) -> frozenset:
+    """The kinds of rows on which a Gamma's log-likelihood is concave in
+    its shape ``k`` and ``k`` times the log of its mean: any where the shape
+    is held or ``data`` have, by weight, at least as many exact failures as
+    censored rows (``fitters.gamma_proof``, 1 and 2), and otherwise exact
+    failures alone.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.concave import gamma_data
+    >>> sorted(gamma_data(SurpyvalData([1, 2, 3], [0, 0, 1])))
+    ['exact', 'interval', 'left', 'right']
+    >>> sorted(gamma_data(SurpyvalData([1, 2, 3], [0, 1, 1])))
+    ['exact']
+    """
+    censored = sum(float(onp.sum(n)) for n in (data.n_r, data.n_l, data.n_i))
+    if shape_held or censored <= float(onp.sum(data.n_o)):
+        return _ANY
+    return frozenset({"exact"})
+
+
+def _gamma_censored(
+    data: Any, fixed: "dict[int, float]"
+) -> "tuple[Coordinates, ...]":
+    """The coordinates for a Gamma's censored rows (:func:`gamma_data`).
+    With the rate held it is the shape itself: the log of the chance of a
+    range has the second derivative ``Var(log x | range) - Var(log x)`` in
+    it, and the log of a Gamma age, whose density is log-concave, varies the
+    less in a range."""
+    if set(fixed) == {1}:
+        return (_NATURAL._replace(data=_ANY),)
+    return (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed)),)
 
 
 def regression_coordinates(
@@ -409,7 +452,7 @@ def regression_coordinates(
     kinds = kinds_of_data(data, dist.support)
     known = _LOG_RATES.get(family) or _FAMILIES[family]
     if family == "Gamma_":
-        known = (_LOG_MEAN._replace(data=_ANY) if 0 in fixed else _LOG_MEAN,)
+        known = (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed)),)
     k = 1 if family in _LOG_RATES else 2
     on_baseline = {i for i in fixed if i < k}
     scaled = kind in ("Accelerated Failure Time", "Distributional") and k == 2
@@ -566,10 +609,13 @@ def life_coordinates(
       \psi'(k) < 0`). The last is the perspective :math:`k f(u / k)` of the
       convex :math:`f(c) = c + x e^{-c}`, at :math:`u = k c`, and so convex
       in ``k`` and ``u`` together; and ``u`` is linear in :math:`k \theta`
-      with :math:`k \log k` in the constant's coordinate. A suspension is
-      not concave in these: with one, only a fit with the shape held is
-      proven (the log of a Gamma age has a log-concave density, and the log
-      rate is linear in :math:`\theta`).
+      with :math:`k \log k` in the constant's coordinate. A censored row is
+      a concave function of these plus a known one of ``k``, which the exact
+      failures make up for where they are at least as many
+      (:func:`gamma_data`; ``fitters.gamma_proof`` has the argument). With
+      fewer, only a fit with the shape held is proven here (the log of a
+      Gamma age has a log-concave density, and the log rate is linear in
+      :math:`\theta`).
 
     *Where the life itself is a sum* (``Linear``, ``GeneralLinear``), the
     same holds of the laws whose location is the life: Normal, Logistic and
@@ -602,6 +648,8 @@ def life_coordinates(
     summed = form.of_log == of_log
     held_life = {i for i in fixed if i >= k}
     kinds = kinds_of_data(data, dist.support)
+    if family == "Gamma_":
+        laws = (laws[0]._replace(data=gamma_data(data)), laws[1])
     for law in laws:
         if (
             kinds <= law.data

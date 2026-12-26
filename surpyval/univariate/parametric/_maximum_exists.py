@@ -139,6 +139,9 @@ rows ask of the law, with the rest of the argument as above:
   from both proves a maximum. Else the fit has to beat the limits.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
+- The shape or the rate of a Gamma fixed: the same, as the other alone only
+  moves the mass, and the log-likelihood is concave in it (the log of the
+  rate; ``fitters.concave``).
 - The position fixed (Weibull's alpha, a mu): the log-likelihood is
   concave in ``b`` of ``z = b (y - m)``. There is a maximum unless the
   fixed value lies in every row's range, or, on left and right censored
@@ -1241,9 +1244,12 @@ def _option_reader(
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
         return partial(_zero_inflated, family)
+    held, value = next(iter((fixed or {}).items()))
+    if name == "Gamma_":
+        # (either of the two only moves the mass earlier or later)
+        return partial(_spread_fixed, _GAMMA._replace(spread=held))
     if family is None:
         return None
-    held, value = next(iter((fixed or {}).items()))
     if held == family.spread:
         return partial(_spread_fixed, family)
     if held == family.position and np.isfinite(value):
