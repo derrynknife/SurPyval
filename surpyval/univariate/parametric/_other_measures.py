@@ -203,14 +203,14 @@ def _spaced(model: Any, params: Any) -> float:
 # -- least squares -----------------------------------------------------------
 
 
-def _points(model: Any) -> tuple:
+def _points(model: Any) -> "tuple[Any, Any]":
     from .fitters.mse import plotted_points
 
     data = model.data
     return plotted_points(data["x"], data["c"], data["n"], data["t"])
 
 
-def _squares(model: Any, points: tuple, params: Any) -> float:
+def _squares(model: Any, points: "tuple[Any, Any]", params: Any) -> float:
     x, p = points
     return float(np.sum((model.dist.ff(x, *params) - p) ** 2))
 
