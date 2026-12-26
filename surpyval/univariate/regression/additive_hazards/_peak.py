@@ -70,9 +70,15 @@ import numpy.typing as npt
 from scipy.special import log_ndtr
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils import box_proof
+from surpyval.utils import enclosures as en
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.weights import as_weighted
+
+from ..kinds import ADDITIVE_HAZARD
+from ._exists import searched
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 _HALF_LOG_2PI = 0.5 * float(np.log(2.0 * np.pi))
@@ -450,6 +456,7 @@ def look(data: Data, level: float, place: npt.NDArray) -> Peak:
 
 _NOT_HERE = "a higher fit with nearly the same baseline could not be ruled out"
 _FLAT = "a higher fit with a flatter baseline could not be ruled out"
+_GIVEN = "a parameter is held at a value, or the covariates are centred"
 _HELD = "a unit's hazard of 0 holds the fit, and is not looked at here"
 _OTHER = (
     "for this baseline, or rows such as these (found failed, entered late, or "
@@ -492,15 +499,10 @@ def check_model(model: Any) -> Peak:
     if model.held_at is not None:
         return Peak(None, None, None, _HELD)
     params = np.asarray(model.params, dtype=float)
-    names = sorted(model.model.param_map, key=model.model.param_map.get)
-    names += list(model.reg_model.phi_param_map)
-    if any(value != 0 for value in dict(model.fixed).values()):
-        return Peak(None, None, None, "a parameter is held at a value")
-    free = [
-        j
-        for j, name in enumerate(names)
-        if name not in model.fixed and np.isfinite(params[j])
-    ]
+    fitted = searched(model)
+    if fitted is None or fitted[1]:
+        return Peak(None, None, None, _GIVEN)
+    free = fitted[0]
     data = data_of(model.model, model.data, free)
     if data is None:
         return Peak(None, None, None, _OTHER)
@@ -517,3 +519,75 @@ def check_model(model: Any) -> Peak:
     s = found.up_to / data.unit
     shape = data.law.line is _of_shape
     return found._replace(up_to=s if shape else 1.0 / s)
+
+
+def _softplus_pair(z: Any) -> tuple:
+    return -en.softplus(-z), en.softplus(z)
+
+
+def _normal_pair(z: Any) -> tuple:
+    H = -en.log_ndtr(-z)
+    return z.square() * -0.5 - _HALF_LOG_2PI + H, H
+
+
+#: ``log h`` and ``H`` as :mod:`~surpyval.utils.enclosures` has them.
+_ENCLOSED = {
+    _gumbel: lambda z: (z, en.exp(z)),
+    _logistic: _softplus_pair,
+    _normal: _normal_pair,
+}
+
+
+def distance_of(model: Any) -> "float | None":
+    """How far a peak can be from the fit at most, in standard errors
+    (``utils.box_proof.local_maximum``); ``None`` where none is proven."""
+    fitted = searched(model)
+    if model.held_at is not None or fitted is None or fitted[1]:
+        return None
+    free, params = fitted[0], np.asarray(model.params, dtype=float)
+    data = data_of(model.model, model.data, free)
+    if data is None:
+        return None
+    k = int(model.model.k_dist)
+    a, s = data.place(params[:k])
+    beta = params[[j for j in free if j >= k]] * data.size
+    law = _ENCLOSED[data.law.terms]
+
+    def terms(p: Any) -> Any:
+        # (a, log s, and the coefficients)
+        s = en.exp(p[1])
+        _, H = law(p[0] + s * data.y)
+        log_h, _ = law(p[0] + s * data.y[data.failed])
+        hazard = en.exp(log_h + p[1] + data.log_J)
+        out = [-(H * data.n)]
+        for j in range(beta.size):
+            hazard = hazard + p[2 + j] * data.Z[:, j]
+            out.append(p[2 + j] * -float(data.T[j]))
+        return [en.log(hazard) * data.nf, *out]
+
+    with np.errstate(all="ignore"):
+        found = box_proof.local_maximum(terms, np.r_[a, np.log(s), beta])
+    return None if found is None else float(found.radius)
+
+
+def maximum_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of an additive hazards ``model``."""
+    if getattr(model, "kind", None) != ADDITIVE_HAZARD:
+        return MaximumCheck.not_known("")
+    distance = distance_of(model)
+    found = check_model(model)
+    if distance is None:
+        why = found.reason or "no peak could be proven beside the fit"
+        return MaximumCheck.not_known(why)
+    if found.up_to is None:
+        return MaximumCheck.peak(
+            distance, f"a peak is proven beside the fit; {found.reason}"
+        )
+    named = "scale of at least"
+    if _LAWS[family_of(model.model.dist)].line is _of_shape:
+        named = "shape of at most"
+    return MaximumCheck.peak(
+        distance,
+        f"no fit in that range is more than {found.gap:.3g} higher",
+        region=f"with a baseline {named} {found.up_to:.4g}",
+    )

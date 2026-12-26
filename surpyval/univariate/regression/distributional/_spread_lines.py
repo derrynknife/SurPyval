@@ -65,6 +65,7 @@ import numpy.typing as npt
 from scipy.special import log_ndtr
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -73,6 +74,7 @@ from surpyval.utils.weights import as_weighted
 from . import _by_groups, _links, _normal_spread
 from ._by_groups import Existence
 from ._concave import _full_rank
+from ._no_ceiling import has_no_ceiling
 from ._normal_spread import _SPREAD, AT_THE_FIT, Spread, Verdict  # noqa: F401
 
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
@@ -480,27 +482,35 @@ class Lines:
         good = np.isfinite(out) & (K > 0) & sound
         return np.where(good, out, np.inf), theta, value
 
+    def _tail(self, squares: float) -> float:
+        """The third step's ceiling at ``r = 0``, from the least sum of the
+        squares of some failures' distances from a plane."""
+        a, k = _FALLS.get(id(self.law), _FALLS_OTHERWISE)
+        # (sum n |r| >= sqrt(sum n^2 r^2) >= sqrt(least n * sum n r^2))
+        log_D = 0.5 * float(np.log(self.least_n * squares))
+        log_R = float(np.log(self.R * self.unit / k))
+        return self.R * (log_R - log_D - 1.0 + a)
+
+    def beyond(self, middle: npt.NDArray, half: npt.NDArray) -> float:
+        """A ceiling on ``P`` over the box ``middle`` and ``half`` by the third
+        step: it holds its digits where :meth:`over` loses them."""
+        W = self.failures.W
+        least = W @ middle - np.abs(W) @ half
+        tops = [
+            self._tail(squares) - self.R * e
+            for squares, e in self.failures.pairs(-least, 8)
+        ]
+        return min(tops, default=np.inf)
+
     def reach(self, level: float) -> "float | None":
         """How far off ``P`` is proven to be below ``level``, from there on."""
         pieces = self.failures.away()
         if pieces is None:
             return None
-        a, k = _FALLS.get(id(self.law), _FALLS_OTHERWISE)
         far = 1.0
         for found in pieces:
-            # (sum n |r| >= sqrt(sum n^2 r^2) >= sqrt(least n * sum n r^2))
             each = [
-                (
-                    self.R
-                    * (
-                        float(np.log(self.R * self.unit / k))
-                        - 0.5 * float(np.log(self.least_n * squares))
-                        - 1.0
-                        + a
-                    )
-                    - level
-                )
-                / (self.R * e)
+                (self._tail(squares) - level) / (self.R * e)
                 for squares, e in found
             ]
             far = max(far, min(each))
@@ -537,6 +547,8 @@ def _covered(
         if np.nanmax(value) > floor:
             return False, middle[int(np.nanargmax(value))]
         for j in np.flatnonzero(~(top <= floor)):
+            if f.beyond(middle[j], half[j]) <= floor:
+                continue
             i = int(np.argmax(half[j]))
             if not half[j, i] > 1e-9:
                 return False, None
@@ -717,6 +729,70 @@ def existence(bound: Any, data: Any, held: dict) -> Existence:
     return Existence(True)
 
 
+def _held_of(model: Any) -> dict:
+    """The parameters of a ``model`` that were not searched, with their
+    values (0 for a coefficient that the data do not determine)."""
+    lost = zip(model.parameter_names, model.params)
+    return {**dict(model.fixed), **{k: 0.0 for k, v in lost if np.isnan(v)}}
+
+
+def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+    """``maximum_exists`` of a distributional ``model``: :func:`existence`, and
+    ``_no_ceiling`` for data whose likelihood has no upper limit."""
+    bound = model.model
+    if hasattr(bound.dist, "latency"):
+        return None
+    held = _held_of(model)
+    found = existence(bound, model.data, held)
+    if found.exists is None and not held and len(bound.links) == 2:
+        on = bound._require_positions()
+        slopes = np.asarray(model.params, dtype=float)[-on[1].size :]
+        endless = has_no_ceiling(
+            bound.dist, bound.links, on, model.data, slopes
+        )
+        if endless is not None:
+            return not endless, (
+                "the spread can fall to 0 at one end of a covariate, and the "
+                "likelihood rises without limit"
+                if endless
+                else "no line goes through the failures at either end"
+            )
+    return found.exists, found.reason
+
+
+def maximum_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a distributional ``model``."""
+    if hasattr(model.model.dist, "latency"):
+        return MaximumCheck.not_known("")
+    found = check_model(model)
+    if found.gap is not None:
+        return MaximumCheck.proven(found.gap, "by ceilings over every spread")
+    if found.better is not None:
+        form = form_of(model.model, model.data, _held_of(model))
+        assert form is not None
+        params = np.array(model.params, dtype=float)
+        free = [
+            j
+            for j, name in enumerate(model.parameter_names)
+            if name not in _held_of(model)
+        ]
+        params[free] = form.fitted(found.better)
+        rise = float(model._neg_ll) - _neg_ll_at(model, params)
+        if rise > 0:
+            return MaximumCheck.beaten(
+                params, rise, "the proof met with a higher point", found.exists
+            )
+    if found.exists:
+        return MaximumCheck.exists(found.reason)
+    return MaximumCheck.not_known(found.reason)
+
+
+def _neg_ll_at(model: Any, params: npt.NDArray) -> float:
+    at = np.where(np.isnan(params), 0.0, params)
+    value = float(model.model.neg_ll(model.data, *at))
+    return as_weighted(value, model.data.n, model.data.w)
+
+
 def check_model(model: Any) -> Verdict:
     """What is proven of a fitted distributional ``model``: more than at its
     fit, for which this can take many times as long."""
@@ -725,10 +801,7 @@ def check_model(model: Any) -> Verdict:
     if model.maximum not in PASSED_CHECKS:
         return Verdict(None, None, "the search did not end at a maximum")
     names = list(model.parameter_names)
-    held = dict(model.fixed)
-    held.update(
-        {name: 0.0 for name, v in zip(names, model.params) if np.isnan(v)}
-    )
+    held = _held_of(model)
     if not isinstance(model.data, SurpyvalData):
         return Verdict(None, None, "the model has not kept its data")
     form = form_of(model.model, model.data, held)

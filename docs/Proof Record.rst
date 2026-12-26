@@ -44,10 +44,10 @@ The models of the conformance suite, by the two answers for the data that each i
      - 8
      - 76
    * - Known where the fit is proven
-     - 17
+     - 18
      - 55
      - 0
-     - 72
+     - 73
    * - The data decide it
      - 0
      - 0
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 137
+     - 137
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -472,6 +472,13 @@ Parametric regression
      - On some data: failures; with the shape ``fixed``, any censoring
      -
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
+     - Any censoring but intervals, without windows
+     - Likelihood
+     - Known where the fit is proven
+     - Yes
+     -
+     - ``univariate/regression/accelerated_life/_linear_life.py``
    * - ``AcceleratedLife`` with any other life model
      - Any
      - Likelihood
@@ -504,16 +511,16 @@ Parametric regression
      - Any
      - Likelihood
      - The data decide it: none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit
-     - No
-     - No
-     - ``univariate/regression/additive_hazards/_ridge.py``
+     - No: the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma
+     - On some data: failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit
+     - ``univariate/regression/additive_hazards/_ridge.py``, ``univariate/regression/additive_hazards/_exists.py``, ``univariate/regression/additive_hazards/_peak.py``
    * - ``Distributional`` regressions
      - Any
      - Likelihood
-     - Known where the fit is proven: with covariates on the spread there can be none
-     - On some data: with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma
+     - Known where the fit is proven
+     - On some data: with covariates on the parameter that sets the life and no other: any censoring for all but the Gamma, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; failures for a Gamma. With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread
      -
-     - ``univariate/regression/distributional/_concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/regression/distributional/_concave.py``, ``univariate/regression/distributional/_by_groups.py``, ``univariate/regression/distributional/_normal_spread.py``, ``univariate/regression/distributional/_spread_lines.py``, :doc:`Parametric Estimation`
    * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or Exponential
      - Failures and right censored rows
      - Likelihood
@@ -573,10 +580,10 @@ Parametric regression
    * - ``ExcessHazard``
      - Any
      - Likelihood
-     - Not known: some data proven to have none are refused
-     - No
+     - Known where the fit is proven
+     - On some data: one interval and covariates that name groups; no covariates; no population rate at the events. By ``maximum_check()``: one covariate, any intervals
      -
-     - ``univariate/regression/_no_maximum.py``
+     - ``univariate/relative/_excess_proof.py``
 
 *What the data need for a best answer to exist*
 
@@ -615,6 +622,11 @@ Parametric regression
   - *Just enough:* ``sp.AcceleratedLife(sp.Logistic, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])``
   - *Just short:* ``sp.AcceleratedLife(sp.Logistic, sp.life_models.Linear).fit([9, 4], Z=[1, 2])``
 
+- **AcceleratedLife of a Weibull, Exponential or LogNormal with Linear, or GeneralLinear of one stress** (Any censoring but intervals, without windows)
+
+  - *Enough:* At the lowest stress and at the highest, a unit that failed at a known age or was still running, and at some other stress one that failed or was found failed; and no straight line of life against stress through every failure: two failures at one stress at different ages, say. (An Exponential does not need the last.)
+  - *Just enough:* ``sp.AcceleratedLife(sp.Weibull, sp.life_models.Linear).fit([9, 7, 4], Z=[1, 1, 2])``
+
 - **RoystonParmar on any scale with covariates, RoystonParmarPH, RoystonParmarPO** (Any censoring)
 
   - *There is none where:* There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
@@ -627,8 +639,17 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
+  - *Enough:* For failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age.
   - *There is none where:* No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen.
+  - *Just enough:* ``sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])``, ``sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)``
   - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``
+
+- **Distributional regressions** (Any)
+
+  - *Enough:* Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life.
+  - *There is none where:* The covariates give each group a law of its own, and in some group one age explains every row; or, with one covariate on both parameters, some line goes through all the failures on one side of a value of it, and those are further from it, added up, than the failures on the other.
+  - *Just enough:* ``sp.WeibullDistributional.fit([4, 7, 5, 6], Z=[[0], [0], [1], [1]])``
+  - *Just short:* ``sp.WeibullDistributional.fit([4, 7, 5, 5], Z=[[0], [0], [1], [1]])``
 
 - **WeibullPromotionTimeCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
@@ -648,6 +669,11 @@ Parametric regression
 - **Service ageing** (Any)
 
   - *There is none where:* Some rate puts every exact failure at one effective age, with every other row consistent with a failure there (not for the Exponential); or, with the exponential rate, every failure is at the longest time since a service; or, with the power rate and both of its parameters free, some failure is.
+
+- **ExcessHazard** (Any)
+
+  - *Exactly when:* With one interval and covariates that name groups: for each group, add one over the population's rate at each event, and compare with the group's time watched. Either every group's sum is the larger, or none's is (the excess hazard is then 0). Without covariates that vary, nothing is needed.
+  - *There is none where:* The covariates separate the groups with more events, in that sense, than the population's rates explain from the others.
 
 Semi-parametric regression
 --------------------------

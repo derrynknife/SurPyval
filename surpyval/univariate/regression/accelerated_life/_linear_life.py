@@ -332,3 +332,52 @@ def line_of(
         return None
     line = Line(family, np.log(x), kind, n[kept], stress[:, 0])
     return line, _LAWS[family][1]
+
+
+def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+    """``maximum_exists`` of an accelerated life ``model`` whose life is a line
+    in one stress. There is a best answer if
+
+    - at the lowest stress, and at the highest, some unit failed at a known age
+      or was still running, and at some other stress one failed or was found
+      failed: as ``t`` goes to an end, either the first unit's ``z`` grows
+      without end or the other's falls without end, or ``b`` goes to 0, and
+      each takes the log-likelihood to minus infinity (the last with ``R log
+      b``; an Exponential has the first two alone); and
+    - no line goes through all the failures, so that ``b`` cannot grow without
+      end: two of one stress have different ages, or no line through the lives
+      at two stresses is that at a third. (An Exponential needs neither.)"""
+    if not hasattr(model.model, "life_model"):
+        return None
+    held = any(k != model.model.life_parameter for k in model.fixed)
+    found = line_of(model.model.dist, model.model.life_model, model.data, held)
+    if found is None:
+        return None
+    f, _ = found
+    failed, running, early = f.of
+    long, short = np.r_[failed, running], np.r_[failed, early]
+    for end in (0, f.w.size - 1):
+        if not np.any(f.level[long] == end) or not np.any(
+            f.level[short] != end
+        ):
+            return None, "a line's life may be best at 0 at one end"
+    if f.spread and _on_a_line(f):
+        return None, "one line may go through every failure"
+    return True, (
+        "failures or running units at both ends hold the line, and no line "
+        "goes through every failure"
+    )
+
+
+def _on_a_line(f: Line) -> bool:
+    """Whether a line may go through the lives of all the failures."""
+    at, y = f.level[f.of[0]], f.y[f.of[0]]
+    levels = np.unique(at)
+    if any(np.ptp(y[at == level]) > 1e-9 for level in levels):
+        return False
+    if levels.size < 3:
+        return True
+    life = np.exp([y[at == level][0] for level in levels])
+    w = f.w[levels]
+    line = life[0] + (life[-1] - life[0]) * (w - w[0]) / (w[-1] - w[0])
+    return bool(np.all(np.abs(line - life) <= 1e-9 * np.max(life)))

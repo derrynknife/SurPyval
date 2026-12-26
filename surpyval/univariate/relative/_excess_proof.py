@@ -84,6 +84,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
@@ -557,6 +558,48 @@ def one_covariate(problem: Any, level: float, at: float) -> Verdict:
     if low is not None and high is not None and _covered(f, least, low, high):
         return Verdict(False, None, _LIMIT)
     return Verdict(None, None, _LIMIT)
+
+
+def maximum_exists(model: Any) -> "tuple[bool | None, str] | None":
+    """``maximum_exists`` of an excess hazard ``model``: decided where its
+    rates share nothing, or no interval has more events than expected, and
+    ``False`` where the covariates separate the units."""
+    from .excess_hazard import _Problem
+
+    if model.__dict__.get("_data") is None or model.rate_table is None:
+        return None
+    kept = model._data.Z.shape[1]
+    kept = np.array(
+        [j for j in range(kept) if np.ptp(model._data.Z[:, j]) > 0], int
+    )
+    # (the columns that were aliased for the data's sake, not a rate of 0's)
+    if not np.all(model.rates == 0):
+        kept = np.setdiff1d(np.arange(model.coef.size), model.aliased)
+    problem = _Problem(model.rate_table, model._data, model.breaks, kept)
+    gone = no_excess(problem)
+    if gone.all():
+        return True, "no interval has more events than the rates explain"
+    if separated(problem, gone) is not None:
+        return False, (
+            "the covariates separate the units with more events than the "
+            "population's rates explain from the others"
+        )
+    apart = separate(problem)
+    if apart is not None and apart.exists:
+        return True, "every group's excess hazard has a best value of its own"
+    return None
+
+
+def maximum_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of an excess hazard ``model``."""
+    found = check(model)
+    if found.gap is not None:
+        return MaximumCheck.proven(found.gap, "by ceilings over every value")
+    if found.exists:
+        return MaximumCheck.exists(found.reason)
+    if found.exists is False:
+        return MaximumCheck.none(found.reason)
+    return MaximumCheck.not_known(found.reason)
 
 
 def check(model: Any) -> Verdict:

@@ -112,6 +112,8 @@ class Spread:
         self.loose = float(np.linalg.cond(X * root))
         self.X = np.linalg.qr(X * root)[0] / root
         self.ages = y
+        #: What :meth:`alone` said, by the units.
+        self.known: dict = {}
         #: The products of the columns, row by row.
         self.products = (self.X[:, :, None] * self.X[:, None, :]).reshape(
             len(y), -1
@@ -206,6 +208,35 @@ class Spread:
             out = np.maximum(out, top)
         return out + _ROUNDING * self.N * (1.0 + np.abs(shift))
 
+    def pairs(
+        self, most: npt.NDArray, count: int
+    ) -> "list[tuple[float, float]]":
+        """``(R, e)`` of the module's second step for up to ``count`` sets of
+        the units whose ``d'w`` is at most ``most``, below 0."""
+        below = np.unique(-most[most < -1e-6])
+        if below.size > count:
+            shares = np.linspace(0.0, 1.0, count)
+            below = np.quantile(below, shares, method="lower")
+        found = []
+        for e in below:
+            far = most <= -e
+            key = far.tobytes()
+            if key not in self.known:
+                self.known[key] = self.alone(far)
+            if self.known[key] > 0:
+                found.append((self.known[key], float(e)))
+        return found
+
+    def beyond(self, middle: npt.NDArray, half: npt.NDArray) -> float:
+        """A ceiling on ``P`` over the box ``middle`` and ``half`` by the
+        second step: it holds its digits where :meth:`over` loses them."""
+        most = self.W @ middle + np.abs(self.W) @ half
+        tops = [
+            float(self.level(np.array(R))) - self.N * e
+            for R, e in self.pairs(most, 8)
+        ]
+        return min(tops, default=np.inf)
+
     def away(self) -> "list[list[tuple[float, float]]] | None":
         """The pairs ``(R, e)`` of the module's second step that hold over
         each of some pieces of the faces of the cube of directions, which
@@ -218,24 +249,12 @@ class Spread:
                 middle[j], half[j] = way, 0.0
                 todo.append((middle, half))
         out: list = []
-        known: dict = {}
-        shares = np.linspace(0.0, 1.0, _THRESHOLDS if q == 1 else 5)
         for _ in range(2000):
             if not todo:
                 return out
             middle, half = todo.pop()
             most = self.W @ middle + np.abs(self.W) @ half
-            below = np.unique(-most[most < -1e-6])
-            if below.size > shares.size:
-                below = np.quantile(below, shares, method="lower")
-            found = []
-            for e in below:
-                far = most <= -e
-                key = far.tobytes()
-                if key not in known:
-                    known[key] = self.alone(far)
-                if known[key] > 0:
-                    found.append((known[key], float(e)))
+            found = self.pairs(most, _THRESHOLDS if q == 1 else 5)
             if found:
                 out.append(found)
                 continue
@@ -283,6 +302,8 @@ def _covered(f: Spread, floor: float, far: float, most: int) -> bool:
         middle, half = (np.array(part) for part in zip(*now))
         top = f.over(middle, half)
         for j in np.flatnonzero(~(top <= floor)):
+            if f.beyond(middle[j], half[j]) <= floor:
+                continue
             i = int(np.argmax(half[j]))
             if not half[j, i] > 1e-9:
                 return False
