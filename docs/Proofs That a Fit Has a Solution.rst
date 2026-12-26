@@ -373,7 +373,7 @@ that :math:`p` counts standard errors; the proof holds for any. The slopes becom
 :math:`S^{\mathsf T} \nabla \ell`. With :math:`d` parameters the code takes
 :math:`d + 1` points :math:`p_j = \hat g_0 + \eta \, e_j`. The :math:`e_j` are the
 corners of a regular simplex, each of length 1, :math:`\eta` is :math:`10^{-4}`,
-or :math:`10^{-5}` or :math:`5 \cdot 10^{-4}` where that gives no proof, and
+or :math:`10^{-5}` or :math:`5 \cdot 10^{-4}` where the points fail the check below, and
 :math:`\hat g_0` is the computed slope at the fit. It accepts the points only if
 the computed slopes there satisfy
 :math:`|\hat g_j + \eta e_j| < \eta / (2 d)`.
@@ -403,7 +403,22 @@ some :math:`j` has :math:`-u^{\mathsf T} \eta e_j \ge \eta / d`, and then
     \le \max_j \left( |\hat g_0 - \hat g_j| + 2 \rho \right) |p_j| .
     \quad \blacksquare
 
-This number, with :math:`\rho = \eta / (4 d)`, is reported as
+**Corollary.** *Let* :math:`B` *be that number and*
+:math:`r = \eta / d - \max_j |\hat g_j + \eta e_j| - \rho`, *which is above 0. Then*
+:math:`\ell` *is lower than at the fit wherever* :math:`|p| > B / r`.
+
+*Proof.* The proof above shows that for every :math:`u` of length 1 some :math:`j`
+has :math:`u^{\mathsf T} g_j \ge r`. Take :math:`u = -p / |p|`. The tangent plane at
+that :math:`\theta_j` is at most :math:`B` above the fit at :math:`p = 0`, and has
+fallen by :math:`r |p| > B` at :math:`p`. :math:`\blacksquare`
+
+So where that ball lies in the parameter space, :math:`\ell` has a highest point,
+and it is in the ball. The code checks this as well, for a simplex that holds the
+ball. For other models whose log-likelihood is concave, and with slopes computed as
+well as assumed here, it shows that there is a highest point even where no condition
+on the data is proven.
+
+The number of Theorem 6, with :math:`\rho = \eta / (4 d)`, is reported as
 ``model.maximum_gap`` (raised to the last digit that the log-likelihood itself is
 held to, where that is more). Where it is at most :math:`10^{-6}` the fit is
 ``"verified"``.

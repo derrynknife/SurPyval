@@ -692,7 +692,7 @@ within the peak's* ``within`` *of* :math:`\hat\theta`.
 author gave* ``continuous=True``, :math:`L` *is continuous on* :math:`R` *as a function with values in*
 :math:`[-\infty, \infty)`.
 
-``"unfinished"`` *states nothing.*
+(``"unfinished"`` *states nothing.*)
 
 *Proof.* (a) The answer is given only if the division ended, :math:`\Omega \le K`, and
 :math:`g = \max(\Omega - \underline{L}, \; C - \underline{L}, \; \gamma^2 / [2 (1 - e)], \; 0)`, rounded up, is at

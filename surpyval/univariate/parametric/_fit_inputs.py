@@ -429,6 +429,17 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
+        if region is not None and self.name == "Uniform":
+            x = np.asarray(surv_data.x, dtype=float)
+            if x.ndim == 1 and np.min(x) < np.max(x):
+                # (no time explains these: the first is at its own limit)
+                raise NoFiniteMaximumError(
+                    "The Uniform likelihood has no maximum on this data: the "
+                    f"first failure ({np.min(x):g}) is at the end of its own "
+                    "window (x equal to its tr), and its density there grows "
+                    "without end as the lower end of the distribution comes "
+                    "up to it. Check that tr, or leave the row out."
+                )
         if region is not None:
             raise NoFiniteMaximumError(
                 f"The {self.name} likelihood has no maximum on this data: "

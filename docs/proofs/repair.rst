@@ -28,8 +28,8 @@ that G1 uses, are in :doc:`../Proofs That a Fit Has a Solution`.
      - Exactly when (Theorem 3)
      - Weibull: more than one, the most not known (Theorem 6). Rayleigh, memory
        1, no covariates: one (Theorem 7)
-     - No covariates, or groups: Theorems 8 and 11. One number: conditional
-       (Theorem 13)
+     - No covariates, or groups: Theorems 8 and 11. One number: with
+       boxes (Theorem 13)
    * - Kijima I and II: Weibull, Rayleigh; any covariates
      - Exactly when (Theorems 4 and 5)
      - The same (Theorem 7: Kijima I)
@@ -37,18 +37,19 @@ that G1 uses, are in :doc:`../Proofs That a Fit Has a Solution`.
    * - ARI, any memory: power law, Duane, CoxLewis; any covariates
      - Exactly when (Theorem 12)
      - More than one, the most not known
-     - Conditional (Theorem 13)
+     - With boxes (Theorem 13)
    * - An Exponential life (ARA, Kijima)
      - Yes, for every repair alike
      - Not one: every repair is as good
-     - Closed form
+     - Closed form (Theorem 18)
    * - Any other life
      - Not proven. Data with none: Theorems 1 (G1), 16 and 17
      - Not known
      - Not proven
 
-"Conditional" means that the search in boxes it rests on
-(:mod:`surpyval.utils.box_proof`) has its own proof, which is not on this page.
+"With boxes" means that it also rests on Theorem 5 of
+:doc:`/proofs/general_prover`, the proof of the search in boxes
+(:mod:`surpyval.utils.box_proof`).
 
 The data and the likelihoods
 ----------------------------
@@ -488,9 +489,16 @@ point if :math:`\bar d < D` and none if :math:`\bar d > D`. If they are equal
 :math:`P` tends to a finite number, and there is one if and only if some
 :math:`q` does as well as that number. (The code says "not known" there.)
 
-**The Exponential life.** :math:`b = 1`, :math:`J_r = x_r`, and :math:`L` does not
-depend on :math:`q`: a Poisson regression of constant rate, without covariates
-highest at :math:`k = N / \sum x_r`. Every :math:`q` is as good.
+**Theorem 18.** (an Exponential life). *The ARA and Kijima likelihoods of an
+Exponential life do not depend on* :math:`q`. *They have a highest value if and only if
+the covariates do not separate, and it is reached at every* :math:`q`. *Without
+covariates it is* :math:`N \log(N / \sum x_r) - N`, *at* :math:`k = N / \sum x_r`.
+
+*Proof.* :math:`b = 1`, so :math:`J_r = u_r - v_r = x_r` and :math:`(b - 1) \log u_r =
+0`: :math:`L = \sum_F \eta_r - \sum_r e^{\eta_r} x_r`. If the covariates separate no
+point is the highest, as in Theorem 3. If they do not, the case of :math:`b` between
+0 and :math:`\infty` in the proof of that theorem gives a highest point. Lemma 2 gives
+the value. :math:`\blacksquare`
 
 **Other lives.** Say that a life *gathers* if for every time :math:`\tau` some
 members of it have a density at :math:`\tau` that grows without limit, a chance of
@@ -1103,8 +1111,9 @@ of* :math:`\mathcal R` *has* :math:`L \ge V'` *there is a highest point.*
 :math:`\mathcal R`. :math:`\blacksquare`
 
 :math:`V` comes from :mod:`surpyval.utils.box_proof`, a computation with ranges
-that hold every value: *its own argument is not on this page, and this theorem is
-conditional on it.* :math:`V'` is worked out here.
+that hold every value. That it holds, with the rounding, is Theorem 5 (a) of
+:doc:`/proofs/general_prover`, whose :math:`\Omega` is :math:`V'` here, and
+:math:`R` is :math:`\mathcal R`. :math:`V'` is worked out below.
 
 - *ARI, large* :math:`b`. With each value of :math:`z` given a scale of its own (no
   less likely, Lemma 2), :math:`E \ge (M^b / b) \, [1 - r^b - b (1 - r) r^{b-1}]`,
