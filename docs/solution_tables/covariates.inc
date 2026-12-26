@@ -11,10 +11,10 @@
      - In the package
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*
-     - Condition checked, fit shown to be the best (written, not read: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`): any censoring. Failures and running units with left truncation: condition checked, fit argued. Other truncation: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`): any censoring. Failures and running units with left truncation: condition checked, fit argued. Other truncation: open
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - As above. *Exact, argued.*
-     - Condition checked, fit shown to be the best (written, not read: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`): any censoring. Truncation: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`): any censoring. Truncation: open
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``
      - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
      - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
@@ -29,16 +29,16 @@
      - Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open
    * - ``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``; ``PH(Gompertz)``
      - As above. *Exact.*
-     - Condition checked, fit shown to be the best (written, not read: :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 7 </proofs/regressions>`): any censoring; for the Gompertz failures and running units. Else open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 7 </proofs/regressions>`): any censoring; for the Gompertz failures and running units. Else open
    * - ``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``
      - With covariates that only name groups, and a failure in each: no age in each group, all above 0 or all below it, explains every row, and the age 0 explains no group. *Exact.*
-     - Condition checked, fit shown to be the best (written, not read: :doc:`Theorem 8 </proofs/regressions>`) for such covariates. With a measured covariate: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 8 </proofs/regressions>`) for such covariates. With a measured covariate: open
    * - ``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``
      - A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*
-     - Known from the data (written, not read: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`), and most fits shown to be the best, by ``model.maximum_check()`` only: any censoring. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`), and most fits shown to be the best, by ``model.maximum_check()`` only: any censoring. Truncation: open
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say
-     - Known from the data (written, not read: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`), and most fits shown to be the best, by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`), and most fits shown to be the best, by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
    * - The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``
      - *None* where there is such a direction
      - Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)

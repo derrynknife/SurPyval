@@ -8,87 +8,82 @@ the page by its path under ``docs`` without ``.rst``.
 """
 
 import re
-
-_FIRST = "Proofs That a Fit Has a Solution"
-_SHARE = "proofs/limited_share"
-_AGEING = "proofs/equivalence_ageing"
-_REPAIR = "proofs/repair"
-_GROWTH = "proofs/growth"
-_COPULAS = "proofs/copulas"
-_FRAILTY = "proofs/frailty"
-_RECURRENT = "proofs/recurrent_frailty"
-_CURVES = "proofs/nonparametric"
-_OTHER = "proofs/other_measures"
-_ADDITIVE = "proofs/additive_distributional"
-_ADDITIVE_WEIBULL = "proofs/additive_weibull"
-_COUNTS = "proofs/counts"
-_LARGER = "proofs/larger_families"
-_WINDOWS = "proofs/truncated"
+from collections.abc import Iterator
 
 #: The theorems whose proofs somebody who did not write them has read, as
-#: they now stand, and found to hold. A theorem or a proof that is changed
-#: comes off this list until it is read again.
+#: they now stand, and found to hold, a line for each page. A theorem or a
+#: proof that is changed comes off until it is read again. A page can be here
+#: before its file is: ``python scripts/proof_record.py --pages`` names those
+#: that are missing.
+_READ = {
+    "Proofs That a Fit Has a Solution": "1-6; Lemma 1-2",
+    "proofs/additive_distributional": (
+        "A1-A11, E2-E8, D1-D6, L1-L4; Lemma A1, E1"
+    ),
+    "proofs/additive_weibull": "1-10; Lemma 1",
+    "proofs/copulas": "1-15; Lemma 1-9",
+    "proofs/counts": "1-20, 5a, 15a, 15b, 15c; Lemma 1-5",
+    "proofs/degradation_joint": "1-21",
+    "proofs/equivalence_ageing": "1-14, 4a, 4b; Proposition 1",
+    "proofs/frailty": "1-18, 9a, 13a, 17a; Lemma 1-5",
+    "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
+    "proofs/general_prover": "1-8; Lemma 1-5",
+    "proofs/growth": "1-23, 4a, 9a, 15a, 15b, 19a; Lemma 1-6",
+    "proofs/growth_covariates": "1-3",
+    "proofs/larger_families": "1-14; Lemma 1-7",
+    "proofs/limited_share": "1-9; Lemma 1-2",
+    "proofs/multistate": "1-19, 21, 22, 24; Lemma 1-2",
+    "proofs/nonparametric": "1-31; Lemma 1",
+    "proofs/number_of_peaks": "1-4; Lemma 1-3",
+    "proofs/offsets_mixtures": "1, 3-15, 17, 18",
+    "proofs/other_measures": "1-26",
+    "proofs/recurrent_frailty": "1-27; Lemma 1-10",
+    "proofs/regressions": "1-16",
+    "proofs/repair": "1-18",
+    "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
+    "proofs/truncated": "1-21, 4a, 8a, 9a; Lemma 1-3; Corollary 1-3",
+    "proofs/truncated_regressions": (
+        "6-13; Lemma 1-4, 6-10, 12, 19; Corollary 1-3"
+    ),
+}
+
+
+def _expanded(page: str, listed: str) -> "Iterator[str]":
+    """The names behind a line: ``"1-3, 4a; Lemma A"``."""
+    for part in listed.split("; "):
+        kind, _, numbers = part.partition(" ")
+        if not kind.isalpha() or len(kind) == 1:
+            kind, numbers = "Theorem", part
+        for number in numbers.split(", "):
+            first, _, last = number.partition("-")
+            letter = first.rstrip("0123456789")
+            if last:
+                ends = int(first[len(letter) :]), int(last[len(letter) :])
+                for k in range(ends[0], ends[1] + 1):
+                    yield f"{page}: {kind} {letter}{k}"
+            else:
+                yield f"{page}: {kind} {number}"
+
+
+#: The same, each theorem by its name
 READ = frozenset(
-    {
-        *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
-        *(
-            f"{_REPAIR}: Theorem {k}"
-            for k in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 17)
-        ),
-        *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
-        *(f"{_AGEING}: Theorem {k}" for k in range(1, 15)),
-        f"{_AGEING}: Theorem 4a",
-        f"{_AGEING}: Theorem 4b",
-        f"{_AGEING}: Proposition 1",
-        *(f"{_GROWTH}: Theorem {k}" for k in (*range(1, 24), "4a", "19a")),
-        *(
-            f"proofs/semiparametric: {k}"
-            for k in (
-                "Theorem 1",
-                "Theorem 2",
-                "Theorem 3",
-                "Theorem 3a",
-                "Theorem 3b",
-                "Theorem 4",
-                "Theorem 5",
-                "Theorem 5a",
-                "Theorem 6",
-                "Theorem 7",
-                "Theorem 8",
-                "Theorem 9",
-                "Theorem 10",
-            )
-        ),
-        *(f"{_COPULAS}: Theorem {k}" for k in range(1, 16)),
-        *(f"{_FRAILTY}: Theorem {k}" for k in (*range(1, 20), "9a", "13a")),
-        *(f"{_RECURRENT}: Theorem {k}" for k in (*range(1, 23), 25, 26, 27)),
-        f"{_CURVES}: Lemma 1",
-        *(f"{_CURVES}: Theorem {k}" for k in range(1, 29)),
-        # (4 and 26 were changed since)
-        *(f"{_OTHER}: Theorem {k}" for k in range(1, 27) if k not in (4, 26)),
-        *(f"{_ADDITIVE}: Theorem A{k}" for k in range(1, 12)),
-        *(f"{_ADDITIVE}: Theorem E{k}" for k in range(2, 9)),
-        *(f"{_ADDITIVE}: Theorem D{k}" for k in range(1, 7)),
-        *(f"{_ADDITIVE}: Theorem L{k}" for k in range(1, 5)),
-        *(f"{_ADDITIVE_WEIBULL}: Theorem {k}" for k in range(1, 8)),
-        *(f"{_COUNTS}: Lemma {k}" for k in (1, 2, 3, 4, 5)),
-        *(
-            f"{_COUNTS}: Theorem {k}"
-            for k in (
-                *(1, 2, 3, 4, 5, "5a", 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                *("15a", "15b", "15c"),
-            )
-        ),
-        *(f"{_LARGER}: Theorem {k}" for k in range(1, 15)),
-        *(f"{_WINDOWS}: Theorem {k}" for k in range(1, 22)),
-        *(f"{_WINDOWS}: Theorem {k}" for k in ("4a", "8a", "9a")),
-    }
+    name for page, listed in _READ.items() for name in _expanded(page, listed)
+)
+
+#: Those that rest on a theorem quoted from elsewhere that nobody has compared
+#: with its source
+QUOTING = frozenset(
+    {"proofs/copulas: Theorem 3", "proofs/recurrent_frailty: Theorem 27"}
 )
 
 
 #: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
 _NAMED = re.compile(
-    r"(?:of (?:\([^();]*\)|[^,;]+), )?(?P<page>[^;,:]+): "
+    # (of a part of the model, whose name can be any text, or a pair)
+    r"(?:of (?:"
+    r"'[^']*'|\"[^\"]*\"|\((?:'[^']*'|\"[^\"]*\"|[^()'\"])*\)|[^,;]+"
+    r"), )?"
+    r"(?P<page>[^;,:]+): "
     r"(?P<kind>Theorem|Lemma|Proposition|Corollary)s? "
     r"(?P<numbers>[0-9A-Z]+[a-z]?(?:(?:, | and )[0-9A-Z]+[a-z]?)*)"
 )
@@ -103,22 +98,25 @@ def theorems_in(text: str) -> "set[str]":
     >>> from surpyval.utils.theorems import theorems_in
     >>> sorted(theorems_in("proofs/gamma: Theorems 5 and 6"))
     ['proofs/gamma: Theorem 5', 'proofs/gamma: Theorem 6']
-    >>> sorted(theorems_in("of 'a', p/q: Theorem 1; of 'b', r: Lemma C"))
+    >>> text = "of 'a', p/q: Theorem 1; of ('b', 'c'), r: Lemma C"
+    >>> sorted(theorems_in(text))
     ['p/q: Theorem 1', 'r: Lemma C']
-    >>> theorems_in("of ('well', 'ill'), p/q: Theorem 1")
-    {'p/q: Theorem 1'}
     """
-    found = set()
-    for part in text.split("; ") if text else ():
-        named = _NAMED.fullmatch(part)
-        if named is None:
+    found, at = set(), 0
+    while at < len(text):
+        named = _NAMED.match(text, at)
+        end = -1 if named is None else named.end()
+        if named is None or not (
+            end == len(text) or text[end:].startswith("; ") and text[end + 2 :]
+        ):
             raise ValueError(
-                f"{part!r} is not the name of a theorem: write "
-                "'page: Theorem 2', or 'page: Theorems 2, 3 and 4a', and a "
-                "semicolon between pages."
+                f"{text[at:]!r} does not begin with the name of a theorem: "
+                "write 'page: Theorem 2', or 'page: Theorems 2, 3 and 4a', "
+                "and a semicolon between pages."
             )
         for number in re.split(", | and ", named["numbers"]):
             found.add(f"{named['page']}: {named['kind']} {number}")
+        at = end + 2
     return found
 
 
@@ -141,3 +139,19 @@ def is_read(text: str) -> bool:
     except ValueError:
         return False
     return bool(named) and named <= READ
+
+
+def is_quoting(text: str) -> bool:
+    """Whether a theorem that ``text`` names rests on a quoted one that
+    nobody has compared with its source (:data:`QUOTING`).
+
+    Examples
+    --------
+    >>> from surpyval.utils.theorems import is_quoting
+    >>> is_quoting("proofs/copulas: Theorems 1 and 3")
+    True
+    """
+    try:
+        return bool(theorems_in(text) & QUOTING)
+    except ValueError:
+        return False

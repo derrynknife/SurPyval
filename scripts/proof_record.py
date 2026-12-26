@@ -32,17 +32,17 @@ RECORD_PATH = ROOT / "surpyval" / "tests" / "conformance" / "proof_record.toml"
 TABLES_PATH = ROOT / "docs" / "solution_tables"
 
 
-def _read_theorems() -> frozenset[str]:
-    """``READ`` of ``surpyval/utils/theorems.py``, without the package."""
+def _theorems() -> Any:
+    """``surpyval/utils/theorems.py``, without the package."""
     path = ROOT / "surpyval" / "utils" / "theorems.py"
     spec = importlib.util.spec_from_file_location("theorems", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.READ
+    return module
 
 
-READ = _read_theorems()
+READ, QUOTING = _theorems().READ, _theorems().QUOTING
 
 MEASURES = {
     "likelihood": "Likelihood",
@@ -68,7 +68,28 @@ GROUNDS = ("proven", "written, not read", "argued")
 
 
 def _record() -> dict[str, Any]:
-    return tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    found = tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    if other := set(found) - {"row", "line"}:
+        raise ValueError(
+            f"{RECORD_PATH.name} has {sorted(other)} beside its rows and "
+            "lines. The theorems that somebody has read are in "
+            "surpyval/utils/theorems.py."
+        )
+    for line in found.get("line", []):
+        for window, kinds in line.get("proofs", {}).items():
+            by_cell = (
+                window in ("none", *WINDOWS)
+                and isinstance(kinds, dict)
+                and set(kinds) <= set(KINDS)
+                and all(set(k) <= {"existence", "fit"} for k in kinds.values())
+            )
+            if not by_cell:
+                raise ValueError(
+                    f"the line {line['models'][:40]!r} names its theorems as "
+                    f"proofs.{window}: write them for each cell, "
+                    "proofs.none.failures = {existence = [...], fit = [...]}"
+                )
+    return found
 
 
 def record() -> list[dict[str, Any]]:
@@ -93,6 +114,8 @@ def _linked(places: list[str]) -> str:
 def _said(places: "list[str] | None", mark: str = "") -> str:
     """The grounds in words, with the theorems."""
     word = f"{mark}{_grounds(places)}{mark}"
+    if set(places or ()) & QUOTING:
+        word += ", given a quoted theorem not yet compared with its source"
     return f"{word}: {_linked(places)}" if places else word
 
 
@@ -303,7 +326,9 @@ def render() -> str:
         "who did not write them. Until then it is **written, not read**. It "
         "is **argued** where the reasoning is in the "
         "code's documentation or a chapter of the guide and has not been "
-        "written out so. No number of samples makes any of them. *Open* is no "
+        "written out so. A few proofs rest on a theorem quoted from "
+        "elsewhere that has not been compared with its source, and say so. "
+        "No number of samples makes any of them. *Open* is no "
         "sign of a fault in the fit. A known hazard ratio (``hr=``) is left "
         "out of every row."
     )
@@ -509,6 +534,19 @@ def written() -> dict[Path, str]:
     }
 
 
+def pages() -> int:
+    """Name the pages of the list of theorems that are not there: none, once
+    every part is merged."""
+    missing = sorted(
+        page
+        for page in {name.partition(": ")[0] for name in READ}
+        if not (ROOT / "docs" / f"{page}.rst").is_file()
+    )
+    for page in missing:
+        print(f"no such page yet: {page}.rst", file=sys.stderr)
+    return 1 if missing else 0
+
+
 def check() -> int:
     stale = [
         path.name
@@ -531,7 +569,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check", action="store_true", help="fail if the page is stale"
     )
-    if parser.parse_args(argv).check:
+    parser.add_argument(
+        "--pages",
+        action="store_true",
+        help="fail if a page of theorems that are read is missing",
+    )
+    asked = parser.parse_args(argv)
+    if asked.pages:
+        return pages()
+    if asked.check:
         return check()
     TABLES_PATH.mkdir(exist_ok=True)
     for path, text in written().items():

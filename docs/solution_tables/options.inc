@@ -35,7 +35,7 @@
      - The same.
    * - A parameter of a Gamma, a Beta, a Gompertz or an InverseGaussian ``fixed``
      - Some unit was running at some age. For the first three, some unit is known to have failed. For an InverseGaussian, a failure at its fixed mean does not explain every row; or, with ``lam`` fixed, not too many units outlasted the failures.
-     - Condition checked (written, not read: :doc:`Theorem 5 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 6 </proofs/gamma_beta_gompertz>`). Fit argued, but for a shape of a Beta held below 1 beside censored rows.
+     - Condition checked (proven: :doc:`Theorem 5 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 6 </proofs/gamma_beta_gompertz>`). Fit argued, but for a shape of a Beta held below 1 beside censored rows.
    * - A parameter of another family ``fixed``
      - No condition is worked out in advance
      - Fit argued on some data: a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
