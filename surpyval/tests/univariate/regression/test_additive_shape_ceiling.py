@@ -789,3 +789,20 @@ def test_the_ranges_cover_both_half_lines(monkeypatch, seed):
         assert at == pytest.approx(one.grid[-1], rel=1e-9)
         highest = max(highest, one.top)
     assert found.gap >= highest - level - 1e-9
+
+
+def test_a_better_answer_next_to_a_shape_of_0():
+    """Asked of a shape far above the best one: the shapes next to 0 are not
+    settled before their ceiling is below the fit."""
+    rng = np.random.default_rng(100)
+    x = 5.0 * rng.weibull(0.2, 50) + 1e-3
+    Z = 2.0 * rng.integers(0, 2, 50) - 1
+    rows = _rows(x, Z, np.ones(50))
+    p = sc.best_at(rows, 2.0)
+    level = float(sc.log_likelihood(rows, 2.0, p[0], p[1:]).lo)
+    p = sc.best_at(rows, 0.2)
+    assert sc.log_likelihood(rows, 0.2, p[0], p[1:]).lo > level + 1
+    (ends,) = sc._weibull_ends(rows, 2.0, level)
+    assert ends.top <= level and ends.grid[0] < 0.2
+    found = sc.ceiling(rows, 2.0, level)
+    assert found.gap is None and found.reason == "higher"
