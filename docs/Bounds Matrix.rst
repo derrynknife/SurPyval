@@ -88,7 +88,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 176
    * - offered (coverage study recorded)
-     - 556
+     - 557
      - 293
      - 13
      - 149
@@ -96,9 +96,9 @@ Cells, one per case, bound function and target, and kind:
      - 112
      - 2
      - 8
-     - 1160
+     - 1161
    * - offered (no reference recorded)
-     - 1432
+     - 1431
      - 1402
      - 18
      - 2155
@@ -106,7 +106,7 @@ Cells, one per case, bound function and target, and kind:
      - 61
      - 16
      - 118
-     - 7101
+     - 7100
    * - offered (reference recorded)
      - 25
      - 20
@@ -5471,13 +5471,22 @@ Copulas / multivariate
      - CopulaRegression, CopulaRegression[dependence]
    * - CopulaRegressionModel
      - kendall_tau_cb
+     - ●c
+     - ●
+     - ◌
+     - ●
+     - ◌
+     - ●
+     - CopulaRegression
+   * - CopulaRegressionModel
+     - kendall_tau_cb
      - ●
      - ●
      - ◌
      - ●
      - ◌
      - ●
-     - CopulaRegression, CopulaRegression[dependence]
+     - CopulaRegression[dependence]
    * - CopulaRegressionModel
      - param_cb
      - ●c
@@ -6815,7 +6824,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - CompetingRisksFrailty: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (2); param_cb ``wald`` (2).
 - CompetingRisksProportionalHazards: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='cif') ``bca`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``wald`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - CopulaModel: cb(on='ff') ``bca`` (17); cb(on='ff') ``bootstrap`` (17); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (15); cb(on='sf') ``bca`` (17); cb(on='sf') ``bootstrap`` (16); cb(on='sf') ``wald`` (2); kendall_tau_cb ``bca`` (14); kendall_tau_cb ``bootstrap`` (14); kendall_tau_cb ``lr`` (1); kendall_tau_cb ``wald`` (13); param_cb ``bca`` (18); param_cb ``bootstrap`` (17); param_cb ``wald`` (2); spearman_rho_cb ``bca`` (14); spearman_rho_cb ``bootstrap`` (14); spearman_rho_cb ``lr`` (1); spearman_rho_cb ``wald`` (13).
-- CopulaRegressionModel: cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); kendall_tau_cb ``bca`` (2); kendall_tau_cb ``bootstrap`` (2); kendall_tau_cb ``lr`` (2); kendall_tau_cb ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (2).
+- CopulaRegressionModel: cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); kendall_tau_cb ``bca`` (2); kendall_tau_cb ``bootstrap`` (2); kendall_tau_cb ``lr`` (2); kendall_tau_cb ``wald`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (2).
 - CoxAalenModel: cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bootstrap`` (1); cumulative_coefficients_cb ``bootstrap`` (1); param_cb ``bootstrap`` (1).
 - CoxFrailtyModel: cb(on='Hf') ``bca`` (3); cb(on='Hf') ``bootstrap`` (3); cb(on='ff') ``bca`` (3); cb(on='ff') ``bootstrap`` (3); cb(on='sf') ``bca`` (3); cb(on='sf') ``bootstrap`` (2); kendall_tau_cb ``bca`` (3); kendall_tau_cb ``bootstrap`` (3); kendall_tau_cb ``lr`` (3); kendall_tau_cb ``wald`` (3); param_cb ``bca`` (3); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (1); quantile_cb ``bootstrap`` (2).
 - CoxMixedEffectsModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='sf') ``bca`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).

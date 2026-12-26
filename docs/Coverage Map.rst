@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,849 of the 6,816 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,868 of the 6,861 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 2005
-     - 577
+     - 2019
+     - 583
      - 72
-     - 1356
+     - 1364
    * - Likelihood ratio
-     - 1745
-     - 301
+     - 1759
+     - 305
      - 22
-     - 1422
+     - 1432
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 2260
-     - 150
+     - 2274
+     - 151
      - 9
-     - 2101
+     - 2114
    * - BCa
-     - 1892
+     - 1906
      - 27
      - 0
-     - 1865
+     - 1879
    * - Credible
      - 143
      - 110
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 8129
-     - 1193
+     - 8185
+     - 1204
      - 120
-     - 6816
+     - 6861
 
 .. list-table::
    :header-rows: 1
@@ -74,10 +74,10 @@ Totals
      - The same as one
      - No study yet
    * - parametric univariate
-     - 2465
-     - 671
+     - 2489
+     - 673
      - 21
-     - 1773
+     - 1795
    * - regression
      - 3007
      - 140
@@ -99,15 +99,15 @@ Totals
      - 0
      - 1045
    * - multistate / competing risks
-     - 510
-     - 61
+     - 534
+     - 68
      - 6
-     - 443
+     - 460
    * - copulas / multivariate
-     - 248
-     - 40
+     - 256
+     - 42
      - 0
-     - 208
+     - 214
    * - degradation
      - 114
      - 30
@@ -124,10 +124,10 @@ Totals
      - 0
      - 202
    * - **All**
-     - 8129
-     - 1193
+     - 8185
+     - 1204
      - 120
-     - 6816
+     - 6861
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -319,6 +319,13 @@ Parametric univariate
      - 0 of 6
    * -
      - ``interval_effect_cb``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 0 of 6
+     - 0 of 6
+   * -
+     - ``mean_cb_at_interval``
      - 1 of 6
      - 1 of 6
      -
@@ -1555,9 +1562,21 @@ Multistate / competing risks
      - 0 of 2
      - 0 of 2
    * -
+     - ``iif_cb``: iif
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
      - ``param_cb``
      - 0 of 2
      - 0 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 2
+     - 1 of 2
      - 0 of 2
      - 0 of 2
    * - ``CompetingRisksProportionalHazards`` (2)
@@ -1589,6 +1608,12 @@ Multistate / competing risks
      - 0 of 2
      - 0 of 2
      - 0 of 2
+     - 0 of 2
+   * -
+     - ``iif_cb``: iif
+     - 1 of 2
+     - 1 of 2
+     - 1 of 2
      - 0 of 2
    * -
      - ``param_cb``
@@ -1899,13 +1924,19 @@ Copulas / multivariate
      - 0 of 2
    * -
      - ``kendall_tau_cb``
-     - 0 of 2
+     - 1 of 2
      - 0 of 2
      - 0 of 2
      - 0 of 2
    * -
      - ``param_cb``
      - 2 of 2
+     - 0 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``spearman_rho_cb``
+     - 1 of 2
      - 0 of 2
      - 0 of 2
      - 0 of 2
@@ -2361,6 +2392,13 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - CauseSpecificFrailty: ``param_cb`` (lr); theta
    - CauseSpecificFrailty: ``correlation_cb`` (lr)
 
+``test_coverage_cause_rates``
+   - DiscreteTimeCompetingRisks: ``iif_cb:iif`` (wald)
+   - DiscreteTimeCompetingRisks: ``iif_cb:iif`` (lr)
+   - DiscreteTimeCompetingRisks: ``iif_cb:iif`` (bootstrap)
+   - CompetingRisksFrailty: ``quantile_cb:qf``, ``iif_cb:iif`` (wald)
+   - CompetingRisksFrailty: ``quantile_cb:qf``, ``iif_cb:iif`` (lr)
+
 ``test_coverage_competing_risks_interval``
    - ParametricCompetingRisks[interval]: ``cb:cif``, ``cb:sf`` (wald)
    - ParametricCompetingRisks[interval]: ``cb:sf`` (lr); the net survival of each cause
@@ -2394,7 +2432,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - JoeCopula[D=3]: ``param_cb``, ``cb:sf`` (wald)
 
 ``test_coverage_copula_regression``
-   - CopulaRegression: ``param_cb``, ``cb:sf`` (wald)
+   - CopulaRegression: ``param_cb``, ``cb:sf``, ``kendall_tau_cb``, ``spearman_rho_cb`` (wald)
    - CopulaRegression[dependence]: ``param_cb``, ``cb:sf`` (wald)
 
 ``test_coverage_cox_aalen``
@@ -2898,8 +2936,8 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - ParametricMultiState[reset]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay`` (wald)
 
 ``test_coverage_service_ageing``
-   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``interval_effect_cb``, ``ageing_rate_cb`` (wald)
-   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``ageing_rate_cb`` (lr)
+   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``mean_cb_at_interval``, ``interval_effect_cb``, ``ageing_rate_cb`` (wald)
+   - WeibullServiceAgeing: ``param_cb``, ``cb_at_interval``, ``quantile_cb_at_interval``, ``mean_cb_at_interval``, ``ageing_rate_cb`` (lr)
    - WeibullServiceAgeing: ``interval_effect_cb`` (lr); the ratio of two B10 lives
 
 ``test_coverage_shared_frailty``

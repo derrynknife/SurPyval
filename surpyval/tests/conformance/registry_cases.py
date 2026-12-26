@@ -3867,6 +3867,7 @@ def _service_bounds(how, extra):
             for name, query in (
                 ("cb_at_interval", ((4.0, 2.0), (8.0, 5.0))),
                 ("quantile_cb_at_interval", ((0.1, 2.0), (0.5, 5.0))),
+                ("mean_cb_at_interval", ((2.0,), (5.0,))),
                 ("interval_effect_cb", ((1.0, 4.0), (6.0, 4.0))),
                 ("ageing_rate_cb", ((1.0,), (5.0,))),
             )
@@ -7849,10 +7850,12 @@ def _copula_bounds(case):
 
 def _copula_regression_bounds(case):
     """The joint sf and ff and each parameter, by every method, and
-    Kendall's tau (carried through from the parameter's)."""
+    Kendall's tau and Spearman's rho (carried through from the
+    parameter's)."""
     at = {k: v for k, v in case.call_kwargs.items() if k == "Z_dependence"}
     out = [
         Bound("kendall_tau_cb", kind="summary", query=((),), kwargs=at),
+        Bound("spearman_rho_cb", kind="summary", query=((),), kwargs=at),
         Bound("cb", on=("sf",)),
         Bound("cb", on=("ff",), label="cb[ff]"),
         _PARAM_CB,
@@ -9584,6 +9587,18 @@ _DISCRETE_TIME_CAUSES_BOUNDS = (
         for b in _DISCRETE_TIME_CAUSES_BOUNDS
         if b.method == "cb"
     )
+    + tuple(
+        replace(
+            b,
+            method="iif_cb",
+            point="iif",
+            on=(),
+            per_cause=True,
+            label=b.label.replace("cb", "iif_cb"),
+        )
+        for b in _DISCRETE_TIME_CAUSES_BOUNDS
+        if b.method == "cb"
+    )
     + _DISCRETE_TIME_CAUSES_BOUNDS
 )
 _OWN_BOUNDS["DiscreteTimeCompetingRisks"] = _DISCRETE_TIME_CAUSES_BOUNDS
@@ -9657,9 +9672,37 @@ _CAUSES_FRAILTY_BOUNDS = tuple(
     )
     for how in ("wald", "lr", "bootstrap")
 )
+# The time to the first failure and each cause's rate, by the delta method and
+# the likelihood ratio (at a point or two; the bootstraps in
+# registry_bound_methods)
+_BY_THE_RATIO: dict[str, Any] = {
+    "kwargs": {"method": "lr"},
+    "wald": False,
+    "slow": True,
+    "rtol": 1e-3,
+}
+_CAUSES_FRAILTY_BOUNDS += tuple(
+    Bound(
+        method,
+        point=point,
+        per_cause=point == "iif",
+        label=f"{method}[lr]" if how else method,
+        query=at if how else (),
+        **how,
+    )
+    for how in ({}, _BY_THE_RATIO)
+    for method, point, at in (
+        ("quantile_cb", "qf", (0.1,)),
+        ("iif_cb", "iif", (5.0, 10.0)),
+    )
+)
 _OWN_BOUNDS["CompetingRisksFrailty"] = _CAUSES_FRAILTY_BOUNDS
+# (with a late entry in every group the region at 99% has no end, and the
+# rate no bounds there, documented)
 _OWN_BOUNDS["CompetingRisksFrailty[entry]"] = tuple(
-    b for b in _CAUSES_FRAILTY_BOUNDS if b.label != "cif[lr]"
+    replace(b, nan_ok=b.nan_ok or b.label == "iif_cb[lr]")
+    for b in _CAUSES_FRAILTY_BOUNDS
+    if b.label != "cif[lr]"
 )
 
 
