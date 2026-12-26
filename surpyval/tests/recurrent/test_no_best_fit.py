@@ -328,7 +328,7 @@ def test_musa_okumoto_is_refused_only_where_no_curve_beats_its_limits():
         elif gain > 1e-5:
             fits += 1
             assert not isinstance(model, Exception), (history, model)
-            assert model.maximum == "not proven", history
+            assert model.maximum == "verified", history
             best = greatest_log_likelihood(MusaOkumoto, history)
             assert -model.neg_ll() > best - 1e-7, history
             # Failures that are early on average prove a maximum; late
@@ -344,7 +344,7 @@ def test_musa_okumoto_with_late_failures_that_has_a_maximum():
     history = [(0, 8.76, (8.19,)), (0, 3.17, (0.09,))]
     assert not has_maximum_of_mean_time(history)
     model = MusaOkumoto.fit(**arrays(history))
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.params == pytest.approx([3.1611, 4.2834], rel=1e-4)
     assert -model.neg_ll() == pytest.approx(-5.2126, abs=1e-4)
     assert limit_log_likelihood(history) == pytest.approx(
@@ -474,7 +474,7 @@ def test_counts_and_truncated_data_are_left_to_the_fit():
     # Neither has a likelihood that is concave: nothing is refused on the
     # tests for exact times
     counted = CrowAMSAA.fit([[0, 5], [5, 10]], c=[2, 2], n=[3, 1])
-    assert counted.maximum == "not proven"
+    assert counted.maximum == "verified"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cut = CrowAMSAA.fit([10, 10], i=[1, 2], tr=10)
@@ -524,7 +524,7 @@ def test_each_method_has_its_own_test():
     model = GoelOkumoto.fit(x, i=i, c=c, how="MSE")
     assert model.params == pytest.approx([2.208, 0.1255], rel=1e-3)
     # and one event has a maximum, but no closest curve: a level MCF
-    assert GoelOkumoto.fit([4.16, 8.65], c=[0, 1]).maximum == "not proven"
+    assert GoelOkumoto.fit([4.16, 8.65], c=[0, 1]).maximum == "verified"
     with pytest.raises(ValueError) as error:
         GoelOkumoto.fit([4.16, 8.65], c=[0, 1], how="MSE")
     message = str(error.value)
@@ -596,7 +596,7 @@ def test_the_tests_run_on_the_effort_clock():
     # the end of the effort
     idle = ([1, 2, 3, 4], [10, 10, 30, 0])
     x, c = [1.5, 3, 4], [0, 0, 1]
-    assert EffortClock(CrowAMSAA, idle).fit(x, c=c).maximum == "not proven"
+    assert EffortClock(CrowAMSAA, idle).fit(x, c=c).maximum == "verified"
     with pytest.raises(NoFiniteMaximumError, match="every event is at 50"):
         EffortClock(CrowAMSAA, idle).fit([3, 4], c=[0, 1])
     with pytest.raises(ValueError, match="is the same, 2, at every time"):

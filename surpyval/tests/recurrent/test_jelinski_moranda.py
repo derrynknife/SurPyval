@@ -737,9 +737,21 @@ def test_from_params_and_save_and_load():
         JelinskiMoranda.from_params([20, 0.01], n=21)
 
 
+def test_one_failure():
+    # The likelihood of N, phi at its best, is as N / (N T - (T - t)): it falls
+    # from N = 1 on where t < T, and rises for ever where the test ended at t
+    model = JelinskiMoranda.fit([3.0, 10.0], c=[0, 1])
+    assert model.maximum == "verified" and model.N == 1
+    assert model.phi == pytest.approx(1 / 3)
+    assert model.log_likelihood == pytest.approx(np.log(1 / 3) - 1)
+    for x, c in (([5.0], None), ([5.0, 5.0], [0, 1])):
+        with pytest.raises(ValueError, match="the one failure's time, 5, is"):
+            JelinskiMoranda.fit(x, c=c)
+
+
 def test_data_refusals():
-    with pytest.raises(ValueError, match="at least 2 failures"):
-        JelinskiMoranda.fit([5.0])
+    with pytest.raises(ValueError, match="at least 1 failure; the data"):
+        JelinskiMoranda.fit([5.0], c=[1])
     with pytest.raises(ValueError, match="one campaign has one end"):
         JelinskiMoranda.fit([1.0, 2.0, 3.0, 4.0], c=[0, 0, 1, 1])
     with pytest.raises(ValueError, match="before the last failure"):

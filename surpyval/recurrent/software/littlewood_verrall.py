@@ -36,6 +36,10 @@ from scipy.stats import gamma as gamma_dist
 from scipy.stats import norm
 
 from surpyval.recurrent.inference import check_alpha_ci
+from surpyval.recurrent.parametric._no_best_fit import (
+    run_offs_are_kept,
+    run_offs_kept,
+)
 from surpyval.serialisation import (
     ARRAY,
     FLOATS,
@@ -49,7 +53,13 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
-from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    estimates_only_active,
+    reached,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
@@ -62,6 +72,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from ._gap_cover import best_limit_ends, no_best_gaps, prove_gaps
 from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
@@ -87,7 +98,7 @@ _NO_SIMULATION = (
 )
 
 
-class _NoAlpha(ValueError):
+class _NoAlpha(NoFiniteMaximumError):
     """A fit's refusal where ``alpha`` has no finite estimate: the
     likelihood keeps rising toward the limit (exponential gaps with a
     steadily changing mean). ``ends`` are the limit's mean gaps, at the
@@ -259,6 +270,12 @@ class _Gaps:
             options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
         )
         ends = np.exp(res.x)
+        # (there can be two peaks, and the search is run from one start)
+        there = best_limit_ends(self)
+        with np.errstate(divide="ignore"):
+            found = -objective(np.log(there))
+        if found > 1e-9 - float(res.fun):
+            return found, *there
         return -float(res.fun), float(ends[0]), float(ends[1])
 
     def limit_fit_held(self, idx: int) -> float:
@@ -303,6 +320,14 @@ class _Gaps:
         )
         return max(best, -float(res.fun))
 
+    def little_scatter(self) -> bool:
+        """Whether the gaps look no more scattered about a steadily changing
+        mean than exponential ones, or not by much: whether to look first if
+        that limit is the best (the mean square of an exponential time is
+        twice the square of its mean). It is a guess, and proves nothing."""
+        ratio = self.t / self.psi(*self.starts())[:-1]
+        return bool(np.mean(ratio**2) < 2.5 * np.mean(ratio) ** 2)
+
     def search(self, alpha: float | None = None) -> tuple:
         """The maximum of the likelihood (over the two ends of psi only,
         with ``alpha`` given): ``(u, log-likelihood, objective)`` with
@@ -342,6 +367,68 @@ class _Gaps:
         return best, objective
 
 
+#: Why there is no best fit where ``psi`` falls to 0 at the next failure.
+_NO_PSI = (
+    "The Littlewood-Verrall model has no maximum-likelihood fit to these "
+    "data: the gaps shrink so fast that the likelihood keeps rising as psi(i) "
+    "falls to 0 at the next failure, which would then come at once, and the "
+    "test ended at the last failure, so nothing says that it did not. Give "
+    "the time tested since the last failure (a c=1 row), or fit a model of a "
+    "rate that rises (CrowAMSAA)."
+)
+
+
+def _no_alpha(
+    fitted: float | None, limit: tuple[float, float, float]
+) -> _NoAlpha:
+    """The refusal of gaps with no estimate of ``alpha``: a search ended at
+    the log-likelihood ``fitted``, or (``None``) none was needed, and
+    ``limit`` is the limit's fit."""
+    shown = (
+        "log-likelihood {:.6g} for the limit, more than at any alpha".format(
+            limit[0]
+        )
+        if fitted is None
+        else "log-likelihood {:.6g} at the search's end, {:.6g} for the "
+        "limit".format(fitted, limit[0])
+    )
+    refusal = _NoAlpha(
+        "The times between failures are no more scattered than "
+        "exponential times with a steadily changing mean would "
+        "be, so the Littlewood-Verrall model's alpha has no "
+        "estimate: the likelihood keeps rising as alpha grows "
+        f"without bound ({shown}). Its uncertainty about each "
+        "rate is not needed for these data. Fit a model without "
+        "it and compare with aic(): MusaOkumoto or GoelOkumoto "
+        "(Poisson processes) or JelinskiMoranda."
+    )
+    refusal.ends = (limit[1], limit[2])
+    return refusal
+
+
+def _proven(
+    data: _Gaps, res: Any, objective: Any
+) -> tuple[Any, float | None, bool | None]:
+    """The search's answer, and the most that its log-likelihood can be below
+    the greatest there is, where that is proven (``_gap_cover``). Where a
+    model that is more likely turns up, the search is run again from
+    there; last comes whether what it found passed the checks of a maximum
+    (``None`` where it was not run)."""
+    passed = None
+    for again in (True, False):
+        gap, better = prove_gaps(data, np.exp(res.x))
+        if better is None or not again:
+            break
+        other = minimize(objective, np.log(better), method="Nelder-Mead")
+        other, checked = verify_or_polish(
+            objective, other, float(data.n), numerical=True
+        )
+        if not other.fun < res.fun:
+            break
+        res, passed = other, checked
+    return res, gap, passed
+
+
 def _read(x: Any, c: Any, gaps: bool) -> tuple:
     """The gaps and the time tested since the last failure."""
     x = notation_as_data(x)
@@ -354,20 +441,15 @@ def _read(x: Any, c: Any, gaps: bool) -> tuple:
             str(error)
             .replace("Jelinski-Moranda", "Littlewood-Verrall")
             .replace("fit GoelOkumoto", "fit GoelOkumoto (an NHPP)")
+            .replace("has two parameters", "has three parameters")
         ) from None
-    if failures.size < 5:
-        raise ValueError(
-            "The Littlewood-Verrall model has three parameters and needs "
-            "at least 5 failures; the data have {}. Test for longer, or "
-            "fit a model with fewer parameters (JelinskiMoranda, "
-            "GoelOkumoto).".format(failures.size)
-        )
     spans = np.diff(failures, prepend=0.0)
     if np.any(spans <= 0):
-        raise ValueError(
+        raise NoFiniteMaximumError(
             "{} of the times between failures are 0 (failures at the "
-            "same time, or one at time 0), where a Pareto density has no "
-            "likelihood to compare. Record each failure's own "
+            "same time, or one at time 0): the likelihood has no greatest "
+            "value, as it rises without end as psi(i) falls to 0. "
+            "Record each failure's own "
             "time.".format(int(np.sum(spans <= 0)))
         )
     return spans, float(end - failures[-1]), failures
@@ -435,7 +517,8 @@ class LittlewoodVerrall(FitterRepr):
         x : array_like
             The failure times, from the start of testing; or, with
             ``gaps=True``, the times between failures in the order they
-            happened. At least five failures, at different times.
+            happened. At least two failures, at different times; with few
+            of them there is often no estimate of ``alpha``.
         c : array_like, optional
             0 for a failure and 1 for the end of testing (one row, after
             the last failure; with ``gaps=True`` the last value of ``x``
@@ -464,36 +547,56 @@ class LittlewoodVerrall(FitterRepr):
         check_option("psi", psi, tuple(PSI))
         spans, since, failures = _read(x, c, gaps)
         data = _Gaps(spans, since, PSI[psi])
+        # (a bootstrap's refits need no proof)
+        plain = run_offs_are_kept() or estimates_only_active()
+        limit = None
+        if not plain and data.little_scatter():
+            limit = data.limit_fit()
+            if no_best_gaps(data) == "alpha":
+                raise _no_alpha(None, limit)
         best, objective = data.search()
         fitted = -float(best.fun)
-        limit, *ends = data.limit_fit()
-        if not fitted > limit + LIMIT_MARGIN:
-            refusal = _NoAlpha(
-                "The times between failures are no more scattered than "
-                "exponential times with a steadily changing mean would "
-                "be, so the Littlewood-Verrall model's alpha has no "
-                "estimate: the likelihood keeps rising as alpha grows "
-                "without bound (log-likelihood {:.6g} at the search's "
-                "end, {:.6g} for the limit). Its uncertainty about each "
-                "rate is not needed for these data. Fit a model without "
-                "it and compare with aic(): MusaOkumoto or GoelOkumoto "
-                "(Poisson processes) or JelinskiMoranda.".format(
-                    fitted, limit
-                ),
-            )
-            refusal.ends = (ends[0], ends[1])
-            raise refusal
         res, verified = verify_or_polish(
             objective, best, float(data.n), numerical=True
         )
-        if not verified:
-            warn_unverified("The Littlewood-Verrall fit")
+        gap = None
+        if not plain:
+            res, gap, again = _proven(data, res, objective)
+            verified = verified if again is None else again
+        state = reached(verified, proven=gap is not None)
+        if gap is None:
+            limit = data.limit_fit() if limit is None else limit
+            at_limit = not -float(res.fun) > limit[0] + LIMIT_MARGIN
+            if at_limit and plain:
+                raise _no_alpha(fitted, limit)
+            if at_limit or not (plain or verified):
+                runs = no_best_gaps(data)
+                if runs == "alpha":
+                    raise _no_alpha(fitted, limit)
+                if runs == "psi":
+                    raise NoFiniteMaximumError(_NO_PSI)
+            if at_limit:
+                # (not proven: no fit is refused for it)
+                state = "no finite maximum"
+                warn_no_maximum(
+                    "the Littlewood-Verrall likelihood is no higher anywhere "
+                    "the search went than in the limit as alpha grows without "
+                    "bound",
+                    "The reported alpha, beta0 and beta1 are only where the "
+                    "search stopped, and their standard errors and bounds "
+                    "mean nothing",
+                    "fit MusaOkumoto or GoelOkumoto and compare them with "
+                    "aic()",
+                )
+            elif not verified:
+                warn_unverified("The Littlewood-Verrall fit")
         return self._fitted_model(
             data,
             res.x,
             psi,
             failures,
-            reached(verified),
+            state,
+            gap,
         )
 
     def _fitted_model(
@@ -503,6 +606,7 @@ class LittlewoodVerrall(FitterRepr):
         psi: str,
         failures: np.ndarray,
         maximum: str,
+        gap: float | None = None,
     ) -> LittlewoodVerrallModel:
         """The model of ``data`` at ``u``, the logs of alpha and of the
         two ends of psi."""
@@ -514,7 +618,7 @@ class LittlewoodVerrall(FitterRepr):
         model.params = np.array([alpha, beta0, beta1])
         model.n = data.n
         model.how = "MLE"
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         model._data = data
         model._u = np.asarray(u, dtype=float)
         model.x = failures
@@ -754,6 +858,7 @@ class LittlewoodVerrallModel(SerialisableMixin):
     """
 
     maximum: str = "not applicable"
+    maximum_gap: float | None = None
     dist: Any
     params: np.ndarray
     psi_form: str
@@ -1044,7 +1149,8 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 return _RunOff()
             x, c = draw
             try:
-                return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
+                with run_offs_kept():
+                    return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
             except _NoAlpha as limit:
                 # (a run-off: no value of any parameter, #1684 (b))
                 return _RunOff(limit.ends)

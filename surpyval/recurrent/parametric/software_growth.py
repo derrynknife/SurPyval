@@ -19,8 +19,11 @@ failures come earlier, on average, than the limiting process would put
 them. So it does for counts over intervals, where the systems were all
 watched over the same time. Musa-Okumoto's is not concave, nor is any with
 counts of systems watched over different times. An early mean time proves
-that the limit is beaten, but a late one proves nothing, so the model is
-then fitted, and compared with its limits after.
+that the limit is beaten, but a late one proves nothing. There a ceiling over
+every curve of the model decides (``_growth_proof``, ``_shape_cover``): it
+proves that the limit is more likely than any, and the data are refused, or
+that the fit is the best there is. Where rounding leaves it open the fit is
+compared with the limits.
 
 Musa-Okumoto has a second limit: where no system was
 watched from time 0, its rate can run off to ``c / t`` as ``lambda0``
@@ -39,6 +42,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -48,15 +52,22 @@ from surpyval.utils.event_history_data import (
     EventHistoryData,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._growth_proof import best_answer, best_curve, no_best_curve
 from ._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
     gathered,
     has_counts,
+    log_linear_edge,
     one_watch,
     order_of_counts,
     run_offs_are_kept,
@@ -66,6 +77,15 @@ from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 #: What ``LIMIT_MARGIN`` is to the log-likelihood, by least squares: a share
 #: of the MCF's own sum of squares.
 CURVE_MARGIN = 1e-9
+#: How close two mean times are, as a share, to be compared in fractions
+#: (times the digits lost), and the keys of the stretches watched in the
+#: likelihood's split of the data.
+_CLOSE = 1e-9
+_STARTS = ("x_left_prev", "x_i_l", "x_o_prev", "x_right_prev")
+_ENDS = ("x_left", "x_i_r", "x_o", "x_right")
+#: The most cells looked at to prove that no ``InflectionS`` is the best (a
+#: second or so; it usually takes a thousand).
+_LOOKED = 100_000
 
 
 def _power_gain(start: np.ndarray, end: np.ndarray, p: int) -> np.ndarray:
@@ -303,59 +323,72 @@ def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
     return exact_history(s) is not None or one_watch(s)
 
 
-def growth_exists(model: Any) -> bool | tuple[bool, str] | None:
-    """Whether the likelihood that a Goel-Okumoto, delayed S-shaped or
-    Rayleigh ``model`` was fitted by has a highest value, for
-    ``maximum_exists``: with exact event times it is concave, and it has one
-    exactly where the failures come earlier, on average, than the limit
-    would put them. (As ``b`` grows it falls without end, but where every
-    event is at the earliest time watched.) ``None`` for any other.
-
-    Examples
-    --------
-    >>> from surpyval.recurrent import GoelOkumoto
-    >>> from surpyval.recurrent.parametric.software_growth import (
-    ...     growth_exists,
-    ... )
-    >>> growth_exists(GoelOkumoto.fit([1, 2, 3, 10]))[0]
-    True
-    """
-    fitter, data = model.dist, getattr(model, "_event_data", None)
-    concave = ("GoelOkumoto", "YamadaDelayedS", "RayleighDefects")
-    if type(fitter).__name__ not in concave or data is None:
-        return None
-    history = exact_history(fitter._on_clock(data.split_for_nhpp_likelihood()))
-    means = fitter._mean_times(data)
-    if history is None or means is None:
-        return None
-    start, _, events = history
-    if not events.max() > start.min():
-        return None
-    if means[0] < means[1]:
-        return True, "the failures come earlier than the limit would put them"
-    return False, fitter._no_growth(*means)
-
-
 def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     """Refuse data whose failures come no earlier, on average, than the
     limit of the growth model ``fitter`` would put them, where that
-    proves that there is no maximum."""
+    proves that there is no maximum; and where it does not, data on which a
+    ceiling over every curve does (``_growth_proof.no_best_curve``)."""
     means = fitter._mean_times(data)
-    if means is None or means[0] < means[1]:
+    if means is None:
         return
-    if mean_time_decides(fitter, data):
+    late = _is_late(fitter, data, means)
+    if late and mean_time_decides(fitter, data):
         raise NoFiniteMaximumError(fitter._no_growth(*means))
+    if run_offs_are_kept() or not (late or fitter._reciprocal_limit):
+        return
+    if no_best_curve(fitter, data):
+        limits = fitter._limit_log_likelihoods(data)
+        raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+
+
+def _is_late(fitter: Any, data: Any, means: tuple) -> bool:
+    """Whether the failures' mean time is no earlier than the limit's, the two
+    being ``means``: in fractions where they are close, as rounding can hide
+    which is the greater of two times long after 0."""
+    seen, limit = means
+    p, m = fitter._limit_power, fitter._limit_moment
+    s = fitter._on_clock(data.split_for_nhpp_likelihood())
+    low = np.concatenate([np.ravel(s[k]) for k in _STARTS]).astype(float)
+    high = np.concatenate([np.ravel(s[k]) for k in _ENDS]).astype(float)
+    # (the digits that a difference of two powers of nearly the same time has
+    # lost)
+    lost = max(
+        float(np.sum(high**q) / np.sum(high**q - low**q)) for q in (p, p + m)
+    )
+    if abs(seen - limit) > _CLOSE * lost * abs(limit):
+        return seen >= limit
+
+    def exact(*keys: str) -> list[Fraction]:
+        return [Fraction(float(v)) for k in keys for v in np.ravel(s[k])]
+
+    total, moment = Fraction(0), Fraction(0)
+    for t in exact("x_o"):
+        total, moment = total + 1, moment + t**m
+    share = Fraction(p, p + m)
+    starts, ends = exact("x_left_prev", "x_i_l"), exact("x_left", "x_i_r")
+    for lo, hi, n in zip(starts, ends, exact("n_left", "n_i")):
+        if n > 0:
+            rise = (hi ** (p + m) - lo ** (p + m)) / (hi**p - lo**p)
+            total, moment = total + n, moment + n * share * rise
+    starts += exact("x_o_prev", "x_right_prev")
+    ends += exact("x_o", "x_right")
+    top = sum(b ** (p + m) - a ** (p + m) for a, b in zip(starts, ends))
+    exposure = sum(b**p - a**p for a, b in zip(starts, ends))
+    return moment * exposure >= total * share * top
 
 
 def fit_against_limits(
     fitter: Any, data: Any, how: str, init: Any, fit: Callable
 ) -> Any:
     """``fit(data, how, init)``, the fit of a growth model (``fitter``, on
-    its own clock), refused where it does no better than the model's
+    its own clock), looked at again where it does no better than the model's
     limit: a search that ran to the edge of the parameters stops at the
     limit's likelihood, to the searches' tolerance, and a maximum inside is
-    above it. Its warnings are held until then: where it is refused, one
-    that the search found no verified maximum would only repeat it."""
+    above it. By maximum likelihood it is refused where no curve is proven to
+    be as likely as the limit; where one is proven to be better the search is
+    run from it, and where neither is known the fit warns. Its warnings are
+    held until then: where it is refused, one that the search found no
+    verified maximum would only repeat it."""
 
     def run(start: Any) -> tuple:
         with collecting_warnings() as said:
@@ -365,16 +398,94 @@ def fit_against_limits(
     if how == "MLE":
         # (the fit first, which refuses data it cannot take)
         first = run(None)
+        if first[0].maximum_gap is not None:
+            # (proven, and to be above the limits too)
+            return _warned(*first)
         limits = fitter._limit_log_likelihoods(data)
         model, said = _at_the_highest_peak(fitter, data, limits, first, run)
         if limits and not _log_likelihood(model) > max(limits) + LIMIT_MARGIN:
-            if not (_too_steep(fitter, limits) and run_offs_are_kept()):
+            if run_offs_are_kept():
+                if not _too_steep(fitter, limits):
+                    raise NoFiniteMaximumError(
+                        _at_a_limit(fitter, data, limits)
+                    )
+                model.maximum = "no finite maximum"
+                return _warned(model, said)
+            none = _none_is_best(fitter, data)
+            if none:
                 raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
-            model.maximum = "no finite maximum"
+            start = (
+                _better_curve(fitter, data, model) if none is None else None
+            )
+            if start is not None:
+                other, again = run(start)
+                if _log_likelihood(other) > max(limits):
+                    return _warned(other, again)
+            if none is None:
+                model.maximum = "no finite maximum"
+                _warn_at_the_limit(fitter)
+                return model
+            # A curve is better than the limit: the search is run from it
+            start = best_curve(fitter, data)
+            if start is not None:
+                other, again = run(start)
+                if other.maximum_gap is not None or not (
+                    _log_likelihood(other) < _log_likelihood(model)
+                ):
+                    model, said = other, again
+            if model.maximum_gap is None and not said:
+                model.maximum = "unverified"
+                warn_unverified(f"The {fitter.name} fit")
     else:
         model, said = run(None)
         if not _closer_than_limit(fitter, data, model.params):
             raise ValueError(fitter._no_growth_curve())
+    return _warned(model, said)
+
+
+def _none_is_best(fitter: Any, data: Any) -> bool | None:
+    """Whether no curve of the growth model ``fitter`` is the most likely on
+    ``data`` (``True``), or one is (``False``); ``None`` where neither is
+    proven."""
+    from ._inflection_cover import is_inflection, no_best_inflection
+
+    if is_inflection(fitter):
+        s = fitter._on_clock(data.split_for_nhpp_likelihood())
+        if log_linear_edge(s) in ("end", "last"):
+            return True
+        return no_best_inflection(fitter, data, _LOOKED) or None
+    exists = best_answer(fitter, data).exists
+    return None if exists is None else not exists
+
+
+def _better_curve(fitter: Any, data: Any, model: Any) -> Any:
+    """The parameters of an ``InflectionS`` that the cover finds to be more
+    likely than ``model``, a fit that is no better than the limit; ``None``
+    where it finds none. (For the other models ``best_curve`` does this.)"""
+    from ._inflection_cover import is_inflection, prove_inflection
+
+    if not is_inflection(fitter):
+        return None
+    found = prove_inflection(fitter, data, model.params, _LOOKED)
+    return None if found is None else found[1]
+
+
+def _warn_at_the_limit(fitter: Any) -> None:
+    """Warn of a fit that is no more likely than the model's limit, where it is
+    not proven that none is."""
+    names = " and ".join(fitter.parameter_names)
+    warn_no_maximum(
+        f"the {fitter.name} likelihood is no higher anywhere the search went "
+        "than in the model's limit",
+        f"The reported {names} are only where the search stopped, and their "
+        "standard errors and bounds mean nothing",
+        "fit HPP (a constant rate) or CrowAMSAA (a power law) and compare "
+        "them with aic(), or test for longer, until the failures slow",
+    )
+
+
+def _warned(model: Any, said: list) -> Any:
+    """``model``, once its warnings are given."""
     for w in said:
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return model
@@ -399,6 +510,8 @@ def _at_the_highest_peak(
     better than the model's limit has not found the peak, if there is one;
     past it, a peak that is the only one needs no second look."""
     model, said = first
+    if model.maximum_gap is not None:
+        return model, said
     here = _log_likelihood(model)
     if (
         model.maximum in PASSED_CHECKS

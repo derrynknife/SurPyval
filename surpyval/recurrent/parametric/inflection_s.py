@@ -14,7 +14,11 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.no_maximum import NoFiniteMaximumError
-from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from ._no_best_fit import (
     LIMIT_MARGIN,
@@ -22,7 +26,7 @@ from ._no_best_fit import (
     gathered,
     log_linear_edge,
 )
-from .software_growth import GrowthNHPPFitter, half_time
+from .software_growth import CURVE_MARGIN, GrowthNHPPFitter, half_time
 
 
 def _hyperbola(s: dict) -> float:
@@ -50,6 +54,32 @@ def _hyperbola(s: dict) -> float:
         neg_ll, bounds=ends, method="bounded", options={"xatol": 1e-10}
     )
     return -float(min(best.fun, neg_ll(grid[at])))
+
+
+def _warn_at_a_limit(model: Any, data: EventHistoryData) -> None:
+    """Warn of a least-squares fit that is no closer to the MCF than the curve
+    ``c t / (k + t)``, which the model only tends to."""
+    from ._inflection_cover import closest_hyperbola
+
+    q, r, d = data.to_xrd()
+    mcf = onp.cumsum(d / r)
+    limit = closest_hyperbola(model.dist, q, mcf)
+    if limit is None:
+        return
+    error = float(onp.sum((model.cif(q) - mcf) ** 2))
+    if error < limit - CURVE_MARGIN * float(onp.sum(mcf**2)):
+        return
+    warnings.warn(
+        "The Inflection S-shaped model has no closest curve to these data "
+        "that the search could find: its squared error "
+        f"({error:.6g}) is no less than that of the curve c t / (k + t), "
+        "which the model tends to as b falls to 0 and psi to -1 "
+        f"({limit:.6g}). The reported a, b and psi are only where the search "
+        "stopped, and the curve is that one to within rounding. Fit "
+        "GoelOkumoto or MusaOkumoto, which have fewer parameters.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 @singleton_fitter
@@ -180,29 +210,27 @@ class InflectionS(GrowthNHPPFitter):
         stopped there, at "a verified maximum", up to 0.28 of
         log-likelihood below another peak."""
         fit = super()._fit_from_recurrent_data
-        if (
-            how != "MLE"
-            or frailty is not None
-            or cluster is not None
-            or nested
-        ):
+        if frailty is not None or cluster is not None or nested:
             return fit(data, how, init, frailty, cluster, nested)
+        if how != "MLE":
+            model = fit(data, how, init)
+            _warn_at_a_limit(model, data)
+            return model
         from ._inflection_region import most_likely
 
         def log_likelihood(model: Any) -> float:
             return -float(model._neg_ll(onp.asarray(model.params)))
 
+        found = most_likely(data)
         try:
             with collecting_warnings() as said:
                 model = fit(data, how, init)
         except NoFiniteMaximumError:
             # (the search can run to a limit past a peak that is higher)
-            found = most_likely(data)
             limit = max(self._limit_log_likelihoods(data))
             if found is None or not found[0] > limit + LIMIT_MARGIN:
                 raise
             return fit(data, how, found[1])
-        found = most_likely(data)
         if found is not None and found[0] > log_likelihood(model) + 1e-6:
             with collecting_warnings() as again:
                 try:

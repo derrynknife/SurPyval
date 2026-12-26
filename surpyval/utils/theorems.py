@@ -13,6 +13,7 @@ _FIRST = "Proofs That a Fit Has a Solution"
 _SHARE = "proofs/limited_share"
 _AGEING = "proofs/equivalence_ageing"
 _REPAIR = "proofs/repair"
+_GROWTH = "proofs/growth"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -29,6 +30,7 @@ READ = frozenset(
         f"{_AGEING}: Theorem 4a",
         f"{_AGEING}: Theorem 4b",
         f"{_AGEING}: Proposition 1",
+        *(f"{_GROWTH}: Theorem {k}" for k in (*range(1, 24), "4a", "19a")),
     }
 )
 

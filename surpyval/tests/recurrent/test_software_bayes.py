@@ -357,8 +357,8 @@ def test_littlewood_verrall_refusals():
             GAPS, gaps=True, priors={"alpha": heavy, **flat}
         )
     LittlewoodVerrall.fit_bayes(GAPS, gaps=True, priors={**ALPHA, **flat})
-    with pytest.raises(ValueError, match="at least 5 failures"):
-        LittlewoodVerrall.fit_bayes([1.0, 5, 9], priors=ALPHA)
+    with pytest.raises(ValueError, match="at least 2 failures"):
+        LittlewoodVerrall.fit_bayes([1.0], priors=ALPHA)
     with pytest.raises(ValueError, match="on must be one of"):
         _fits()[1].cri(5.0, on="cif")
 

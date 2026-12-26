@@ -2229,18 +2229,18 @@ models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``"
 data = "Failures at known times"
 measure = "likelihood"
 exists = "tested"
-proven = "no"
+proven = "yes"
 where = [
+    "recurrent/parametric/_shape_cover.py",
+    "recurrent/parametric/_growth_proof.py",
     "recurrent/parametric/software_growth.py",
-    "recurrent/parametric/_no_best_fit.py",
-    "Software Reliability Growth",
 ]
 cases = [
     "GoelOkumoto",
     "YamadaDelayedS",
     "RayleighDefects",
 ]
-needs = "The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``."
+needs = "The failures come earlier, on average, than the process that the model tends to would put them over the time watched. For one system watched from 0 to T, their mean time is below T / 2 for ``GoelOkumoto`` and 2 T / 3 for ``YamadaDelayedS``, and the mean of its square below T^2 / 2 for ``RayleighDefects``. For stretches watched from s to e, those are sum(e^2 - s^2) / (2 sum(e - s)), 2 sum(e^3 - s^3) / (3 sum(e^2 - s^2)) and sum(e^4 - s^4) / (2 sum(e^2 - s^2))."
 needs_is = "exact"
 just_enough = [
     "sp.recurrent.GoelOkumoto.fit([1, 2, 3, 10])",
@@ -2252,35 +2252,200 @@ just_short = [
     "sp.recurrent.YamadaDelayedS.fit([1, 8, 9, 10])",
     "sp.recurrent.RayleighDefects.fit([1, 8, 9, 10])",
 ]
+peaks = "one"
+climb = "yes"
+climb_on = "from a start better than the process that the model tends to"
+proofs = { existence = ["proofs/growth: Theorem 2"], peaks = ["proofs/growth: Theorem 2"], climb = ["proofs/growth: Theorem 2"], fit = ["proofs/growth: Theorem 6", "proofs/growth: Theorem 7"] }
 
 [[row]]
 section = "Recurrent events"
-models = "``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``; ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` on counts over intervals"
-data = "Any that they take"
+models = "``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``, also on an ``EffortClock``"
+data = "Counts over intervals, alone or with failures at known times"
 measure = "likelihood"
-exists = "not known"
-exists_on = "some data shown to have none are refused"
-proven = "no"
-where = ["Software Reliability Growth"]
-cases = [
-    "InflectionS",
-    "MusaOkumoto",
-    "EffortClock",
-    "LittlewoodVerrall",
+exists = "tested"
+proven = "yes"
+where = [
+    "recurrent/parametric/_shape_cover.py",
+    "recurrent/parametric/_growth_proof.py",
 ]
-none_where = "For ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects``: every event was counted in the first interval watched."
+cases = ["EffortClock"]
+examples = [
+    "sp.recurrent.GoelOkumoto.fit([[0, 2], [2, 6], [0, 3]], i=[1, 1, 2], c=[2] * 3, n=[5, 3, 6])",
+]
+needs = "The same, with an event that was counted over an interval taken at the mean time that the limiting process would give it there (the middle of the interval, for ``GoelOkumoto``); and some event counted in an interval that does not begin where the first watch does. Where all systems were watched over the same time that is exact. On an ``EffortClock``, with the effort spent in place of the time."
+needs_is = "enough"
+none_where = "Every event was counted in the first interval watched; or no curve is as likely as the process that the model tends to, which is tested over all of them."
+peaks = "more than one"
+proofs = { existence = ["proofs/growth: Theorem 5"], none = ["proofs/growth: Theorem 5", "proofs/growth: Theorem 8"], peaks = ["proofs/growth: Theorem 4"], fit = ["proofs/growth: Theorem 6", "proofs/growth: Theorem 7"] }
 
 [[row]]
 section = "Recurrent events"
-models = "``ChangePoint``"
-data = "At a time that is estimated"
+models = "``MusaOkumoto``"
+data = "Any but right truncated"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "recurrent/parametric/_shape_cover.py",
+    "recurrent/parametric/_growth_proof.py",
+]
+cases = ["MusaOkumoto"]
+needs = "Some curve is at least as likely as a constant rate; as a rate that falls as 1 / t, where no system was watched from 0; and as one that does it all at once, where every event was counted in an interval from 0. It is tested against them. For failures at known times it is enough that their mean time is below that of a constant rate over the time watched (T / 2 for one system watched from 0 to T) and, where no system was watched from 0, that their mean of 1 / t is below sum(1 / s - 1 / e) / sum(log(e / s)), over the stretches from s to e."
+needs_is = "exact"
+just_enough = ["sp.recurrent.MusaOkumoto.fit([1, 2, 3, 10])"]
+just_short = ["sp.recurrent.MusaOkumoto.fit([1, 8, 9, 10])"]
+examples = ["sp.recurrent.MusaOkumoto.fit([[0, 2], [2, 6]], c=[2, 2], n=[5, 3])"]
+peaks = "more than one"
+proofs = { existence = ["proofs/growth: Theorem 5"], peaks = ["proofs/growth: Theorem 4"], fit = ["proofs/growth: Theorem 6", "proofs/growth: Theorem 7"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``"
+data = "Counts over intervals, alone or with failures at known times"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "recurrent/parametric/_shape_cover.py",
+    "recurrent/parametric/_growth_proof.py",
+]
+examples = [
+    "sp.recurrent.CrowAMSAA.fit([[0, 2], [2, 6], [6, 9]], c=[2] * 3, n=[5, 3, 2])",
+    "sp.recurrent.Duane.fit([[0, 2], [2, 6], [6, 9]], c=[2] * 3, n=[5, 3, 2])",
+    "sp.recurrent.CoxLewis.fit([[0, 2], [2, 6], [6, 9]], c=[2] * 3, n=[5, 3, 2])",
+]
+needs = "Some event was counted in an interval that begins after the first watch does, and some in one that ends before the last does. For ``CrowAMSAA`` and ``Duane``, some system was watched from 0 as well; where none was, some curve has to be more likely than a rate that falls as 1 / t, which is tested over all of them."
+needs_is = "enough"
+none_where = "Every event was counted in the first interval watched, or in the last."
+peaks = "more than one"
+proofs = { existence = ["proofs/growth: Theorem 5"], none = ["proofs/growth: Theorem 5"], peaks = ["proofs/growth: Theorem 4"], fit = ["proofs/growth: Theorem 6", "proofs/growth: Theorem 7"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``LittlewoodVerrall``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "all but some with gaps a thousand times as long as others"
+where = ["recurrent/software/_gap_cover.py"]
+cases = ["LittlewoodVerrall"]
+needs = "The gaps are more scattered than exponential times whose mean changes steadily. With the best such means m_i, the squares of gap / m_i have a mean above 2, where the test ended at a failure (else sum(r^2) / 2 is above the sum of r over the gaps, r^2 with the time since the last failure as well). And, where the test ended at a failure, the likelihood is not higher still as psi falls to 0 at the next one, as it is for gaps that shrink to nothing."
+needs_is = "enough"
+none_where = "Fewer than two failures, or two at one time; or no model is as likely as those exponential times, or as the limit in which psi is 0 at the next failure, which is tested over all of them."
+proofs = { existence = ["proofs/growth: Theorem 17", "proofs/growth: Theorem 19a"], none = ["proofs/growth: Theorem 16", "proofs/growth: Theorem 19"], fit = ["proofs/growth: Theorem 17", "proofs/growth: Theorem 18"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``InflectionS``"
+data = "Any but right truncated"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "``maximum_exists`` says that there is none on most data where the likelihood rises to a limit; the fit of those warns"
+proven = "no"
+where = ["recurrent/parametric/_inflection_cover.py"]
+cases = ["InflectionS"]
+needs = "Some curve is more likely than all that the model only tends to: a rate that falls as 1 / (k + t)^2 (a constant one among them), one that rises exponentially, and a jump. So the failures either thin out faster than 1 / (k + t)^2, or come faster at first and then thin out."
+needs_is = "enough"
+none_where = "No curve is as likely as the best of those, which ``maximum_exists`` tests."
+just_enough = ["sp.recurrent.InflectionS.fit([4, 9, 12, 14, 17, 19, 21, 24, 28, 35, 40], c=[0] * 10 + [1])"]
+just_short = ["sp.recurrent.InflectionS.fit([0.5, 4.25, 5], c=[0, 0, 1])"]
+on_request = "most"
+proofs = { existence = ["proofs/growth: Theorem 9"], fit = ["proofs/growth: Theorem 10", "proofs/growth: Theorem 11"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``ChangePoint`` of ``GoelOkumoto`` or ``CoxLewis``"
+data = "One system's failures at known times; ``tau`` given or estimated"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = ["recurrent/parametric/_change_point_proof.py"]
+examples = [
+    "sp.recurrent.ChangePoint(sp.recurrent.CoxLewis).fit([1, 3, 4, 9, 11, 12, 13, 14, 15])",
+    "sp.recurrent.ChangePoint(sp.recurrent.CoxLewis, tau=9.0).fit([1, 3, 4, 9, 11, 12, 13, 14, 15])",
+    "sp.recurrent.ChangePoint(sp.recurrent.GoelOkumoto).fit([1, 2, 3, 6, 9, 10, 11, 13, 30], c=[0] * 8 + [1])",
+]
+needs = "Failures on both sides of the change (three different times on each, where ``tau`` is estimated: the estimate is defined so). For ``CoxLewis`` also, one of them before the change and not at it, and that is all. For ``GoelOkumoto``, at the best change of a constant rate, n1^2 u1 + n2^2 u2 is below (n1^2 + n2^2) / 2, with n1 failures before it and n2 after, and u1 and u2 how far on average they are through their part of the test, from 0 to 1."
+needs_is = "enough"
+none_where = "For ``GoelOkumoto``: no curve is as likely as a constant rate that changes, which is tested over all of them."
+proofs = { existence = ["proofs/growth: Theorem 15"], fit = ["proofs/growth: Theorem 6", "proofs/growth: Theorem 13", "proofs/growth: Theorem 14"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``"
+data = "One system's failures at known times; ``tau`` given or estimated"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = ["recurrent/parametric/_rising_change_proof.py"]
+examples = [
+    "sp.recurrent.ChangePoint(sp.recurrent.YamadaDelayedS).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
+    "sp.recurrent.ChangePoint(sp.recurrent.RayleighDefects, tau=8.0).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
+]
+needs = "Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0."
+needs_is = "enough"
+none_where = "No curve is as likely as a rate in proportion to time that changes its pace, which is tested over all of them."
+proofs = { existence = ["proofs/growth: Theorem 15b"], none = ["proofs/growth: Theorem 15b"], fit = ["proofs/growth: Theorem 15a", "proofs/growth: Theorem 15b"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``ChangePoint``: other models, several systems, or counts"
+data = "``tau`` given or estimated"
 measure = "likelihood"
 exists = "not known"
-exists_on = "for some of them there is none: a burst at one failure"
+exists_on = "for some of them there is none where ``tau`` is estimated: a burst at one failure"
 proven = "no"
-on = "at a time that is given, a constant rate that changes has a formula"
+on = "a constant rate that changes has a formula"
 where = ["recurrent/parametric/clocks.py"]
 cases = ["ChangePoint"]
+
+[[row]]
+section = "Recurrent events"
+models = "``LloydLipow``"
+data = "Failures and trials by stage"
+measure = "likelihood"
+exists = "always"
+proven = "yes"
+where = ["recurrent/_stage_proof.py"]
+examples = [
+    "sp.recurrent.LloydLipow.fit([5, 3, 4, 4], [14, 19, 15, 20])",
+    "sp.recurrent.LloydLipow.fit([3, 4, 5, 6, 8], [20] * 5)",
+]
+needs = "Nothing more than the fit asks: its parameters are a closed set."
+needs_is = "enough"
+peaks = "one"
+proofs = { existence = ["proofs/growth: Theorem 20"], peaks = ["proofs/growth: Theorem 20"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``CrowAMSAADiscrete``"
+data = "Failures and trials by configuration"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+on = "where every trial of a configuration failed the fit itself is shown to be the best"
+where = ["recurrent/discrete_growth.py", "recurrent/_stage_proof.py"]
+examples = ["sp.recurrent.CrowAMSAADiscrete.fit([5, 3, 4, 4], [14, 19, 15, 20])"]
+needs = "A failure after the first configuration, and one before the last."
+needs_is = "exact"
+just_enough = ["sp.recurrent.CrowAMSAADiscrete.fit([1, 1, 0], [5, 5, 5])"]
+just_short = [
+    "sp.recurrent.CrowAMSAADiscrete.fit([2, 0, 0], [5, 5, 5])",
+    "sp.recurrent.CrowAMSAADiscrete.fit([0, 0, 2], [5, 5, 5])",
+]
+on_request = "most"
+proofs = { existence = ["proofs/growth: Theorem 21"], fit = ["proofs/growth: Theorem 22"] }
+
+[[row]]
+section = "Recurrent events"
+models = "``GompertzGrowth``, ``ModifiedGompertzGrowth``"
+data = "Failures and trials by stage"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+examples = ["sp.recurrent.GompertzGrowth.fit([14, 11, 9, 7, 5, 4, 3, 3], [20] * 8)"]
 
 [[row]]
 section = "Recurrent events"
@@ -2294,9 +2459,12 @@ where = [
     "Parametric Estimation",
 ]
 cases = ["JelinskiMoranda"]
-needs = "The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test. (One failure alone is refused by a count, though it can meet this.)"
+needs = "The n failures come early enough in the test: their mean time is below (n + 1) T / (2 n), with T the length of the test."
 needs_is = "exact"
-just_enough = ["sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])"]
+just_enough = [
+    "sp.recurrent.JelinskiMoranda.fit([1, 2, 3, 10])",
+    "sp.recurrent.JelinskiMoranda.fit([3, 10], c=[0, 1])",
+]
 just_short = ["sp.recurrent.JelinskiMoranda.fit([1, 8, 9, 10])"]
 
 [[row]]
@@ -2843,13 +3011,22 @@ cases = [
 
 [[row]]
 section = "Other measures"
-models = "Intensity models with ``how=\"MSE\"``"
+models = "``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` with ``how=\"MSE\"``"
 data = "Any that they take"
 measure = "MSE"
-exists = "not known"
-proven = "no"
-where = []
-examples = ["sp.recurrent.CrowAMSAA.fit([3, 8, 20, 35, 60], how=\"MSE\")"]
+exists = "when proven"
+proven = "some"
+on = "all but those that a curve fits exactly, or to rounding, and an ``InflectionS`` no closer than c t / (k + t), which warns"
+where = [
+    "recurrent/parametric/_shape_cover.py",
+    "recurrent/parametric/_inflection_cover.py",
+]
+examples = [
+    "sp.recurrent.CrowAMSAA.fit([3, 8, 20, 35, 60], how=\"MSE\")",
+    "sp.recurrent.InflectionS.fit([80, 90, 95, 100], how=\"MSE\")",
+]
+none_where = "The mean cumulative function is the same at every time after 0; for the power laws and ``CoxLewis`` also where it is 0 before the last."
+proofs = { fit = ["proofs/growth: Theorem 23"] }
 
 [[row]]
 section = "Other measures"
