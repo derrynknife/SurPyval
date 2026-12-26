@@ -1517,6 +1517,11 @@ def _by_triangles(
     return natural(peak.t), float(np.exp(peak.phi)), top, True, False
 
 
+#: More than the relative error of a sum of positive weights, of up to some
+#: thousands of them
+_ROOM_IN_THE_SUM = 1e-12
+
+
 def _by_tangent(
     dist: Any,
     data: Any,
@@ -1535,7 +1540,11 @@ def _by_tangent(
     failed, running = float(np.sum(data.n_o)), np.asarray(data.n_r, float)
     log_cdf = np.asarray(dist.log_ff(data.x_r, *params), dtype=float)
     rows = _ONLY_RUNNING._replace(never=data.x_r, n_never=running)
-    phi = float(rows.best_share(log_cdf[None], failed)[0])
+    # A little below the best share, so that the exact sum of the weights as
+    # computed is not above the failures' where the rounded one is not
+    # ("Proofs: A Limited Share That Can Fail", after Theorem 6)
+    aim = failed * (1.0 - _ROOM_IN_THE_SUM)
+    phi = float(rows.best_share(log_cdf[None], aim)[0])
     odds = _odds(phi + log_cdf)
     weight = running * odds
 
