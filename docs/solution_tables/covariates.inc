@@ -69,6 +69,12 @@
    * - Frailty models, ``CoxMixedEffects``
      - Not known
      - Open
-   * - ``ExcessHazard``, equivalent time scales, service ageing
+   * - ``ExcessHazard``
      - Not known; some data have *none*
      - Open
+   * - Equivalent time scales (``WeibullEquivalence``, ...)
+     - A failure seen; no ``k``, nor the second clock alone, gives every failure one combined age that every other unit allows; some ``k`` does as well as the second clock alone; and the failures and the units running are not all at 0 on one of the clocks. *Exact*, without covariates and late entry (proven: :doc:`Theorem 1 </proofs/equivalence_ageing>`, :doc:`Theorem 2 </proofs/equivalence_ageing>`, :doc:`Theorem 3 </proofs/equivalence_ageing>`). An Exponential doesn't need the first
+     - Condition checked. The fit, proven: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>`, :doc:`Theorem 14 </proofs/equivalence_ageing>`, but for a Gamma with units running, and most late entry
+   * - Service ageing (``WeibullServiceAgeing``, ...)
+     - With a failure seen and the exponential rate: a failure sooner after a service than its item's longest time without one, and, but for an Exponential, failed items that differ in that time and in their number of services, and no rate that gives every failure one effective age. *Enough* (proven: :doc:`Theorem 6 </proofs/equivalence_ageing>`, :doc:`Theorem 7 </proofs/equivalence_ageing>`). With a power rate and ``p`` held, as for two clocks. *None* with both its numbers free where a failure is at the longest time since a service (proven: :doc:`Theorem 9 </proofs/equivalence_ageing>`)
+     - The fit, where one number of the rate is free, but for a Gamma with items running: proven: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>`, :doc:`Theorem 14 </proofs/equivalence_ageing>`. Else open

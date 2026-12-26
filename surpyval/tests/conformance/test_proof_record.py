@@ -595,7 +595,9 @@ def test_the_word_is_beside_a_theorem_wherever_it_is_printed():
         for line in text.splitlines():
             for found in WORD.finditer(line):
                 after = line[found.end() :]
-                assert re.match(r"\*?: :doc:`(Theorem|Lemma)", after) or (
+                assert re.match(
+                    r"\*?: :doc:`(Theorem|Lemma|Proposition|Corollary)", after
+                ) or (
                     line.strip() == "- Proven"  # (a column of the totals)
                 ), line
     # and each condition with its grounds

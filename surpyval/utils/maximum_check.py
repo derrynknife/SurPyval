@@ -141,6 +141,18 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         exists="surpyval.univariate.regression._covered:baseline_exists",
         check="surpyval.univariate.regression._covered:check_maximum",
     ),
+    ProofEntry(
+        "EquivalenceModel",
+        exists="surpyval.univariate._equivalence_proof:model_exists",
+        check="surpyval.univariate._equivalence_proof:model_check",
+        theorem="surpyval.univariate._equivalence_proof:theorem_of_fit",
+    ),
+    ProofEntry(
+        "ServiceAgeingModel",
+        exists="surpyval.univariate._service_proof:model_exists",
+        check="surpyval.univariate._service_proof:model_check",
+        theorem="surpyval.univariate._service_proof:theorem_of_fit",
+    ),
 )
 
 # -- frailty, of lives and of recurrent events

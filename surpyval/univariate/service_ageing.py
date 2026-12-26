@@ -109,6 +109,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate import _service_ageing_bounds as _bounds
+from surpyval.univariate._profile_proof import Verdict
 from surpyval.univariate._service_data import (
     ServiceData,
     free_shape_score,
@@ -116,7 +117,12 @@ from surpyval.univariate._service_data import (
     rate_share,
 )
 from surpyval.univariate._service_mean import mean_life
-from surpyval.univariate._service_proof import refuse_no_maximum
+from surpyval.univariate._service_proof import (
+    judge,
+    judge_p,
+    judge_power,
+    refuse_no_maximum,
+)
 from surpyval.univariate._service_rate import (
     P_RANGE,
     SHAPES,
@@ -135,11 +141,14 @@ from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import standard_errors_of, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
+    estimates_only_active,
     fit_anyway,
     fitted_anyway,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_local_maximum,
     warn_no_maximum,
@@ -590,10 +599,12 @@ def _fit(
     init: Any = None,
     tell: bool = True,
     near: bool = False,
+    again: int = 3,
 ) -> ServiceAgeingModel:
     """The fit. ``tell`` is False for a refit whose data are a resample of
     a fit's that has been told (a bootstrap's); ``near`` climbs from
-    ``init`` alone, where it can."""
+    ``init`` alone, where it can. Where the proof of the answer meets a
+    better one it is searched from there, up to ``again`` times."""
     dist = fitter.dist
     learns = [q for q in SHAPES[shape] if q not in fixed]
     if learns and tell:
@@ -624,6 +635,19 @@ def _fit(
     answer = _choose(d, shape, dist, fixed, found, null, unbounded)
     if answer.maximum != "no finite maximum" and not _is_peak(answer, d, dist):
         answer.maximum = "unverified"
+    if answer.maximum in PASSED_CHECKS and list(fixed) == ["theta"]:
+        _no_effect_does_better(dist, d, answer)
+    gap = None
+    if tell and not (fitted_anyway() or estimates_only_active()):
+        proof = _proof(fitter.name, dist, d, shape, fixed, answer)
+        if proof.refusal is not None:
+            raise NoFiniteMaximumError(proof.refusal)
+        if proof.better is not None and again:
+            return _fit(
+                fitter, d, shape, fixed, proof.better, tell, near, again - 1
+            )
+        if proof.gap is not None and answer.maximum in PASSED_CHECKS:
+            answer.maximum, gap = reached(True, proven=True), proof.gap
 
     model = ServiceAgeingModel()
     model.dist = dist
@@ -633,7 +657,7 @@ def _fit(
     if answer.edge and "p" not in fixed:
         natural[1] = np.nan
     model.params = np.concatenate([answer.theta, natural])
-    model.maximum = answer.maximum
+    model.maximum, model.maximum_gap = answer.maximum, gap
     model._no_highest_point = bool(
         unbounded and answer.maximum == "local maximum"
     )
@@ -661,6 +685,39 @@ def _fit(
         )
         _tell_share(fitter, d, model.rate_share)
     return model
+
+
+def _no_effect_does_better(dist: Any, d: ServiceData, answer: _Answer) -> None:
+    """With ``theta`` held a rate goes back to a constant one as ``p`` goes
+    to 0, and to infinity where no gap is longer than ``theta``. Where a
+    constant one does as well as the answer, ``p`` has no best value: the
+    likelihood is only flat where the search stopped."""
+    none = _profile(dist, d, "power", (0.0, 1.0))
+    found = answer.found
+    if none is None or found is None or found.value > none[0]:
+        return
+    found.ran, answer.maximum = "p", "no finite maximum"
+
+
+def _proof(
+    name: str,
+    dist: Any,
+    d: ServiceData,
+    shape: str,
+    fixed: dict[str, float],
+    answer: _Answer,
+) -> Verdict:
+    """What is proven of the answer."""
+    if shape == "exponential":
+        b = float(answer.core[0])
+        return judge(dist, d, answer.theta, b, "b" in fixed)
+    if list(fixed) == ["p"]:
+        kappa = float(answer.core[0])
+        return judge_power(name, dist, d, answer.theta, kappa, fixed["p"])
+    if list(fixed) == ["theta"] and answer.found is not None:
+        at = float(answer.core[1])
+        return judge_p(dist, d, answer.theta, fixed["theta"], at)
+    return Verdict()
 
 
 def _is_peak(answer: _Answer, d: ServiceData, dist: Any) -> bool:
@@ -1605,6 +1662,9 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
     rate_shape: str
     fixed: dict
     maximum: str
+    #: The most the log-likelihood can be below its highest value, where
+    #: that is proven (``maximum`` is then ``"verified"``)
+    maximum_gap: float | None = None
     rate_share: float | None = None
     longest_gap: float | None = None
     data: Any = None
@@ -2755,7 +2815,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             "_neg_ll": number(self._neg_ll),
             "_null_neg_ll": number(self._null_neg_ll),
             "ic_n": self._ic_sample_size_or_none(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._no_highest_point:
             out["no_highest_point"] = True
@@ -2811,6 +2871,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         out._ic_n = cls._restored_ic_n(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         return out
 
     # -- reading it ----------

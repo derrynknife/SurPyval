@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 15
+     - 24
      - 23
-     - 121
-     - 137
+     - 118
+     - 131
    * - How many peaks?
-     - 14
+     - 19
      - 20
-     - 3
-     - 259
+     - 6
+     - 251
    * - Does a climb with halved steps reach it?
-     - 11
+     - 13
      - 15
      - 3
-     - 267
+     - 265
    * - Is the fit in hand it?
-     - 14
+     - 24
      - 22
      - 116
-     - 144
+     - 134
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -859,22 +859,134 @@ Parametric regression
      - Open
      - At the fit, *argued*
      - ``univariate/trials_maximum.py``, :doc:`On-Demand Failure Regression`, :doc:`Discrete-Time Hazard Regression`
-   * - Equivalent time scales
-     - Any
+   * - Equivalent time scales of a Weibull, LogNormal or LogLogistic
+     - A failure seen, any censoring; no late entry, no covariates
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/equivalence_ageing>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4b </proofs/equivalence_ageing>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of an Exponential
+     - A failure seen, any censoring; no late entry, no covariates
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/equivalence_ageing>`
+     - One, where a best answer exists, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 4a </proofs/equivalence_ageing>`
+     - Yes, from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates, *proven*: :doc:`Theorem 10 </proofs/equivalence_ageing>`
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of an Exponential
+     - Late entry, or no failure seen; no covariates
      - Likelihood
      - Open
+     - One, where a best answer exists, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 4a </proofs/equivalence_ageing>`
+     - Yes, from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates, *proven*: :doc:`Theorem 10 </proofs/equivalence_ageing>`
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of a Gamma
+     - Failures alone, no late entry
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/equivalence_ageing>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/equivalence_ageing>`
      - Open
-     - Open
-     - Open
-     -
-   * - Service ageing
-     - Any
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of a Gamma
+     - With units running, or found failed
      - Likelihood
      - None on some data, *argued*
      - Open
      - Open
      - Open
-     -
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scales
+     - Covariates, a failure seen, no late entry; of a Gamma, failures alone
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of a Weibull, LogNormal or LogLogistic
+     - No failure seen, and no late entry or covariates
+     - Likelihood
+     - None on some data, *proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of a Weibull
+     - Late entry, failures and units running, no covariates
+     - Likelihood
+     - None on some data, *proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 14 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_equivalence_proof.py``, ``univariate/_late_entry_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Equivalent time scale of a Weibull, LogNormal or LogLogistic
+     - Late entry, but for the row above
+     - Likelihood
+     - None on some data, *proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/_equivalence_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate
+     - Any censoring, no late entry
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/equivalence_ageing>`, :doc:`Theorem 8 </proofs/equivalence_ageing>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (nearly all; not some small samples with intervals, whose two ends come together as b falls; the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of an Exponential, exponential rate
+     - Failures and items running, late entry or not
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/equivalence_ageing>`
+     - One, *proven*: :doc:`Theorem 6 </proofs/equivalence_ageing>`
+     - Yes, from any start, *proven*: :doc:`Theorem 10 </proofs/equivalence_ageing>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (all without late entry; with it, where the rate changes by a factor of less than about 3,000 over the longest gap; the rounding is allowed for by an estimate, not a bound)
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of an Exponential, exponential rate
+     - With items found failed or intervals, no late entry
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (nearly all, as above; the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of a Gamma, exponential rate
+     - With items running, or found failed
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of a Weibull, LogNormal, LogLogistic or Exponential, power rate with p held
+     - Any censoring, no late entry
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 9 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing of a Weibull or Gamma, power rate with p held
+     - Of a Gamma, failures alone; of a Weibull, failures and items running with late entry
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>`, :doc:`Theorem 14 </proofs/equivalence_ageing>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+   * - Service ageing, power rate with both parameters free
+     - Any
+     - Likelihood
+     - None on some data, *proven*: :doc:`Theorem 9 </proofs/equivalence_ageing>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/_service_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - ``ExcessHazard``
      - Any
      - Likelihood
@@ -986,9 +1098,69 @@ Parametric regression
   - *Just enough:* ``sp.BinomialRegression.fit([0, 1, 0, 1], [1] * 4, Z=[1, 2, 3, 4])``, ``sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [0], [1], [0]], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.BinomialRegression.fit([0, 0, 1, 1], [1] * 4, Z=[1, 2, 3, 4])``, ``sp.DiscreteTimeRegression.fit([1, 2, 3, 3], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1])``
 
-- **Service ageing** (Any)
+- **Equivalent time scales of a Weibull, LogNormal or LogLogistic** (A failure seen, any censoring; no late entry, no covariates)
 
-  - *There is none where:* (*argued*) Some rate puts every exact failure at one effective age, with every other row consistent with a failure there (not for the Exponential); or, with the exponential rate, every failure is at the longest time since a service; or, with the power rate and both of its parameters free, some failure is.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/equivalence_ageing>`) Each unit's combined age is x1 + k x2. (1) No k from 0 up, nor the second clock alone, gives every failure one combined age that every other unit allows (one still running is not past it, one found failed is not short of it). Two failures that differ have one combined age at one k at most, (h1 - h2) / (s2 - s1), so it is soon seen; and it takes more than one failure, or a unit still running past every k at which the one failure could be alone. (2) Some k does at least as well as a fit to the second clock alone, which is k at infinity. That is so without looking where some failure, but not every one, has a reading of 0 on the second clock. (3) Not every failure seen has a reading of 0 on one of the clocks, unless some unit running, or an interval's start, has one above 0 there. Units that all use the two clocks at one rate are refused before that: k then moves nothing.
+  - *Just enough:* ``sp.WeibullEquivalence.fit([10, 4], [3, 1])``, ``sp.WeibullEquivalence.fit([10, 4, 2], [1, 3, 5], c=[0, 0, 1])``, ``sp.WeibullEquivalence.fit([10, 14], [1, 3], c=[0, 1])``
+  - *Just short:* ``sp.WeibullEquivalence.fit([10, 4], [1, 3])``, ``sp.WeibullEquivalence.fit([10, 4, 1], [1, 3, 4], c=[0, 0, 1])``, ``sp.WeibullEquivalence.fit([10, 14, 11], [5, 5, 5])``, ``sp.WeibullEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])``
+
+- **Equivalent time scale of an Exponential** (A failure seen, any censoring; no late entry, no covariates)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/equivalence_ageing>`) Conditions (2) and (3) of the row above: some k does at least as well as the second clock alone, and not every failure seen has a reading of 0 on one of the clocks, unless a unit running has one above 0 there. An Exponential cannot close on one age, so one failure will do. Where every failure used the clocks in one proportion, and so did all units together, every k does equally well, and the data are refused for that.
+  - *Just enough:* ``sp.ExponentialEquivalence.fit([10, 4], [1, 3], c=[0, 1])``
+  - *Just short:* ``sp.ExponentialEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])``
+
+- **Equivalent time scale of a Gamma** (Failures alone, no late entry)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/equivalence_ageing>`) As for a Weibull.
+  - *Just enough:* ``sp.GammaEquivalence.fit([10, 4], [3, 1])``
+  - *Just short:* ``sp.GammaEquivalence.fit([10, 4], [1, 3])``
+
+- **Equivalent time scale of a Gamma** (With units running, or found failed)
+
+  - *There is none where:* (*argued*) Some k gives every failure one combined age that every other unit allows, or condition (3) of the Weibull's fails.
+
+- **Equivalent time scales** (Covariates, a failure seen, no late entry; of a Gamma, failures alone)
+
+  - *There is none where:* (*argued*) As in the rows above, within units of the same covariates where these name groups.
+
+- **Equivalent time scale of a Weibull, LogNormal or LogLogistic** (No failure seen, and no late entry or covariates)
+
+  - *There is none where:* (*proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`) Some k gives one combined age inside the range of every unit, at no end of it.
+
+- **Equivalent time scale of a Weibull** (Late entry, failures and units running, no covariates)
+
+  - *There is none where:* (*proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`) Some k gives every failure one combined age that every other unit allows.
+
+- **Equivalent time scale of a Weibull, LogNormal or LogLogistic** (Late entry, but for the row above)
+
+  - *There is none where:* (*proven*: :doc:`Proposition 1 </proofs/equivalence_ageing>`) Some k gives every failure one combined age that every other unit allows.
+
+- **Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate** (Any censoring, no late entry)
+
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/equivalence_ageing>`, :doc:`Theorem 8 </proofs/equivalence_ageing>`) With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failed items differ in that longest time; two differ in their number of services; and no rate puts every failure at one effective age that every other item allows.
+  - *There is none where:* (*argued*) Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say.
+
+- **Service ageing of an Exponential, exponential rate** (Failures and items running, late entry or not)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/equivalence_ageing>`) A failure that came sooner after a service than the longest time since one (or since it was new) at which some item was watched.
+
+- **Service ageing of an Exponential, exponential rate** (With items found failed or intervals, no late entry)
+
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/equivalence_ageing>`) A failure seen, one that came sooner after a service than the longest time that its item had gone without one.
+  - *There is none where:* (*argued*) Every failure is at the longest time since a service of any item.
+
+- **Service ageing of a Gamma, exponential rate** (With items running, or found failed)
+
+  - *There is none where:* (*argued*) As for a Weibull.
+
+- **Service ageing of a Weibull, LogNormal, LogLogistic or Exponential, power rate with p held** (Any censoring, no late entry)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/equivalence_ageing>`) With a failure seen: no theta, 0 and infinity among them, puts every failure at one effective age that every other item allows (not asked of an Exponential); and some theta does at least as well as theta at 0, a rate that is all rise.
+
+- **Service ageing, power rate with both parameters free** (Any)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/equivalence_ageing>`) Some failure is at the longest time since a service of any item.
 
 Semi-parametric regression
 --------------------------
