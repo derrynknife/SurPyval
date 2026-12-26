@@ -72,6 +72,7 @@ answers, 22 of them without a gap).
 
 `few_windows.py`: the slower ceiling (`_window_ceiling.py`, Theorems 29 to 31) on
 small random samples with 2 to 6 pieces, against the EM from other starts. Seeds
-1, 2, 3 and 11 to 15, 75 to 80 seconds each: no masses above a ceiling; of the
-samples known to have a best answer about nine in ten get one within 400 boxes
-(median 10 to 27). It stops at times: more seconds, more samples.
+1 and 2 (60 seconds each), 3, 11 to 15, 21 and 22 (45 each): no masses above a
+ceiling; of 160 samples known to have a best answer 158 get one within the limit
+of work (the median is some 25 boxes, the most 3,321). It stops at times: more
+seconds, more samples.

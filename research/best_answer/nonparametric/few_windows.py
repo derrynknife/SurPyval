@@ -31,7 +31,7 @@ while time.time() - start < float(sys.argv[2]):
     if len(b.start) > 1 or b.left[0] or b.right[0] or b.exact[0]:
         continue
     known = P.npmle_existence(*rows)[0]
-    found = window_ceiling(rows, np.full(rows.K, 1 / rows.K), 400)
+    found = window_ceiling(rows, np.full(rows.K, 1 / rows.K))
     problem = Windows(rows)
     said = "no ceiling" if found.top is None else "ceiling"
     seen[f"{known}: {said}, {'exists' if found.exists else 'not known'}"] += 1
