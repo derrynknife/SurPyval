@@ -362,7 +362,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         init: array_like, optional
             Initial parameters for optimization. The default start is
             tried too, and the better fit kept.
-        frailty: {'gamma', 'lognormal'}, optional
+        frailty: str, optional
             A shared frailty, as for :meth:`fit`.
         cluster: mapping or array_like, optional
             Each item's cluster, as for :meth:`fit`.
@@ -745,12 +745,14 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             windows are independent for an NHPP, each window is fitted as its
             own observation period. Mutually exclusive with ``t``/``tl``/
             ``tr``.
-        frailty: {'gamma', 'lognormal'}, optional
+        frailty: str, optional
             Give each cluster of items an unobserved frailty that
             multiplies its intensity, for a fleet whose items differ by
-            more than a Poisson process allows: gamma with mean 1 and
-            variance ``theta``, or log-normal with ``log u ~ N(0,
-            theta)``. ``theta`` is estimated with the intensity's
+            more than a Poisson process allows: ``'gamma'`` with mean 1
+            and variance ``theta``, ``'lognormal'`` with ``log u ~ N(0,
+            theta)``, ``'inverse_gaussian'`` with mean 1 and variance
+            ``theta``, or ``'positive_stable'`` with index ``1 - theta``.
+            ``theta`` is estimated with the intensity's
             parameters, and the fit is a
             :class:`~surpyval.recurrent.SharedFrailtyModel`. It needs at
             least two clusters and each event's time (no ``c=-1`` or

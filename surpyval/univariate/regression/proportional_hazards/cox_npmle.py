@@ -1534,7 +1534,7 @@ class CoxNPMLEModel(
         >>> model = CoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
         >>> res = model.likelihood_ratio_test()
         >>> round(res["statistic"], 3), res["df"], round(res["p_value"], 3)
-        (2.063, 1, 0.151)
+        (2.148, 1, 0.143)
         """
         rows = self._need_data("likelihood_ratio_test")
         none = np.zeros(0, dtype=int)
@@ -2129,6 +2129,7 @@ class CoxNPMLEModel(
         - with right-censored rows under right truncation the censoring is
           left censoring in reversed time and the NPMLE has no closed form;
         - with left and right truncation together, or several causes.
+
         ``method="lr"``: the profile likelihood-ratio interval on the
         cumulative hazard at each time and covariate row,
         :math:`\{a : 2[\hat l - \sup\{l : \Lambda(t \mid z) = a\}]

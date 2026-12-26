@@ -353,7 +353,7 @@ one, for ``sf``) before the first observed time.
    * - ``Hf(x, event=None)``
      - Cumulative (cause-specific) hazard :math:`\hat{H}_k(x)`.
    * - ``sf(x, event=None)`` / ``ff(x, event=None)``
-     - The survival and ``1 - sf``, by the ``method`` the model was fitted
+     - The survival and ``1 - sf``, by the ``how`` the model was fitted
        with: :math:`e^{-\hat{H}_k(x)}` (Nelson-Aalen, the default) or the
        product limit :math:`\prod (1 - d_{k,j}/r_j)` (Kaplan-Meier). With an
        ``event`` these are the *net* quantities (the cause acting alone);
@@ -372,12 +372,12 @@ one, for ``sf``) before the first observed time.
 
     ``ff(x, event=k)`` is the net failure probability: "one minus
     Kaplan-Meier with the other causes censored" (exactly that with
-    ``method="Kaplan-Meier"``, its Nelson-Aalen version by default). It
+    ``how="Kaplan-Meier"``, its Nelson-Aalen version by default). It
     answers "what if cause ``k`` were the only cause?", which is only
     meaningful if the causes act independently. For "how likely is a
     failure from cause ``k``?" always use ``cif``.
 
-The ``method`` argument (``"Nelson-Aalen"``, the default, or
+The ``how`` argument (``"Nelson-Aalen"``, the default, or
 ``"Kaplan-Meier"``) selects the survival estimator that ``sf``, ``ff`` and
 ``Hf`` report (``Hf`` is ``-log sf``, so the three stay consistent); the
 all-cause estimate is also stored as ``model.S`` at the distinct observed
@@ -1597,7 +1597,7 @@ the stratum's incidence (``stratum=``): the stratum's own baseline, risk
 sets and censoring weights, the coefficients' influence from every
 stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
-and Labopin 2012). A penalised fit refuses it and names the bootstrap.
+and Labopin 2012). A penalised fit has no bounds of any kind.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
 use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
 error (the default) or the same bootstrap.
@@ -1629,7 +1629,7 @@ Things to watch:
   ridge, lasso or elastic-net penalty (the objective of R's
   ``fastcmprsk::fastCrrp``; see the penalised regression section of
   :doc:`Regression Modelling with SurPyval`). The penalised model predicts
-  the incidence, but has no standard errors.
+  the incidence, but has no standard errors and no bounds.
 - Censoring times tied with event times (common when times are recorded in
   whole days or months) follow R's ``cmprsk::crr``: the event is taken to
   come first. A unit that failed from a competing cause at :math:`x_i` keeps

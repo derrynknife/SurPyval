@@ -165,7 +165,8 @@ groups' event times hang together early and late in their lives. Two
 more families are offered, with the parametric baselines (``Frailty(dist,
 family=...)``), with the Cox baseline (``CoxFrailty.fit(...,
 family=...)``) and for repairable units (``frailty=`` on ``CrowAMSAA``,
-``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP``).
+``Duane``, ``CoxLewis``, ``ProportionalIntensityNHPP`` and the other models
+of :doc:`/counting/shared_frailty`).
 
 * ``family="inverse_gaussian"``: the frailty has mean 1 and variance
   :math:`\theta`, as the gamma's, but a heavier right tail (at variance

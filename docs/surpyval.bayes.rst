@@ -104,7 +104,7 @@ results, ``BayesianRecurrence``, ``BayesianProportionalIntensity`` and
    :members:
    :inherited-members:
 
-Every NHPP intensity (``Duane``, ``CoxLewis``, the software reliability
+Every NHPP intensity but ``SplineNHPP`` (``Duane``, ``CoxLewis``, the software reliability
 growth models) has the same ``fit_bayes``. With covariates, and by
 failure cause:
 

@@ -144,13 +144,17 @@ class ItemHistory(_ItemRecord):
         with the record: a dataset takes it from its records, which must
         agree, and ``fit(data)`` gives it to the model.
 
+    Notes
+    -----
     Event types, given for some failures, are needed for all of them (the
     end of observation has none). Changes of state are the item's path
     through its states: each into a state other than the one it was in,
     in order of age and not overlapping, and within its observation; the
     end of observation (``right_censored``, needed where there are no
     failures) is the age up to which it was seen in its last state. No
-    model uses states yet (#887): every fit refuses data that has them.
+    fit reads the states of these records yet (#887), and
+    ``SurpyvalData.from_items`` refuses them: give a multi-state fit rows,
+    one per stay in a state (``SurpyvalData(x, s=state, e=entered, i=i)``).
     ``markers`` (repeated measurements, #891) are reserved for joint models
     of histories; a lifetime's record, ``ItemLifetime``, takes them now.
 

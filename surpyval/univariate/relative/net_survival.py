@@ -504,7 +504,7 @@ class RelativeSurvival(SerialisableMixin):
             Kaplan-Meier bounds is not offered: the cumulative excess
             hazard can be 0 or below.) The bounds on ``ff`` are one
             minus those on ``sf``, and those on ``Hf`` minus their
-            logarithm, so a ``"normal"`` lower bound on survival below 0
+            logarithm, so a ``"plain"`` lower bound on survival below 0
             gives an upper bound on ``Hf`` of NaN.
         method : ('wald', 'bootstrap'), str, optional
             The kind of bound. ``'wald'`` (the default) is the

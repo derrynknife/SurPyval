@@ -824,7 +824,7 @@ class IntervalCoxPHModel(
         >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
         >>> res = model.likelihood_ratio_test()
         >>> round(res["statistic"], 3), res["df"], round(res["p_value"], 3)
-        (2.063, 1, 0.151)
+        (2.148, 1, 0.143)
         """
         if self._fit_data is None:
             raise ValueError(

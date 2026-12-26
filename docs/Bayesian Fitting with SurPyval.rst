@@ -1280,9 +1280,9 @@ a proportional intensity's rate and coefficient on the grid, and 0.87 to
 Other intensities, covariates and failure causes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every NHPP intensity has ``fit_bayes``, with the same priors and
-results: ``Duane``, ``CoxLewis`` and the software reliability growth
-models. Each has two or three parameters, so each posterior is computed
+Every NHPP intensity but the spline (``SplineNHPP``) has ``fit_bayes``,
+with the same priors and results: ``Duane``, ``CoxLewis`` and the software
+reliability growth models. Each has two or three parameters, so each posterior is computed
 on the grid. A model with a finite number of faults (``GoelOkumoto`` and
 the like) fitted to data that show no levelling off has no posterior
 without priors, and says so: give its parameters priors.
@@ -2119,6 +2119,8 @@ what to use.
        ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
+   * - ``SplineNHPP``
+     - Refuses, naming ``CrowAMSAA.fit_bayes``.
    * - ``CauseSpecificFrailty``
      - Refuses, naming ``CauseSpecificNHPP.fit_bayes``, without the frailty.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``
