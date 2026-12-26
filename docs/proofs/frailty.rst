@@ -371,7 +371,7 @@ frailties rises.
 :math:`\phi_n / r_n \to v`. No shape falls along :math:`v`. Every unit's
 likelihood given :math:`u` is at most a constant, times :math:`b \le r_n` for a
 failure. Suppose that :math:`v` breaks one of the conditions, by :math:`\delta >
-0`, at some unit. With the :math:`c` of Lemma 1's proof, for which
+0`, at some unit. With the :math:`c` of Lemma 1's proof for this :math:`\Theta`, for which
 :math:`E[u^{\pm c}]` is bounded, and a constant :math:`K`, that unit's likelihood is
 at most
 
@@ -387,8 +387,9 @@ and :math:`v \ne 0`, some :math:`v \cdot y \ne 0`, and that condition is strict:
 :math:`v` separates, a contradiction. So the points as good as a given one are
 bounded. A Weibull's shape stays away from 0 on them: as :math:`b \to 0` with
 :math:`\phi` bounded, a failure's :math:`\log b \to -\infty`, and
-:math:`H_R - H_L \to 0` for a unit inspected with :math:`L > 0`, whose likelihood then
-goes to 0. As in Theorem 2, :math:`\ell` is continuous, and there is a best point.
+:math:`H_R - H_L \to 0` for a unit inspected with :math:`L > 0`, whose likelihood is
+at most :math:`(u (H_R - H_L))^c`, with a mean that goes to 0 evenly in
+:math:`\theta`. As in Theorem 2, :math:`\ell` is continuous, and there is a best point.
 :math:`\blacksquare`
 
 *Where a Weibull has only running units and units found failed,* the best shape can be
@@ -446,6 +447,29 @@ H_{f'})`. All go to 0 faster than any power of :math:`r_n`, while the other
 :math:`J_g` grow by powers of it at most. So :math:`\ell \to -\infty`.
 :math:`\blacksquare`
 
+*For failures and running units* Theorem 17 asks for more than Theorem 3, and does not
+replace it: a covariate alone can be gathering here, with no shape that rises. It is
+enough that no direction with a rising shape is gathering wherever every held group
+has a failure:
+
+**Theorem 17a.** *(Every held group with a failure.)* *Let the baseline be a Weibull
+and take Theorem 17, with a failure in every held group. Then its claim holds if no
+direction is gathering along which the shape rises. For an Exponential it holds with
+no condition on gathering directions.*
+
+*Proof.* By Theorem 16 it is enough that :math:`\ell \to -\infty` along any
+:math:`(\phi_n, \theta_n)` with :math:`\theta_n \to \infty`. Suppose that
+:math:`\ell \ge -M` on a part. In a held group with the failures :math:`D_g \ge 1` all
+other factors are at most 1, so :math:`J_g \le K b^{D_g}` (:math:`b = 1` for the
+Exponential). If :math:`b_n` is bounded on a part, :math:`\log M_\theta \to -\infty`
+decides. Otherwise :math:`b_n \to \infty` on a part. As :math:`M_\theta \to 0`, each
+:math:`J_g` is then at least a constant times a power of :math:`1 / b_n`. By the bounds
+in the proof of Theorem 17 each of the conditions of a gathering direction is broken by
+:math:`\phi_n` by no more than :math:`C (1 + \log b_n)`: with
+:math:`v = \phi_n / b_n` by no more than :math:`\varepsilon_n \to 0`. As in Lemma 2,
+Farkas' lemma gives a solution with 0 in place of :math:`\varepsilon_n` and the shape
+1: a gathering direction with a rising shape, a contradiction. :math:`\blacksquare`
+
 **Theorem 18.** *(Units inspected, inverse Gaussian.)* *If no direction separates,
 for a Weibull some unit is a failure or was inspected with* :math:`L > 0`, *and every
 group has a unit that is not one found failed, then* :math:`\ell` *has a highest
@@ -455,7 +479,8 @@ point, at a* :math:`\theta` *that is 0 or finite.*
 every :math:`S = \kappa H`, which only moves the level, a group adds
 :math:`\kappa + \log \int_0^\infty \mathcal{L}_g(y) \, e^{-\kappa^2 y / 2} \, p(y) \,
 dy`, :math:`\mathcal{L}_g(y)` its likelihood given :math:`y` with :math:`S` in place
-of :math:`H`. As :math:`E[y^{\pm 1/4}]` is finite, the proof of Theorem 16 (b) holds
+of :math:`H`. The weight beside :math:`p` is at most :math:`e`, and
+:math:`E[y^{\pm 1/4}]` under :math:`p` is finite, so the proof of Theorem 16 (b) holds
 for all :math:`\kappa \in [0, 1]`, and there is a best point over them. It is not at
 :math:`\kappa = 0`: the slope there of a group's part is the limit of :math:`1 -
 \kappa E[y]`, the mean given the data. A unit that is a failure, still running or
@@ -492,6 +517,9 @@ such groups the likelihood may be highest where the variance has no end: *open*.
        or if one is gathering with a rising shape for every cause and there are
        more failures than groups with one. *Open:* the other data with a
        gathering direction.
+   * - Weibull or Exponential, one cause, with units inspected
+     - None if a direction separates (Theorem 16). Enough for one: Theorems 17,
+       17a and 18. The fits do not say so yet.
 
 Without covariates, a Weibull has a gathering direction exactly where all
 failures of every group are at the group's last age. (With
