@@ -125,7 +125,8 @@ are not watched alike, though together they were watched from 0 to 10.
 For the three models of Theorem 1 :math:`P` is strictly concave, for counts too (Lemma 3 of the
 page on the growth models). So its slope at the limiting process decides that end: there is none
 where the events' mean of :math:`u`, a counted event at the mean that the limiting process gives it
-in its interval, is not above the mean over :math:`W`. At the other end :math:`P` rises for ever if
+in its interval, is not above the mean of :math:`u` that the limiting process gives over
+:math:`W`. At the other end :math:`P` rises for ever if
 every event was counted in the first interval watched.
 
 **Theorem 3.** *Let the hypotheses of Theorem 2 hold for* ``MusaOkumoto``,
