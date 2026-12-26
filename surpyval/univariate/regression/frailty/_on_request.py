@@ -165,13 +165,14 @@ def _groups_compared(x: Any, c: Any, n: Any, inv: Any) -> bool:
 def _mixed_has_maximum(model: Any) -> "tuple[bool | None, str]":
     """:func:`has_maximum` of a ``CoxMixedEffects`` fit: known for one random
     intercept, without strata or late entry."""
-    engine, data = model._engine, model._prep
-    if engine is None or data is None:
+    # (not of its engine, which a pickled model is without)
+    data = model._prep
+    if data is None:
         return None, "the model has no data"
     if model._options[1] is not None:
         return None, "the variances were given"
     if (
-        engine.n_psi != 1
+        sum(term.n_params for term in data.terms) != 1
         or not np.all(data.terms[0].V == 1.0)
         or data.strata is not None
         or np.any(np.isfinite(data.tl))
