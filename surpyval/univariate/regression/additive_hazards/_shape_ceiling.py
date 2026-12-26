@@ -30,7 +30,7 @@ from scipy.optimize import linprog
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils import enclosures as en
 from surpyval.utils.box_proof import evaluate
-from surpyval.utils.enclosures import Iv
+from surpyval.utils.enclosures import Iv, trusted
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.weights import as_weighted
 
@@ -45,6 +45,9 @@ RANGES = 20_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
+_NOT_TRUSTED = (
+    "numpy's exp or log is less exact on this machine than a proof needs"
+)
 _LARGEST = Fraction(float(np.finfo(float).max))
 #: The width, as a share, at which a range is tried without it
 _NARROW = 1e-2
@@ -196,15 +199,28 @@ def _parts(rows: Rows, y: Iv, s: Any, floor: Any = None) -> "tuple[Any, Any]":
     return e * s / en.constant(rows.x), e
 
 
-def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
-    """The ceiling of theorem 2 over each range of shapes; infinite where it
-    is not shown."""
+class Plan(NamedTuple):
+    """The numbers of theorem 2, for each range. Nothing is proven by them,
+    and :func:`ceiling_of` holds for any."""
+
+    #: The shape in the range that the multipliers are written about
+    c: Array
+    #: ``w_0`` and ``w_1``: those of ``h``, then those of ``H``
+    moved: Array
+    turned: Array
+    D: Array
+    M: Array
+    #: What each balance is multiplied by
+    unit: Array
+    floor: Array
+
+
+def plan(rows: Rows, lo: Array, hi: Array, q: _Set) -> Plan:
+    """How the multipliers have to move with the shape, in doubles."""
     k, d = lo.size, rows.Z.shape[1] + 1
-    y, x, n = rows.y, rows.x, rows.n
+    x, n = rows.x, rows.n
     c = np.clip(0.5 * (lo + hi), lo, hi)
-    out = np.full(k, np.inf)
     with np.errstate(all="ignore"):
-        # Numbers, not yet a proof: how the multipliers have to move with s
         e = np.exp(c[:, None] * np.log(x / x.max()))
         floor = np.broadcast_to(q.floor, (k,))[:, None]
         G = np.empty((k, d, 2 * x.size))
@@ -248,7 +264,23 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
     for a in (D, M, at, by, moved):
         a[bad] = 0.0
     turned = np.einsum("kij,kj->ki", D, by)
-    first = x.size
+    unit = np.where(bad[:, None], 0.0, unit)
+    return Plan(c, moved, turned, D, M, unit, floor)
+
+
+def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
+    """The ceiling of theorem 2 over each range of shapes; infinite where it
+    is not shown."""
+    return ceiling_of(rows, lo, hi, plan(rows, lo, hi, q))
+
+
+def ceiling_of(rows: Rows, lo: Array, hi: Array, by: Plan) -> Array:
+    """Theorem 2 for the numbers ``by``, in ranges. (Those that are not
+    finite were made 0, with which nothing is shown.)"""
+    k, d = lo.size, rows.Z.shape[1] + 1
+    y, x, n = rows.y, rows.x, rows.n
+    out, first = np.full(k, np.inf), x.size
+    c, moved, turned, D, M, unit, floor = by
 
     def multipliers(s: Any) -> "tuple[Any, Any]":
         ds = s - Iv(c[:, None])
@@ -322,7 +354,7 @@ def over_ranges(rows: Rows, lo: Array, hi: Array, q: _Set) -> Array:
         cells.append(sum(row[1:], row[0]).hi)
     e_all = np.max(np.array(cells), axis=0)
     size = np.max(np.array([g.size for g in first_guess]), axis=0)
-    ok = ~bad & (e_all < 0.5)
+    ok = e_all < 0.5
     with np.errstate(all="ignore"):
         off = np.where(ok, (Iv(e_all) * Iv(size) / (1.0 - Iv(e_all))).hi, 0.0)
     more: Any = None
@@ -601,6 +633,8 @@ def ceiling(
 ) -> Ceiling:
     """Whether nothing is more than ``within`` above ``level``, the
     log-likelihood of a fit with the shape ``s``."""
+    if not trusted():
+        return Ceiling(None, _NOT_TRUSTED, None, 0)
     K = level + 0.999 * within
     by = late_balances(rows)
     if not by:
@@ -676,15 +710,18 @@ def ceiling(
 def rows_of(model: Any) -> "Rows | str":
     """The rows of an additive hazards fit, or why it is not covered."""
     if getattr(model, "kind", None) != ADDITIVE_HAZARD:
-        return "it is no additive hazards model"
+        return "this is not an additive hazards model"
     fitter = model.model
     if family_of(fitter.dist) != "Weibull_":
-        return "the baseline is not a Weibull"
+        return "the proof is of a Weibull baseline only"
     if any(v == v for v in dict(getattr(model, "fixed", {})).values()):
-        return "a parameter is held at a value"
+        return "a parameter is held at a value (``fixed``)"
     center = getattr(model, "center", None)
     if center is not None and np.any(np.asarray(center, dtype=float)):
-        return "the covariates are measured from their means"
+        return (
+            "the covariates are measured from their means: fit with "
+            "``center=False``"
+        )
     data = model.data
     n = np.asarray(data._likelihood_counts(), dtype=float)
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
@@ -697,8 +734,9 @@ def rows_of(model: Any) -> "Rows | str":
         (t[:, 0] > 0) | np.isfinite(t[:, 1])
     ):
         return (
-            "there are units found failed, late entries or windows, which "
-            "are not covered"
+            "there are left-censored or interval-censored rows, late entries "
+            "or windows, and the proof is of failures and right-censored rows "
+            "only"
         )
     Z = np.asarray(data.Z, dtype=float)[kept]
     if np.linalg.matrix_rank(Z) < Z.shape[1]:

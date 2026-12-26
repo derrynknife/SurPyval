@@ -423,3 +423,55 @@ def test_a_curvature_whose_scale_is_lost():
     bend = Iv(np.full((1, 1, 1), 1.7e308))
     m = bp._curved(bend, np.array([[1.4e-162]]))
     assert Fraction(float(m[0])) >= Fraction(1.7e308) * Fraction(1.4e-162) ** 2
+
+
+def test_no_box_is_lost_where_many_wait():
+    """With many rows a few boxes are worked on at once and the others wait.
+    The one with the highest point is among those that wait."""
+    rows = np.full(20_000, 1.0 / 20_000)
+
+    def terms(p):
+        return [
+            (0.02 * s * q - (q.square() - 1.0).square()) * rows
+            for s, q in zip((1.0, -1.0), p)
+        ]
+
+    found = bp.nowhere_above(terms, [-3, -3], [3, 3], 0.0399)
+    assert found.status == "higher"
+    np.testing.assert_allclose(found.point, [1.0, -1.0], atol=0.1)
+
+
+def test_the_ceiling_from_a_point_is_the_formula():
+    """``L + g h + m h^2 / 2r^2`` at the end of the box, for ``h`` to either
+    side."""
+    m, r = np.array([3.0]), np.array([[2.0]])
+    for g in (-1.5, 0.0, 0.7):
+        for down, up in ((1.0, 3.0), (3.0, 1.0), (2.0, 2.0)):
+            got = bp._from_point(
+                np.array([5.0]),
+                Iv(np.array([[g]])),
+                np.array([[down]]),
+                np.array([[up]]),
+                m,
+                r,
+            )[0]
+            ends = (
+                g * up + 1.5 * (up / 2.0) ** 2,
+                -g * down + 1.5 * (down / 2.0) ** 2,
+            )
+            # (a slope that falls away is taken as 0)
+            most = max(
+                max(g * up, 0.0) + 1.5 * (up / 2.0) ** 2,
+                max(-g * down, 0.0) + 1.5 * (down / 2.0) ** 2,
+            )
+            assert 5.0 + max(ends) <= got <= 5.0 + most + 1e-12
+
+
+def test_a_sum_is_raised_by_more_than_its_rounding():
+    rng = np.random.default_rng(99)
+    for _ in range(300):
+        a, b = rng.normal(size=(2, 40)) * 10.0 ** rng.uniform(-3, 3, (2, 40))
+        exact = sum(Fraction(u) * Fraction(v) for u, v in zip(a, b))
+        products = a * b
+        total, sizes = np.cumsum(products)[-1], np.sum(np.abs(products))
+        assert Fraction(float(bp._raised(total, sizes))) >= exact

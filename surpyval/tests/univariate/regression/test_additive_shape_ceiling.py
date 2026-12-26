@@ -11,7 +11,7 @@ import surpyval as sp
 from surpyval.univariate.regression.additive_hazards import (
     _shape_ceiling as sc,
 )
-from surpyval.utils.enclosures import Iv
+from surpyval.utils.enclosures import Iv, trusted
 
 
 def _data(seed):
@@ -174,7 +174,7 @@ def test_a_last_unit_that_nothing_balances():
 def test_what_is_not_covered():
     x, Z, c, n, _ = _data(0)
     left = np.where(np.arange(x.size) == 2, -1, c)
-    assert "found failed" in sc.check_shapes(_fit(x, Z, left, n)).reason
+    assert "left-censored" in sc.check_shapes(_fit(x, Z, left, n)).reason
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         other = sp.LogNormalAH.fit(x, Z[:, None], c=c, n=n)
@@ -288,3 +288,267 @@ def test_covariates_too_far_apart_have_no_balance():
         Z = np.array([[1e200, 0.0], [-1e-200, 0.0], [0.0, 1.0]])[:, :p]
         rows = _rows([1.0, 2.0, 3.0], Z, np.ones(3))
         assert sc.balance_of(rows, 0, np.arange(3), np.ones(3)) is None
+
+
+# -- each step against its own exact value ------------------------------------
+
+
+def _true_ceiling(mp, rows, by, i, s):
+    """``K`` of the multipliers that the ``i``-th plan stands for at the
+    shape ``s``, with the balances solved for in 40 digits, and the least of
+    them (those of the failures, and all)."""
+    size, d = rows.x.size, rows.Z.shape[1] + 1
+    x = [mp.mpf(float(v)) for v in rows.x]
+    n = [mp.mpf(float(v)) for v in rows.n]
+    Z = [[mp.mpf(float(v)) for v in row] for row in rows.Z]
+    floor = mp.mpf(float(np.broadcast_to(by.floor, (len(by.c), 1))[i, 0]))
+    e = [mp.exp(s * mp.log(v / max(x))) for v in x]
+    G = mp.matrix(d, 2 * size)
+    for u in range(size):
+        G[0, u], G[0, size + u] = s * (e[u] + floor) / x[u], e[u] + floor
+        for j in range(1, d):
+            G[j, u], G[j, size + u] = Z[u][j - 1], x[u] * Z[u][j - 1]
+    ds = s - mp.mpf(float(by.c[i]))
+    w = mp.matrix(
+        [
+            mp.mpf(float(a)) + ds * mp.mpf(float(b))
+            for a, b in zip(by.moved[i], by.turned[i])
+        ]
+    )
+    g = mp.matrix(
+        [sum(a * b for a, b in zip(n, e))]
+        + [
+            sum(n[u] * x[u] * Z[u][j] for u in range(size))
+            for j in range(d - 1)
+        ]
+    )
+    D = mp.matrix(by.D[i].tolist())
+    q = w + D * mp.lu_solve(G * D, g - G * w)
+    failed = np.flatnonzero(rows.failed)
+    least = min(q[int(u)] for u in failed), min(q)
+    if not least[0] > 0:
+        return None, least
+    return -sum(n[u] * (1 + mp.log(q[int(u)] / n[u])) for u in failed), least
+
+
+@pytest.mark.parametrize("p", [1, 2])
+def test_a_range_against_the_exact_ceiling(p):
+    """Theorem 2 holds for any numbers: also for a plan that was spoiled, of
+    which much is left for the further move to make up."""
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng([98, p])
+    closed = 0
+    with mp.workdps(40):
+        for trial in range(60):
+            size = 12
+            Z = rng.normal(size=(size, p))
+            x = 4.0 * rng.weibull(rng.uniform(0.7, 3), size) + 0.05
+            rows = _rows(x, Z, rng.uniform(size=size) < 0.7)
+            if not rows.failed.any():
+                continue
+            s = np.exp(rng.uniform(-1, 1.2))
+            floor = float(rng.choice([0.0, 1e-3]))
+            at = sc.best_at(rows, s, floor)
+            q = sc._multipliers(rows, at, s, floor)
+            # (large multipliers of H, not those next to 0 of the best)
+            on_H = q[1] + 0.05 * rng.uniform(size=size)
+            width = rng.choice([1e-6, 1e-3, 1e-2, 0.03])
+            lo, hi = np.array([s * (1 - width)]), np.array([s * (1 + width)])
+            by = sc.plan(
+                rows,
+                lo,
+                hi,
+                sc._Set(q[0][None], on_H[None], np.array([floor])),
+            )
+            kind = trial % 4
+            if kind == 1:
+                by = by._replace(M=by.M * rng.choice([0.8, 1.2]))
+            if kind in (1, 2):
+                off = 10.0 ** rng.uniform(-4, -2)
+                by = by._replace(
+                    moved=by.moved * (1 + off * rng.normal(size=2 * size))
+                )
+            if kind == 3:
+                by = by._replace(turned=0.0 * by.turned)
+            top = sc.ceiling_of(rows, lo, hi, by)[0]
+            if not np.isfinite(top):
+                continue
+            closed += 1
+            for part in (0.0, 0.3, 1.0):
+                there = mp.mpf(lo[0]) + part * (mp.mpf(hi[0]) - mp.mpf(lo[0]))
+                true, least = _true_ceiling(mp, rows, by, 0, there)
+                assert least[0] > 0 and least[1] >= 0
+                assert mp.mpf(float(top)) >= true
+    assert closed > 25
+
+
+def test_a_multiplier_below_0_shows_nothing():
+    x, Z, c, n, _ = _data(1)
+    rows = _rows(x, Z, c == 0, n)
+    s = np.array([1.3])
+    q = sc._multipliers(rows, sc.best_at(rows, 1.3), 1.3)
+    by = sc.plan(rows, s, s, sc._Set(q[0][None], q[1][None] + 1e-3))
+    assert np.isfinite(sc.ceiling_of(rows, s, s, by)[0])
+    for place in (x.size + 1, int(np.flatnonzero(c == 0)[0])):
+        moved = by.moved.copy()
+        moved[0, place] = -1e-4
+        assert sc.ceiling_of(rows, s, s, by._replace(moved=moved))[0] == np.inf
+
+
+def test_next_to_0_where_the_inequality_breaks():
+    """Up to a shape at which the first balance does not hold any more,
+    nothing may be said."""
+    given = refused = 0
+    for seed in range(20):
+        x, Z, c, n, _ = _data(seed)
+        rows = _rows(x, Z, c == 0, n)
+        s = 0.3
+        q = sc._multipliers(rows, sc.best_at(rows, s), s)
+        for end in (0.15, 0.3, 0.45, 0.9, 1.5):
+            low = sc.next_to_0(rows, end, q)
+            refused += not np.isfinite(low)
+            given += np.isfinite(low)
+            for part in (1.0, 0.7, 0.4):
+                p = sc.best_at(rows, part * end)
+                there = sc.log_likelihood(rows, part * end, p[0], p[1:])
+                assert there.lo <= low
+    assert given > 10 and refused > 10
+
+
+@pytest.mark.parametrize("wrong", [0.8, 1.2])
+def test_next_to_0_makes_its_balances_exact(monkeypatch, wrong):
+    """The inverse is only a help: with one that is 20% off the ceiling is
+    not below that of the balanced multipliers."""
+    for seed in range(8):
+        x, Z, c, n, rng = _data(seed)
+        rows = _rows(x, Z, c == 0, n)
+        q = sc._multipliers(rows, sc.best_at(rows, 0.3), 0.3)
+        off = 1 + 0.02 * rng.normal(size=x.size)
+        q = q[0] * off, q[1]
+        right = sc.next_to_0(rows, 0.1, q)
+        with monkeypatch.context() as patch:
+            inverse = sc.finite_pinv
+            patch.setattr(sc, "finite_pinv", lambda m: wrong * inverse(m))
+            assert sc.next_to_0(rows, 0.1, q) >= right - 1e-9
+
+
+def _far_up_by_hand(rows, S, late, early):
+    """Theorem 3's formula in doubles, written out from the page."""
+    x, n, k = rows.x, rows.n, late.units[0]
+    J = [b for b in early if max(x[b.units]) < x[k]]
+    own = {b.units[0] for b in J}
+    others = [i for i in np.flatnonzero(rows.failed) if i not in own]
+    theta = {i: 0.5 if i in late.units else 1.0 for i in others}
+    N = n[rows.failed].sum()
+    R = sum(n[b.units[0]] * np.log(x[k] / max(x[b.units])) for b in J)
+    if not J or S < max(1.0, N / R):
+        return np.inf
+    kappa = (
+        min(
+            n[i] * (0.5 if theta.get(i) == 0.5 else 1.0) * x[i] / float(w)
+            for i, w in zip(late.units, late.weights)
+        )
+        / x[k]
+    )
+    out = -R * S
+    for b in J:
+        A = sum(float(v) / x[i] for i, v in zip(b.units, b.weights))
+        out += n[b.units[0]] * np.log(A)
+    out -= sum(n[i] * np.log(theta[i] * x[i]) for i in others)
+    return out + max(0.0, N * np.log(S * N / kappa) - N)
+
+
+def test_far_up_is_the_formula_of_the_page():
+    halves = below = 0
+    for seed in range(24):
+        x, Z, c, n, _ = _data(seed)
+        if seed % 2:
+            # (the last unit a failure, whose n H is used twice)
+            c = np.where(x == x.max(), 0, c)
+        rows = _rows(x, Z, c == 0, n)
+        early = sc.early_balances(rows)
+        for late in sc.late_balances(rows):
+            halves += any(rows.failed[i] for i in late.units)
+            for S in (0.9, 1.1, 1.5, 3.0, 8.0, 40.0):
+                want = _far_up_by_hand(rows, S, late, early)
+                got = sc.far_up(rows, S, late, early)
+                below += not np.isfinite(want)
+                if not np.isfinite(want):
+                    assert got == np.inf
+                else:
+                    assert want - 1e-9 <= got <= want + 1e-6
+    assert halves > 5 and below > 20
+
+
+def _recorded(monkeypatch, rows, s, level):
+    """What :func:`ceiling` closed: ranges and their ceilings, and the ends
+    that the shapes next to 0 were settled up to."""
+    ranges, ends = [], []
+    over, low = sc.over_ranges, sc.next_to_0
+
+    def watched(rows, lo, hi, q):
+        out = over(rows, lo, hi, q)
+        ranges.extend(zip(lo, hi, out))
+        return out
+
+    def watched_low(rows, end, q):
+        out = low(rows, end, q)
+        ends.append((end, out))
+        return out
+
+    monkeypatch.setattr(sc, "over_ranges", watched)
+    monkeypatch.setattr(sc, "next_to_0", watched_low)
+    return sc.ceiling(rows, s, level), ranges, ends
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_ranges_cover_every_shape(monkeypatch, seed):
+    """Those that were closed join each other from the end of theorem 4 to
+    the start of theorem 3, and the gap is of the highest of all."""
+    x, Z, c, n, _ = _data(seed)
+    model = _fit(x, Z, c, n)
+    rows, s = sc.rows_of(model), float(model.params[1])
+    t = (x.max() / model.params[0]) ** s
+    level = float(sc.log_likelihood(rows, s, t, [model.params[2]]).lo)
+    found, ranges, ends = _recorded(monkeypatch, rows, s, level)
+    assert found.gap is not None
+    closed = sorted((a, b, top) for a, b, top in ranges if top <= level + 1e-6)
+    end, low = ends[-1]
+    assert low <= level
+    at = end
+    for a, b, _ in closed:
+        assert a <= at
+        at = max(at, b)
+    assert at == found.far
+    late, early = sc.late_balances(rows), sc.early_balances(rows)
+    assert min(sc.far_up(rows, at, one, early) for one in late) <= level
+    assert found.gap >= max(top for _, _, top in closed) - level
+
+
+@pytest.mark.parametrize("window", ["tl", "tr"])
+def test_late_entries_and_windows_are_not_covered(window):
+    x, Z, c, n, _ = _data(0)
+    ends = np.full(x.size, -np.inf if window == "tl" else np.inf)
+    ends[3] = 0.5 * x[3] if window == "tl" else 2.0 * x[3]
+    c = np.where(np.arange(x.size) == 3, 0, c)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit(x, Z[:, None], c=c, n=n, **{window: ends})
+    found = sc.check_shapes(model)
+    assert found.gap is None and "windows" in found.reason
+
+
+def test_nothing_is_proven_where_numpy_is_off(monkeypatch):
+    x, Z, c, n, _ = _data(0)
+    model = _fit(x, Z, c, n)
+    assert sc.check_shapes(model).gap is not None
+    log = np.log
+    monkeypatch.setattr(np, "log", lambda v: log(v) * (1.0 + 1e-13))
+    trusted.cache_clear()
+    try:
+        found = sc.check_shapes(model)
+        assert found.gap is None and "numpy" in found.reason
+    finally:
+        monkeypatch.undo()
+        trusted.cache_clear()
+    assert trusted()

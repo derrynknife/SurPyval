@@ -240,24 +240,10 @@ along a sequence, some :math:`\beta' Z_i \to \infty` on a part of it, as no comb
 :math:`\ell`, at most :math:`n_i [\log(C + \beta' Z_i) - x_i \beta' Z_i]`, or without the log, goes to :math:`-\infty`, and those of the others are bounded above, by
 (b) with :math:`\theta_i = 1`. :math:`\blacksquare`
 
-This asks less than Theorem A3 of the page on additive hazards does for a Weibull: only the unit :math:`k` has to be late, and not the others of its balance.
+This asks less than Theorem A3 of ``additive_distributional.rst`` does for a Weibull: only the unit :math:`k` has to be late, and not the others of its balance.
 
 *Where the conditions fail* nothing is claimed here. There are such data without a highest point: a last unit that no other balances can have a
 hazard near 0 after the baseline has gathered at the last failure before it.
-
-Two peaks
----------
-
-**Theorem 7.** *The log-likelihood can have more than one peak.*
-
-*Proof.* Five failures: at the ages 0.1, 1, 9, 10 and 10, with :math:`Z = 1, 0, 0, 0, 1` and the weights 4, 1, 2, 2 and 1. The unit at 10 with :math:`Z = 0` is a
-balance, and so is the one at 1. So there is a highest point (Theorem 5), and by its proof the points with :math:`\ell \ge -23.39` are in a closed and bounded set.
-At the shape 0.6 some point has :math:`\ell > -23.39`, and at 2.35 another. At the shape 1.2 every point has :math:`\ell < -23.8`, by Theorem 1. (Worked out in ranges.)
-Take the highest point of :math:`\ell` over the shapes up to 1.2. It is above :math:`-23.39`, so its shape is below 1.2, and it is a peak of :math:`\ell`. The highest over the shapes
-from 1.2 on is another. :math:`\blacksquare`
-
-The peaks are at the shapes 0.60 and 2.35, and are as high as each other to within 0.003. In the first the baseline explains the early failures, and in the second the
-coefficient does, with a baseline for the late ones. So a climb can stop at the lower one: that a fit is at a peak is not enough.
 
 The fit in hand
 ---------------
@@ -273,6 +259,20 @@ reported.) The shapes from 0 to
 :math:`\epsilon` have the ceiling of Theorem 4, those from :math:`S` on that of Theorem 3. The rest is cut into ranges that share their ends, and each has a ceiling by
 Theorem 2 that is at most :math:`\underline{L} + 10^{-6}`, or is halved. :math:`g` is the largest of all these ceilings less :math:`\underline{L}`.
 :math:`\blacksquare`
+
+Two peaks
+---------
+
+**Theorem 7.** *The log-likelihood can have more than one peak.*
+
+*Proof.* Five failures: at the ages 0.1, 1, 9, 10 and 10, with :math:`Z = 1, 0, 0, 0, 1` and the weights 4, 1, 2, 2 and 1. The unit at 10 with :math:`Z = 0` is a
+balance, and so is the one at 1. So there is a highest point (Theorem 5), and by its proof the points with :math:`\ell \ge -23.39` are in a closed and bounded set.
+At the shape 0.6 some point has :math:`\ell > -23.39`, and at 2.35 another. At the shape 1.2 every point has :math:`\ell < -23.8`, by Theorem 1. (Worked out in ranges.)
+Take the highest point of :math:`\ell` over the shapes up to 1.2. It is above :math:`-23.39`, so its shape is below 1.2, and it is a peak of :math:`\ell`. The highest over the shapes
+from 1.2 on is another. :math:`\blacksquare`
+
+The peaks are at the shapes 0.60 and 2.35, and are as high as each other to within 0.003. In the first the baseline explains the early failures, and in the second the
+coefficient does, with a baseline for the late ones. So a climb can stop at the lower one: that a fit is at a peak is not enough.
 
 What is not proven here
 -----------------------
