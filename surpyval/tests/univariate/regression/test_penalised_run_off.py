@@ -257,3 +257,22 @@ def test_a_look_far_away_does_not_lose_the_baseline(x, tl, Z):
     assert model.log_likelihood == pytest.approx(
         plain.log_likelihood, abs=1e-6
     )
+
+
+@pytest.mark.parametrize("penalizer, least", [(0.0, -7.95), (1e-8, -7.0)])
+def test_the_baseline_far_out_is_the_best_one(penalizer, least):
+    # Late entry, and coefficients of 20 and more: from the usual start the
+    # baseline's search ended 90 lower
+    rng = np.random.default_rng([88, 94])
+    n, p = int(rng.integers(5, 16)), int(rng.integers(1, 4))
+    Z = rng.normal(size=(n, p)).round(3)
+    x = rng.exponential(size=n) * np.exp(-Z[:, 0] * rng.normal() * 2)
+    x = (x * 5 + 0.1).round(2)
+    tl = np.where(rng.random(n) < 0.5, x * rng.random(n), 0.0).round(3)
+    c = (rng.random(n) < 0.3).astype(int)
+    c[0] = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ProportionalOdds.fit(x, Z, c=c, tl=tl, penalizer=penalizer)
+    assert model.maximum == "unverified"
+    assert model.log_likelihood > least

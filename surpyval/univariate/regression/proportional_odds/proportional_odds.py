@@ -69,6 +69,7 @@ Journal of the American Statistical Association 95, 449-465.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
@@ -392,6 +393,35 @@ def _inner(
         der = lik.derivatives(u, gamma)
         lam_prev = lam if (newton and t == 1.0) else np.inf
     return u, der
+
+
+#: The furthest that a unit's log odds move in a step of :func:`_walked`, and
+#: the most steps that it takes.
+_STRIDE, _MOST_STEPS = 2.0, 60
+
+
+def _walked(
+    lik: _POLikelihood,
+    before: npt.NDArray,
+    gamma: npt.NDArray,
+    u: npt.NDArray,
+    tol: float,
+) -> tuple[npt.NDArray, dict]:
+    """:func:`_inner` at ``gamma``, from the baseline ``u`` that is the best
+    at ``before``. From coefficients that are far away Newton's method can
+    end at a baseline that is not the best: it is led there by the best ones
+    of the points between."""
+    moved = float(np.max(np.abs(lik.Zt @ (gamma - before)), initial=0.0))
+    steps = 1
+    if np.isfinite(moved) and moved > _STRIDE:
+        steps = min(int(np.ceil(moved / _STRIDE)), _MOST_STEPS)
+    for k in range(1, steps):
+        between = before + (k / steps) * (gamma - before)
+        on_the_way, _ = _inner(lik, between, u, tol)
+        if not np.all(np.isfinite(on_the_way)):
+            break
+        u = on_the_way
+    return _inner(lik, gamma, u, tol)
 
 
 def _profile_fit(
@@ -1988,28 +2018,26 @@ class ProportionalOdds_(FitterRepr):
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
 
-        baseline: list[dict[str, Any]] = []
+        baseline: list[Callable] = []
 
         def build(scale: npt.NDArray, N: float) -> PenalisedObjective:
             # The profile likelihood of the covariates divided by their
             # scale, over N; each baseline solved from the last one.
             lik = _POLikelihood(x, c, n, tl, Zc / scale)
-            last: dict[str, Any] = {"u": lik.start(x, n, tl), "b": None}
-            baseline.append(last)
+            last: dict[str, Any] = {"b": None}
             # The baselines at the points whose curvature was asked for, the
-            # answer among them: after a look far away the search goes on
-            # from the nearest, not from where it looked
-            marks: list[tuple[npt.NDArray, npt.NDArray]] = []
+            # answer among them, and at the last point: after a look far away
+            # the search goes on from the nearest, not from where it looked
+            marks = [(np.zeros(p), lik.start(x, n, tl))]
+            recent = list(marks)
 
             def nearest(b: npt.NDArray) -> npt.NDArray:
                 away = [np.max(np.abs(b - at)) for at, _ in marks]
-                if last["b"] is None or not away:
-                    return last["u"]
-                if np.max(np.abs(b - last["b"])) <= max(1.0, min(away)):
-                    return last["u"]
+                if np.max(np.abs(b - recent[0][0])) <= max(1.0, min(away)):
+                    return recent[0][1]
                 return marks[int(np.argmin(away))][1]
 
-            last["nearest"] = nearest
+            baseline.append(nearest)
 
             def solved(b: npt.NDArray) -> dict:
                 b = np.asarray(b, dtype=float)
@@ -2017,7 +2045,7 @@ class ProportionalOdds_(FitterRepr):
                     with np.errstate(all="ignore"):
                         u, der = _inner(lik, -b, nearest(b), inner_tol)
                     if np.all(np.isfinite(u)):
-                        last["u"] = u
+                        recent[0] = (b.copy(), u)
                     last.update(b=b.copy(), der=der, S=None)
                 return last
 
@@ -2025,7 +2053,8 @@ class ProportionalOdds_(FitterRepr):
                 state = solved(b)
                 if state["S"] is None:
                     state["S"] = _safe_schur(lik, state["der"])
-                    marks.append((state["b"], last["u"]))
+                    if np.array_equal(recent[0][0], state["b"]):
+                        marks.append(recent[0])
                 return state["S"] / N
 
             # The coefficients are beta = -gamma: the gradient of -pl/N in
@@ -2049,13 +2078,18 @@ class ProportionalOdds_(FitterRepr):
         lik = _POLikelihood(x, c, n, tl, Zc)
         with np.errstate(all="ignore"):
             u, der = _inner(lik, -beta, lik.start(x, n, tl), inner_tol)
-            # Far out the usual start can end short of the baseline that the
-            # search had, one coefficient step at a time
-            beside = baseline[-1]["nearest"](np.asarray(res.x, dtype=float))
-            near = _inner(lik, -beta, beside, inner_tol)
-            value = float(np.nan_to_num(der["value"], nan=-np.inf))
-            if near[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
-                u, der = near
+            # Far out the usual start can end short of the best baseline:
+            # that of the search, or one led there from coefficients of 0
+            beside = baseline[-1](np.asarray(res.x, dtype=float))
+            for found in (
+                _inner(lik, -beta, beside, inner_tol),
+                _walked(
+                    lik, np.zeros(p), -beta, lik.start(x, n, tl), inner_tol
+                ),
+            ):
+                value = float(np.nan_to_num(der["value"], nan=-np.inf))
+                if found[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
+                    u, der = found
         times, g0, d, model_center = _placed_baseline(
             x, lik, u, -beta, mean, Z, center
         )
