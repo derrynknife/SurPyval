@@ -767,10 +767,11 @@ is :math:`\mu \log (1 - 1 / \mu) \le -1` with the slope :math:`1 / (1 - 1 / \mu)
 :math:`w / \lambda \le 0` for :math:`w \le 0`; and for :math:`w \ge 0` it is above.)
 
 So no row adds more than 0 beside :math:`E \log \rho`, and a row whose range ends at
-:math:`w < 0`, or begins at :math:`w > 0`, adds at most :math:`n_i \min(0, 2 -
-\frac{14}{15} |w|)`, which is at most :math:`\nu` times the same. Take the row with the earliest end and the one with the latest beginning. In
-:math:`w` the second is :math:`\rho d` past the first, so the parts of the two that
-count add up to at least :math:`\rho d`, and
+:math:`w < 0`, or begins at :math:`w > 0`, adds at most
+:math:`n_i \min(0, 2 - \frac{14}{15} |w|)`, which is at most :math:`\nu` times the same.
+Take the row with the earliest end and the one with the latest beginning. In :math:`w`
+the second is :math:`\rho d` past the first, so the parts of the two that count add up
+to at least :math:`\rho d`, and
 
 .. math::
     :label: ewspread

@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 4
      - 281
    * - Is the fit in hand it?
-     - 15
-     - 1
+     - 16
+     - 0
      - 126
      - 154
 
@@ -193,7 +193,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - On request: Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit, *written, not read*: :doc:`Theorem 8 </proofs/larger_families>`, :doc:`Theorem 9 </proofs/larger_families>`, :doc:`Theorem 10 </proofs/larger_families>`, :doc:`Theorem 11 </proofs/larger_families>`
+     - On request: Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit, *proven*: :doc:`Theorem 8 </proofs/larger_families>`, :doc:`Theorem 9 </proofs/larger_families>`, :doc:`Theorem 10 </proofs/larger_families>`, :doc:`Theorem 11 </proofs/larger_families>`
      - ``univariate/parametric/_expo_weibull_maximum.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - GeneralizedF
      - Without windows, any censoring
