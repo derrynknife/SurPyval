@@ -82,7 +82,7 @@ as `M^2 (1 - N) = e (1 + N)`, it says `e (1 - N) >= N - e (1 + N)`, or `2 e >= N
 
     - sum_failures q(z_i) - int h (t^2 - q) dv,      t = 1 + (v - a) g,   q = 1 - (v - a)^2 g',
 
-since for ends that move at the rate `v - a` the integral of `h` has the second derivative `[h' (v - a)^2] = int (h'' (v - a)^2 + 2 h' (v - a)) dv`, and `h' = h g`, `h'' = h (g^2 + g')`. Now `l_c = 0` says `sum g(z_i) = int h g dv`, and `b l_b + c l_c = 0` says `sum (1 + z_i g(z_i)) = int h (1 + v g) dv`.
+since for ends that move at the rate `v - a` the integral of `h` has the second derivative `[h' (v - a)^2] = int (h'' (v - a)^2 + 2 h' (v - a)) dv`, and `h' = h g`, `h'' = h (g^2 + g')`. (With a start at `-inf` the end terms there are 0: `h` falls faster than any power grows.) Now `l_c = 0` says `sum g(z_i) = int h g dv`, and `b l_b + c l_c = 0` says `sum (1 + z_i g(z_i)) = int h (1 + v g) dv`.
 So `sum w(z_i) = int h w dv` for every `w = lam g + mu (1 + v g) = g (lam + mu x)`. Take the `v0` with `x0 = a` (Lemma 2: there is one), `mu = e0`, `lam = -K0 - e0 x0`. As `v - a = tau - M`, `q = 1 + (tau - M)^2 N/M^2` and `t = tau/M`, one finds
 
     w + q = g D,      t^2 - q - w = g (tau^2/M - D).
@@ -94,7 +94,7 @@ So `p` goes from rising to falling at every zero of `p'`. Two would have one bet
 **Verdict on `fitters/one_peak.py`.** Its argument is this one, and it is right in every step. It is too short to count as written out: missing are the last zero, the order of the expansions, why `f < 1`, why `c(b)` exists. "A zero beside the fit" there is right too: on the circle the slope points inwards by `r/2` at least, so there is a zero inside (Brouwer), by Theorem 2 it is the maximum, and in the disc `l` is
 concave with a curvature of at least `least`, so it is at most `|s(0)|^2/(2 least)` higher. Two things are used there without a proof: `|h''| < 0.3`, below; and that 64 units of rounding on the sums of sizes are enough, which is an assumption about the machine's functions and to be named as one.
 
-**Lemma 4 (`h'' < 0.3`).** For `v >= 4`: `h'' < h g^2 < (v + 1/v)/v^2 < 0.27`, as `h < v + 1/v`. For `v <= -4`: `h'' < h (g^2 + h') < 0.01`, as `h <= phi(v)/S(-4)`. Between, `h` and `h'` rise and `g` falls, so on a cell `[p, q]` `h'' <= h(q) (g(p)^2 + h'(q) - 1)`; over 16,000 cells that is at most 0.29596 (`bend_of_the_hazard.py`, 20 digits). []
+**Lemma 4 (`h'' < 0.3`).** For `v >= 4`: `h'' < h g^2 < (v + 1/v)/v^2 < 0.27`, as `h < v + 1/v`: `N = M^2 - v M - 1 > 0` with `M = 1/g` says `g^2 + v g < 1`, so `g < 1/v`. For `v <= -4`: `h'' < h (g^2 + h') < 0.01`, as `h <= phi(v)/S(-4)`. Between, `h` and `h'` rise and `g` falls, so on a cell `[p, q]` `h'' <= h(q) (g(p)^2 + h'(q) - 1)`; over 16,000 cells that is at most 0.29596 (`bend_of_the_hazard.py`, 20 digits). []
 
 ## Lemma 5. *For any rows and windows, and a given `sigma`, a Normal's log-likelihood is concave in `mu`.*
 
@@ -115,7 +115,8 @@ So every peak is one of the profile over `sigma`, and to show two it is enough t
 
 *Proof.* The numbers are enclosed in interval arithmetic; at the middle `sigma` four values bound the whole line, by Lemma 5 (`two_peaks.py`). It is left to show that on each side of the line the highest value is reached, that is, that no way to the edge is as high.
 *`sigma` below the line.* `b` is bounded below. If `b` stays bounded, `|c| -> inf`: for `c -> inf` a failure's `log h - int h -> -inf`, for `c -> -inf` its `log h`. If `b -> inf`, go to a part on which `mu` tends to some `m`. In (a) the units found failed go to `-inf` like `b^2` unless `m <= 25`, and a failure at 26 seen from 13, whose density is at most `b h(z)` with `h` at the end times `exp(-int h)`, does so unless `m = 26`. In (b) `m = 79` is asked for by the failures and an `m <= 78` by the interval. What rises does so like `log b`. So `l -> -inf`.
-*`sigma` above the line.* For `b` bounded below as before. As `b -> 0`, let `rho = b h(z)` at the start `t` of a failure at `y`. Its density is `rho exp(-int h) <= rho exp(-rho (y - t))`, as `h` rises. In (a) this is at most `1/(13 e)`: `limsup l <= -12 log(13 e) = -42.7794`, below the peak there. In (b) three such rows alone allow more than the peak, so the intervals count too: with `rho` their rate at the start, in the limit
+*`sigma` above the line.* For `b` bounded below as before. As `b -> 0`, let `rho = b h(z_t)` be the rate at the start `t` of a failure at `y`. Its density is `b h(z_y) exp(-int h)`, with `h` at its *end*, and `int h >= rho (y - t)`, as `h` rises. `log h(z_y) - log h(z_t) = int g dv <= b (y - t) g(z_t)`, as `g` falls.
+If `b g(z_t) -> 0` the density is at most `(1 + o(1)) rho exp(-rho (y - t))`. If not, `g(z_t) >= delta/b` along a part, so `z_t` and `z_y = z_t + b (y - t)` go to `-inf`, the density goes to 0 and `l -> -inf`. (An earlier version had the rate at the start in the density; its second reader found it.) So in (a) the 12 failures add at most `12 log(1/(13 e))` in the limit: `limsup l <= -12 log(13 e) = -42.7794`, below the peak there. In (b) three such rows alone allow more than the peak, so the intervals count too: with `rho` their rate at the start, in the limit
 (`h` changes by a share that goes to 0 over a bounded span of ages, or `rho -> 0`) `l` tends to at most `3 log(rho e^(-12 rho)) + 30 log(e^(-10 rho) - e^(-68 rho)) <= -26.03`. []
 
 (With the interval read as `P(z in range)/S(start)`, `e^(-rho (20 - 10)) - e^(-rho (78 - 10))`.)
