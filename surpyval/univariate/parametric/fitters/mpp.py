@@ -1,10 +1,12 @@
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from ..parametric import Parametric
@@ -17,7 +19,12 @@ from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.univariate.parametric.fitters import offset_step
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.univariate.parametric.fitters.plot_proof import straightest
+from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    maximum_warnings_quiet,
+)
 from surpyval.utils.validation import check_option
 
 #: Set while another fit reads its starting point off a probability plot.
@@ -173,6 +180,113 @@ def mpp_from_ecfd(
     return results
 
 
+#: What is known of a line by least squares through points at two ages or more
+_EXACT = replace(
+    MaximumCheck.proven(0.0, "a line by least squares is exact"),
+    theorem="proofs/other_measures: Theorem 1",
+)
+_WITH_OFFSET = "proofs/other_measures: Theorem 2"
+
+
+def _best_offset(
+    dist: Any, x: npt.NDArray, y: npt.NDArray, gamma: float, cap: float
+) -> "tuple[float, MaximumCheck | None]":
+    """The offset with the straightest plot, and what is proven of it:
+    ``gamma``, or the better one that a look over every offset meets
+    (``plot_proof``). Where the plot is straighter the lower the offset there
+    is none, which is said."""
+    found = straightest(dist, x, y, gamma, cap)
+    if found is not None and found.exists and found.better is not None:
+        gamma = found.better
+        found = straightest(dist, x, y, gamma, cap)
+    if found is None or found.exists is None:
+        return gamma, None
+    if found.exists is False:
+        _warn_no_best_offset(dist, gamma)
+        none = MaximumCheck.none(found.reason)
+        return gamma, replace(none, theorem=_WITH_OFFSET)
+    if found.short_by is None or found.better is not None:
+        # (a second look that still meets a better one settles nothing)
+        said = MaximumCheck.exists(found.reason)
+        return gamma, replace(said, theorem=_WITH_OFFSET)
+    why = "by a ceiling on the correlation over every offset"
+    return gamma, replace(
+        MaximumCheck.proven(found.short_by, why),
+        theorem="proofs/other_measures: Theorem 3",
+        exists_theorem=_WITH_OFFSET,
+    )
+
+
+def _warn_no_best_offset(dist: Any, gamma: float) -> None:
+    if _STARTING_POINT.get() or maximum_warnings_quiet():
+        return
+    limit = dist._offset_limit_family()
+    advice = getattr(
+        limit, "offset_advice", f"fit surpyval.{limit.name} instead"
+    )
+    warnings.warn(
+        f"No best probability plot was found: the {dist.name}'s plot is "
+        "straighter the further gamma falls below the data, towards that of "
+        f"a {limit.name}, which no {dist.name} reaches. The reported gamma "
+        f"({gamma:.4g}) and the other parameters are where the search "
+        f"stopped; {advice}, or fit without the offset.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def plotted_points(
+    model: "Parametric",
+) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray]":
+    """The ages of the failures of a fit's probability plot, and of those
+    that the paper can show (at a chance other than 0 and 1) the ages and the
+    chances on the family's scale."""
+    info, data = model.fitting_info, model.data
+    x_, _, d, F = plotting_positions(
+        x=data["x"],
+        c=data["c"],
+        n=data["n"],
+        t=data["t"],
+        heuristic=info["heuristic"],
+        turnbull_estimator=info["turnbull_estimator"],
+    )
+    keep = np.isfinite(x_)
+    if not info["on_d_is_0"]:
+        keep = keep & (d > 0)
+    x_, F = x_[keep], F[keep]
+    mask = (F != 0) & (F != 1)
+    return x_, x_[mask], model.dist.mpp_y_transform(F[mask])
+
+
+def _refuse_a_level_plot(model: "Parametric") -> None:
+    """Refuse a plot with ``on_d_is_0`` whose failures are at one age, for a
+    family with two numbers to find. The ages of the units still running are
+    plotted too, all at the chance of failure of the one failure. The line
+    through them is level, which is no member (a Normal came back with a sigma
+    of -5e15), or, for ``rr="x"``, any line is as good."""
+    info, data = model.fitting_info, model.data
+    if not info["on_d_is_0"] or model.dist.k + int(bool(model.offset)) < 2:
+        return
+    x, _, d, F = plotting_positions(
+        x=data["x"],
+        c=data["c"],
+        n=data["n"],
+        t=data["t"],
+        heuristic=info["heuristic"],
+        turnbull_estimator=info["turnbull_estimator"],
+    )
+    failed = np.isfinite(x) & (d > 0)
+    shown = np.unique(x[failed & (F > 0) & (F < 1)])
+    if shown.size < 2:
+        _refuse_too_few_points(
+            model.dist,
+            shown,
+            bool(model.offset),
+            np.unique(x[failed]).size,
+            info["heuristic"],
+        )
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -193,9 +307,9 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     on_d_is_0 = model.fitting_info["on_d_is_0"]
     offset = model.offset
     rr = model.fitting_info["rr"]
-    turnbull_estimator = model.fitting_info["turnbull_estimator"]
 
     check_option("rr", rr, ("x", "y"))
+    _refuse_a_level_plot(model)
 
     if hasattr(dist, "mpp"):
         if offset:
@@ -216,6 +330,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         )
         results["params"] = np.atleast_1d(results["params"])
         results.setdefault("gamma", 0.0)
+        results["_proof"] = _EXACT
         cap = _offset_cap(x, c)
         if offset and not results["gamma"] < cap:
             # The regression intercept alone places the offset, and it
@@ -239,37 +354,15 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 on_d_is_0=on_d_is_0,
                 offset=False,
             )
+            # (the best is at the edge itself, which no offset reaches)
             results = {
                 "params": np.atleast_1d(refit["params"]),
                 "gamma": gamma,
             }
         return results
 
-    x_, r, d, F = plotting_positions(
-        x=x,
-        c=c,
-        n=n,
-        t=t,
-        heuristic=heuristic,
-        turnbull_estimator=turnbull_estimator,
-    )
-
-    x_mask = np.isfinite(x_)
-    x_ = x_[x_mask]
-    F = F[x_mask]
-    d = d[x_mask]
-    r = r[x_mask]
-
-    if not on_d_is_0:
-        x_ = x_[d > 0]
-        y_ = F[d > 0]
-    else:
-        y_ = F
-
-    mask = (y_ != 0) & (y_ != 1)
-    y_pp = y_[mask]
-    x_pp = x_[mask]
-    y_pp = dist.mpp_y_transform(y_pp)
+    x_, x_pp, y_pp = plotted_points(model)
+    proof: MaximumCheck | None = _EXACT
 
     with np.errstate(all="ignore"):
         shown = bool(offset) | np.isfinite(dist.mpp_x_transform(x_pp))
@@ -308,7 +401,9 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 out = -pearsonr(dist.mpp_x_transform(x_pp - g), y_pp)[0]
             return out
 
-        res = minimize(fun, np.zeros(1))
+        with np.errstate(over="ignore", invalid="ignore"):
+            # (a search that runs off is spoken of once, below)
+            res = minimize(fun, np.zeros(1))
         u = float(res.x[0])
         # The correlation is very flat near its peak, and BFGS's stopping
         # test -- an absolute gradient of 1e-5 -- is met while ``u`` is
@@ -329,6 +424,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
             if np.isfinite(polish.fun) and polish.fun < res.fun:
                 u = float(polish.x)
         gamma = x_min - step * np.exp(-u)
+        gamma, proof = _best_offset(dist, x_pp, y_pp, float(gamma), x_min)
         x_pp = x_pp - gamma
 
     x_pp = dist.mpp_x_transform(x_pp)
@@ -348,5 +444,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         results["gamma"] = 0.0
 
     results["params"] = params
+    if proof is not None:
+        results["_proof"] = proof
 
     return results

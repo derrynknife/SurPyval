@@ -2169,7 +2169,7 @@ def _prove_with_shares(
         (values[:k], p, f0),
         options,
         _covariance_at(model, hess_at, x, k),
-        {i: v for i, v in _held_values(model).items() if i < k},
+        {i: v for i, v in held_values(model).items() if i < k},
         bool(model.zi) and names["f0"] in info["fixed_idx"],
     )
     if proof.short_by is None and not proof.higher:
@@ -2242,10 +2242,10 @@ def _concave_in(model: "Parametric") -> "Coordinates | None":
     zero inflation (:func:`_prove_with_shares`), or a known hazard ratio."""
     if model.offset or model.lfp or model.zi or model.hr != 1:
         return None
-    return coordinates(model.dist, model.surv_data, _held_values(model))
+    return coordinates(model.dist, model.surv_data, held_values(model))
 
 
-def _held_values(model: "Parametric") -> "dict[int, float]":
+def held_values(model: "Parametric") -> "dict[int, float]":
     """The parameters the user fixed: ``{position: value}``."""
     info = model.fitting_info
     held = info["fixed_idx"]
@@ -2271,7 +2271,7 @@ def _prove(
     so flat that it took it for a run-off, Newton's method takes it the
     rest of the way, and the proof is of where that ends."""
     info = model.fitting_info
-    held = _held_values(model)
+    held = held_values(model)
 
     def natural(u: Any) -> Any:
         return info["inv_trans"](info["const"](u))

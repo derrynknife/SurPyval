@@ -211,7 +211,43 @@ _COPULAS: tuple[ProofEntry, ...] = ()
 _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
-_OTHER_MEASURES: tuple[ProofEntry, ...] = ()
+_ONE = "surpyval.univariate.parametric._other_measures"
+_EQUATIONS = "surpyval.univariate.regression._measure_proof"
+_OTHER_MEASURES: tuple[ProofEntry, ...] = (
+    *(
+        ProofEntry(
+            "Parametric",
+            f"{_ONE}:{name}_exist",
+            f"{_ONE}:check_{name}",
+            (how,),
+            # (a parameter held is asked for by each)
+            allows=("fixed",),
+        )
+        for how, name in (
+            ("MPS", "spacings"),
+            ("MSE", "squares"),
+            ("MOM", "moments"),
+        )
+    ),
+    *(
+        ProofEntry(
+            model,
+            f"{_EQUATIONS}:{name}",
+            f"{_EQUATIONS}:check_{name.rsplit('_', 1)[0]}",
+            ("estimating equations",),
+            # (of a penalised fit it says that nothing is known)
+            allows=("penalty",) if model == "AdditiveHazardsModel" else (),
+        )
+        for model, name in (
+            ("AdditiveHazardsModel", "additive_hazards_exists"),
+            ("AalenAdditiveModel", "aalen_exists"),
+            ("CoxAalenModel", "cox_aalen_exists"),
+            ("RankAFTModel", "rank_aft_exists"),
+            ("QuantileRegressionModel", "quantiles_exist"),
+            ("BuckleyJamesModel", "buckley_james_exists"),
+        )
+    ),
+)
 
 # -- models fitted a part at a time, each part with parameters of its own
 _IN_PARTS: tuple[ProofEntry, ...] = tuple(
