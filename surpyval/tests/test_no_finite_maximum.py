@@ -228,10 +228,16 @@ _NOISY = np.hstack([np.r_[0.0, np.cumsum(s)] for s in _STEPS])
 
 
 def test_a_noise_free_gamma_process_warns():
-    # y = t / 2 exactly: alpha, beta = 1e6, 2e6, the end of the search
-    model, caught = _caught(GammaProcess.fit, _T, 0.5 * _T, _UNIT, 100.0)
-    _one_no_maximum(caught, "alpha", "noise-free", "0.5 per unit time")
+    # y = 0.7 t but for the last digit of some readings
+    model, caught = _caught(GammaProcess.fit, _T, 0.7 * _T, _UNIT, 100.0)
+    _one_no_maximum(caught, "alpha", "noise-free", "0.7 per unit time")
     assert np.isfinite([model.alpha, model.beta]).all()
+
+
+@pytest.mark.parametrize("Z", [None, _Z])
+def test_exactly_noise_free_readings_of_a_gamma_process_are_refused(Z):
+    with pytest.raises(NoFiniteMaximumError, match="noise-free"):
+        GammaProcess.fit(_T, 0.5 * _T, _UNIT, 100.0, Z=Z)
 
 
 def test_a_noise_free_gamma_process_with_stress_warns():
@@ -242,7 +248,7 @@ def test_a_noise_free_gamma_process_with_stress_warns():
 
 
 def test_a_gamma_process_from_a_data_frame_warns_at_the_caller():
-    df = pd.DataFrame({"x": _T, "y": 0.5 * _T, "i": _UNIT})
+    df = pd.DataFrame({"x": _T, "y": 0.7 * _T, "i": _UNIT})
     _, caught = _caught(GammaProcess.fit_from_df, df, threshold=100.0)
     _one_no_maximum(caught, "alpha")
 
@@ -254,7 +260,7 @@ def test_ordinary_gamma_process_fits_are_silent(Z):
 
 
 def test_the_wiener_process_still_refuses_noise_free_readings():
-    with pytest.raises(ValueError, match="sigma is 0"):
+    with pytest.raises(ValueError, match="noise-free"):
         WienerProcess.fit(_T, 0.5 * _T, _UNIT, threshold=100.0)
 
 
@@ -266,7 +272,11 @@ _AGES = np.repeat([10.0, 20.0, 30.0, 40.0], 5)
     [
         (np.exp(4.0 - 0.02 * _AGES), {}),  # sigma was 9.9e-16
         (np.exp(4.0 - 0.02 * _AGES), {"transform": "best"}),
-        (50.0 - 0.5 * _AGES, {"distribution": "Normal"}),  # 1.3e-14
+        # (each reading one unit in the last place off the path)
+        (
+            np.nextafter(50.0 - 0.5 * _AGES, np.where(_AGES == 10, 99, 45)),
+            {"distribution": "Normal"},
+        ),
     ],
 )
 def test_noise_free_destructive_readings_warn(y, kwargs):
@@ -275,6 +285,13 @@ def test_noise_free_destructive_readings_warn(y, kwargs):
     )
     _one_no_maximum(caught, "sigma", "noise-free")
     assert np.isfinite(model.sigma)
+
+
+def test_exactly_noise_free_destructive_readings_are_refused():
+    with pytest.raises(NoFiniteMaximumError, match="noise-free"):
+        DestructiveDegradation.fit(
+            _AGES, 50.0 - 0.5 * _AGES, threshold=20.0, distribution="Normal"
+        )
 
 
 def test_an_ordinary_destructive_fit_is_silent():
