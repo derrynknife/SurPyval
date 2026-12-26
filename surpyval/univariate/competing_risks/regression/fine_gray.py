@@ -215,6 +215,14 @@ if TYPE_CHECKING:
 #: place the default is set.
 ROBUST_BY_DEFAULT = True
 
+#: The refusal of every bound on a penalised fit's incidence.
+_NO_PENALISED_CB = (
+    "cb does not bound a penalised FineGray fit: the penalty's influence is "
+    "not built, and the bootstrap would have to choose the penalty again on "
+    "each resample. Bound the unpenalised fit, or resample and refit with "
+    "fit(..., penalizer=...) yourself."
+)
+
 #: Newton-Raphson's convergence tolerance, in standard errors of the step
 #: (``newton_raphson``), CoxPH's default.
 _NEWTON_TOL = 1e-10
@@ -3110,6 +3118,8 @@ class FineGrayModel(
         on = "sf" if on == "R" else on
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_alpha_ci(alpha_ci)
+        if self.penalty is not None:
+            raise ValueError(_NO_PENALISED_CB)
         method = check_bound_method(
             self,
             "cb",
@@ -3145,15 +3155,13 @@ class FineGrayModel(
         Z)``, from :func:`_cif_log_hazard_influence`."""
         from surpyval.utils.linalg import bound_signs
 
-        why = None
+        if self.penalty is not None:
+            raise ValueError(_NO_PENALISED_CB)
         if self._fit_data is None:
-            why = "it was restored with from_dict, which keeps no data rows"
-        elif self.penalty is not None:
-            why = "it is penalised, and its penalty's influence is not built"
-        if why is not None:
             raise ValueError(
-                f"FineGray has no Wald bound for this model: {why}. Use "
-                "method='bootstrap' (the default), refitting where needed."
+                "This FineGray model was restored with from_dict, which "
+                "keeps no data rows: refit it to bound its cumulative "
+                "incidence."
             )
         self._baseline(stratum)  # refuses a stratum on a plain model
         fit_data = self._fit_data
@@ -3341,12 +3349,7 @@ class FineGrayModel(
                 "incidence by the bootstrap."
             )
         if self.penalty is not None:
-            raise ValueError(
-                "cb does not bound a penalised FineGray fit: the bootstrap "
-                "would have to choose the penalty again on each resample. "
-                "Bound the unpenalised fit, or resample and refit with "
-                "fit(..., penalizer=...) yourself."
-            )
+            raise ValueError(_NO_PENALISED_CB)
         rows = named_covariates(Z, self.feature_names)
         code = None
         if self.is_stratified:

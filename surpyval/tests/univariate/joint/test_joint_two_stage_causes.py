@@ -84,7 +84,7 @@ def test_it_is_where_the_joint_fit_starts(monkeypatch):
     with pytest.raises(Started):
         WeibullJointPH.fit(**_arrays(_items()), marker_reference=CENTRE)
     got = _quick()._theta()
-    for name in ("mu", "L", "sigma", "alpha", "beta", "zeta"):
+    for name in ("mu", "L", "sigma", "log_alpha", "beta", "zeta"):
         np.testing.assert_allclose(
             np.asarray(got[name], float),
             np.asarray(seen["theta"][name], float),

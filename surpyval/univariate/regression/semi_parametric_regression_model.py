@@ -53,6 +53,7 @@ from ._prediction import (
     unique_rows,
 )
 from ._ran_off import at_its_limit, rows_that_stay
+from ._step_mean import StepRestrictedMeanMixin
 from ._summary import (
     coefficient_names,
     coefficient_repr,
@@ -94,6 +95,7 @@ def hazard_steps(
 @names_its_missing_bounds
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
+    StepRestrictedMeanMixin,
     PenalisedModelMixin,
     ConditionalSurvivalMixin,
     PartialEffectsMixin,
@@ -1225,6 +1227,61 @@ class SemiParametricRegressionModel(
         out = step_quantiles(F[which], bx, u)
         return out if shape is None else out.reshape(shape)
 
+    def _curve_ages(self, **given: Any) -> tuple[npt.NDArray, float]:
+        ages = onp.asarray(self._baseline_arrays(**given)[0], dtype=float)
+        return ages, float(ages[-1])
+
+    def rmst(
+        self,
+        tau: float | None,
+        Z: npt.ArrayLike | pd.DataFrame,
+        stratum: Any = None,
+    ) -> dict:
+        """
+        Restricted mean survival time up to ``tau`` of a unit with
+        covariates ``Z`` (in ``stratum``, for a stratified fit): the
+        expected time it lives within the first ``tau`` of its life, the
+        area under its predicted survival curve :meth:`sf` up to ``tau``.
+
+        The curve is a step function, so the area is a sum of rectangles,
+        exact. The curve stops at the last observed time, and a ``tau``
+        past it is refused where the curve is still above 0 there: the
+        area beyond is not known (so the model has no mean life).
+
+        There is no bound on it for this model. :meth:`cb` bounds the
+        curve itself, and a parametric regression (``WeibullPH``) gives
+        its ``rmst`` with an interval.
+
+        Parameters
+        ----------
+        tau : scalar or None
+            The horizon; ``None`` takes the last observed time (of the
+            stratum).
+        Z : array like or DataFrame
+            One covariate row, or several (a result for each).
+        stratum : object, optional
+            The stratum of a stratified fit.
+
+        Returns
+        -------
+        dict
+            ``{"rmst", "tau"}``: a number for one row of ``Z``, an array
+            (one entry per row) for several.
+
+        Examples
+        --------
+        The weeks out of prison before an arrest, within the year:
+
+        >>> from surpyval import CoxPH
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> x, c = df["week"].values, 1 - df["arrest"].values
+        >>> model = CoxPH.fit(x, df[["fin", "prio"]].values, c=c)
+        >>> model.rmst(52, [[0, 0], [0, 10]])["rmst"].round(2)
+        array([47.13, 39.49])
+        """
+        return self._rmst(tau, Z, stratum=stratum)
+
     def random(
         self,
         size: int,
@@ -1290,11 +1347,11 @@ class SemiParametricRegressionModel(
         """
         The life of a unit with the covariates ``Z`` (and, for a
         stratified fit, in ``stratum``), as a plain life model: its
-        ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``random`` and
-        ``cb`` take times (or probabilities) only, each this model's own
-        at ``Z`` (``at(Z).sf(x)`` is ``sf(x, Z)``). The baseline is a step
-        function that stops at the last observed time, so it has no
-        ``mean``; use ``qf(0.5)``.
+        ``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``random``,
+        ``rmst`` and ``cb`` take times (or probabilities) only, each this
+        model's own at ``Z`` (``at(Z).sf(x)`` is ``sf(x, Z)``). The
+        baseline is a step function that stops at the last observed time,
+        so it has no ``mean``; use ``qf(0.5)`` or ``rmst(tau)``.
 
         Parameters
         ----------

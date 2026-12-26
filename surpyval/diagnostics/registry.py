@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.removed_names import removed_arguments
+from surpyval.utils.weights import refuse_weighted_diagnosis
 
 from .report import COLUMNS, VERDICTS, Advice, Diagnosis, make_table, verdict
 
@@ -558,6 +559,7 @@ def diagnose(
     _refuse_discrete_baseline(model)
     if family.validate is not None:
         family.validate(model)
+    refuse_weighted_diagnosis(model)
     names = (family.covariates or _covariate_names)(model)
     ctx = Context(
         model,

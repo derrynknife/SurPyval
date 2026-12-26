@@ -872,7 +872,7 @@ class BivariateTurnbull:
     @refuses_other_letters()
     def fit(
         cls,
-        x: Any,
+        x: Any = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,

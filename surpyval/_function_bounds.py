@@ -99,8 +99,12 @@ def time_scale(method: str, typical: npt.ArrayLike) -> Scale:
     each[~known] = np.median(each[known]) if known.any() else 1.0
     if np.ndim(typical) == 0:
         return _share_of_time(each[0])
+    return _shares_of_time(each)
+
+
+def _shares_of_time(each: npt.NDArray) -> Scale:
     return _share_of_time(each)._replace(
-        own=lambda at: _share_of_time(each[at])
+        own=lambda at: _shares_of_time(each[at])
     )
 
 

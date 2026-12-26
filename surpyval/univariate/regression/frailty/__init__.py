@@ -6,6 +6,7 @@ from surpyval.univariate.parametric import (
     LogNormal,
     Weibull,
 )
+from surpyval.utils.distribution_argument import require_distribution
 
 from .cox_frailty import CoxFrailty, CoxFrailtyFitter, CoxFrailtyModel
 from .cox_mixed_effects import (
@@ -78,6 +79,7 @@ def Frailty(distribution: Any, family: str = "gamma") -> FrailtyFitter:
     >>> round(lognormal.theta, 3), round(lognormal.kendall_tau, 3)
     (0.593, 0.196)
     """
+    require_distribution(distribution, "Frailty", "Frailty({})")
     return FrailtyFitter.create(distribution, family)
 
 

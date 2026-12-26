@@ -186,8 +186,11 @@ so on.
      - :doc:`Degradation Analysis` /
        :doc:`Degradation Modelling with SurPyval`
    * - Multivariate
-     - Dependent lifetimes joined by a copula (Clayton, Frank, Gumbel,
-       Gaussian, independence), with censored and truncated margins.
+     - Dependent lifetimes joined by a copula (Clayton, Frank, Gumbel, Joe,
+       Ali-Mikhail-Haq, Gaussian, Student's t, independence), with censored
+       and truncated margins; vines for more than two series, covariates on
+       the dependence, and non-parametric estimates of a pair's joint
+       survival.
      - :doc:`Multivariate Analysis` /
        :doc:`Multivariate Modelling with SurPyval`
    * - Test planning

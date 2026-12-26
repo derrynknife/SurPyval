@@ -23,6 +23,7 @@ and terminal events", Statistica Sinica 12, 663-688.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -94,6 +95,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
     refuses_other_letters,
@@ -166,6 +168,45 @@ def _refuse_entry(h: Any) -> None:
             "which takes tl, for each group (mcf_diff compares two), or "
             "JointFrailty, which takes tl and covariates."
         )
+
+
+def _alone(
+    h: Histories,
+    grid: npt.NDArray,
+    code: npt.NDArray,
+    t: npt.NDArray,
+    out: npt.NDArray,
+) -> npt.NDArray:
+    """The bounds ``out`` at the times ``t``, NaN, with a warning, from the
+    first event at which one unit alone was still under observation: its
+    events tell nothing of how the units' counts differ, the mean rises
+    and the bounds would keep their width (on the log scale they did, as
+    the mean rose five times), the bootstrap's too (that unit's steps are
+    the same in every refit that has it). The units that had the terminal
+    event stay in the weighted risk sets, but with no events to compare.
+    The histories number the times on ``grid`` (``2k`` an event at its
+    time ``k``, ``2k + 1`` an end); ``code`` is each query's."""
+    ends = np.sort(np.asarray(h.end, dtype=float))
+    times = np.sort(np.asarray(h.event_time, dtype=float))
+    watched = ends.size - np.searchsorted(ends, times, side="left")
+    lone = times[watched == 1]
+    if not lone.size:
+        return out
+    past = np.atleast_1d(code) >= lone[0]
+    start = float(grid[int(lone[0] // 2)])
+    if not past.any():
+        return out
+    out = np.array(out, dtype=float)
+    out[past] = np.nan
+    warnings.warn(
+        f"The bounds of the mean are nan from {start:g} on "
+        f"({int(past.sum())} of the {past.size} time(s)): from that event "
+        "one unit alone is still under observation, so nothing is known of "
+        "how the units' counts differ, which the bounds are told from. Stop "
+        f"before {start:g}, the last stretch with two units or more.",
+        stacklevel=caller_stacklevel(),
+    )
+    return out
 
 
 def _fit(h: Histories, center: bool, robust: bool = True) -> RepeatedFit:
@@ -675,8 +716,8 @@ class GhoshLinModel(SerialisableMixin):
                     for sign in (-1, 1)
                 ]
             if bound == "two-sided":
-                return np.stack(ends, axis=-1)
-            return ends[bound == "upper"]
+                return _alone(h, grid, code, t, np.stack(ends, axis=-1))
+            return _alone(h, grid, code, t, ends[bound == "upper"])
         # Only where the mean is known: elsewhere the bound is NaN
         seen = np.flatnonzero(~np.isnan(value))
         out = np.full((t.size, 2) if bound == "two-sided" else t.size, np.nan)
@@ -711,7 +752,7 @@ class GhoshLinModel(SerialisableMixin):
             names=[f"time {v:g}" for v in t[seen]],
             alternative="method='wald'",
         )
-        return out
+        return _alone(h, grid, code, t, out)
 
     def _log_mean_se(
         self,

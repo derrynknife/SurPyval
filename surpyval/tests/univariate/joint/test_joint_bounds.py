@@ -138,6 +138,59 @@ def test_the_region_is_the_fits_likelihood(model, space):
     assert region.neg_ll(theta) == pytest.approx(float(f(v)), abs=1e-8)
 
 
+def test_a_point_next_to_another_is_worth_what_it_is_alone(model, monkeypatch):
+    # A search asks for likelihoods a difference's step apart, a hundred
+    # thousand of them for one bound: the modes and the checks of the nodes
+    # are taken from the last point that stands with room to spare
+    region = _bounds.region(model)
+    whole = []
+    settled = lk.settled_nodes
+
+    def counted(*args, **kwargs):
+        whole.append(1)
+        return settled(*args, **kwargs)
+
+    monkeypatch.setattr(lk, "settled_nodes", counted)
+    rng = np.random.default_rng(6)
+    spread = 3.0 * np.where(np.isnan(se := model.standard_errors()), 0.0, se)
+    points = []
+    for _ in range(5):
+        at = region.params + spread * rng.uniform(-1.0, 1.0, spread.size)
+        points.append(at)
+        for step in (1e-6, 1e-4, 3e-3):
+            moved = at * (1.0 + step * rng.uniform(-1.0, 1.0, at.size))
+            points.append(moved)
+    # (a region of its own: the fit's keeps the last point it was asked for)
+    del model.__dict__["_lr_region"]
+    region = _bounds.region(model)
+    whole.clear()
+    together = [region.neg_ll(at) for at in points]
+    assert len(whole) <= 7
+    whole.clear()
+    monkeypatch.setattr(_bounds, "_NEAR", 0.0)
+    alone = [region.neg_ll(at) for at in points[1:] + points[:1]]
+    assert len(whole) == len(points)
+    np.testing.assert_allclose(
+        together, alone[-1:] + alone[:-1], rtol=0, atol=1e-9
+    )
+
+
+def test_a_split_or_a_grid_near_its_limit_is_not_passed_on():
+    placed = lk.Placed(((), None))
+    placed.value, placed.error, placed.grid = 1.0, 0.0, 0.0
+    assert placed.sure
+    for name, value in (
+        ("value", np.inf),
+        ("error", lk.AGE_TOL / 2),
+        ("coarser", 2 * lk.AGE_TOL),
+        ("grid", lk.GRID_LOST / 2),
+    ):
+        kept = getattr(placed, name)
+        setattr(placed, name, value)
+        assert not placed.sure
+        setattr(placed, name, kept)
+
+
 # -- param_cb(method="lr") -------------------------------------------------
 
 
@@ -963,9 +1016,10 @@ def test_a_mode_not_found_is_counted_for_the_searches(model, monkeypatch):
     # The hazard overflows at both starts of some items' searches
     neg_ll(3000.0)
     assert region.guard_count() == before + 1
-    # ... and a search stopped at its limit of steps
+    # ... and a search stopped at its limit of steps (away from the points
+    # above, next to which it would start from the mode itself)
     monkeypatch.setattr(lk, "_FAR_STEPS", 1)
-    neg_ll(5.0)
+    neg_ll(4.0)
     assert region.guard_count() == before + 2
 
 

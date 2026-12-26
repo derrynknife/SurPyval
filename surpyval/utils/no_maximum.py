@@ -175,7 +175,7 @@ def ordinary_maximum(model: object) -> bool:
     ...         c=[0, 0, 0, 1, 1],
     ...     )
     >>> model.maximum, model.held_at, ordinary_maximum(model)
-    ('verified', 9.0, False)
+    ('verified', 4.0, False)
     """
     return (
         getattr(model, "maximum", None) in AT_A_MAXIMUM

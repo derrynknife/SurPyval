@@ -27,7 +27,7 @@ method that takes data in the xcnt format described in :doc:`Types of Data`:
 - ``n``: the number of items with each value (defaults to 1 each);
 - ``t``: a 2-D array of ``[left, right]`` truncation limits, or equivalently ``tl`` and ``tr`` (scalars apply to every value).
 
-There are five more, optional, arguments: ``set_lower_limit`` (see `Starting the curve at zero`_),
+There are more, optional, arguments: ``w``, sampling weights (see :doc:`Weighted Data`), ``set_lower_limit`` (see `Starting the curve at zero`_),
 and, for the ``Turnbull`` estimator only, ``turnbull_estimator``, ``tol``, ``max_iter`` and
 ``turnbull_algorithm`` (the EM-ICM without truncation and the EM with it, by default; see
 `Arbitrarily Truncated and Censored Data`_). The other estimators
@@ -313,7 +313,7 @@ Likelihood-ratio (empirical-likelihood) bounds
     print('likelihood ratio:', model.cb([3, 6], method='lr').round(4))
     print('median interval:', model.median_cb(method='lr'))
 
-Before the first event both bounds are 1; where the Kaplan-Meier estimate is 0 the lower bound is 0. A weighted estimate refuses ``method='lr'``: its empirical likelihood is not defined. The bounds of the mean and the restricted mean have no likelihood-ratio form here yet.
+Before the first event both bounds are 1; where the Kaplan-Meier estimate is 0 the lower bound is 0. A weighted estimate refuses ``method='lr'``: its empirical likelihood is not defined. ``mean_cb`` and ``rmst`` take ``method='lr'`` on a Kaplan-Meier estimate.
 
 .. jupyter-execute::
     :hide-code:

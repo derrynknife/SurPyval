@@ -1399,10 +1399,11 @@ class ParametricRegressionModel(
                 "\nMaximum             : local. The likelihood has no "
                 "highest point for this data:"
                 "\n                      it rises without limit as the "
-                "spread falls to 0 at one"
-                "\n                      end of the covariate. These are the "
-                "usual estimates, and"
-                "\n                      nothing is wrong with your data."
+                "spread falls to 0 at the"
+                "\n                      covariates of a few failures. These "
+                "are the usual"
+                "\n                      estimates, and nothing is wrong with "
+                "your data."
             )
         elif self.maximum == "local maximum" and not self._is_additive():
             out += (

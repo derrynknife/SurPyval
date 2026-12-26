@@ -82,7 +82,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, refuses_arguments
 
 # The functions ``cb`` can bound ('R' and 'F' are aliases of 'sf' and 'ff',
 # as for the single-event estimates).
@@ -583,7 +583,7 @@ class CompetingRisks(SerialisableMixin):
         return self._within_support(x, lambda q: self._f("IIF", q, event), 0.0)
 
     @keeps_query_shape
-    def cif(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
+    def cif(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
         Cumulative incidence of cause ``event`` at ``x``: the probability of
         having failed from that cause by ``x``, with the other causes still
@@ -1633,6 +1633,10 @@ class CompetingRisks(SerialisableMixin):
         return model
 
     @classmethod
+    @refuses_arguments(
+        method="The estimate of the hazards is chosen by how "
+        "('Nelson-Aalen' or 'Kaplan-Meier')."
+    )
     @takes_unit
     @accepts_surpyval_data
     @needs_data("e")

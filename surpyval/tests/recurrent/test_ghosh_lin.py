@@ -494,3 +494,26 @@ def test_refusals():
         GhoshLin.fit(data)
     with pytest.raises(TypeError, match="one of the two"):
         GhoshLin.fit_from_df(pd.DataFrame(good), "x", "Z", "i", "c")
+
+
+def test_the_bounds_of_the_mean_end_where_one_unit_alone_is_watched():
+    """From the first event at which one unit alone is still under
+    observation the bounds of the mean are NaN, with a warning, the
+    bootstrap's too: before, the log-scale half width stayed at about .4
+    while the mean rose five times on that unit's steps."""
+    from surpyval.tests.recurrent.test_terminal_mcf import _one_watched_on
+
+    d = _one_watched_on(1243, units=30)
+    rng = np.random.default_rng(1244)
+    Z = rng.normal(size=30)[d["i"]]
+    model = GhoshLin.fit(d["x"], i=d["i"], c=d["c"], terminal=d["t"], Z=Z)
+    lone = d["x"][(d["i"] == 0) & (d["c"] == 0) & (d["x"] > 10)].min()
+    with pytest.warns(UserWarning, match="one unit alone"):
+        bounds = model.mcf_cb([5.0, lone, 40.0], [0.0])
+    assert np.isfinite(bounds[0]).all()
+    assert np.isnan(bounds[1:]).all()
+    with pytest.warns(UserWarning, match="one unit alone"):
+        boot = model.mcf_cb(
+            [40.0], [0.0], method="bootstrap", n_boot=30, random_state=1
+        )
+    assert np.isnan(boot).all()

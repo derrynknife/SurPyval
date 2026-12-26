@@ -1390,7 +1390,13 @@ from the constant-intensity fit; the covariance is the inverse of the
 whole likelihood's numerical Hessian. On the forward clock the grid of
 the product integral is fixed for the search (every visit time, and the
 points between that the accuracy needs, chosen again at the estimate)
-so that the likelihood is smooth in the parameters. With exponential
+so that the likelihood is smooth in the parameters. Where units go back
+and forth between two states faster than they are visited, the visits do
+not tell how fast: the hazards then grow without end, and the likelihood
+rises less and less. The search is stopped there, and so is the grid,
+after far more steps and points than data that settle the hazards need.
+The fit's ``maximum`` is then ``"unverified"`` or ``"no finite maximum"``,
+with a warning that says what was left. With exponential
 distributions it matches ``PanelMultiState`` and R ``msm`` to
 :math:`10^{-7}`; with Weibull hazards on the forward clock it matches R
 ``nhm`` (Titman 2011); on the reset clock it is checked against
@@ -1874,8 +1880,8 @@ parametric spell models and the Cox model per transition, not for the
 Aalen-Johansen estimate, which is Markov by construction (for a
 non-Markov process its occupation probabilities are still consistent,
 Datta and Satten, 2001, but its transition probabilities from a later
-time are not). On the reset clock the Cox model takes each row as a stay
-from its start (no ``carry_on``) and has no expected length of stay. Covariates that change over a stay are taken by
+time are not). The Cox model has no expected length of stay, and on the reset clock it takes
+each row as a stay from its start (no ``carry_on``). Covariates that change over a stay are taken by
 ``ParametricMultiStateRegression`` only (not by the Cox or panel models),
 and predictions along a covariate path on the forward clock only.
 

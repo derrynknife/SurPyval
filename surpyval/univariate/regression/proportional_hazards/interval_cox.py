@@ -146,12 +146,14 @@ from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
+from .._global_test import lr_test_result
 from .._prediction import (
     ConditionalSurvivalMixin,
     paired_probabilities,
     step_quantiles,
     unique_rows,
 )
+from .._step_mean import StepRestrictedMeanMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..kinds import PROPORTIONAL_HAZARD
 from ..life_at import (
@@ -480,6 +482,7 @@ def _nonzero_center(model: Any) -> list | None:
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,
+    StepRestrictedMeanMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     LinearPredictorMixin,
@@ -587,6 +590,12 @@ class IntervalCoxPHModel(
         """
         with np.errstate(over="ignore"):
             return np.exp(self._log_phi(Z))
+
+    def _curve_ages(self, **given: Any) -> tuple[npt.NDArray, float]:
+        # (a last interval open to the right starts at the last age a unit
+        # was seen running, to which the curve is known)
+        ends = np.ravel(self.intervals)
+        return self.x, float(np.max(ends[np.isfinite(ends)]))
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
         Z_arr = np.asarray(self._prepare_Z(Z), dtype=float)
@@ -784,6 +793,52 @@ class IntervalCoxPHModel(
         return np.where(np.isnan(x_arr), np.nan, np.exp(-H))
 
     # -- model comparison --------------------------------------------------
+
+    def likelihood_ratio_test(self) -> dict:
+        """
+        The global likelihood-ratio test of the model: do the covariates,
+        taken together, explain anything? It compares the fit with the one
+        in which every coefficient is 0, the baseline alone,
+        fitted afresh to the same rows: twice the gain in the
+        log-likelihood is chi-squared on as many degrees of freedom as
+        there are estimated coefficients when none has an effect, as for
+        ``CoxPH``'s partial likelihood (the baseline profiled out;
+        Murphy and van der Vaart 2000).
+
+        Returns
+        -------
+        dict
+            ``{"statistic", "df", "p_value", "log_likelihood",
+            "log_likelihood_null"}``.
+
+        Raises
+        ------
+        ValueError
+            For a model restored with ``from_dict``, which does not carry
+            the data, or one with no estimated coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import IntervalCoxPH
+        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
+        ...      [1, 4], [2, 6], [5, 9]]
+        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
+        >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
+        >>> res = model.likelihood_ratio_test()
+        >>> round(res["statistic"], 3), res["df"], round(res["p_value"], 3)
+        (2.148, 1, 0.143)
+        """
+        if self._fit_data is None:
+            raise ValueError(
+                "likelihood_ratio_test needs the data the model was fitted "
+                "to, which a model restored with from_dict / from_json does "
+                "not carry. Call it on the fitted model, or refit."
+            )
+        # (the tolerance is that of the coefficients, of which it has none)
+        null = _Fit(self._fit_data, np.zeros(0, dtype=int), tol=0.0)
+        return lr_test_result(
+            self.log_likelihood, null.solution.value, self._ic_k()
+        )
 
     def _ic_k(self) -> int:
         return int(np.isfinite(np.asarray(self.params, dtype=float)).sum())

@@ -672,14 +672,14 @@ class CompetingRisksProportionalHazards(
 
         .. versionchanged:: 0.24
            It takes the cause's label; the row index of ``betas`` it took
-           before is deprecated (where it is not also a label).
+           before is refused since v0.25.
         """
         return np.exp(self._log_phi_e(Z, self._cause_index(event)))
 
     @value_method
     def phi(self, Z: Any) -> npt.NDArray:
-        """The multiplier of the summed coefficients (the deprecated
-        ``beta``) at ``Z`` (kept for backward compatibility; no prediction
+        """The multiplier of the summed coefficients (``beta``, removed in
+        v0.25) at ``Z`` (kept for backward compatibility; no prediction
         uses it)."""
         # An aliased coefficient (nan, #476) is predicted with as 0.
         beta = self._beta_sum()
@@ -1328,8 +1328,8 @@ class CompetingRisksProportionalHazards(
             each cause's own fitted model (its ``CoxPH`` model, or its
             ``FineGrayModel``), which :meth:`diagnose` checks. ``phi`` (the
             multiplier of the sum of the per-cause coefficients) is kept
-            for backward compatibility, and ``beta`` (that sum) is
-            deprecated: neither is a model quantity.
+            for backward compatibility, and ``beta`` (that sum) was
+            removed in v0.25: neither is a model quantity.
 
         Examples
         --------
