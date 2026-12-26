@@ -15,3 +15,13 @@
 - `lean_ph.py`: the Lean definitions of a Weibull regression beside `WeibullPH`,
   and the Lean conditions for a best answer without windows beside `fit()`. Run
   beside `defs.py`.
+
+## Theorem 10b, and the Normal (13 to 15)
+
+Need scipy and mpmath; the `normal_` ones need `normal_ceiling.py` on the path.
+
+- `t10b.py`: the bend and the gain of Theorem 10b on 1,500 samples; and a stretch on which z_J is not monotone in b.
+- `normal_bounds.py`: the pieces and both ends against an own ridge (176, 138 and 170 bounds, none too low).
+- `normal_whole.py`: 35 proven fits against an own scan (none passed), and none proven 0.001 too low.
+- `normal_rule.py`: the 120-point rule. The means are right to 1e-12, the mean of |f|^3 to 2e-6 only.
+- `middle_rule.py`: Theorem 3 of `ph_one_curve.rst`, row by row.
