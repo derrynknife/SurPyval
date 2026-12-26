@@ -8,7 +8,6 @@ knows nothing of them. Seeds were fixed before the first run.
 
 import warnings
 
-import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -25,6 +24,8 @@ from surpyval.univariate.parametric.fitters.spacings_proof import (
     spacings_of,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mpmath = pytest.importorskip("mpmath")
 
 CONCAVE = {
     "Weibull": (10.0, 2.0),

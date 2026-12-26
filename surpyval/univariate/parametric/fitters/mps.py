@@ -488,13 +488,13 @@ _SCALE_TO_SEARCH_AGAIN = 100.0
 
 def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
     """The parameters of the same fit made to the ages divided by their
-    median, and whether they are a verified peak there (a fit warns of any
-    other); ``None`` where the fit has more to it than ages, or where their
-    median is 100 or less (:data:`_SCALE_TO_SEARCH_AGAIN`). The
-    spacings are chances, the same in any unit, and the density at a tied
-    failure is a constant times what it was: the best answer is the same law.
-    But a Gompertz of ages in the ten thousands has a rate of 1e-5, and the
-    search stopped short of the best there."""
+    median, and whether they are a verified peak there; ``None`` where the fit
+    has more to it than ages, or where their median is 100 or less
+    (:data:`_SCALE_TO_SEARCH_AGAIN`). The spacings are chances, the same in any
+    unit, and the density at a tied failure is a constant times what it was:
+    the best answer is the same law. But a Gompertz of ages in the ten
+    thousands has a rate of 1e-5, and the search stopped short of the best
+    there."""
     data = model.surv_data
     middle = float(np.median(np.abs(data.x[np.isfinite(data.x)])))
     if not (np.isfinite(middle) and middle > _SCALE_TO_SEARCH_AGAIN):
@@ -507,14 +507,13 @@ def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
 
     try:
         scaled = SurpyvalData(data.x / middle, data.c, data.n)
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
+        with ignoring_warnings(), quiet_maximum_warnings():
             fit = model.dist._fit_from_surpyval_data(scaled, how="MPS")
             back = fit.rescale_time(1.0 / middle)
     except (ValueError, ArithmeticError, TypeError):
         return None
-    said = any(issubclass(w.category, UserWarning) for w in caught)
-    return np.asarray(back.params, dtype=float), not said
+    peak = bool(fit.res.get("verified_peak", False))
+    return np.asarray(back.params, dtype=float), peak
 
 
 def _offset_after_all(
@@ -681,6 +680,8 @@ def mps(model: "Parametric") -> Any:
             stacklevel=caller_stacklevel(),
         )
 
+    # (what ``_at_a_scale_of_1`` asks of the search that it makes)
+    res.verified_peak = bool(verified)
     results = results_of(res, params, offset)
     proof = None
     if gap is not None:

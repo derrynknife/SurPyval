@@ -7,7 +7,6 @@ that knows nothing of them. Seeds were fixed before the first run.
 
 import warnings
 
-import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import brentq
@@ -19,6 +18,8 @@ from surpyval.univariate.parametric.fitters.squares_proof import (
     best_exists,
     least_squares_ceiling,
 )
+
+mpmath = pytest.importorskip("mpmath")
 
 FAMILIES = [
     "Weibull",
