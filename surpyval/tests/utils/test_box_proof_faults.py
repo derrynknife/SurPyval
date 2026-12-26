@@ -10,6 +10,7 @@ import pytest
 
 from surpyval.utils import box_proof as bp
 from surpyval.utils import enclosures as en
+from surpyval.utils import enclosures_special as es
 from surpyval.utils.enclosures import Iv, Jet
 
 mp = pytest.importorskip("mpmath")
@@ -335,3 +336,90 @@ def test_a_slope_whose_square_is_lost(at):
     double, and the peak was said to be at the fit exactly."""
     found = bp.local_maximum(lambda p: -p[0].square(), [at])
     assert found is not None and at <= found.within[0] < 1e-148
+
+
+def test_a_shape_next_to_0_is_not_a_false_proof():
+    """The sums of the gamma series overflow there, and an infinite sum was
+    taken as a lower end: the slope was "at most -1.8e308", and the fit
+    proven, 4 lower than the other end of the region."""
+
+    def terms(p):
+        s = p[0] * 1e155
+        return es.log_gammainc(p[0], Iv(2.0)) + 10.0 * s * (s - 0.6)
+
+    lo, hi = [1e-200], [1e-155]
+    found = bp.prove_maximum(terms, lo, lo, hi, -np.inf)
+    assert found.status != "proven"
+    there = bp.evaluate(terms, np.array([hi]), np.array([hi])).value
+    assert there.lo[0] > 3.9
+
+
+def _series(first, ratio):
+    total = term = first
+    k = 0
+    while term > total * 1e-300 * 1e-300:
+        term = term * ratio(k)
+        total, k = total + term, k + 1
+    return total
+
+
+@pytest.mark.parametrize("small", [1e-300, 1e-160, 1e-154, 1e-120, 1e-103])
+@pytest.mark.parametrize("name", ["P", "Q", "I", "J"])
+def test_the_special_functions_next_to_a_shape_of_0(name, small):
+    mp = pytest.importorskip("mpmath")
+
+    def lower(a):
+        total = _series(1 / a, lambda n: 2 / (a + n + 1))
+        return a * mp.log(2) - 2 + mp.log(total) - mp.loggamma(a)
+
+    def beta(a, b):
+        total = _series(mp.mpf(1), lambda k: (a + b + k) / 2 / (a + 1 + k))
+        logs = (a + b) * mp.log(0.5) + mp.log(total) - mp.log(a)
+        return logs + mp.loggamma(a + b) - mp.loggamma(a) - mp.loggamma(b)
+
+    mine, exact = {
+        "P": (lambda a: es.log_gammainc(a, Iv(2.0)), lower),
+        "Q": (
+            lambda a: es.log_gammaincc(a, Iv(2.0)),
+            lambda a: mp.log1p(-mp.exp(lower(a))),
+        ),
+        "I": (
+            lambda a: es.log_betainc(a, Iv(0.7), Iv(0.5)),
+            lambda a: beta(a, mp.mpf(0.7)),
+        ),
+        "J": (
+            lambda a: es.log_betainc(Iv(0.7), a, Iv(0.5)),
+            lambda a: beta(mp.mpf(0.7), a),
+        ),
+    }[name]
+    at = np.array([[small]])
+    out = bp.evaluate(lambda p: mine(p[0]), at, at, 2)
+    with mp.workdps(900):
+        a = mp.mpf(small)
+        h = a * mp.mpf(10) ** -100
+        up, middle, down = exact(a + h), exact(a), exact(a - h)
+        for found, true in (
+            (out.value, middle),
+            (out.slope[0], (up - down) / (2 * h)),
+            (out.bend[0, 0], (up - 2 * middle + down) / h**2),
+        ):
+            lo, hi = float(found.lo[0]), float(found.hi[0])
+            assert lo <= hi
+            # (what the differences leave out is about 1e-198 of it)
+            assert mp.mpf(lo) <= true <= mp.mpf(hi)
+
+
+def test_no_peak_where_the_likelihood_is_minus_infinity():
+    ends = {"lower": [-np.inf, 0.0], "upper": [np.inf, 0.0]}
+    found = bp.local_maximum(
+        lambda p: en.log(p[1]) - p[0].square(), [0.0, 0.0], **ends
+    )
+    assert found is None
+
+
+def test_a_curvature_whose_scale_is_lost():
+    """``r_i r_j`` underflows, and the second derivative is next to the
+    largest number."""
+    bend = Iv(np.full((1, 1, 1), 1.7e308))
+    m = bp._curved(bend, np.array([[1.4e-162]]))
+    assert Fraction(float(m[0])) >= Fraction(1.7e308) * Fraction(1.4e-162) ** 2

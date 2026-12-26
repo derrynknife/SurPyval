@@ -75,7 +75,8 @@ each is met:
 2. ``outside`` is a ceiling for the *same* ``terms``, constants and weights
    included, for *every* value that the parameters can have outside the
    region, and for what it tends to as they run off. It is worked out with
-   ranges, and is the upper end.
+   ranges, and is the upper end. The best that a search or a grid found on an
+   edge is a floor, and not a ceiling.
 3. The region, its ends included, is in the parameter space. If an end is not
    a value of the model (a rate of 0), "proven" still says that nothing is
    higher, but the highest point may be on that end, and then the model has
@@ -85,16 +86,18 @@ each is met:
 5. For ``exists`` with ``continuous=True`` alone: ``L`` is continuous on the
    region, with values from minus infinity up. A formula can jump and stay
    bounded: at ``1 / x`` with ``x = 0``, inside a function that levels off
-   (``log_expit(-1 / p)``), at ``power(x, p)`` where both are 0, and at a
-   product of 0 and infinity. There the top may only be tended to, and
+   (``log_expit(-1 / p)``), at ``power(x, p)`` where both are 0, at a
+   product of 0 and infinity, and at infinity less infinity (``log(x) -
+   log(y)`` where both are 0). There the top may only be tended to, and
    reached by no parameters. "Proven", "higher" and ``only_one`` do not need
-   it: next to such a point the slopes have no bound, and are not used. A
-   function of one's own (``Jet.chain``) has to give ranges with no bound at
-   the ends of its domain and where it jumps, and to hold the value and
-   both derivatives over the whole range.
+   it: next to such a point the slopes have no bound, or one on the side
+   that the jump goes to, and what is said of them holds. A function of
+   one's own (``Jet.chain``) has to give ranges with no bound at the ends of
+   its domain and where it jumps, and to hold the value and both derivatives
+   over the whole range.
 6. ``lower`` and ``upper`` are given wherever the parameter space ends. The
-   box round a peak, and so a local maximum, is otherwise taken to be all
-   inside.
+   box round a peak, and so a local maximum, ``exists`` and ``only_one``, is
+   otherwise taken to be all inside.
 7. Nothing in ``terms`` uses the range of a parameter (``p[0].v``) as if it
    were a constant: its derivative would be lost.
 8. The data are the numbers meant: a change of units is made with ranges
@@ -374,7 +377,7 @@ def peak(
     # (squares below 1e-324 are lost in it)
     size = size * (1.0 + 64.0 * _EPS) + 1e-150
     value = float(here.value.hi[0])
-    if not np.isfinite(value):
+    if not (np.isfinite(value) and np.isfinite(here.value.lo[0])):
         return None
 
     def judged(
@@ -576,7 +579,8 @@ def _curved(bend: Iv, r: Array) -> Array:
     if not np.any(good):
         return out
     middle = 0.5 * (lo[good] + hi[good])
-    half = 0.5 * (hi[good] - lo[good])
+    # (with what r_i r_j loses where it is next to 0)
+    half = 0.5 * (hi[good] - lo[good]) + 1e-322 * bend.size[good]
     V = np.linalg.eigh(middle)[1]
     turned = np.swapaxes(V, 1, 2)
     size = np.abs(turned) @ (np.abs(middle) + half) @ np.abs(V)
@@ -587,10 +591,13 @@ def _curved(bend: Iv, r: Array) -> Array:
     others = np.abs(M) + wide
     others[:, diagonal, diagonal] = 0.0
     top = np.max(top + np.sum(others, axis=2), axis=1)
-    # V is within a few units of rounding of orthogonal (that is checked),
-    # and |V'x|^2 within as much of |x|^2
+    # V is within a few units of rounding of orthogonal (that is checked:
+    # the norm of V'V - 1 is at most d times its largest entry), and |V'x|^2
+    # within as much of |x|^2
     away = np.max(np.abs(turned @ V - np.eye(d)), axis=(1, 2))
-    top = np.where(away < 1e-12, top + 1e-11 * np.abs(top), np.inf)
+    top = np.where(
+        d * (away + 8.0 * d * _EPS) < 1e-12, top + 1e-11 * np.abs(top), np.inf
+    )
     out[good] = top
     return out
 

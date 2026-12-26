@@ -859,7 +859,10 @@ def _alternating(y: Array, coefficients: Sequence[Iv], tail: float) -> Iv:
         size = size / 16.0 + float(c.size)
     # Horner's rule is off by at most twice as many half units as there are
     # terms, of the sum of the terms' sizes; the coefficients by one more
-    left = tail * np.abs(y) ** len(coefficients) * (1.0 + 1e-12)
+    power = np.ones_like(y)
+    for _ in coefficients:
+        power = power * np.abs(y)
+    left = tail * power * (1.0 + 1e-12)
     left = left + 4.0 * (len(coefficients) + 2) * _U * size
     return Iv(total) + Iv(-left, left)
 
@@ -875,7 +878,7 @@ def _log1p_ratio_coefficients(order: int) -> list[Iv]:
         falling = 1.0
         for i in range(order):
             falling *= k - i
-        out.append(Iv((-1.0) ** k * falling) / float(k + 1))
+        out.append(Iv(-falling if k % 2 else falling) / float(k + 1))
     return out
 
 
@@ -886,7 +889,7 @@ def _exp_ratio_coefficients(order: int) -> list[Iv]:
         if j:
             factorial = factorial * float(j)
         k = j + order
-        out.append(Iv((-1.0) ** k) / (factorial * float(k + 1)))
+        out.append(Iv(-1.0 if k % 2 else 1.0) / (factorial * float(k + 1)))
     return out
 
 

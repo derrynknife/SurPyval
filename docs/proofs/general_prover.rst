@@ -52,7 +52,8 @@ What is assumed
 ---------------
 
 **The machine.** Numbers are IEEE 754 double precision. :math:`+`, :math:`-`,
-:math:`\times` and :math:`/` give the double nearest to the exact result. Write
+:math:`\times`, :math:`/` and the square root give the double nearest to the exact result, and results next
+to 0 are not flushed to 0. Write
 :math:`u = 2^{-53}`, and :math:`\eta = 2^{-1074}` for the smallest double above
 0.
 
@@ -60,8 +61,19 @@ What is assumed
 are within 8 units in the last place of the exact value. This is *trusted, and
 not proven here*. It is compared with stored exact values on the machine at
 hand, and where that fails the code calls nothing proven; but a comparison at
-some arguments is not a proof for all. Nothing else is taken from numpy's or
-scipy's functions.
+some arguments is not a proof for all.
+
+**Sums of products.** Products of matrices, and the lengths of vectors, are left to
+numpy. They are taken to be sums of products, in any order, a product and a sum
+rounded together or apart. With :math:`n` terms the error is then at most
+:math:`n u` times the sum of the sizes (Jeannerod and Rump, 2013, as for Lemma 2). There are at
+most :math:`d` terms, and the code allows at least :math:`128 u`. What is lost next to 0 is allowed for
+by itself.
+
+A routine for eigenvectors and one for the inverse of a matrix are also used, but nothing is taken from them: what
+they give is only tried, and each theorem holds for any such matrix. Nothing else is taken from numpy's or
+scipy's functions. A cosine is replaced by :math:`1 - b^2 / 2`, which is not larger, and whole powers are
+multiplied out.
 
 **The model.** The region :math:`R` is a box :math:`\{x : a_i \le x_i \le b_i\}`
 with finite ends, in :math:`d` parameters. The log-likelihood :math:`L` is
@@ -322,8 +334,25 @@ half axes are :math:`H (\rho \pm \rho^{-1}) / 2` (Trefethen, 2013, *Approximatio
 and Approximation Practice*, theorem 19.3). There, with :math:`w = \alpha + i \beta` and
 :math:`|\beta| \le \beta_0 < \pi / 2`, the absolute value is at most
 :math:`\exp(a \alpha - x e^{\alpha} \cos \beta_0 + x)`, a concave exponent whose highest
-point is known. Beyond :math:`W` the exponent is concave and falls faster than its
-tangent at :math:`W`, which gives the rest. :math:`\blacksquare`
+point is known, and :math:`\cos \beta_0 \ge 1 - \beta_0^2 / 2`, where :math:`\beta_0 \le 1.11`. Beyond :math:`W` the exponent is concave and falls faster than its
+tangent at :math:`W`, which gives the rest.
+
+*The rounding of the rule.* The 128 terms are above 0. Adding them, their weights and the exponentials make a
+relative error under :math:`250 u`; :math:`320 u` are allowed. The exponent :math:`a w - x (e^w - 1)` is off by
+that of its two parts, and by that of :math:`w`, which moves it by :math:`w |a - x e^w|` times the relative error. A
+place on the line is a whole number plus or less a stored one, off by at most :math:`u (y + 1/2)` at
+:math:`y`, in half lengths from 0. With the products after it that is under :math:`16 u` of :math:`w`, which is allowed for, but
+at the first place, :math:`y = 0.0106`. There it is under :math:`52 u`, but :math:`w |a - x e^w| \le 0.04`, so that what is
+missing is below :math:`2 u`, and is in the :math:`320 u`. In the exponent of :math:`M`, :math:`x` is
+first taken off against :math:`x e^\alpha`, as :math:`x (e^\alpha - 1)`, and the rounding of what is left is added to
+it.
+
+*A sum that overflows* says of itself only that it is not below 0: its range is :math:`[0, \infty]`. That comes up for a shape next to
+0, where the slopes are like :math:`1/a` and :math:`1/a^2`.
+
+*Where* :math:`x` *and* :math:`1 - x` *are two rounded numbers*, the ends of the range of each are taken so that the
+error goes outwards at each corner: the probability is a power of both times a series, or 1 less such a product, and the
+corner takes the end that makes it smaller, or larger. :math:`\blacksquare`
 
 A box
 -----
@@ -352,7 +381,11 @@ derivatives of sums, products and functions of parts are
     \phi(f)_i = \phi'(f) f_i , \quad
     \phi(f)_{ij} = \phi'(f) f_{ij} + \phi''(f) f_i f_j ,
 
-sums and products of things in known ranges. An end at :math:`\pm \infty` stands for
+sums and products of things in known ranges. *A part that is infinite* on a whole piece (:math:`\log t` for :math:`t < 0`)
+has no slope there, and still a function of it can have one: :math:`e^{\log t}` is 0 on it, with slope 0. Then the
+function has a finite limit at that infinity. A function with a finite limit at infinity has slopes as close to 0 as one likes, far out, or
+it would run off; the same holds for its second derivative. So the closed ranges of :math:`\phi'` and :math:`\phi''` hold 0, and so do
+the products, as 0 times anything is 0. An end at :math:`\pm \infty` stands for
 numbers as large as one likes; 0 times it is 0; and where an end cannot be known it is
 set to infinity. :math:`\blacksquare`
 
@@ -360,11 +393,19 @@ The next lemma says how far the ranges of the slopes tell how :math:`L` moves. I
 be careful, as :math:`L` need not be smooth: :math:`\log x` ends at 0,
 :math:`\sqrt{x}` has no slope there, and a formula can jump.
 
-Three operations can jump while their value stays bounded: :math:`1 / f` where
-:math:`f` is 0; :math:`f^g` where both are 0; and :math:`f g` where one is 0 and the other
-infinite. *Where the ranges over a box allow one of them, the code sets the ranges of
-the slopes of the result, in every parameter that it depends on, to*
-:math:`[-\infty, \infty]`, *and those of its second derivatives.*
+Four operations can jump while the value of what is made of them stays bounded: :math:`1 / f` where
+:math:`f` is 0; :math:`f^g` where both are 0; :math:`f g` where one is 0 and the other
+infinite; and :math:`f + g` where one is :math:`\infty` and the other :math:`-\infty`. A function of the list, other than the
+logs that are :math:`-\infty` outside their domains, can also jump at the end of its domain. *Where the ranges over a box allow one of the first three, or reach outside a
+domain, the code sets the ranges of the slopes of the result, in every parameter that it depends on, to*
+:math:`[-\infty, \infty]`, *and those of its second derivatives.* For the fourth it does nothing. An example is
+
+.. math::
+
+    \frac{1}{1 + e^{-(\log y - \log x)}} = \frac{y}{x + y} ,
+
+which at :math:`y = 0` is 0 for :math:`x > 0`, and by the conventions 1 at :math:`x = 0`. Lemma 5(b) shows that such a jump goes
+the way that the slopes say.
 
 **Lemma 5.** *Let* :math:`U(X) < \infty`.
 
@@ -378,7 +419,8 @@ point of* :math:`X` *a slope in every such* :math:`i`, *on both sides if* :math:
 :math:`L(x) > -\infty`, *then* :math:`L(x') \ge L(x) + \delta (x_i' - x_i)`. *If its upper end
 is* :math:`-\delta < 0`, *the same with* :math:`x_i > x_i'` *and* :math:`|x_i' - x_i|`.
 
-*Proof.* (a) Follow the formula upwards from the parameters. A function of the list has a
+*Proof.* (a) If the slopes are bounded, each part is infinite throughout :math:`X` or nowhere in it, as shown now, so that
+the fourth jump does not come up. Follow the formula upwards from the parameters. A function of the list has a
 bounded range of slopes over a range of arguments only if that range is inside its
 domain, away from each end at which it runs off (:math:`\log` and :math:`\log(1 +
 \cdot)` at 0, :math:`\log(1 - e^{-t})` and :math:`\log \Gamma` at 0,
@@ -399,27 +441,50 @@ and where :math:`f < 0` next to it :math:`L = \infty` there. If :math:`L` is :ma
 point of :math:`X`, some part is; with bounded slopes this part does not depend on these
 parameters, and is so throughout.
 
-(b) Look at :math:`L` on the segment from :math:`x` to :math:`x'`, as a function
-:math:`\ell(s)` of :math:`s = x_i`. A part of the formula that depends on :math:`x_i` does not
-jump on it, or :math:`D_i(X)` would be all of :math:`[-\infty, \infty]`; and
-:math:`\infty - \infty` would make :math:`U` infinite. So :math:`\ell` is continuous, with
-values in :math:`[-\infty, \infty)`. It has a slope, which is in :math:`D_i(X)`, but at the
-points where some argument is at the end of a domain. On each piece of the segment where
-none is, all parts are analytic functions of :math:`s`. An analytic function that reaches
-the end of a domain does so at isolated points or on the whole piece; and in the
-second case the part is constant there. So there are at most countably many points
-without a slope.
+(b) Take two points of :math:`X` that differ in :math:`x_i` alone, by :math:`\Delta > 0`, and for each part
+:math:`f` of the formula its values :math:`f_1` and :math:`f_2` at the lower and the upper of the two.
 
-A continuous function whose slope is at least :math:`\delta`, but for countably many
-points, rises at least at the rate :math:`\delta`. (For :math:`\varepsilon > 0` and the
-exceptional points :math:`e_1, e_2, \ldots`, let :math:`s^*` be the last :math:`s` up to
-which :math:`\ell(s) - \ell(x_i) \ge (\delta - \varepsilon)(s - x_i) - \varepsilon
-\sum_{e_j < s} 2^{-j}`. The set of these :math:`s` is closed. At an :math:`s^*` that is not
-exceptional the slope to the right carries the inequality a little further, and at an exceptional one
-the new term of the sum and continuity do. So :math:`s^* = x_i'`. Let
-:math:`\varepsilon \to 0`.) In the same way :math:`\ell` cannot fall to
-:math:`-\infty`: before the first point where it did it would be at least
-:math:`\ell(x_i)`. :math:`\blacksquare`
+*Claim.* *Either* :math:`f_1` *and* :math:`f_2` *are the same infinity, or*
+:math:`(f_2 - f_1) / \Delta` *is in the range of slopes of* :math:`f` *in* :math:`x_i`, *an infinite quotient
+included.*
+
+For :math:`L` itself this is (b). Its range of slopes begins at :math:`\delta > 0`, :math:`L` is not :math:`\infty` on
+:math:`X`, and :math:`L(x) > -\infty`; so :math:`L(x') - L(x) \ge \delta \Delta`. The other half is its mirror
+image.
+
+The claim holds for a parameter and a constant. Suppose that it does for the parts that go into an operation.
+
+*Finite values.* For a sum the quotients add. For a product,
+
+.. math::
+
+    f_2 g_2 - f_1 g_1 = (f_2 - f_1) \, g_2 + f_1 \, (g_2 - g_1) ,
+
+which over :math:`\Delta` is a slope of :math:`f` times a value of :math:`g`, plus the same with the two exchanged: that
+is what the range is made of. For a function :math:`\phi` that is continuous between :math:`f_1` and :math:`f_2`, and
+differentiable inside, the mean value theorem gives :math:`\phi(f_2) - \phi(f_1) = \phi'(\xi)(f_2 - f_1)`, with
+:math:`\xi` in the range of :math:`f`. If :math:`\phi` runs to infinity at one of the two, an end of its domain,
+:math:`\phi'` has no bound on that side, and the infinite quotient is in the range. A power is done in two steps, first
+one argument and then the other. For the log of a sum of exponentials the mean value theorem along the straight line
+from one set of rows to the other gives :math:`\sum_r p_r (z_{r,2} - z_{r,1})`, with :math:`p` at a point of the line. The logs that
+are :math:`-\infty` outside their domain have the same infinity at two points outside; and at one inside and
+one outside an infinite quotient, of the sign of :math:`f_2 - f_1`, which is in the range, as
+:math:`\phi'` goes up to :math:`\infty` there. In every other case in which the range of :math:`f` reaches outside the domain, the slopes'
+range is everything.
+
+*Infinite values.* If :math:`f_1` or :math:`f_2` is infinite, there are finite numbers that tend to them, within the range of :math:`f`, whose
+quotients are in the range of slopes. (If both are the same infinity, take :math:`\pm N` and :math:`\pm N + q \Delta` with a
+number :math:`q` of the range. If not, the quotient :math:`\pm \infty` is in the range, so that it holds all large numbers of that
+sign, and :math:`\pm N` does in the place of each infinite one.) For these the claim for the operation has been
+shown, and the range is closed. So it holds in the limit wherever the operation is continuous. (:math:`\phi` at an infinite argument is its
+limit.) Where it is not, it is one of the four. For the first three the range of slopes is everything, or the part that jumps
+does not depend on :math:`x_i`.
+
+*The fourth.* At one of the two points let :math:`f = \infty` and :math:`g = -\infty`, so that :math:`f + g` is
+:math:`\infty`. Let the numbers for :math:`f` go to their limits first, and then those for :math:`g`. At that point the sum tends to
+:math:`\infty`, as it should. At the other it tends to :math:`f + g` too, unless :math:`f = -\infty` and :math:`g = \infty`
+there. In that case the quotient of :math:`f` is one infinity and that of :math:`g` the other. Both are in the ranges, and
+the range of the sum is everything. :math:`\blacksquare`
 
 **Theorem 2.** *Let* :math:`X` *have centre* :math:`c` *and half widths* :math:`r_i`. *Each of
 these is a ceiling for* :math:`L` *on* :math:`X`:
@@ -437,8 +502,11 @@ these is a ceiling for* :math:`L` *on* :math:`X`:
        - s_i \, \partial_i L(p) + \frac{m s_i^2}{2 r_i^2} \right\} .
 
 *Proof.* The first is Theorem 1. The others say something only where the ranges in them are
-bounded. Then :math:`L` is continuous on :math:`X`, with slopes that lie in the ranges
-(Lemma 5a; bounded second derivatives come only with bounded slopes). For the second go
+bounded. If those of the slopes are, :math:`L` is continuous on :math:`X`, with slopes that lie in the ranges
+(Lemma 5a). If those of the second derivatives are, :math:`L` is twice differentiable on :math:`X`, even where the ranges
+of its slopes are not bounded (as for :math:`\log \Phi` very far down). For the functions of the list that have an end or a jump have no bound for
+their second derivative there: :math:`\log t`, :math:`1/t`, :math:`t^p` with :math:`p < 2` and not 0 or 1, :math:`\log \Gamma`,
+:math:`\log(1 - e^{-t})`, the incomplete functions. As in the proof of Lemma 5(a), then, no part is at one. For the second ceiling go
 from :math:`c` to a point of :math:`X` in a straight line, and use the mean value theorem. For the
 third do the same to second order: with :math:`h = x - p`,
 
@@ -450,12 +518,17 @@ third do the same to second order: with :math:`h = x - p`,
 The right side is a sum of convex functions of one :math:`h_i` each. Each is highest at an end,
 :math:`h_i = -s_i` or :math:`t_i`. :math:`\blacksquare`
 
+The slopes' ranges are also cut to :math:`\partial_i L(c) \pm \sum_j r_j \max |H_{ij}(X)|` where the second
+derivatives are bounded, by the same mean value theorem; where that is done, "bounded slopes" on this page may be read of the
+ranges after the cut.
+
 *How* :math:`m` *is found.* For any invertible :math:`V`, put :math:`v = V w` and let
 :math:`T` be the range of :math:`V^{\mathsf T} (r M r) V`. Then
 :math:`v^{\mathsf T} (r M r) v = w^{\mathsf T} T w \le \tau |w|^2`, with :math:`\tau` the
 largest over the rows of the diagonal entry plus the absolute values of the others, as
-:math:`2 |w_i w_j| \le w_i^2 + w_j^2`. If every entry of :math:`V^{\mathsf T} V - 1` is at most
-:math:`10^{-12}`, which is checked, :math:`|w|^2` is :math:`|v|^2` to within :math:`10^{-11}` of it.
+:math:`2 |w_i w_j| \le w_i^2 + w_j^2`. If :math:`d` times the largest entry of :math:`V^{\mathsf T} V - 1` is at most
+:math:`10^{-12}`, which is checked with the rounding of the product, so is its norm, and :math:`|w|^2` is :math:`|v|^2` to within
+:math:`10^{-11}` of it, for any number of parameters.
 :math:`V` is what a routine for eigenvectors gives. It need not be right: the bound holds for
 any :math:`V`, and a poor one only makes it larger. Where :math:`\tau \le 0`, :math:`m = 0`,
 :math:`L` is concave on :math:`X`, and the ceiling is its tangent plane.
@@ -473,7 +546,7 @@ of the parameters may be *held* at an end of the parameter space, where a fit ca
 of 0). The others are *free*, and :math:`\hat\theta` is inside :math:`B` in them.
 
 **Theorem 3.** *Let* :math:`S` *be an invertible matrix in the free parameters. Suppose that*
-:math:`U(B) < \infty` *and that, by the ranges over* :math:`B`,
+:math:`-\infty < L(\hat\theta)` *and* :math:`U(B) < \infty`, *and that, by the ranges over* :math:`B`,
 
 - *for each held parameter* :math:`L` *falls away from the end it is held at: its*
   :math:`D_i(B)` *is below 0 if that is the lower end, and above 0 if the upper;*
@@ -640,9 +713,11 @@ gave ``continuous=True``. In the first case :math:`L` has a highest point on :ma
 higher than it, as in (c). In the second, a continuous function on the closed and bounded :math:`R` has a
 highest point, with a value of at least :math:`L(\hat\theta) \ge \underline{L} \ge \Omega`. :math:`\blacksquare`
 
-Two things are for the author of a model's proof to see to, and the code cannot. One is
+What the author of a model's proof has to see to, as the code cannot, is listed in the next section. Two
+of the points are hypotheses above. One is
 :eq:`outside`, for the formula that is searched, constants and weights included. The other is that
-:math:`R \subset \Theta`, its ends included. If an end of :math:`R` is not a value of the model (a rate of 0),
+:math:`R \subset \Theta`, its ends included. The peak's box :math:`B` is in :math:`\Theta` if the ends of :math:`\Theta`
+were given; (c) and (d) need that. If an end of :math:`R` is not a value of the model (a rate of 0),
 (a) still holds with that end added to :math:`\Theta`, but the highest point in (c) and (d) may be on it, and the model
 then has no best answer.
 
@@ -672,6 +747,9 @@ model's own page, and no code can check it.
       included, at every point of the parameter space outside the region (or outside all charts). The argument names every way of
       leaving the region: each parameter past each of its ends, alone and together with the others.
       :math:`\Omega` is rounded up. :math:`\Omega = -\infty` is for a region that is the whole parameter space.
+      *It is a proven ceiling*: from a formula, from a concave search with its gap, or from boxes over the edge. The best that a
+      search or a grid found on an edge is a floor, and proves nothing here. The same holds for "there is a best answer, as some
+      member of the model is at least as good as each edge": it needs a ceiling for the edge.
    3. *The region.* It lies in the parameter space, its ends included. If an end is not a value of the model, only (a) and
       (b) may be used, and not ``exists`` or ``only_one``, unless it is shown that the highest point is not on that end.
    4. *The data.* The doubles are the numbers meant. A change of units is worked out with ranges, or is by a power of 2.
@@ -682,9 +760,10 @@ model's own page, and no code can check it.
    *Only for* ``exists`` *with* ``continuous=True``
 
    6. :math:`L` is continuous on the region, with values in :math:`[-\infty, \infty)`. The places to look at are :math:`1/x` at
-      0, :math:`x^p` where both are 0, and a product of 0 and :math:`\infty`.
+      0, :math:`x^p` where both are 0, a product of 0 and :math:`\infty`, and :math:`\infty - \infty`, as in
+      :math:`\log x - \log y` where both are 0.
 
-   *Only for a local maximum (Theorem 6), or a fit on an edge*
+   *For* ``exists``, ``only_one``, *a local maximum (Theorem 6), and a fit on an edge*
 
    7. The ends of the parameter space are given as ``lower`` and ``upper``.
 
@@ -747,6 +826,9 @@ from :math:`c` to :math:`x`, with derivatives in :math:`H(X)`, and
 :math:`x \mapsto x - Y \nabla L(x)` is continuous, and by the calculation in 2 it takes :math:`X` into :math:`N(X)`. If that is in
 :math:`X`, the map has a fixed point by Brouwer's theorem, and there :math:`Y \nabla L(x) = 0`. As :math:`Y` can be inverted
 (:math:`Y M` can), it is a level point.
+
+A point at which :math:`L` has no slope is in no closed box, as all slopes there are bounded. So if the division ends,
+there is none in :math:`R`.
 
 *The count.* No point of :math:`R` is lost in halving or in cutting to :math:`N(X)`, but for points that are not level. So each level
 point of :math:`R` is in a closed box, and is one that was found. Two that were found are different points: their places are boxes
