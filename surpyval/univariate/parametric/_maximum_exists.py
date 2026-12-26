@@ -1852,9 +1852,10 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if answer is None or answer.level or answer.peak_stays or answer.few:
+    judged = answer is not None and (answer.peak_stays and not lfp)
+    if answer is None or answer.level or judged or answer.few:
         # (of a level likelihood the best value is reached, and any refit
         # made all the same is at it; a peak that stays is compared with its
-        # limit by its own family)
+        # limit by its own family, but for one with a limited share)
         return None
     return answer.limit

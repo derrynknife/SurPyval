@@ -1454,8 +1454,8 @@ turnbull_estimator, hr
             f0 = [whole.f0] if zi else []
             starts = [whole.params, *self._starts_without_a_share(data)]
             for start in starts:
-                start = [*np.atleast_1d(start), *f0, 1.0 - 1e-6]
-                found, info = from_start(np.array(start, dtype=float))
+                at = [*np.atleast_1d(start), *f0, 1.0 - 1e-6]
+                found, info = from_start(np.array(at, dtype=float))
                 if self._limit_above(data, found, options)[1]:
                     model.fitting_info = info
                     return found
