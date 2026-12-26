@@ -8,6 +8,8 @@ is the interval arithmetic.
 
     python count_peaks.py        (the examples of the page, a minute)
 
+`more_examples.py` (seconds) has the computations of Theorems 7 and 9.
+
 `ball.py` assumes `exp`, `expm1` and `log` of numpy right to 4 units of the
 last digit, and a sum of n numbers right to n units of 1.2e-16 of the sum of
 their sizes.
@@ -33,3 +35,6 @@ What was tried beside it, not proofs:
   | 8 (the example) | Weibull | 66 | 1.8 s | 0.02 s |
   | 1,000 | Gompertz | 237 | 12.7 s | 0.16 s |
   | 1,000 | Weibull | 67 | 4.0 s | 0.14 s |
+
+The integral of Theorem 6, by plain numbers on 40,000 shapes, is 3.000 for the
+example with two peaks (two peaks and a pass).
