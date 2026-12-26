@@ -24,9 +24,10 @@ covariate fit where its fitter has one, the property checks that
   be below the maximum: at most 1e-6) exactly when ``maximum`` is
   ``"verified"``, and a saved model keeps both;
 - what it says of whether there is a maximum at all agrees with it:
-  ``maximum_exists`` is ``True`` where the fit is ``"verified"``, and
-  never where it has ``"no finite maximum"``, and a saved model says the
-  same (``utils.maximum_check``);
+  ``maximum_exists`` is ``True`` where the fit is ``"verified"``, no proof
+  says otherwise there, and a saved model says the same
+  (``utils.maximum_check``). (``"no finite maximum"`` says where a search
+  ended, and there can be a maximum all the same);
 - where ``maximum`` is ``"verified"``, ``"not proven"`` or
   ``"local maximum"``, an independent check at the
   reported parameters passes: the gradient of the model's own negative
@@ -180,9 +181,7 @@ def _check_existence(model, state):
     assert exists in (True, False, None)
     if state == "verified":
         assert exists is True, "verified, and no maximum known to exist"
-    if state == "no finite maximum":
-        assert exists is not True, "no finite maximum, and proven to exist"
-        assert asked(model).exists is not True, "a proof says that there is"
+        assert asked(model).exists is not False, "a proof says there is none"
     if hasattr(model, "to_dict"):
         saved = sp.from_dict(model.to_dict())
         assert saved.maximum_exists is exists

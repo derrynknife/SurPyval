@@ -17,6 +17,7 @@ the fits say, and the page to the rows. Steps::
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import sys
 import tomllib
@@ -29,6 +30,19 @@ PAGE_PATH = ROOT / "docs" / "Proof Record.rst"
 RECORD_PATH = ROOT / "surpyval" / "tests" / "conformance" / "proof_record.toml"
 
 TABLES_PATH = ROOT / "docs" / "solution_tables"
+
+
+def _read_theorems() -> frozenset[str]:
+    """``READ`` of ``surpyval/utils/theorems.py``, without the package."""
+    path = ROOT / "surpyval" / "utils" / "theorems.py"
+    spec = importlib.util.spec_from_file_location("theorems", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.READ
+
+
+READ = _read_theorems()
 
 MEASURES = {
     "likelihood": "Likelihood",
@@ -67,8 +81,7 @@ def _grounds(places: "list[str] | None") -> str:
     ``"proven"`` where somebody has read the proof of each."""
     if not places:
         return "argued"
-    read = _record().get("read", [])
-    return "proven" if set(places) <= set(read) else "written, not read"
+    return "proven" if set(places) <= READ else "written, not read"
 
 
 def _linked(places: list[str]) -> str:
@@ -127,7 +140,10 @@ NEEDS = {"exact": "Exactly when", "enough": "Enough"}
 def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
     """What the data need, a row of the table at a time."""
     known = [
-        row for row in rows if {"needs", "none_where", "counted"} & row.keys()
+        row
+        for row in rows
+        if {"needs", "none_where", "counted"} & row.keys()
+        or row.get("rounding") == "enclosed"
     ]
     if not known:
         return
@@ -146,6 +162,11 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
         if "none_where" in row:
             said = _said(of_none, "*")
             add(f"  - *There is none where:* ({said}) {row['none_where']}")
+        if row.get("rounding") == "enclosed":
+            add(
+                "  - *Rounding:* the numbers that the fit's ceiling rests on "
+                "are enclosed by interval arithmetic."
+            )
         if "counted" in row:
             add(f"  - *Still refused by a count:* {row['counted']}")
         for key, words in (
@@ -285,6 +306,13 @@ def render() -> str:
         "written out so. No number of samples makes any of them. *Open* is no "
         "sign of a fault in the fit. A known hazard ratio (``hr=``) is left "
         "out of every row."
+    )
+    add("")
+    add(
+        "The theorems are about exact numbers, and a computer rounds. What a "
+        "fit is told by, its ceiling, leaves room for that, and how much is "
+        "an estimate of the rounding and no bound on it, but where the text "
+        "under a table says that the numbers are enclosed."
     )
     add("")
     _heading(add, "Totals", "-")
