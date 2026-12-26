@@ -291,7 +291,10 @@ def test_a_response_of_the_users_own_is_not_judged():
     from surpyval.degradation._destructive_proof import exists
 
     class Mine(type(Normal)):
-        """The package's, of which nothing else is known."""
+        """A law with a hazard of its own, of which nothing is known."""
+
+        def Hf(self, x, *params):
+            return Normal.Hf(x, *params)
 
     mine = Mine.__new__(Mine)
     mine.__dict__.update(vars(Normal))
