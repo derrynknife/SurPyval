@@ -560,7 +560,7 @@ def options_of(model: Any) -> "set[str]":
         found.add("link")
     if _is_bounded(model):
         found.add("bounds")
-    if not _is_ours(model):
+    if not only_own_laws(model):
         found.add("distribution")
     return found
 
@@ -617,11 +617,24 @@ def _laws(model: Any) -> Iterator[Any]:
                 within.append((value, depth + 1))
 
 
-def _is_ours(model: Any) -> bool:
+def only_own_laws(model: Any) -> bool:
     """Whether every law that ``model`` keeps is SurPyval's own. The proofs
     are about those: a fit of another that calls itself ``"verified"`` went
     by its name. (``SerialisableMixin.__setattr__`` takes the word back where
-    the law is known by then.)"""
+    the law is known by then.)
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import only_own_laws
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> x = [4, 7, 9, 12, 15]
+    >>> only_own_laws(surv.Weibull.fit(x)), only_own_laws(
+    ...     Mine("Weibull").fit(x)
+    ... )
+    (True, False)
+    """
     return all(is_own(law) for law in _laws(model))
 
 
@@ -678,14 +691,14 @@ def changed(model: Any) -> bool:
     """
     own = getattr(model, "__dict__", {})
     if any(
-        not _same(proven, own.get(name))
+        not same_parameters(proven, own.get(name))
         for name, proven in (own.get("_proven_params") or {}).items()
     ):
         return True
     return any(changed(part) for part in (_fitted_apart(model) or {}).values())
 
 
-def _same(one: Any, other: Any) -> bool:
+def same_parameters(one: Any, other: Any) -> bool:
     """Whether the parameters ``other`` are those of the copy ``one``. (One
     that is ``nan`` now is a coefficient that the data cannot tell, and is
     written so once the fit is judged: the fit is the same.)"""
@@ -694,7 +707,7 @@ def _same(one: Any, other: Any) -> bool:
             isinstance(one, dict)
             and isinstance(other, dict)
             and one.keys() == other.keys()
-            and all(_same(one[key], other[key]) for key in one)
+            and all(same_parameters(one[key], other[key]) for key in one)
         )
     try:
         one, other = np.asarray(one, float), np.asarray(other, float)
@@ -725,7 +738,7 @@ def _no_highest_point(model: Any) -> bool:
     because of the label."""
     names = {cls.__name__ for cls in type(model).__mro__}
     return bool(getattr(model, "_no_highest_point", False)) and not (
-        names & _NOT_CONFIRMED or not _is_ours(model)
+        names & _NOT_CONFIRMED or not only_own_laws(model)
     )
 
 
@@ -750,7 +763,7 @@ def existence(model: Any) -> Existence:
         named = proof.theorem if named is None else named
         return Existence(proof.maximum_exists, proof.why, named)
     state = model.maximum
-    if state == "verified" and not _is_ours(model):
+    if state == "verified" and not only_own_laws(model):
         state = "not proven"
     if state == "verified":
         return Existence(True, "the fit was found to be the maximum")
@@ -831,7 +844,11 @@ def maximum_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.not_known(_TWO_MEASURES)
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
-    elif model.maximum == "verified" and gap is not None and _is_ours(model):
+    elif (
+        model.maximum == "verified"
+        and gap is not None
+        and only_own_laws(model)
+    ):
         answer = MaximumCheck.proven(
             gap, "worked out when the model was fitted", exists=None
         )

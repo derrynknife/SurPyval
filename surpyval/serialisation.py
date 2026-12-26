@@ -1658,7 +1658,7 @@ def _square(value: Any) -> np.ndarray:
     return np.array(value, dtype=float).reshape(len(value), len(value))
 
 
-def _same(value: Any) -> Any:
+def same_parameters(value: Any) -> Any:
     return value
 
 
@@ -1675,7 +1675,7 @@ def _float_or_none_list(value: Any) -> list:
 
 
 #: The value as it is: text, a flag, or plain lists and numbers already.
-RAW = Codec(_same, _same)
+RAW = Codec(same_parameters, same_parameters)
 #: A number, written and read as a float.
 FLOAT = Codec(float, float)
 #: A count, written and read as an int.
@@ -1693,7 +1693,7 @@ SQUARE = Codec(_float_list, _square)
 FLOATS = Codec(_float_or_none_list, list)
 #: Numpy scalars and arrays as native types (:func:`to_native`), read as
 #: they were written.
-NATIVE = Codec(lambda value: to_native(value), _same)
+NATIVE = Codec(lambda value: to_native(value), same_parameters)
 #: A sequence, written and read as a list.
 LIST = Codec(list, list)
 #: An array written in its own type (``array.tolist()``), read as floats.
@@ -2112,9 +2112,9 @@ class SerialisableMixin:
         if (name == "maximum" and value == "verified") or (
             name == "maximum_gap" and value is not None
         ):
-            from surpyval.utils.maximum_check import _is_ours
+            from surpyval.utils.maximum_check import only_own_laws
 
-            if not _is_ours(self):
+            if not only_own_laws(self):
                 value = "not proven" if name == "maximum" else None
         super().__setattr__(name, value)
         if name in _PROOFS:
@@ -2129,7 +2129,7 @@ class SerialisableMixin:
         own = self.__dict__
         if all(own.get(proof) is None for proof in _PROOFS):
             return
-        from surpyval.utils.maximum_check import _same
+        from surpyval.utils.maximum_check import same_parameters
 
         kept = {} if anew else dict(own.get("_proven_params") or {})
         for name in names or PARAMETER_ATTRIBUTES:
@@ -2137,7 +2137,7 @@ class SerialisableMixin:
                 continue
             # (a coefficient that the data cannot tell is written as nan
             # later, by the same fit, and is nan from then on)
-            if name not in kept or _same(kept[name], own[name]):
+            if name not in kept or same_parameters(kept[name], own[name]):
                 kept[name] = copy.deepcopy(own[name])
         own["_proven_params"] = kept
 
