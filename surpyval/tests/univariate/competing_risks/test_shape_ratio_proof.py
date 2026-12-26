@@ -299,10 +299,13 @@ def test_every_ratio_is_covered(monkeypatch):
 
 
 def test_the_name_alone_of_a_law_proves_nothing():
-    """The same numbers, of a user's class called Weibull."""
+    """The same numbers, of a user's class called Weibull, with a hazard of
+    its own."""
     x, e, c = _data(1, 60)
     model = ParametricCompetingRisks.fit(x, e, c=c)
-    mine = type("Mine", (type(Weibull),), {"__module__": "users"})("Weibull")
+    own = {"__module__": "users"}
+    own["Hf"] = lambda self, x, *params: Weibull.Hf(x, *params)
+    mine = type("Mine", (type(Weibull),), own)("Weibull")
     params = [model.models[k].params for k in "ab"]
     data = (x, c, np.ones(len(c)), e, None)
     args = params, data, model.neg_ll()
