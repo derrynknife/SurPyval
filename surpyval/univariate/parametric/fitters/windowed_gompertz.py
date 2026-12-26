@@ -25,9 +25,13 @@ of a failure or a range from the start of its window, above 0:
   ``k = h e^(-A y)`` and was no less before it. So a failure has at most ``log
   k - log(e^(k D) - 1)`` and any range ``-k D``, which fall with ``k``.
 
-So a limit of the likelihood is one of the Gumbel's, or is at ``h = 0``
-(:func:`limit_of`). A fit above those shows that there is a maximum. Not
-proven: data with a failure at the very start of its window.
+So a limit of the likelihood is one of the Gumbel's, or is at ``h = 0``, or
+one in which each unit fails at its entry or never, as ``a`` falls to minus
+infinity (:func:`limit_of`). A fit above those shows that there is a maximum.
+That there are no others is Theorem 16 of ``docs/proofs/truncated.rst``. Not
+proven: data with a failure at the very start of its window. And where the
+last of those limits is there, no ceiling above ends, so that a fit is not
+shown to be the best.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from ._truncated_maximum import (
     Rows,
     _power_law,
     _scaled,
+    _shares as _split,
     limits_of,
     rows_of,
     settled,
@@ -221,23 +226,49 @@ def _never_failing(rows: Rows) -> Limit:
     return Limit(value + scaled.density, "power", 1, at)
 
 
+def _at_entry(rows: Rows) -> Limit:
+    """The limit as ``a`` falls to minus infinity: of the units in windows
+    without an end, those that entered before some age fail as they enter and
+    the later ones never fail, and those that entered at that age are split
+    between the two. In a window with an end every failure is at its start.
+
+    It rules out a row that starts inside its window, but for a unit still
+    running in one without an end, and it rules out all where such a unit
+    entered before one that was found failed in a window without an end."""
+    inside, endless = rows.start > rows.tl, np.isinf(rows.tr)
+    runs = endless & inside & np.isinf(rows.end)
+    fails = endless & ~inside
+    first = float(np.min(rows.tl[runs], initial=np.inf))
+    last = float(np.max(rows.tl[fails], initial=-np.inf))
+    if (inside & ~runs).any() or last > first:
+        return Limit(-np.inf)
+    if last < first:
+        return Limit(0.0, "at entry")
+    before = float(np.sum(rows.n[fails & (rows.tl == last)]))
+    after = float(np.sum(rows.n[runs & (rows.tl == first)]))
+    share = before / (before + after)
+    return Limit(_split(before, after), "at entry", 0, share)
+
+
 def limit_of(rows: Rows) -> Limit:
     """The highest log-likelihood that a Gompertz can end at as its
     parameters run off, on ``rows`` from 0.
 
     Of the limits of the Gumbel a density that falls exponentially is none
-    here, but an Exponential's. It is one again beside units that still run in
-    windows without an end, where every other window ends: as ``h`` falls to 0
+    here, but an Exponential's. It is one again where every window ends, but
+    for those of units that still run in one without an end: as ``h`` falls to 0
     with ``a`` below 0 nearly every unit never fails, so those are certain,
-    and the failures in the other windows fall as ``e^(a y)``."""
+    and the failures in the other windows fall as ``e^(a y)``. The last is
+    :func:`_at_entry`."""
     limits = [
         limit
         for limit in limits_of(rows, False)
         if not (limit.kind == "power" and limit.side > 0)
     ]
     endless = np.isinf(rows.tr)
-    if endless.any() and np.isinf(rows.end[endless]).all():
+    if np.isinf(rows.end[endless]).all():
         limits.append(_never_failing(rows.where(~endless)))
+    limits.append(_at_entry(rows))
     best = max(limits, key=lambda limit: limit.log_likelihood)
     return best._replace(rounding=1e-14 * float(np.sum(rows.n)))
 
@@ -247,7 +278,8 @@ def gompertz_has_maximum(
 ) -> "tuple[bool | None, str]":
     """Whether the likelihood of a Gompertz has a maximum on ``data``, and
     why: where its rows rule every limit out, or a fit ``params`` is above
-    them; ``None`` elsewhere."""
+    them; or a limit explains every row, which no Gompertz does; ``None``
+    elsewhere."""
     rows = rows_from_0(data)
     if (rows.exact & (rows.start == rows.tl)).any():
         return None, "a failure at the start of its own window"
@@ -255,6 +287,11 @@ def gompertz_has_maximum(
         limit = limit_of(rows)
         if limit.log_likelihood == -np.inf:
             return True, _NO_LIMIT
+        if _at_entry(rows).log_likelihood == 0.0:
+            return False, (
+                "a hazard that falls ever faster from each unit's entry on "
+                "explains every row"
+            )
         if params is None:
             return None, ""
         value = check_gompertz(data, params, 0)

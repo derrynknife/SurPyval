@@ -365,7 +365,10 @@ def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
 
     ``rows`` are the scaled ones and ``spans`` theirs. The log-likelihood is
     concave in ``h``: a row's second derivative is the variance of the law
-    inside the row's range less that inside its window, which is the wider."""
+    inside the row's range less that inside its window, which is the wider.
+    So it lies below its tangents, and what is returned is no less than the
+    highest there is: that of the tangents at two ``h`` between which the
+    slope turns."""
     # (the same law, mirrored, for one that rises)
     outside = np.isinf(rows.tl if side > 0 else rows.tr)
     held = np.isinf(rows.start if side > 0 else rows.end)
@@ -390,10 +393,14 @@ def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
             at += step
             if abs(at) > 60.0:  # (no h, or ages a double cannot tell apart)
                 return -np.inf, 0.0
-        # (the value is flat there: its error is of the order of xtol squared)
-        h = float(np.exp(brentq(slope, *sorted((at, at + step)), xtol=1e-8)))
-        value = np.where(exact, 0.0, _log_length(h, wide)) - h * late
-        return float(np.sum(n * (value - _log_length(h, window)))), h
+        q = float(brentq(slope, *sorted((at, at + step)), xtol=1e-8))
+        h, apart = float(np.exp(q)), 1e-7
+        while not slope(q - apart) >= 0 >= slope(q + apart):
+            apart *= 10.0
+        low, high = np.exp(q - apart), np.exp(q + apart)
+        value = np.where(exact, 0.0, _log_length(low, wide)) - low * late
+        top = float(np.sum(n * (value - _log_length(low, window))))
+        return top + slope(q - apart) * float(high - low), h
 
 
 def number_to_beat(rows: Rows, logs: bool) -> Limit:

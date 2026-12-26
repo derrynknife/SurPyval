@@ -760,6 +760,69 @@ def test_whether_a_gompertz_has_a_maximum():
     assert known is (None if model.maximum == "no finite maximum" else True)
 
 
+def test_a_gompertz_whose_units_fail_at_entry_or_never():
+    """The limit as the hazard falls ever faster: with units found failed and
+    still running from the start alone it is their best split, and where it
+    explains every row there is no maximum."""
+    data = sp.SurpyvalData([5, 3, 9], c=[-1, 1, 1], tl=[0, 0, 8])
+    limit = wg.limit_of(wg.rows_from_0(data))
+    assert limit.kind == "at entry"
+    assert_allclose(limit.log_likelihood, -2 * np.log(2))
+    # (running before the other was found failed: a member is above it)
+    model = fitted(sp.Gompertz, data)
+    assert -model.neg_ll() > limit.log_likelihood
+    assert wp.has_maximum(sp.Gompertz, data)[0] is None
+    assert wp.has_maximum(sp.Gompertz, data, model.params)[0] is True
+    data = sp.SurpyvalData([2, 5], c=[-1, 1], tl=[0, 0], tr=[6, INF])
+    assert wp.has_maximum(sp.Gompertz, data)[0] is False
+
+
+def test_no_gompertz_far_out_is_above_its_limits():
+    """Members on the way to every edge, against the best limit: a hazard as
+    ``e^(a y)`` for a steep ``a`` either way, next to no failures at any
+    ``a``, and a large constant hazard.
+
+    Two ages are at least 1/9 apart on the scale of ``a``. So where no limit
+    is left some row loses 600/9 or more at a slope of 600, and four others
+    gain ``log 700`` at most."""
+    rng = np.random.default_rng(27)
+    reached = looked = 0
+    sizes = np.geomspace(1e-9, 1e2, 80)
+    while looked < 150:
+        rows = wg.rows_from_0(sample(rng, 5))
+        if (rows.exact & (rows.start == rows.tl)).any():
+            continue
+        with np.errstate(all="ignore"):
+            if not len(rows.n) or tm.settled(rows) is False:
+                continue
+            scaled = tm._scaled(rows, False)
+            if not scaled.wide > 0:
+                continue
+            best = wg.limit_of(rows).log_likelihood - scaled.density
+            units = wp._units(scaled)
+            ages = np.unique(np.concatenate(units[:4]))
+            ages = ages[np.isfinite(ages)]
+            members = [(np.array([1e4]), 0.0)]
+            for a in (-700.0, -600.0, 600.0, 700.0):
+                # (what the hazard sums to from an age on, or up to it)
+                h = sizes * abs(a) * np.exp(-a * ages[:, None])
+                members.append((h.ravel(), a))
+            for a in np.linspace(-60.0, 60.0, 241):
+                members.append((np.array([1e-12 * np.exp(-max(a, 0.0))]), a))
+            value = -INF
+            for h, a in members:
+                h = h[(h > 0) & np.isfinite(h)][:, None]
+                found = wg._shares(units, h, np.full_like(h, a))[0] @ units.n
+                value = max(value, np.nanmax(found, initial=-INF))
+        looked += 1
+        if best == -INF:
+            assert value < -10.0
+        else:
+            assert value < best + 0.05 * (1.0 + abs(best))
+            reached += value > best - 0.05 * (1.0 + abs(best))
+    assert reached > 40
+
+
 # Other families, and zeros
 # -------------------------
 
