@@ -229,8 +229,9 @@ def test_two_groups_whose_hazards_are_far_apart(ratio):
     m = quietly(sp.ExponentialAH.fit, np.r_[x, other], Z)
     greatest = -5 * np.log(ratio) - 10  # (each group's mean is 1 or ratio)
     # (a hazard of 1 / ratio is a difference of two of about 1: at 1e10 they
-    # are not good for a proof to 1e-6)
-    assert m.maximum == ("verified" if ratio < 1e10 else "not proven")
+    # are just good for a proof to 1e-6, 9.0e-7 on some processors, or not)
+    said = {1e10: ("verified", "not proven"), 1e12: ("not proven",)}
+    assert m.maximum in said.get(ratio, ("verified",))
     assert greatest + m.neg_ll() <= 1e-6 + 1e-15 * ratio
     np.testing.assert_allclose(np.sum(m.params) * ratio, 1.0, rtol=1e-3)
 

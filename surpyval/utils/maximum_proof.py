@@ -29,9 +29,13 @@ the height ``L(p) + G(p) (t - p)`` at ``t``, and by concavity ``L(p)`` is
 itself at most ``L(fit) + G(fit) (p - fit)``. No log-likelihoods are
 subtracted, which on a million rows would leave few of their digits.
 
-The proof is exact up to the rounding of the slopes. Rounding is kept from
-passing as proof by :data:`SLOPES_AGREE`: the slopes at the points have to
-differ from each other as the second derivative says they do.
+The slopes are computed, and the ceiling allows for an error in each of them
+of :data:`SLOPES_OFF` times the points' distance: some 1e-5 standard errors,
+or 1e-6 where the points are the closest, for two parameters. That they are
+computed to within that is assumed. :data:`SLOPES_AGREE` asks that
+they differ from each other as the second derivative says they do, which
+notices rounding that differs from point to point, and not an error that is
+the same at them all.
 
 For a partial likelihood (``CoxPH``) one point is enough
 (:func:`log_sum_exp_shortfall`), whatever the number of covariates.
@@ -64,6 +68,12 @@ SIZES = (1e-4, 1e-5, 5e-4)
 #: bounded). Beyond it rounding, or a far edge, shapes the slopes, and
 #: they prove nothing.
 SLOPES_AGREE = 0.5
+
+#: The error in each slope that the ceiling allows for, on the same terms.
+#: With less than :data:`SLOPES_AGREE` less this, a mix of the true slopes
+#: cancels as well (Theorem 6 of the docs page "Proofs That a Fit Has a
+#: Solution").
+SLOPES_OFF = 0.25
 
 #: The most Newton steps :func:`prove` takes from a fit that is not
 #: within :data:`PROVEN_WITHIN`.
@@ -193,7 +203,7 @@ def ceiling(
     >>> short = ceiling(
     ...     lambda t: top - t, at, np.eye(2), lambda t: True
     ... )
-    >>> 5e-9 <= short < 3e-8
+    >>> 5e-9 <= short < 5e-8
     True
 
     A plane has no highest point:
@@ -237,7 +247,11 @@ def ceiling(
         rise = np.diag(top / w) - heights[:, None]
         region = finite_pinv(M) @ rise / size
         if all(inside(at + S @ region[:, j]) for j in range(d + 1)):
-            return top
+            # No less than ``top``, and still a ceiling where each slope is
+            # off by the rounding allowed for
+            off_by = SLOPES_OFF / d * size
+            apart = np.linalg.norm(G - g, axis=1) + 2.0 * off_by
+            return float(np.max(apart * np.linalg.norm(points, axis=1)))
     return None
 
 

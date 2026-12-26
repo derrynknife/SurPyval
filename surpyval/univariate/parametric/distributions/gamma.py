@@ -351,17 +351,52 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
 _MP_APART = 200
 
 
+#: The shape from which ``_mp_log_tail`` takes the tails from their expansion
+#: (``_mp_large_shape``), good to 20 digits there.
+_MP_LARGE_SHAPE = 1e7
+
+
+def _mp_large_shape(alpha: Any, y: Any, upper: bool) -> Any:
+    """``_mp_log_tail`` at a shape of ``_MP_LARGE_SHAPE`` or more: two terms
+    of Temme's uniform expansion (DLMF 8.12.3 to 8.12.10), whose error is of
+    the order of ``alpha ** -2.5``. mpmath sums as many terms as the shape
+    where that is a whole number, as every double past 2 ** 53 is, so at 5e29
+    it never ended; at others it mostly does not converge."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(150):
+        mu = (y - alpha) / alpha
+        if abs(mu) < mpmath.mpf(10) ** -20:
+            eta = mu
+            c0, c1 = mu / 12 - mpmath.mpf(1) / 3, -mpmath.mpf(1) / 540
+        else:
+            eta = mpmath.sign(mu) * mpmath.sqrt(2 * (mu - mpmath.log1p(mu)))
+            c0 = 1 / mu - 1 / eta
+            c1 = eta**-3 - mu**-3 - mu**-2 - 1 / (12 * mu)
+        z = eta * mpmath.sqrt(alpha / 2)
+        rest = mpmath.exp(-(z**2)) / mpmath.sqrt(2 * mpmath.pi * alpha)
+        rest *= c0 + c1 / alpha
+        above = mpmath.erfc(z) / 2 + rest
+        below = mpmath.erfc(-z) / 2 - rest
+        tail, other = (above, below) if upper else (below, above)
+        out = mpmath.log(tail) if 2 * tail < 1 else mpmath.log1p(-other)
+    return +out
+
+
 def _mp_log_tail(alpha: Any, y: Any, upper: bool) -> Any:
     """The log of the regularised incomplete gamma ``Q(alpha, y)``
-    (``upper``) or ``P(alpha, y)`` at 50 digits. Where ``y`` or ``alpha``
-    is too large or small for mpmath (``mp_beyond``), from the first term
-    of the small tail; ``nan``, which the check reads as not proven, where
-    neither term holds or mpmath's sum does not converge."""
+    (``upper``) or ``P(alpha, y)`` at 50 digits, or 20 at a large shape
+    (``_mp_large_shape``). Where ``y`` or ``alpha`` is too large or small for
+    mpmath (``mp_beyond``), from the first term of the small tail; ``nan``,
+    which the check reads as not proven, where neither term holds or mpmath's
+    sum does not converge."""
     from surpyval._likelihood_ratio.precision import mpmath
 
     alpha, y = mpmath.mpf(alpha), mpmath.mpf(y)
     tiny_alpha = mp_beyond(1 / alpha)
     if not (mp_beyond(alpha) or mp_beyond(y) or tiny_alpha):
+        if alpha >= _MP_LARGE_SHAPE and y > 0:
+            return _mp_large_shape(alpha, y, upper)
         span = (0, y) if not upper else (y, mpmath.inf)
         try:
             return mpmath.log(mpmath.gammainc(alpha, *span, regularized=True))
