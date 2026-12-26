@@ -58,3 +58,45 @@ highest of `psi(l_1, .., l_J) + sum m_j l_j` over its items' exposures, as a
 function of two variances. The easy bound (each item's best at each `v`) does
 not touch. A covering of two variances by such ceilings, each with bounds on
 its second derivatives, is what is missing.
+
+## What the data need
+
+"Runs off" below is a direction of `_separation`: a covariate that separates
+the events from time watched without one, or every event at the very end of all
+that was watched with its covariates. Both halves are proven unless it says
+otherwise. The samples are in `tests/recurrent/test_frailty_verified.py` and
+`tests/univariate/test_pooled_rate_proof.py`.
+
+- **Gamma or log-normal frailty** (`CrowAMSAA`, `Duane`, `CoxLewis`,
+  `ProportionalIntensityNHPP`). Enough: nothing runs off, and one event comes
+  before the last age of its own cluster (with covariates that differ within a
+  cluster: before the end of its own item's watch). Needed: nothing runs off, and not
+  every event at the last age of its cluster with two or more in one. Between
+  the two, at most one event to a cluster and each at its end: open. Systems
+  without an event, and a variance of 0, are no obstacle.
+  *Short:* failures at 10, 10 in system 1 and 14, 14 in system 2, each at the
+  end of its watch, and system 3 run to 9 without one. *Enough:* the first of
+  them at 4.
+- **The same, inverse Gaussian.** Exactly: nothing runs off.
+- **A power law, every system watched late**, any of the three: also that the
+  likelihood does not rise as the shape falls to 0. There is no rule on the
+  ages in plain words; the fit works it out. *Short:* systems watched from 10 to
+  90, 95 and 80, with failures at 10.5, 11, 12; 10.2, 11; 10.9.
+- **`CauseSpecificFrailty`.** Enough: nothing runs off for any type, and each
+  type with a shape (all but `HPP`) has an event before the end of its item's
+  watch. The converse is open.
+- **Nested gamma.** Enough: nothing runs off, and one event before the end of
+  its own item's watch. The converse is open.
+- **`RecurrentCoxFrailty`.** Exactly: no coefficient runs off, the condition of
+  `AndersenGill`. Any event will do without covariates. *Short:* two items in
+  the group `Z = 1`, neither with an event. *Enough:* one of them with one.
+- **`pooled_rate`, rates.** Exactly: one event at any source.
+- **`pooled_rate`, probabilities.** Exactly: one source with both an event and
+  a trial without one; or every source with one trial, and both kinds seen
+  (then no spread is told from another). *Short:* 0 of 5, 3 of 3, 0 of 5, 0 of
+  2, 2 of 2. *Enough:* 1 of 5 for the first.
+- **`SplineNHPP` with covariates or a frailty, watched from 0; `JointFrailty`;
+  positive stable:** open.
+
+No refusal here is by a count or a rule of thumb. One statement was: a best
+`theta` above 100 of `RecurrentCoxFrailty` was said not to exist.
