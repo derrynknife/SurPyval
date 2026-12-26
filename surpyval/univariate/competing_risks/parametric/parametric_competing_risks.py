@@ -70,7 +70,9 @@ from surpyval.univariate.competing_risks._few_events import (
 from surpyval.univariate.competing_risks._ties import (
     Cause,
     Ties,
+    at_points_only,
     check_masses_at_zero,
+    cross_covariance,
     describe,
     find_ties,
     tied_draws,
@@ -94,7 +96,6 @@ from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
 from surpyval.univariate.nonparametric.nonparametric import NonParametric
 from surpyval.univariate.parametric import (
-    ExactEventTime,
     Uniform,
     Weibull,
 )
@@ -409,6 +410,7 @@ class ParametricCompetingRisks(
             for cause, sub in zip(out.causes, model_dict["models"])
         }
         check_masses_at_zero(out.models)
+        _check_whole_offsets(out.models)
         fitted = model_dict.get("joint")
         if fitted is not None:
             cov = fitted.get("covariance")
@@ -469,7 +471,9 @@ class ParametricCompetingRisks(
         """
         Survival. ``event=None`` (the default) gives the all-cause
         survival :math:`S(t) = \\prod_k S_k(t)`, the probability of having
-        failed from no cause by ``t``; ``event=k`` gives the net survival
+        failed from no cause by ``t`` (where causes can fail at the same
+        instant their hazards add there instead, as in :meth:`cif`);
+        ``event=k`` gives the net survival
         :math:`S_k(t)` from cause ``k`` alone, as if the other causes were
         removed. The net survival is *not* the probability of escaping
         cause ``k`` while the others still act -- use :meth:`cif` for
@@ -561,7 +565,9 @@ class ParametricCompetingRisks(
 
         which is also the sum of the causes' :meth:`iif`; ``event=k`` gives
         cause ``k``'s net density :math:`f_k(t)`, the density of its own
-        model, matching ``sf(x, event=k)``.
+        model, matching ``sf(x, event=k)``. At an instant with a mass (a
+        count of a cause on counts, a mass at 0, an exact time) it is the
+        step of :meth:`ff` there, :math:`S(t^-) \\sum_k h_k(t)`.
 
         Parameters
         ----------
@@ -591,13 +597,19 @@ class ParametricCompetingRisks(
         if event is not None:
             self._check_event(event)
             return self.models[event].df(x)
-        with np.errstate(all="ignore"):
-            s = self.sf(x)
-            h = self.hf(x)
-            # Where the survival has reached 0 the density is 0, even if
-            # a hazard there is infinite (0 * inf).
-            out = np.where(s == 0, 0.0, s * h)
-        return out[()]
+        t = np.asarray(numeric_array(x, "x"))
+        parts = [np.asarray(self.iif(t, k), dtype=float) for k in self.causes]
+        total = sum(parts)
+        # At an instant with a mass, the density is the step of ff there:
+        # that of the causes that have one.
+        step = np.zeros(t.shape)
+        instant = np.zeros(t.shape, dtype=bool)
+        for k, part in zip(self.causes, parts):
+            cause = describe(self.models[k])
+            has = (np.isin(t, cause.points) | cause.counts(t)) & (part > 0)
+            step = step + np.where(has, part, 0.0)
+            instant |= has
+        return np.where(instant, step, total)[()]
 
     def qf(self, p: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
@@ -959,8 +971,20 @@ class ParametricCompetingRisks(
                 others = others * self.models[j].sf(x)
         # A density may be singular at 0 (e.g. LogNormal); the grid includes
         # 0, so silence the harmless evaluation there.
+        model = self.models[event]
+        cause = describe(model)
+        point = np.isin(x, cause.points)
         with np.errstate(divide="ignore", invalid="ignore"):
-            out = self.models[event].df(x) * others
+            if at_points_only(model):
+                density = np.zeros(x.shape)
+            else:
+                density = np.array(model.df(x), dtype=float)
+            if point.any():
+                # (the mass there, which not every model's df gives)
+                _, before, after = cause.masses(np.atleast_1d(x[point]))
+                density = np.array(density, dtype=float)
+                density[point] = before - after
+            out = np.where(others == 0, 0.0, density * others)[()]
         tied = self._ties()
         if tied is None:
             return out
@@ -1083,9 +1107,7 @@ class ParametricCompetingRisks(
 
         if not counted or _on_counts(model):
             return apart
-        smooth = [m for m in others if not _on_counts(m)]
-        if smooth and any(map(_has_no_density, [model, *smooth])):
-            # (the sum integrates the densities between two counts)
+        if at_points_only(model):
             return apart
         firsts = [_first_count(m) for m in counted]
         if any(v % 1.0 != firsts[0] % 1.0 for v in firsts):
@@ -1099,19 +1121,6 @@ class ParametricCompetingRisks(
                 value[late] = self._incidence_between_counts(
                     t[late], event, counted, others, value[late]
                 )
-                # (the sum starts from the causes off the counts alone, so
-                # a mass of this cause at the first count itself, its f0,
-                # is weighted by the others' survival there here)
-                at = np.array([first])
-                with np.errstate(all="ignore"), ignoring_warnings():
-                    mass = (
-                        np.ravel(model.ff(at))[0]
-                        - np.ravel(model.ff(np.nextafter(at, -np.inf)))[0]
-                    )
-                    if mass > 0:
-                        kept = np.prod([np.ravel(m.sf(at))[0] for m in smooth])
-                        left = np.prod([np.ravel(m.sf(at))[0] for m in others])
-                        value[late] += mass * (left - kept)
             missed = np.isnan(value)
             if missed.any():
                 value[missed] = apart(t[missed])
@@ -1128,6 +1137,16 @@ class ParametricCompetingRisks(
         model = self.models[event]
         others = [self.models[j] for j in self.causes if j != event]
         others.extend(beside)
+
+        if at_points_only(model):
+            # A sum over its instants, with the others' survival at each.
+            cause = describe(model)
+            _, before, after = cause.masses(cause.points)
+            mass = before - after
+            for m in others:
+                mass = mass * describe(m).sf(cause.points)
+            out = (mass * (cause.points <= flat[:, None])).sum(axis=1)
+            return np.where(np.isnan(flat), np.nan, out)
 
         # F_k(x): the upper limit of the integral on the probability scale.
         # A time outside a model's support can give NaN (a Weibull's
@@ -1210,7 +1229,7 @@ class ParametricCompetingRisks(
         if (~late).any():
             value[~late] = alone.cif(times[~late])
         if not late.any():
-            return value
+            return value + self._at_instants(times, model, many, smooth)
         with np.errstate(all="ignore"), ignoring_warnings():
             total, reached = integral_over_counts(
                 times[late],
@@ -1223,7 +1242,33 @@ class ParametricCompetingRisks(
             )
         whole = reached == times[late]
         value[late] = np.where(whole, start + total, np.nan)
-        return value
+        return value + self._at_instants(times, model, many, smooth)
+
+    @staticmethod
+    def _at_instants(
+        times: npt.NDArray, model: Any, many: list, smooth: list
+    ) -> npt.NDArray:
+        """What the sum over the counts misses of the masses of the
+        continuous cause ``model`` (an ``f0``): the sum takes the survival
+        of the causes on counts just before an instant, and a mass there
+        is taken beside their survival at it, as the causes' survivals
+        alone give the incidence."""
+        cause = describe(model)
+        points = cause.points
+        if not points.size:
+            return np.zeros(times.shape)
+        _, before, after = cause.masses(points)
+        mass = before - after
+        for m in smooth:
+            mass = mass * describe(m).sf(points)
+        held = np.ones(points.shape)
+        passed = np.ones(points.shape)
+        for m in many:
+            _, just_before, at = describe(m).masses(points)
+            held = held * just_before
+            passed = passed * at
+        missed = mass * (passed - held)
+        return (missed * (points <= times[:, None])).sum(axis=1)
 
     def probability_of_cause(self, event: Any) -> Any:
         """
@@ -1248,7 +1293,9 @@ class ParametricCompetingRisks(
 
         The causes left keep their fitted distributions, so the new
         model's all-cause survival is the product of their net survivals,
-        :math:`S(t) = \\prod_{k \\notin E} S_k(t)`, and its cumulative
+        :math:`S(t) = \\prod_{k \\notin E} S_k(t)` (where two of them can
+        fail at the same instant their hazards add there, as in
+        :meth:`cif`), and its cumulative
         incidences, mean, bounds and draws are those of the causes left
         competing among themselves. This assumes the causes are
         independent: removing a cause leaves the others' hazards as they
@@ -1458,10 +1505,12 @@ class ParametricCompetingRisks(
         """
         The covariance of every cause's fitted parameters, in the order of
         :attr:`covariance_names`: the causes' own ``covariance()`` on the
-        diagonal, and zeros between causes.
+        diagonal, and zeros between causes that cannot fail at the same
+        instant.
 
-        The zeros are exact, not an approximation: the competing-risks
-        likelihood is a product of one factor per cause (each cause's
+        For those the zeros are exact, not an approximation: the
+        competing-risks likelihood is a product of one factor per cause
+        (each cause's
         density where it failed, its survival elsewhere), so each cause's
         parameters are estimated from their own factor and the
         information matrix is block diagonal. With left- or
@@ -1472,6 +1521,19 @@ class ParametricCompetingRisks(
         block of it. A cause fitted with
         ``lfp=True`` or ``zi=True`` adds its ``lfp_p`` or ``f0`` row; an
         offset ``gamma`` has no row (see :attr:`covariance_names`).
+
+        Causes that can fail at the same instant (two causes on counts,
+        two with an ``f0``) are not independent: the numbers failing of
+        each there are multinomial, so their estimates are correlated:
+
+        .. math::
+            \\mathrm{Cov}(\\hat\\theta_a, \\hat\\theta_b) = -V_a \\left[
+            \\sum_t n_t \\frac{\\partial h_a}{1 - h_a}
+            \\frac{\\partial h_b'}{1 - h_b} \\right] V_b
+
+        over the shared instants, :math:`n_t` the units at risk. Those
+        terms are here (from the data the causes were fitted to; causes
+        fitted to different units have none).
 
         Returns
         -------
@@ -1508,7 +1570,28 @@ class ParametricCompetingRisks(
                     "its optimum"
                 )
             return np.array(cov, dtype=float)
-        return block_diagonal([self._cause_covariance(k) for k in self.causes])
+        covs = [self._cause_covariance(k) for k in self.causes]
+        out = block_diagonal(covs)
+        tied = self._ties()
+        if tied is None:
+            return out
+        # (causes that can fail at one instant are not estimated apart)
+        causes, ties = tied
+        models = [self.models[k] for k in self.causes]
+        ends = np.concatenate([[0], np.cumsum([c.shape[0] for c in covs])])
+        for a, b, between in cross_covariance(
+            ties,
+            models,
+            causes,
+            covs,
+            [_cause_estimates(m) for m in models],
+            lambda j, v: _rebuild_cause(self.causes[j], models[j], v, None),
+        ):
+            rows = slice(ends[a], ends[a + 1])
+            columns = slice(ends[b], ends[b + 1])
+            out[rows, columns] = between
+            out[columns, rows] = between.T
+        return out
 
     def _cause_covariance(self, k: Any) -> npt.NDArray:
         """Cause ``k``'s covariance, or the refusal naming it."""
@@ -1641,6 +1724,7 @@ class ParametricCompetingRisks(
                 k, self.models[k], values[start : start + size], offsets.get(k)
             )
             start += size
+        _check_whole_offsets(models)
         return type(self)._assembled(models)
 
     @keeps_query_shape
@@ -1691,7 +1775,9 @@ class ParametricCompetingRisks(
         1974 §9.3; Meeker & Escobar 1998 §8.3): the values of the
         function whose profile deviance over every cause's parameters is
         within the chi-squared critical value with one degree of freedom
-        (``z ** 2`` for one side). The likelihood is the model's: the
+        (``z ** 2`` for one side). It is refused where two or more causes
+        can fail at the same instant (two causes on counts, say): use
+        ``"wald"`` or ``"bootstrap"``. The likelihood is the model's: the
         product of the causes' own likelihoods, each with the other
         causes' failures right censored, where it factorises
         (Kalbfleisch & Prentice 2002 §8.2), the joint likelihood of a
@@ -2345,7 +2431,15 @@ class ParametricCompetingRisks(
     def neg_ll(self) -> float:
         """Total negative log-likelihood: the sum over the per-cause fits,
         or the joint fit's where there are left- or interval-censored
-        rows."""
+        rows.
+
+        Where causes can fail at the same instant (two causes on counts,
+        say) the sum is what the fits maximise, but not the log of the
+        chance of the data under the model, whose hazards add there: at
+        each such instant that differs by ``(n - d) log(1 - sum h) -
+        sum((n - d_k) log(1 - h_k))``. Two Geometric causes with hazards
+        0.5 and 0.4 are far from independent there, and ``neg_ll`` (and
+        ``aic`` and ``bic`` with it) is larger than the model's own."""
         if self._joint is not None:
             return float(self._joint["neg_ll"])
         return super().neg_ll()
@@ -2457,6 +2551,7 @@ class ParametricCompetingRisks(
                 )
             )
         check_masses_at_zero(mapping)
+        _check_whole_offsets(mapping)
         return cls._assembled(mapping)
 
     @classmethod
@@ -2633,6 +2728,7 @@ class ParametricCompetingRisks(
         causes = ordered_labels(e[c == 0])
         if not causes:
             raise ValueError("No observed events to fit a cause to.")
+        _check_counts(x, c, e, dist)
         if isinstance(dist, dict):
             missing = [k for k in causes if k not in dist]
             if missing:
@@ -3052,10 +3148,48 @@ def _has_many_counts(model: Any) -> bool:
     return np.isfinite(first) and not _counts(model).size
 
 
-def _has_no_density(model: Any) -> bool:
-    """Whether the cause ``model`` is one with all its probability at a
-    point, an ``ExactEventTime``."""
-    return getattr(model, "dist", None) is ExactEventTime
+def _check_whole_offsets(models: dict) -> None:
+    """Refuse a cause on counts whose offset is not a whole number: its
+    failures would be at times no other cause's count, and no sum over
+    counts, can meet."""
+    for k, model in models.items():
+        gamma = float(getattr(model, "gamma", 0) or 0)
+        if _on_counts(model) and gamma != np.round(gamma):
+            raise ValueError(
+                f"Cause {k!r} is on counts with an offset gamma = {gamma:g}: "
+                "beside other causes the offset of a distribution on counts "
+                "must be a whole number. Give it one, or measure the times "
+                "of every cause in a unit in which it is."
+            )
+
+
+def _check_counts(
+    x: npt.NDArray, c: npt.NDArray, e: npt.NDArray, dist: Any
+) -> None:
+    """Say how to give the times of other failures where a cause on counts
+    is fitted beside a continuous one: every cause's fit sees every time,
+    and a cause on counts takes whole ones only."""
+    if np.ndim(x) != 1:
+        return
+    x = np.asarray(x, dtype=float)
+    between = np.isfinite(x) & (x != np.round(x))
+    if not between.any():
+        return
+    for k in ordered_labels(e[c == 0]):
+        fitted = dist.get(k) if isinstance(dist, dict) else dist
+        if not getattr(fitted, "_on_counts", False):
+            continue
+        own = label_mask(e, k) & (c == 0)
+        if (between & ~own).any() and not (between & own).any():
+            raise ValueError(
+                f"Cause {k!r} is on counts, and its fit sees the times of "
+                "the other causes' failures and of the censored units, some "
+                f"of which are not whole ({x[between][0]:g}). Round those "
+                "DOWN to the count before them: a unit that fails of another "
+                "cause, or leaves, between two counts was still at risk at "
+                "the first of them and not at the next (rounding to the "
+                "nearest count biases the fit)."
+            )
 
 
 def _is_nonparametric(model: Any) -> bool:
@@ -3092,6 +3226,7 @@ def _sharp_times(models: list) -> list[float]:
     times = [0.0]
     for m in models:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
+        times.extend(describe(m).points)
         if type(m) is Parametric:
             lo, hi = _fall(m)
             if hi - lo < 3.0:
@@ -3141,8 +3276,7 @@ def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
         times.extend([float(np.nextafter(0.0, -1.0)), 0.0])
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
-        if getattr(m, "f0", 0):
-            times.append(0.0)
+        times.extend(describe(m).points)
         times.extend(_counts(m))
     finite = np.array([float(t) for t in times if np.isfinite(t)])
     if finite.size == 0:

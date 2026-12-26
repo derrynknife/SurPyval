@@ -36,8 +36,9 @@ the multiplicative covariates; ``cumulative_coefficients(t)`` and its
 bounds ``cumulative_coefficients_cb`` for the additive part, for a
 unit with every multiplicative covariate at 0; and the predictions
 ``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` (and
-``quantile_cb``, of the quantiles, read from them) on the
-scales ``CoxPH.cb`` uses. ``param_cb``, ``cumulative_coefficients_cb``,
+``quantile_cb``, of the quantiles, read from them) on the scales
+``CoxPH.cb`` uses, or by default on one of their own
+(:doc:`additive_band_scale`). ``param_cb``, ``cumulative_coefficients_cb``,
 ``cb`` and ``quantile_cb`` also take ``method="bootstrap"``, the case bootstrap's
 percentile interval (the units drawn with replacement and the model
 refitted to each resample). There is no hazard rate ``hf`` (the additive
