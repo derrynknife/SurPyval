@@ -24,6 +24,10 @@ theorem says what it should: its statement and the definitions in it.
   (`top_is_best_followed`). If every unit came late, there is a best answer exactly if the mean log age of the failures is later
   than the middle of the time watched and no one age explains every row (`best_iff_late`); if some unit was watched from the
   start, exactly if no one age explains every row (`best_iff_from_start`).
+- `SurpyvalProofs/Existence.lean`: when a Weibull without truncation has a best answer. If a failure has a known age, or a range
+  starts after the age 0, exactly if no one age explains every row (`best_iff_no_windows`). If every unit was only found failed
+  or still running, there is a single best answer exactly if, besides, the units found failed have the higher mean log age
+  (`best_iff_only_censored`).
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
