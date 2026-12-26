@@ -16,6 +16,19 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The weekly calibration run with v0.36's studies (26 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The study of a joint model of several markers with competing causes (`joint-marker-causes`) is run by hand (`BY_HAND`), and stays in the smoke run. | delegated (the coordinating session) | The weekly run of 19 Dec 2026 stopped it at its 345 minutes, and GitHub ends any job at 360. The way back is the open row "A study that cannot fit GitHub's six hours in one job is to be sharded". | done |
+| A group's limits, for a job and for one test, are about twice the longest time measured, on a runner where there is one and on four local cores otherwise. Raised by that rule: `pool-joint-frailty` (117 minutes on the weekly run, 245 allowed), `new-families-generalized-f-lr` (157, 325), `new-pool-multistate` (70, 140), `growth-frailty` (46 local, 100) and `rest` (59 local, 120). | proposed | A limit is there to stop a hung job. One that a slow runner meets loses the whole result. No replicate count, seed or tolerance changed. | done |
+| `test_joint_spread_at_zero.py` has a smoke job of its own (`smoke-joint-spread`, 75 minutes and 70 for its one test), the twentieth. | proposed | Its test took 19 to 29 minutes on GitHub's machines, of the 40 that a shared job allows a test, and 38 locally beside other work. Starting last, it brought the shared job to 55 of its 60 minutes. | done |
+| With v0.36's 35 new study files the weekly run takes about 68 runner-hours: 65.1 on 19 Dec 2026, less the study run by hand (5.8), and 8.6 for the new ones. The studies of the default bounds take 2.0 of these, inside the 4 agreed on 25 Dec 2026. No other group needed a new limit. | proposed (measured) | The new studies were run in full on four local cores, except those that their authors had timed; GitHub's machines were as fast or faster on the groups run on both. The most memory measured was 3.7 GB in a full study and 8.6 in a smoke job, of a runner's 16. | done |
+| The three option sweeps run the tests that share a fit on one worker (`shares_fits`, `--dist loadgroup`), in the weekly run and in the smoke run. | proposed | Each worker repeated the fits: the ExpoWeibull's sweep takes 7.2 minutes for 15.2 on four local cores, with the same 23 tests. | done |
+| Four checks that miss their rule in full are recorded as known results, with their numbers: beta's standardised bias of `ProportionalIntensityRenewal`, Kijima I (0.83, tolerance 0.75) and II (0.91); a margin's shape of `FrankCopula[D=3]` (0.598, tolerance 0.587); and the standard error of an `ARA` model's `rho` over its spread with 15 systems (1.30, tolerance 1.25). | maintainer (26 Dec 2026) | They missed at the commits that added them, or before this version, so nothing broke. Over 900 replicates of other seeds the two shapes are 0.37 and 0.40 off (2.18 for 2.13): a real bias of small fleets. Over 1,200 the copula's is 0.10: chance. No seed, tolerance or replicate count changed. | done |
+| `check_bias(recorded=)` holds such a line as `check_lines` holds a coverage's: it is excused alone, and the check fails if it passes, falls further by more than 0.02, or if another line misses. | proposed | A plain expected failure would hide a result that got worse. The 0.02 is for the last digits between platforms. | done |
+| The refit study gives `SplineNHPP`'s refits the knots of the simulated model. | proposed | Its coefficients mean the same only on the same knots. Across knots the check compared different things, and had failed since it was added. | done |
+
 ### Settled while the third round was joined (25 and 26 Dec 2026)
 
 | Decision | By | Reason | Status |
