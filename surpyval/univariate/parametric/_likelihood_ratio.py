@@ -509,6 +509,8 @@ class ParametricProblem(LikelihoodProblem):
 #: The most that the negative log-likelihood may rise from the fit to where
 #: the searches of functions start (``ParametricSearches._lr_of_functions``)
 _LR_THE_SAME = 1e-7
+#: ... and where they start further in (``dist._LR_INSIDE_THE_EDGE``)
+_LR_AS_LIKELY = 1e-3
 
 
 class ParametricSearches(EstimateAtOneHalf):
@@ -1172,17 +1174,25 @@ class ParametricSearches(EstimateAtOneHalf):
         GeneralizedF's P of 1e-11 rounded to 0: the likelihood at the start
         itself was ``nan``, no search took a step, and the bound was
         ``nan``. (A parameter's own bound is walked to, and is as good or
-        better from the fit.)"""
+        better from the fit.)
+
+        They start further in still (``dist._LR_INSIDE_THE_EDGE``) where the
+        fit is about as likely there: how near the edge it stopped is up to
+        the rounding, and from beside it a search can end short."""
+        inside = getattr(self.dist, "_LR_INSIDE_THE_EDGE", {})
         inwards = getattr(self.dist, "_LR_FROM_THE_EDGE", {})
         params = np.asarray(self.params, dtype=float)
-        if not any(params[idx] < value for idx, value in inwards.items()):
+        nearest = (*inside.items(), *inwards.items())
+        if not any(params[idx] < value for idx, value in nearest):
             return self
         if self._lr_extended() is not None:
             return self
         key = (params.tobytes(), id(self.surv_data))
         kept = self.__dict__.get("_lr_of_functions_kept")
         if kept is None or kept[0] != key:
-            at = self._lr_told_from_edge(params, inwards)
+            at = self._lr_further_in(params, inside)
+            if at is None:
+                at = self._lr_told_from_edge(params, inwards)
             found = self
             if at is not None:
                 start = copy.copy(self.model)
@@ -1190,6 +1200,20 @@ class ParametricSearches(EstimateAtOneHalf):
                 found = ParametricSearches(start)
             kept = self.__dict__["_lr_of_functions_kept"] = (key, found)
         return kept[1]
+
+    def _lr_further_in(
+        self, params: npt.NDArray, inside: dict[int, float]
+    ) -> npt.NDArray | None:
+        """``params`` with those below their values ``inside`` moved there,
+        or ``None`` where that is less likely by ``_LR_AS_LIKELY``."""
+        at = np.array(params, dtype=float)
+        for idx, value in inside.items():
+            if idx not in self._user_fixed_idx() and params[idx] < value:
+                at[idx] = value
+        if np.array_equal(at, params):
+            return None
+        rise = self._lr_neg_ll(at) - self._lr_neg_ll(params)
+        return at if rise <= _LR_AS_LIKELY else None
 
     def _lr_told_from_edge(
         self, params: npt.NDArray, inwards: dict[int, float]
