@@ -45,9 +45,10 @@ What is proven
      - Theorem 9, one or two covariates
    * - Hazards, several causes, each failure in one step or in steps of its
        cause alone
-     - enough (Theorem 5)
-     - yes (Theorem 3)
-     - Theorem 7
+     - enough (Theorem 5), of the steps of the fit
+     - yes, of the steps of the fit (Theorem 3)
+     - Theorem 7, where no failure of another cause may lie in the interval of a
+       failure (Theorem 3a)
    * - Hazards, several causes that share an interval; right truncation
      - enough (Theorem 5)
      - not proven
@@ -383,6 +384,37 @@ convex.
 
 All :math:`s` are linear in :math:`(\beta, \theta)`. The order of the
 :math:`\theta` within a run is a convex condition. :math:`\blacksquare`
+
+**What the steps leave out.** Theorem 3, and all that follows on several causes,
+is about baselines that rise at the steps that the fit gives each cause: without
+truncation, the ends of the innermost intervals of that cause's failures and the
+running units. For one cause no other baseline does better (Theorem 1, first
+part). For several causes one can: a failure of cause 2 inside an interval of
+cause 1 gains if cause 1 rises after it, and the failures of cause 1 gain if it
+rises before.
+
+**Theorem 3a.** *Let no failure of another cause, or of an unknown one, possibly
+lie in the interval of any failure whose age is not known. Then without
+truncation no baselines have a higher likelihood than the best that rise at the
+steps of the fit.*
+
+*Proof.* A failure of cause :math:`c` at a known age gains from a rise of
+:math:`\Lambda_c` at that age. All other rises of :math:`\Lambda_c` that help some
+row are inside the interval of a failure of cause :math:`c`, and the rest can be
+left out. Take a stretch of ages covered by such intervals that overlap. No
+failure of another cause may lie in it, so the other baselines need not rise
+there. A failure of another cause lies before the stretch, and then its chance
+does not depend on :math:`\Lambda_c` in it, or after the stretch, and then its
+chance depends on the whole rise of :math:`\Lambda_c` over it alone. The other rows are those of cause :math:`c` and
+the running units: within the stretch their chances rise with
+:math:`\Lambda_c` at right ends and fall with it at left ends, as for one cause. So
+the block argument before Theorem 1 holds within the stretch, with the total rise
+over it kept, and gives a curve with rises at the innermost intervals of these
+rows alone. :math:`\blacksquare`
+
+With late entry the fit keeps every step that some failure's interval covers, and
+under the same condition no two causes share one of positive length. Only such
+fits of several causes are said to be proven.
 
 *Where the kinds fail nothing is claimed*: a cut inside a failure's interval, or
 two causes in the steps of one interval. With a cut inside, the hazard of the

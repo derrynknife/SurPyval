@@ -561,3 +561,49 @@ def test_a_segment_of_best_answers_is_not_said_to_be_one():
     for beta, there in ((-0.45, True), (0.53, True), (-0.6, False)):
         value = fit.profile_value(np.array([beta]))
         assert (value > top - 1e-7) == there
+
+
+def test_several_causes_are_not_proven_where_the_places_matter():
+    """Cause a fails between 18 and 21, and b at 19 inside that. The fit lets
+    a's baseline rise after 19 alone; one that rises before is better by 2.25.
+    The fit was said to be the maximum."""
+    x = np.array(
+        [
+            *([25.0, 25], [4, 4], [16, 21], [18, 24]),
+            *([28, 38], [14, 14], [8, 8], [19, 19]),
+        ]
+    )
+    Z = np.array([-0.1, 1.3, 1, -1, 0.6, 1.2, 0.7, -1])[:, None]
+    c = np.array([1, 0, 2, 2, 2, -1, 0, 0])
+    n = np.array([2, 1, 300, 1, 1, 1, 1, 1])
+    e = np.array([None, *"baaaabb"], dtype=object)
+    model = CoxPH.fit(x, Z, c=c, n=n, e=e)
+    assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    ages = np.array([4, 8, 14, 18.5, 19, 21, 38])
+    better = np.full((2, 7), 1e-300)
+    better[0, [1, 3, 6]] = 2e-4, 0.4604, 54.6
+    better[1, [0, 1, 4]] = 0.0132, 0.0133, 0.2118
+    params = np.r_[2.7074, -1.5629, np.log(better).ravel()]
+    seen = np.where(c == -1, 2, c)
+    x[5, 0] = 0
+    there = sum(
+        n[i]
+        * hazard_ll(
+            *(x[[i]], Z[[i]], seen[[i]], np.array([-inf]), e[[i]]),
+            *(["a", "b"], ages, params),
+        )
+        for i in range(8)
+    )
+    assert there > model.log_likelihood + 2
+
+
+def test_what_places_do_not_matter():
+    apart = concave.places_do_not_matter
+    low, high = np.array([1.0, 3, 5]), np.array([3.0, 3, inf])
+    assert not apart(low, high, np.array([0, 1, -1]))
+    assert apart(low, high, np.array([0, 0, -1]))
+    # (3, 6] does not hold 3
+    low, high = np.array([3.0, 3]), np.array([6.0, 3])
+    assert apart(low, high, np.array([0, 1]))
+    assert not apart(low, high, np.array([-1, 0]))
+    assert not apart(np.array([1.0, 2]), np.array([3.0, 4]), np.array([0, 1]))

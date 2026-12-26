@@ -45,6 +45,15 @@ interval, for a failure of unknown cause among several, nor for a
 right-truncated row, whose chance is divided by that of its window. These are
 "not proven".
 
+**Which baselines.** The proof is about baselines that rise on the atoms of the
+fit. For one cause no other does better (the block argument of ``docs/proofs/
+semiparametric.rst``). For several causes another can: each cause has atoms of
+its own, at the ends of its innermost intervals, and where a failure of
+another cause lies inside such an interval, a rise before it can be better than
+one after. So of several causes a fit is said to be the maximum only where no
+failure of another cause may lie in the interval of any failure
+(:func:`places_do_not_matter`).
+
 **The parameter space.** Within a run ``theta`` may not fall, a convex set, and
 every place on which the likelihood is above 0 is on it or its edge: some
 increments may be 0, and the first of a run with them, where ``theta`` is minus
@@ -99,9 +108,9 @@ from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     SIZES,
     SLOPES_AGREE,
-    _corners,
     inverse_root,
     not_below_rounding,
+    simplex_corners,
 )
 
 from ._cs_npmle import _phi
@@ -172,6 +181,27 @@ def rows_of_atoms(atoms: "Atoms", n: npt.NDArray) -> Rows:
         np.asarray(n, dtype=float),
         np.zeros(atoms.left.size, dtype=bool),
     )
+
+
+def places_do_not_matter(
+    xl: npt.NDArray, xr: npt.NDArray, cause: npt.NDArray
+) -> bool:
+    """Whether no failure of another cause, or of an unknown one, may lie in
+    the interval ``(xl, xr]`` of any failure whose age is not known: where in
+    it its cause's baseline rises then matters to that cause's own failures and
+    to the units still running alone, as with one cause."""
+    failed = np.flatnonzero(np.isfinite(xr))
+    low, high, k = xl[failed], xr[failed], cause[failed]
+    exact = low == high
+    for i in np.flatnonzero(~exact):
+        meets = np.where(
+            exact,
+            (low[i] < low) & (low <= high[i]),
+            np.maximum(low, low[i]) < np.minimum(high, high[i]),
+        )
+        if k[i] < 0 or np.any(meets & (k != k[i])):
+            return False
+    return True
 
 
 def rows_of_structure(s: "Structure", n: npt.NDArray) -> "Rows | None":
@@ -709,7 +739,7 @@ def _planes(
     g = S.T @ (Q.T @ _slopes(terms, s0[:, None], n)[:, 0])
     if not float(g @ g) <= PROVEN_WITHIN:
         return None
-    corners = _corners(D)
+    corners = simplex_corners(D)
     has = terms.lo >= 0
     for size in SIZES:
         points = g + size * corners

@@ -1236,7 +1236,7 @@ just_short = [
 [[row]]
 section = "Semi-parametric regression"
 models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
-data = "One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike"
+data = "One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where no failure of another cause may lie in the interval of a failure"
 measure = "likelihood"
 exists = "when proven"
 exists_on = "some data proven to have none are refused"
@@ -1260,10 +1260,10 @@ just_short = [
 [[row]]
 section = "Semi-parametric regression"
 models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
-data = "A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation"
+data = "A unit entered inside the interval of a failure; several causes, where a failure of another may lie in the interval of one; or right truncation"
 measure = "likelihood"
 exists = "depends"
-exists_on = "some data proven to have none are refused; proven to have one in most of the rest, and else not known"
+exists_on = "some data proven to have none are refused; proven to have one in most of the rest, and else not known. Of several causes, one among the baselines that rise at the steps the fit gives each cause: others can be better"
 proven = "no"
 on = "``maximum_check()`` proves it for one cause without right truncation, with one covariate or two"
 peak = "no"

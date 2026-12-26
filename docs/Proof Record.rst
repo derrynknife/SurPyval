@@ -757,16 +757,16 @@ Semi-parametric regression
      -
      - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
-     - One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike
+     - One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where no failure of another cause may lie in the interval of a failure
      - Likelihood
      - Known where the fit is proven: some data proven to have none are refused
      - Yes
      -
      - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
-     - A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation
+     - A unit entered inside the interval of a failure; several causes, where a failure of another may lie in the interval of one; or right truncation
      - Likelihood
-     - The data decide it: some data proven to have none are refused; proven to have one in most of the rest, and else not known
+     - The data decide it: some data proven to have none are refused; proven to have one in most of the rest, and else not known. Of several causes, one among the baselines that rise at the steps the fit gives each cause: others can be better
      - No: ``maximum_check()`` proves it for one cause without right truncation, with one covariate or two
      - No
      - ``univariate/regression/_baseline_runoff.py``, ``univariate/regression/_baseline_exists.py``, ``univariate/regression/proportional_hazards/_concave_baseline.py``, :doc:`proofs/semiparametric`, ``univariate/regression/proportional_hazards/_profile_cover.py``
@@ -799,13 +799,13 @@ Semi-parametric regression
   - *Just enough:* ``sp.IntervalCoxPH.fit([1, 2, 1, 2], [0, 0, 1, 1], c=[-1, 1, -1, 1])``, ``sp.IntervalCoxPH.fit([1, 2, 3], [1, 0, 2])``
   - *Just short:* ``sp.IntervalCoxPH.fit([1, 2, 2, 1], [0, 0, 1, 1], c=[-1, 1, 1, 1])``, ``sp.IntervalCoxPH.fit([1, 2, 3], [0, 1, 2])``
 
-- **IntervalCoxPH, and CoxPH by its full likelihood** (One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where each failure is known to one step of the baseline, or to steps at which no other cause can strike)
+- **IntervalCoxPH, and CoxPH by its full likelihood** (One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where no failure of another cause may lie in the interval of a failure)
 
   - *Enough:* The condition for one cause, of each cause by itself: its failures, compared with every unit that was running through all of the time in which the failure may lie, whatever that unit failed of later.
   - *There is none where:* A covariate separates the failures of one cause from the units that they are compared with.
   - *Just short:* ``sp.CoxPH.fit([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [6, 6]], [0, 0, 1, 1, 1, 1], c=[0, 0, 0, 0, 2, 1], e=['a', 'a', 'b', 'b', 'b', None])``
 
-- **IntervalCoxPH, and CoxPH by its full likelihood** (A unit entered inside the interval of a failure; several causes that can strike in one failure's interval; or right truncation)
+- **IntervalCoxPH, and CoxPH by its full likelihood** (A unit entered inside the interval of a failure; several causes, where a failure of another may lie in the interval of one; or right truncation)
 
   - *Enough:* The condition of the row above; and under right truncation also a failure, of a unit that would have been seen however late it failed, inside each window that closes. With one covariate it is enough that some failure has, at each time at which it may lie, a unit running then with a higher value, and some failure one with a lower.
   - *There is none where:* Without right truncation: a covariate separates the units running at each time from the failures that may lie at it.

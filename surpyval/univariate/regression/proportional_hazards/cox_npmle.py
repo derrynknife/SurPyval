@@ -738,6 +738,12 @@ def _climb_on(fit: _Fit) -> bool:
 def _proven_gap(fit: _Fit) -> float | None:
     """How far the fit can be below the maximum, where it is proven to be
     the maximum (:mod:`._concave_baseline`)."""
+    rows = fit.rows
+    if fit.K > 1 and not _concave_baseline.places_do_not_matter(
+        rows.xl, rows.xr, rows.cause
+    ):
+        # (a baseline that rises elsewhere may be better)
+        return None
     return _concave_baseline.shortfall(
         _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
         fit.lik.Z,

@@ -35,6 +35,9 @@ chance above 0 if some failure whose own window does not close lies inside it.
 A continuous function on a compact set has a highest point. (In it the hazard
 of an atom that no unit ran through is infinite, as the last one's always is.)
 
+With several causes this is of baselines that rise where the fit lets them
+(``_cs_npmle``, "Where the mass may go"), as the fit itself is.
+
 **Proportional odds.** ``G_j`` are the failure odds after step ``j``, and ``o =
 G exp(eta)``.
 
@@ -87,8 +90,6 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 if TYPE_CHECKING:
     from .proportional_hazards._cs_npmle import Structure
     from .proportional_hazards._interval_npmle import Atoms
-    from .proportional_hazards.cox_npmle import _Rows
-    from .proportional_hazards.interval_cox import _Data
 
 #: The most pairs that are looked at: more are thinned out evenly
 #: (any of them that bound the coefficients prove it).
@@ -312,7 +313,7 @@ def interval_cox_exists(model: Any) -> "Answer":
     return interval_rows_exist(model._fit_data)
 
 
-def interval_rows_exist(data: "_Data") -> "Answer":
+def interval_rows_exist(data: Any) -> "Answer":
     """:func:`interval_cox_exists`, of the rows as the fit reads them."""
     from .proportional_hazards import interval_cox as fit
 
@@ -368,7 +369,7 @@ def cox_exists(model: Any) -> "Answer":
     return cox_rows_exist(model._fit_data, model.causes, model.single)
 
 
-def cox_rows_exist(rows: "_Rows", causes: list, single: bool) -> "Answer":
+def cox_rows_exist(rows: Any, causes: list, single: bool) -> "Answer":
     """:func:`cox_exists`, of the rows as the fit reads them."""
     from .proportional_hazards import cox_npmle as fit
 
