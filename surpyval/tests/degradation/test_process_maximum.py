@@ -528,3 +528,33 @@ def test_the_reason_names_the_increment_of_0_that_holds_the_fit():
     model = GammaProcess.fit([0, 1, 3], [0, 1, 1], [1, 1, 1], 20)
     assert model.maximum_exists is True
     assert "increment of 0 lasted too long" in str(model.maximum_check())
+
+
+@pytest.mark.parametrize(
+    "dy, z, exists",
+    [
+        # all that moved did so at the mean stress
+        ([1.0, 2.0, 0.0, 0.0], [0, 0, 1, -1], True),
+        # what moved beside it leaves a peak, or none that is known
+        ([0.01, 1.0, 0.0], [0, 1, -1], True),
+        ([0.01, 1.0, 2.0, 0.0], [0, 1, 2, -3], None),
+        # the mean is below all that moved
+        ([0.01, 1.0, 0.0], [1, 2, -1], False),
+    ],
+)
+def test_the_mean_stress_at_the_edge_of_what_moved(dy, z, exists):
+    # docs/proofs/degradation_joint.rst, Theorem 8
+    dy, dt = np.array(dy), np.ones(len(dy))
+    Z = np.array(z, dtype=float)[:, None]
+    exact = lambda: pytest.fail("no need of it")  # noqa: E731
+    assert proof.wiener_exists(dt, dy, Z, exact)[0] is exists
+    if exists:
+        # some clock is better than any far from it
+        s = Z[:, 0] - Z.mean()
+
+        def spread(g):
+            tau = np.exp(g * s)
+            return np.sum(dy**2 / tau) - dy.sum() ** 2 / tau.sum()
+
+        near = min(spread(g) for g in np.linspace(-8, 8, 321))
+        assert near < min(spread(-25.0), spread(25.0))

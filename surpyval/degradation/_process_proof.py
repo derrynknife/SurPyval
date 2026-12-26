@@ -1009,12 +1009,37 @@ def wiener_exists(
         settled = _stops(Z, still)
         if settled is False:
             return False, "still"
+        if settled is None and Z.shape[1] == 1:
+            settled = _tied(dt, dy, Z[:, 0])
     if np.all(dy > 0) and nearly_noise_free(dt, dy, Z):
         none = np.zeros(len(dy), dtype=bool)
         if _noise_free(exact(), Z, none, 1.0):
             return False, "noise-free"
         return None, "noise-free to rounding"
     return settled, "" if settled else "the stresses of zero increments"
+
+
+def _tied(dt: Array, dy: Array, z: Array) -> "bool | None":
+    """``True`` where one covariate ``z`` leaves a best answer though the mean
+    of it over all increments is the least, or the greatest, of those that are
+    not 0 (docs/proofs/degradation_joint.rst, Theorem 8); else ``None``.
+
+    As the other clocks run off, ``S`` comes down to ``a``, the sum of ``dy**2
+    / dt`` over the increments at that mean. Where nothing else moved ``S`` is
+    below ``a`` at every ``g``. Else one ``g`` with ``S`` below it is enough;
+    that none has is not looked into."""
+    exact = [exactly(v) for v in z.tolist()]
+    mean = sum(exact, Fraction(0)) / len(exact)
+    at_mean = np.array([v == mean for v in exact])
+    if np.all(at_mean[dy != 0]):
+        return True
+    s = z - float(mean)
+    g = np.linspace(-60.0, 60.0, 2401)[:, None] / np.max(np.abs(s))
+    total = np.exp(-g * s) @ (dy**2 / dt)
+    best = total - np.sum(dy) ** 2 / (np.exp(g * s) @ dt)
+    a = np.sum((dy**2 / dt)[at_mean])
+    below = best + 1e-12 * total < a * (1.0 - 1e-9)
+    return True if np.any(below) else None
 
 
 def _stops(Z: Array, still: Array) -> "bool | None":

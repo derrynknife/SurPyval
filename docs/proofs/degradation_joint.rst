@@ -370,8 +370,9 @@ never has it.
 increments of 0 that make the mean stress 0. :math:`S > a^*` says that :math:`A_H T > Y^2`, with :math:`A_H` the sum over the two. By Cauchy and
 Schwarz :math:`A_H T` is above the square of their sum :math:`Y_H` at every :math:`g`, as :math:`T` has more terms, and goes to infinity both ways. So it
 is above :math:`Y_H^2` by some fixed number, and :math:`S > a^*` everywhere for a small :math:`\varepsilon`: no best answer. With only the stress 1 in
-the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a), and (b) where the
-stresses in :math:`F` span. It says "not known" for the others.
+the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a). It says that
+there is a best answer where the condition of (b) holds with stresses in :math:`F` that span, or with one covariate, and with one covariate in (c) where it finds
+a :math:`g` with :math:`S(g) < a^*`. It says "not known" for the others.
 
 **Theorem 9.** (Peaks.) *Without stress there is one peak at most. With one covariate let* :math:`M` *be the number
 of different values of* :math:`s_i - s_j + s_l`. *There are at most* :math:`M / 2` *peaks. There can be two.*
