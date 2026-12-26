@@ -431,6 +431,37 @@ Simon (2011) that the log of such a variable has a log-concave density.) Whether
 the likelihood as a whole can then have two peaks at one :math:`\alpha` is *not
 known*.
 
+**Theorem 15.** *(Units inspected.)* *Take a Weibull or an Exponential baseline
+with one cause, and let units be failures, still running, or inspected: found to
+have failed between two ages* :math:`L < R`, :math:`L = 0` *among them. Hold*
+:math:`\theta`, *for the gamma, lognormal or inverse Gaussian. Then*
+:math:`\ell` *is concave in* :math:`\phi`: *every peak is a highest point, and so
+is every point with a slope of zero.*
+
+*Proof.* Given the frailty :math:`u = e^w`, the log of the cumulative hazard of a
+unit at the age :math:`x` is :math:`\eta_x = w + a + b \log x + z \cdot \beta`,
+linear in :math:`(w, \phi)`. A unit inspected has the likelihood
+
+.. math::
+
+    \exp(-e^{\eta_L}) - \exp(-e^{\eta_R}) = \int_{\eta_L}^{\eta_R} e^{t - e^t} \, dt ,
+
+with :math:`\eta_L = -\infty` where :math:`L = 0`. The integrand is log-concave, and
+the :math:`(t, w, \phi)` with :math:`\eta_L < t < \eta_R` are a convex set. So the
+integral is log-concave in :math:`(w, \phi)`, by the theorem of Prékopa: a
+log-concave function with some of its variables integrated out is log-concave in
+the others (Brascamp and Lieb 1976). A failure adds :math:`\log b + \eta_x -
+e^{\eta_x}` and a unit still running :math:`-e^{\eta_x}` to the log, both concave.
+Given the frailties a group's likelihood is the product, log-concave in
+:math:`(w, \phi)`. At :math:`\theta = 0`, where :math:`w = 0`, that is the claim.
+Otherwise the density of :math:`w` is log-concave for the three laws (their logs
+are :math:`\nu (w - e^w)`, :math:`-\nu w^2 / 2` and :math:`-w / 2 - \nu (\cosh w -
+1)` but for constants), and :math:`w` is integrated out: Prékopa's theorem again.
+The sum over the groups is concave. :math:`\blacksquare`
+
+That there is only one highest point is not claimed: this is concave, and Theorem 7
+is strictly concave.
+
 **Over** :math:`\theta` **too, there can be two peaks.** Twelve units in six pairs
 failed at the ages
 
@@ -1082,8 +1113,10 @@ What is not proven here
   and Theorem 7 is not shown. With ``"groups"`` neither is, and there are data
   with two peaks: an Exponential with a gamma frailty can have a peak at
   :math:`\theta = 0` and another at 0.64.
-- *Units inspected* (intervals, and units found failed): Theorem 9a holds.
-  The rest is not written out.
+- *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
+  so at each variance a climb has one height to reach, and a ceiling over all
+  variances can be had. On which data there is a best answer, the two ends of the
+  variance, and the integrals' error are not written out.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of
