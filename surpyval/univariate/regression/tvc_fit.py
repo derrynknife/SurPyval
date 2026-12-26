@@ -39,6 +39,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
     penalty_from_df,
 )
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._aliasing import covariate_columns
 from ._count_life import warn_entry_at_first_count
@@ -209,6 +210,7 @@ class TVCFitMixin:
     ``fit(x, Z, c, n, t, ...)`` method that accepts truncation ``t`` as a
     ``[tl, tr]`` matrix."""
 
+    @refuses_other_letters()
     @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,

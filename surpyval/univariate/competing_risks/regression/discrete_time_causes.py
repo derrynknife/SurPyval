@@ -1883,6 +1883,7 @@ class DiscreteTimeCompetingRisks_:
 
         return fit() if frame is None else frame.fit(fit)
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_tvc(
         self,

@@ -1208,6 +1208,82 @@ WHO_PENALISES: dict[str, str] = {
     "panel": "No fit to visits, the state seen at each, takes one.",
 }
 
+_WINDOWED = (
+    "HPP, CrowAMSAA and the other intensity models, and "
+    "NonParametricCounting, take windows"
+)
+#: Options that the fits of some models have -> what each is, and, by kind
+#: of model, who has it, for a fit that does not.
+OPTIONS: dict[str, tuple[str, dict[str, str]]] = {
+    "windows": (
+        "the stretches each unit was observed over",
+        {
+            "recurrent": f"{_WINDOWED}. Here, give a late entry as tl.",
+            "recurrent-regression": (
+                "ProportionalIntensityHPP, ProportionalIntensityNHPP and "
+                "AndersenGill take a unit seen in several stretches by "
+                "fit_tvc, a row for each."
+            ),
+            "recurrent-causes": (
+                f"{_WINDOWED}, given the x and i of the events of one type "
+                "alone. Here, give a late entry as tl."
+            ),
+            "recurrent-causes-regression": (
+                "CauseSpecificProportionalIntensity and "
+                "CauseSpecificAndersenGill take a unit seen in several "
+                "stretches by fit_tvc, a row for each."
+            ),
+        },
+    ),
+    "frailty": (
+        "a multiplier of each unit's or group's own",
+        {
+            "lifetime": (
+                "WeibullFrailty and the other frailty fits have one, with "
+                "the groups as groups."
+            ),
+            "recurrent": (
+                "CrowAMSAA, Duane and CoxLewis take one, "
+                "CrowAMSAA.fit(..., frailty='gamma')."
+            ),
+            "recurrent-regression": (
+                "ProportionalIntensityNHPP takes one, "
+                "ProportionalIntensityNHPP.fit(..., frailty='gamma'), and "
+                "RecurrentCoxFrailty has one."
+            ),
+            "recurrent-causes-regression": "CauseSpecificFrailty has one.",
+            "recurrent-causes": "CauseSpecificFrailty has one.",
+        },
+    ),
+}
+
+#: What to do with a letter that a ``fit_tvc`` does not take: its rows are
+#: the stretches of a unit, each from ``xl`` to ``xr``.
+TVC_WAYS: dict[str, str] = {
+    "tl": (
+        "A row is a stretch of a unit from xl to xr: a unit that entered "
+        "late has its first row start there."
+    ),
+    "tr": (
+        "No fit of covariates that change with time takes right truncation. "
+        "With each unit's covariates fixed, WeibullPH, WeibullAFT and CoxPH "
+        "take tr."
+    ),
+    "e": (
+        "Fit one cause at a time, c = 1 where another ended the unit; "
+        "DiscreteTimeCompetingRisks takes causes by its fit_tvc, and "
+        "CauseSpecificProportionalIntensity types of repeated events."
+    ),
+    "s": (
+        "ParametricMultiStateRegression takes states with covariates that "
+        "change (time_varying_covariates=)."
+    ),
+    "a": (
+        "The last row of a unit ends it, c = 0 for a failure there and 1 "
+        "for one still running: leave a out."
+    ),
+}
+
 #: The kind whose sentences answer for what a kind has none of its own.
 _CASE_OF = {
     "regression": "lifetime",
@@ -1312,6 +1388,56 @@ def refuse_penalty(where: str, given: list[str], kind: str) -> ValueError:
         + WHO_PENALISES[at or "regression"]
         + f" Leave {'it' if len(given) == 1 else 'them'} out here."
     )
+
+
+def refuse_option(where: str, option: str, kind: str) -> ValueError | None:
+    """The refusal by ``where``, a fit of a model of ``kind``, of an
+    ``option`` that it does not have and some fits do (:data:`OPTIONS`);
+    None where no model of such data has it."""
+    what, who = OPTIONS[option]
+    at: str | None = kind
+    while at is not None and at not in who:
+        at = _CASE_OF.get(at)
+    if at is None or (at == "lifetime" and kind.startswith("recurrent")):
+        return None
+    return ValueError(f"{where} does not take {option} ({what}). {who[at]}")
+
+
+def refuses_arguments(**said: str) -> Callable[[F], F]:
+    """A decorator: each argument named in ``said``, which the function
+    does not have, is refused with its sentence, in place of Python's
+    ``TypeError`` (principle 2).
+
+    Examples
+    --------
+    >>> from surpyval.utils.ways_out import refuses_arguments
+    >>> @refuses_arguments(w="Give identical rows as counts n.")
+    ... def table(x, n=None): ...
+    >>> table([1, 2], w=[1, 2])
+    Traceback (most recent call last):
+    ...
+    ValueError: table does not take w. Give identical rows as counts n.
+    """
+
+    def decorate(function: F) -> F:
+        name = function.__qualname__.rpartition("<locals>.")[2]
+        cls, _, method = name.rpartition(".")
+
+        @functools.wraps(function)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            for key, sentence in said.items():
+                if kwargs.get(key) is not None:
+                    owner = args[0] if cls and args else None
+                    where = f"{public_name(owner, name)}.{method}"
+                    raise ValueError(
+                        f"{where if cls else name} does not take {key}. "
+                        + sentence
+                    )
+            return function(*args, **kwargs)
+
+        return wrapper  # type: ignore[return-value]
+
+    return decorate
 
 
 def _joined(*sentences: str) -> str:
@@ -1489,6 +1615,9 @@ def _keywords(method: Callable[..., Any]) -> dict[str, str]:
         if any_keyword and method.__name__ == "fit":
             return {}
         out = {letter: letter for letter in MEANING}
+    elif method.__name__ == "fit_tvc":
+        out = {letter: letter for letter in TVC_WAYS}
+        out |= {"t": "tr", "state": "s"}
     elif method.__name__ in ("fit_from_df", "fit_bayes_from_df"):
         out = {f"{letter}_col": letter for letter in MEANING}
         out |= {f"{letter}_cols": letter for letter in MEANING}
@@ -1653,7 +1782,38 @@ def refuse_other_letters(
         and "max_depth" not in params  # (nor has a tree)
     )
 
+    options = (
+        [k for k in OPTIONS if k not in params]
+        if method.__name__ == "fit" and not any_keyword
+        else []
+    )
+    no_formula = method.__name__ == "fit_from_df" and "formula" not in params
+
     def check(args: tuple, kwargs: dict) -> None:
+        for option in options:
+            if kwargs.get(option) is not None:
+                owner = args[0] if args else None
+                refusal = refuse_option(
+                    f"{public_name(owner, method.__qualname__)}.fit",
+                    option,
+                    getattr(owner, "_data_kind", None)
+                    or kind_of(_letters_taken(method, owner)),
+                )
+                if refusal is not None:
+                    raise refusal
+        if no_formula and kwargs.get("formula") is not None:
+            owner = args[0] if args else None
+            raise ValueError(
+                f"{public_name(owner, method.__qualname__)}.fit_from_df does "
+                "not take formula. "
+                + (
+                    "Name the covariates' columns with Z_cols, a term's "
+                    "(a square, a category's 0/1 columns) added to the "
+                    "frame first."
+                    if "Z_cols" in params
+                    else who_takes("Z", kind_of(_letters_taken(method, owner)))
+                )
+            )
         if unpenalised:
             penalty = [k for k in PENALTY if k in kwargs and k not in params]
             if penalty:
@@ -1684,6 +1844,10 @@ def refuse_other_letters(
             f"{k} ({MEANING[letter]})" for k, letter in zip(given, letters)
         )
         message = f"{where}.{method.__name__} does not take {said}. "
+        if method.__name__ == "fit_tvc":
+            raise ValueError(
+                message + _joined(*(TVC_WAYS[letter] for letter in letters))
+            )
         taken = [letter for letter in letters if letter in names]
         if method.__name__.endswith("_from_df") and taken == letters:
             message += (
