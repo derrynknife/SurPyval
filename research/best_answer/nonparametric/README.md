@@ -61,10 +61,9 @@ at (1/4, 0, 1/4, 1/2), log-likelihood -9.364. (0, 2/9, 1/36, 3/4) has -9.266.
 
 `many_events.py`: from how many events on a panel regression is "not proven".
 40 fits each (20 units and 1 covariate, 200 and 3, both likelihoods): proven
-40 at 10^3 and 10^4 events, 16 at 10^5, none at 10^6 and more. What fails is the
-allowance for rounding (some 450 units of it for each event), of which the error
-of the slopes is the square root. Sums with an error of a few units would move
-the limit by some 30 times; not done.
+40 at 10^4 events, 39 at 10^5, 7 at 10^6 and none at 10^7. With the sums of
+`Runs` it was 40, 16, 0 and 0: they were allowed some 450 units of rounding for
+each event, and the error of the slopes is the square root of that.
 
 `one_answer.py`: Theorem 26 (is there one best answer with late entry?) against
 linear programs over all best answers. Seeds 0, 1 and 2, 1,000 samples each: 292

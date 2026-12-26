@@ -16,7 +16,7 @@ from surpyval.recurrent import PanelCountRegression
 
 warnings.simplefilter("ignore")
 units, p, how = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-for power in range(3, 7):
+for power in range(4, 9):
     verified, gaps, others = 0, [], []
     for seed in range(10):
         rng = np.random.default_rng([units, p, power, seed])
