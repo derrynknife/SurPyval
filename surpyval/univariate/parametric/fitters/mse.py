@@ -269,7 +269,17 @@ def mse(model: "Parametric") -> Any:
                 res = again
 
     params = inv_trans(const(res.x))
-    if limit is not None and not beats_limit(res):
+    # None proven from the points alone is said whatever the search reached
+    exists, law = True, ""
+    if not (offset or len(model.fitting_info["fixed_idx"])):
+        exists, law = best_exists(dist, x, F)
+    none = exists is False
+    if limit is not None and (none or not beats_limit(res)):
         _warn_of_limit(model, params, limit, float(res.fun))
 
-    return results_of(res, params, offset)
+    results = results_of(res, params, offset)
+    if none:
+        results["_proof"] = MaximumCheck.none(
+            f"the squares keep falling towards a law with {law}"
+        )
+    return results

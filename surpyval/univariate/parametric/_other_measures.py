@@ -48,6 +48,42 @@ def _said(known: "bool | None", why: str) -> MaximumCheck:
     return MaximumCheck.exists(why) if known else MaximumCheck.none(why)
 
 
+def data_have_one(
+    dist: Any, surv_data: Any, how: str, offset: bool, fixed: "dict | None"
+) -> bool:
+    """Whether data are proven to have a best answer by ``how``, ``"MPS"`` or
+    ``"MSE"``, before they are fitted.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._other_measures import (
+    ...     data_have_one,
+    ... )
+    >>> data = sp.SurpyvalData([1.0, 1.0, 2.0], c=[0, 0, 1])
+    >>> data_have_one(sp.Weibull, data, "MPS", False, None)
+    True
+    """
+    x, c, n = surv_data.x, surv_data.c, surv_data.n
+    if how == "MPS":
+        if np.any(np.asarray(c) == 2):
+            return False
+        held = {dist.param_map.get(k): v for k, v in (fixed or {}).items()}
+        if None in held or offset and fixed:
+            return False
+        window = (float(surv_data.tl[0]), float(surv_data.tr[0]))
+        rows = spacings_proof.spacings_of(x, c, n)
+        return bool(
+            spacings_proof.best_exists(dist, rows, offset, held, window)[0]
+        )
+    from .fitters.mse import plotted_points
+
+    if offset or fixed:
+        return False
+    points = plotted_points(x, c, n, surv_data.t)
+    return bool(squares_proof.best_exists(dist, *points)[0])
+
+
 # -- spacings ----------------------------------------------------------------
 
 
