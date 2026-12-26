@@ -29,10 +29,12 @@ from surpyval.multistate.parametric import (
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     estimates_only_active,
     fit_anyway,
     quiet_maximum_warnings,
     reached,
+    warn_local_maximum,
 )
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
@@ -373,6 +375,19 @@ def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
         "visits that are far apart for how fast units move, or few of them, "
         "do not tell the hazards: leave out a covariate or a transition, use "
         "a simpler distribution (Exponential), or visit more often",
+    )
+
+
+def _warn_beside(higher: float) -> None:
+    """The warning of a fit beside which a search ran off to something
+    ``higher``."""
+    warn_local_maximum(
+        "from another start the search ran off, with a log-likelihood "
+        f"{higher:.3g} higher where it ended",
+        "The estimates are those of the ordinary peak, and the likelihood "
+        "may have no highest point",
+        "take more visits, or closer together, or use a simpler "
+        "distribution (Exponential)",
     )
 
 
@@ -1220,11 +1235,23 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
                     pdata, fitters, clock, start, max_moves, alone
                 )
             found.append((joint, said))
-        # (the first, but for one that is higher)
+        # (the first, but for one that is higher: and an ordinary answer, where
+        # the first is one, as a fit that runs off says nothing of the hazards)
         joint, said = found[0]
+        higher = 0.0
         for other in found[1:]:
-            if other[0].neg_ll < joint.neg_ll - 1e-6:
+            if not other[0].neg_ll < joint.neg_ll - 1e-6:
+                continue
+            if (
+                other[0].maximum in PASSED_CHECKS
+                or joint.maximum not in PASSED_CHECKS
+            ):
                 joint, said = other
+            else:
+                higher = joint.neg_ll - other[0].neg_ll
+        if higher and joint.maximum == reached(True):
+            joint = replace(joint, maximum="local maximum")
+            _warn_beside(higher)
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         out = cls()

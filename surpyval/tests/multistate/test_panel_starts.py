@@ -156,3 +156,94 @@ def test_a_start_from_the_half_way_moves(monkeypatch):
     )
     alone = ParametricPanelMultiState.fit(*data, **kwargs)
     assert model.neg_ll() < alone.neg_ll() - 4
+
+
+def _seen_at_the_end(seed, wrong=0.3):
+    """Units in one state until their last visit, at which every move is
+    seen, but for some readings of the other state."""
+    rng = np.random.default_rng(seed)
+    x, s, i = [], [], []
+    for k in range(int(rng.integers(8, 16))):
+        a = int(rng.integers(0, 2))
+        states = [STATES[a]] * 4
+        if rng.random() < wrong:
+            states[int(rng.integers(1, 3))] = STATES[1 - a]
+        states[3] = STATES[int(rng.integers(0, 3))]
+        x += [0.0, 1.0, 2.0, 3.0]
+        s += states
+        i += [k] * 4
+    return x, s, i
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_no_ordinary_fit_is_given_up_for_one_that_runs_off(seed, monkeypatch):
+    data = _seen_at_the_end(seed)
+    many = _fit(*data)
+    monkeypatch.setattr(panel, "_other_starts", lambda *a: [])
+    one = _fit(*data)
+    assert many.neg_ll() <= one.neg_ll() + 1e-6
+    if one.maximum == "not proven":
+        assert many.maximum in ("not proven", "local maximum")
+        assert np.max(many.params) < 1e6
+
+
+def test_a_higher_end_that_ran_off_is_passed_over_and_told(monkeypatch):
+    """As if every end but the first were where the likelihood has no
+    maximum."""
+    better = [_visits(seed, 12) for seed in range(20)]
+    told = 0
+    for data in better:
+        many = _fit(*data)
+        with monkeypatch.context() as patch:
+            patch.setattr(panel, "_other_starts", lambda *a: [])
+            one = _fit(*data)
+        if not many.neg_ll() < one.neg_ll() - 0.1:
+            continue
+        if one.maximum != "not proven":
+            continue
+        level = -one.neg_ll()
+
+        def off(self, theta):
+            return -self.lik.fun(theta) <= level + 1e-4
+
+        with monkeypatch.context() as patch:
+            patch.setattr(panel._Usual, "__call__", off)
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                kept = _fit(*data)
+        assert kept.neg_ll() == pytest.approx(one.neg_ll(), abs=1e-6)
+        assert kept.maximum == "local maximum"
+        assert any("A local maximum" in str(w.message) for w in said)
+        told += 1
+        break
+    assert told
+
+
+def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
+    """The second search is the higher one, and says that it ran off."""
+    from dataclasses import replace
+
+    x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
+    keep = s != "dead"
+    data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
+    search = ParametricPanelMultiState._search.__func__
+    found = []
+
+    def second_runs_off(cls, *args):
+        joint = replace(search(cls, *args), maximum="not proven")
+        found.append(joint)
+        if len(found) == 2:
+            joint = replace(
+                joint,
+                neg_ll=found[0].neg_ll - 1.0,
+                maximum="no finite maximum",
+            )
+        return joint
+
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_search", classmethod(second_runs_off)
+    )
+    model = ParametricPanelMultiState.fit(**data, dist=LogNormal)
+    assert len(found) == 2
+    assert model.neg_ll() == pytest.approx(found[0].neg_ll, abs=1e-6)
+    assert model.maximum == "local maximum"

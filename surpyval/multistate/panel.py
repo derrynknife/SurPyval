@@ -76,6 +76,7 @@ from surpyval.utils.no_maximum import (
     restored_gap,
     restored_maximum,
     warn_at_an_end,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -1191,24 +1192,20 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 data, out._gap_design(False), out.covariance_names
             )
         n_obs = lik.n_obs
-        theta = _searched(lik, theta0, _other_starts(hidden, theta0, Pq))
-        theta = _second_look(lik, theta, theta0, data, out._layout)
+        passed: list[float] = [-np.inf]  # (what is higher, and ran off)
+        usual = _Usual(out, lik, passed)
+        theta = _searched(
+            lik, theta0, _other_starts(hidden, theta0, Pq), usual
+        )
+        theta = _second_look(lik, theta, theta0, data, out._layout, usual)
         H = out._layout.H
         maximum = reached(True)
         names = data.tm.transition_names()
-        to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
+        to_0, to_inf, _ = _run_offs(lik, theta[:Pq], H)
         runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
         edge = [] if hidden is None else out._hidden_edge(theta)
-        # A rate or a probability can be 0. Only an effect of a covariate or
-        # a period that grows without end to take it there, or a rate that
-        # does, leaves the likelihood with no maximum.
         by_effect = [] if hidden is None else hidden.by_an_effect(edge)
-        without_end = (
-            effect
-            or bool(np.any(to_inf))
-            or (Pq > H and bool(np.any(to_0)))
-            or bool(by_effect)
-        )
+        without_end = out._without_end(lik, theta)
         out._theta, out._neg_ll = theta, float(lik.fun(theta))
         if without_end or not runaway:
             # (a proof settles it: a coefficient far out can be the best one)
@@ -1290,11 +1287,25 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             # (with what is held at an end of its range)
             out.maximum_gap = out._proven_gap(lik)
             maximum = reached(True, proven=out.maximum_gap is not None)
-        out.maximum = maximum
+        out.maximum = _beside(maximum, max(passed) + out._neg_ll)
         information = lik.hess(theta)
         out._information_finite = bool(np.all(np.isfinite(information)))
         out._cov_theta = out._inverse(information)
         return out
+
+    def _without_end(self, lik: _Likelihood, theta: npt.NDArray) -> bool:
+        """Whether the search vector ``theta`` runs to where the likelihood
+        has no maximum. A rate or a probability can be 0. Only an effect of a
+        covariate or a period that grows without end to take it there, or a
+        rate that does, leaves the likelihood with none."""
+        P, H = self._layout.P, self._layout.H
+        to_0, to_inf, effect = _run_offs(lik, theta[:P], H)
+        if effect or np.any(to_inf) or (P > H and np.any(to_0)):
+            return True
+        hidden = self._hidden
+        return hidden is not None and bool(
+            hidden.by_an_effect(self._hidden_edge(theta))
+        )
 
     def _gap_design(self, standardised: bool) -> Any:
         """The design of the log intensities of a
@@ -3061,14 +3072,70 @@ _PATIENCE = 50
 _LAST_STEPS = 30
 
 
+class _Usual:
+    """Whether an end of the search is an ordinary answer: a peak, or one
+    with a rate or a probability at 0, and not where the likelihood has no
+    maximum. A higher end that is none is passed over where the first was one
+    (``passed`` takes its log-likelihood): what the data say of the rates is
+    at the peak, and a fit that ran off would say nothing."""
+
+    def __init__(self, model: Any, lik: _Likelihood, passed: list) -> None:
+        self.model, self.lik, self.passed = model, lik, passed
+
+    def __call__(self, theta: npt.NDArray) -> bool:
+        from surpyval.univariate.parametric.fitters import is_local_minimum
+
+        model, lik = self.model, self.lik
+        if model._without_end(lik, theta):
+            return False
+        P, H = model._layout.P, model._layout.H
+        if np.any(_run_offs(lik, theta[:P], H)[0]):
+            return True
+        if model._hidden is not None and model._hidden_edge(theta):
+            return True
+        return bool(
+            is_local_minimum(
+                lik.fun, lik.jac, lik.hess, theta, obj_scale=lik.n_obs
+            )
+        )
+
+    def better(self, end: npt.NDArray, best: npt.NDArray) -> bool:
+        """Whether ``end``, which is higher, is taken in place of ``best``."""
+        if self(end) or not self(best):
+            return True
+        self.passed.append(-float(self.lik.fun(end)))
+        return False
+
+
+def _beside(maximum: str, higher: float) -> str:
+    """What the fit reached, where a search beside it ran off to something
+    ``higher`` than it: a local maximum, with a warning."""
+    if maximum != reached(True) or not higher > 1e-6:
+        return maximum
+    warn_local_maximum(
+        "from another start the search ran off to where some rate or "
+        "probability has no finite estimate, with a log-likelihood "
+        f"{higher:.3g} higher",
+        "The estimates are those of the ordinary peak, and the likelihood "
+        "may have no highest point",
+        "take more visits, or closer together, or leave out a transition or "
+        "a misclassification that few units tell of",
+    )
+    return "local maximum"
+
+
 def _searched(
-    lik: _Likelihood, theta: npt.NDArray, others: Any = ()
+    lik: _Likelihood,
+    theta: npt.NDArray,
+    others: Any = (),
+    usual: "_Usual | None" = None,
 ) -> npt.NDArray:
     """Where the search from ``theta`` ends: Fisher scoring, BFGS where that
     does not converge, and Newton steps where neither ends on a peak. With
     ``others`` to start from too, a few steps of scoring and then BFGS from
     each, given up where it comes to the peak already found or is not above
-    it in time, and the highest of them where it is higher."""
+    it in time, and the highest of them where it is higher and an ordinary
+    answer (``usual``)."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
@@ -3111,7 +3178,9 @@ def _searched(
             if lik.fun(end) < lik.fun(theta) - 1e-6:
                 # (scoring goes on where a parameter runs off, and BFGS
                 # stops)
-                theta = finished(_scoring(lik, end, _LAST_STEPS)[0])
+                end = finished(_scoring(lik, end, _LAST_STEPS)[0])
+                if usual is None or usual.better(end, theta):
+                    theta = end
         if len(others):
             theta = as_named(lik, theta)
     return theta
@@ -3151,6 +3220,7 @@ def _second_look(
     theta0: npt.NDArray,
     data: _PanelData,
     layout: _Layout,
+    usual: _Usual,
 ) -> npt.NDArray:
     """The end ``theta`` of the search from ``theta0``, or a higher one from
     where the likelihood may have another peak: units that go back and forth
@@ -3191,7 +3261,7 @@ def _second_look(
             starts.append(start)
     for start in starts:
         end = _searched(lik, start)
-        if lik.fun(end) < best - 1e-6:
+        if lik.fun(end) < best - 1e-6 and usual.better(end, theta):
             theta, best = end, lik.fun(end)
     return theta
 
