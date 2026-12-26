@@ -21,6 +21,7 @@ from ._variance_proof import (
 
 _COX = "CoxFrailtyModel"
 _CAUSES = "CompetingRisksFrailty"
+_MIXED = "CoxMixedEffectsModel"
 
 
 def _layout_of(model: Any) -> "Layout | None":
@@ -72,6 +73,10 @@ def prove(model: Any) -> Ceiling:
     higher point where one is met, or why nothing is proven. It takes from a
     fifth of the fit's time to a few times it."""
     kind = type(model).__name__
+    if kind == _MIXED:
+        # (its log determinant moves with the best effects, and is neither
+        # convex nor concave in the variances)
+        return Ceiling(None, reason="a Laplace approximation")
     if kind == _COX:
         from ._cox_variance_proof import prove_cox
 
@@ -109,8 +114,9 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       leave every failure's hazard as it is and lower another. So where the
       best fit without a frailty is proven, what is left is a variance
       without end.
-    - *A Cox fit* always has a finite best variance (``_cox_variance_proof``
-      and ``_cox_laplace``).
+    - *A Cox fit* always has a finite best variance (``_cox_variance_proof``,
+      ``_cox_laplace``, and for the lognormal's Laplace approximation
+      ``MixedCoxEngine.best_single``).
     - *An inverse Gaussian* one too (``_other_variance_proof``).
     - *Gamma, lognormal and positive stable*, with a Weibull or an
       Exponential baseline: where ``_variance_proof``'s ``P(0)`` is finite.
@@ -118,11 +124,11 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       to its end, but for a factor that goes to 0: ``nu``, its root, and
       ``alpha``. There is none where failures are together at the end of
       every group (:func:`tied_at_the_end`)."""
+    if type(model).__name__ == _MIXED:
+        return None, "only known for one random intercept: CoxFrailty"
     if type(model).__name__ == _COX:
         if model.maximum == "no finite maximum":
             return None, "a coefficient runs off"
-        if model.family == "lognormal":
-            return None, "a Laplace approximation, not a likelihood"
         return True, "the best variance of a Cox fit is always finite"
     layout = _layout_of(model)
     if layout is None:

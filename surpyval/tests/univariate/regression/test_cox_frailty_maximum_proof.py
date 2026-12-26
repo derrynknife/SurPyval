@@ -8,7 +8,7 @@ import pytest
 from scipy.optimize import minimize
 from scipy.special import gammaln, logsumexp
 
-from surpyval import CoxFrailty, from_dict
+from surpyval import CoxFrailty, CoxMixedEffects, from_dict
 from surpyval.univariate.regression.frailty import _cox_variance_proof as cp
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -229,3 +229,37 @@ def test_the_other_families_find_the_peak_beside_none(family):
         x, Z=Z, c=c, groups=g, tie_method="breslow", family=family
     )
     assert model.log_likelihood > model.log_likelihood_no_frailty + 1.8
+
+
+def test_a_lognormal_variance_past_100_is_found():
+    """The search stopped at a standard deviation of 10 and said that there
+    was no finite maximum. The likelihood turns down beyond it, slowly."""
+    x, g = np.arange(1.0, 41.0), np.repeat(np.arange(4), 10)
+    model = CoxFrailty.fit(x, groups=g, family="lognormal")
+    assert model.maximum == "not proven"
+
+    def at(sd):
+        return CoxFrailty.fit(
+            x, groups=g, family="lognormal", theta=sd**2
+        ).log_likelihood
+
+    np.testing.assert_allclose(model.theta, 856.2, rtol=1e-3)
+    assert model.log_likelihood > at(10.0) + 0.4
+    past = [model.log_likelihood, at(100.0), at(1000.0), at(9999.0)]
+    assert np.all(np.diff(past) < -0.1)
+    mixed = CoxMixedEffects.fit(x, groups=g)
+    np.testing.assert_allclose(
+        mixed.log_likelihood, model.log_likelihood, atol=1e-7
+    )
+
+
+def test_a_lognormal_peak_beside_the_one_at_no_frailty():
+    """The searches from two starts both end at 0, and the peak at a variance
+    near 2.2 is 0.072 higher."""
+    x, Z, c, g, ties = sample(182, part=31)
+    model = CoxFrailty.fit(
+        x, Z=Z, c=c, groups=g, tie_method=ties, family="lognormal"
+    )
+    assert 2 < model.theta < 3
+    rise = model.log_likelihood - model.log_likelihood_no_frailty
+    assert 0.07 < rise < 0.08

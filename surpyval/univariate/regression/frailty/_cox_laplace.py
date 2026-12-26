@@ -354,11 +354,14 @@ def _best_theta(
     if -res.fun <= no_frailty + 1e-9:
         # The profile can fall from 0 and rise to a higher peak, which a
         # search that starts beside 0 passes by
-        beside = [(-em.profile(t), t) for t in _BESIDE_NONE[family]]
-        value, near = max(beside)
-        if value <= no_frailty + 1e-9:
+        points = _BESIDE_NONE[family]
+        values = [-em.profile(t) for t in points]
+        k = int(np.argmax(values))
+        if k == 0 and values[0] <= no_frailty + 1e-9:
             return 0.0, None
-        res = between(near - 1.5, min(near + 1.5, high))
+        res = between(points[k] - 1.5, min(points[k] + 1.5, high))
+        if -res.fun <= no_frailty + 1e-9:
+            return 0.0, None
     at_the_end = high - res.x < 1e-3
     return float(np.exp(res.x)), np.exp(high) if at_the_end else None
 

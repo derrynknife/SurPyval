@@ -39,7 +39,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 
 from ..proportional_hazards.cox_likelihood import combined_generators
 from ..proportional_hazards.cox_ph import CoxPH
@@ -49,6 +49,11 @@ from ..proportional_hazards.cox_ph import CoxPH
 # between groups a standard deviation apart), correlations strictly inside
 # (-1, 1).
 SD_MAX = 10.0
+# With one variance the search goes on past that where the likelihood still
+# rises there, as far as this
+SD_FURTHEST = 1e4
+# Where a higher peak of one variance is looked for
+_SCAN = (0.0, 0.15, 0.4, 1.0, 2.0, 4.0, 8.0, 20.0, 60.0, 300.0)
 _CORR_MAX = 1.0 - 1e-8
 _SD_START = 0.3
 # Newton on the penalised partial likelihood
@@ -465,3 +470,51 @@ class MixedCoxEngine:
             if value >= best_value - 1e-9:
                 best, best_value = snapped, value
         return best, best_value, bool(res.success)
+
+    def best_single(self, psi: npt.NDArray) -> npt.NDArray:
+        """The standard deviation of the one random effect with the highest
+        integrated likelihood, from ``psi``, where the searches of
+        :meth:`maximise` stopped.
+
+        The profile can have two peaks, one of them at 0, so it is looked at
+        over its whole range (``_SCAN``) as well, and followed from every
+        value there that is higher than those beside it.
+
+        It has a highest point for a random intercept, 0 or finite, where the
+        Cox fit without it has a maximum and a failure in one group is
+        compared with a unit of another. The penalised partial likelihood is
+        never above 0, so it is enough that ``log det(L' I_bb L + I)`` grows
+        without end with the standard deviation ``s``. Were it bounded along
+        some sequence, ``s^2 I_bb`` would be too, and ``I_bb`` go to 0: in the
+        risk set of each failure one group would have all the weight, and it
+        would be the failure's own, as the likelihood would fall for ever
+        otherwise. The slope in an effect is then at most a constant times
+        the trace of ``I_bb``, and it is ``b / s^2`` at the best effects. So
+        ``b`` would be bounded, and ``beta`` with it, and with both bounded a
+        risk set of two groups keeps ``I_bb`` away from 0: a contradiction.
+        The growth can be as slow as that of ``log log s``, and the best
+        ``s`` beyond ``SD_MAX``."""
+        best, s_best = self.ilik(psi), float(psi[0])
+        at_the_end = s_best >= SD_MAX * (1 - 1e-9)
+        scan = np.array([self.ilik(np.array([s])) for s in _SCAN])
+        scan = np.where(np.isfinite(scan), scan, -np.inf)
+        beside = np.r_[-np.inf, scan, -np.inf]
+        tops = (scan > beside[:-2]) & (scan >= beside[2:])
+        found = [(float(scan[0]), 0.0)] if tops[0] else []
+        for k in np.flatnonzero(tops):
+            low = _SCAN[k - 1] if k > 1 else 1e-3
+            high = _SCAN[k + 1] if k + 1 < len(_SCAN) else SD_FURTHEST
+            if low <= s_best <= high and not at_the_end:
+                # The peak that is known
+                continue
+            res = minimize_scalar(
+                lambda t: -self.ilik(np.array([np.exp(t)])),
+                bounds=(np.log(low), np.log(high)),
+                method="bounded",
+                options={"xatol": 1e-8},
+            )
+            found.append((-float(res.fun), float(np.exp(res.x))))
+        value, s = max(found, default=(-np.inf, 0.0))
+        if value > best + 1e-9:
+            return np.array([s])
+        return psi
