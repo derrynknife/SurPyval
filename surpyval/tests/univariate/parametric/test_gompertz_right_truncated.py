@@ -194,7 +194,7 @@ def test_a_failure_in_a_window_without_end_leaves_no_such_limit():
     tr[3] = LOST["tr"][3]
     data = SurpyvalData(x=x, c=c, tr=tr)
     starts = Gompertz._alternative_base_starts(data, False)
-    assert len(starts) == 1 and starts[0][0] == 0
+    assert len(starts) == 2 and starts[0][0] == 0 and starts[1][0] < 0
 
 
 @pytest.mark.parametrize("lower", [0.0, 1e-10])
@@ -211,3 +211,23 @@ def test_a_member_as_likely_as_the_limit_is_kept(lower):
     assert Gompertz._better_fit(Model, member, edge, "edge") is member
     worse = {**member, "_neg_ll": 30.001}
     assert Gompertz._better_fit(Model, edge, worse, "worse") is edge
+
+
+@pytest.mark.parametrize("unit", [1e-3, 0.01, 1.0, 7.0, 1e3])
+@pytest.mark.parametrize(
+    "x, higher, lower",
+    [
+        # the peak with a falling hazard is the higher one, and not
+        ([1, 2, 2, 6, 19, 21, 28, 50], (-30.1722, -0.0515), -30.2426),
+        ([2, 3, 3, 4, 6, 17, 26, 30, 32], (-32.3875, 0.0200), -32.5346),
+        ([1, 1, 2, 4, 5, 7, 14, 19, 24], (-28.2828, 0.0140), -28.3120),
+    ],
+)
+def test_the_higher_of_two_peaks(x, higher, lower, unit):
+    """#2385: which one was found depended on the unit. (Both found by a
+    search from 36 places in the likelihood written out.)"""
+    model = Gompertz.fit(np.array(x, dtype=float) * unit, tr=200 * unit)
+    level = -model.neg_ll() + len(x) * np.log(unit)
+    assert level == pytest.approx(higher[0], abs=1e-3) and level > lower
+    assert model.params[0] * unit == pytest.approx(higher[1], abs=1e-3)
+    assert model.maximum == "not proven"

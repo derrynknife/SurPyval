@@ -115,6 +115,11 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     # (per unit of time).
     _time_roles = ("rate", "rate")
 
+    #: Whether a fit to right-truncated data looks for the higher of two
+    #: peaks (#2385). One that a regression starts from does not
+    #: (``baseline_start``): with covariates the other can be the higher.
+    _looks_for_both = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -159,7 +164,8 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
         r"""The exponential member (``shape = 0``), fitted to the data, as a
-        second start on right-truncated data.
+        second start on right-truncated data, and a falling hazard as a
+        third.
 
         Where every failure is in a window that ends, the likelihood has a
         finite limit as the rate falls to 0: the density inside a window
@@ -172,6 +178,12 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         a lower peak near the edge. With the best :math:`a` positive no
         exponential fits the data best, and there is no such start.
 
+        The likelihood of such data can also have two peaks, one with a
+        shape near 0 and one with a clearly negative shape, either the
+        higher (#2385). The first start and the exponential can both lead to
+        the one near 0, so the third is a shape of minus one over the mean
+        age.
+
         Where only some of the windows end there is no such limit, but there
         can still be two peaks, the higher with a hazard that falls: of 200
         random samples with a few such windows the search from a growing
@@ -181,14 +193,16 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         from surpyval.univariate.parametric import Exponential
 
+        shape = float(self._parameter_initialiser(data)[0])
+        further = [onp.array([-shape, shape])] if self._looks_for_both else []
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
         except (ValueError, ArithmeticError):
-            return []
+            return further
         if fit.maximum not in PASSED_CHECKS:
-            return []
-        return [onp.array([0.0, float(fit.params[0])])]
+            return further
+        return [onp.array([0.0, float(fit.params[0])]), *further]
 
     def _starts_without_a_share(
         self, surv_data: SurpyvalData

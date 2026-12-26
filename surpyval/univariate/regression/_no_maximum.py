@@ -1220,6 +1220,11 @@ def baseline_start(
     at one age. Where some units never fail (``cured``) those still running
     say nothing against it, whatever their ages, where a failure's age is
     known."""
+    if getattr(dist, "_looks_for_both", False) and np.any(
+        np.isfinite(np.asarray(data.t, dtype=float)[:, 1])
+    ):
+        dist = copy.copy(dist)
+        dist._looks_for_both = False
     fit = dist._fit_from_surpyval_data
     own = getattr(dist, "param_map", {})
     held = {key: v for key, v in (held or {}).items() if key in own}

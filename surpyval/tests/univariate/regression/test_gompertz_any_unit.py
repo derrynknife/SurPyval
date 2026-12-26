@@ -23,10 +23,10 @@ ENTRY = np.where(np.arange(60) % 4 == 0, 0.4 * X, 0.0)
 CAUSE = np.where(np.arange(60) % 2, "a", "b")
 
 
-def assert_same(one, other, unit, events, theta=True):
+def assert_same(one, other, unit, events, theta=True, maximum="not proven"):
     """The model of the ages times ``unit`` is ``one``'s: the parameters, the
     covariance, the label and the likelihood."""
-    assert other.maximum == one.maximum == "not proven"
+    assert other.maximum == one.maximum == maximum
     gone = events * np.log(unit)
     assert other._neg_ll - gone == pytest.approx(one._neg_ll, abs=1e-7)
     if not theta:
@@ -69,7 +69,8 @@ def test_a_frailty_fit_with_late_entry_and_a_covariate(unit):
 def test_a_regression(kind, unit):
     fitter = getattr(sp, kind)(sp.Gompertz)
     one, other = (fitter.fit(X * k, Z, c=C) for k in (1.0, unit))
-    assert_same(one, other, unit, np.sum(C == 0), theta=False)
+    said = "verified" if kind == "PH" else "not proven"
+    assert_same(one, other, unit, np.sum(C == 0), theta=False, maximum=said)
 
 
 @pytest.mark.parametrize("unit", UNITS)
@@ -100,8 +101,80 @@ def test_causes_found_at_inspections(unit):
         )
 
     one, other = fit(1.0), fit(unit)
-    assert other.maximum == one.maximum == "not proven"
+    assert other.maximum == one.maximum == maximum
     assert other.neg_ll() == pytest.approx(one.neg_ll(), abs=1e-6)
+
+
+def review_sample(s):
+    """A sample of #2374, by its number: ages to 60, some still running."""
+    rng = np.random.default_rng([9090, s])
+    var = 0.5 if s % 2 else 0.1
+    u = rng.gamma(1 / var, var, 20)[GROUPS]
+    z = rng.normal(size=(60, 1))
+    shape = [0.1, 0.04, -0.02, 0.1][s % 4]
+    hazard = rng.exponential(1, 60) / (u * 0.03 * np.exp(0.5 * z[:, 0]))
+    inside = 1 + shape * hazard
+    x = np.full(60, 1e9)
+    x[inside > 0] = np.log(inside[inside > 0]) / shape
+    return np.minimum(x, 60.0), (x > 60.0).astype(int), z
+
+
+@pytest.mark.parametrize("unit", [300.0, 1e4, 1e6])
+def test_a_penalised_frailty(unit):
+    """#2374: theta was 0.10 for 0.58, and the likelihood 4.9 short."""
+    x, c, z = review_sample(15)
+    one, other = (
+        sp.Frailty(sp.Gompertz).fit(
+            x * k, Z=z, c=c, groups=GROUPS, penalizer=0.1
+        )
+        for k in (1.0, unit)
+    )
+    assert one.maximum == other.maximum == "not proven"
+    assert one.theta == pytest.approx(0.57697, abs=1e-4)
+    assert other.theta == pytest.approx(one.theta, rel=1e-4)
+    np.testing.assert_allclose(other.beta, one.beta, rtol=1e-5)
+    np.testing.assert_allclose(
+        other.dist_params * unit, one.dist_params, rtol=1e-4
+    )
+
+
+def test_a_penalised_frailty_at_small_ages():
+    x, c, z = review_sample(4)
+    fitter = sp.Frailty(sp.Gompertz)
+    one, other = (
+        fitter.fit(x * k, Z=z, c=c, groups=GROUPS, penalizer=0.1)
+        for k in (1.0, 1e-3)
+    )
+    assert one.maximum == other.maximum == "not proven"
+    assert other.theta == pytest.approx(one.theta, rel=1e-4)
+
+
+@pytest.mark.parametrize("unit", [1e4, 1e6])
+@pytest.mark.parametrize("kind", ["additive hazards", "limited share"])
+def test_a_label(kind, unit):
+    """#2374: at the right point, and called unverified."""
+    x, c, z = review_sample(1 if kind == "additive hazards" else 9)
+
+    def fit(k):
+        if kind == "additive hazards":
+            return sp.AH(sp.Gompertz).fit(x * k, Z=z, c=c)
+        return sp.Gompertz.fit(x * k, c=c, lfp=True)
+
+    one, other = fit(1.0), fit(unit)
+    assert one.maximum == other.maximum == "not proven"
+    np.testing.assert_allclose(
+        np.asarray(other.params) * unit, one.params, rtol=1e-4
+    )
+
+
+@pytest.mark.parametrize("unit", [1e4, 1e6])
+def test_a_fit_by_spacings(unit):
+    """#2374: the shape was 0.024 for 0.010, with a warning."""
+    x, c, _ = review_sample(1)
+    one, other = (
+        sp.Gompertz.fit(x * k, c=c, how="MPS").params * k for k in (1.0, unit)
+    )
+    np.testing.assert_allclose(other, one, rtol=1e-4)
 
 
 @pytest.mark.parametrize(
@@ -124,6 +197,34 @@ def test_causes_found_at_inspections(unit):
 def test_the_unit_of_the_shape(ages, unit):
     floor = in_age_units(np.ones(3), sp.Gompertz, range(3), ages)
     np.testing.assert_allclose(floor, [unit, 1.0, 1.0])
+
+
+def test_ages_far_from_0():
+    """With a unit of one over the greatest age the search ran off to the
+    limit as the rate falls to 0, -152.361, and said that there was no
+    maximum."""
+    rng = np.random.default_rng(1)
+    x = 300 + np.round(np.log1p(0.1 * rng.exponential(1, 60) / 0.05) / 0.1, 2)
+    x = np.sort(x)[:50]
+    end = x[-1] + 0.01
+    model = sp.Gompertz.fit(x, tr=end)
+
+    def log_likelihood(shape, at_end):
+        # with the hazard and its integral written from the window's end
+        level = -np.expm1(-shape * end)
+        hazard = np.log(shape * at_end / level) + shape * (x - end)
+        reached = at_end * np.exp(shape * (x - end))
+        reached = reached * -np.expm1(-shape * x) / level
+        return np.sum(hazard - reached - np.log(-np.expm1(-at_end)))
+
+    best = max(
+        log_likelihood(shape, at_end)
+        for shape in np.linspace(0.236, 0.243, 71)
+        for at_end in np.linspace(3.3, 3.7, 81)
+    )
+    assert model.maximum == "not proven"
+    assert -1e-6 < -model.neg_ll() - best < 1e-3
+    assert model.params[0] == pytest.approx(0.2394, abs=1e-4)
 
 
 @pytest.mark.parametrize("unit", [1.0, 7.0, 1e3])
