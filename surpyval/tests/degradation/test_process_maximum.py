@@ -175,9 +175,9 @@ def test_fits_with_stress_are_proven(kind):
             model = fitter.fit(**_paths(dt, dy, s), threshold=1e3)
             if kind == "wiener" and q == 1:
                 assert model.maximum == "verified"
-            found = model._maximum_proof()
-            assert found["maximum"] == "verified", (q, seed)
-            assert 0 <= found["maximum_gap"] <= 1e-6
+            found = model.maximum_check()
+            assert found.status == "proven", (q, seed)
+            assert 0 <= found.gap <= 1e-6
             assert model._maximum_exists() == (True, "")
             # a search of its own, from several starts
             best = -np.inf
@@ -223,8 +223,8 @@ def test_of_two_peaks_the_higher_is_found_and_proven(kind):
     low = (inner < values[:-2]) & (inner < values[2:])
     assert low.sum() == 2
     model = fitter.fit(**_paths(dt, dy, Z[:, None]), threshold=1e4)
-    found = model._maximum_proof()
-    assert found["maximum"] == "verified"
+    found = model.maximum_check()
+    assert found.status == "proven"
     here = likelihood.value(model.gamma * Z.std())[0]
     assert here <= values.min() + 1e-9
     # from the other peak the proof leads to this one
@@ -386,9 +386,9 @@ def test_a_fit_with_zero_increments_is_proven(shape, step):
         model = _gamma_case(dt, dy)
         assert np.any(dy == 0) and model.maximum == "not proven"
         assert model._maximum_exists() == (True, "")
-        found = model._maximum_proof()
-        assert found["maximum"] == "verified", (seed, found)
-        assert 0 <= found["maximum_gap"] <= 1e-6
+        found = model.maximum_check()
+        assert found.status == "proven", (seed, found)
+        assert 0 <= found.gap <= 1e-6
         none, delta = np.zeros((len(dt), 0)), dy[dy > 0].min()
         fit = np.log([model.alpha, model.beta])
         here = _with_zeros(fit, dt, dy, dy == 0, delta, none)

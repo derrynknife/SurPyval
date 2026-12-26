@@ -79,6 +79,7 @@ from surpyval.utils.linalg import (
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -2305,64 +2306,55 @@ class FirstPassageProcessModel(
         # (the fit refuses a sigma of 0)
         return True, ""
 
-    def _maximum_proof(self, cells: int = 200_000) -> dict:
-        """The proof, however long it takes (seconds, with three stresses),
-        that this fit is the maximum of its likelihood: ``{"maximum":
-        "verified", "maximum_gap": ...}``; ``"local maximum"`` with
-        ``"better"``, stress coefficients with a likelihood higher than any
-        near the fit's; or the fit's own ``maximum`` with ``"missing"``, why
-        there is no proof. The model is left as it is."""
-        out = {"maximum": self.maximum, "maximum_gap": self.maximum_gap}
-        if self.maximum not in PASSED_CHECKS or self.maximum == "verified":
-            return out
+    def _maximum_check(self, cells: int = 200_000) -> MaximumCheck:
+        """The proof, limited by a count of ``cells`` (seconds, with three
+        stresses), that this fit is the maximum of its likelihood
+        (``_process_proof``, ``_zero_proof``). The model is left as it is."""
+        known = MaximumCheck.not_known
         call = getattr(self, "_fit_call", None)
         if call is None:
-            out["missing"] = "not fitted, or restored without its data"
-            return out
+            return known("not fitted, or restored without its data")
         fitter, given = call
         if given.get("gauge") is not None:
-            out["missing"] = "no ceiling is known for readings off a gauge"
-            return out
+            return known("no ceiling is known for readings off a gauge")
+        if self.maximum not in PASSED_CHECKS:
+            return known("the fit is not at a peak that passes its checks")
         dt, dy, z = _increments_and_stress(
             given["x"], given["y"], given["i"], given.get("Z")
         )
+        whole = "all parameter values are covered by cells, each with a floor"
         if fitter is GammaProcess and np.any(dy == 0):
             if z is not None:
-                out["missing"] = (
+                return known(
                     "no ceiling is known for increments of 0 with a stress"
                 )
-                return out
             gap = prove_zeros(
                 dt,
                 dy,
                 GammaProcess._zero_increments(dy, given.get("resolution"))[1],
-                (float(self.alpha), float(self.beta)),  # type: ignore
+                (float(self.params[0]), float(self.params[1])),
                 _log_below,
             )
             if gap is None or gap > PROVEN_WITHIN:
-                out["missing"] = "the triangles did not settle it"
-                return out
-            return {"maximum": reached(True, proven=True), "maximum_gap": gap}
+                return known("the triangles did not settle it")
+            return MaximumCheck.proven(gap, whole)
         if z is None:
-            out["missing"] = "the fit's own proof did not hold"
-            return out
+            return known("rounding hides too much of the likelihood")
         s, _, scale = _stress_design(z, given.get("stress_ref"))
         likelihood = (Gamma if fitter is GammaProcess else Wiener)(dt, dy, s)
-        gamma = np.asarray(self.gamma, dtype=float) * scale
-        at, gap = prove(likelihood, gamma, cells)
-        if not np.array_equal(at, gamma):
-            return {
-                "maximum": "local maximum",
-                "maximum_gap": None,
-                "better": at / scale,
-            }
+        g = np.asarray(self.gamma, dtype=float) * scale
+        at, gap = prove(likelihood, g, cells)
+        if not np.array_equal(at, g):
+            by = likelihood.value(g)[0] - likelihood.value(at)[0]
+            return MaximumCheck.beaten(
+                (at / scale).tolist(),
+                by / likelihood.scale,
+                "params are the coefficients gamma of the stresses alone: the "
+                "likelihood has another, higher peak there",
+            )
         if gap is None or gap > PROVEN_WITHIN:
-            out["missing"] = "the cells ran out before they were all below"
-            return out
-        return {
-            "maximum": reached(True, proven=True),
-            "maximum_gap": gap,
-        }
+            return known("the cells ran out before all were settled")
+        return MaximumCheck.proven(gap, whole)
 
     def to_dict(self) -> dict:
         """Serialise this fitted process model to a plain dict (with the

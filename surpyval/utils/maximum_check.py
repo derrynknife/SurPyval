@@ -111,7 +111,25 @@ _MULTI_STATE: tuple[ProofEntry, ...] = ()
 _COPULAS: tuple[ProofEntry, ...] = ()
 
 # -- degradation and joint models
-_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
+_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "FirstPassageProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+    ),
+    ProofEntry(
+        "DestructiveDegradationModel",
+        exists="surpyval.degradation._maximum_answers:destructive_exists",
+    ),
+    ProofEntry(
+        "DegradationModel",
+        exists="surpyval.degradation._maximum_answers:population_exists",
+    ),
+    ProofEntry(
+        "JointModel",
+        exists="surpyval.univariate.joint._exists:exists",
+    ),
+)
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
 _OTHER_MEASURES: tuple[ProofEntry, ...] = ()
