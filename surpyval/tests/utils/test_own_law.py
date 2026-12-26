@@ -975,7 +975,7 @@ def test_the_names_of_a_law_changed_after_it_was_made():
         later = copy.copy(getattr(sp, name))
         ours = canonical_name(later)
         later.Hf = lambda x, *p: x
-        assert canonical_name(later) == f"{ours} (changed)"
+        assert canonical_name(later) == f"{name} (changed)"
         assert family_name(later) == ours
     assert canonical_name(sp.Discretize(changed)) == (
         "Discretize(Weibull (changed))"

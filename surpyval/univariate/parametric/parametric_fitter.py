@@ -16,6 +16,7 @@ from surpyval.utils.aliases import name_of_the_family
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.own_law import (
+    ALaw,
     changes_law,
     drop_formulas,
     formula,
@@ -753,7 +754,7 @@ _FROM_THE_LAW = (
 )
 
 
-class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
+class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
     """
     Base class for all parametric distributions.
 
@@ -833,6 +834,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     _time_roles: tuple[str, ...] | None = None
     _time_roles_refusal: str | None = None
 
+    _functions_of_the_law = _LAW
+
     if TYPE_CHECKING:
         # The distribution functions every subclass supplies and this
         # base calls -- ``cs`` divides two ``sf``s, ``log_sf`` negates
@@ -870,6 +873,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # integer supports themselves, as their docstrings describe, and
         # hold steady between two counts (``_held_between_counts``).
         super().__init_subclass__(**kwargs)
+        cls._settle_the_law()
+
+    @classmethod
+    def _finish_the_law(cls) -> None:
         # Innermost, surpyval's own formulas run on plain numpy where
         # nothing is being differentiated (``_untraced_plain``).
         if cls.__module__.startswith("surpyval."):
@@ -999,7 +1006,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         plot_x_scale: str,
         y_ticks: list[float] | None = None,
     ) -> None:
-        self.name: str = self._name_of_its_own(name)
+        self.name: str = name
         self.k: int = k
         self.bounds: tuple[
             tuple[int | float | None, int | float | None], ...
@@ -1016,6 +1023,15 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # the model is fitted. The default ``(0, 1)`` matches the legacy
         # behaviour used by ``Uniform``.
         self.support_param_index: tuple[int, int] = (0, 1)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "name" and isinstance(value, str):
+            value = self._name_of_its_own(value)
+        super().__setattr__(name, value)
+
+    def _law_was_put(self) -> None:
+        name = self.name.removesuffix(" (changed)")
+        self.name = self._name_of_its_own(name)
 
     def _name_of_its_own(self, name: str) -> str:
         """``name``, or another where it is that of a distribution of the
@@ -2021,6 +2037,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
              alpha: 10
               beta: 4
         """
+        self._whole()
         params = self._given_params(params)
 
         # A proportion outside [0, 1], or a zero-inflation fraction at or
@@ -2191,6 +2208,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         >>> model.params.round(2)
         array([1.441299e+04, 2.090000e+00])
         """
+        self._whole()
         if w is not None:
             raise self._bayes_weights_refusal("fit_bayes", "w")
         from surpyval.bayes.fitting import fit as _fit

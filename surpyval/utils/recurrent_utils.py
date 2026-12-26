@@ -12,6 +12,7 @@ from surpyval.utils.data_formats import (
     refuse_boolean_censoring,
 )
 from surpyval.utils.distribution_argument import described, which_was_meant
+from surpyval.utils.own_law import settled
 from surpyval.utils.ways_out import who_takes
 
 from .event_history_data import EventHistoryData
@@ -336,6 +337,7 @@ def validate_intensity_model(baseline: object, fitter: str) -> None:
     ``AttributeError`` from inside the fit. (ARI's argument is
     ``baseline``, #507.)
     """
+    settled(baseline)
     if _is_intensity_model(baseline):
         return
     name = getattr(baseline, "name", repr(baseline))
@@ -390,6 +392,7 @@ def validate_lifetime_dist(dist: object, fitter: str) -> None:
     :func:`validate_intensity_model`: an intensity model passed here would
     be read as a distribution and fail with an unrelated message.
     """
+    settled(dist)
     if (
         hasattr(dist, "fit")
         and hasattr(dist, "hf")

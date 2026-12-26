@@ -17,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     log1mexp,
 )
 from surpyval.utils.aliases import canonical_name, family_name
+from surpyval.utils.own_law import settled
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -70,6 +71,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         # F0. Not ``dist``, which elsewhere means the same law on whole
         # counts (Discretize), whose proofs would be taken for this one's
         self.latency: Any = distribution
+        settled(distribution)
         super().__init__(
             name="PromotionTime(" + distribution.name + ")",
             k=distribution.k + 1,
