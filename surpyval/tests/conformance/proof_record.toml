@@ -725,7 +725,7 @@ climb = "yes"
 climb_on = "from any start better than the law whose hazard never levels off, for units watched from new"
 
 [row.proofs]
-existence = ["proofs/counts: Theorem 22"]
+existence = ["proofs/counts: Theorem 22", "proofs/counts: Theorem 25"]
 peaks = ["proofs/counts: Theorem 21"]
 climb = ["proofs/counts: Lemma 2", "proofs/counts: Theorem 21"]
 fit = ["proofs/counts: Theorem 21", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
@@ -759,8 +759,7 @@ just_short = [
 ]
 
 [row.proofs]
-existence = ["proofs/counts: Theorem 23"]
-none = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 25"]
+existence = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 25"]
 fit = ["proofs/counts: Theorem 23", "proofs/counts: Theorem 24"]
 
 [[row]]

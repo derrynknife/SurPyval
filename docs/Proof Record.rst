@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 281
    * - Is the fit in hand it?
-     - 17
-     - 4
+     - 20
+     - 1
      - 124
      - 151
 
@@ -169,7 +169,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 4 </proofs/counts>`
      - One, where the mean m of x - 1 is at most 1 or a whole number, or the mean excess of x - 1 over m rounded up, M, is at least (m + 1 - M)**2 / 2: nearly all data. (For the rest there are published arguments, which nobody has checked for this record), *proven*: :doc:`Theorem 5a </proofs/counts>`
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for weights that add up to millions)
+     - At the fit, *proven*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for weights that add up to millions)
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - NegativeBinomial
      - Without windows, with units still running, found failed, or failed in an interval
@@ -177,7 +177,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 3 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions)
+     - At the fit, *proven*: :doc:`Theorem 15a </proofs/counts>` (with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions)
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - NegativeBinomial
      - With left or right truncation or both, any censoring
@@ -193,7 +193,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 15b </proofs/counts>` (where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed)
+     - At the fit, *proven*: :doc:`Theorem 15b </proofs/counts>` (where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed)
      - ``univariate/parametric/_beta_geometric_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
      - Without windows, any censoring
@@ -201,7 +201,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 9 </proofs/counts>`, :doc:`Theorem 10 </proofs/counts>`
      - More than one, the most not known, *proven*: :doc:`Theorem 12 </proofs/counts>`
      - No, *proven*: :doc:`Theorem 12 </proofs/counts>`
-     - At the fit, *written, not read*: :doc:`Theorem 15c </proofs/counts>` (with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures)
+     - At the fit, *proven*: :doc:`Theorem 15c </proofs/counts>` (with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures)
      - ``univariate/parametric/_hypoexponential_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, three stages
      - Without windows, any censoring
@@ -246,7 +246,7 @@ One sample, by maximum likelihood
    * - PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 22 </proofs/counts>`
+     - Exact condition, *written, not read*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - One, *written, not read*: :doc:`Theorem 21 </proofs/counts>`
      - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *written, not read*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
      - At the fit, *written, not read*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
@@ -254,7 +254,7 @@ One sample, by maximum likelihood
    * - PromotionTime of a Weibull
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 23 </proofs/counts>`
+     - Exact condition, *written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - Open
      - Open
      - At the fit, *written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
@@ -448,13 +448,13 @@ One sample, by maximum likelihood
 
 - **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 22 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
   - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``
 
 - **PromotionTime of a Weibull** (Failures and right censored rows)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 23 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
+  - *Exactly when:* (*written, not read*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
   - *Just enough:* ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
 
