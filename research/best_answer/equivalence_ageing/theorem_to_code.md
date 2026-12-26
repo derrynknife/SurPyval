@@ -97,3 +97,9 @@ One effective age at some rate, in service ageing: `_lines`, `_tie` (the page's 
 | Gamma: an error in `base` counts as many times as the shape is large | added to `slack` |
 
 No false claim was found by any of these. The names of the theorems: `theorem_of_existence`, `theorem_of_fit`.
+
+**Refused only without an ordinary peak.** `rises_to_infinity` shows that a limit does better than every member. Then
+`peak_inside` looks along the number for a peak short of it (a search, not a proof). With one, the fit is that
+peak, "local maximum"; without, it is refused. Whether an answer is at the peak is told by its place (`same_place`) and not by the
+checks of a peak, which a search that ran off can pass: it is that flat out there.
+`most_beyond` is the last step of `b` to infinity, by itself, with a test of its own.
