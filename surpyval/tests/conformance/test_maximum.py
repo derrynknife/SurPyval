@@ -23,6 +23,10 @@ covariate fit where its fitter has one, the property checks that
 - the fit has a proof (``maximum_gap``, the most its log-likelihood can
   be below the maximum: at most 1e-6) exactly when ``maximum`` is
   ``"verified"``, and a saved model keeps both;
+- what it says of whether there is a maximum at all agrees with it:
+  ``maximum_exists`` is ``True`` where the fit is ``"verified"``, and
+  never where it has ``"no finite maximum"``, and a saved model says the
+  same (``utils.maximum_check``);
 - where ``maximum`` is ``"verified"``, ``"not proven"`` or
   ``"local maximum"``, an independent check at the
   reported parameters passes: the gradient of the model's own negative
@@ -82,6 +86,7 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.maximum_check import asked
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
@@ -168,6 +173,21 @@ def _check_the_proof(model, state):
         assert gap is None or again == pytest.approx(gap, abs=1e-12)
 
 
+def _check_existence(model, state):
+    """Whether there is a maximum at all, which is known of more fits than
+    are proven to be at it."""
+    exists = model.maximum_exists
+    assert exists in (True, False, None)
+    if state == "verified":
+        assert exists is True, "verified, and no maximum known to exist"
+    if state == "no finite maximum":
+        assert exists is not True, "no finite maximum, and proven to exist"
+        assert asked(model).exists is not True, "a proof says that there is"
+    if hasattr(model, "to_dict"):
+        saved = sp.from_dict(model.to_dict())
+        assert saved.maximum_exists is exists
+
+
 def _check(case, model, said, data, short=np.inf):
     """The property for ``model``, fitted with the warnings ``said``;
     ``data`` is the case's fixture, or ``None`` for a starved fit, whose
@@ -197,6 +217,7 @@ def _check(case, model, said, data, short=np.inf):
         f"maximum': {said}"
     )
     _check_the_proof(model, state)
+    _check_existence(model, state)
     held = getattr(model, "held_at", None)
     if getattr(model, "_joint", None) is None:
         # (transitions fitted together do not know)
