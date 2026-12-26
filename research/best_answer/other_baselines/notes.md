@@ -85,7 +85,10 @@ it reaches 0.95). Outside of the range, by hand:
   `k!/m^(k+1) (1 - (k+1)(k+2)/(2m^2)) <= |M^(k)| <= k!/m^(k+1)`, so that of `log M` is at most `90/m^4 < 0.03`.
 - **Normal, hazard, `v > 8`,** `h = phi/S = v + r`, `H = v^2/2 + c`, `c = log(2 pi)/2 - log M` in `(0.919 + log v, 0.919 + log v + 1/v^2)`.
   `F = v h/H < 2`, as `v r < 1 < 2c`. `lam' = r - h/H < 0`, as `r < 1/v`, `h/H > 1.8/v`. `1/v + r - h/H > 0`: `h/H <= (2/v)(1 + 1/v^2)/(1 + 2c/v^2)`,
-  and `1/v + r >= 2/v - 2/v^3`; `2c > 5.9`. `(v lam')' = (v r)' - F'` with `(v r)' < 5/v^3`, `F' > 14/v^3`.
+  and `1/v + r >= 2/v - 2/v^3`; `2c > 5.9`. `(v lam')' = (v r)' - F'`, below 0 by two bounds, with `e = 1/v^2`:
+  - `r' = h r - 1`, so `(v r)' = r + v (v r - 1) + v r^2`. With `r < 1/v - 2/v^3 + 10/v^5` it is below `4/v^3 + 34/v^5 < 5/v^3`.
+  - `F' = F (1/v + r - h/H)`. The bracket is at least `(2/v) 2e (c - 1 - c e)/(1 + 2 c e) > 7/v^3`, as `c > 2.99`, and
+    `F >= 2/(1 + 2 (c + e) e) > 1.8`. So `F' > 12/v^3`.
 - **Normal, odds:** `v > 8` is the mirror image of `v < -8`.
 
 ## 4. What stays open
