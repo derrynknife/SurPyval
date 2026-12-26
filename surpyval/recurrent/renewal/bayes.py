@@ -1893,14 +1893,18 @@ def sliced_grid(
     def summarised(
         u: npt.NDArray, lw: npt.NDArray, shift: bool, across_only: Any
     ) -> tuple:
-        w = np.exp(lw - logsumexp(lw))
+        with np.errstate(invalid="ignore"):
+            w = np.exp(lw - logsumexp(lw))
         out = np.asarray(summary(u, w, lattice.shape(1)), dtype=float)
         mass = lattice.masses(w, tails or [], shift, across_only)
-        return out, mass
+        return out, mass, np.sum(w)
 
     def difference(a: tuple, b: tuple) -> float:
         # the quantiles as a share of the 95% width; the probabilities as
-        # they are
+        # they are (a lattice with no point in the posterior has neither: that
+        # is no comparison, not one that found no difference)
+        if np.isnan(a[2]) or np.isnan(b[2]):
+            return np.inf
         found = _difference(a[0], b[0])
         if a[1].size:
             found = max(found, float(np.max(np.abs(a[1] - b[1]))))
@@ -1927,6 +1931,15 @@ def sliced_grid(
             tol,
         )
         if refinements >= 3 or sizes is None:
+            if np.isinf(err):
+                raise GridError(
+                    "The grid could not be checked: of two grids of "
+                    f"{lattice.ns} slices of "
+                    f"{' x '.join([str(lattice.mz)] * k)} points, offset by "
+                    "half a cell, one has no point in the posterior. Give "
+                    "the parameters with long tails a prior, or use "
+                    "method='laplace' for an approximation."
+                )
             raise GridError(
                 "The grid did not reach its accuracy: the summaries of two "
                 f"grids of {lattice.ns} slices of "
