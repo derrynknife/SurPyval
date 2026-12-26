@@ -242,3 +242,18 @@ def test_the_unit_of_the_ages_does_not_decide_the_answer():
         near = sp.Gompertz.fit(x, how="MPS", **options)
         far = sp.Gompertz.fit(1e4 * x, how="MPS", **options)
     assert far.sf(1e4 * x) == pytest.approx(near.sf(x), abs=1e-5)
+
+
+def test_an_offset_that_is_not_settled_is_not_said_to_run_off(monkeypatch):
+    from surpyval.univariate.parametric.fitters.offset_spacings import Verdict
+
+    def warned():
+        with pytest.warns(UserWarning) as caught:
+            sp.LogLogistic.fit(
+                [10, 14, 16, 17, 17.5, 18], how="MPS", offset=True
+            )
+        return str(caught[0].message)
+
+    assert "No finite maximum" in warned()
+    monkeypatch.setattr(mps, "best_offset", lambda *a: Verdict(None))
+    assert "No finite maximum" not in warned()

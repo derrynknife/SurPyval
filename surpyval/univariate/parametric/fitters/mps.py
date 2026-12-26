@@ -505,29 +505,31 @@ def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
 
 def _offset_after_all(
     model: "Parametric", args: tuple, res: Any, params: npt.NDArray
-) -> "tuple[Any, bool | None]":
+) -> "tuple[Any, bool | None, bool]":
     """What a fit whose offset seems to fall without end has: ``res``, or a
     better answer, and whether there is a best one, by the ceiling over every
-    offset (``offset_spacings``). A search that meets the long ridge towards
-    the limit law can stop on it though a best offset is there."""
+    offset (``offset_spacings``); and whether it can be said to run off: not
+    where there is a best one, or where the ceiling did not settle it. (Said as
+    before where there is no such ceiling.) A search that meets the long ridge
+    towards the limit law can stop on it though a best offset is there."""
     info, data = model.fitting_info, model.data
     if len(info["fixed_idx"]) or np.any(np.isfinite([model.tl, model.tr])):
-        return res, None
+        return res, None, True
     rows = spacings_of(data["x"], data["c"], data["n"])
     found = best_offset(model.dist, rows, params)
     if found is None:
-        return res, None
+        return res, None, True
     if found.better is not None:
         at = np.asarray(info["transform"](found.better), dtype=float)
         value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else None
         res.success = value is not None and value <= res.fun
         if res.success:
             res.x, res.fun = at, value
-        return res, True
+        return res, True, False
     if found.exists:
         # (within 1e-6 of the best, or there is one and more is not known)
         res.success = found.short_by is not None
-    return res, found.exists
+    return res, found.exists, found.exists is False
 
 
 def mps(model: "Parametric") -> Any:
@@ -610,10 +612,10 @@ def mps(model: "Parametric") -> Any:
                 res.x, res.fun, params = at, value, again[0]
                 res.success = verified = again[1]
     # (a search that a runaway offset ended)
-    there_is = None
+    there_is, runs = None, True
     if not verified and toward_limit is not None and _usable(res):
         if toward_limit.reached(res) or runs_off.found:
-            res, there_is = _offset_after_all(model, args, res, params)
+            res, there_is, runs = _offset_after_all(model, args, res, params)
             params = inv_trans(const(res.x))
             verified = bool(there_is and res.success)
     if none is not None:
@@ -625,12 +627,13 @@ def mps(model: "Parametric") -> Any:
             "provide more distinct failure times",
         )
     elif (
-        not (verified or there_is)
+        not verified
+        and runs
         and toward_limit is not None
         and toward_limit.reached(res)
     ):
         toward_limit.warn(params)
-    elif not (verified or there_is) and runs_off.found:
+    elif not verified and runs and runs_off.found:
         runs_off.warn(params)
     elif (res.success is False) or (np.isnan(res.x).any()):
         from surpyval.utils.warnings import caller_stacklevel
