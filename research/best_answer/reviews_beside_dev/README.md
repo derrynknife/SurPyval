@@ -6,3 +6,18 @@ part parts` is run once with each version on `PYTHONPATH`; then `cmpj.py`, `cmo.
   `efr`, `efr2` (data at the edges).
 - Recurrent frailty: `odd`, `endr` (events at the end of the watch).
 - Repair: `rep`, `erep` (edges), `eqg` (equal gaps), `prof` and `sweep` (the profile over q).
+
+Recurrent events with every event at the end of its cluster's watch (Theorem
+20 of `docs/proofs/recurrent_frailty.rst`):
+
+- `t20.py`: the least sum `T` in fractions, vertex by vertex, against the
+  code's range for it; and a search of the likelihood where the code says that
+  no point reaches the limit.
+- `peaks.py`, `prof.py`, `slope0.py`: the profile in the variance, to see
+  whether a refused sample has an ordinary peak.
+- `endn.py`: 48 samples of six kinds, by model and frailty, for a comparison of
+  two versions.
+- `noT20.py`: the tests with the theorem's code taken out.
+- `guide_blocks.py ROOT PATTERN PAGE`: runs a page's code blocks and lists
+  those that raise.
+- `law/`: a user's own law that is a changed copy of one of the package's.
