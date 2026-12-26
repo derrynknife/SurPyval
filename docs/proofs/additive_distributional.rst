@@ -1287,8 +1287,9 @@ What is open here
 
 - Additive hazards: data that meet none of Theorems A1 to A4 and A11; the number of peaks;
   a hazard of 0 that holds the fit; for a best answer and the ceilings, units found
-  failed, intervals, late entry and windows; for the ceilings, a Gamma, Gompertz and the baselines of three and more
-  parameters.
+  failed, intervals, late entry and windows; for the ceilings, a Gamma and the baselines of three and more
+  parameters. (With a Weibull or a Gompertz baseline :doc:`additive_weibull` has a ceiling over every shape, which
+  leaves fewer of these open.)
 - ``ExcessHazard``: several covariates.
 - ``Distributional``: the data between Theorems D2 and D3; intervals and windows; a Gamma
   with a shape on covariates.
