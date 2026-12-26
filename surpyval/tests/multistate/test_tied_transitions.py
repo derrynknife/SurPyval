@@ -10,6 +10,7 @@ product of the transitions' survivals was used before.
 """
 
 import pickle
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -307,4 +308,74 @@ def test_an_exact_time_and_a_mass_at_0_are_competing_risks():
             model.occupancy(t, k, from_state="ok"),
             causes.cif(t, k),
             rtol=1e-8,
+        )
+
+
+def exact_chain(states, hazards, times):
+    """The product of ``I + dA`` at each count, in fractions: every
+    transition has the same discrete hazard at each count."""
+    k = len(states)
+    step = [[Fraction(int(a == b)) for b in range(k)] for a in range(k)]
+    for (frm, to), p in hazards.items():
+        a, b = states.index(frm), states.index(to)
+        step[a][b] += Fraction(p)
+        step[a][a] -= Fraction(p)
+    row = [Fraction(int(a == 0)) for a in range(k)]
+    found = {}
+    for t in range(max(times) + 1):
+        if t:
+            row = [
+                sum(row[a] * step[a][b] for a in range(k)) for b in range(k)
+            ]
+        if t in times:
+            found[t] = [float(v) for v in row]
+    return np.array([found[t] for t in times])
+
+
+@pytest.mark.parametrize(
+    "hazards, times",
+    [
+        # a chain: nothing can reach d at the first count
+        ({("h", "i"): "0.355", ("i", "d"): "0.23"}, [1, 2, 5, 12]),
+        # illness and death, with a way back
+        (
+            {
+                ("h", "i"): "0.34",
+                ("h", "d"): "0.25",
+                ("i", "d"): "0.2",
+                ("i", "h"): "0.15",
+            },
+            [1, 2, 3, 10],
+        ),
+        # units that reach i long after one that started there would be
+        # gone meet the same hazards there
+        (
+            {
+                ("h", "i"): "0.00428",
+                ("i", "d"): "0.358",
+                ("i", "r"): "0.256",
+            },
+            [10, 200, 1000],
+        ),
+    ],
+)
+def test_chains_on_counts_against_exact_fractions(hazards, times):
+    states = list(dict.fromkeys(s for pair in hazards for s in pair))
+    states.sort(key="hidr".index)
+    # (a fit of anything with these transitions, then the hazards as given)
+    frm = [pair[0] for pair in hazards] * 5
+    to = [pair[1] for pair in hazards] * 5
+    x = [2.0 + j % 5 for j in range(len(frm))]
+    model = ParametricMultiState.fit(x=x, e=to, state=frm, dist=Geometric)
+    model = with_models(
+        model,
+        {p: Geometric.from_params([float(v)]) for p, v in hazards.items()},
+    )
+    expected = exact_chain(states, hazards, times)
+    for b, state in enumerate(states):
+        np.testing.assert_allclose(
+            model.occupancy(times, state, from_state="h"),
+            expected[:, b],
+            rtol=1e-11,
+            atol=1e-15,
         )
