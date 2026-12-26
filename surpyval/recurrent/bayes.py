@@ -99,7 +99,9 @@ def _fitter_spec(fitter: Any) -> Any:
     model on another clock) its own specification."""
     if hasattr(fitter, "to_spec"):
         return fitter.to_spec()
-    return str(fitter.name)
+    from surpyval.recurrent.parametric.counting_process import law_name
+
+    return str(law_name(fitter))
 
 
 def _fitter_from_spec(spec: Any) -> Any:

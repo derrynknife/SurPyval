@@ -258,7 +258,9 @@ class OptimisedFitMixin(FitInputsMixin):
 
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
-        return (OptimisedFitMixin, *super()._general_methods())
+        from .parametric_fitter import ParametricFitter
+
+        return (OptimisedFitMixin, ParametricFitter)
 
     if TYPE_CHECKING:
         # Supplied by ParametricFitter, which every user of this mixin

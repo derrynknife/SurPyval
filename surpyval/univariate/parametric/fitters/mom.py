@@ -228,6 +228,16 @@ def mom(model: "Parametric") -> Any:
     offset = model.offset
 
     x_ = np.repeat(x, n)
+    if dist._of_the_parent("moment"):
+        # (a law of the user's own, #2360)
+        warnings.warn(
+            f"{dist.name} changes the law of the distribution it is built on "
+            "and takes over its moments, so the moments matched are that "
+            "distribution's and the parameters are not a fit of "
+            f"{dist.name}. Give it its own moment(n, *params), or use "
+            "how='MLE'.",
+            stacklevel=caller_stacklevel(),
+        )
 
     # The closed-form moment estimate cannot honour fixed parameters or
     # an offset, so only use it for a plain fit

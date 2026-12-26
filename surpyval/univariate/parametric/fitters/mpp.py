@@ -1,10 +1,11 @@
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from ..parametric import Parametric
@@ -47,6 +48,24 @@ def starting_point() -> Iterator[None]:
         yield
     finally:
         _STARTING_POINT.reset(token)
+
+
+def _warn_of_the_parents_line(dist: Any) -> None:
+    """Say so where the line is that of the family which a law of the
+    user's own is built on (#2360)."""
+    if _STARTING_POINT.get() or not dist._of_the_parent(
+        "mpp", "mpp_y_transform", "mpp_inv_y_transform"
+    ):
+        return
+    warnings.warn(
+        f"{dist.name} changes the law of the distribution it is built on and "
+        "takes over its probability plot, so the line fitted is that "
+        "distribution's and the parameters are not a fit of "
+        f"{dist.name}. Give it its own mpp_y_transform and "
+        "mpp_inv_y_transform (and mpp, if the parent has one), or use "
+        "how='MLE'.",
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _refuse_too_few_points(
@@ -196,6 +215,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     turnbull_estimator = model.fitting_info["turnbull_estimator"]
 
     check_option("rr", rr, ("x", "y"))
+    _warn_of_the_parents_line(dist)
 
     if hasattr(dist, "mpp"):
         if offset:

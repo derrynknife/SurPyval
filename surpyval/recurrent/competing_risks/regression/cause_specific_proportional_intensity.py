@@ -63,7 +63,10 @@ from surpyval.recurrent.regression.tvc import (
     handle_recurrent_tvc,
     handle_recurrent_tvc_timeline,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -1214,7 +1217,7 @@ class CauseSpecificProportionalIntensity(
         """
         out: dict = {
             "model": _NAME,
-            "baseline": self.models[self.event_types[0]].dist.name,
+            "baseline": saved_dist(self.models[self.event_types[0]].dist),
             "event_types": to_native(list(self.event_types)),
             "models": [
                 self.models[cause].to_dict() for cause in self.event_types

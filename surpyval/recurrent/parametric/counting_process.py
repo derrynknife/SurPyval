@@ -7,7 +7,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.own_law import drop_formulas
+from surpyval.utils.own_law import changes_law, drop_formulas
 
 # The NHPP likelihoods differentiate these functions with autograd, so a
 # parameter (and hence any value computed from one) may be a plain array,
@@ -156,6 +156,16 @@ def exact_bounds_of(process: Any) -> str | None:
     for which its closed forms and exact bounds are built; ``None`` for any
     other, a subclass of theirs that changes the law among them."""
     return getattr(process, "_exact_bounds_of", None)
+
+
+def law_name(process: Any) -> str:
+    """The name by which the package may take ``process`` for one of its
+    own models, in a saved model and where a closed form is kept by name: a
+    subclass of the user's that changes the law has the name of its class,
+    as it can still have the ``name`` of the model it is built on."""
+    if changes_law(type(process), _LAW):
+        return type(process).__name__
+    return process.name
 
 
 class IntensityModel(CountingProcess):

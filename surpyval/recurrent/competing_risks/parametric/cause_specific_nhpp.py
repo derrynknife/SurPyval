@@ -40,7 +40,10 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     refuse_crow,
 )
 from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -378,7 +381,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         return stamp_schema(
             {
                 "model": "CauseSpecificNHPP",
-                "dist": self.dist.name,
+                "dist": saved_dist(self.dist),
                 "event_types": to_native(list(self.event_types)),
                 "models": [
                     self.models[cause].to_dict() for cause in self.event_types

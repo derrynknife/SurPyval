@@ -21,6 +21,32 @@ def _ours(kind: type) -> bool:
     )
 
 
+def taken_over(
+    cls: type, law: Iterable[str], names: Iterable[str]
+) -> list[str]:
+    """Those of ``names`` that the user's class ``cls`` takes over although
+    it, or a class of the user's between it and the one they are from,
+    changes one of the functions ``law``."""
+    if _ours(cls):
+        return []
+    law = frozenset(law)
+    found = []
+    for name in names:
+        for kind in cls.__mro__:
+            if name in vars(kind) or _ours(kind):
+                break
+            if not law.isdisjoint(vars(kind)):
+                found.append(name)
+                break
+    return found
+
+
+def changes_law(cls: type, law: Iterable[str]) -> bool:
+    """Whether ``cls`` is a class of the user's with a law of its own."""
+    # (no class has an attribute without a name)
+    return bool(taken_over(cls, law, [""]))
+
+
 def drop_formulas(
     cls: type,
     law: Iterable[str],
@@ -36,16 +62,8 @@ def drop_formulas(
     one, ``None`` where there is none. A formula that a class of the
     user's defines holds for the law as it is in that class: it is kept
     until a class below that one changes the law again."""
-    if _ours(cls):
-        return
-    law = frozenset(law)
-    for name in formulas:
-        for kind in cls.__mro__:
-            if name in vars(kind) or _ours(kind):
-                break
-            if not law.isdisjoint(vars(kind)):
-                setattr(cls, name, _general(name, general()))
-                break
+    for name in taken_over(cls, law, formulas):
+        setattr(cls, name, _general(name, general()))
 
 
 def _general(name: str, general: "tuple[type, ...]") -> Any:

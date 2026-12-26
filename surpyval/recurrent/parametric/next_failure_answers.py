@@ -28,6 +28,7 @@ from scipy.special import exp1, gamma, gammaincc
 from scipy.stats import norm
 
 from surpyval.recurrent.inference import check_alpha_ci
+from surpyval.recurrent.parametric.counting_process import law_name
 from surpyval.utils.linalg import bound_signs, delta_method_se, finite_pinv
 from surpyval.utils.validation import (
     BOUNDS,
@@ -315,7 +316,7 @@ class NextFailureAnswersMixin:
 
     def _next_mean(self, now: np.ndarray, params: np.ndarray) -> np.ndarray:
         """:meth:`next_failure_mean` at the parameters ``params``."""
-        closed = _CLOSED.get(self.dist.name)
+        closed = _CLOSED.get(law_name(self.dist))
         if closed is not None:
             return np.asarray(closed(now, params), dtype=float)
         with np.errstate(all="ignore"):
@@ -1116,7 +1117,7 @@ class NextFailureAnswersMixin:
                 out[finite] = np.exp(
                     np.log(centre[finite])[:, None] + signs * z * se[:, None]
                 )
-            edge = _EDGE.get(self.dist.name)
+            edge = _EDGE.get(law_name(self.dist))
             if edge is not None:
                 k, way, value = edge
                 with np.errstate(invalid="ignore"):

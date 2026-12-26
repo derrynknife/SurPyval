@@ -13,7 +13,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.own_law import drop_formulas
+from surpyval.utils.own_law import drop_formulas, taken_over
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.share_window import (
     FEW_DIGITS,
@@ -707,6 +707,7 @@ _FORMULAS = (
     "canonical_name",
     "_closed_form_mle",
     "_closed_form_optimizer",
+    "_var",
     "_mom",
     "_mom_offset",
     "_lr_closed_form",
@@ -870,6 +871,12 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             ):
                 setattr(cls, name, _number_inputs(fn))
         drop_formulas(cls, _LAW, _FORMULAS, cls._general_methods)
+
+    @classmethod
+    def _of_the_parent(cls, *names: str) -> bool:
+        """Whether this is a law of the user's own that takes over one of
+        ``names`` from the family it is built on (#2360)."""
+        return bool(taken_over(cls, _LAW, names))
 
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":

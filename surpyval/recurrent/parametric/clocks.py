@@ -39,6 +39,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import (
     Boxable,
     exact_bounds_of,
+    law_name,
 )
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
@@ -490,7 +491,7 @@ class EffortClock(_ClockFitter):
     def to_spec(self) -> dict:
         return {
             "kind": "EffortClock",
-            "base": self.base.name,
+            "base": law_name(self.base),
             "effort": self.effort.to_spec(),
         }
 
@@ -752,7 +753,11 @@ class ChangePoint(_ClockFitter):
         return np.where(u > tau, tau + (u - tau) / ratio, u)
 
     def to_spec(self) -> dict:
-        return {"kind": "ChangePoint", "base": self.base.name, "tau": self.tau}
+        return {
+            "kind": "ChangePoint",
+            "base": law_name(self.base),
+            "tau": self.tau,
+        }
 
     def from_params(self, params: ArrayLike, **kwargs: Any) -> Any:
         self._tau()

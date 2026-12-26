@@ -9,6 +9,8 @@ numpy and scipy, or its own closed form."""
 import importlib
 import inspect
 import pkgutil
+import warnings
+from typing import Any
 
 import autograd.numpy as np
 import numpy as onp
@@ -224,15 +226,39 @@ def test_a_changed_law_as_a_margin():
     assert model.margins[1].params[0] == pytest.approx(6 / sum(y))
 
 
+def test_a_plot_or_moments_of_the_parent_are_said_to_be_so():
+    law = on_a_background("Exponential")
+    with pytest.warns(UserWarning, match="takes over its probability plot"):
+        law.fit(X, how="MPP")
+    with pytest.warns(UserWarning, match="takes over its moments"):
+        law.fit(X, how="MOM")
+
+    class WithMoments(type(law)):
+        def moment(self, n, failure_rate):
+            return sp.Exponential.moment(n, failure_rate + BACKGROUND)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WithMoments("WithMoments").fit(X, how="MOM")
+        assert model.params[0] == pytest.approx(0.1, rel=1e-4)
+        # A start read off the parent's plot is no fit by it
+        on_a_background("Normal").fit(X)
+        on_a_background("Weibull").fit(X)
+        sp.Exponential.fit(X, how="MPP")
+        sp.Exponential.fit(X, how="MOM")
+
+
 # -- the counting processes --------------------------------------------------
 
 T = [3.0, 9.0, 20.0, 35.0, 56.0, 60.0]
 C = [0, 0, 0, 0, 0, 1]
 GROWTH = [40, 110, 210, 340, 500, 690, 920, 1180, 1480, 1800, 2000]
 GROWTH_C = [0] * 10 + [1]
+ConstantRate: Any = type(HPP)
+PowerLaw: Any = type(CrowAMSAA)
 
 
-class RateOnABackground(type(HPP)):
+class RateOnABackground(ConstantRate):
     def cif(self, x, rate):
         return (rate + BACKGROUND) * np.array(x)
 
@@ -243,7 +269,7 @@ class RateOnABackground(type(HPP)):
         return np.log(rate + BACKGROUND) * np.ones_like(np.array(x))
 
 
-class PowerLawOnABackground(type(CrowAMSAA)):
+class PowerLawOnABackground(PowerLaw):
     def cif(self, x, *params):
         return super().cif(x, *params) + 0.002 * x
 
@@ -254,7 +280,7 @@ class PowerLawOnABackground(type(CrowAMSAA)):
         return np.log(self.iif(x, *params))
 
 
-class SameRate(type(HPP)):
+class SameRate(ConstantRate):
     """The same law."""
 
 
@@ -266,6 +292,28 @@ def test_a_changed_rate():
     assert -model.neg_ll() == pytest.approx(5 * onp.log(rate) - 60 * rate)
     with pytest.raises(ValueError, match="exact"):
         model.iif_cb(30.0, method="exact")
+
+
+def test_the_mean_time_to_the_next_failure_of_a_changed_law():
+    model = RateOnABackground().fit(T, c=C)
+    assert model.next_failure_mean(60.0)[0] == pytest.approx(60 / 5, rel=1e-5)
+    assert HPP.fit(T, c=C).next_failure_mean(60.0)[0] == pytest.approx(12)
+
+
+def test_a_saved_model_of_a_changed_law_does_not_come_back_as_the_parent():
+    # As a univariate law of the user's own: saved under its own name, which
+    # no model of the package has
+    model = RateOnABackground().fit(T, c=C)
+    saved = model.to_dict()
+    assert saved["dist"] == "RateOnABackground"
+    with pytest.raises(ValueError, match="'RateOnABackground'"):
+        sp.from_dict(saved)
+    clock = ChangePoint(RateOnABackground(), tau=25.0).fit(T, c=C)
+    with pytest.raises(ValueError, match="'RateOnABackground'"):
+        sp.from_dict(clock.to_dict())
+    # One with the same law can come back as the parent
+    same = SameRate().fit(T, c=C)
+    assert sp.from_dict(same.to_dict()).params == same.params
 
 
 def test_a_changed_rate_that_runs_to_zero_is_not_verified():
