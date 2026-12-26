@@ -570,9 +570,10 @@ in* :math:`q` *at the fit, then there is exactly one point of slope 0 in the box
 is a peak, and it is in that ball.*
 
 *Proof.* In the box :math:`L \le L(p_0) + |\gamma| |q| - (1 - e) |q|^2 / 2` by
-Taylor's formula. On the edge of the ball that is at most :math:`L(p_0)`, and outside
-it below it. So the highest point over the closed ball can be taken inside or, if on
-the edge, the fit is as high; either way there is a point of slope 0 in the ball.
+Taylor's formula. On the edge of the ball that is at most :math:`L(p_0)`, the value
+at its middle, and outside the ball it is less. So either some point inside the ball is
+above the edge, and the highest is inside, or nothing in the ball is above the fit, and
+the fit is a highest point itself. Either way there is a point of slope 0 in the ball.
 :math:`L` is strictly concave on the box, so it is the only one, and the highest in
 the box. :math:`\blacksquare`
 
@@ -639,6 +640,8 @@ and it is each interval's own. With one interval, and covariates that give each 
 independent), let* :math:`\sigma^g` *be a group's slope at a rate of 0. A best answer
 exists if and only if every* :math:`\sigma^g > 0`, *or none is.*
 
+(A group is made of units that were watched, for a time above 0.)
+
 *Proof.* Without covariates each :math:`\lambda_k` is free: Lemma E1. With groups the
 log-likelihood is a sum of functions as in Lemma E1, each of
 :math:`\eta_g = \lambda e^{\beta' \zeta_g}`. The :math:`(\lambda, \beta)` with
@@ -678,8 +681,12 @@ Theorem E4 is *enough* for there to be none. When there is a best answer is know
 through Theorem E7 for one covariate, and through Theorem E5 for the fit in hand. Else
 *open*.
 
-**How many peaks.** *More than one, the most not known.* Six units with one covariate
-have a peak and a higher limit as :math:`\beta \to \infty` (times 1.4, 1.7, 5.4, 2.1,
+**How many peaks.** *More than one, the most not known.* Events at the times 1, 8 and 4
+with the covariate 0, 2 and 3 and the population rates 0.1, 0.1 and 0.01 have two peaks:
+near :math:`\beta = -0.6`, where the log-likelihood is -6.2840 (but for the constant), and
+near :math:`\beta = 1.92`, where it is -6.9246, with -6.9260 between them and the limits
+-7.8078 and -6.9515. A peak can also be lower than a limit, and then there is no best
+answer. Six units with one covariate have a peak and a higher limit as :math:`\beta \to \infty` (times 1.4, 1.7, 5.4, 2.1,
 3.4, 1.8; running the third and fourth; covariate 3, 0, 1, 1, 2, 3; population rates
 0.02, 0.02, 0.002, 0.002, 1, 0.2). So a climb does not reach the best answer from every
 start. In the case of Theorem E5 every peak is a highest point.
@@ -768,7 +775,9 @@ units' time watched is above 0, and on bounded rates the likelihood tends to its
 evenly if every other event has :math:`p_i > 0`, so :math:`\limsup P \le P_+`. (If one
 has :math:`p_i = 0` its part goes to :math:`-\infty` evenly, and :math:`P_+ = -\infty`.)
 :math:`P` is continuous. If it is above both limits somewhere, it has a highest point,
-and the rates are those of Lemma E1. If it is below one of them everywhere, that limit
+and the rates are those of Lemma E1. They are not all 0: with all rates 0 the likelihood
+is :math:`\sum n_i \log p_i` at every :math:`\beta`, and neither limit is below that, as a
+limit is highest over rates that include 0. If it is below one of them everywhere, that limit
 is its upper limit, and is not reached. :math:`\blacksquare`
 
 A tie of :math:`P` with a limit is left undecided by the code.
