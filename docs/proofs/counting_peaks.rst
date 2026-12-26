@@ -660,17 +660,17 @@ The last form is what settles the piece with the peak: if :math:`m` is close to 
 
 .. math:: \frac{1}{x^2} \left[ N + \sum_Q n \, \chi(x z_2) - \sum_P n \, \chi(x z_1) \right] , \qquad N \ge 0 .
 
-*Let* :math:`0 < f \le 1`, *and let* :math:`\zeta_2` *be no more than* :math:`z_2` *and* :math:`\zeta_1` *no less than* :math:`z_1` *anywhere on the piece. For* :math:`|x - 1| \le f` *that is at least*
+*Let* :math:`f > 0`, *and let* :math:`\zeta_2` *be no more than* :math:`z_2` *and* :math:`\zeta_1` *no less than* :math:`z_1` *anywhere on the piece. For* :math:`x > 0` *with* :math:`|x - 1| \le f` *that is at least*
 
 .. math::
 
     \mu = \frac{N + \sum_Q n \, \chi((1 + f) \zeta_2)}{(1 + f)^2} - \sum_P n \min \left( \frac{\chi((1 - f) \zeta_1)}{(1 - f)^2} , \; \frac{\zeta_1^2}{12} \right) ,
 
-*the first of the two left out for* :math:`f = 1`. *If* :math:`|S| \le s` *on the piece,* :math:`\mu > 0` *and* :math:`s \le f \mu`, *then* :math:`\ell^*` *is at most* :math:`s^2 / (2 \mu)` *above the value on the line. And if* :math:`S \le 0` *on the piece, at most* :math:`\max (-S)` *above it.*
+*the first of the two left out for* :math:`f \ge 1`. *If* :math:`|S| \le s` *on the piece,* :math:`\mu > 0` *and* :math:`s \le f \mu`, *then* :math:`\ell^*` *is at most* :math:`s^2 / (2 \mu)` *above the value on the line. And if* :math:`S \le 0` *on the piece, at most* :math:`\max (-S)` *above it.*
 
 *Proof.* The second derivative of :math:`\log(1 - e^{-v})` is :math:`- e^{-v} / (1 - e^{-v})^2 = (\chi(v) - 1) / v^2`, and that of :math:`\log x` is :math:`- 1 / x^2`. That gives the first formula. Every window with an end is that of an exact failure or of a range with an end, so :math:`N \ge 0`. :math:`\chi` rises and
 :math:`\chi(v) / v^2 = m'(v)` falls, from :math:`1/12`. So :math:`\chi(x z) / x^2` falls in :math:`x` and rises in :math:`z`, which gives :math:`\mu`. Away from 1 on either side the gain at the distance :math:`t \le f` is at most :math:`s t - \mu t^2 / 2 \le s^2 / (2 \mu)`, and the slope outwards at :math:`t = f` is at most :math:`s - \mu f \le 0`. By concavity nothing is gained
-beyond. For :math:`f = 1` that includes the limit at :math:`x \to 0`. If :math:`S \le 0` only :math:`x < 1` can gain, and by the tangent at most :math:`- S (1 - x)`. :math:`\blacksquare`
+beyond. For :math:`f \ge 1` there is no end on the left but :math:`x \to 0`, and the bound of the gain holds up to that limit. If :math:`S \le 0` only :math:`x < 1` can gain, and by the tangent at most :math:`- S (1 - x)`. :math:`\blacksquare`
 
 In :math:`\log \theta` the like bound is poor where the best rate goes to 0, as there is no end that way.
 
@@ -871,7 +871,7 @@ A walk leaves a list that can be checked without the search. For the hazard :mat
 
    - *Theorem 11 (a), the shapes in* :math:`(0, b_0]`: fractions :math:`\varphi` and :math:`f`, and the inequalities of item 4 on this piece, with :math:`\varphi_1 = 0`, a bound of :math:`\ell` itself in the place of :math:`W`, and :math:`\theta` or
      :math:`\theta b`, whichever the theorem names, as the rate that is held;
-   - *Theorem 11 (b), and Theorem 12:* the place :math:`\tau`, or :math:`B`, and one or two rates; the bound there is one concave function of the log of the rate, and the tangent at the one, or the two tangents where they cross, are below :math:`v`;
+   - *Theorem 11 (b), and Theorem 12:* the place :math:`\tau`, or :math:`B`, and one or two rates; the bound there is one concave function of the rate, or of :math:`\Lambda` in Theorem 12 (*not* always of its log), and the tangent at the one, or the two tangents where they cross, are below :math:`v`;
    - *Theorem 11 (c):* the rows :math:`E` and :math:`F`, the three conditions at :math:`B = b_1`, and the two closed bounds below :math:`v`;
 
 3. numbers :math:`b_0 = u_0 < u_1 < \ldots < u_n = b_1`, all fractions;
