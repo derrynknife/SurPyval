@@ -14,6 +14,7 @@ _SHARE = "proofs/limited_share"
 _AGEING = "proofs/equivalence_ageing"
 _REPAIR = "proofs/repair"
 _GROWTH = "proofs/growth"
+_COPULAS = "proofs/copulas"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -49,6 +50,7 @@ READ = frozenset(
                 "Theorem 10",
             )
         ),
+        *(f"{_COPULAS}: Theorem {k}" for k in range(1, 16)),
     }
 )
 

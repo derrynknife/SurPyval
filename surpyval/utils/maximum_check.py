@@ -221,7 +221,17 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 _MULTI_STATE: tuple[ProofEntry, ...] = ()
 
 # -- copulas and other multivariate models
-_COPULAS: tuple[ProofEntry, ...] = ()
+_COPULAS: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(
+        name,
+        exists="surpyval.multivariate.parametric.copula._existence:exists",
+        check=(
+            "surpyval.multivariate.parametric.copula._on_request:maximum_check"
+        ),
+        theorem="surpyval.multivariate.parametric.copula._on_request:theorems",
+    )
+    for name in ("CopulaModel", "CopulaRegressionModel")
+)
 
 # -- degradation and joint models
 _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()

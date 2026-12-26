@@ -1089,19 +1089,19 @@ class EllipticalCopulaND(Copula):
     def _proven(
         self, margin_models: list, data: Any, theta: npt.NDArray
     ) -> tuple[npt.NDArray, float | None]:
-        """For the Gaussian copula and rows observed in every series
-        without truncation (``_proof.prove_correlation``)."""
+        """For the Gaussian copula and rows without truncation, observed in
+        every series (``_proof.prove_correlation``) or all but a few of them
+        (``_proof_gaussian.prove``)."""
+        from . import _proof_gaussian
         from ._proof import prove_correlation
 
-        if (
-            self.student
-            or (data.c != 0).any()
-            or not onp.isfinite(theta).all()
-        ):
+        if self.student or not onp.isfinite(theta).all():
             return theta, None
         dims = self._prepared(margin_models, data)
         if any(d["has_trunc"] for d in dims):
             return theta, None
+        if (data.c != 0).any():
+            return _proof_gaussian.prove(self, dims, data.n, theta)
         z = ndtri(onp.column_stack([d["u"] for d in dims]))
         exchangeable = self.structure == "exchangeable"
         R, gap = prove_correlation(

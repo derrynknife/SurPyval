@@ -1394,19 +1394,38 @@ class Copula:
     def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
         """Refuse data on which, with these margins, the likelihood is
         proven to have no maximum (``_proof.runs_off``)."""
-        from surpyval.multivariate.parametric.copula import _proof
+        if data.D == 2:
+            self._refuse_rows_that_run_off(
+                self._prepared(margin_models, data), data.n
+            )
 
-        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+    def _refuse_rows_that_run_off(self, dims: list, weights: Any) -> None:
+        """:meth:`_refuse_if_it_runs_off`, for two series' rows as they are
+        prepared."""
+        from surpyval.multivariate.parametric.copula import _existence, _proof
+
+        if fitted_anyway() or not _proof.may_run_off(self):
             return
-        way = _proof.runs_off(
-            self, self._prepared(margin_models, data), data.n
-        )
+        way = _proof.runs_off(self, dims, weights)
+        if way is None:
+            way = _existence.mostly_tied(self, dims, weights)
         if way is None:
             return
         up = way.endswith("+")
         order = "the same order" if up else "opposite orders"
         limit = self.dependence_limits[1 if up else -1]
-        if way.startswith("unbounded"):
+        if way.startswith("tied"):
+            why = (
+                "the rows, observed in both series, to which the margins give "
+                + (
+                    "one probability in the two"
+                    if up
+                    else "probabilities that add up to 1"
+                )
+                + " outnumber the others, and with nu small enough the "
+                f"likelihood grows without bound as {limit}"
+            )
+        elif way.startswith("unbounded"):
             why = (
                 f"in the rows observed in both, the two series are in exactly "
                 f"{order}, and the margins give the "
@@ -1542,8 +1561,8 @@ class Copula:
             for name, value in zip(self.parameter_names, theta)
         )
         margins = (
-            "margins of these families can map one series exactly onto the "
-            "other in them"
+            "margins of these families can map one series onto the "
+            "other in them, as near as a search can tell"
             if joint
             else "the margins map one series exactly onto the other in them"
         )
