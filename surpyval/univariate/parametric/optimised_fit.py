@@ -1265,14 +1265,19 @@ turnbull_estimator, hr
         ):
             maximum = "local maximum"
         # A distribution of the user's own is told what is known of ours
+        # (whether a search so near a limit passes its checks can hang on the
+        # last digits: one that did not has its own warning, and this in its
+        # place only where it stopped level with the limit)
+        passed = maximum in PASSED_CHECKS and warning is None
         if (
             how == "MLE"
-            and maximum in PASSED_CHECKS
-            and warning is None
+            and (passed or maximum == "unverified")
             and self._warn_as_of_ours(
-                surv_data, results, offset, lfp, zi, fixed, hr
+                surv_data, results, offset, lfp, zi, fixed, hr, not passed
             )
         ):
+            warning = None
+            unverified = False
             maximum = "no finite maximum"
         # Where the likelihood is concave a maximum can be proven, so an
         # answer without a proof is not called one, whatever its gradient

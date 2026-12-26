@@ -991,6 +991,7 @@ class FitInputsMixin:
         zi: bool,
         fixed: dict[str, float] | None,
         hr: float,
+        level_only: bool = False,
     ) -> bool:
         """Of a fit that says nothing itself, by a distribution of the user's
         own: warn wherever the one of SurPyval's behind it
@@ -998,7 +999,8 @@ class FitInputsMixin:
         fit. The proofs are about ours, so nothing is claimed of the user's
         by them: ``True``, for no finite maximum, only where the search
         stopped level with a limit of ours, as in :meth:`_warn_if_abutting`;
-        elsewhere the warning says that it is not known."""
+        elsewhere the warning says that it is not known, and none is given
+        with ``level_only`` (of a fit that has its own)."""
         ours = None if is_own(self) else ours_behind(self)
         if ours is None:
             return False
@@ -1022,7 +1024,7 @@ class FitInputsMixin:
                     limit.advice,
                 )
                 return True
-        if maximum_warnings_quiet():
+        if level_only or maximum_warnings_quiet():
             return False
         reason = _why_ours_has_none(
             ours, surv_data, offset, lfp, zi, fixed, hr
@@ -1071,12 +1073,18 @@ class FitInputsMixin:
         # (Truncated data are also read with ``lfp`` or ``zi`` where they
         # settle a maximum, and then prove nothing against a plain fit)
         # (a user's own law as ours behind it: a count is not the question
-        # there either, and what is read is told, :meth:`_warn_as_of_ours`)
+        # there either)
         law = ours_behind(self) or self
         read = how == "MLE" and bool(
             covered(law, surv_data, offset, lfp, zi, fixed, hr)
             or windows_decide(law, surv_data, offset, lfp, zi, fixed)
         )
+        if read and law is not self:
+            # (but the count is, where ours has no maximum)
+            none = _why_ours_has_none(
+                law, surv_data, offset, lfp, zi, fixed, hr
+            )
+            read = none is None
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).

@@ -1179,6 +1179,15 @@ def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
         assert theirs is None
 
 
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Gamma"])
+def test_too_few_failures_for_ours_are_too_few_for_a_users_own(name):
+    """The count of distinct failures holds of any law, where ours has no
+    maximum on the data."""
+    for x, c in (([4, 4, 3], [0, 1, 1]), ([4, 4, 4], [0, 0, 0])):
+        with pytest.raises(NoFiniteMaximumError, match="1 distinct"):
+            _own(name).fit(x, c=c)
+
+
 def test_a_law_with_only_our_name_is_told_too():
     """A CustomDistribution has no class of ours behind it."""
     law = sp.CustomDistribution(
@@ -1286,10 +1295,13 @@ def test_a_law_of_the_users_own_that_stops_at_a_limit_of_ours_is_told():
     options = (False, False, False, None, 1.0)
     for ll, level in ((limit, True), (limit - 0.01, False), (0.0, False)):
         results = {"_neg_ll": -ll, "params": [1.0, 1.0]}
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            told = fitted._warn_as_of_ours(surv, results, *options)
-        assert told is level
+        for alone in (False, True):
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                told = fitted._warn_as_of_ours(surv, results, *options, alone)
+            assert told is level
+            # (a search that did not pass its checks has its own warning)
+            assert level or not alone or not said
 
 
 def test_a_law_of_the_users_own_is_held_to_the_limit_of_a_truncated_fit():
