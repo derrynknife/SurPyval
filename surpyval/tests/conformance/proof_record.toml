@@ -57,7 +57,7 @@
 #             page by its path under docs without .rst. A theorem named is
 #             one for every model and all the data of the row: split the row
 #             where it is not. The page says "proven" only where theorems are
-#             named and all of them are in read, at the top of the rows;
+#             named and all of them are in READ (surpyval/utils/theorems.py);
 #             "written, not read" where one of them is not; and "argued"
 #             where none is named. No text of a row or a line may hold the
 #             word: it comes from the theorems alone. What only samples
@@ -82,25 +82,6 @@
 #
 # exists is held to model.maximum_exists, proven to model.maximum, and
 # peak to model.maximum_check().
-
-# The theorems whose proofs somebody who did not write them has read, as they
-# now stand, and found to hold. A theorem or a proof that is changed comes off
-# this list until it is read again.
-read = [
-    "Proofs That a Fit Has a Solution: Theorem 1",
-    "Proofs That a Fit Has a Solution: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 3",
-    "Proofs That a Fit Has a Solution: Theorem 4",
-    "Proofs That a Fit Has a Solution: Theorem 5",
-    "Proofs That a Fit Has a Solution: Theorem 6",
-    "proofs/limited_share: Theorem 1",
-    "proofs/limited_share: Theorem 2",
-    "proofs/limited_share: Theorem 3",
-    "proofs/limited_share: Theorem 4",
-    "proofs/limited_share: Theorem 5",
-    "proofs/limited_share: Theorem 6",
-    "proofs/limited_share: Theorem 7",
-]
 
 # ==== _ONE_SAMPLE =======================================================
 
@@ -154,7 +135,7 @@ climb_on = "from any start, or, with only units found failed or still running, f
 existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
-fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -475,7 +456,7 @@ proven = "yes"
 where = ["univariate/parametric/fitters/closed_form.py", "Parametric Estimation"]
 cases = ["Uniform"]
 examples = ["sp.Uniform.fit(X, tl=1)"]
-needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own limit."
+needs = "Failures at two different ages. With right truncation, also no first failure exactly at its own tr."
 needs_is = "exact"
 just_enough = ["sp.Uniform.fit([4, 5])"]
 just_short = ["sp.Uniform.fit([5, 5])", "sp.Uniform.fit([4, 5], tr=[4, 6])"]
@@ -645,7 +626,7 @@ measure = "likelihood"
 exists = "when proven"
 exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the best law whose units fail at one age or never"
 proven = "some"
-on = "many data; the cover of the parameters by triangles gives up more often than with a failure at a known age"
+on = "data with an interval, where the cover of the parameters by triangles does not give up"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/_edge_laws.py",
@@ -694,8 +675,7 @@ data = "Units found failed and units still running alone, without windows"
 measure = "likelihood"
 exists = "when proven"
 exists_on = "the rows alone settle it for some data; for the rest the fit has to beat the same chance of failure at every age"
-proven = "some"
-on = "most data"
+proven = "no"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -788,7 +768,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "where the zeros split off, or for a Weibull, LogNormal or LogLogistic with an exact failure above 0"
 proven = "some"
-on = "any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone"
+on = "any family, on the data that it is settled on without zeros, but for a left censored row or an interval from 0; with those the Exponential and Rayleigh, and the Weibull, LogNormal and LogLogistic with an exact failure above 0"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/share_proof.py",
@@ -2409,8 +2389,8 @@ families = ["Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
@@ -2543,13 +2523,13 @@ cells.both = {failures = "open", running = "open", mixed = "open", inspected = "
 table = "options"
 models = "A limited share, ``lfp=True``"
 needs = "With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never."
-state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta (argued); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued. *Gompertz:* condition checked, with a failure at a known age (argued). Others open."
+state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta (argued); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued where some row is an interval, and open where every unit was only looked at once. *Gompertz:* condition checked, with a failure at a known age (argued). Others open."
 
 [[line]]
 table = "options"
 models = "Zeros, ``zi=True``"
 needs = "Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros."
-state = "Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Weibull, LogNormal, LogLogistic, Exponential and Rayleigh alone."
+state = "Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Exponential and Rayleigh, and for the Weibull, LogNormal and LogLogistic with an exact failure above 0; else open."
 
 [[line]]
 table = "options"
@@ -2746,8 +2726,8 @@ state = "Condition checked. Counts over intervals: open, though data whose event
 [[line]]
 table = "recurrent"
 models = "``JelinskiMoranda``"
-needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.* (One failure alone is refused by a count.)"
-state = "Condition checked, fit argued"
+needs = "The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.*"
+state = "Condition checked, fit argued. One failure alone is refused by a count"
 
 [[line]]
 table = "recurrent"
