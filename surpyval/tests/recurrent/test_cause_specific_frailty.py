@@ -222,7 +222,7 @@ def test_types_against_each_other_give_theta_0():
             **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
         )
     assert len(caught) == 1
-    assert model.theta == 0 and model.maximum == "not proven"
+    assert model.theta == 0 and model.maximum == "verified"
     apart = CauseSpecificProportionalIntensity.fit(
         **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
     )
@@ -257,7 +257,7 @@ def test_recovery():
     # errors of the truth (seed and size fixed beforehand).
     data = _simulated(items=1500, theta=0.6, seed=20261224)
     model = CauseSpecificFrailty.fit(**data, baseline=CrowAMSAA)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     truth = np.r_[sims.TRUTH, 0.6]
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 4), z
@@ -286,7 +286,7 @@ def test_a_type_at_the_end_of_the_watch_has_no_maximum():
     model = CauseSpecificFrailty.fit(
         x, i=i, c=c, e=e, baseline={"a": CrowAMSAA, "b": HPP}
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_the_run_offs_are_those_of_a_process_without_the_frailty():

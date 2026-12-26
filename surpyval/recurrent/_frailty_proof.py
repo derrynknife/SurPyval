@@ -1,1105 +1,34 @@
-r"""Whether a Poisson process with a frailty has a maximum, and whether a fit
-is it: a ceiling on the log-likelihood over every variance there is.
-
-A cluster ``g`` with ``n_g`` events and a cumulative intensity ``A_g`` at a
-frailty of 1 adds :math:`\psi(n_g, A_g, \theta) = \log E[u^{n_g} e^{-u A_g}]`
-to the log-likelihood, beside the log intensities of its events, which are
-linear in the coordinates :math:`\phi` of :mod:`surpyval.utils.intensity_proof`
-(the log intensity is ``a + b v``, plus the covariates' part).
-
-**One peak at each variance.** :math:`\log A_g` is convex in :math:`\phi` (the
-log of a sum of exponentials), and :math:`\psi` is concave in
-:math:`l = \log A` and falls with it, for a frailty whose log has a
-log-concave density [Prekopa1973]_. So at each :math:`\theta` the
-log-likelihood is concave in :math:`\phi`, with the best value
-:math:`P(\theta)`, and tangent planes close around the best :math:`\phi` give a
-ceiling on it (:mod:`surpyval.utils.maximum_proof`).
-
-**One ceiling for every other variance.** Let :math:`J(n, m, \theta)` be the
-highest value of :math:`\psi(n, e^l, \theta) + m l` over ``l``. Then
-
-.. math::
-    L(\phi, \theta) \le S \cdot \phi - \sum_g m_g \log A_g(\phi)
-    + \sum_g J(n_g, m_g, \theta)
-
-for any :math:`m_g`, and :math:`\theta` is in the last sum alone. With
-:math:`m_g` the expected :math:`u_g A_g` given the data, at the best
-:math:`\phi` for a :math:`\theta_i`, the rest is highest at that :math:`\phi`
-too. So
-
-.. math::
-    P(\theta) \le P(\theta_i)
-    + \sum_g [J(n_g, m_g, \theta) - J(n_g, m_g, \theta_i)]
-
-at every :math:`\theta`, with equality at :math:`\theta_i`. (The tangent
-planes are those of the first line, mixed so that their slopes cancel, and
-the :math:`m_g` are mixed with the same weights: ``J`` is convex in ``m``.) A
-few of these, from the fit out to 0 and to infinity, cover every variance.
-
-**Gamma.** With :math:`d = n - m`,
-
-.. math::
-    J = \sum_{k<n} \log(1 + k\theta) + m \log m
-    - (n + 1/\theta) \log(1 + n\theta) + (d + 1/\theta) \log(1 + d\theta)
-
-while :math:`1 + d\theta > 0`, and no bound beyond. Its derivative is
-
-.. math::
-    d^2 f(d\theta) - \sum_{k<n} \frac{f(\theta / (1 + k\theta))}
-    {(1 + k\theta)^2}, \qquad f(x) = \frac{x - \log(1 + x)}{x^2}.
-
-As :math:`f` is positive and falls, the terms with ``d`` above 0 fall with
-:math:`\theta` and all the others rise. So over a range the derivative lies
-between sums known from its two ends, and the ceiling between two points is
-known from its values and derivatives there. At :math:`\theta = 0` the
-derivative is :math:`(d^2 - n) / 2`, the score test's; where the ceiling from
-0 falls from there on, a variance of 0 is the best one.
-
-**A variance that runs off.** With :math:`m = n` the derivative is below 0
-for ``n`` of 1 or more, and ``J`` is 0 for ``n = 0``. So past any variance the
-log-likelihood is at most the best of :math:`S \cdot \phi - \sum n_g \log
-A_g`, a likelihood in which each cluster has a rate of its own, plus a number
-that falls without end. Where that best is finite the log-likelihood has a
-maximum, whatever the number of clusters without an event, unless a direction
-of :mod:`surpyval.recurrent.regression._separation` has none at any variance.
-It is infinite where the shape can run off with a rate for each cluster:
-every event at the very end of its own cluster's watch. Nothing is said then.
-"""
+"""The likelihoods of the recurrent-event models with a frailty, as
+:mod:`surpyval.utils.frailty_proof` reads them: whether a fit is proven to be
+the maximum over every variance there is."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import gammaln
 
-from surpyval.utils.intensity_proof import _process_of
-from surpyval.utils.linalg import finite_svd
-from surpyval.utils.maximum_proof import (
-    PROVEN_WITHIN,
-    SIZES,
-    SLOPES_AGREE,
-    _corners,
-    not_below_rounding,
+from surpyval.utils.frailty_proof import (
+    Gamma,
+    Histories,
+    InverseGaussian,
+    LogNormal,
+    Verdict,
+    Windows,
+    prove,
 )
+from surpyval.utils.intensity_proof import _process_of
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
-#: The most ceilings, and rounds of them, before a proof is given up.
-_MOST, _ROUNDS = 1000, 12
-_NEWTON = 60
-#: Half of the Newton decrement squared at which a point is good enough: it
-#: is that far below the best, and its ceiling counts it.
-_CLOSE = 1e-10
-#: How many numbers an array may hold: more variances wait their turn.
-_AT_ONCE = 2_000_000
-#: Where, between two variances, the ceilings of both are worked out.
-_BETWEEN = np.array([0.0, 0.04, 0.12, 0.25, 0.4, 0.55, 0.7, 0.83, 0.93, 1.0])
+_LAWS: dict = {
+    "gamma": Gamma,
+    "lognormal": LogNormal,
+    "inverse_gaussian": InverseGaussian,
+}
 
 
-class Windows(NamedTuple):
-    """The stretches of age watched: over each the log intensity is
-    ``X phi + phi[slope] v``, for ``v`` from ``low`` to ``high``."""
-
-    low: NDArray
-    high: NDArray
-    X: NDArray
-    #: The coordinate that multiplies ``v``; -1 for a constant rate.
-    slope: NDArray
-    cluster: NDArray
-
-
-def _tails(b: NDArray, width: NDArray) -> "tuple[NDArray, NDArray, NDArray]":
-    """The integrals of ``exp(-b s)``, ``s exp(-b s)`` and ``s^2 exp(-b s)``
-    for ``s`` from 0 to ``width`` (it may be infinite), for each of ``b``, at
-    or above 0 (a column)."""
-    if np.all(np.isinf(width)):
-        one = np.broadcast_to(1.0 / b, (b.shape[0], width.size))
-        return one, one**2, 2.0 * one**3
-    u = b * width
-    near = u < 0.1
-    big = np.where(near, 1.0, u)
-    fall = np.exp(-big)
-    # (in units of 1 / b, where u is not small)
-    whole = 1.0 / np.where(b > 0, b, 1.0)
-    past = np.where(np.isinf(big), 0.0, big)
-    zero = whole * (1.0 - fall)
-    one = whole**2 * (1.0 - (1.0 + past) * fall)
-    two = whole**3 * (2.0 - (2.0 + 2.0 * past + past**2) * fall)
-    if near.any():
-        small = np.where(near, u, 0.0)
-        term = np.where(near, width, 0.0)
-        series = [np.zeros(u.shape) for _ in range(3)]
-        for j in range(10):
-            for power in range(3):
-                series[power] += term / (j + power + 1)
-            term = term * -small / (j + 1)
-        flat = np.where(near, width, 0.0)
-        zero = np.where(near, series[0], zero)
-        one = np.where(near, flat * series[1], one)
-        two = np.where(near, flat**2 * series[2], two)
-    return zero, one, two
-
-
-class Points(NamedTuple):
-    """The clusters' cumulative intensities at several ``phi``."""
-
-    phi: NDArray
-    #: A row to each ``phi``, a column to each cluster.
-    A: NDArray
-    #: The derivatives of ``A``, by the last axis.
-    B: NDArray
-    #: Of the windows: the integral, and those of ``v`` and ``v^2``.
-    parts: "tuple[NDArray, NDArray, NDArray]"
-
-
-class Histories:
-    """What the likelihood needs of the data: the sum ``S`` of the events'
-    rows, each cluster's events ``n``, and the time watched. Every cluster
-    has a window."""
-
-    def __init__(self, S: NDArray, n: NDArray, windows: Windows) -> None:
-        self.S = np.asarray(S, dtype=float)
-        order = np.argsort(windows.cluster, kind="stable")
-        self.windows = w = Windows(*(np.asarray(p)[order] for p in windows))
-        present, self.first = np.unique(w.cluster, return_index=True)
-        self.of = np.searchsorted(present, w.cluster)
-        self.n = np.asarray(n, dtype=float)[present]
-        self.G = self.n.size
-        self.size = max(1.0, float(self.n.sum()), float(self.G))
-        self.k = np.arange(int(self.n.max(initial=0.0)), dtype=float)
-        self.whole = self.n.astype(int)
-        self.slopes = [int(s) for s in np.unique(w.slope)]
-        self.outer = np.einsum("ij,ik->ijk", w.X, w.X).reshape(len(w.X), -1)
-        self.rows = max(1, _AT_ONCE // max(1, w.low.size * w.X.shape[1]))
-
-    def _by_cluster(self, values: NDArray) -> NDArray:
-        if self.G == self.of.size:
-            return values
-        return np.add.reduceat(values, self.first, axis=1)
-
-    def at(self, phi: NDArray) -> Points:
-        """At each row of ``phi``."""
-        low, high, X, slope, _ = self.windows
-        K, d = phi.shape
-        shape = (K, low.size)
-        size, first, second = (np.zeros(shape) for _ in range(3))
-        eta = phi @ X.T
-        for s in self.slopes:
-            here = slice(None) if len(self.slopes) == 1 else slope == s
-            lo, hi = low[here], high[here]
-            if s < 0:
-                size[:, here] = np.exp(eta[:, here]) * (hi - lo)
-                continue
-            # From the end where the exponential is the larger
-            b = phi[:, [s]]
-            sign = np.where(b >= 0, 1.0, -1.0)
-            end = np.where(b >= 0, hi, lo)
-            zero, one, two = _tails(np.abs(b), hi - lo)
-            scale = np.exp(eta[:, here] + b * end)
-            size[:, here] = scale * zero
-            first[:, here] = scale * (end * zero - sign * one)
-            second[:, here] = scale * (
-                end**2 * zero - 2.0 * sign * end * one + two
-            )
-        B = np.empty((K, self.G, d))
-        for j in range(d):
-            column = size * X[:, j]
-            if j in self.slopes:
-                column = column + np.where(slope == j, first, 0.0)
-            B[:, :, j] = self._by_cluster(column)
-        return Points(phi, self._by_cluster(size), B, (size, first, second))
-
-    def second(self, points: Points, weight: NDArray) -> NDArray:
-        """The sums of the second derivatives of ``A`` over the clusters,
-        with a ``weight`` each: a matrix to each row."""
-        _, _, X, slope, _ = self.windows
-        size, first, second = points.parts
-        K, d = points.phi.shape
-        by = weight if self.G == self.of.size else weight[:, self.of]
-        out = ((by * size) @ self.outer).reshape(K, d, d)
-        for s in self.slopes:
-            if s < 0:
-                continue
-            here = slope == s
-            across = (by * np.where(here, first, 0.0)) @ X
-            out[:, s, :] += across
-            out[:, :, s] += across
-            out[:, s, s] += np.sum(by * np.where(here, second, 0.0), axis=1)
-        return out
-
-    def own_rates(self) -> "NDArray | None":
-        """The directions of ``phi`` that change the likelihood with a rate
-        for each cluster with an event, as columns: all but those that move
-        a cluster's log intensity by the same everywhere. ``None`` where it
-        is not clear which these are."""
-        X = self.windows.X
-        apart = (X - X[self.first[self.of]])[self.n[self.of] > 0]
-        seen = np.unique(self.windows.slope[self.n[self.of] > 0])
-        lines = np.eye(X.shape[1])[seen[seen >= 0].astype(int)]
-        _, size, V = finite_svd(np.vstack([apart, lines]), full_matrices=False)
-        if not size.size or not size[0] > 0:
-            return np.zeros((X.shape[1], 0))
-        kept = size > 1e-7 * size[0]
-        if np.any(size[~kept] > 1e-13 * size[0] * len(X)):
-            return None
-        return np.asarray(V[kept].T)
-
-
-class Ceilings(NamedTuple):
-    """Ceilings taken at the variances ``theta``: the best ``phi`` at each,
-    the log-likelihood there, the most that any other ``phi`` can be higher
-    (``short``), and what the family needs for the other variances."""
-
-    theta: NDArray
-    phi: NDArray
-    value: NDArray
-    short: NDArray
-    mixed: NDArray
-
-    def taken(self, order: NDArray) -> "Ceilings":
-        return Ceilings(*(part[order] for part in self))
-
-    def joined(self, other: "Ceilings") -> "Ceilings":
-        both = Ceilings(*(np.concatenate(p) for p in zip(self, other)))
-        return both.taken(np.argsort(both.theta, kind="stable"))
-
-
-def _roots(minus: NDArray) -> "tuple[NDArray, NDArray]":
-    """Of each matrix ``S`` with ``S S'`` its inverse, and whether it is
-    positive definite."""
-    K, d, _ = minus.shape
-    diagonal = np.einsum("kii->ki", minus)
-    good = np.all(diagonal > 0, axis=1) & np.all(
-        np.isfinite(minus), axis=(1, 2)
-    )
-    unit = np.sqrt(np.where(good[:, None], diagonal, 1.0))
-    scaled = np.where(
-        good[:, None, None],
-        minus / (unit[:, :, None] * unit[:, None, :]),
-        np.eye(d),
-    )
-    scaled = 0.5 * (scaled + np.swapaxes(scaled, 1, 2))
-    try:
-        root = np.linalg.cholesky(scaled)
-    except np.linalg.LinAlgError:
-        root = np.tile(np.eye(d), (K, 1, 1))
-        for k in range(K):
-            try:
-                root[k] = np.linalg.cholesky(scaled[k])
-            except np.linalg.LinAlgError:
-                good[k] = False
-    S = np.swapaxes(np.linalg.inv(root), 1, 2) / unit[:, :, None]
-    return S, good
-
-
-class _Family:
-    """The terms of a frailty's law, by the clusters (columns) at several
-    points (rows)."""
-
-    def __init__(self, histories: Histories) -> None:
-        self.h = histories
-
-    # -- what a law gives ---------------------------------------------------
-    def psi(self, A: NDArray, theta: NDArray) -> NDArray:
-        """``log E[u^n exp(-u A)]``; ``theta`` is a column."""
-        raise NotImplementedError
-
-    def moments(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, NDArray]":
-        """The mean and the variance of ``u`` given the data: minus the
-        derivative of ``psi`` in ``A``, and its second."""
-        raise NotImplementedError
-
-    def kept(self, A: NDArray, theta: NDArray) -> NDArray:
-        """What a ceiling keeps of a point for the other variances (a row
-        of numbers), averaged over its planes."""
-        raise NotImplementedError
-
-    def above(self, c: Ceilings, at: NDArray) -> NDArray:
-        """The most that each of the ceilings is above its own value and
-        ``short`` between neighbours of its row of ``at`` (variances in
-        order, from low to high)."""
-        raise NotImplementedError
-
-    def bend(self, c: Ceilings) -> NDArray:
-        """The second derivative of each ceiling in the variance, where it
-        was taken: how far apart they can be."""
-        raise NotImplementedError
-
-    def runs_off(self, phi: NDArray) -> "float | None":
-        """The number to add to :meth:`far` for a ceiling on the
-        log-likelihood; ``None`` where there is none."""
-        raise NotImplementedError
-
-    def far(self, theta: NDArray) -> NDArray:
-        """A function that falls without end."""
-        raise NotImplementedError
-
-    # -- the ceilings -------------------------------------------------------
-    def value(self, points: Points, theta: NDArray) -> NDArray:
-        out = points.phi @ self.h.S + self.psi(points.A, theta).sum(axis=1)
-        return np.where(np.isfinite(out), out, -np.inf)
-
-    def slopes(self, points: Points, theta: NDArray) -> "tuple":
-        """The gradient in ``phi`` and minus the second derivative."""
-        u, spread = self.moments(points.A, theta)
-        B = points.B
-        slope = self.h.S - np.einsum("kg,kgi->ki", u, B)
-        minus = self.h.second(points, u) - np.einsum(
-            "kgi,kg,kgj->kij", B, spread, B
-        )
-        return slope, minus
-
-    def ceilings(self, phi: NDArray, theta: NDArray) -> "Ceilings | None":
-        """The ceilings at each of ``theta``, from the rows of ``phi`` near
-        the best; ``None`` if one of them has none."""
-        out = []
-        step = max(1, self.h.rows // (phi.shape[1] + 1))
-        for at in range(0, theta.size, step):
-            rows = slice(at, at + step)
-            some = self._some(phi[rows], theta[rows, None])
-            if some is None:
-                return None
-            out.append(some)
-        return Ceilings(*(np.concatenate(part) for part in zip(*out)))
-
-    def _some(self, phi: NDArray, theta: NDArray) -> "Ceilings | None":
-        found = _best(self.h, self.value, self.slopes, phi, theta)
-        if found is None:
-            return None
-        phi, value, g, S = found
-
-        def slope(near: NDArray, of: NDArray) -> "tuple[NDArray, NDArray]":
-            points = self.h.at(near)
-            u, _ = self.moments(points.A, of)
-            return (
-                self.h.S - np.einsum("kg,kgi->ki", u, points.B),
-                self.kept(points.A, of),
-            )
-
-        planes = _planes(slope, phi, theta, g, S)
-        if planes is None:
-            return None
-        return Ceilings(theta[:, 0], phi, value, *planes)
-
-
-def _best(
-    h: Histories, value: Any, slopes: Any, phi: NDArray, theta: NDArray
-) -> "tuple[NDArray, NDArray, NDArray, NDArray] | None":
-    """Newton's method for functions concave in ``phi``, one to each row,
-    from the rows of ``phi``: the points, their values, slopes and roots of
-    the inverses of minus their second derivatives."""
-    points = h.at(phi)
-    phi, at = phi.copy(), value(points, theta)
-    if not np.all(np.isfinite(at)):
-        return None
-    d = phi.shape[1]
-    g, S = np.empty(phi.shape), np.empty((len(phi), d, d))
-    todo = np.arange(len(phi))
-    for _ in range(_NEWTON):
-        slope, minus = slopes(points, theta[todo])
-        root, good = _roots(minus)
-        if not good.all() or not np.all(np.isfinite(slope)):
-            return None
-        step = np.einsum("kij,ki->kj", root, slope)
-        rise = np.sum(step**2, axis=1)
-        g[todo], S[todo] = slope, root
-        more = rise >= _CLOSE
-        if not more.any():
-            return phi, at, g, S
-        todo, rise = todo[more], rise[more]
-        move = np.einsum("kij,kj->ki", root[more], step[more])
-        level = 64.0 * np.finfo(float).eps * np.maximum(1.0, np.abs(at[todo]))
-        t = np.ones(todo.size)
-        for _ in range(40):
-            new = phi[todo] + t[:, None] * move
-            points = h.at(new)
-            there = value(points, theta[todo])
-            risen = there >= at[todo] + 0.1 * t * rise - level
-            if risen.all():
-                break
-            t = np.where(risen, t, 0.5 * t)
-        else:
-            return None
-        phi[todo], at[todo] = new, there
-    return None
-
-
-def _planes(
-    slope: Any, phi: NDArray, theta: NDArray, g: NDArray, S: NDArray
-) -> "tuple[NDArray, NDArray] | None":
-    """:func:`surpyval.utils.maximum_proof.ceiling` at each row: the heights
-    of the ceilings, and what ``slope`` gives beside each slope, averaged
-    with the weights that level the planes."""
-    K, d = phi.shape
-    corners = _corners(d)
-    g = np.einsum("kij,ki->kj", S, g)
-    if not np.all(np.sum(g**2, axis=1) <= PROVEN_WITHIN):
-        return None
-    height, mixed = np.empty(K), None
-    todo = np.arange(K)
-    for size in SIZES:
-        at = g[todo][:, None, :] + size * corners
-        near = phi[todo][:, None, :] + np.einsum("kij,kcj->kci", S[todo], at)
-        G, beside = slope(
-            near.reshape(-1, d), np.repeat(theta[todo], d + 1, axis=0)
-        )
-        G = np.einsum("kij,kci->kcj", S[todo], G.reshape(near.shape))
-        M = G / size
-        off = np.linalg.norm(M + corners, axis=2).max(axis=1)
-        good = off < SLOPES_AGREE / d
-        if good.any():
-            done = todo[good]
-            level = np.concatenate(
-                [np.swapaxes(M[good], 1, 2), np.ones((done.size, 1, d + 1))],
-                axis=1,
-            )
-            right = np.zeros((done.size, d + 1, 1))
-            right[:, d] = 1.0
-            w = np.linalg.solve(level, right)[:, :, 0]
-            top = np.sum(
-                w * np.sum((g[done][:, None, :] - G[good]) * at[good], axis=2),
-                axis=1,
-            )
-            beside = beside.reshape(todo.size, d + 1, -1)[good]
-            if mixed is None:
-                mixed = np.empty((K, beside.shape[2]))
-            fine = (w.min(axis=1) > 0) & (top >= 0)
-            height[done[fine]] = top[fine]
-            mixed[done[fine]] = np.einsum("kc,kcj->kj", w[fine], beside[fine])
-            good[good] = fine
-        todo = todo[~good]
-        if not todo.size:
-            assert mixed is not None
-            return height, mixed
-    return None
-
-
-# ---------------------------------------------------------------------------
-# The gamma frailty
-# ---------------------------------------------------------------------------
-def _f(x: NDArray) -> NDArray:
-    """``(x - log(1 + x)) / x**2``, for ``x`` above -1."""
-    near = np.abs(x) < 1e-2
-    far = np.where(near, 1.0, x)
-    out = (far - np.log1p(far)) / far**2
-    if near.any():
-        small = x[near]
-        series = np.zeros(small.shape)
-        for j in range(9, 1, -1):
-            series = 1.0 / j - small * series
-        out[near] = series
-    return np.asarray(out)
-
-
-def _highest_between(
-    grid: NDArray, value: NDArray, rising: NDArray, falling: NDArray
-) -> NDArray:
-    """The most that a function can be between neighbours along the last
-    axis of ``grid``, from its values and the parts of its derivative that
-    rise and that fall."""
-    width = np.diff(grid)
-    low = rising[..., :-1] + falling[..., 1:]
-    high = rising[..., 1:] + falling[..., :-1]
-    left, right = value[..., :-1], value[..., 1:]
-    # The line up from the left end meets the one down to the right end
-    across = np.clip(
-        (right - left - low * width) / np.where(high > low, high - low, 1.0),
-        0.0,
-        width,
-    )
-    ends = np.maximum(left, right)
-    between = np.maximum(left + high * across, ends)
-    out = np.where((low >= 0) | (high <= 0), ends, between)
-    return np.where(np.isfinite(out), out, np.inf)
-
-
-class Gamma(_Family):
-    """A gamma frailty of mean 1 and variance ``theta``."""
-
-    def _steps(self, values: NDArray) -> NDArray:
-        """The sums of ``values``, by ``k`` along the last axis, over those
-        below each cluster's ``n``."""
-        zero = np.zeros((*values.shape[:-1], 1))
-        table = np.concatenate([zero, np.cumsum(values, axis=-1)], axis=-1)
-        return np.asarray(table[..., self.h.whole])
-
-    def psi(self, A: NDArray, theta: NDArray) -> NDArray:
-        n = self.h.n
-        tail = np.log1p(theta * A)
-        over = np.where(theta > 0, tail / np.where(theta > 0, theta, 1.0), A)
-        return self._steps(np.log1p(theta * self.h.k)) - n * tail - over
-
-    def moments(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, NDArray]":
-        u = (1.0 + theta * self.h.n) / (1.0 + theta * A)
-        return u, theta * u / (1.0 + theta * A)
-
-    def kept(self, A: NDArray, theta: NDArray) -> NDArray:
-        return A * self.moments(A, theta)[0]
-
-    def _highest(
-        self, m: NDArray, at: NDArray
-    ) -> "tuple[NDArray, NDArray, NDArray]":
-        """The sum of ``J`` over the clusters, less its ``m log m``, for the
-        rows of ``m`` at the variances in those of ``at``, and the parts of
-        its derivative that rise and that fall."""
-        t, n = at[..., None], self.h.n
-        d = (n - m)[:, None, :]
-        at_k = 1.0 + t * self.h.k
-
-        def far(c: NDArray) -> NDArray:
-            over = 1.0 / np.where(t > 0, t, 1.0)
-            return np.where(t > 0, (c + over) * np.log1p(c * t), c)
-
-        total = self._steps(np.log(at_k)) - far(n) + far(d)
-        curved = d**2 * _f(d * t)
-        rising = np.where(d <= 0, curved, 0.0) - self._steps(
-            _f(t / at_k) / at_k**2
-        )
-        return (
-            total.sum(axis=-1),
-            rising.sum(axis=-1),
-            np.where(d > 0, curved, 0.0).sum(axis=-1),
-        )
-
-    def above(self, c: Ceilings, at: NDArray) -> NDArray:
-        out = []
-        step = max(1, _AT_ONCE // (at.shape[1] * (self.h.G + self.h.k.size)))
-        for a in range(0, len(at), step):
-            rows = slice(a, a + step)
-            grid = np.column_stack([c.theta[rows], at[rows]])
-            total, rising, falling = self._highest(c.mixed[rows], grid)
-            out.append(
-                _highest_between(
-                    at[rows],
-                    total[:, 1:] - total[:, :1],
-                    rising[:, 1:],
-                    falling[:, 1:],
-                )
-            )
-        return np.concatenate(out)
-
-    def bend(self, c: Ceilings) -> NDArray:
-        t, n = c.theta[:, None], self.h.n
-        d = n - c.mixed
-
-        def third(e: NDArray) -> NDArray:
-            x = e * t
-            near = np.abs(x) < 1e-3
-            y = np.where(near, 1.0, x)
-            whole = (1.0 / (1.0 + y) - 2.0 * _f(y)) / y
-            return e**3 * np.where(near, -1.0 / 3.0 + x / 2.0, whole)
-
-        k = self.h.k
-        steps = self._steps((k / (1.0 + t * k)) ** 2)
-        return np.sum(third(d) - third(n[None]) - steps, axis=1)
-
-    def runs_off(self, phi: NDArray) -> "float | None":
-        n = self.h.n[self.h.n > 0]
-        best = _own_rates(self.h, phi)
-        return None if best is None else best + float(n @ np.log(n))
-
-    def far(self, theta: NDArray) -> NDArray:
-        return self._highest(self.h.n[None], theta[None])[0][0]
-
-
-def _own_rates(h: Histories, phi: NDArray) -> "float | None":
-    """A ceiling on ``S phi - sum n log A(phi)``, the likelihood with a rate
-    for each cluster; ``None`` where there is none."""
-    U = h.own_rates()
-    if U is None:
-        return None
-    n = h.n
-    some = n > 0
-
-    def value(points: Points, _: NDArray) -> NDArray:
-        out = points.phi @ h.S - np.log(points.A[:, some]) @ n[some]
-        return np.where(np.isfinite(out), out, -np.inf)
-
-    def slopes(points: Points, _: NDArray) -> "tuple[NDArray, NDArray]":
-        A = np.where(some, points.A, 1.0)
-        share, B = n / A, points.B
-        minus = h.second(points, share) - np.einsum(
-            "kgi,kg,kgj->kij", B, share / A, B
-        )
-        return h.S - np.einsum("kg,kgi->ki", share, B), minus
-
-    if not U.shape[1]:
-        return float(value(h.at(phi[None]), phi)[0])
-
-    class Within:
-        """``h`` at ``phi + U s``."""
-
-        @staticmethod
-        def at(s: NDArray) -> Points:
-            return h.at(phi + s @ U.T)
-
-    def within(points: Points, zero: NDArray) -> "tuple[NDArray, NDArray]":
-        slope, minus = slopes(points, zero)
-        return slope @ U, U.T @ minus @ U
-
-    zero = np.zeros((1, 1))
-    found = _best(Within, value, within, np.zeros((1, U.shape[1])), zero)
-    if found is None:
-        return None
-    s, best, g, S = found
-    planes = _planes(
-        lambda near, _: (
-            slopes(Within.at(near), zero)[0] @ U,
-            np.zeros((len(near), 0)),
-        ),
-        s,
-        zero,
-        g,
-        S,
-    )
-    return None if planes is None else float(best[0] + planes[0][0])
-
-
-# ---------------------------------------------------------------------------
-# The log-normal and the inverse Gaussian frailties
-# ---------------------------------------------------------------------------
-class _Concave(_Family):
-    """A frailty whose ``psi + log(theta) / 2`` is concave in ``log A`` and
-    ``theta`` together. A ceiling keeps, beside each cluster's ``m``, its
-    slope in the variance with that logarithm added."""
-
-    def __init__(self, histories: Histories) -> None:
-        super().__init__(histories)
-        self._seen: Any = None
-
-    def terms(
-        self, A: NDArray, theta: NDArray
-    ) -> "tuple[NDArray, NDArray, NDArray, NDArray]":
-        """``psi``, the mean and the variance of ``u`` given the data, and
-        the derivative of ``psi`` in the variance, above a variance of 0."""
-        raise NotImplementedError
-
-    def from_zero(self, m: NDArray, at: NDArray) -> NDArray:
-        """How far the ceiling taken at 0 is above its value there, between
-        neighbours of ``at``."""
-        raise NotImplementedError
-
-    def _terms(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, ...]":
-        if self._seen is not None and self._seen[0] is A:
-            return self._seen[1]
-        some = theta[:, 0] > 0
-        if some.all():
-            out = self.terms(A, theta)
-        else:
-            u = np.ones(A.shape)
-            out = (-A, u, np.zeros(A.shape), np.zeros(A.shape))
-            if some.any():
-                for part, value in zip(out, self.terms(A[some], theta[some])):
-                    part[some] = value
-        self._seen = (A, out)
-        return out
-
-    def psi(self, A: NDArray, theta: NDArray) -> NDArray:
-        return self._terms(A, theta)[0]
-
-    def moments(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, NDArray]":
-        _, u, spread, _ = self._terms(A, theta)
-        return u, spread
-
-    def kept(self, A: NDArray, theta: NDArray) -> NDArray:
-        _, u, _, slope = self._terms(A, theta)
-        half = 0.5 / np.where(theta > 0, theta, np.inf)
-        return np.column_stack([np.sum(slope + half, axis=1), A * u])
-
-    def above(self, c: Ceilings, at: NDArray) -> NDArray:
-        t = c.theta[:, None]
-        # (rising, from any point on, or falling and then rising: highest at
-        # an end)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ends = c.mixed[:, :1] * (at - t) - 0.5 * self.h.G * np.log(at / t)
-        out = np.maximum(ends[:, :-1], ends[:, 1:])
-        for k in np.flatnonzero(c.theta == 0):
-            out[k] = self.from_zero(c.mixed[k, 1:], at[k])
-        return np.where(np.isnan(out), np.inf, out)
-
-    def bend(self, c: Ceilings) -> NDArray:
-        with np.errstate(divide="ignore"):
-            zero = 0.5 * np.sum(c.mixed[:, 1:] ** 2, axis=1)
-            return np.where(c.theta > 0, 0.5 * self.h.G / c.theta**2, zero)
-
-
-class LogNormal(_Concave):
-    """A frailty whose log is Normal, of mean 0 and variance ``theta``."""
-
-    #: How far the integrand has fallen, in nats, at the ends of the rule.
-    _DROP = 40.0
-    #: The rule's step: a part of the integrand's width at its peak, for one
-    #: like a Normal density, and at most this, for a fall like exp(-e^w).
-    #: Its error is then below 1e-12, by the integrand's size off the real
-    #: line [Trefethen2014]_.
-    _WIDTHS, _STEP = 0.6, 0.25
-    _NODES = (33, 65, 129, 257, 513, 1025, 2049, 4097)
-
-    def terms(
-        self, A: NDArray, theta: NDArray
-    ) -> "tuple[NDArray, NDArray, NDArray, NDArray]":
-        n, A_, t = (
-            part.ravel() for part in np.broadcast_arrays(self.h.n, A, theta)
-        )
-        # The peak of n w - A e^w - w^2 / (2 t): from where it still rises,
-        # or falls by a rate that Newton's method is quick on
-        w = np.minimum(n * t, np.log((n + 1.0) / np.maximum(A_, 1e-300)))
-        w = np.where(A_ * t > 1.0, w, np.minimum(w, 0.0))
-        for _ in range(200):
-            rate = A_ * np.exp(w)
-            step = np.clip((n - rate - w / t) / (rate + 1.0 / t), -2.0, 2.0)
-            w = w + step
-            if np.all(np.abs(step) <= 1e-9 * (1.0 + np.abs(w))):
-                break
-        rate = A_ * np.exp(w)
-        ends = []
-        for sign in (-1.0, 1.0):
-            # Newton's method from outside, for a fall that is convex
-            out = np.sqrt(2.0 * self._DROP * t)
-            for _ in range(200):
-                v = sign * out
-                fall = rate * (np.expm1(v) - v) + v**2 / (2.0 * t)
-                pace = sign * rate * np.expm1(v) + out / t
-                move = (fall - self._DROP) / pace
-                out = out - move
-                if np.all(np.abs(move) <= 1e-2 * out):
-                    break
-            ends.append(sign * out)
-        left, right = ends
-        step = np.minimum(self._WIDTHS / np.sqrt(rate + 1.0 / t), self._STEP)
-        wanted = (right - left) / step + 1.0
-        found = np.full((4, w.size), np.nan)
-        for less, nodes in zip((0, *self._NODES), self._NODES):
-            here = np.flatnonzero((wanted > less) & (wanted <= nodes))
-            for at in range(0, here.size, _AT_ONCE // nodes):
-                some = here[at : at + _AT_ONCE // nodes]
-                found[:, some] = self._integral(
-                    rate[some], t[some], left[some], right[some], nodes
-                )
-        log_total, one, two = found[0], found[1], found[2]
-        psi = (
-            n * w
-            - rate
-            - w**2 / (2.0 * t)
-            + log_total
-            - 0.5 * np.log(2.0 * np.pi * t)
-        )
-        # (the moments of u A, and of u)
-        x, spread = rate * one, rate**2 * two
-        slope = 0.5 * ((n - x) ** 2 - x + spread)
-        u = np.exp(w)
-        psi, one, two, slope = (
-            part.reshape(A.shape) for part in (psi, u * one, u**2 * two, slope)
-        )
-        return psi, one, two, slope
-
-    @staticmethod
-    def _integral(
-        rate: NDArray, t: NDArray, left: NDArray, right: NDArray, nodes: int
-    ) -> NDArray:
-        """The log of the integral, over its peak, and the mean and the
-        variance of ``e^v`` for ``v`` from the peak."""
-        width = right - left
-        v = left[:, None] + width[:, None] * np.linspace(0.0, 1.0, nodes)
-        grown = np.exp(v)
-        p = np.exp(
-            -rate[:, None] * (grown - 1.0 - v) - v**2 / (2.0 * t[:, None])
-        )
-        total = p.sum(axis=1)
-        one = np.einsum("ij,ij->i", p, grown) / total
-        off = grown - one[:, None]
-        two = np.einsum("ij,ij,ij->i", p, off, off) / total
-        whole = np.log(total * width / (nodes - 1))
-        return np.stack([whole, one, two, np.zeros(one.size)])
-
-    def from_zero(self, m: NDArray, at: NDArray) -> NDArray:
-        t, d = at[:, None], self.h.n - m
-        by = np.where(m > 0, m, 1.0)
-        fallen = np.log1p(t * m)
-        first = 0.5 * np.sum(d**2 * t - fallen, axis=1)
-        share = np.minimum(t, 0.25 / by)
-        extra = np.minimum(
-            0.5 * m * t**2 - t + fallen / by, 0.25 * (t - fallen / by)
-        )
-        extra = np.where(m > 0, extra / (1.0 - share), 0.0)
-        extra = np.where(share < 1.0, extra, np.where(m > 0, np.inf, 0.0))
-        more = 0.5 * np.sum(np.maximum(extra, 0.0), axis=1)
-        return np.maximum(first[:-1], first[1:]) + more[1:]
-
-    def runs_off(self, phi: NDArray) -> "float | None":
-        n = self.h.n[self.h.n > 0]
-        best = _own_rates(self.h, phi)
-        return None if best is None else best + float(np.sum(gammaln(n)))
-
-    def far(self, theta: NDArray) -> NDArray:
-        some = np.count_nonzero(self.h.n)
-        return -0.5 * some * np.log(2.0 * np.pi * theta)
-
-
-class _Stable(_Family):
-    """What the inverse Gaussian frailty tends to as its variance runs off,
-    ``A`` times that variance held: the positive stable law of index 1/2, of
-    Laplace transform ``exp(-sqrt(2 A))``. Its scale is part of ``A``."""
-
-    @staticmethod
-    def chain(
-        n: NDArray, k: NDArray, A: NDArray, first: NDArray
-    ) -> "tuple[NDArray, NDArray, NDArray]":
-        """From the mean ``first`` of ``u`` given no event, the mean and the
-        variance given ``n``, and the log of the product of the means given
-        0 to ``n - 1``: ``E[u^2]`` given ``j`` events is the mean given ``j``
-        times that given ``j + 1``, and the density's derivative gives it
-        from the mean. ``k`` is ``1 / theta`` in the density ``u^(-3/2)
-        exp(-A u - k (u + 1 / u) / 2)``, and ``A`` has the ``k u / 2``."""
-        mean = np.broadcast_to(first, A.shape).copy()
-        logs = np.zeros(A.shape)
-        most = int(n.max(initial=0.0))
-        for j in range(most):
-            more = np.flatnonzero(n > j)
-            r = mean[:, more]
-            logs[:, more] += np.log(r)
-            mean[:, more] = ((j + 0.5) * r + 0.5 * k) / (A[:, more] * r)
-        after = ((n + 0.5) * mean + 0.5 * k) / (A * mean)
-        return mean, mean * (after - mean), logs
-
-    def _chain(self, A: NDArray) -> "tuple[NDArray, NDArray, NDArray]":
-        one = np.ones((len(A), 1))
-        return self.chain(self.h.n, one, A, 1.0 / np.sqrt(2.0 * A))
-
-    def psi(self, A: NDArray, theta: NDArray) -> NDArray:
-        return self._chain(A)[2] - np.sqrt(2.0 * A)
-
-    def moments(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, NDArray]":
-        mean, spread, _ = self._chain(A)
-        return mean, spread
-
-    def kept(self, A: NDArray, theta: NDArray) -> NDArray:
-        return np.zeros((len(A), 0))
-
-
-class InverseGaussian(_Concave):
-    """An inverse Gaussian frailty of mean 1 and variance ``theta``."""
-
-    def terms(
-        self, A: NDArray, theta: NDArray
-    ) -> "tuple[NDArray, NDArray, NDArray, NDArray]":
-        n, k = self.h.n, 1.0 / theta
-        root = np.sqrt(1.0 + 2.0 * theta * A)
-        mean, spread, logs = _Stable.chain(n, k, A + 0.5 * k, 1.0 / root)
-        psi = logs - 2.0 * A / (1.0 + root)
-        slope = k**2 * (mean - 1.0) - k * (n - A * mean)
-        return psi, mean, spread, slope
-
-    def from_zero(self, m: NDArray, at: NDArray) -> NDArray:
-        fine = np.unique(np.r_[np.linspace(0.0, at[-1], 25), at])
-        s0, s1, n = fine[:-1, None], fine[1:, None], self.h.n
-        pairs = 0.5 * n * (n - 1.0)
-        # Where the best B is, for the variances from s0 to s1
-        low, high = np.zeros((s0.size, m.size)), 2.0 * m
-        for _ in range(6):
-            x0, x1 = s0 * low, s1 * high
-            y0, y1 = 0.5 * x0, 0.5 * x1
-            least = np.minimum(x0 / (1.0 + x0) ** 2, x1 / (1.0 + x1) ** 2)
-            up = m + m * y1 / (1.0 + y1) - n * x0 / (1.0 + x0)
-            down = m + m * y0 / (1.0 + y0) - n * x1 / (1.0 + x1)
-            up = up - pairs * s0 * least
-            down = down - pairs * s1 * x1 / (1.0 + x0) ** 2
-            low, high = np.maximum(low, down), np.minimum(high, up)
-        slope = (
-            0.5 * m * high / (1.0 + 0.5 * s0 * high)
-            - n * low / (1.0 + s1 * low)
-            + pairs / (1.0 + s0 * low) ** 2
-        ).sum(axis=1)
-        height = np.r_[0.0, np.cumsum(slope * np.diff(fine))]
-        place = np.searchsorted(fine, at)
-        return np.array(
-            [height[a : b + 1].max() for a, b in zip(place, place[1:])]
-        )
-
-    def runs_off(self, phi: NDArray) -> "float | None":
-        found = _Stable(self.h).ceilings(phi[None], np.ones(1))
-        return None if found is None else float(found.value[0] + found.short[0])
-
-    def far(self, theta: NDArray) -> NDArray:
-        return self.h.G / theta
-
-
-# ---------------------------------------------------------------------------
-# The proof
-# ---------------------------------------------------------------------------
-class Verdict(NamedTuple):
-    """What :func:`prove` found."""
-
-    #: The most that the log-likelihood is anywhere above the fit's, or
-    #: ``None`` where that is not proven.
-    gap: "float | None"
-    #: Coordinates and a variance that are better than the fit's, by more
-    #: than :data:`PROVEN_WITHIN`, where they turned up.
-    better: "tuple[NDArray, float] | None"
-    #: Why there is no proof.
-    why: str = ""
-    #: How many ceilings it took.
-    tried: int = 0
-
-
-def prove(family: _Family, phi: NDArray, theta: float) -> Verdict:
-    """Whether the log-likelihood of ``family`` is nowhere more than
-    :data:`PROVEN_WITHIN` above its value at ``(phi, theta)``."""
-    with np.errstate(all="ignore"):
-        return _prove(family, np.asarray(phi, dtype=float), float(theta))
-
-
-def _reach(family: _Family, zero: Ceilings, target: float) -> float:
-    """How far the ceiling taken at a variance of 0 is below ``target``."""
-    room = target - float(zero.value[0] + zero.short[0])
-    if not room >= 0:
-        return 0.0
-    # (its derivatives at 0 are of the order of the squares of the counts)
-    unit = 1.0 / max(1.0, float(np.max(zero.mixed)), float(family.h.n.max()))
-    grid = np.r_[0.0, unit * 1.3 ** np.arange(-60.0, 24.0)]
-    fine = family.above(zero, grid[None])[0] <= room
-    return float(grid[fine.size if fine.all() else int(np.argmin(fine))])
-
-
-def _knots(
-    theta: float, bend: float, curve: float, begin: float, end: float
-) -> NDArray:
-    """Where to take the first ceilings, from ``begin`` to ``end``: a ceiling
-    rises by ``bend / 2`` times the square of the distance from where it is
-    taken, and the best log-likelihood falls by ``curve / 2`` times the
-    square of that from ``theta``. So they can be further apart the further
-    out they are, by a factor."""
-    bend, curve = max(bend, 1e-300), max(curve, 1e-300)
-    # (0.7 of what a parabola allows)
-    share = min(0.7 * np.sqrt(curve / bend), 0.55)
-    start = np.sqrt(1.6 * PROVEN_WITHIN / bend) * (1.0 + share)
-    if theta == 0:
-        start = begin
-    factor = (1.0 + share) / (1.0 - share)
-
-    def offsets(furthest: float) -> NDArray:
-        if not 0 < start < furthest:
-            return np.zeros(0)
-        count = int(np.log(furthest / start) / np.log(factor)) + 1
-        out = start * factor ** np.arange(min(count, _MOST))
-        return out[out < 0.9 * furthest]
-
-    down = theta - offsets(theta - begin)
-    first = [begin] if 0 < begin < theta else []
-    return np.unique(np.r_[first, down, theta + offsets(end - theta), end])
-
-
-def _prove(family: _Family, phi: NDArray, theta: float) -> Verdict:
-    start = float(
-        family.value(family.h.at(phi[None]), np.array([[theta]]))[0]
-    )
-    target = start + PROVEN_WITHIN
-    both = np.array([0.0, theta])[0 if theta > 0 else 1 :]
-    first = family.ceilings(np.tile(phi, (both.size, 1)), both)
-    if first is None:
-        return Verdict(None, None, "no ceiling at the fit's variance")
-    better = _higher(first, target)
-    if better is not None:
-        return better
-    here = first.taken(np.array([both.size - 1]))
-    off = family.runs_off(here.phi[0])
-    if off is None:
-        return Verdict(None, None, "no ceiling for a variance that runs off")
-    # From where on the variance is too large
-    end = _falls_to(family, start - off, max(theta, 1e-3))
-    if end is None:
-        return Verdict(None, None, "no ceiling for a variance that runs off")
-    begin = _reach(family, first.taken(np.array([0])), target)
-    if theta > 0:
-        end = max(end, 1.001 * theta)
-        # How the best log-likelihood falls, from its value a step away
-        near = min(1e-2 * theta, 0.5 * (end - theta))
-        aside = family.ceilings(here.phi, np.array([theta + near]))
-        if aside is None:
-            return Verdict(None, None, "no ceiling at a variance")
-        drop = float(here.value[0] - aside.value[0])
-        curve = 2.0 * max(drop, 1e-2 * PROVEN_WITHIN) / near**2
-        bend = float(family.bend(here)[0])
-    else:
-        curve = bend = 1.0
-        end = max(end, begin)
-    knots = _knots(theta, bend, curve, min(begin, 0.999 * theta or end), end)
-    taken, most = first, 0.0
-    done: set = set()
-    for _ in range(_ROUNDS):
-        if taken.theta.size + knots.size > _MOST:
-            break
-        nearest = np.abs(knots[:, None] - taken.theta).argmin(axis=1)
-        new = family.ceilings(taken.phi[nearest], knots)
-        if new is None:
-            return Verdict(
-                None, None, "no ceiling at a variance", taken.theta.size
-            )
-        taken = taken.joined(new)
-        better = _higher(taken, target)
-        if better is not None:
-            return better
-        left, right = taken.theta[:-1], taken.theta[1:]
-        at = np.array(
-            [k for k, ab in enumerate(zip(left, right)) if ab not in done],
-            dtype=int,
-        )
-        # Both ceilings on the way from one variance to the next
-        grid = left[at, None] + (right - left)[at, None] * _BETWEEN
-        grid[:, -1] = right[at]
-        height = np.minimum(
-            *(
-                family.above(taken.taken(side), grid)
-                + (taken.value + taken.short)[side][:, None]
-                for side in (at, at + 1)
-            )
-        ).max(axis=1)
-        fine = height <= target
-        done |= set(zip(left[at[fine]], right[at[fine]]))
-        most = max(most, float(height[fine].max(initial=start)) - start)
-        if fine.all():
-            gap = not_below_rounding(most, max(abs(start), family.h.size))
-            return Verdict(gap, None, "", taken.theta.size)
-        a, b = left[at[~fine]], right[at[~fine]]
-        # Halfway, by how far each is from the fit
-        near_, far = np.abs(a - theta), np.abs(b - theta)
-        inner = np.sqrt(near_ * far)
-        inner = np.where(inner > 0, inner, 0.25 * np.maximum(near_, far))
-        knots = np.where(b <= theta, theta - inner, theta + inner)
-        knots = np.where((knots > a) & (knots < b), knots, 0.5 * (a + b))
-        if np.any((knots <= a) | (knots >= b)):
-            break
-    return Verdict(None, None, "too many ceilings", taken.theta.size)
-
-
-def _higher(taken: Ceilings, target: float) -> "Verdict | None":
-    """The verdict where one of the points is better than the fit."""
-    best = int(np.argmax(taken.value))
-    if not taken.value[best] > target:
-        return None
-    found = taken.phi[best], float(taken.theta[best])
-    return Verdict(None, found, "a better fit", taken.theta.size)
-
-
-def _falls_to(family: _Family, level: float, start: float) -> "float | None":
-    """A variance from which ``family.far`` is below ``level``, not much
-    above the first."""
-    grid = start * 2.0 ** np.arange(-8, 200)
-    below = np.zeros(0, dtype=bool)
-    for at in range(0, grid.size, 26):
-        below = family.far(grid[at : at + 26]) < level
-        if below.any():
-            break
-    if not below.any():
-        return None
-    k = at + int(np.argmax(below))
-    fine = grid[k] * np.linspace(0.5, 1.0, 9)[1:]
-    return float(fine[np.argmax(family.far(fine) < level)])
-
-
-# ---------------------------------------------------------------------------
-# The models
-# ---------------------------------------------------------------------------
 class Line(NamedTuple):
     """The coordinates ``(a, b)`` of a baseline whose log intensity is a
     straight line, on a scale of its own."""
@@ -1142,6 +71,20 @@ def line_of(dist: Any, last: float, span: float) -> "Line | None":
     return Line(v, to, back)
 
 
+def histories(S: NDArray, n: NDArray, windows: Windows) -> "Histories | None":
+    """The :class:`Histories` of the clusters that were watched for some
+    time; ``None`` where one that was not has an event, or where a count is
+    not a whole number."""
+    some = windows.high > windows.low
+    windows = Windows(*(np.asarray(part)[some] for part in windows))
+    watched = np.isin(np.arange(n.size), windows.cluster)
+    if not (np.all(watched | (n == 0)) and np.all(n == np.round(n))):
+        return None
+    if not n.sum() > 0:
+        return None
+    return Histories(S, n, windows)
+
+
 def shared_histories(
     dist: Any, layout: Any, Z: NDArray
 ) -> "tuple[Histories, Line] | None":
@@ -1155,7 +98,7 @@ def shared_histories(
     line = line_of(dist, last, span)
     if line is None:
         return None
-    m, p = Z.shape
+    m = len(Z)
     X = np.column_stack([np.ones(m), np.zeros(m), Z])
     low, high = line.v(start), line.v(end)
     S = np.r_[event.sum(), high[event].sum(), Z[event].sum(axis=0)]
@@ -1166,11 +109,166 @@ def shared_histories(
         & np.all(Z[1:] == Z[:-1], axis=1)
     )
     first = np.flatnonzero(np.r_[True, ~goes_on])
-    windows = Windows(
-        low[first],
-        high[np.r_[first[1:], m] - 1],
-        X[first],
-        np.ones(first.size, dtype=int),
-        layout.group[first],
+    found = histories(
+        S,
+        layout.n_events,
+        Windows(
+            low[first],
+            high[np.r_[first[1:], m] - 1],
+            X[first],
+            np.ones(first.size, dtype=int),
+            layout.group[first],
+        ),
     )
-    return Histories(S, layout.n_events, windows), line
+    return None if found is None else (found, line)
+
+
+#: The most clusters whose log-normal frailty is proven at every fit: each
+#: takes a quadrature at every step. Of more, :func:`check_shared` tells.
+_LOGNORMAL_AT_A_FIT = 300
+
+
+def too_many_at_a_fit(family: str, clusters: int) -> bool:
+    """Whether the proof is left for :func:`check_shared`."""
+    return family == "lognormal" and clusters > _LOGNORMAL_AT_A_FIT
+
+
+def check_shared(model: Any) -> Verdict:
+    """:func:`prove_shared` of a fitted ``SharedFrailtyModel``, whatever its
+    size. ``better``, if there is any, is ``(params, theta)``."""
+    lik = getattr(model, "_lik", None)
+    if lik is None or lik.n_frailty != 1:
+        return Verdict(None, None, "the model was restored without its data")
+    if model.maximum not in PASSED_CHECKS:
+        return Verdict(None, None, "the fit did not pass its checks")
+    params = np.asarray(model.params, dtype=float)
+    kept = np.flatnonzero(~np.isnan(params[lik.k + 1 :]))
+    free = np.r_[np.arange(lik.k + 1), lik.k + 1 + kept]
+    sd = lik.Z[:, kept].std(axis=0) if kept.size else np.ones(0)
+    unit = np.r_[np.ones(lik.k + 1), sd]
+    told = prove_shared(
+        lik.dist,
+        lik.layout,
+        lik.Z[:, kept] / sd,
+        params[free] * unit,
+        model.family,
+    )
+    if told.better is None:
+        return told
+    better = params.copy()
+    better[free] = told.better[0] / unit
+    return told._replace(better=(better, told.better[1]))
+
+
+def prove_shared(
+    dist: Any, layout: Any, Z: NDArray, params: NDArray, family: str
+) -> Verdict:
+    """What is proven of a shared-frailty fit's ``params``, ``(*baseline,
+    theta, *coefficients)`` with the covariates ``Z``: the most that the
+    log-likelihood is higher anywhere, or better parameters."""
+    law = _LAWS.get(family)
+    found = shared_histories(dist, layout, Z)
+    if law is None or found is None or not np.all(np.isfinite(params)):
+        return Verdict(None, None, "not a likelihood of this form")
+    h, line = found
+    with np.errstate(all="ignore"):
+        phi = np.r_[line.to(params[:2]), params[3:]]
+        verdict = prove(law(h, _edge_of(dist, h, 1)), phi, params[2])
+        if verdict.better is None:
+            return verdict
+        at, theta = verdict.better
+        better = np.r_[line.back(at[:2]), theta, at[2:]]
+    return verdict._replace(better=(better, theta))
+
+
+def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
+    """The position ``slope`` of a power law's shape, where its likelihood
+    does not fall away as the shape goes to 0: nothing was watched from age
+    0 with it. Empty for any other."""
+    base = _process_of(dist)
+    if base is None or not base.positive:
+        return ()
+    low = h.windows.low[h.windows.slope == slope]
+    return (slope,) if np.all(np.isfinite(low)) else ()
+
+
+def cause_histories(
+    h: Any, dists: list, Z: NDArray, event_Z: list, kept: NDArray
+) -> "tuple[Histories, list] | None":
+    """The :class:`Histories` of ``CauseSpecificFrailty`` (its
+    ``CauseHistories``, ``h``), whose ``phi`` is each type's ``(a, b,
+    *coefficients)`` in turn, or ``(a, *coefficients)`` for a constant rate,
+    with the types' :class:`Line` (``None`` for that)."""
+    # (an item with no entry given is watched from 0)
+    start = np.where(np.isfinite(h.start), h.start, 0.0)
+    last = float(h.end.max())
+    span = last - float(start.min())
+    if not (np.isfinite(span) and span > 0):
+        return None
+    lines: list = []
+    for dist in dists:
+        constant = type(dist).__name__ == "HPP" and type(
+            dist
+        ).__module__.endswith("parametric.hpp")
+        line = None if constant else line_of(dist, last, span)
+        if line is None and not constant:
+            return None
+        lines.append(line)
+    q, m = kept.size, h.end.size
+    d = sum((1 if line is None else 2) + q for line in lines)
+    S = np.zeros(d)
+    parts, at = [], 0
+    for line, times, Zk in zip(lines, h.times, event_Z):
+        k = 1 if line is None else 2
+        X = np.zeros((m, d))
+        X[:, at] = 1.0
+        X[:, at + k : at + k + q] = Z[:, kept]
+        S[at] = times.size
+        S[at + k : at + k + q] = Zk[:, kept].sum(axis=0)
+        if line is None:
+            low, high = start / span, h.end / span
+        else:
+            low, high = line.v(start), line.v(h.end)
+            S[at + 1] = line.v(times).sum()
+        slope = np.full(m, -1 if line is None else at + 1)
+        parts.append((low, high, X, slope, np.arange(m)))
+        at += k + q
+    windows = Windows(*(np.concatenate(part) for part in zip(*parts)))
+    found = histories(S, h.N, windows)
+    return None if found is None else (found, [span, *lines])
+
+
+def prove_causes(lik: Any, kept: NDArray, params: NDArray) -> Verdict:
+    """What is proven of the ``params`` of a ``CauseSpecificFrailty``, on the
+    scale of its likelihood ``lik``: as :func:`prove_shared`. The covariates
+    ``kept`` have coefficients."""
+    found = cause_histories(lik.h, lik.dists, lik.Z, lik.event_Z, kept)
+    if found is None:
+        return Verdict(None, None, "not a likelihood of this form")
+    h, (span, *lines) = found
+    edges: tuple = ()
+    phi: list = []
+    with np.errstate(all="ignore"):
+        for dist, line, (base, coef) in zip(lik.dists, lines, lik.parts):
+            if line is None:
+                phi.append(np.log(params[base] * span))
+            else:
+                at = sum(part.size for part in phi) + 1
+                edges += _edge_of(dist, h, at)
+                phi.append(line.to(params[base]))
+            phi.append(params[coef][kept])
+        verdict = prove(Gamma(h, edges), np.concatenate(phi), params[-1])
+        if verdict.better is None:
+            return verdict
+        at, theta = verdict.better
+        out = np.zeros(params.size)
+        out[-1] = theta
+        k = 0
+        for line, (base, coef) in zip(lines, lik.parts):
+            if line is None:
+                out[base], k = np.exp(at[k : k + 1]) / span, k + 1
+            else:
+                out[base], k = line.back(at[k : k + 2]), k + 2
+            out[coef.start + kept] = at[k : k + kept.size]
+            k += kept.size
+    return verdict._replace(better=(out, theta))
