@@ -148,8 +148,14 @@ from SurPyval's fit).
 |---|---|---|---|---|
 | Goel-Okumoto | 60 | 56, and 4 with the top at the limit (SurPyval refuses those 4 too) | 0 | 4e-14 |
 | Kijima I | 50 | 44 | 1 below `B`; 4 with `q` past 1e304; 1 with too few failures | 6e-14 |
-| Gamma frailty | 26 | 26 | 0 | 1e-13 |
+| Gamma frailty | 26 | 26 | 0 | 1.2e-13 |
 
 On the five Kijima samples of the "no proof" column that are below `B` or run off,
 and one more whose top is proven at `q = 4e162`, SurPyval's own fit ends at a `q`
 from 1e162 to 1e307; five say "unverified" and the one at 4e162 "not proven".
+
+`check_charts.py` compares the formula of *every* chart with that same likelihood
+at random points of it, and the ceilings for what is outside with it at random
+points outside in `beta`. On 12 Kijima and 8 frailty samples (4,440 points in the
+charts): each value is in its chart's range (or below it, for the two ceilings of
+the Kijima strip), and nothing outside comes within 4.7 of its ceiling.

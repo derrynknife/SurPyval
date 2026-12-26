@@ -59,9 +59,9 @@ Two formulas for the same thing: `intersect(a, b)`.
   wide one way as the other: logs of positive parameters, the log of the
   characteristic life.
 - **Divide the ages** by a typical one first.
-- **`log_sum_exp(z)`, not `log(exp(z).sum())`**: its second derivatives were a
-  hundred to a thousand times closer in the Kijima case, and the search took a
-  fifth of the boxes.
+- **`log_sum_exp(z)`, not `log(exp(z).sum())`**: its second derivatives were 20
+  to 1,000 times closer in the Kijima case, and the search took a fifth of the
+  boxes.
 - **Cancel by hand** what cancels: a range does not know that `beta sum(log x)`
   and `N log(sum x^beta)` nearly do. Measure logs from their own mean.
 - **A chart for each end.** Where a parameter runs off, `1 / q` or `log q`, in
@@ -91,8 +91,8 @@ One core, seconds, one sample a size (`times.py`). The fit's time is SurPyval's.
 | Case | parameters searched | rows | fit | proof | boxes |
 |---|---|---|---|---|---|
 | Goel-Okumoto | 1 | 30 / 3,000 / 30,000 | 0.02 / 0.01 / 0.06 | 0.08 / 0.12 / 0.11 | 6 to 16 |
-| Kijima I | 2 | 12 / 60 / 300 | 0.1 | 0.8 / 1.7 / 6.7 | 1,200 to 2,500 |
-| Gamma frailty | 3 | 30 / 100 / 300 | 0.05 | 2.5 / 5.3 / 14 | 17,000 to 26,000 |
+| Kijima I | 2 | 60 / 300 / 1,500 | 0.07 / 0.09 / 0.18 | 1.7 / 6.7 / 39 | 1,700 to 4,500 |
+| Gamma frailty | 3 | 100 / 300 / 1,000 | 0.05 | 5.3 / 14 / 46 | 23,000 to 26,000 |
 | Offset, local | 3 | 300 / 3,000 / 30,000 | 0.04 / 0.06 / 0.16 | 0.01 / 0.04 / 0.5 | - |
 | Two Weibulls, local | 5 | 300 / 3,000 / 30,000 | 0.2 / 0.3 / 1.0 | 0.04 / 0.13 / 1.8 | - |
 
@@ -105,7 +105,7 @@ as that.
 hardly do. From the times above, on request:
 
 - one parameter: any number of rows;
-- two: some thousands of rows in a minute or so;
+- two: about two thousand rows in a minute;
 - three: about a thousand rows in a minute;
 - four with a whole parameter space: not tried on a real model. Ten times the boxes
   or more; expect hundreds of rows in minutes, if the model is well written;
