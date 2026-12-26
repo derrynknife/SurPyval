@@ -36,7 +36,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize
-from scipy.special import lambertw
+from scipy.special import gammaln, lambertw
 
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.warnings import caller_stacklevel
@@ -732,7 +732,10 @@ def most_likely(data: Any) -> tuple[float, npt.NDArray] | None:
         if not np.isfinite(nll):
             return None
         params = [float(a), np.exp(at[0]) / plane.T, np.expm1(at[1])]
-    return -float(nll), np.array(params)
+    # (the plane leaves out the counts' factorials)
+    return -float(nll) - float(np.sum(gammaln(plane.counts + 1))), np.array(
+        params
+    )
 
 
 def inflection_region(model: Any, *args: Any, **kwargs: Any) -> Any:

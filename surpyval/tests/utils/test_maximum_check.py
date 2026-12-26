@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.recurrent import LloydLipow
 from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
@@ -80,6 +81,8 @@ def not_proven():
 
 def test_every_entry_of_the_table_can_be_called():
     classes = {case.model_class.rpartition(".")[2] for case in CASES}
+    # (the fits to failures and trials by stage are no case of the suite)
+    classes.add(type(LloydLipow.fit([5, 3, 1], [9, 9, 9])).__name__)
     for entry in PROOFS:
         assert entry.model in classes, f"{entry.model}: no such fitted model"
         assert set(entry.measures) <= set(MEASURES)
