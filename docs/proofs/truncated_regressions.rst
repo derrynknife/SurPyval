@@ -424,7 +424,7 @@ any :math:`0 < \epsilon < 1`,
     (1 - \epsilon) t_0 t_0' - (1/\epsilon - 1) \Delta^2 e e' \;\le\; t t' \;\le\;
     (1 + \epsilon) t_0 t_0' + (1 + 1/\epsilon) \Delta^2 e e' . \qquad (1)
 
-**Lemma 14** (*logistic*). *With* :math:`c = (x_i, v)` *and* :math:`\pi(z) = e^z / (1 + e^z)^2`,
+**Lemma 14.** (*logistic*). *With* :math:`c = (x_i, v)` *and* :math:`\pi(z) = e^z / (1 + e^z)^2`,
 *a term* :math:`w \zeta(z_v)` *has the second derivative* :math:`w \pi(z) c c'`. :math:`\pi`
 *falls with* :math:`|z|`, *so over* :math:`E` *it is between its values at* :math:`|\hat z| + R
 |S'c|` *and* :math:`\max(|\hat z| - R |S'c|, 0)`. :math:`\log b` *has* :math:`-1/b^2`, *and*
@@ -435,7 +435,7 @@ variance is :math:`w^2 (1/(4 y^2) - 1 / (4 \sinh^2 y))`. Its slope in :math:`y` 
 :math:`\cosh y / \sinh^3 y - 1 / y^3`, which is not above 0, as :math:`(\sinh y / y)^3 \ge
 \cosh y` (Lazarević's inequality). :math:`\blacksquare`
 
-**Lemma 15** (*smallest value*). *With* :math:`\Delta(v) = R |S'(x_i, v)|`:
+**Lemma 15.** (*smallest value*). *With* :math:`\Delta(v) = R |S'(x_i, v)|`:
 
 *(a)* :math:`-H_{ls}` *has the second derivative* :math:`-\int_l^s e^{\mu + b v} (x_i, v)(x_i,
 v)' dv`, *and over* :math:`E` *that is at most* :math:`e^{-\max(\Delta(A), \Delta(s))}` *times its
@@ -458,7 +458,7 @@ H/2 + 1 - (H/2)\coth(H/2)` has a slope of at most :math:`1/2`. :math:`J'` rises 
 between its values at the ends of the range of :math:`b`; :math:`J''` falls, by Lemma 14.
 :math:`\blacksquare`
 
-**Lemma 16** (*normal*). *The second derivative of* :math:`I_{AB}` *is the covariance matrix* :math:`C` *of*
+**Lemma 16.** (*normal*). *The second derivative of* :math:`I_{AB}` *is the covariance matrix* :math:`C` *of*
 :math:`F = (x_i v, v^2 / 2)` *in* :math:`(A, B)`. *Let* :math:`\omega(v)` *be the density there at*
 :math:`\hat\theta` *and* :math:`D(v) = R |S'F(v)|`. *Then all over* :math:`E`
 
@@ -523,7 +523,7 @@ slope is 0. It would be in a cell of neither sort. :math:`\blacksquare`
 
 The slopes on a cell are bounded in two ways.
 
-**Lemma 17** (*slopes as numbers*). *On a cell with* :math:`\mu` *of a row between two values and* :math:`b` *between
+**Lemma 17.** (*slopes as numbers*). *On a cell with* :math:`\mu` *of a row between two values and* :math:`b` *between
 two, the row's slopes in* :math:`\mu` *and* :math:`b` *are between bounds that are found from these, for a row all of
 whose finite ages are at least 0:*
 
@@ -544,7 +544,7 @@ not below 0 where both rise, that is for :math:`v \ge 0`; the same for :math:`v^
 :math:`h - z h'` is above 0 by Lemma 11, and its slope :math:`-z h''` makes it highest at 0, where it is
 :math:`\sqrt{2/\pi}`. :math:`\blacksquare`
 
-**Lemma 18** (*slopes far out*). *Let a direction leave* :math:`b` *alone and move the predictor of the rows with the
+**Lemma 18.** (*slopes far out*). *Let a direction leave* :math:`b` *alone and move the predictor of the rows with the
 covariates* :math:`x_g` *by* :math:`w_g = x_g' d`. *On the points at which each* :math:`\mu_g` *with* :math:`w_g \ne 0` *has
 the sign of* :math:`w_g`, *or is 0,*
 
@@ -600,7 +600,7 @@ inside. (For one sample a rule is one time.) The covariates have *full rank* if 
 :math:`x_i' \kappa = 0` for every row. Without that some coefficients cannot be told apart, and there is no single best
 answer whatever the ages; those columns are to be left out first.
 
-**Theorem 6** (*there is none*). *There is no highest point*
+**Theorem 6.** (*there is none*). *There is no highest point*
 
 *(a) if some rule explains every row and some row is an exact failure:* :math:`\ell` *has no upper limit. Nor if some rule
 explains every row with* :math:`s_i < t_i` *for each that starts inside and* :math:`t_i < e_i` *for each that ends inside:*
@@ -632,7 +632,7 @@ r`, take the stretch before :math:`s` of length :math:`1 / (b \max(1, h_1))` cut
 :math:`1 + \log \max(1/(s - l), b \max(1, h_1))`; and :math:`h_1` is at most 1 for the logistic and the smallest value's law, and :math:`1 +
 |z_s|` for the normal. :math:`\blacksquare`
 
-**Theorem 7** (*enough*). *There is a highest point if these three hold.*
+**Theorem 7.** (*enough*). *There is a highest point if these three hold.*
 
 1. *For every* :math:`\kappa \ne 0` *some row has* :math:`x_i' \kappa > 0`, *no late entry* (:math:`l_i = -\infty`) *and a finite*
    :math:`s_i`; *or* :math:`x_i' \kappa < 0`, *no upper end of its window* (:math:`r_i = \infty`) *and a finite* :math:`e_i`.
@@ -661,7 +661,7 @@ page the row adds at most :math:`n_i (C - c R)`, :math:`c > 0`. A row that ends 
 In both cases one row falls by a multiple of :math:`R` and the others gain no more than a multiple of :math:`\log R`. So :math:`\ell \to
 -\infty`. :math:`\blacksquare`
 
-**Corollary 1** (*exact both ways*). *Let some row be an exact failure, and let the units without a window that failed at a known age, or between
+**Corollary 1.** (*exact both ways*). *Let some row be an exact failure, and let the units without a window that failed at a known age, or between
 two known ages, have covariates of full rank. Then there is a highest point if and only if no rule explains every row.*
 
 *Proof.* Each unit named has :math:`l = -\infty`, :math:`r = \infty` and finite :math:`s` and :math:`e`, and for every :math:`\kappa \ne 0` one of
@@ -672,25 +672,25 @@ the covariates' effects apart, and no straight line through the (log) ages that 
 0 that failed at 2 and at 3, and one with a covariate of 1 that failed at 4, are just enough. Without the one that failed at 3 it is one too
 few: the rule that gives 2 and 4 explains the other two.
 
-**Corollary 2** (*late entry only*). *Let no window have an upper end. There is a highest point if some failure has a known age, no rule explains every
+**Corollary 2.** (*late entry only*). *Let no window have an upper end. There is a highest point if some failure has a known age, no rule explains every
 row, and there is no* :math:`\kappa \ne 0` *with* :math:`x_i' \kappa \ge 0` *for each unit that failed by a known age and* :math:`x_i' \kappa \le 0` *for
 each unit watched from the start that is not only known to have failed by some age.*
 
 *Proof.* These are 1 to 3 of Theorem 7 for :math:`r_i = \infty`. :math:`\blacksquare`
 
-**Corollary 3** (*no windows*). *Let no unit have a window, and the covariates have full rank. If some row is an exact failure, there is a
+**Corollary 3.** (*no windows*). *Let no unit have a window, and the covariates have full rank. If some row is an exact failure, there is a
 highest point if and only if no rule explains every row and no* :math:`\kappa` *is as in Theorem 6 (b).*
 
 *Proof.* If 1 of Theorem 7 fails for some :math:`\kappa \ne 0`, each row that starts inside, that is with a finite :math:`s_i`, has :math:`x_i' \kappa \le
 0` and each that ends inside :math:`\ge 0`; with full rank that is Theorem 6 (b). :math:`\blacksquare`
 
-**Theorem 8** (*Exponential*). *With* :math:`b` *held at 1, 1 of Theorem 7 alone is enough for a highest point, and there is none in the case of Theorem 6 (b).
+**Theorem 8.** (*Exponential*). *With* :math:`b` *held at 1, 1 of Theorem 7 alone is enough for a highest point, and there is none in the case of Theorem 6 (b).
 So without windows, and with full rank, there is one if and only if no* :math:`\kappa` *is as there.*
 
 *Proof.* The case :math:`\beta = 0` of the proof of Theorem 7 with :math:`b = 1`; the proof of Theorem 6 (b), which leaves :math:`b` alone; and Corollary 3's.
 :math:`\blacksquare`
 
-**Theorem 9** (*zero-inflated*). *Let a share* :math:`f_0(x)` *of the units fail at 0, with the logit, probit or complementary log-log of it linear in covariates,
+**Theorem 9.** (*zero-inflated*). *Let a share* :math:`f_0(x)` *of the units fail at 0, with the logit, probit or complementary log-log of it linear in covariates,
 and let each row say whether its unit did: no unit is only known to have failed by some age, or seen through a window with an upper end, unless it entered after 0.
 Then the log-likelihood is* :math:`\ell_0 + \ell`: *that of the binary regression of "failed at 0" on the units that did not enter late, and that of this page on the
 units that did not fail at 0, with no parameter in common. There is a highest point if and only if both have one, a fit is short of it by the sum of what each part is, and*
@@ -703,7 +703,7 @@ the logit and the probit as logs of a log-concave law's chances, for the third t
 How many peaks
 --------------
 
-**Theorem 10** (*one at most*). *With covariates of full rank* :math:`\ell` *has at most one point with a slope of 0, and such a point is its only highest, if*
+**Theorem 10.** (*one at most*). *With covariates of full rank* :math:`\ell` *has at most one point with a slope of 0, and such a point is its only highest, if*
 
 *(a) the law is the smallest value's, and each row is an exact failure or a unit still running, in a window without an upper end; or*
 
@@ -720,7 +720,7 @@ is exact, or the exact ones are of lower rank, the finite ends stand in, as in t
 same :math:`z`. They are the same point if the ends' :math:`(x_i, v)` have full rank; if not, some :math:`(\kappa, \beta)` leaves :math:`\ell` as it is all along, and there is
 no single highest point. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
 
-**Theorem 11** (*exact both ways for these kinds, where every unit entered late too*). *Let the data be of the kind (a) or (b) of Theorem 10, with covariates of full rank. In the coordinates
+**Theorem 11.** (*exact both ways for these kinds, where every unit entered late too*). *Let the data be of the kind (a) or (b) of Theorem 10, with covariates of full rank. In the coordinates
 used there, let* :math:`\ell` *be continued to* :math:`b = 0`, *or* :math:`q = 0`, *by its limit: the laws there are those with a hazard that is constant in* :math:`v` *for (a), and with a
 density* :math:`e^{-\mu v}` *cut to the window for (b); a row whose window is open on the side where such a law has no end adds* :math:`-\infty`. *There is a highest point if and only if*
 
@@ -753,7 +753,7 @@ For an Exponential :math:`\ell` is concave in :math:`k` on the whole space, and 
 
 In words, for units that all entered late: *besides the two conditions on the covariates and the ages, the likelihood has to rise from the best law whose hazard is constant in the (log) age.*
 
-**Theorem 12** (*more than one*). *For each of the three laws there are regressions with a covariate, on units seen through windows, whose likelihood has two peaks at least. For the
+**Theorem 12.** (*more than one*). *For each of the three laws there are regressions with a covariate, on units seen through windows, whose likelihood has two peaks at least. For the
 logistic there is no limit to their number.*
 
 *Proof.* The one-sample page's Theorems 9a and 10 give data, and closed regions of :math:`(k_0, b)` that do not meet, in each of which :math:`\ell_1` is somewhere higher than

@@ -9,7 +9,9 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.regression import Eyring, Linear, Power
-from surpyval.univariate.regression._covering import maximum_of
+from surpyval.univariate.regression._covering import exists, maximum_of
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.theorems import is_read
 
 INF = np.inf
 
@@ -214,6 +216,64 @@ def test_what_is_not_covered_says_why(model, options, why):
     found = maximum_of(fitted)
     assert found.exists is None and found.verified is None
     assert why in found.why
+
+
+def _another_law():
+    class Mine(type(sp.Weibull)):
+        __module__ = "mine"
+
+    return sp.PH(Mine("Weibull"))
+
+
+@pytest.mark.parametrize(
+    "model, options, word",
+    [
+        (sp.WeibullPH, {"penalizer": 1.0}, "penalty"),
+        (sp.Distributional(sp.Weibull), {"penalizer": 1.0}, "penalty"),
+        (_another_law(), {}, "distribution of the user's own"),
+        (sp.WeibullPH, {"w": np.linspace(0.5, 1.5, 16)}, "weights"),
+        (sp.WeibullPH, {"fixed": {"coef_0": 0.0}}, "held"),
+    ],
+)
+def test_nothing_is_said_of_another_likelihood(model, options, word):
+    x, Z, c, tl, tr = data(5)
+    if model.name.startswith("Distributional"):
+        options = {**options, "covariates": {"alpha": [0]}}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fitted = model.fit(x, Z=Z, c=c, tl=tl, tr=tr, **options)
+    found = maximum_of(fitted)
+    assert found.exists is None and found.verified is None
+    assert word in found.why
+    assert fitted.maximum_check().status == "not known"
+
+
+def test_the_public_check_names_its_theorem():
+    model = fit(sp.WeibullPH, *data(5))
+    found = model.maximum_check()
+    assert found.status == "proven" and found.maximum_exists
+    assert found.gap <= 1e-6
+    # (named once the proof has been read)
+    name = "proofs/truncated_regressions: Theorem 4"
+    assert found.theorem == (name if is_read(name) else "")
+
+
+@pytest.mark.parametrize("model", [sp.WeibullPH, sp.LogNormalAFT])
+def test_the_rows_that_make_sure_of_a_best_answer(model):
+    # two ages in one group and one in the other, none of them truncated
+    x, Z, tr = [2, 3, 4, 5], [[0], [0], [1], [1]], [INF, INF, INF, 6]
+    none = [-INF] * 4
+    enough = fit(model, x, Z, None, none, tr)
+    assert enough.maximum_exists is True
+    assert enough.maximum_check().maximum_exists is True
+    # one of the two ages truncated: the rows alone do not say it
+    late = fit(model, x, Z, None, [-INF, 2, -INF, -INF], tr)
+    assert late.maximum_exists is not False
+    # nor where every unit of a group is truncated
+    group = fit(model, x, Z, None, none, [INF, INF, 7, 6])
+    assert exists(group) is None
+    with pytest.raises(NoFiniteMaximumError):
+        fit(model, [2, 4, 4], [[0], [1], [1]], None, none[:3], [INF, INF, 6])
 
 
 def test_work_that_runs_out_says_so():

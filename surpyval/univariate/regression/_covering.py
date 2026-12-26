@@ -37,6 +37,7 @@ rounded, and its last place is not asked about.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -47,7 +48,14 @@ from scipy.special import expit, log_expit, log_ndtr
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covering_laws import LAWS, Law, natural, standard
 from surpyval.utils.covering_proof import cover
+from surpyval.utils.maximum_check import (
+    OPTIONS,
+    MaximumCheck,
+    options_of,
+)
 from surpyval.utils.maximum_proof import concave_state
+from surpyval.utils.no_maximum_proof import Model, prove
+from surpyval.utils.theorems import is_read
 
 from ._no_maximum import (
     _LIFE_LINKS,
@@ -459,6 +467,9 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     """Whether the likelihood that ``model`` was fitted by has a maximum, and
     whether the fit is it.
 
+    A fit with a penalty, or a distribution or a covariate link of the user's
+    own, is of another likelihood than the one that is looked at: not known.
+
     ``work`` is the most cells times rows to look at: about a minute for the
     default. Where it runs out, or where the model is none of those above,
     nothing is said, and ``why`` has the reason.
@@ -481,6 +492,11 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     if model.kind == ACCELERATED_LIFE:
         # (the place of the life among the law's parameters)
         held.discard(model.model.life_parameter)
+    options = options_of(model) - {"fixed"}
+    if options:
+        # (the theorems are about the likelihood of the rows alone)
+        with_it = " and ".join(OPTIONS[key] for key in sorted(options))
+        return _unknown(f"it was fitted with {with_it}")
     if held or getattr(model.data, "w", None) is not None:
         return _unknown("a parameter is held, or the rows have weights")
     if model.kind == ACCELERATED_LIFE:
@@ -538,3 +554,124 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     if found.higher or gap > 1e-6:
         return Maximum(True, False, gap, params, float(max(higher, 0.0)))
     return Maximum(True, True, gap)
+
+
+#: The page of the proofs that :func:`check` rests on.
+_PAGE = "proofs/truncated_regressions"
+
+
+def _named(theorem: str) -> str:
+    """The name of a theorem of that page, once somebody has read it: until
+    then an answer says that it is argued."""
+    name = f"{_PAGE}: {theorem}"
+    return name if is_read(name) else ""
+
+
+def _full_rank(Z: Array) -> bool:
+    """Whether no mix of the columns of ``Z`` and a constant is 0 on every
+    row, in fractions."""
+    rows = {tuple(z) for z in Z.tolist()}
+    left = [[Fraction(1), *map(Fraction, row)] for row in sorted(rows)]
+    for j in range(Z.shape[1] + 1):
+        pivot = next((row for row in left if row[j]), None)
+        if pivot is None:
+            return False
+        left.remove(pivot)
+        left = [
+            [p - row[j] / pivot[j] * q for p, q in zip(row, pivot)]
+            for row in left
+        ]
+    return True
+
+
+def exists(model: Any) -> "tuple[bool | None, str, str] | None":
+    """Whether the rows alone show that there is a best answer (Theorem 7 of
+    ``docs/proofs/truncated_regressions.rst``, by its Corollary 1): where the
+    units without a window that failed at known ages, or between two, have one
+    by themselves. No rule explains every one of those then, and their
+    covariates have full rank; the other rows cannot take it away.
+
+    Examples
+    --------
+    >>> from surpyval import WeibullPH
+    >>> from surpyval.univariate.regression._covering import exists
+    >>> Z, inf = [0, 0, 1, 1], float("inf")
+    >>> exists(WeibullPH.fit([2, 3, 4, 5], Z=Z, tr=[inf, inf, inf, 6]))[0]
+    True
+    >>> exists(WeibullPH.fit([2, 3, 4, 5], Z=Z, tr=6)) is None
+    True
+    """
+    if model.kind not in _ENTERS or model.aliased.size or model._held():
+        return None
+    data = model.data
+    terms = _log_linear(model)
+    if terms is None or options_of(model) or data.w is not None:
+        return None
+    Z = np.asarray(data.Z, dtype=float)
+    rows = read_rows(data, Z, model.distribution.support)
+    whole = (rows.opens <= rows.start) & (rows.closes == np.inf)
+    rows = rows.kept(whole & rows.has_low & rows.has_high)
+    if not rows.exact.any() or not _full_rank(rows.Z):
+        return None
+    law = Model(
+        True, terms.spread, terms.log, True, concave=True, link=terms.link
+    )
+    if not prove(rows, law).exists:
+        return None
+    why = "the units without truncation that failed at known ages are enough"
+    return True, why, _named("Theorem 7" if terms.spread else "Theorem 8")
+
+
+def check(model: Any) -> MaximumCheck:
+    """:func:`maximum_of`, as an answer of ``model.maximum_check()``.
+
+    Examples
+    --------
+    >>> from surpyval import WeibullPH
+    >>> from surpyval.univariate.regression._covering import check
+    >>> x = [12, 15, 21, 25, 32, 38, 41, 55]
+    >>> Z = [0, 1, 0, 1, 0, 1, 0, 1]
+    >>> model = WeibullPH.fit(x, Z=Z, tl=[5, 5, 10, 10, 5, 5, 10, 10], tr=60)
+    >>> check(model).status
+    'proven'
+    """
+    found = maximum_of(model)
+    if found.verified and found.gap is not None:
+        answer = MaximumCheck.proven(found.gap, exists=found.exists)
+        return replace(answer, theorem=_named("Theorem 4"))
+    if found.exists is False:
+        answer = MaximumCheck.none(found.why)
+        return replace(answer, theorem=_named("Theorem 5"))
+    if found.verified is False:
+        better = _better(model, found.params)
+        if better > 0:
+            # (a value worked out at two points: no theorem is needed, but for
+            # there being a best one)
+            named = _named("Theorem 4") if found.exists else ""
+            answer = MaximumCheck.beaten(
+                found.params, better, exists=found.exists
+            )
+            return replace(answer, theorem=named)
+        why = "other parameters are better, too far out for the likelihood "
+        why += "here to be worked out at them"
+        if found.exists:
+            answer = MaximumCheck.exists(why)
+            return replace(answer, theorem=_named("Theorem 4"))
+        return MaximumCheck.not_known(why)
+    if found.exists is None and found.gap is not None:
+        answer = MaximumCheck.proven(found.gap, found.why, exists=None)
+        return replace(answer, theorem=_named("Theorem 4"))
+    return MaximumCheck.not_known(found.why)
+
+
+def _better(model: Any, params: "Array | None") -> float:
+    """By how much the model's own likelihood is higher at ``params`` than at
+    the fit; 0 where it is not, or cannot be worked out."""
+    if params is None or not np.all(
+        np.isfinite(np.delete(params, model.aliased.tolist()))
+    ):
+        return 0.0
+    with np.errstate(all="ignore"):
+        there = -float(model.model.neg_ll(model.data, *params))
+    by = there + float(model.neg_ll())
+    return by if np.isfinite(by) else 0.0
