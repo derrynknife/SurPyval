@@ -1636,26 +1636,7 @@ def _fit(
         if proof.gap is not None and maximum in PASSED_CHECKS:
             maximum, gap = reached(True, proven=True), proof.gap
 
-    a, b = d.clocks
-    if maximum == "no finite maximum":
-        warn_no_maximum(
-            f"k, what one unit of {b} is worth in {a}, runs off towards "
-            f"infinity (k = {k_hat:.4g}): the failures are explained by "
-            f"{b} alone, and {a} adds nothing",
-            "The reported k, its standard error and its bounds are "
-            "meaningless",
-            f"fit the distribution to {b} alone, or swap the clocks "
-            f"(fit({b}, {a})), where the same finding is k = 0",
-        )
-    elif maximum == "unverified":
-        warn_unverified("The equivalent-scale fit")
-    elif maximum == "local maximum":
-        warn_local_maximum(
-            f"the likelihood is higher still as k goes to infinity, where "
-            f"{b} alone explains the failures and {a} adds nothing",
-            "The answer is the best peak short of that",
-            f"compare it with the distribution fitted to {b} alone",
-        )
+    _say_maximum(maximum, k_hat, d.clocks)
 
     model = EquivalenceModel()
     model.dist = dist
@@ -1679,6 +1660,30 @@ def _fit(
         whole[np.ix_(estimated, estimated)] = model._covariance
         model._covariance = whole
     return model
+
+
+def _say_maximum(maximum: str, k_hat: float, clocks: Any) -> None:
+    """The warning of what the fit's answer is not."""
+    a, b = clocks
+    if maximum == "no finite maximum":
+        warn_no_maximum(
+            f"k, what one unit of {b} is worth in {a}, runs off towards "
+            f"infinity (k = {k_hat:.4g}): the failures are explained by "
+            f"{b} alone, and {a} adds nothing",
+            "The reported k, its standard error and its bounds are "
+            "meaningless",
+            f"fit the distribution to {b} alone, or swap the clocks "
+            f"(fit({b}, {a})), where the same finding is k = 0",
+        )
+    elif maximum == "unverified":
+        warn_unverified("The equivalent-scale fit")
+    elif maximum == "local maximum":
+        warn_local_maximum(
+            f"the likelihood is higher still as k goes to infinity, where "
+            f"{b} alone explains the failures and {a} adds nothing",
+            "The answer is the best peak short of that",
+            f"compare it with the distribution fitted to {b} alone",
+        )
 
 
 def _refuse_separated(d: _Data) -> None:
