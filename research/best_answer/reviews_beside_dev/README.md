@@ -13,7 +13,7 @@ Recurrent events with every event at the end of its cluster's watch (Theorem
 - `t20.py`: the least sum `T` in fractions, vertex by vertex, against the
   code's range for it; and a search of the likelihood where the code says that
   no point reaches the limit.
-- `peaks.py`, `prof.py`, `slope0.py`: the profile in the variance, to see
+- `peaks.py`, `prof_theta.py`, `slope0.py`: the profile in the variance, to see
   whether a refused sample has an ordinary peak.
 - `endn.py`: 48 samples of six kinds, by model and frailty, for a comparison of
   two versions.
