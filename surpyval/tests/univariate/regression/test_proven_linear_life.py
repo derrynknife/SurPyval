@@ -2,6 +2,8 @@
 log age: whether the fit is the maximum, against searches of a likelihood
 written here."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy import stats
@@ -10,6 +12,7 @@ from scipy.optimize import minimize
 import surpyval as sp
 from surpyval.life_models import GeneralLinear, Linear
 from surpyval.univariate.regression.accelerated_life import _linear_life
+from surpyval.utils.no_maximum import estimates_only
 
 LAWS = {
     "Weibull": stats.gumbel_l,
@@ -150,3 +153,19 @@ def test_the_gap_has_the_weights_as_given():
     model = sp.AcceleratedLife(sp.Weibull, Linear).fit(x, Z, w=w)
     assert model.maximum == "verified"
     np.testing.assert_allclose(model.maximum_gap, 1e-6 * w.mean())
+
+
+def test_a_higher_peak_is_taken_quietly_and_by_the_refits_too():
+    # The first search ends 1.3 lower, at a life that rises with the stress
+    x = [11.47, 0.53, 1.05, 1.03, 1.3, 2.26, 11.12, 14.91, 17.49, 0.11]
+    c = [0, 1, 0, 1, 1, 0, 0, 1, 0, 0]
+    Z = np.array([1.0, 2, 2, 3, 3, 3, 3, 4, 4, 5])[:, None]
+    for law in (sp.Weibull, sp.Exponential):
+        fitter = sp.AcceleratedLife(law, Linear)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = fitter.fit(x, Z, c=c)
+        assert model.maximum == "verified" and model.params[-1] < 0
+        with estimates_only():
+            again = fitter.fit(x, Z, c=c)
+        np.testing.assert_allclose(again.params, model.params, rtol=1e-9)

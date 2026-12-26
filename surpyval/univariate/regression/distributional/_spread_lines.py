@@ -810,7 +810,7 @@ def check_model(model: Any) -> Verdict:
     fit, for which this can take many times as long."""
     if model.maximum_gap is not None:
         return Verdict(True, model.maximum_gap)
-    if model.maximum not in PASSED_CHECKS:
+    if model.maximum not in (*PASSED_CHECKS, "local maximum"):
         return Verdict(None, None, "the search did not end at a maximum")
     names = list(model.parameter_names)
     held = _held_of(model)

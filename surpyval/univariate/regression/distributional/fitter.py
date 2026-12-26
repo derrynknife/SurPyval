@@ -421,11 +421,13 @@ class DistributionalFitter(
         from surpyval.utils.no_maximum import warn_local_maximum
 
         warn_local_maximum(
-            "from other starts the search reaches a likelihood higher by "
-            f"{rise:.3g}, with no maximum found there",
+            "the log-likelihood is higher by "
+            f"{rise:.3g} or more at other parameters, where the search "
+            "found no ordinary maximum",
             "The estimates are those of the peak inside",
-            "try another `init`, look at units at more ages, or leave "
-            "covariates out",
+            "compare it with the other (`maximum_check()` gives its "
+            "parameters where they are known), try another `init`, look at "
+            "units at more ages, or leave covariates out",
         )
 
     def _shapes(self, data: SurpyvalData, held: dict) -> Any:
@@ -2024,41 +2026,53 @@ def _prove_shapes(
     return verdict
 
 
-def _prove_form(form: Any, fun: Any, verdict: Any, space: _SearchSpace) -> Any:
-    """:func:`_prove` of a law of a location and a spread, both on covariates
-    (``._spread_lines``). A fit at a lower peak is searched again from a
-    higher point that the proof met with."""
+def _judge_form(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    data: SurpyvalData,
+    held: dict,
+    space: _SearchSpace,
+) -> "tuple[Any, float | None]":
+    """``verdict`` with the proof of a law of a location and a spread, both on
+    covariates (``._spread_lines``), where that is quick; and how much higher
+    the likelihood is at a point that the proof met with, if it did. The
+    answer stays where the search ended: a higher peak can be one with a
+    spread next to 0 at a few units, which is not what anyone means by the
+    model (``._no_ceiling``). It is then a ``"local maximum"``, and
+    ``maximum_check()`` gives the point."""
+    if estimates_only_active() or hasattr(bound.dist, "latency"):
+        return verdict, None
+    form = _spread_lines.form_of(bound, data, held)
+    if form is None or not form.quick:
+        return verdict, None
     free = np.array(space.free, dtype=int)
-    for _ in range(4):
-        res = verdict.res
-        with np.errstate(all="ignore"):
-            at = np.asarray(space.to_natural(res.x), dtype=float)[free]
-            found = form.check(
-                form.data,
-                form.slopes(at),
-                -float(res.fun),
-                _spread_lines.AT_THE_FIT,
-            )
+    res = verdict.res
+    with np.errstate(all="ignore"):
+        at = np.asarray(space.to_natural(res.x), dtype=float)[free]
+        found = form.check(
+            form.data,
+            form.slopes(at),
+            -float(res.fun),
+            _spread_lines.AT_THE_FIT,
+        )
         if found.gap is not None:
             derivatives = verdict.derivatives
             if derivatives is None or verdict.maximum not in PASSED_CHECKS:
                 derivatives = search_derivatives(fun, res.x)
-            return SearchVerdict(
+            proven = SearchVerdict(
                 res, "verified", derivatives, [], (), found.gap
             )
-        if found.better is None:
-            return verdict
+            return proven, None
+        if found.better is None or verdict.maximum not in PASSED_CHECKS:
+            return verdict, None
         full = np.array(space.values)
         full[free] = form.fitted(found.better)
-        start = np.asarray(space.to_search(full), dtype=float)
-        if not float(fun(start)) < float(res.fun):
-            return verdict
-        again = optimise_ph(fun, start, quiet=True)
-        if not float(again.fun) <= float(fun(start)):
-            again.x, again.fun = start, float(fun(start))
-        derivatives = search_derivatives(fun, again.x)
-        verdict = SearchVerdict(again, reached(True), derivatives, [])
-    return verdict
+        there = np.asarray(space.to_search(full), dtype=float)
+        rise = float(res.fun) - float(fun(there))
+    if not rise > 1e-4:
+        return verdict, None
+    return verdict._replace(maximum="local maximum"), rise
 
 
 def _prove(
@@ -2084,10 +2098,7 @@ def _prove(
         return _prove_shapes(shapes, fun, verdict, space)
     where = bound._concave(data, held)
     if where is None:
-        form = _spread_lines.form_of(bound, data, held)
-        if form is None or not form.quick:
-            return verdict
-        return _prove_form(form, fun, verdict, space)
+        return verdict
     free = np.array(space.free, dtype=int)
 
     def natural(v: Any) -> Any:
@@ -2225,6 +2236,10 @@ def _settle(
             asked = level(verdict)
             if asked is not verdict:
                 return asked, None
+        if higher is None and bound._concave(centred, held) is None:
+            verdict, higher = _judge_form(
+                bound, fun, verdict, centred, held, space
+            )
     if verdict.maximum == "unverified" and not estimates_only_active():
         off = bound._likelier_limit(centred, space, verdict.res)
         # (or of a fit asked for anyway, wherever its search stopped)

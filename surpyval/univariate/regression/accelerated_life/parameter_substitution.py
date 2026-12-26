@@ -31,7 +31,6 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
-    estimates_only_active,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
@@ -934,8 +933,9 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         """``verdict`` on a life that is a line in one stress, with the proof
         that the answer is the maximum where there is one (``_linear_life``).
         An answer at the lower of two peaks is searched again from a higher
-        point that the proof met with."""
-        if estimates_only_active() or verdict.maximum not in PASSED_CHECKS:
+        point that the proof met with. So is that of a bootstrap's refit
+        (``estimates_only``): it is to be the same estimate."""
+        if verdict.maximum not in PASSED_CHECKS:
             return verdict
         found = _linear_life.line_of(
             self.dist,
@@ -965,7 +965,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             start = np.asarray(to_search(params), dtype=float)[free]
             if not float(fun(start)) < float(verdict.res.fun):
                 break
-            res, verified = _search(fun, start, *scales)
+            with np.errstate(all="ignore"), ignoring_warnings():
+                res, verified = _search(fun, start, *scales)
             if not (verified and res.fun < verdict.res.fun):
                 break
             verdict = verdict._replace(

@@ -16,7 +16,7 @@ from surpyval.univariate.regression.distributional import (
     _normal_spread,
     _spread_lines,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, estimates_only
 
 # (the law of the life or of its logarithm)
 LAWS = {
@@ -182,23 +182,19 @@ def test_no_search_finds_more_than_a_proven_fit(name):
 
 
 @pytest.mark.parametrize("name", ["Normal", "Weibull", "Logistic"])
-def test_a_fit_at_the_lower_of_two_peaks_moves_to_the_higher(
-    name, monkeypatch
-):
+def test_a_fit_at_the_lower_of_two_peaks_says_so(name, monkeypatch):
     y, z, c = _small(59)
     model = _fit(name, y, z[:, None], c)
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum" and model.maximum_exists is True
+    found = model.maximum_check()
+    assert found.status == "beaten" and found.by > 0.1
+    # (not all there is: the highest is a peak of more than 2 above)
+    assert _highest(name, y, z, c, 12, 0) > -model._neg_ll + 2
+    # The estimates are those of the search, whatever the proof says
     monkeypatch.setattr(_spread_lines, "form_of", lambda *args: None)
     before = _fit(name, y, z[:, None], c)
-    # (a peak: it passed every check)
     assert before.maximum == "not proven"
-    assert model._neg_ll < before._neg_ll - 2
-    np.testing.assert_allclose(
-        _highest(name, y, z, c, 12, 0), -model._neg_ll, atol=1e-6
-    )
-    monkeypatch.undo()
-    found = _spread_lines.check_model(before)
-    assert found.exists is True and found.gap is None
+    np.testing.assert_array_equal(model.params, before.params)
 
 
 @pytest.mark.parametrize("name", ["Weibull", "LogNormal", "GumbelLEV"])
@@ -427,3 +423,37 @@ def test_nothing_is_said_of_a_law_that_only_has_the_name():
     model = sp.Distributional(law).fit(x, Z=Z)
     assert model.maximum_exists is None
     assert model.maximum_check().status == "not known"
+
+
+def test_a_higher_peak_with_no_spread_is_told_and_not_taken():
+    # At the higher one the shape goes from 0.006 to over 10,000
+    x = _SPIKED[0]
+    with pytest.warns(UserWarning, match="higher by"):
+        model = sp.WeibullDistributional.fit(*_SPIKED[:2], c=_SPIKED[2])
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is True
+    shape = model.params[1] * np.exp(model.params[3] * _SPIKED[1][:, 0])
+    assert np.all((shape > 0.5) & (shape < 5)) and shape.size == x.size
+    # A bootstrap's refits are at the same peak
+    with estimates_only():
+        again = sp.WeibullDistributional.fit(*_SPIKED[:2], c=_SPIKED[2])
+    np.testing.assert_allclose(again.params, model.params, rtol=1e-9)
+    found = model.maximum_check()
+    assert found.status == "beaten" and found.by > 0.1
+    higher = -model.model.neg_ll(model.data, *found.params)
+    assert higher + model.neg_ll() == pytest.approx(found.by, abs=1e-6)
+
+
+def _spiked():
+    rng = np.random.default_rng([77, 1, 68])
+    n = int(rng.integers(6, 14))
+    x = np.round(5 * rng.weibull(1.2, n) + 0.05, 2)
+    Z = rng.normal(size=(n, 1)).round(1)
+    c = (rng.random(n) < 0.25).astype(int)
+    c[0] = 0
+    c = np.where(rng.random(n) < 0.2, -1, c)
+    c[0] = 0
+    return x, Z, c
+
+
+_SPIKED = _spiked()
