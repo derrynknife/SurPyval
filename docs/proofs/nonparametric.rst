@@ -153,9 +153,6 @@ that of its record given survival past* :math:`e_i`. *Let the failure times be*
 at risk. There is a best answer exactly when the Kaplan-Meier estimate is above
 0 at every entry time. Then the estimate is one.*
 
-In plain words: *there is none exactly when, at some time, every unit being
-watched fails, and another unit enters at that time or later.*
-
 *Proof.* Take any distribution that gives every row a chance above 0 and every
 entry a survival above 0, and let :math:`h_j` be its chance of a failure at
 :math:`x_j` for a unit that has survived until then. A unit's chance is a
@@ -180,6 +177,9 @@ reach the product a distribution needs :math:`h_j = 1`, so no survival past
 :math:`h_j` close to 1, with the other shares as they are, comes as close to the
 product as one likes. So the product is the least upper bound and nothing reaches
 it. :math:`\blacksquare`
+
+In plain words: *there is none exactly when, at some time, every unit being
+watched fails, and another unit enters at that time or later.*
 
 It is the only best answer up to what follows the last time watched, and up to
 the times at which nobody is at risk: the shares are fixed at every failure
@@ -269,12 +269,6 @@ answer exactly when some gap lies in the support of a row with* :math:`b_i <
 a^*`. *If there are gaps, and none is of that kind, there is a best answer and it
 is not the only one.*
 
-In plain words: a gap is a time, before the last entry, that *no unit that had
-entered by then is known to have outlived*. There is no best answer exactly when
-some unit may have failed at such a time and is known to have failed before the
-latest time that some unit is known to have reached. With units watched only up
-to a time (right truncation) read time backwards.
-
 *Proof.* Let :math:`h_k` be the share of the mass from :math:`k` on that is in
 :math:`k`. The likelihood is
 
@@ -285,7 +279,10 @@ to a time (right truncation) read time backwards.
 
 continuous on the cube :math:`0 \le h_k \le 1`, so it has a highest point
 :math:`h^\circ` there, with :math:`L > 0`. Masses with every window above 0 are
-the :math:`h` with :math:`h_k < 1` for every :math:`k < w^*`.
+the :math:`h` with :math:`h_k < 1` for every :math:`k < w^*` and :math:`h_K = 1`
+in the last piece :math:`K`. (An :math:`h` can have its :math:`h_K` put at 1: no
+support starts after :math:`K`, so no row has the factor :math:`1 - h_K`, and
+nothing falls.)
 
 At :math:`k < w^*` that is not a gap some row has the factor :math:`1 - h_k`, so
 :math:`h^\circ_k < 1`. *With no gap* :math:`h^\circ` is allowed, and is a best
@@ -308,6 +305,12 @@ gaps. Put it there at any number from 0 to below 1. All these are allowed and
 best, and they differ in how much mass lies before and after the gap.
 :math:`\blacksquare`
 
+In plain words: a gap is a time, before the last entry, that *no unit that had
+entered by then is known to have outlived*. There is no best answer exactly when
+some unit may have failed at such a time and is known to have failed before the
+latest time that some unit is known to have reached. With units watched only up
+to a time (right truncation) read time backwards.
+
 With exact failures and running units alone this is Theorem 6's condition: a
 running unit's support reaches the last piece, so the row in question is a
 failure, at a time at which all being watched failed.
@@ -317,13 +320,6 @@ support be one piece. Join two pieces if some window holds both, and call the
 pieces joined, directly or through others, a* block. *There is a best answer
 exactly when, in every block, every closed set that is not empty meets every
 window of the block. It is the only one exactly when there is also one block.*
-
-In plain words: *however the pieces of a block are split into two groups, some
-unit that failed in the one could have been seen failing in the other, and the
-other way round.* For if a closed :math:`A` in the block, not empty, meets every
-window of it, then every failure is in :math:`A`, and as every piece has one,
-:math:`A` is the whole block. So the condition says that no smaller :math:`A` is
-closed: for each, some unit that failed outside it has a window that meets it.
 
 *Proof.* The rows of different blocks share no piece, so :math:`\ell` is a sum of
 functions of the blocks' masses, each unchanged by a factor of its own. With two
@@ -351,14 +347,22 @@ answers :math:`\ell` is linear, so their :math:`\theta` differ by a constant on
 each window, and so on the block: they are the same distribution.
 :math:`\blacksquare`
 
+In plain words: *however the pieces of a block are split into two groups, some
+unit that failed in the one could have been seen failing in the other, and the
+other way round.* For if a closed :math:`A` in the block, not empty, meets every
+window of it, then every failure is in :math:`A`, and as every piece has one,
+:math:`A` is the whole block. So the condition says that no smaller :math:`A` is
+closed: for each, some unit that failed outside it has a window that meets it.
+
 **Theorem 12.** (Leaving out what decides nothing.) *Make new rows and pieces from
 the old by any number of these steps:*
 
-- *(a) leave out a row whose support is its window, and then the pieces inside
-  no support that is left;*
-- *(b) leave out a piece* :math:`a` *for another,* :math:`b`, *such that every
-  support that holds* :math:`a` *holds* :math:`b`, *and every window that holds*
-  :math:`b` *holds* :math:`a`.
+*(a) leave out a row whose support is its window, and then the pieces inside
+no support that is left;*
+
+*(b) leave out a piece* :math:`a` *for another,* :math:`b`, *such that every
+support that holds* :math:`a` *holds* :math:`b`, *and every window that holds*
+:math:`b` *holds* :math:`a`.
 
 *(i) The least upper bound of the likelihood stays the same. (ii) If the new rows
 have no best answer, neither have the old. (iii) If the new rows have one, so have
@@ -417,9 +421,6 @@ the window 1 to 4; support 2 to 3 in the window 1 to 4; support 1 in the window 
 to 2; support 4 in the window 3 to 4. With* :math:`v = 1` *there is no best
 answer, with* :math:`v = 30` *there is.*
 
-So no condition on which piece lies in which support and window can be both enough
-and necessary for such data.
-
 *Proof.* Let the masses be :math:`a, c, b, d` in order, with sum 1, and allowed:
 :math:`a + c > 0` and :math:`b + d > 0`. Then
 
@@ -460,6 +461,9 @@ c = 0`, then :math:`e^\ell \le a \to 0`. If :math:`b + d = 0`, then the limit of
 :math:`e^\ell` is at most :math:`E_{30}`. Both are excluded, so the masses with a
 value of at least 0.016 are a closed and bounded set of allowed ones, and there
 is a highest. :math:`\blacksquare`
+
+So no condition on which piece lies in which support and window can be both enough
+and necessary for such data.
 
 How many peaks, and the fit in hand
 -----------------------------------
@@ -575,8 +579,11 @@ to 3. The masses* :math:`(\frac14, 0, \frac14, \frac12)` *are a peak, and*
 :math:`(0, \frac{8}{36}, \frac{1}{36}, \frac{27}{36})` *are better.*
 
 *Proof.* At the first the slopes :math:`D_1, \dots, D_4` are :math:`0, -\frac43,
-0, 0`. With no mass in 2 every support is one piece, and :math:`\ell` is concave in
-the logs of the other three (Theorem 15): a level slope is the best among those.
+0, 0`. With no mass in 2, the 7 units with support 3 to 4 have all the mass of
+their window in their support: they add 0 and can be left out (Theorem 12 (a)).
+Every support left is one piece, and :math:`\ell` is concave in
+the logs of the other three masses (Theorem 15): a level slope is the best among
+those.
 Near the point :math:`D_2 < D_k - 1` for the other :math:`k`, by continuity, so
 masses near it with some in 2 are improved by moving it to 1. So nothing near it
 is better. Its likelihood is :math:`(\frac23)^6 (\frac14)^4 (\frac12)^2 = 8.57
@@ -629,8 +636,10 @@ while a window that holds :math:`m` holds :math:`k`, so :math:`D_k \le D_m = 0`.
 For a set :math:`J` of pieces let :math:`\Lambda_J` be the points of
 :math:`\Lambda` with mass on no others that are the best of all such. A point of
 :math:`\Lambda` with mass exactly on :math:`J` is in :math:`\Lambda_J`: it is
-level in the :math:`u_k` of :math:`J`, in which :math:`\ell` is concave, so it is
-better than all others with mass exactly on :math:`J`, and by continuity than all
+level in the :math:`u_k` with :math:`k` in :math:`J` before the last piece of
+:math:`J`, which is the :math:`m` of all points with mass exactly on :math:`J`.
+These :math:`u_k` are free and give all such points, and :math:`\ell` is concave in
+them, so it is at least as good as all others with mass exactly on :math:`J`, and by continuity than all
 with mass on :math:`J` alone. So the finitely many :math:`\Lambda_J` cover
 :math:`\Lambda`. Each is closed. On each :math:`D^u` is constant, as all its points have the same
 :math:`s_i`. For take two of them, and the line between them in :math:`u`. It is of
@@ -738,9 +747,11 @@ the value :math:`\sum T / \sum U`, rising from block to block, and in each block
 the later part has a mean of at most the block's value (or the block would have
 been cut there). With :math:`\Lambda` that function, :math:`G_k - R_k = \sum_{l
 \ge k} (T_l / \Lambda_l - U_l)`, with 0 for :math:`T_l / \Lambda_l`
-where both are 0. Over a
-whole block the sum is 0, and over the later part of one at most 0. So :math:`G_k
-\le R_k`, with equality at the start of a block, the only cells with a step. Take
+where both are 0. Over a whole block with an event the sum is 0, and over the
+later part of one at most 0. A block without events can only be the first; its
+value is 0, so it has no step, and the sum over it, or over a part of it, is minus
+the weight there. So :math:`G_k \le R_k`, with equality at the start of every block
+with an event, the only cells with a step. Take
 :math:`a = 1` in Theorem 19: :math:`\sum_k R_k \delta_k = \sum_l U_l \Lambda_l =
 E`. :math:`\blacksquare`
 
@@ -752,16 +763,15 @@ z_i` (with a term for each inspection, for the pseudo-likelihood). Columns that
 the others and a constant give are left out: no :math:`d \ne 0` has :math:`d'
 z_i` the same for every unit.
 
-**Theorem 22.** (Existence: exact.) *Some unit counted an event. The best answers
+**Theorem 22.** (A bounded set of best answers: exact.) *Some unit counted an event. The best answers
 are a bounded set, not empty, unless there is a* :math:`d \ne 0` *such that for
 every inspection time* :math:`t`, *each unit that had counted an event by*
 :math:`t` *has* :math:`d' z` *at least as high as every unit inspected at*
 :math:`t` *or later. If there is such a* :math:`d`, *there is no best answer, or
-the coefficients of the best answers run to infinity.*
-
-In plain words: *no combination of the covariates puts every unit that has
-counted an event at or above all the units inspected with it or after it.* The
-fit refuses data that are proven to have such a combination.
+the coefficients of the best answers run to infinity. There is none if, for such
+a* :math:`d`, *a unit that had counted no event by its last inspection, at*
+:math:`t`, *has* :math:`d' z` *below that of every unit that had counted one by*
+:math:`t`, *and there are such units.*
 
 *Proof.* Let :math:`v_i = d' z_i`. *With such a* :math:`d`. Let
 :math:`g(t)` be minus the least :math:`v_i` among the units with an event by
@@ -776,6 +786,14 @@ its mean does not rise. A mean between two inspections with an event in it does
 not fall: its later end stays and its earlier end does not rise. So neither
 likelihood falls, for any :math:`s`. From a best answer the whole ray is of best
 answers.
+
+*There is none.* Let unit :math:`i` be the one without an event by its last
+inspection, at :math:`t`. Its terms add to minus its mean there for the
+likelihood, and to minus the sum of its means for the pseudo-likelihood. An answer
+with :math:`\ell > -\infty` has :math:`\Lambda(t) > 0`, as some unit had an event
+by :math:`t`. As :math:`v_i` is below the least of those with an event by
+:math:`t`, :math:`g(t) + v_i < 0`: along :math:`d` its mean at :math:`t` falls, so
+its terms rise, and no others fall. So no answer is the best.
 
 *Without such a* :math:`d` *there is a bounded set of best answers.* Take answers
 with :math:`\ell \ge c`. The terms of each unit are bounded above, so each unit's
@@ -797,6 +815,17 @@ with an event by :math:`t`, inspected at :math:`t`, and one inspected at :math:`
 \ge t` have :math:`-v_i = g(t) \le g(t') \le -v_j`. (If the first is not inspected at
 :math:`t`, use its last inspection before it, by which it had an event.) As
 :math:`|d| = 1` this is a :math:`d` of the kind excluded. :math:`\blacksquare`
+
+In plain words: *no combination of the covariates puts every unit that has
+counted an event at or above all the units inspected with it or after it.*
+
+This is exact for a *bounded set* of best answers, not for *a* best answer. With
+such a combination there can be best answers, without end: let one unit with
+:math:`z = 1` be inspected at 1 with 3 events, and one with :math:`z = 0` at 2
+with 5. Every :math:`\beta \ge \log (3/5)` meets both counts, with :math:`\Lambda(1)
+= 3 e^{-\beta}` and :math:`\Lambda(2) = 5`, so every one of them is best. The fit
+refuses data that are proven to have such a combination because there is then no
+*single* best fit, though there may be best ones.
 
 **Theorem 23.** (One height.) *In* :math:`\alpha_t = \log \Lambda(t)` *and*
 :math:`\beta` *both likelihoods are concave. So every peak is a best answer, and
