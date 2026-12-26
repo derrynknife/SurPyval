@@ -1043,7 +1043,7 @@ def own_end_proves_none(
     have no upper limit on any data, and its fits say so."""
     name = type(dist).__name__
     ends = np.asarray(data.tr, dtype=float)
-    if dist.discrete or not np.isfinite(ends).any():
+    if dist.discrete or not np.isfinite(ends).any() or not is_own(dist):
         return None
     starts = name in _STARTS_AT and (offset or name == "Uniform_")
     anywhere = name in ("GeneralizedGamma_", "GeneralizedF_")

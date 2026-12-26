@@ -17,20 +17,25 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 import surpyval
-from surpyval.utils.aliases import canonical_name, is_own
+from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
+    reason_of,
+    warn_as_of_ours,
     warn_no_maximum,
     zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import (
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
@@ -41,6 +46,7 @@ from ._maximum_exists import (
     read_data,
 )
 from .fitters import offset_step
+from .fitters._truncated_maximum import limit_to_beat as truncated_limit
 from .fitters._truncated_maximum import (
     own_end_proves_none,
     windows_decide,
@@ -261,6 +267,74 @@ def _check_mps_data(surv_data: SurpyvalData) -> None:
             "MPS: one tr for every row. Use how='MLE', which takes one per "
             "row."
         )
+
+
+def _why_ours_has_none(
+    ours: Any,
+    surv_data: SurpyvalData,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str | None:
+    """Why ``ours``, a distribution of SurPyval's, has no maximum on the
+    data, in the words of its refusal; ``None`` where it does not refuse
+    them."""
+    try:
+        ours._validate_fit_inputs(
+            surv_data,
+            "MLE",
+            offset,
+            lfp,
+            zi,
+            fixed,
+            "Nelson-Aalen",
+            "Fleming-Harrington",
+            hr,
+        )
+    except NoFiniteMaximumError as refusal:
+        return reason_of(str(refusal))
+    except ValueError:
+        pass
+    return None
+
+
+def _what_ours_says(
+    ours: Any,
+    surv_data: SurpyvalData,
+    results: dict,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str:
+    """What else ``ours``, a distribution of SurPyval's, would say of a
+    maximum that is not found, of the fit in ``results``; ``""`` for nothing.
+    It is fitted only with a limited share seen through windows, whose limits
+    nothing but its own search knows."""
+    with collecting_warnings() as caught:
+        if not fixed:
+            asked = {**results, "hr": hr, "offset": offset, "fixed": {}}
+            if not ours._warn_if_at_limit(surv_data, asked, zi, lfp):
+                ours._warn_if_abutting(surv_data, asked, offset, zi, lfp)
+        if lfp and not caught and np.any(np.isfinite(surv_data.t)):
+            try:
+                ours._fit_from_surpyval_data(
+                    surv_data,
+                    how="MLE",
+                    offset=offset,
+                    lfp=lfp,
+                    zi=zi,
+                    fixed=fixed,
+                    hr=hr,
+                )
+            except (ValueError, ArithmeticError):
+                pass
+    said = [str(w.message) for w in caught]
+    said = [text for text in said if text.startswith("No finite maximum")]
+    return reason_of(said[0]) if said else ""
 
 
 class FitInputsMixin:
@@ -630,12 +704,10 @@ class FitInputsMixin:
         maximum on (1, 3] and (3, 5], a log-likelihood within 1e-8 of the
         limit's log(1/4).
         """
-        if (
-            self.discrete
-            or not is_own(self)
-            or canonical_name(self)
-            not in _POINT_MASS_FAMILIES
-            | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
+        if self.discrete or canonical_name(
+            self
+        ) not in _POINT_MASS_FAMILIES | (
+            _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
         ):
             return None
         lower, upper, c = _row_sets(surv_data)
@@ -675,7 +747,9 @@ class FitInputsMixin:
         With truncation the limit need not be the supremum, so the fit is
         held to it: one that beat it has found a finite maximum, and says
         nothing. A limited-failure or zero-inflated fit, whose extra mass
-        changes the limit, is not checked."""
+        changes the limit, is not checked. A distribution of the user's own
+        need not come near the spike, whatever its name: it is told only
+        where its search did, and stopped level with it."""
         if zi or lfp:
             return False
         found = self._abutting_limit(surv_data, offset)
@@ -685,7 +759,10 @@ class FitInputsMixin:
         ll = results.get("log_likelihood")
         if ll is None:
             ll = -float(results.get("_neg_ll", np.inf))
-        if np.isfinite(ll) and ll > limit + 1e-6 * max(1.0, abs(limit)):
+        level = 1e-6 * max(1.0, abs(limit))
+        if np.isfinite(ll) and ll > limit + level:
+            return False
+        if not (is_own(self) or ll >= limit - level):
             return False
         reached = self._reached(results)
         share = below / (below + above)
@@ -703,6 +780,74 @@ class FitInputsMixin:
             f"exact failure, or intervals that overlap)",
         )
         return True
+
+    def _warn_as_of_ours(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
+        level_only: bool = False,
+    ) -> bool:
+        """Of a fit that says nothing itself, by a distribution of the user's
+        own: warn wherever the one of SurPyval's behind it
+        (``utils.aliases.ours_behind``) would refuse the data or warn of this
+        fit. The proofs are about ours, so nothing is claimed of the user's
+        by them: ``True``, for no finite maximum, only where the search
+        stopped level with a limit of ours, as in :meth:`_warn_if_abutting`;
+        elsewhere the warning says that it is not known, and none is given
+        with ``level_only`` (of a fit that has its own)."""
+        ours = None if is_own(self) else ours_behind(self)
+        if ours is None:
+            return False
+        ll = -float(results.get("_neg_ll", np.nan))
+        limit = limit_to_beat(ours, surv_data, offset, lfp, zi, fixed, hr)
+        if limit is None and hr == 1:
+            # (that of a truncated sample, which its search is held to)
+            limit = truncated_limit(ours, surv_data, offset, lfp, zi, fixed)
+        below = limit is not None and not limit.beaten_by(ll)
+        if limit is not None and below:
+            level = 1e-6 * max(1.0, abs(limit.log_likelihood))
+            if ll >= limit.log_likelihood - level:
+                warn_no_maximum(
+                    f"the {self.name} likelihood is no higher anywhere the "
+                    f"search went (log-likelihood {ll:.7g}) than in the "
+                    f"limit where SurPyval's {ours.name} tends to "
+                    f"{limit.what} (log-likelihood "
+                    f"{limit.log_likelihood:.7g}), and the search stopped "
+                    "level with it",
+                    f"The reported {self._reached(results)}{limit.reported}",
+                    # (the limit's own advice is about ours, whose search is
+                    # held to it: this one can have stalled there)
+                    f"whether {self.name} has a better answer elsewhere is "
+                    "not known: try another `init`, such as the parameters "
+                    f"of SurPyval's {ours.name} where it can be fitted to "
+                    "these data",
+                )
+                return True
+        if level_only or maximum_warnings_quiet():
+            return False
+        reason = _why_ours_has_none(
+            ours, surv_data, offset, lfp, zi, fixed, hr
+        )
+        if reason is not None:
+            known = f"the likelihood has no maximum on this data: {reason}"
+        elif limit is not None and below:
+            known = (
+                f"the limit where the distribution tends to {limit.what} is "
+                f"no less likely than this fit (log-likelihood "
+                f"{limit.log_likelihood:.7g}, and {ll:.7g} here)"
+            )
+        else:
+            known = _what_ours_says(
+                ours, surv_data, results, offset, lfp, zi, fixed, hr
+            )
+        if known:
+            warn_as_of_ours(ours.name, known, self.name)
+        return False
 
     def _validate_fit_inputs(
         self,
@@ -731,10 +876,19 @@ class FitInputsMixin:
         # once they are known to lie in the support
         # (Truncated data are also read with ``lfp`` or ``zi`` where they
         # settle a maximum, and then prove nothing against a plain fit)
+        # (a user's own law as ours behind it: a count is not the question
+        # there either)
+        law = ours_behind(self) or self
         read = how == "MLE" and bool(
-            covered(self, surv_data, offset, lfp, zi, fixed, hr)
-            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
+            covered(law, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(law, surv_data, offset, lfp, zi, fixed)
         )
+        if read and law is not self:
+            # (but the count is, where ours has no maximum)
+            none = _why_ours_has_none(
+                law, surv_data, offset, lfp, zi, fixed, hr
+            )
+            read = none is None
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).
@@ -1426,8 +1580,9 @@ class FitInputsMixin:
         search can go that way from the other starts, past a maximum that
         is at ``p = 1``. ``None`` where that fit has no maximum.
         """
+        # (a start, and no claim: of a user's own law as of ours behind it)
         if np.any(np.asarray(surv_data.c) == 0) or not covered(
-            self, surv_data, lfp=True
+            ours_behind(self) or self, surv_data, lfp=True
         ):
             return None
         try:
