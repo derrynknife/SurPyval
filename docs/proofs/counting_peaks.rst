@@ -18,7 +18,8 @@ counted, and the count can be proven.
 - There is **no number that holds for all data**: for every :math:`K` there are data on which a Weibull has :math:`K` peaks (Theorem 8). An example with
   three is in Theorem 7.
 
-A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 to 12).
+A fit can be proven the best without a count: by a ceiling on the ridge, for all rows in all windows (Theorems 10 to 12, and 13 to 15 for the
+Normal and the LogNormal).
 
 The page says when there is a ridge (Theorem 1), for which families and rows (Theorem 2 and the table), and how a count is proven for one set of
 data (Theorems 4 and 5), with a script that does it for failures and running units.
@@ -614,9 +615,9 @@ for a stretch from :math:`p_J` to :math:`q_J`, :math:`q_J` alone if it is from t
 
 .. math::
 
-    W \ge \ell(m, \varphi_0) + \max_{[u, v]} D(b) (b - m) , \qquad S^+ \ge \ell_\varphi(b, \varphi(b)) , \quad S^- \ge - \ell_\varphi(b, \varphi(b)) , \quad S^\pm \ge 0 ,
+    W \ge \ell(m, \varphi_0) + \max_{\xi, b \in [u, v]} D(\xi) (b - m) , \qquad S^+ \ge \ell_\varphi(b, \varphi(b)) , \quad S^- \ge - \ell_\varphi(b, \varphi(b)) , \quad S^\pm \ge 0 ,
 
-*all over the piece. If for some* :math:`f > 0` :math:`\ell_\varphi(b, \varphi(b) + f) < 0` *all over it, then there*
+*all over the piece;* :math:`\xi` *and* :math:`b` *go over it each by itself. If for some* :math:`f > 0` :math:`\ell_\varphi(b, \varphi(b) + f) < 0` *all over it, then there*
 
 .. math:: \ell^*(b) \le U = W + \max \left( S^+ (e^f - 1) , \; S^- \kappa \right) ,
 
@@ -624,7 +625,7 @@ for a stretch from :math:`p_J` to :math:`q_J`, :math:`q_J` alone if it is from t
 as* :math:`\theta \to 0` *where there is no best. If the bounds* :math:`W` *and* :math:`S^\pm` *are off by no more than a constant times the square of the length* :math:`h` *of the piece, and* :math:`\varphi_0` *is best at* :math:`m`, *then* :math:`U`
 *is above the highest value of* :math:`\ell^*` *on the piece by no more than a constant times* :math:`h^2`.
 
-*Proof.* By the mean value theorem :math:`\ell(b, \varphi(b)) \le W`. At a given :math:`b`, :math:`\ell` is concave in :math:`\theta` (Theorem 2), so with :math:`\theta_0 = e^{\varphi(b)}` it is at most
+*Proof.* By the mean value theorem :math:`\ell(b, \varphi(b)) = \ell(m, \varphi_0) + D(\xi)(b - m)` with a :math:`\xi` between :math:`m` and :math:`b`, which is at most :math:`W`. At a given :math:`b`, :math:`\ell` is concave in :math:`\theta` (Theorem 2), so with :math:`\theta_0 = e^{\varphi(b)}` it is at most
 :math:`W + \theta_0 \ell_\theta (\theta / \theta_0 - 1)`, and :math:`\theta_0 \ell_\theta = \ell_\varphi`. As it falls at :math:`\theta_0 e^f`, the highest value is approached at some
 :math:`\theta / \theta_0` between 0 and :math:`e^f`, and above :math:`e^{-f}` if it rises there. That is the bound. For the last claim: :math:`D(b) = \ell^{*\prime}(m) + O(h)`, so :math:`W` is within :math:`O(h^2)` of the larger of
 :math:`\ell^*(m) \pm |\ell^{*\prime}(m)| h'` at the end concerned, and :math:`\ell^*` is as near to that. :math:`\ell_\varphi` is 0 at :math:`m` and :math:`O(h)` on the piece, and so is the :math:`f` that is needed. :math:`\blacksquare`
@@ -647,12 +648,31 @@ row of a range has, along the line,*
 
 .. math:: W = \ell(m, \varphi_0) + |D(m)| \, h + \tfrac12 \max(K, 0) \, h^2 , \qquad S^\pm = \max(\pm S(m), 0) + K' h ,
 
-*and, if* :math:`K < 0`, *with* :math:`W = \ell(m, \varphi_0) + D(m)^2 / (2 |K|)` *as well.*
+*and, if* :math:`K < 0`, *with* :math:`W = \ell(m, \varphi_0) + D(m)^2 / (2 |K|)` *as well. A stretch without an end has* :math:`z = \infty`, *and its terms in the four sums are 0, but for* :math:`\psi = 1`. *(For* :math:`b < 0` *too: what is left of the hazard counts as "never", as after Theorem 2.)*
 
 *Proof.* On the line :math:`\log z_J` has the slope :math:`s_J`, whose slope is :math:`v_J`. The slope of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\eta(z)`, and that of :math:`\psi = 1 - \eta` is :math:`\gamma` (proof of Theorem 4). That gives the four formulas. The bounds are Taylor's: :math:`\ell(b, \varphi(b)) \le \ell(m, \varphi_0) +
 D(m) \delta + \frac12 K \delta^2` with :math:`\delta = b - m`. For :math:`K < 0` the right side is highest at :math:`\delta = D(m) / |K|`. :math:`\blacksquare`
 
 The last form is what settles the piece with the peak: if :math:`m` is close to it, :math:`D(m)` is next to 0, and the piece need not be short.
+
+**Theorem 10b.** (What a better rate adds, in the rate itself.) *Take a* :math:`b` *of the piece, the rate* :math:`\theta_0` *of the line there, and* :math:`x = \theta / \theta_0`. *Let* :math:`P` *be the ranges with an end,* :math:`Q` *the windows with one, and* :math:`N` *the weight of the exact failures and of* :math:`P`
+*less that of* :math:`Q`. *As a function of* :math:`x` *the log-likelihood is concave with the slope* :math:`S = \ell_\varphi` *at 1, and minus its second derivative is*
+
+.. math:: \frac{1}{x^2} \left[ N + \sum_Q n \, \chi(x z_2) - \sum_P n \, \chi(x z_1) \right] , \qquad N \ge 0 .
+
+*Let* :math:`0 < f \le 1`, *and let* :math:`\zeta_2` *be no more than* :math:`z_2` *and* :math:`\zeta_1` *no less than* :math:`z_1` *anywhere on the piece. For* :math:`|x - 1| \le f` *that is at least*
+
+.. math::
+
+    \mu = \frac{N + \sum_Q n \, \chi((1 + f) \zeta_2)}{(1 + f)^2} - \sum_P n \min \left( \frac{\chi((1 - f) \zeta_1)}{(1 - f)^2} , \; \frac{\zeta_1^2}{12} \right) ,
+
+*the first of the two left out for* :math:`f = 1`. *If* :math:`|S| \le s` *on the piece,* :math:`\mu > 0` *and* :math:`s \le f \mu`, *then* :math:`\ell^*` *is at most* :math:`s^2 / (2 \mu)` *above the value on the line. And if* :math:`S \le 0` *on the piece, at most* :math:`\max (-S)` *above it.*
+
+*Proof.* The second derivative of :math:`\log(1 - e^{-v})` is :math:`- e^{-v} / (1 - e^{-v})^2 = (\chi(v) - 1) / v^2`, and that of :math:`\log x` is :math:`- 1 / x^2`. That gives the first formula. Every window with an end is that of an exact failure or of a range with an end, so :math:`N \ge 0`. :math:`\chi` rises and
+:math:`\chi(v) / v^2 = m'(v)` falls, from :math:`1/12`. So :math:`\chi(x z) / x^2` falls in :math:`x` and rises in :math:`z`, which gives :math:`\mu`. Away from 1 on either side the gain at the distance :math:`t \le f` is at most :math:`s t - \mu t^2 / 2 \le s^2 / (2 \mu)`, and the slope outwards at :math:`t = f` is at most :math:`s - \mu f \le 0`. By concavity nothing is gained
+beyond. For :math:`f = 1` that includes the limit at :math:`x \to 0`. If :math:`S \le 0` only :math:`x < 1` can gain, and by the tangent at most :math:`- S (1 - x)`. :math:`\blacksquare`
+
+In :math:`\log \theta` the like bound is poor where the best rate goes to 0, as there is no end that way.
 
 **Theorem 11.** *(The ends.) (a) On* :math:`(0, v]` *the bound of Theorem 10 holds with* :math:`\ell` *itself bounded in the place of* :math:`W`, *and a* :math:`\varphi` *that does not move. The rows have limits as* :math:`b \to 0`, *in the scale of* :math:`\theta` *if a unit watched from
 the start was not simply found failed, and in that of* :math:`\theta b` *if there is none; in the second case units watched from the start add at most 0 and are left out.*
@@ -741,6 +761,116 @@ window starts somewhere. Theorem 10 holds for it as it stands, with a slope of :
 :math:`B`. :math:`\blacksquare`
 
 The highest value over :math:`\Lambda` is that of a concave function of one number, and is enclosed by two tangents, as in Theorem 7. If :math:`F` or :math:`H` is empty it is 0.
+
+A ceiling for the Normal and the LogNormal
+------------------------------------------
+
+The age, or its log for a LogNormal, is :math:`y`, normal with the mean :math:`\mu` and the spread :math:`\sigma`. Put :math:`k = 1 / \sigma^2` and :math:`\eta = \mu / \sigma^2`. For a stretch :math:`S` let
+
+.. math:: A_S(k, \eta) = \log \int_S e^{\eta y - k y^2 / 2} \, dy .
+
+A row in the range :math:`E` and the window :math:`F` adds :math:`A_E - A_F`, a failure at a known age :math:`y` adds :math:`\eta y - k y^2 / 2 - A_F`. At a held :math:`k` this is strictly concave in :math:`\eta` (Theorem 2 with :math:`T = y`). **In a regression**
+:math:`\eta_i = x_i' \kappa`, one :math:`\kappa` for all rows, it is concave in :math:`\kappa`. (The page ``ph_one_curve``, Theorem 7, has that and when there is a highest point.)
+
+Take a line :math:`\kappa(k) = \kappa_0 + \kappa_1 (k - m)`. Along it the exponent of row :math:`i` changes at the rate :math:`f_i(y) = x_i' \kappa_1 \, y - y^2 / 2`. So every derivative along the line, in :math:`\eta`, or mixed, is a joint cumulant of :math:`f_i` and :math:`y` under the law cut to the stretch, that
+of the range less that of the window (a known age has the value of :math:`f` and :math:`y` itself for the first, and 0 for all others). With :math:`E_S`, :math:`\text{Var}_S`, :math:`\text{Cov}_S` for the law cut to :math:`S`, and sums over the rows with their weights,
+
+.. math::
+
+    D = \sum \left( E_E f - E_F f \right) , \quad D' = \sum \left( \text{Var}_E f - \text{Var}_F f \right) , \quad s = \sum x_i \left( E_E y - E_F y \right) , \quad s' = \sum x_i \left( \text{Cov}_E(y, f) -
+    \text{Cov}_F(y, f) \right) ,
+
+.. math:: J = - \ell_{\kappa \kappa} = \sum x_i x_i' \left( \text{Var}_F y - \text{Var}_E y \right) .
+
+**Theorem 13.** *Let* :math:`|k - m| \le h` *on a piece, and let* :math:`D, D', s, s'` *be taken at* :math:`m`. *Let* :math:`C \ge |D''|` *and* :math:`c \ge |s''|` *all over it. Let* :math:`J` *be at least* :math:`M`, *a positive definite matrix, at every* :math:`k` *of the piece and every*
+:math:`\kappa` *with* :math:`|\kappa - \kappa(k)|_M \le \rho`, *where* :math:`|v|_M^2 = v' M v`. *Put* :math:`S = |s|_* + h |s'|_* + \frac12 h^2 c`, *with* :math:`|v|_*^2 = v' M^{-1} v`, *the norm in which* :math:`c` *is taken too. If* :math:`\rho \ge 2 S`, *then on the piece*
+
+.. math::
+
+    \ell^*(k) \le \ell(m, \kappa_0) + \max_{|\delta| \le h} \left( D \delta + \tfrac12 D' \delta^2 \right) + \tfrac16 C h^3 + \tfrac12 S^2 .
+
+*Proof.* The first three terms bound :math:`\ell` on the line, by Taylor. :math:`S` bounds the slope of :math:`\ell` in :math:`\kappa` on the line, in the norm :math:`|\cdot|_*`, in the same way. At a held :math:`k` go from :math:`\kappa(k)` along a ray, to the distance :math:`t` in :math:`|\cdot|_M`. Up to :math:`\rho` the
+gain is at most :math:`S t - t^2 / 2`, which is at most :math:`S^2 / 2`, and at most 0 at :math:`t = 2 S \le \rho`. The function is concave, and from there on it stays below 0. :math:`\blacksquare`
+
+*Bounds over the piece.* Let :math:`\tilde f` and :math:`\tilde y` be :math:`f` and :math:`y` less their means at :math:`(m, \kappa_0)`. The law at :math:`k = m + \delta` and at a distance :math:`\epsilon` from the line in :math:`\eta` has the density :math:`e^{\delta \tilde f + \epsilon \tilde y}` over that at the middle, but for a constant. The
+integral of that is at least 1, by Jensen's inequality. For :math:`g \ge 0` the integral of :math:`e^{\delta \tilde f + \epsilon \tilde y} g` is convex in :math:`(\delta, \epsilon)`, so it is highest at a corner of the box. So the mean of :math:`g` anywhere in the box is at most the highest of
+four integrals under the law at the middle. With :math:`g = |\tilde f|^3, |\tilde y|^3, \tilde f^2, \tilde y^2` that bounds the third cumulants, by Hoelder's inequality, once the shift of the two means is added, which is an integral of variances. And those bound :math:`C`, :math:`c` and how far :math:`J` can fall from its value at the middle.
+
+**Theorem 14.** *(Small spreads, one mean.) (a) Without known ages Theorem 11 (b) holds, with* :math:`k` *for* :math:`b`: *for a* :math:`\tau` *an early row becomes "failed by* :math:`q`, *seen by* :math:`r`", *a late one "ran to* :math:`p`, *seen from* :math:`l`", *the others are left out, and what is left at* :math:`K` *has a
+highest value over the mean that* :math:`\ell^*(k)` *does not pass for* :math:`k \ge K`.
+
+*(b) Let each known age be inside its window,* :math:`l < x < r`. *Let* :math:`E` *be rows with the same* :math:`q < r`, :math:`F` *rows with the same* :math:`p > l`, :math:`q < p`, :math:`G = (p - q) / 2`, *and* :math:`\delta_i = \min(r_i - q, G / 2)` *on* :math:`E`, :math:`\min(p - l_i, G / 2)` *on* :math:`F`. *A range of
+one of the two has the term* :math:`- z_i`, :math:`z_i = K G \delta_i / 2`, *a known age* :math:`\log(K G / 2) - \log(e^{z_i} - 1)`, *and every known age that is not in the one looked at* :math:`\frac12 + \log \max(\sqrt K, 1 / \min(x - l, r - x))`. *If for each of the two the sum of* :math:`n_i z_i` *over it is above the
+weight of its known ages and half that of the others, then* :math:`\ell^*(k)` *is for* :math:`k \ge K` *at most the larger of the two sums.*
+
+*Proof.* (a) With :math:`\Lambda` replaced by the place: hold :math:`u = \sqrt k (\tau - \mu)`, so that an age :math:`x` is at :math:`u + \sqrt k (x - \tau)`. With :math:`\lambda = \varphi / \Phi`, which falls, the log of :math:`\Phi(q) / \Phi(r)` has in :math:`\sqrt k` the slope :math:`\lambda_q (q - \tau) - \lambda_r (r - \tau) \le 0`, by the two cases of
+Theorem 11 (b). A late row is the mirror image.
+
+(b) :math:`\mu` is at or after the middle of :math:`q` and :math:`p`, or at or before it. Take the first; the second is the mirror image. On :math:`E` the density rises on the way from :math:`q` to :math:`q + \delta`, at a rate of at least :math:`k (G - \delta) \ge k G / 2` =: :math:`\rho_0`. So a known age has at most :math:`\rho_0 / (e^{\rho_0 \delta} - 1)` over the
+chance of its window. For a range :math:`\log \Phi(q) - \log \Phi(q + \delta)` is minus the integral of :math:`\lambda \ge |z|`, at most :math:`- k \delta G / 2`. Any other known age has at most :math:`e^{1/2} \max(\sqrt k, 1 / \min(x - l, r - x))` (Lemma 3 of ``truncated`` and its mirror image), and ranges add at most 0. In :math:`\log k` the sum has at most the slope
+:math:`\frac12 n + n_E - \sum n_i z_i`, with :math:`n` the other known ages and :math:`n_E` those in :math:`E`. By the condition it falls from :math:`K` on. :math:`\blacksquare`
+
+**Theorem 15.** *(Large spreads, one mean.) Let the finite ages be moved and scaled to lie in* :math:`[0, 1]`. *For every* :math:`0 < k' \le k` *each of these bounds* :math:`\ell^*(k')`, *where it is finite.*
+
+*(a) Let every window without a start belong to a unit found failed. Leave these rows out. Theorem 13 holds for the others on the piece* :math:`[0, k]`, *with* :math:`m = 0`, *a* :math:`\kappa_0 < 0` *if some window has no end, and corners* :math:`\delta = 0` *and* :math:`k` *in the bounds. The mirror image: every window without an end belongs to a unit still running, and* :math:`\kappa_0 > 0`.
+
+*(b) With* :math:`c = \mu / \sigma`, :math:`t = \sqrt k` *and* :math:`\alpha` *the hazard of the standard normal, the highest value over* :math:`c` *of the sum of*
+
+- :math:`\log \Phi(t q - c)` *for a unit found failed,* :math:`\log \Phi(c)` *for one still running, both without a window;*
+- :math:`\log(t \, w \, \varphi(0)) - \frac12 \max(-c, c - t, 0)^2` *for other rows without a window;*
+- :math:`\log(t \, w \, \alpha(t - c))` *for a row with a finite* :math:`q` *in a window that has only a start, with* :math:`w = q - l` *for a range;* :math:`\log(t \, w \, \alpha(c))` *for one with a finite* :math:`p` *in a window that has only an end, with* :math:`w = r - p`;
+- *for a window* :math:`[l, r]` *shut at both ends,* :math:`\log(w / (r - l)) + (t Z + k)(r - l)` *where* :math:`|c| \le Z`, *and beyond* :math:`Z` *0 for a range and* :math:`\log(1 / (r - l) + t |c| + k)` *for a known age;*
+
+*with* :math:`w = 1` *for a known age and the length of the range otherwise, and 0 for all other rows.*
+
+*Proof.* (a) A row that is left out adds at most 0. At :math:`k = 0` the integrals are finite for the :math:`\kappa` named, and all that Theorem 13 uses is the form of :math:`A_S`. For the ranges of :math:`f` and :math:`y` only :math:`\delta \ge 0` is asked for.
+
+(b) At :math:`k'` an age :math:`y` is at :math:`z = \sqrt{k'} y - c` with :math:`0 \le \sqrt{k'} y \le t`. The first line follows, as :math:`\Phi` rises. A density is at most :math:`\sqrt{k'} \varphi` at the point of :math:`[-c, t - c]` next to 0. After the start of a window a unit fails at the hazard :math:`\sqrt{k'} \alpha(z)`, which rises with :math:`z`; a range has at
+most its length, from the start of the window on, times the highest hazard. Before an end it is the mirror image. In a shut window the log density has a slope of at most :math:`t |c| + k` in size. So a range or a known age is within the factor :math:`e^{(t |c| + k)(r - l)}` of its share of the length, and a density that falls at a rate of at most :math:`v` on both sides is at most
+:math:`v / (1 - e^{- v (r - l)}) \le v + 1 / (r - l)` over its chance. :math:`\blacksquare`
+
+Each sum in (b) is concave in :math:`c` on each of the three stretches :math:`|c| \le Z`, :math:`c \ge Z`, :math:`c \le -Z` (:math:`\log \Phi` and :math:`\log \alpha` are, the second by Sampford 1953), so its highest value is found by a search and bounded by chords.
+
+*The walk* is that of Theorem 11. At a large spread a unit found failed without a start of its window, or one still running without an end, can be next to certain, with huge bends that cancel. So on a piece where the ceiling fails, it is taken once more with one kind of these rows left out.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 18 18 18
+
+   * - Data
+     - Search
+     - Pieces
+     - Proof
+   * - 60 failures, seen from 0 to 3
+     - 0.3 s
+     - 84
+     - 0.1 s
+   * - found failed, running, in intervals and windows, 6 different rows
+     - 1.8 s
+     - 112
+     - 1.1 s
+   * - Theorem 8, :math:`K = 3`, :math:`\rho = 40`, :math:`N = 2000`
+     - 7.3 s
+     - 1,344
+     - 14.9 s
+
+(``normal_ceiling.py``. **These rest on a computation in plain numbers**, not in intervals: a margin of :math:`10^{-12}` of the size of all terms is added to each ceiling. The means come from one Gauss rule with 120 points, whose own error is below :math:`10^{-50}` for these integrands; a stretch is cut where the density has fallen by
+:math:`e^{-45}`, no piece is taken whose corners raise it by more than :math:`e^{20}` anywhere, and the bounds of the third cumulants are widened by :math:`10^{-6}` for what was cut. Rows with the same window
+share its work, so many failures seen through one window cost no more than one.)
+
+**For a regression** Theorem 13 holds as it is written. Theorems 14 and 15 are for one mean. Ends for several values of the covariates are **not proven**.
+
+What a list of pieces has to hold
+---------------------------------
+
+A walk leaves a list that can be checked without the search. For the hazard :math:`\theta e^{b y}` (Theorem 10):
+
+1. the rows; the value :math:`v` to beat; and :math:`b_0 < b_1`;
+2. for each end, a rate or a place at which one tangent, or two that cross, are below :math:`v` for the rows of Theorem 11 or 12;
+3. numbers :math:`b_0 = u_0 < u_1 < \ldots < u_n = b_1`, all fractions;
+4. for each piece fractions :math:`m, \varphi_0, \varphi_1, f`, and the four inequalities: :math:`W + \max(S^+ (e^f - 1), S^- \kappa) < v`, the bounds :math:`W` and :math:`S^\pm`, and the sign of :math:`\ell_\varphi` at :math:`\varphi(b) + f`, and at :math:`\varphi(b) - f` if :math:`\kappa < 1`.
+
+Then: *every shape is in an end or in a piece, so no member is at* :math:`v` *or above it.* Nothing on the way to the list needs to be believed. The inequalities are between sums of terms :math:`e^{x}` and :math:`\log(1 - e^{-x})` at fractions, once each range over a piece is taken from the ends of the piece, in which :math:`z_J` and :math:`\eta` are monotone.
 
 What is open
 ------------
