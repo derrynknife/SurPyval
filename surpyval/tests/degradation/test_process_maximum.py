@@ -582,3 +582,8 @@ def test_a_process_of_the_users_own_is_not_judged(fitter):
     own = "a process of the user's own"
     assert model._maximum_exists() == (None, own)
     assert model._maximum_check().why == own
+    # with and without a stress, by what everyone calls
+    for one in (model, Mine.fit(x, y, i, 20)):
+        assert one.maximum == "not proven"
+        assert one.maximum_exists is None
+        assert one.maximum_check().status == "not known"

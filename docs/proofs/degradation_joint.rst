@@ -639,6 +639,11 @@ and one Weibull law put every failure at its own age (or in its interval), and n
 and the others' survival does not fall, and rises for one, on every path. So :math:`L` rises. (b) With :math:`\zeta = 0` the likelihood is that of
 the readings times that of a Weibull regression, which has no upper limit then (Theorem P2, the law that gathers). :math:`\blacksquare`
 
+*Two stages.* A fit with ``how="two-stage"`` maximises another likelihood: that of the lifetimes, each given one path, which stage one predicts. *(a)* and *(b)* hold for
+it. In (a) the failed items' terms stay and the others' rise on every path, so on the predicted ones. In (b) :math:`\zeta = 0` leaves the Weibull regression alone. With several
+failure modes whose laws have no parameter in common the likelihood is a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting. Theorem 18 is not
+of a two-stage fit: stage one goes by moments, which need no noise.
+
 **Lemma 7.** *Let the path be a polynomial of the age, or a spline whose slope is continuous (as the natural cubic one of the package), and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*
 :math:`\lambda_i(\theta, C) \le c \, (1 + |\theta| + |C|)` *for an item that failed at a known age, and* :math:`\le 1` *for any other.*
 
@@ -729,6 +734,8 @@ For a log-likelihood that falls as :math:`\frac12 x^2` in standard errors the ba
 What is open
 ------------
 
+- *Known here and not used by the code*, which says "not known": a gamma process with a stress, where increments of 0 speak against a clock on which the others are noise-free; a
+  Wiener process in the tie of Theorem 8 with several covariates, or with one where no better clock was found.
 - Gamma process: the number of peaks with increments of 0; a ceiling with increments of 0 and a stress; all of ``gauge=``.
 - Wiener process: the most peaks with several covariates.
 - Destructive degradation: a Weibull or LogLogistic response with an exact reading at fewer than two times, or a reading known to be below a value outside the exact

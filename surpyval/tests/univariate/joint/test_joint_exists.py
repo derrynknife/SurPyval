@@ -238,3 +238,15 @@ def test_a_path_of_the_users_own_is_not_judged():
     held, why = marker_held(fitter.fit(x=x, c=c, markers=noisy))
     assert not held and "not a polynomial" in why
     assert _powers(Mine()) is None
+
+
+@pytest.mark.parametrize(
+    "how, whose", [("MLE", "joint"), ("two-stage", "lifetimes'")]
+)
+def test_one_failure_age_is_refused_by_either_way(how, whose):
+    a, b, _, _ = _items()
+    rng = np.random.default_rng(1)
+    x = np.full(len(a), 4.0)
+    noisy = _read(x, lambda i, t: a[i] + b[i] * t + rng.normal(0, 0.1))
+    with pytest.raises(NoFiniteMaximumError, match=f"the {whose} likelihood"):
+        WeibullJointPH.fit(x=x, markers=noisy, how=how)

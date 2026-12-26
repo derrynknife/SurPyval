@@ -370,6 +370,9 @@ def _records_fit(method: Callable) -> Callable:
         call.pop("cls")
         # a copy: the caller's arrays may change after the fit
         model._fit_call = (cls, copy.deepcopy(call))
+        if cls.__module__ != __name__ and model.maximum == "verified":
+            # a process of the user's own: nothing is known of its likelihood
+            model.maximum, model.maximum_gap = reached(True), None
         return model
 
     return wrapper
