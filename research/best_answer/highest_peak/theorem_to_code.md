@@ -74,3 +74,7 @@ is not below 0; `_ROUNDING` times the digits of value and slopes, each slope's t
 hazard ratio, or a limited share that does not cancel; for zeros only `P.check_fit_with_zeros` (Theorem 19)
 is asked. Weights are the `n` of the theorems. The gap is given in the units of the weights as they were
 given.
+
+That there is no best answer (Theorem 12 (b)) is worked out by `maximum_check()` alone, on request, and
+no fit is refused by it: it takes 1 s on 50 units and 12.5 s on 500 that each entered at an age of their
+own, where the fit takes 0.1 s.
