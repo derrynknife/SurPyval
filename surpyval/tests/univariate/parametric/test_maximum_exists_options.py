@@ -184,8 +184,32 @@ def test_a_fixed_position_agrees_with_a_direct_search(family, age):
         dict(fixed={name: age if name == "alpha" else y}),
         lambda rows: search_with_one_fixed(family, rows, position=y),
     )
-    assert sum(found[:2]) == 90
+    assert sum(found[:3]) == 90
     assert min(found[:2]) > 20
+    # Ties about a mu that is the log of an age are too close to say
+    assert found[2] == (3 if family == "LogNormal" and age != 1 else 0)
+
+
+@pytest.mark.parametrize("family", ["Exponential", "Rayleigh"])
+def test_a_share_with_one_parameter_is_refused_only_exactly(family):
+    """Found failed 1 in 2 at the first age, and next to that at the second:
+    a fraction of a unit in 10**15 tells whether there is a maximum."""
+    dist, k = getattr(sp, family), 10**7
+    data = dict(x=[1, 1, 2, 2], c=[-1, 1, -1, 1])
+    for n, refused in (
+        ([1, 1, k, k - 1], False),  # (more failed at the second)
+        ([k, k + 1, k + 1, k + 2], False),
+        ([1, 1, k, k], True),
+        ([1, 1, k - 1, k], True),
+    ):
+        rows = sp.SurpyvalData(**data, n=n)
+        answer = read_data(dist, rows, lfp=True)
+        assert (answer.refusal is not None) == refused, n
+        assert refused or dist.fit(**data, n=n, lfp=True).maximum_exists
+        # weights that are not whole are too close to say
+        rows = sp.SurpyvalData(**data, w=np.array(n) / 3)
+        answer = read_data(dist, rows, lfp=True)
+        assert answer.refusal is None and answer.limit is not None
 
 
 @pytest.mark.parametrize("family", POSITION_SPREAD)

@@ -155,7 +155,10 @@ in the last digit.
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal
+from fractions import Fraction
 from functools import partial
+from math import gcd
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -377,45 +380,129 @@ def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     )
 
 
-def chance_rises(scale: str, rows: Ranges) -> bool:
+#: The ages' logs, to compare sums of them
+_DIGITS = Context(prec=60, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+
+def _whole(weight: npt.NDArray) -> bool:
+    """Whether the weights are counts, whose sums are exact."""
+    return bool(
+        np.sum(weight) < 2.0**53 and np.all(weight == np.floor(weight))
+    )
+
+
+def _sign(numbers: "dict[Fraction, int]", logs: bool) -> "int | None":
+    """The sign of the sum of ``numbers`` (or of their ``logs``), each as
+    many times as its value says, exactly; ``None`` where it is too close to
+    0 to say."""
+    some = {x: k for x, k in numbers.items() if k and not (logs and x == 1)}
+    if not some:
+        return 0
+    if not logs:
+        total = sum((x * k for x, k in some.items()), Fraction(0))
+        return (total > 0) - (total < 0)
+    # (each log is right to its last digit, of 60)
+    terms = [
+        _DIGITS.multiply(
+            _DIGITS.ln(_DIGITS.divide(x.numerator, x.denominator)), k
+        )
+        for x, k in some.items()
+    ]
+    found = near = Decimal(0)
+    for term, k in zip(terms, some.values()):
+        found = _DIGITS.add(found, term)
+        near = _DIGITS.add(near, abs(term) + abs(k))
+    if abs(found) > near.scaleb(-50):
+        return 1 if found > 0 else -1
+    # Equal, or as good as: the products themselves, if they are not too long
+    common = gcd(*some.values())
+    times = {x: k // common for x, k in some.items()}
+    size = sum(
+        abs(k) * (x.numerator.bit_length() + x.denominator.bit_length())
+        for x, k in times.items()
+    )
+    if size > 2_000_000:
+        return None
+    above = below = 1
+    for x, k in times.items():
+        up, down = x.numerator, x.denominator
+        above *= up**k if k > 0 else down**-k
+        below *= down**k if k > 0 else up**-k
+    return (above > below) - (above < below)
+
+
+def _tally(
+    scale: str | None, ages: npt.NDArray, times: "list[int]"
+) -> "dict[Fraction, int]":
+    """How many times each age (or ``x / (1 - x)``) comes."""
+    out: dict[Fraction, int] = {}
+    for age, k in zip(ages, times):
+        x = Fraction(float(age))
+        x = x / (1 - x) if scale == "logit" else x
+        out[x] = out.get(x, 0) + k
+    return out
+
+
+def chance_rises(scale: str, rows: Ranges) -> "bool | None":
     """Test 2, on rows that are all left or right censored: whether the
     likelihood rises from the flat law, which is whether the units found
-    failed have a higher mean ``y`` than those found working. A difference
-    within the rounding of the means is none."""
+    failed have a higher mean ``y`` than those found working. ``None`` where
+    the two are so close that rounding, of the ages or here, can be all
+    there is between them. For counts a tie, and less, is told exactly from
+    that."""
     failed, working, rounding = _mean_ages(scale, rows)
-    return failed - working > rounding
+    if abs(failed - working) > rounding:
+        return failed > working
+    if not _whole(rows.weight):
+        return None
+    down = np.isneginf(rows.start)
+    n = [int(k) for k in rows.weight]
+    n_failed = sum(k for k, by in zip(n, down) if by)
+    n_working = sum(n) - n_failed
+    ages = np.where(down, rows.end, rows.start)
+    times = [k * (n_working if by else -n_failed) for k, by in zip(n, down)]
+    sign = _sign(_tally(scale, ages, times), logs=scale != "age")
+    return False if sign is not None and sign <= 0 else None
 
 
-def fewest_first(rows: Ranges) -> bool:
-    """Whether the share found failed at the youngest age is below the
-    share over all ages, on left and right censored rows."""
-    failed = np.isneginf(rows.start)
-    age = np.where(failed, rows.end, rows.start)
-    youngest = age - np.min(age) <= ROUNDING * abs(np.min(age))
-    units = np.sum(rows.weight)
-    # Counts are whole numbers, whose products are exact here
-    below = np.sum(rows.weight[youngest & failed]) * units - np.sum(
-        rows.weight[failed]
-    ) * np.sum(rows.weight[youngest])
-    return bool(below < -1e-14 * units**2)
-
-
-def is_flat(rows: Ranges) -> bool:
-    """Whether left and right censored rows are flat: at no age is the
-    share found failed, among the units inspected up to it, below the
-    share over all ages. No law then does better than the same chance of
-    failure at every age."""
+def _below_all(rows: Ranges) -> "tuple[bool, bool]":
+    """On left and right censored rows: whether the share found failed at
+    the youngest age is below the share over all ages, and whether at no age
+    the share among the units inspected up to it is. Exact for counts. Of
+    other weights each is said only where it is so by more than rounding, so
+    that both can be ``False``."""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     order = np.argsort(age, kind="stable")
     age, failed, weight = age[order], failed[order], rows.weight[order]
     # Each age once, at its last row
     last = np.append(np.diff(age) > ROUNDING * np.abs(age[1:]), True)
-    failures = np.cumsum(weight * failed)
-    units = np.cumsum(weight)
-    # Counts are whole numbers, whose products are exact here
-    below = failures[last] * units[-1] - failures[-1] * units[last]
-    return bool(np.all(below >= -1e-14 * units[-1] ** 2))
+    failures, units = np.cumsum(weight * failed)[last], np.cumsum(weight)[last]
+    if _whole(weight):
+        by, seen = [int(k) for k in failures], [int(k) for k in units]
+        below = [f * seen[-1] - by[-1] * n for f, n in zip(by, seen)]
+        return below[0] < 0, min(below) >= 0
+    rounding = 1e-14 * units[-1] ** 2
+    # (over all ages the two are one)
+    apart = (failures * units[-1] - failures[-1] * units)[:-1]
+    if not apart.size:
+        return False, True
+    return bool(apart[0] < -rounding), bool(np.all(apart > rounding))
+
+
+def fewest_first(rows: Ranges) -> bool:
+    """Whether the share found failed at the youngest age is below the
+    share over all ages, on left and right censored rows; ``False`` where
+    rounding can hide it."""
+    return _below_all(rows)[0]
+
+
+def is_flat(rows: Ranges) -> bool:
+    """Whether left and right censored rows are flat: at no age is the
+    share found failed, among the units inspected up to it, below the
+    share over all ages. No law then does better than the same chance of
+    failure at every age. ``False`` where rounding can hide that one is."""
+    return _below_all(rows)[1]
 
 
 def flat_law(rows: Ranges) -> LimitLaw:
@@ -500,12 +587,15 @@ def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
         return gathers
     if not rows.one_sided:
         return Answer()
-    if (
+    rises = (
         fewest_first(rows)
         if family.scale is None
         else chance_rises(family.scale, rows)
-    ):
+    )
+    if rises:
         return Answer()
+    if rises is None:
+        return Answer(limit=flat_law(rows))
     if family.scale is not None and family.settles:
         failed, working, _ = _mean_ages(family.scale, rows)
         shown = (
@@ -563,9 +653,16 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
             "a law under which half of the units fail at once (alpha growing "
             "without bound and beta falling to 0)"
         )
+    limit = LimitLaw(edge.log_likelihood, law, advice)
+    # (the two edges meet at a chance of a half at every age, which no law
+    # beats where the rows are flat and half of the units had failed)
+    halves = rows.one_sided and (
+        2 * np.sum(rows.weight[rows.failed]) == np.sum(rows.weight)
+    )
+    if not (edge.falls or (halves and is_flat(rows))):
+        return Answer(limit=limit)
     return Answer(
-        refusal=edge_law_refusal(dist.name, law, "", advice),
-        limit=LimitLaw(edge.log_likelihood, law),
+        refusal=edge_law_refusal(dist.name, law, "", advice), limit=limit
     )
 
 
@@ -588,7 +685,7 @@ def _inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
         "LogNormal is close to it), or fix mu with `fixed={'mu': ...}`"
     )
     refusal = None
-    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+    if edge.falls and np.all((rows.start == rows.end) | np.isposinf(rows.end)):
         refusal = edge_law_refusal(
             dist.name, law, why, advice[0].upper() + advice[1:]
         )
@@ -666,6 +763,18 @@ def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
     )
 
 
+def _no_wider(rows: Ranges, falls: bool) -> bool:
+    """Whether the variance of exact counts, less 1, is not above their mean:
+    exact for whole numbers of units, else where the slope ``falls``."""
+    if not _whole(rows.weight):
+        return falls
+    n = [int(k) for k in rows.weight]
+    j = [int(k) - 1 for k in rows.end]
+    units, total = sum(n), sum(k * v for k, v in zip(n, j))
+    squares = sum(k * v * v for k, v in zip(n, j))
+    return units * squares - total * total <= units * total
+
+
 def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
     """The NegativeBinomial (``poisson``) and the BetaGeometric."""
     beyond = _bounded_on_one_side(dist, rows)
@@ -705,7 +814,7 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
         return Answer()
     limit = LimitLaw(edge.log_likelihood, law, advice)
     counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
-    if poisson and np.all(counts == 1.0):
+    if poisson and np.all(counts == 1.0) and _no_wider(rows, edge.falls):
         return Answer(
             limit=limit,
             refusal=edge_law_refusal(
@@ -933,6 +1042,17 @@ def _position_fixed(
     size += rounding * np.sum(rows.weight) * abs(at)
     if np.sum(terms) > size:
         return Answer()
+    if not (np.sum(terms) < -size or _balanced(family, value, rows, failed)):
+        # (rounding can be all there is)
+        ll = np.sum(rows.weight * np.where(failed, log_ff, log_sf))
+        return Answer(
+            limit=LimitLaw(
+                float(ll),
+                f"the same chance of failure, {family.chance:.3g}, at every "
+                "age",
+                advice,
+            )
+        )
     law = f"the same chance of failure, {family.chance:.3g}, at every age"
     why = edge_law_refusal(
         dist.name,
@@ -943,6 +1063,39 @@ def _position_fixed(
     )
     ll = np.sum(rows.weight * np.where(failed, log_ff, log_sf))
     return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+
+
+def _balanced(
+    family: _Family, value: float, rows: Ranges, failed: npt.NDArray
+) -> bool:
+    """Whether the chance of failure is shown exactly, for counts, not to
+    rise with age about a fixed position."""
+    at = Fraction(float(value))
+    logs = family.scale == "log"
+    if family.position == "mu" and logs:
+        if at != 0:
+            return False  # (the position as an age is not a fraction)
+        at = Fraction(1)
+    if not _whole(rows.weight):
+        return False
+
+    def beyond(some: npt.NDArray, ages: npt.NDArray) -> "dict[Fraction, int]":
+        """The ages less the position, each as many times as it comes."""
+        n = [int(k) for k in rows.weight[some]]
+        out = _tally("age", ages[some], n)
+        out[at] = out.get(at, 0) - sum(n)
+        return out
+
+    by, past = beyond(failed, rows.end), beyond(~failed, rows.start)
+    signs = _sign(by, logs), _sign(past, logs)
+    if None not in signs and signs[0] <= 0 <= signs[1]:
+        return True
+    if family.chance != 0.5:
+        return False
+    for x, k in past.items():
+        by[x] = by.get(x, 0) - k
+    sign = _sign(by, logs)
+    return sign is not None and sign <= 0
 
 
 def _offset_first_failure(dist: Any, rows: Ranges) -> Answer:

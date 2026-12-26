@@ -528,10 +528,17 @@ def options_of(model: Any) -> "set[str]":
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     found = set()
-    if getattr(model, "penalty", None) is not None:
+    # (a penalty of 0 is none; AalenAdditive keeps the number alone)
+    penalty = getattr(model, "penalty", None)
+    size = getattr(penalty or model, "penalizer", None)
+    if size is not None and np.any(np.asarray(size, dtype=float) != 0):
         found.add("penalty")
     held = getattr(model, "_user_fixed_idx", None)
-    if getattr(model, "fixed", None) or (held is not None and held()):
+    # (an accelerated life model holds its life parameter itself)
+    own = {getattr(model, "life_parameter", None)}
+    if set(getattr(model, "fixed", None) or ()) - own or (
+        held is not None and held()
+    ):
         found.add("fixed")
     link = getattr(model, "reg_model", None)
     if isinstance(link, CovariateLink) and link.phi not in (
