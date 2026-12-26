@@ -249,3 +249,80 @@ def test_the_fits_that_follow_from_it_and_those_that_do_not():
     assert sp.Hypoexponential.fit(x, stages=3).maximum == "not proven"
     late = sp.Hypoexponential.fit(x, stages=2, tl=0.3)
     assert late.maximum == "not proven"
+
+
+#: Three stages stop below the best two
+_BELOW_TWO = [3.132, 3.491, 1.394, 4.695, 1.547, 3.488, 0.139]
+
+
+@pytest.mark.parametrize("zeros", [0, 2])
+def test_three_stages_are_held_to_two_with_zeros_too(zeros):
+    x, zi = [0] * zeros + _BELOW_TWO, bool(zeros)
+    two = sp.Hypoexponential.fit(x, stages=2, zi=zi)
+    with pytest.warns(UserWarning, match="Hypoexponential with 2 stages"):
+        three = sp.Hypoexponential.fit(x, stages=3, zi=zi)
+    assert three.neg_ll() > two.neg_ll()
+    assert three.maximum == "no finite maximum"
+    assert three.maximum_exists is None
+
+
+def test_a_fit_above_two_stages_that_are_not_proven_proves_nothing(
+    monkeypatch,
+):
+    x = [3.0, 8.0]
+    assert sp.Hypoexponential.fit(x, [0, 1], stages=3).maximum_exists is True
+    from surpyval.univariate.parametric import _chord_ceiling
+
+    monkeypatch.setattr(_chord_ceiling, "ceiling", lambda *a, **k: None)
+    three = sp.Hypoexponential.fit(x, [0, 1], stages=3)
+    assert three.maximum_exists is None
+
+
+def test_rates_far_apart_are_not_proven():
+    """The limit that ``_hypoexponential_maximum`` names, and next to it."""
+    g = np.array([0.05, 0.3, 1.0, 2.0])
+    said = []
+    for ratio in (300, 3000):
+        e = 1 / ratio
+        S = np.append(1, (np.exp(-g) - e * np.exp(-g / e)) / (1 - e))
+        n = np.round(1e4 * np.append(-np.diff(S), S[-1])).astype(int)
+        low = np.append(0, g)
+        ends = np.column_stack([low, np.append(low[1:], 2.0)])
+        model = sp.Hypoexponential.fit(ends, [2, 2, 2, 2, 1], n, stages=2)
+        said.append(model.maximum)
+    assert said == ["verified", "not proven"]
+
+
+@pytest.mark.parametrize("seed", [619, 697, 822])
+def test_a_verified_fit_has_nothing_left_to_gain(seed):
+    """The search stopped 1.3e-6, 6.8e-7 and 1.9e-7 short on these; Newton's
+    method takes it the rest of the way."""
+    rng = np.random.default_rng([20285, seed])
+    size = int(rng.integers(4, 60))
+    x = rng.exponential(1, size)
+    x = x + rng.exponential(np.exp(rng.uniform(0, 3)), size)
+    c = (rng.random(size) < 0.3).astype(int)
+    n = rng.integers(1, 40, size)
+    model = sp.Hypoexponential.fit(x, c, n, stages=2)
+    assert model.maximum == "verified"
+
+    def neg_ll(log_rates):
+        slow, fast = np.sort(np.exp(log_rates))
+        gone = np.exp(-(fast - slow) * x) * (slow / fast) ** c
+        log = np.log1p(-gone) - np.log1p(-slow / fast) - slow * x
+        return -float(n @ (log + np.where(c == 0, np.log(slow), 0.0)))
+
+    at = np.log(model.params)
+    assert neg_ll(at) == pytest.approx(model.neg_ll(), rel=1e-12)
+    best = minimize(
+        neg_ll,
+        at,
+        method="Nelder-Mead",
+        options=dict(
+            xatol=1e-9,
+            fatol=1e-13,
+            maxiter=2000,
+            initial_simplex=[at, at + [1e-3, 0], at + [0, 1e-2]],
+        ),
+    )
+    assert best.fun >= model.neg_ll() - 1e-9

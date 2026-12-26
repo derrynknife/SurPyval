@@ -960,6 +960,11 @@ def few_ages_refusal(name: str, ages: int, wanted: str = "a third") -> str:
     )
 
 
+def level_refusal(name: str, why: str, advice: str) -> str:
+    """The refusal of data that many parameter values fit equally well."""
+    return no_maximum_refusal(name, why, advice, "has no single best answer")
+
+
 def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
     """The refusal of left and right censored rows in which the chance of
     failure does not rise with age. ``shown`` is what the data show of it

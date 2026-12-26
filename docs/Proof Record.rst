@@ -168,7 +168,7 @@ One sample, by maximum likelihood
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not
-     - Yes: with weights and zeros too
+     - Yes: with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures
      -
      - ``univariate/parametric/_hypoexponential_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, three stages

@@ -396,7 +396,7 @@ measure = "likelihood"
 exists = "tested"
 exists_on = "with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not"
 proven = "yes"
-on = "with weights and zeros too"
+on = "with weights and zeros too; not where the fitted rates are far apart, by some thousands, or some hundreds with many failures"
 where = [
     "univariate/parametric/_hypoexponential_maximum.py",
     "univariate/parametric/_chord_ceiling.py",
