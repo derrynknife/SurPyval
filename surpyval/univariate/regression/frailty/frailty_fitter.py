@@ -360,12 +360,13 @@ def why_no_frailty(n_groups: int, than: str) -> str:
     return f"the {n_groups} groups differ no more than {than}"
 
 
-def _warn_boundary(family: str, n_groups: int) -> None:
+def _warn_boundary(family: str, n_groups: int, local: bool = False) -> None:
     """Say that ``theta`` is on its boundary 0 (no detectable frailty) and
-    what that means for its inference."""
+    what that means for its inference; ``local`` for a fit at a local
+    maximum, which has no likelihood ratio."""
     # (with one group there is no frailty to test for)
     test = ""
-    if n_groups > 1:
+    if n_groups > 1 and not local:
         test = (
             " Test theta = 0 by the likelihood ratio against the fit without "
             "frailty, whose null distribution on the boundary is a 50:50 "
@@ -376,10 +377,10 @@ def _warn_boundary(family: str, n_groups: int) -> None:
         "The {} frailty's theta is estimated at its boundary 0: {}, so "
         "the fit is that model (every frailty 1). theta has no Wald "
         "standard error or interval there (nan), and those of the other "
-        "parameters take it as known; use method='lr', whose interval "
-        "starts at 0.{}".format(
+        "parameters take it as known{}.{}".format(
             family.replace("_", " "),
             why_no_frailty(n_groups, "the model without frailty allows"),
+            "" if local else "; use method='lr', whose interval starts at 0",
             test,
         ),
         UserWarning,
@@ -1448,7 +1449,7 @@ class FrailtyFitter(FitterRepr):
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
             if verdict.maximum in (*PASSED_CHECKS, "local maximum"):
-                _warn_boundary(self.family, n_groups)
+                _warn_boundary(self.family, n_groups, tied is not None)
 
         if len(aliased):
             # Back to one entry per column of Z, nan where aliased.
