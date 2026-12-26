@@ -12,8 +12,16 @@ Use its lemmas by name where they serve, and don't repeat them.
 1. **Existence.** The condition on the data under which there is a best answer,
    and the proof that there is none without it. Where only one side is proven,
    say "enough" and name the data left open.
-2. **Uniqueness.** One best answer and no lower peak; or that this is false,
-   with data that have two peaks.
+2. **How many peaks.** The most that the measure can have on any data, as one
+   of:
+   - *one*, with the proof (concave in some coordinates, or a slope that
+     changes sign once along a path that every peak lies on);
+   - *at most k*, with the proof (for one free number: the sign changes of the
+     slope, by Rolle, by the degree of a polynomial, or by total positivity);
+   - *more than one, the most not known*, with data that have the peaks;
+   - *no limit*, with a family of data whose number of peaks grows.
+
+   Say how many of the peaks can be equally good.
 3. **Convergence.** A climb reaches the best answer from any start. It follows
    where only one point has a slope of zero and the points as good as the start
    are a closed and bounded set. Where it is false, say so in one sentence.
