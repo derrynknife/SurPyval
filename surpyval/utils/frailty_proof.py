@@ -81,10 +81,13 @@ of the :math:`m_g`, taken at 0, where they are the :math:`A_g`:
   :math:`\theta^2 m^2`.
 - *Inverse Gaussian.* With :math:`B = (\sqrt{1 + 2\theta A} - 1) / \theta`,
   :math:`\psi` is ``-B``, less :math:`n \log(1 + \theta B)`, plus the log of a
-  Bessel polynomial of degree ``n - 1`` in :math:`\theta / (1 + \theta B)`,
-  which is at most ``n (n - 1) / 2`` times that. The best ``B`` for an ``m``
-  lies between bounds that close as they are put back into its equation, and so
-  does the derivative of ``J``.
+  Bessel polynomial of degree ``n - 1`` in :math:`s = \theta / (1 + \theta B)`,
+  which is at most ``n (n - 1) / 2`` times ``s``. Let :math:`\hat\psi` have
+  that in its place: it is no lower, and the same at :math:`\theta = 0`. So
+  ``J`` less its value at 0 is at most the same of :math:`\hat\psi`, whose
+  derivative is that of :math:`\hat\psi` in :math:`\theta` at the best ``B``
+  *of* :math:`\hat\psi + m l`. That ``B`` lies between bounds that close as
+  they are put back into its equation, and so does the derivative.
 
 **A variance that runs off.** *Gamma.* With :math:`m = n` the derivative is
 below 0 for ``n`` of 1 or more, and ``J`` is 0 for ``n = 0``. *Log-normal.* A
@@ -117,10 +120,11 @@ the fit: with the slope in the shape taken off, which can only raise it on that
 side, the ceilings are worked out again, and are below the fit.
 
 **Rounding** is as in :mod:`surpyval.utils.maximum_proof`: the slopes at the
-planes' points have to differ as the second derivative says. The ceilings
-between variances are sums as large as the log-likelihood, and are short of
-the 1e-6 that is proven by many digits. The log-normal's integral is by a
-trapezoidal rule to about 1e-12.
+planes' points have to differ as the second derivative says. A ceiling is
+otherwise a sum of terms, and what rounding can take from it, by the sizes of
+its terms, is left free below the 1e-6 that is proven. Where that is a tenth of
+the 1e-6 (a log-likelihood of some 1e7) nothing is proven. The log-normal's
+integral is by a trapezoidal rule to about 1e-12.
 
 **A spline.** Where the log of the cumulative intensity is a spline in the log
 of age (``SplineNHPP``) and every system is watched from age 0,
@@ -159,6 +163,8 @@ _NEWTON = 60
 #: Half of the Newton decrement squared at which a point is good enough: it
 #: is that far below the best, and its ceiling counts it.
 _CLOSE = 1e-10
+#: What rounding may take from a sum, as a share of its terms' size.
+_ROUNDING = 32.0 * float(np.finfo(float).eps)
 #: How many numbers an array may hold: more variances wait their turn.
 _AT_ONCE = 2_000_000
 #: Where, between two variances, the ceilings of both are worked out.
@@ -457,6 +463,12 @@ class Family:
         if off is None:
             return None
         return _falls_to(self, start - off, max(float(here.theta[0]), 1e-3))
+
+    def scale(self, value: float) -> float:
+        """The size of what is added up in a ceiling, the log-likelihood
+        being ``value``."""
+        n = self.h.n
+        return abs(value) + float(np.sum(n * (1.0 + np.log1p(n)))) + self.h.G
 
     # -- the ceilings -------------------------------------------------------
     # (the points are those that ``h.at`` gives, its own)
@@ -861,8 +873,12 @@ class _Concave(Family):
         raise NotImplementedError
 
     def _terms(self, A: NDArray, theta: NDArray) -> "tuple[NDArray, ...]":
-        if self._seen is not None and self._seen[0] is A:
-            return self._seen[1]
+        if (
+            self._seen is not None
+            and self._seen[0] is A
+            and np.array_equal(self._seen[1], theta)
+        ):
+            return self._seen[2]
         some = theta[:, 0] > 0
         if some.all():
             out = self.terms(A, theta)
@@ -872,7 +888,7 @@ class _Concave(Family):
             if some.any():
                 for part, value in zip(out, self.terms(A[some], theta[some])):
                     part[some] = value
-        self._seen = (A, out)
+        self._seen = (A, theta.copy(), out)
         return out
 
     def psi(self, A: NDArray, theta: NDArray) -> NDArray:
@@ -1217,7 +1233,10 @@ def _knots(
 
 def _prove(family: Family, phi: NDArray, theta: float) -> Verdict:
     start = float(family.value(family.h.at(phi[None]), np.array([[theta]]))[0])
-    target = start + PROVEN_WITHIN
+    lost = _ROUNDING * family.scale(start)
+    if not lost <= 0.1 * PROVEN_WITHIN:
+        return Verdict(None, None, "the rounding of so large a likelihood")
+    target = start + PROVEN_WITHIN - lost
     at = np.array([0.0, theta])[0 if theta > 0 else 1 :]
     first = family.ceilings(np.tile(phi, (at.size, 1)), at)
     if first is None:
@@ -1229,6 +1248,12 @@ def _prove(family: Family, phi: NDArray, theta: float) -> Verdict:
     # From where on the variance is too large
     end = family.furthest(here, start)
     if end is None:
+        # (is there a better one at some variance, even so?)
+        few = np.geomspace(0.1, 100.0, 7)
+        seen = family.ceilings(np.tile(here.phi, (few.size, 1)), few)
+        better = None if seen is None else _higher(seen, target)
+        if better is not None:
+            return better
         return Verdict(None, None, "no ceiling for a variance that runs off")
     begin = _reach(family, first.taken(np.array([0])), target)
     if theta > 0:

@@ -1056,10 +1056,14 @@ class PooledRate:
             )
 
             if fam is _Binomial and spread_runs_off(x, T):
+                seen = ", ".join(
+                    f"{e:g} of {t:g}" for e, t in zip(x[:6], T[:6])
+                ) + (", ..." if x.size > 6 else "")
                 raise NoFiniteMaximumError(
                     "pooled_rate with method='MLE' has no maximum: the "
                     "likelihood keeps rising as the sources' spread grows "
-                    "without end (every source had only events, or none). Use "
+                    "without end (every source had only events, or none: "
+                    f"{seen}). Use "
                     "method='Bayes', whose prior bounds the spread, or give "
                     "sources with more trials."
                 )

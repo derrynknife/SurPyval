@@ -216,3 +216,18 @@ def test_every_event_at_the_end_of_its_watch_is_not_proven():
     for law in (Gamma, LogNormal):
         assert law(h).runs_off(np.array([0.5, 1.5])) is None
         assert prove(law(h), np.array([0.5, 1.5]), 0.5).gap is None
+
+
+def test_the_same_exposures_at_another_variance():
+    h = clusters([1, 2], [1.0, 3.0])
+    A = h.at(np.zeros((1, 1))).A
+    for law in LAWS:
+        family = law(h)
+        at = [family.psi(A, np.array([[t]])).sum() for t in (0.3, 2.0, 0.3)]
+        assert at[0] == at[2] != at[1]
+
+
+def test_a_likelihood_too_large_to_tell_is_not_proven():
+    h = clusters([4e6, 5e6], [4e6, 5e6])
+    told = prove(Gamma(h), np.zeros(1), 0.0)
+    assert told.gap is None and "rounding" in told.why

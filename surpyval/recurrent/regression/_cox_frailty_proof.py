@@ -130,7 +130,8 @@ class CoxFamily(Family):
                 return None
             length, reach, ratio = found
             off = 2.0 * length * reach
-            if length <= _CLOSE and off * ratio <= 0.5:
+            # (and no ``m`` moves by a hundredth, which the constants use)
+            if length <= _CLOSE and off * ratio <= 0.5 and off <= 0.005:
                 break
         else:
             return None

@@ -131,7 +131,7 @@ def test_no_spread_is_above_a_ceiling():
 
 def test_sources_of_all_events_or_none_have_no_maximum():
     x, n = np.array([0.0, 3, 0, 0, 2]), np.array([5.0, 3, 5, 2, 2])
-    with pytest.raises(NoFiniteMaximumError, match="method='Bayes'"):
+    with pytest.raises(NoFiniteMaximumError, match="0 of 5, 3 of 3.*'Bayes'"):
         pooled_rate(x, n, "probability", method="MLE")
     assert pooled_rate(x, n, "probability").pooled
     # The likelihood rises with the spread at every mean

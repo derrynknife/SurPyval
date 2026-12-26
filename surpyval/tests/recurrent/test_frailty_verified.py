@@ -440,3 +440,12 @@ def test_a_cox_frailty_needs_an_event_in_each_group():
         model = fitted(lambda: RecurrentCoxFrailty.fit(x, Z, i=i, c=c))
         assert cox_frailty_has_maximum(model)[0] is True
         assert check_recurrent_cox_frailty(model).gap <= 1e-6
+
+
+def test_a_peak_away_from_no_frailty_is_found_at_the_limits_edge():
+    """Two systems, each watched to its one failure. The likelihood is as high
+    at an endless variance as without a frailty, and higher in between."""
+    model = fitted(
+        lambda: CrowAMSAA.fit([10, 14], [1, 2], frailty="inverse_gaussian")
+    )
+    assert model.theta > 1 and model.maximum == "verified"

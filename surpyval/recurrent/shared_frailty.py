@@ -920,7 +920,13 @@ def fit_shared_frailty(
         (null, res0),
         n_obs,
         lambda at: prove_shared(
-            dist, layout, Zk / sd, at, family, in_fit=True
+            dist,
+            layout,
+            Zk / sd,
+            at,
+            family,
+            in_fit=True,
+            neg_ll=_FloatLikelihood(lik_s),
         ),
         ran_off,
     )

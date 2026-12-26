@@ -53,6 +53,7 @@ from surpyval.utils.frailty_proof import (
     proves_none,
 )
 from surpyval.utils.intensity_proof import process_of
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 _LAWS: dict = {
@@ -163,11 +164,14 @@ def shared_histories(
     return None if found is None else (found, line)
 
 
-#: The clusters up to which a proof is made at every fit, by the frailty: it
-#: then takes less than about a fifth of the fit's time in nine fits of ten.
-#: With more, only one of a few ceilings is (one of no frailty, mostly), and
-#: :func:`check_shared` tells of the rest.
-_AT_A_FIT = {"gamma": 200, "lognormal": 50, "inverse_gaussian": 25}
+#: The clusters up to which a proof is made at every fit, by the frailty. The
+#: rule is a fifth of the fit's time or so, in nine fits of ten: up to these
+#: they took 0.11 to 0.25 of it, and with 200 clusters up to a half. A
+#: log-normal's needs an integral to each cluster, and an inverse Gaussian's
+#: fit is the quickest of the three, so theirs pass it sooner. With more
+#: clusters only a proof of a few ceilings is made (one of no frailty, mostly),
+#: and :func:`check_shared` makes the rest.
+_AT_A_FIT = {"gamma": 100, "lognormal": 50, "inverse_gaussian": 25}
 _FEW = 8
 
 
@@ -273,6 +277,45 @@ def prove_spline(
     return (out, proof.short_by) if dist._rises(out[:k]) else (params, None)
 
 
+def _put(params: NDArray, free: NDArray, values: NDArray) -> NDArray:
+    """``params`` with ``values`` at ``free``, and 0 where aliased."""
+    out = np.nan_to_num(params, nan=0.0)
+    out[free] = values
+    return out
+
+
+def _by_the_models_rule(
+    verdict: Verdict,
+    family: Family,
+    phi: NDArray,
+    params: NDArray,
+    k: int,
+    neg_ll: "Callable[[NDArray], float]",
+) -> Verdict:
+    """``verdict`` for the model's own log-likelihood, ``-neg_ll``, whose
+    log-normal integral is by a rule of fewer nodes: what the two differ by at
+    the fit, beyond the constant that they differ by without a frailty, is
+    added to the gap."""
+    if not isinstance(family, LogNormal):
+        return verdict
+    at, none = params.copy(), params.copy()
+    none[k] = 0.0
+    points = family.h.at(phi[None])
+    mine = [
+        float(family.value(points, np.array([[theta]]))[0])
+        for theta in (float(params[k]), 0.0)
+    ]
+    rise = neg_ll(none) - neg_ll(at)
+    gap = float(verdict.gap or 0.0) + abs(rise - (mine[0] - mine[1]))
+    if not gap <= PROVEN_WITHIN:
+        return verdict._replace(
+            gap=None,
+            why="the model's own rule for the integral differs by more than "
+            "is to be proven",
+        )
+    return verdict._replace(gap=gap)
+
+
 def check_shared(model: Any) -> Verdict:
     """:func:`prove_shared` of a fitted ``SharedFrailtyModel``, whatever its
     size. ``better``, if there is any, is ``(params, theta)``."""
@@ -292,6 +335,7 @@ def check_shared(model: Any) -> Verdict:
         lik.Z[:, kept] / sd,
         params[free] * unit,
         model.family,
+        neg_ll=lambda at: float(model._neg_ll(_put(params, free, at / unit))),
     )
     if told.better is None:
         return told
@@ -368,6 +412,7 @@ def prove_shared(
     params: NDArray,
     family: str,
     in_fit: bool = False,
+    neg_ll: "Callable[[NDArray], float] | None" = None,
 ) -> Verdict:
     """What is proven of a shared-frailty fit's ``params``, ``(*baseline,
     theta, *coefficients)`` with the covariates ``Z``: the most that the
@@ -384,6 +429,10 @@ def prove_shared(
         if in_fit:
             whole = _for_a_fit(whole, family)
         verdict = prove(whole, phi, params[k])
+        if verdict.gap is not None and neg_ll is not None:
+            verdict = _by_the_models_rule(
+                verdict, whole, phi, params, k, neg_ll
+            )
         if verdict.better is None:
             return verdict
         at, theta = verdict.better

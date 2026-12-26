@@ -100,6 +100,10 @@ class BetaBinomial(Family):
     """The beta-binomial likelihood, by the mean and ``1 / (a + b)``. A
     ceiling keeps the mean."""
 
+    def scale(self, value: float) -> float:
+        # (the logs of 1 + k theta cancel within each term)
+        return abs(value) + self.h.trials[0] * (1.0 + np.log1p(self.h.size))
+
     def value(self, points: NDArray, of: NDArray) -> NDArray:
         h, t = self.h, of[:, :1] * self.h.k
         out = (
