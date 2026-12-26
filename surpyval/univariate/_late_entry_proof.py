@@ -87,9 +87,15 @@ class LateEntry:
         one sample with late entry, which has one peak in the shape (it is
         concave in the log of the hazard's two coefficients)."""
         s = np.geomspace(1e-3, 1e3, 61)
-        for _ in range(12):
+        for turn in range(12):
             value = self.value(np.ones(s.size), s)
+            if turn == 0 and np.all(np.isneginf(value)):
+                # (a failure has an age of 0 there)
+                return -np.inf
             k = int(np.argmax(np.where(np.isfinite(value), value, -np.inf)))
+            if turn == 0 and not 0 < k < s.size - 1:
+                # Its peak is not among the shapes looked at
+                return np.inf
             s = np.linspace(s[max(k - 1, 0)], s[min(k + 1, s.size - 1)], 21)
         return float(value[k])
 

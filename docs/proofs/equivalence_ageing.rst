@@ -51,7 +51,7 @@ Two clocks: is there a best answer?
 *One combined age at* :math:`t` means that some :math:`0 < T^* < \infty` is in the
 closed range of every row's age at :math:`t`.
 
-**Theorem 1 (Weibull, LogNormal, LogLogistic).** *Let there be an exact failure, any
+**Theorem 1.** (Weibull, LogNormal, LogLogistic.) *Let there be an exact failure, any
 censoring, no late entry and no covariates. There is a best answer if and only if all
 three hold:*
 
@@ -133,13 +133,13 @@ h_2) / (s_2 - s_1)` alone, and none if :math:`s_1 = s_2` but for :math:`t = 1`.
 Failures all alike leave, from each other row, one linear inequality in :math:`k`. Both
 are decided in whole-number arithmetic on the numbers given.
 
-**Theorem 2 (Exponential).** *With an exact failure, any censoring, no late entry and no
+**Theorem 2.** (Exponential.) *With an exact failure, any censoring, no late entry and no
 covariates there is a best answer if and only if 2 and 3 hold.*
 
 *Proof.* As Theorem 1, with :math:`\beta = 1`: only the second case of the last part is
 left, and 1 is used in the others alone. :math:`\blacksquare`
 
-**Theorem 3 (Gamma, failures alone).** *There is a best answer if and only if 1 holds and
+**Theorem 3.** (Gamma, failures alone.) *There is a best answer if and only if 1 holds and
 some* :math:`k` *has* :math:`D(t) \le D(1)`, *where* :math:`D(t)` *is the log of the
 mean of* :math:`T_i(t)` *less the mean of* :math:`\log T_i(t)`.
 
@@ -170,7 +170,7 @@ failed. There a best answer is known to exist only where Theorem 11 proves it of
 Two clocks: one best answer?
 ----------------------------
 
-**Theorem 4 (Exponential).** *With* :math:`u` *the rate and* :math:`v = k u` *the
+**Theorem 4.** (Exponential.) *With* :math:`u` *the rate and* :math:`v = k u` *the
 log-likelihood is concave on* :math:`u, v \ge 0`, *for any censoring and late entry. If
 the readings of two failures (or units found failed, or widths of intervals) are not in
 one proportion it is strictly concave: one best answer, no lower peak.*
@@ -182,7 +182,7 @@ c_l)})`. :math:`\log c` and :math:`\log(1 - e^{-c})` are strictly concave, the s
 derivative of the latter being :math:`-1 / ((1 - e^{-c})(e^c - 1))`, and :math:`c` is linear.
 Two readings in different proportions fix :math:`(u, v)`. :math:`\blacksquare`
 
-**Theorem 4a (all in one proportion).** *Let all those readings and widths be multiples of one*
+**Theorem 4a.** (All in one proportion.) *Let all those readings and widths be multiples of one*
 :math:`(h_0, s_0)`, *and let* :math:`(H, \Sigma)` *be the total by weight of the readings of the failures and the
 units running and of the starts of the intervals, less those at entry. Both* :math:`h_0, s_0 > 0`. *If*
 :math:`\Sigma h_0 > H s_0` *the best is at* :math:`k = 0` *(if there is one). If* :math:`\Sigma h_0 < H s_0`
@@ -194,7 +194,7 @@ fit refuses the data.*
 goes from :math:`c H / h_0` to :math:`c \Sigma / s_0`. The less of the two is at the best end, and :math:`k` is 0 at
 the first and infinite, not in the model, at the second. :math:`\blacksquare`
 
-**Theorem 5 (Gamma, failures alone).** *The best* :math:`k` *is that of the Exponential, and
+**Theorem 5.** (Gamma, failures alone.) *The best* :math:`k` *is that of the Exponential, and
 there is no lower peak.*
 
 *Proof.* The Exponential's highest at :math:`t` is :math:`-N D(t)` and a constant, by the
@@ -240,7 +240,7 @@ is bounded above for larger ones).*
 :math:`G(d) = -\tfrac12 \log d + O(1)` as :math:`d \to 0`, and :math:`D` lies between two
 multiples of :math:`\Delta^2`. :math:`\blacksquare`
 
-**Theorem 6 (Exponential life, exponential rate).** *Let there be failures and units running, and
+**Theorem 6.** (Exponential life, exponential rate.) *Let there be failures and units running, and
 late entry or not. Let* :math:`\sigma_0` *and* :math:`\sigma_1` *be the least and the greatest
 time since a service (its lower and upper limit) at which any item was watched;*
 :math:`\sigma_0 = 0` *without late entry. There is a best answer if and only if some failure
@@ -258,7 +258,7 @@ It goes to :math:`-\infty` if some :math:`s_i < \sigma_1`, and to infinity if no
 O(1)`. A concave function that falls to :math:`-\infty` both ways has a highest point.
 :math:`\blacksquare`
 
-**Theorem 7 (enough, any censoring, no late entry).** *Take an exact failure and*
+**Theorem 7.** (Enough, any censoring, no late entry.) *Take an exact failure and*
 :math:`m_i, K_i, s_i` *of each: its item's longest gap, number of gaps and last gap. For an
 Exponential life there is a best answer if some* :math:`s_i < m_i`. *For a Weibull, LogNormal or
 LogLogistic there is one if some* :math:`s_i < m_i`, *two failures have different* :math:`m_i`,
@@ -281,7 +281,7 @@ differ; as :math:`b \to -\infty` it is at least a constant, as two :math:`K_i` d
 
 The two extra conditions are not for the proof's convenience:
 
-**Theorem 8 (failures alone: both ends).** *Let every row be an exact failure of a Weibull,
+**Theorem 8.** (Failures alone: both ends.) *Let every row be an exact failure of a Weibull,
 LogNormal, LogLogistic or Gamma life, and let the lists of gaps, order apart, not all be the same.
 Write* :math:`E = \sum n_i (m_i - s_i)`, :math:`S = \sum n_i s_i`. *Let* :math:`g^*` *be the longest,
 and* :math:`g_*` *the shortest, gap that is not in every list equally often.*
@@ -314,7 +314,7 @@ differ are :math:`e^{-b (m - g^*)}`: :math:`\log \Delta = -b (m - g^*) + O(1)`, 
 :math:`b` gives the two one age (for :math:`b \neq 0`, :math:`(e^{3b} - e^b) / b > 0`, and 13 is not
 11).
 
-**Theorem 9 (power rate).** *With* :math:`r(\sigma) = 1 + (\sigma / \theta)^p`, *and* :math:`\theta = \infty`, *no effect, one of the values it can
+**Theorem 9.** (Power rate.) *With* :math:`r(\sigma) = 1 + (\sigma / \theta)^p`, *and* :math:`\theta = \infty`, *no effect, one of the values it can
 take:*
 
 1. *With* :math:`p` *held, an exact failure, any censoring and no late entry, a Weibull,
@@ -364,7 +364,7 @@ Now :math:`z_i = a + \gamma' x_i + \beta y_i(q)` for each reading (:math:`a` wit
 included, :math:`q` the free number, and a row's term :math:`\ell_i` is a concave function of its
 :math:`z`, or of its two together (the first page, Lemma 1).
 
-**Theorem 11 (one ceiling at every q).** *Take any point* :math:`(a_0, \gamma_0, \beta_0, q_0)` *and the slopes*
+**Theorem 11.** (One ceiling at every q.) *Take any point* :math:`(a_0, \gamma_0, \beta_0, q_0)` *and the slopes*
 :math:`\rho_i` *of the terms there, and suppose* :math:`\sum n_i \rho_i = 0` *and* :math:`\sum n_i \rho_i x_i = 0`.
 *Let* :math:`S(q) = -\sum n_i \rho_i y_i(q)` *and* :math:`B = \sum n_i (\ell_{i0} - \rho_i z_{i0})`. *Then for all
 parameters*
@@ -385,7 +385,7 @@ parameters*
 \tau (B_2 - B_1)` where :math:`B_2 > B_1`, with :math:`\tau = S_1^- / (S_1^- + S_2)` and :math:`S_1^- = \max(-S_1,
 0)`, and at most :math:`B_2` where not.
 
-**Theorem 12 (a range of q).** *Let each* :math:`y_i` *bend one way between* :math:`q_0` *and* :math:`q_1`, *and
+**Theorem 12.** (A range of q.) *Let each* :math:`y_i` *bend one way between* :math:`q_0` *and* :math:`q_1`, *and
 let* :math:`C` *be a sum of functions that do. Replace each by its tangent at* :math:`q_0` *or its chord,
 whichever makes the ceiling larger. The result is a ceiling whose highest value on the range is at one of its two
 ends.*
@@ -418,7 +418,7 @@ ends are:
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
   :math:`|b| \sum n_i s_i \ge N`.
 
-**Theorem 13 (what a cover proves).** *If every range and end is settled, no parameters are more than*
+**Theorem 13.** (What a cover proves.) *If every range and end is settled, no parameters are more than*
 :math:`10^{-6}` *above the fit. If moreover there is an exact failure, and the ceilings of the ends that the model
 does not have are below the fit, there is a best answer.*
 
@@ -441,7 +441,7 @@ one highest point there. So the points are bounded, and a continuous function ha
 :math:`\beta = 0` (one chance of failure whatever the age) added: the code asks that its best is below the fit.
 *Not proven* there: that the points stay bounded where some reading is 0 on a clock.
 
-**Theorem 14 (late entry, Weibull, failures and units running, no covariates).** *At its best scale the log-likelihood
+**Theorem 14.** (Late entry, Weibull, failures and units running, no covariates.) *At its best scale the log-likelihood
 is* :math:`P(t, \beta) = N \log \beta + \beta \sum n_i y_i + C - N \log W` *and a constant,* :math:`W = \sum n_i e^{\beta y_i} -
 \sum n_j e^{\beta \lambda_j}`, :math:`\lambda_j` *the log ages at entry. On a rectangle of* :math:`t` *and* :math:`\beta` *replace*
 :math:`\log \beta` *by its tangent at the middle; each* :math:`y_i` *in the first sum by its tangent; each* :math:`e^{\beta
