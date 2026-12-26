@@ -26,7 +26,8 @@ and the last in Theorems 5 and 6. Theorem 4 is about one kind of climb, from any
 start, or, where every unit was only found failed or still running, from a start
 better than the same chance of failure at every age. SurPyval's own searches are
 not shown to be of that kind, and nothing rests on it: each fit is proven by
-Theorems 5 and 6, however it was found.
+Theorems 5 and 6, however it was found, on the one assumption about computed
+slopes that is named there.
 
 The families and the data
 -------------------------
@@ -336,8 +337,8 @@ afterwards, whatever way it was found.
 
 **Theorem 5.** *Let* :math:`\ell` *be concave, and let*
 :math:`\theta_0, \theta_1, \theta_2` *be points whose slopes* :math:`g_j` *have 0
-inside the triangle that they span:* :math:`\sum_j c_j g_j = 0` *with*
-:math:`c_j > 0` *and* :math:`\sum_j c_j = 1`. *Then for every* :math:`\theta`
+in the triangle that they span:* :math:`\sum_j c_j g_j = 0` *with*
+:math:`c_j \ge 0` *and* :math:`\sum_j c_j = 1`. *Then for every* :math:`\theta`
 *with* :math:`b > 0`
 
 .. math::
@@ -350,8 +351,9 @@ inside the triangle that they span:* :math:`\sum_j c_j g_j = 0` *with*
 Add them up with the weights :math:`c_j`. The terms in :math:`\theta` cancel.
 :math:`\blacksquare`
 
-SurPyval takes the points close around the fit :math:`\theta_0'`, and does not
-subtract log-likelihoods, which on many rows would leave few digits. By concavity
+SurPyval takes the points close around the fit :math:`\theta_0'`, all with
+:math:`b > 0`, and does not subtract log-likelihoods, which on many rows would
+leave few digits. By concavity
 :math:`\ell(\theta_j) \le \ell(\theta_0') + g_0'^{\mathsf T} (\theta_j -
 \theta_0')`, with :math:`g_0'` the slope at the fit. Put into Theorem 5, this
 gives for every :math:`\theta` with :math:`b > 0`
@@ -361,20 +363,19 @@ gives for every :math:`\theta` with :math:`b > 0`
     \ell(\theta) - \ell(\theta_0') \;\le\; \sum_j c_j \, (g_0' - g_j)^{\mathsf T}
     (\theta_j - \theta_0') .
 
-The right side needs slopes only. It is the number that the code works out. It is
-reported as ``model.maximum_gap`` (raised to the last digit that the
-log-likelihood itself is held to, where that is more), and where it is at most
-:math:`10^{-6}` the fit is ``"verified"``.
+The right side needs slopes only.
 
 **What rounding can do.** The slopes are computed, so they are not quite those of
-:math:`\ell`, and slopes that cancel as computed need not cancel. Measure
-distances from the fit in standard errors: :math:`\theta = \theta_0' + S p`,
-where :math:`S S^{\mathsf T}` is the inverse of minus the second derivative at
-the fit. The slopes become :math:`S^{\mathsf T} \nabla \ell`. With :math:`d`
-parameters the code takes :math:`d + 1` points :math:`p_j = \hat g_0 + \eta \,
-e_j`. The :math:`e_j` are the corners of a regular simplex, each of length 1,
-:math:`\eta` is :math:`10^{-4}` as a rule, and :math:`\hat g_0` is the computed
-slope at the fit. It accepts the points only if the computed slopes there satisfy
+:math:`\ell`, and slopes that cancel as computed need not cancel. Write
+:math:`\theta = \theta_0' + S p`, with a matrix :math:`S` that can be inverted. The
+code takes one for which :math:`S S^{\mathsf T}` is the covariance of the fit, so
+that :math:`p` counts standard errors; the proof holds for any. The slopes become
+:math:`S^{\mathsf T} \nabla \ell`. With :math:`d` parameters the code takes
+:math:`d + 1` points :math:`p_j = \hat g_0 + \eta \, e_j`. The :math:`e_j` are the
+corners of a regular simplex, each of length 1, :math:`\eta` is :math:`10^{-4}`,
+or :math:`10^{-5}` or :math:`5 \cdot 10^{-4}` where that gives no proof, and
+:math:`\hat g_0` is the computed slope at the fit. It accepts the points only if
+the computed slopes there satisfy
 :math:`|\hat g_j + \eta e_j| < \eta / (2 d)`.
 
 **Theorem 6.** *Let every computed slope be within* :math:`\rho < \eta / (2 d)`
@@ -384,9 +385,7 @@ slope at the fit. It accepts the points only if the computed slopes there satisf
 
     \max_j \; \left( |\hat g_0 - \hat g_j| + 2 \rho \right) \, |p_j|
 
-*above its value at the fit. For* :math:`\eta = 10^{-4}`,
-:math:`\rho \le \eta / (4 d)` *and* :math:`|\hat g_0| \le 5 \cdot 10^{-4}` *this is
-less than* :math:`10^{-6}`.
+*above its value at the fit.*
 
 *Proof.* A closed convex set contains the ball of radius :math:`r` around 0 if
 and only if, for every direction :math:`u` of length 1, some point :math:`x` of
@@ -402,18 +401,22 @@ some :math:`j` has :math:`-u^{\mathsf T} \eta e_j \ge \eta / d`, and then
 
     \sum_j c_j \, (g_0 - g_j)^{\mathsf T} p_j \le \max_j |g_0 - g_j| \, |p_j|
     \le \max_j \left( |\hat g_0 - \hat g_j| + 2 \rho \right) |p_j| .
+    \quad \blacksquare
 
-For the last sentence, :math:`|p_j| \le 5 \cdot 10^{-4} + 10^{-4}`,
-:math:`|\hat g_j| \le 1.5 \cdot 10^{-4}` and
-:math:`2 \rho \le 0.5 \cdot 10^{-4}`, so the bound is at most
-:math:`7 \cdot 10^{-4} \cdot 6 \cdot 10^{-4} < 10^{-6}`. :math:`\blacksquare`
+This number, with :math:`\rho = \eta / (4 d)`, is reported as
+``model.maximum_gap`` (raised to the last digit that the log-likelihood itself is
+held to, where that is more). Where it is at most :math:`10^{-6}` the fit is
+``"verified"``.
 
-*What is assumed, and not proven:* that the slopes are computed to within
-:math:`\rho`, about :math:`10^{-5}` standard errors for two parameters. A slope is
-a sum over the rows of terms with some 15 correct digits. In standard errors its
-rounding is of the order of :math:`10^{-15} \sqrt n` for :math:`n` rows, unless
-large terms cancel. The check on the slopes above is there to notice it if they
-do.
+*What is assumed, and not proven:* that each slope is computed to within
+:math:`\eta / (4 d)`. For two parameters that is about :math:`10^{-5}` standard
+errors, and :math:`10^{-6}` where the closest points were needed. A slope is a sum
+over the rows. With terms of some 15 correct digits its rounding is of the order of
+:math:`10^{-15} \sqrt n` standard errors for :math:`n` rows. It is more where large
+terms cancel, where a narrow interval has a chance that is a small difference of
+two large ones, and where a parameter is so many standard errors from 0 that the
+points themselves are rounded. The check on the slopes above notices errors that
+differ from point to point. An error that is the same at them all it cannot notice.
 
 What the code does with the conditions
 --------------------------------------
@@ -421,8 +424,9 @@ What the code does with the conditions
 Before a search, Theorems 2 and 3 are applied to the ages as given, with one
 addition: ages are held to about 16 digits, so two that differ by less than one
 part in :math:`10^{12}` count as the same age (for the Normal, Logistic and
-Gumbels, ages that differ in their last digits only), and two means that differ
-by as little count as equal. A refusal is the theorem's answer for the ages
+Gumbels, ages that differ in their last digits only). So do the ends of two ranges
+that differ by less than that part of the narrower one's width, and two means that
+differ by as little count as equal. A refusal is the theorem's answer for the ages
 rounded so. Failures at 1 and at :math:`1 + 5 \cdot 10^{-13}`, taken as exact
 numbers, do have a best Weibull, and are refused.
 
