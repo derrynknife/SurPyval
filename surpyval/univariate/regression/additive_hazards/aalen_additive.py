@@ -344,6 +344,8 @@ class AalenAdditiveModel(
     #: The rows fitted ``(x, c, n, tl, Z)``, for ``concordance`` and the
     #: resampling tests; not saved.
     _fit_data: tuple | None = None
+    #: Their weights, where the fit had them; not saved.
+    _fit_weights: npt.NDArray | None = None
     #: Where the fit stopped before the last event time (``X'YX``
     #: singular beyond it: too few units at risk to separate the
     #: covariates), else ``nan``; every prediction beyond it is ``nan``.

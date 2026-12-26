@@ -122,7 +122,7 @@ def _width(model: Any) -> int:
             return int(fn())
     if callable(getattr(model, "sf", None)) and (
         hasattr(model, "_covariate_width")
-        or np.ndim(getattr(model, "beta", None)) == 1
+        or np.ndim(getattr(model, "beta", 0.0)) == 1
     ):
         from surpyval.univariate.regression.life_at import covariate_width
 
