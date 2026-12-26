@@ -443,12 +443,16 @@ class AtTheEnd(NamedTuple):
 
     m: float
     G: int
+    #: No more than ``T`` is, so that ``limit`` is no lower than ``B``: for a
+    #: ceiling, and to say that a point is above ``B``
     T: float
     #: The shortest of the windows that end last
     width: float
     #: The sum of ``log I`` over the events, and the largest
     tied: float
     most_tied: float
+    #: How much more than this ``T`` it can be, by rounding
+    room: float
 
     @property
     def limit(self) -> float:
@@ -486,8 +490,14 @@ class AtTheEnd(NamedTuple):
         extra = self.G * self.most_tied / theta
         return self._steepest(theta)[1] - self.tied + extra
 
+    def with_more(self) -> "AtTheEnd":
+        """The same with a ``T`` that is no less than it is, and so a
+        ``limit`` no higher than ``B``: to say that no point reaches ``B``."""
+        return self._replace(T=self.T + self.room, room=0.0)
+
     def from_where(self) -> "float | None":
-        """A variance from which on the log-likelihood is below ``limit``."""
+        """A variance from which on the log-likelihood is below ``B``, by the
+        theorem with ``T`` in the place of what it is."""
         for theta in 2.0 * self.G * 2.0 ** np.arange(12):
             b, value = self._steepest(theta)
             p = self.m / theta
@@ -519,6 +529,29 @@ def at_the_end(h: Any) -> "AtTheEnd | None":
     ties = np.log(np.add.reduceat(last.astype(float), first))
     event, X = h.n > 0, w.X[first]
     X = X[:, np.any(X != 0, axis=0)]
+    size = max(1.0, float(np.abs(v).max())) * h.G
+    if X.shape[1] == 1 and np.all(X == X[0]):
+        # No covariates: from the first of the ends with an event
+        T, room = float(np.clip(v - v[event].min(), 0.0, None).sum()), 1e-13
+    else:
+        T, room = _least_sum(v, X, event), 1e-9
+    room *= size
+    if T is None or not T > 2.0 * room:
+        return None
+    return AtTheEnd(
+        float(h.n.sum()),
+        h.G,
+        T - room,
+        float((w.high - w.low)[last].min()),
+        float(ties[event].sum()),
+        float(ties.max()),
+        2.0 * room,
+    )
+
+
+def _least_sum(v: NDArray, X: NDArray, event: NDArray) -> "float | None":
+    """The least of the sum of the parts above 0 of ``v + X eta``, where that
+    is not below 0 at an ``event``."""
     # The least of the sum, as its dual: a weight to each cluster, of at most
     # 1, and not below 0 without an event
     found = linprog(
@@ -528,20 +561,7 @@ def at_the_end(h: Any) -> "AtTheEnd | None":
         bounds=[(None if e else 0.0, 1.0) for e in event],
         method="highs",
     )
-    if not found.success:
-        return None
-    room = 1e-9 * max(1.0, float(np.abs(v).max())) * h.G
-    T = float(-found.fun) - room
-    if not T > room:
-        return None
-    return AtTheEnd(
-        float(h.n.sum()),
-        h.G,
-        T,
-        float((w.high - w.low)[last].min()),
-        float(ties[event].sum()),
-        float(ties.max()),
-    )
+    return float(-found.fun) if found.success else None
 
 
 class Family:
@@ -1626,15 +1646,20 @@ def runs_to_the_end(family: Family, phi: NDArray) -> bool:
     to have no maximum. Every ceiling is over all ``phi``, from one near the
     best with no frailty."""
     end = at_the_end(family.h) if isinstance(family, Gamma) else None
-    last = None if end is None else end.from_where()
-    if end is None or last is None:
+    if end is None:
         return False
+    # (``B`` is between the limits of the two)
+    low = end.with_more()
+    ends = end.from_where(), low.from_where()
+    if ends[0] is None or ends[1] is None:
+        return False
+    last = max(ends)
     with np.errstate(all="ignore"):
         first = family.ceilings(np.asarray(phi, float)[None], np.zeros(1))
         if first is None:
             return False
-        lost = _ROUNDING * family.scale(end.limit)
-        target = end.limit - 1e-9 * max(1.0, abs(end.limit)) - lost
+        lost = _ROUNDING * family.scale(low.limit)
+        target = low.limit - 1e-9 * max(1.0, abs(low.limit)) - lost
         knots = np.geomspace(1e-2, last, 40)
         found = _cover(family, first, knots, 0.0, target, target)
     return found.gap is not None

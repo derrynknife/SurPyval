@@ -31,7 +31,12 @@ from surpyval.recurrent.regression._cox_frailty_proof import (
     check_recurrent_cox_frailty,
     cox_frailty_has_maximum,
 )
-from surpyval.utils.frailty_proof import Histories, Windows, proves_none
+from surpyval.utils.frailty_proof import (
+    Histories,
+    Windows,
+    at_the_end,
+    proves_none,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 FAMILIES = ["gamma", "lognormal", "inverse_gaussian"]
@@ -389,6 +394,49 @@ def test_events_at_the_end_of_every_watch():
         model = fitted(lambda: CrowAMSAA.fit(short, i, frailty=family))
         assert has_maximum(model)[0] is known
         assert (model.maximum == "verified") <= bool(known)
+
+
+def test_ends_close_together_are_judged_as_any_others():
+    """What rounding may take from the limit is taken on the safe side: the
+    first of these has a point 2.0e-4 above its limit, and was refused. By how
+    much a likelihood is above or below it does not change with the scale of
+    the logs of the ends."""
+    i = [1, 2, 3, 4]
+    for spread in (1.0, 1e3, 1e5):
+        ends = np.array([999.98531, 999.991873, 999.996296, 1000.0]) / 1000
+        model = fitted(
+            lambda: CrowAMSAA.fit(1000 * ends**spread, i, frailty="gamma")
+        )
+        assert model.maximum == "verified", spread
+        # (below its limit by 9.0e-4 at the most)
+        short = np.array([10.0, 14, 30, 55]) / 55
+        with pytest.raises(NoFiniteMaximumError, match="rises to a limit"):
+            fitted(
+                lambda: CrowAMSAA.fit(
+                    1000 * short ** (1 / spread), i, frailty="gamma"
+                )
+            )
+
+
+def test_a_limit_known_only_within_a_range_proves_nothing_inside_it():
+    v, one = np.log([10.0, 14, 30, 55]) - np.log(55), np.ones(4)
+    h = Histories(
+        np.array([4.0, v.sum()]),
+        one,
+        Windows(
+            np.full(4, -np.inf),
+            v,
+            np.column_stack([one, 0 * one]),
+            np.ones(4, dtype=int),
+            np.arange(4),
+        ),
+        at_end=True,
+    )
+    end = at_the_end(h)
+    T = np.sum(v - v[0])
+    limit = -4 * np.log(T / 4) - 4
+    assert end.with_more().limit < limit < end.limit
+    np.testing.assert_allclose(end.limit, limit, rtol=1e-11)
 
 
 def test_ends_skewed_to_the_left_with_a_lognormal_frailty():

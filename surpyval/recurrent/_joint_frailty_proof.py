@@ -88,9 +88,7 @@ def joint_has_maximum(model: Any) -> "tuple[bool | None, str]":
     # (units of the same age count as one)
     _, of = np.unique(y, return_inverse=True)
     part = np.cumsum(np.bincount(of, n - A))[:-1]
-    if not (np.all(part > -room) or np.all(part < room)) or not np.any(
-        np.abs(part) > room
-    ):
+    if not (np.all(part > room) or np.all(part < -room)):
         return None, "a frailty of the terminal event alone may be the best"
     return True, (
         "the counts differ more than Poisson counts about their regression "

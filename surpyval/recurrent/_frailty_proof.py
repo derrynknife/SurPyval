@@ -447,7 +447,8 @@ def _skewed_to_the_left(family: Family) -> bool:
     if np.any(np.isfinite(h.windows.low)) or not np.ptp(v) > 0:
         return False
     z = (v - v.mean()) / v.std()
-    return bool(np.mean(z**3) < -1e-9)
+    # (beyond what rounding the logs can make of ends that are close together)
+    return bool(np.mean(z**3) < -1e-9 - 1e-11 / v.std())
 
 
 def prove_shared(
