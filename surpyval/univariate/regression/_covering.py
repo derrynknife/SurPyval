@@ -48,6 +48,7 @@ from scipy.special import expit, log_expit, log_ndtr
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covering_laws import LAWS, Law, natural, standard
 from surpyval.utils.covering_proof import cover
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_check import (
     OPTIONS,
     MaximumCheck,
@@ -216,7 +217,11 @@ def _life(model: Any) -> "_Terms | None":
         m = m - form.power * np.log(stress[:, 0])
     ones = np.column_stack([np.ones(len(Z)), Z])
     unit = np.max(np.abs(ones), axis=0)
-    theta = np.linalg.lstsq(ones / unit, m, rcond=None)[0] / unit
+    try:
+        theta = finite_lstsq(ones / unit, m, rcond=None)[0] / unit
+    except np.linalg.LinAlgError:
+        # (a life or a term that is not finite: nothing is said)
+        return None
     if constant_rate:
         return _Terms(
             "cloglog", False, False, Z, -theta[0], 0.0, -theta[1:], None

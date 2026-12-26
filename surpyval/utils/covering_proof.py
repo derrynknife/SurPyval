@@ -100,6 +100,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from .covering_laws import Law
+from .linalg import finite_lstsq
 from .maximum_proof import PROVEN_WITHIN, ceiling
 
 Array = npt.NDArray
@@ -870,7 +871,11 @@ class _Search:
         by_k, by_b = law._slopes_at(mu0, np.maximum(at, 1e-12))
         by_k = np.where(np.isfinite(by_k), by_k, 0.0)
         inner = (law.X.T * n) @ law.X
-        way = np.linalg.lstsq(inner, by_k.T, rcond=None)[0].T
+        try:
+            way = finite_lstsq(inner, by_k.T, rcond=None)[0].T
+        except np.linalg.LinAlgError:
+            # (no way to try but along ``b``: the cells are cut on)
+            way = np.zeros(by_k.shape)
         way = way / np.maximum(np.max(np.abs(way), 1), 1e-300)[:, None]
         up = np.where(by_b < 0, -1.0, 1.0)
         done = np.zeros(len(b0), dtype=bool)
