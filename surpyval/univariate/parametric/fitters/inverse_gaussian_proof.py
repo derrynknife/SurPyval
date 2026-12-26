@@ -174,20 +174,20 @@ class _Tail(NamedTuple):
 
 
 def _tail(x: _Array, v: _Array, h: _Array) -> _Tail:
-    from surpyval.univariate.parametric.distributions.inverse_gaussian import (
-        _mills,
-        _mills_gap,
+    from surpyval.univariate.parametric.distributions.mills import (
+        mills_gap,
+        mills_ratio,
     )
 
     root = np.sqrt(x)
     a, b = v * root - h / root, v * root + h / root
     log_phi = -0.5 * a * a - _LOG_ROOT_2PI
     # exp(2 v h) times the chance beyond b, over phi(a)
-    mills = np.asarray(_mills(b), dtype=float)
+    mills = np.asarray(mills_ratio(b), dtype=float)
     below = np.logaddexp(special.log_ndtr(a), log_phi + np.log(mills))
     up = a > 0
     at, apart = np.where(up, a, 1.0), np.where(up, 2.0 * h / root, 1.0)
-    gap = np.asarray(_mills_gap(at, apart))
+    gap = np.asarray(mills_gap(at, apart))
     above = np.where(up, log_phi + np.log(gap), 0.0)
     above = np.where(up, above, _log1mexp(np.minimum(below, -1e-300)))
     below = np.where(up, _log1mexp(np.minimum(above, -1e-300)), below)
