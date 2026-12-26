@@ -556,11 +556,11 @@ with its own ``schema``.
      - --
    * - ``CauseSpecificPanelCountMCF``
      - ``"model": "CauseSpecificPanelCountMCF"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause)
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - --
    * - ``CauseSpecificPanelCountRegression``
      - ``"model": "CauseSpecificPanelCountRegression"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``, ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
@@ -596,11 +596,11 @@ with its own ``schema``.
      - ``support``, ``lone_from`` (as ``NonParametricCounting``'s)
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
-     - ``how``, ``x``, ``i``, ``n``
+     - ``how``, ``x``, ``i``, ``n``, ``maximum``
      - --
    * - ``PanelCountRegression``
      - ``"model": "PanelCountRegression"``
-     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``
+     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``, ``maximum``
      - --
    * - ``RelativeSurvival``
      - ``"model": "RelativeSurvival"``

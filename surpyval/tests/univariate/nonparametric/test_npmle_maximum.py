@@ -140,6 +140,8 @@ def test_what_is_left_out_changes_no_maximum(seed):
         if npmle_existence(*rows)[0] != "undetermined":
             continue
         verdict = proof.settle(*rows)
+        known = {"exists": True, "not unique": True, "does not exist": False}
+        assert proof.has_maximum(*rows)[0] is known.get(verdict)
         settled += verdict != "undetermined"
         P, high = _search(rows, rng, 4, 1000)
         answer = proof.prove(*data, P[0])

@@ -410,24 +410,6 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     "surpyval.recurrent.TerminalMCF": (
         "the non-parametric mean cumulative function with a terminal event"
     ),
-    "surpyval.recurrent.PanelCountMCF": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) over step functions, with no AIC; its "
-        "convergence is a Karush-Kuhn-Tucker check"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountMCF": (
-        "PanelCountMCF's maximum of a working likelihood for each cause, "
-        "with no AIC"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountRegression": (
-        "PanelCountRegression's maximum of a working likelihood for each "
-        "cause, with no AIC"
-    ),
-    "surpyval.recurrent.PanelCountRegression": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) with a step-function baseline, with no AIC; "
-        "its convergence is a check of the gradient"
-    ),
     "surpyval.degradation.DegradationModel": (
         "two stages: each unit's path by least squares, or a mixed model "
         "whose maximum degradation/test_population_maximum.py checks, then a "

@@ -2067,7 +2067,65 @@ def _search_interval_causes(model, data):
     np.testing.assert_allclose(slope[p > 1e-9], 1, atol=1e-6)
 
 
+def _search_panel(model, data):
+    """The slope of the working likelihood in the values of the mean function
+    at the inspections, each step up or down that keeps it a mean function,
+    and in the coefficients: none gains, at the fit, written from the rows
+    of its panel."""
+    if type(model).__name__.startswith("CauseSpecific"):
+        for cause in model.event_types:
+            _search_panel(model.models[cause], None)
+        return
+    panel = model._panel
+    with_z = hasattr(model, "params")
+    beta = model.params[model._kept] if with_z else np.zeros(1)
+    Z = panel.Z if with_z else np.zeros((panel.n_units, 1))
+    base = model.baseline_hat if with_z else model.mcf_hat
+    w, unit = np.exp(Z @ beta), panel.unit
+
+    def neg_ll(lam, b=beta):
+        eta = (Z @ b)[unit]
+        at = lam[panel.hi]
+        count = panel.N
+        if model.how == "MLE":
+            first = np.r_[True, unit[1:] != unit[:-1]]
+            at = at - np.where(first, 0.0, np.r_[0.0, at[:-1]])
+            count = panel.n
+        mean = at * np.exp(eta)
+        logs = np.zeros(at.size)
+        some = count > 0
+        logs[some] = np.log(mean[some])
+        return float(np.sum(mean - count * logs))
+
+    here, size = neg_ll(base), 1e-4 * base[-1]
+    starts = np.flatnonzero(np.diff(np.r_[-1.0, base]) > 0)
+    for k in starts:
+        # A level of the estimate, or the times from within it on, up a
+        # little; the level, or the times up to within it, down
+        end = np.searchsorted(base, base[k], "right")
+        for j in range(k, end):
+            up, down = base.copy(), base.copy()
+            up[j:end] = np.minimum(
+                up[j:end] + size, base[end] if end < base.size else np.inf
+            )
+            down[k : j + 1] = np.maximum(
+                down[k : j + 1] - size, base[k - 1] if k else 0.0
+            )
+            assert min(neg_ll(up), neg_ll(down)) >= here - 1e-6
+    if with_z:
+        totals = panel.total if model.how == "MLE" else panel.N
+        rows = slice(None) if model.how == "MLE" else unit
+        last = panel.last if model.how == "MLE" else panel.hi
+        slope = Z[rows].T @ (totals - w[rows] * base[last])
+        size = totals @ np.abs(Z[rows]) + 1.0
+        assert np.all(np.abs(slope) <= 1e-6 * size)
+
+
 SEARCHES: dict[str, Callable] = {
+    "PanelCountMCF": _search_panel,
+    "PanelCountRegression": _search_panel,
+    "CauseSpecificPanelCountMCF": _search_panel,
+    "CauseSpecificPanelCountRegression": _search_panel,
     "CompetingRisks": _search_shares,
     "MultiState": _search_shares,
     "_IntervalCompetingRisks": _search_interval_causes,

@@ -79,6 +79,10 @@ PARTIAL_LIKELIHOOD = frozenset(
         "surpyval.NonParametric",
         "surpyval.univariate.competing_risks.CompetingRisks",
         "surpyval.multistate.MultiState",
+        "surpyval.recurrent.PanelCountMCF",
+        "surpyval.recurrent.PanelCountRegression",
+        "surpyval.recurrent.CauseSpecificPanelCountMCF",
+        "surpyval.recurrent.CauseSpecificPanelCountRegression",
         "surpyval.univariate.competing_risks."
         "CompetingRisksProportionalHazards",
         "surpyval.univariate.competing_risks.regression.fine_gray."

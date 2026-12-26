@@ -155,11 +155,11 @@ there, and :func:`stationary` checks only the peak that was reached.
 Rounding
 --------
 Sums over runs of pieces are never the difference of two cumulative sums
-(:class:`Runs`): every sum is of numbers of one sign, right to a share of ``4 +
-2 log2 K`` units of rounding, or of ``K`` more where ``K`` is small. The
-scaling of ``y`` is made smaller by that share, so the condition holds for the
-numbers used, and what rounding can do to the two totals that are compared is
-added to the gap.
+(:class:`Runs`): every sum is of numbers of one sign, right to a share of some
+tens of units of rounding (``Runs.slack``), or of ``K`` more where ``K`` is
+small. The scaling of ``y`` is made smaller by that share, so the condition
+holds for the numbers used, and what rounding can do to the two totals that are
+compared is added to the gap.
 """
 
 from __future__ import annotations
@@ -171,7 +171,13 @@ import numpy.typing as npt
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
-from ._turnbull_npmle import EXISTS, npmle_existence
+from ._turnbull_npmle import (
+    DOES_NOT_EXIST,
+    EXISTS,
+    NOT_UNIQUE,
+    UNDETERMINED,
+    npmle_existence,
+)
 
 _EPS = float(np.finfo(float).eps)
 
@@ -209,19 +215,42 @@ def ends_before_an_entry(r: npt.ArrayLike, d: npt.ArrayLike) -> int:
     return int(at[0]) if len(at) else -1
 
 
+def _gathered(
+    op: np.ufunc, out: npt.NDArray, at: npt.NDArray, values: npt.NDArray
+) -> None:
+    """``op.at(out, at, values)``, the values of a place put together first:
+    numpy adds numbers that lie together in pairs of sums, so ``m`` of them
+    are right to a share of ``25 + log2 m`` units of rounding, not ``m``."""
+    if not len(at):
+        return
+    if op is not np.add or np.bincount(at).max() <= 25:
+        op.at(out, at, values)
+        return
+    order = np.argsort(at, kind="stable")
+    at = at[order]
+    first = np.flatnonzero(np.r_[True, at[1:] != at[:-1]])
+    places = at[first]
+    out[places] = op(out[places], op.reduceat(values[order], first))
+
+
 class Runs:
     """Sums over runs ``[lo, hi]`` of ``K`` pieces, and the sums at each piece
     over the runs that hold it: numbers are only ever added, so those of one
-    sign keep their digits. A run
-    of one piece is read; one from the first piece, or to the last, is a
-    cumulative sum (up to :data:`MOST_CUMULATED` pieces); the others are made
-    of blocks of 1, 2, 4, ... pieces."""
+    sign keep their digits. A run of one piece is read; one from the first
+    piece, or to the last, is a cumulative sum (up to ``most`` pieces); the
+    others are made of blocks of 1, 2, 4, ... pieces."""
 
-    def __init__(self, lo: npt.NDArray, hi: npt.NDArray, K: int) -> None:
+    def __init__(
+        self,
+        lo: npt.NDArray,
+        hi: npt.NDArray,
+        K: int,
+        most: "int | None" = None,
+    ) -> None:
         self.K, self.rows = K, len(lo)
         self.lo, self.hi = lo, hi
         some = lo <= hi
-        short = K <= MOST_CUMULATED
+        short = K <= (MOST_CUMULATED if most is None else most)
         one = some & (lo == hi)
         first = some & ~one & (lo == 0) & short
         last = some & ~one & ~first & (hi == K - 1) & short
@@ -244,9 +273,11 @@ class Runs:
                 self.parts.append((level, at[odd], b[odd]))
                 on = a < b
                 at, a, b = at[on], a[on] >> 1, b[on] >> 1
-        #: The share of a sum that its rounding can be
+        #: The share of a sum that its rounding can be. (The rows of a block
+        #: are added by :func:`_gathered`.)
         self.slack = (
-            4.0
+            30.0
+            + float(np.log2(max(self.rows, 1)))
             + 2.0 * self.levels
             + (K if len(self.first) or len(self.last) else 0)
         ) * _EPS
@@ -257,12 +288,12 @@ class Runs:
         sizes = [((self.K - 1) >> k) + 1 for k in range(self.levels)]
         tree = [np.full(size, start) for size in sizes]
         for level, rows, block in self.parts:
-            op.at(tree[level], block, values[rows])
+            _gathered(op, tree[level], block, values[rows])
         for level in range(self.levels - 1, 0, -1):
             half = np.repeat(tree[level], 2)[: len(tree[level - 1])]
             tree[level - 1] = op(tree[level - 1], half)
         out = tree[0]
-        op.at(out, self.lo[self.one], values[self.one])
+        _gathered(op, out, self.lo[self.one], values[self.one])
         # A run from the first piece holds every piece up to its end
         for rows, ends, back in (
             (self.first, self.hi, True),
@@ -270,11 +301,11 @@ class Runs:
         ):
             if len(rows):
                 at = np.full(self.K, start)
-                op.at(at, ends[rows], values[rows])
+                _gathered(op, at, ends[rows], values[rows])
                 at = (
                     op.accumulate(at[::-1])[::-1]
                     if back
-                    else (op.accumulate(at))
+                    else op.accumulate(at)
                 )
                 out = op(out, at)
         return out
@@ -611,7 +642,7 @@ def _polish_exact(rows: Rows, p: npt.NDArray) -> npt.NDArray:
     return np.exp(theta) / np.exp(theta).sum()
 
 
-def _network_step(
+def network_step(
     lo: npt.NDArray,
     hi: npt.NDArray,
     bend: npt.NDArray,
@@ -704,7 +735,7 @@ def _polish_left(rows: Rows, p: npt.NDArray, steps: int = 100) -> npt.NDArray:
             break
         target = 0.1 * float(u[free] @ z[free]) / max(int(free.sum()), 1)
         # (H + z / u) du = target / u - g
-        du = _network_step(lo, hi, bend, free, z / u, target / u - g)
+        du = network_step(lo, hi, bend, free, z / u, target / u - g)
         if du is None:
             break
         dz = np.where(free, target / u - z - z / u * du, 0.0)
@@ -729,7 +760,7 @@ def _polish_left(rows: Rows, p: npt.NDArray, steps: int = 100) -> npt.NDArray:
             if not now_size < 0.5 * size:
                 break
             size, kept = now_size, u
-            du = _network_step(lo, hi, bend, some, np.zeros(last), -g)
+            du = network_step(lo, hi, bend, some, np.zeros(last), -g)
             if du is None:
                 break
             down = du < 0
@@ -774,6 +805,54 @@ def settle(
     if not len(less.lo):
         return EXISTS
     return npmle_existence(*less)[0]
+
+
+def has_maximum(
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    wl: npt.NDArray,
+    wh: npt.NDArray,
+    n: npt.NDArray,
+    K: int,
+) -> "tuple[bool | None, str]":
+    """Whether there is a most likely distribution, for rows with supports
+    ``[lo, hi]`` in windows ``[wl, wh]`` over ``K`` pieces and counts ``n``:
+    ``True``, ``False`` or ``None`` (not known), and why.
+
+    Examples
+    --------
+    The first unit is seen to fail before the second enters:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.nonparametric._npmle_proof import (
+    ...     has_maximum,
+    ... )
+    >>> at, end, n = np.array([0, 1]), np.array([1, 1]), np.ones(2)
+    >>> has_maximum(at, at, np.array([0, 1]), end, n, 2)[0]
+    False
+    >>> has_maximum(at, at, np.array([0, 0]), end, n, 2)[0]
+    True
+    """
+    verdict, _, _ = npmle_existence(lo, hi, wl, wh, n, K)
+    if verdict == UNDETERMINED:
+        verdict = settle(lo, hi, wl, wh, n, K)
+    return {
+        EXISTS: (True, "no window can lose all its mass"),
+        NOT_UNIQUE: (
+            True,
+            "and how much mass is on each side of a gap is free",
+        ),
+        DOES_NOT_EXIST: (
+            False,
+            "the likelihood keeps rising as some rows' windows lose all "
+            "their mass",
+        ),
+        UNDETERMINED: (
+            None,
+            "censored rows in windows closed on both sides, whose counts can "
+            "decide it",
+        ),
+    }[verdict]
 
 
 def stationary(
