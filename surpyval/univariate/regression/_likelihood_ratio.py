@@ -1834,14 +1834,20 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return
         note(_ELSEWHERE)
         advice = "Fit it again from other starts (init=)"
-        if self.center is None or not np.any(self.center):
+        center = self.center
+        if center is None:
+            center = np.zeros(region.beta.size)
+        with np.errstate(all="ignore"):
+            fitted = region.f.uncentred(self.params, center)
+        if np.allclose(fitted, self.fitted.params, rtol=1e-6):
             # (the highest that the model's own likelihood is defined at)
             here = self._lr_raw_neg_ll(self.params)
             for _, at in higher[:_TRIED]:
                 with np.errstate(all="ignore"):
                     more = here - self._lr_raw_neg_ll(at)
                 if more >= HIGHER:
-                    init, gain = ", ".join(f"{v:.6g}" for v in at), more
+                    at, gain = region.f.uncentred(at, center), more
+                    init = ", ".join(f"{v:.6g}" for v in at)
                     advice = f"Fit it again with init=[{init}]"
                     break
         warnings.warn(

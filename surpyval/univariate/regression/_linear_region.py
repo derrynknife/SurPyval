@@ -636,6 +636,13 @@ class LinearLikelihood:
             beta = beta / inverse
         return np.r_[self.base.params(mu, inverse), beta]
 
+    def uncentred(self, theta: Array, center: Array) -> Array:
+        """The parameters ``theta`` about the covariates ``center``, as they
+        are at covariates of 0 (of a baseline that can take that shift)."""
+        mu, lam, g = self.split(theta)
+        mu += float(g @ (center / self.unit)) / np.exp(lam)
+        return np.r_[self.base.params(mu, float(np.exp(lam))), theta[self.k :]]
+
     def at_params(self, theta: Array) -> float:
         mu, lam, g = self.split(theta)
         # (the baseline's level at its own location)
@@ -2239,12 +2246,15 @@ class _RateAtSlope(_Rate):
         if f.scale is not _STRAIGHT:
             grid = np.c_[grid, near + u[:, None]]
         grid = np.sort(np.minimum(grid, _LAST if hazards else np.inf), axis=1)
+
+        def off(L: Array, i: npt.NDArray[np.intp]) -> Array:
+            if self.region.free.size > 2:
+                # (most of the work of the many looks that these take)
+                self.region.spent += len(L)
+            return self.value(L, lam, u[i]) - v[i]
+
         with np.errstate(all="ignore"):
-            return _crossings(
-                lambda L, i: self.value(L, lam, u[i]) - v[i],
-                grid,
-                self.most_places,
-            )
+            return _crossings(off, grid, self.most_places)
 
     def number(self, L: Array, u: Array) -> npt.NDArray[np.intp]:
         """Which of the ``places`` of the rate there each of ``L`` is."""
@@ -2707,7 +2717,8 @@ class _Line:
             # little, so that a rise above the critical value is not missed: by
             # the valley followed, if a look finds one that is lower)
             change = min(abs(low - before), abs(followed - before))
-            if self.many and low < max(before, 0.5 * self.crit):
+            other = lost or low < before
+            if self.many and other and low < max(before, 0.5 * self.crit):
                 # (another valley, well inside: it goes on there, if it is
                 # not across values that are outside)
                 if lost or change > 0.3 * self.crit:

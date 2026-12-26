@@ -1099,6 +1099,17 @@ def test_a_higher_peak_is_told_of():
     assert whole or any("not confirmed" in t for t in told)
 
 
+def test_the_start_that_is_told_of_fits_better():
+    # (of a model that is searched about the covariates' means)
+    data, z, t = _many_covariates([2043, 86, 8, 5])
+    model = sp.LogisticPO.fit(**data)
+    with pytest.warns(RuntimeWarning, match="A local maximum: ") as told:
+        model.cb(t, z[None], alpha_ci=0.2, bound="upper", method="lr")
+    init = str(told[0].message).split("init=[")[1].split("]")[0]
+    again = sp.LogisticPO.fit(**data, init=[float(v) for v in init.split(",")])
+    assert again.neg_ll() < model.neg_ll() - 0.05
+
+
 def test_a_bound_is_the_same_in_any_units():
     # The first covariate in 1/10,000 of its unit, the third in thousands: a
     # look that did not allow for that ended at 0.742450, with no warning
