@@ -221,6 +221,9 @@ def test_a_peak_below_the_limit_is_kept_as_a_local_maximum(
     [
         ([5, 9, 10], [8, 9, 5], [32, 32, 21], -0.6209),
         ([10, 14, 17], [21, 26, 4], [29, 24, 6], -0.1194),
+        # (steep falling hazards, where the fit's own starts do not go)
+        ([2, 5, 12, 19, 21], [37, 53, 38, 8, 8], [53, 33, 19, 37, 47], -1.386),
+        ([2, 9, 13, 17, 20], [6, 6, 2, 0, 6], [7, 2, 4, 0, 5], -0.7187),
     ],
 )
 def test_data_without_a_maximum_are_fitted_at_an_ordinary_peak(
@@ -244,6 +247,21 @@ def test_data_without_a_maximum_or_a_peak_are_refused(name):
     x = x / 20 if name == "Beta" else x
     with pytest.raises(NoFiniteMaximumError, match="at every age"):
         getattr(sp, name).fit(x, c, n, lfp=True)
+
+
+def test_a_slope_far_below_the_limit_is_no_peak():
+    """Slopes of up to 0.01 there, by the logs of the shapes, and the limit
+    1.6 above: a step promises little beside that, and more than at a peak."""
+    ages, failed = np.array([0.04, 0.08, 0.32, 0.64, 0.68]), [
+        24,
+        27,
+        32,
+        7,
+        41,
+    ]
+    data = sp.SurpyvalData(*inspected(ages, failed, [51, 32, 22, 32, 53]))
+    params = np.array([0.00915, 0.0239])
+    assert not is_ordinary_peak(sp.Beta, data, params, 0.0, 0.570, 1.58)
 
 
 def test_a_plateau_is_no_peak():

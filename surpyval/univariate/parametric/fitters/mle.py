@@ -1423,6 +1423,7 @@ def _search(
             break
         limit, value = judge._laws_at(best_result.x)
         below = limit is not None and not limit.beaten_by(value)
+        below = below or _below_the_law_of_a_share(model, best_result.fun)
 
     if best_result is not None and not (verified or runaway or by_limit):
         best_result, best_method, verified = _where_none_verified(
@@ -2394,6 +2395,18 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
             model.surv_data, params, _ONE_FIT.get()
         )
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
+def _below_the_law_of_a_share(model: "Parametric", neg_ll: float) -> bool:
+    """Whether a search for a limited share is no better than the law that
+    the rows say it has to beat (``Answer.peak_stays``)."""
+    if not model.lfp or model.fitting_info["fixed_idx"]:
+        return False
+    options = bool(model.offset), True, bool(model.zi), None, model.hr
+    answer = read_data(model.dist, model.surv_data, *options)
+    if answer is None or answer.limit is None or not answer.peak_stays:
+        return False
+    return not answer.limit.beaten_by(-float(neg_ll))
 
 
 def _over_the_valley(model: "Parametric") -> npt.NDArray | None:

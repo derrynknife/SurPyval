@@ -17,8 +17,10 @@ import numpy as np
 
 #: The part of the distance to the limit that a step may promise at a peak
 _PART = 0.01
-#: What a search can leave at a peak, whatever the distance
-_LEFT = 1e-8
+#: What a search can leave at a peak: at some 220 fits that were peaks a step
+#: promised 1e-8 at most, and at two that were none, far below the limit, 5e-5
+#: and 4e-4
+_LEFT = 3e-8, 1e-6
 #: The least second derivative at a peak, by the log of a parameter: with less,
 #: a parameter e times as large is as likely to some 1e-5
 _LEVEL = 1e-5
@@ -81,4 +83,4 @@ def is_ordinary_peak(
     if np.min(np.linalg.eigvalsh(bend)) <= _LEVEL:
         return False
     gain = 0.5 * float(slope @ np.linalg.solve(bend, slope))
-    return gain <= max(_PART * below, _LEFT)
+    return gain <= min(max(_PART * below, _LEFT[0]), _LEFT[1])

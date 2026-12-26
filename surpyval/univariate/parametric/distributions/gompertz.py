@@ -184,6 +184,38 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 
+    def _starts_without_a_share(
+        self, surv_data: SurpyvalData
+    ) -> list[npt.NDArray]:
+        """The peaks of the likelihood at its best rate, over shapes at which
+        the hazard falls: a steep one leaves a share that never fails, as a
+        limited share does, and there can be a peak there that the fit's own
+        starts miss. The two highest."""
+        ages = onp.asarray(surv_data.x, dtype=float)
+        last = float(onp.max(ages[onp.isfinite(ages)]))
+        shapes = -onp.geomspace(0.5, 100.0, 24) / last
+
+        def at(shape: float) -> tuple[float, float]:
+            found = minimize_scalar(
+                lambda u: float(
+                    self._neg_ll_func(
+                        surv_data, shape, -shape * onp.exp(u), 0.0, 0.0, 1.0
+                    )
+                ),
+                bounds=(-7.0, 4.0),
+                method="bounded",
+            )
+            return float(found.fun), float(-shape * onp.exp(found.x))
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            values, rates = onp.array([at(shape) for shape in shapes]).T
+        inner = values[1:-1]
+        peaks = 1 + onp.flatnonzero(
+            (inner < values[:-2]) & (inner < values[2:])
+        )
+        best = peaks[onp.argsort(values[peaks])][:2]
+        return [onp.array([shapes[i], rates[i]]) for i in best]
+
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:

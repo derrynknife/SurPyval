@@ -1377,14 +1377,22 @@ turnbull_estimator, hr
                 whole = self._fit_from_surpyval_data(data, how="MLE", zi=zi)
             except ValueError:
                 return results
-            start = np.append(np.atleast_1d(whole.params), 1.0 - 1e-6)
-            if zi:
-                start = np.insert(start, -1, whole.f0)
-            found, info = from_start(start)
-        if not self._limit_above(data, found, options)[1]:
-            return results
-        model.fitting_info = info
-        return found
+            f0 = [whole.f0] if zi else []
+            starts = [whole.params, *self._starts_without_a_share(data)]
+            for start in starts:
+                start = [*np.atleast_1d(start), *f0, 1.0 - 1e-6]
+                found, info = from_start(np.array(start, dtype=float))
+                if self._limit_above(data, found, options)[1]:
+                    model.fitting_info = info
+                    return found
+        return results
+
+    def _starts_without_a_share(
+        self, surv_data: SurpyvalData
+    ) -> list[npt.NDArray]:
+        """Where else the likelihood without a limited share can have a peak,
+        besides where the family's own fit ends; nowhere by default."""
+        return []
 
     @staticmethod
     def _with_fixed(
