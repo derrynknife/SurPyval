@@ -93,6 +93,10 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   it proves that there is none are refused, and the refusal names the best
   of the Weibull, LogNormal and Gamma to fit in its place. Where it can't
   tell, the fit is made as before.
+- ExpoWeibull (``_expo_weibull_maximum``, with the proof): it tends to a
+  power law cut off above and to a Frechet law. Data on which every member is
+  proven to be below the power law, and that above the Frechet law, are
+  refused.
 - GeneralizedGamma, GeneralizedF and ExpoWeibull on left and right censored
   rows only: test 2, where there is no rise. Their densities are log-concave
   on the log age (for the ExpoWeibull with ``v = (x / alpha)^beta`` the
@@ -1230,6 +1234,47 @@ def _generalized_gamma_refusal(
     )
 
 
+def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How an ExpoWeibull's data are read, where the proof settles it
+    (``_expo_weibull_maximum``)."""
+    from ._expo_weibull_maximum import exists_on
+    from .distributions._cut_off_laws import best_cut_off_law
+
+    rows = failure_ranges(dist, surv_data)
+    if not len(rows.start) or meeting_time(rows) is not None:
+        return None
+    if rows.one_sided and not chance_rises("log", rows):
+        return _no_rise
+    if estimates_only_active() or fitted_anyway():
+        # (as for a GeneralizedGamma)
+        return None
+    exists = exists_on(*rows)
+    if exists is None:
+        return None
+    if exists:
+        return lambda dist, rows: Answer()
+    law = best_cut_off_law(surv_data, logs=True, sides=(-1,))
+    if law is None:
+        return None
+    cut = float(np.exp(law.cut))
+    what = (
+        f"a power law that stops at the last failure, F(x) = (x / {cut:.6g})"
+        f"**{law.rate:.4g} up to x = {cut:.6g} (beta growing without bound "
+        "and mu falling to 0, beta * mu held)"
+    )
+    advice = (
+        "Fit surpyval.Weibull, the ExpoWeibull with mu = 1, or fix mu with "
+        "`fixed={'mu': ...}`; or, where the data may have an upper limit, a "
+        "family that has one"
+    )
+    why = "the data look bounded above; nothing is wrong with them"
+    answer = Answer(
+        refusal=edge_law_refusal(dist.name, what, why, advice),
+        limit=LimitLaw(float(law.log_likelihood), what, advice),
+    )
+    return lambda dist, rows: answer
+
+
 def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
     """The best of the Weibull, LogNormal and Gamma by log-likelihood, with
     it; ``None`` where none of them can be fitted."""
@@ -1345,7 +1390,9 @@ def covered(
         return None
     if name == "GeneralizedGamma_":
         return _generalized_gamma(dist, surv_data)
-    if name in ("GeneralizedF_", "ExpoWeibull_"):
+    if name == "ExpoWeibull_":
+        return None if hr != 1 else _expo_weibull(dist, surv_data)
+    if name == "GeneralizedF_":
         rows = failure_ranges(dist, surv_data)
         if hr != 1 or not len(rows.start) or not rows.one_sided:
             return None

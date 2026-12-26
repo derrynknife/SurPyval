@@ -53,10 +53,13 @@ class _Rows(NamedTuple):
         )
 
 
-def best_cut_off_law(data: Any, logs: bool) -> CutOffLaw | None:
-    """The better of the two laws on ``data`` (a ``SurpyvalData``), on the
-    logs of the ages with ``logs``; ``None`` for truncated data, whose
-    likelihood is not concave, and where neither has a best rate."""
+def best_cut_off_law(
+    data: Any, logs: bool, sides: tuple[int, ...] = (1, -1)
+) -> CutOffLaw | None:
+    """The better of the two laws (or the one of ``sides``) on ``data`` (a
+    ``SurpyvalData``), on the logs of the ages with ``logs``; ``None`` for
+    truncated data, whose likelihood is not concave, and where neither has a
+    best rate."""
     low = 0.0 if logs else -np.inf
     if np.any(np.asarray(data.tl) > low) or np.any(
         np.asarray(data.tr) < np.inf
@@ -80,8 +83,8 @@ def best_cut_off_law(data: Any, logs: bool) -> CutOffLaw | None:
         np.concatenate([data.n_r, data.n_l, data.n_i]).astype(float),
     )
     found = []
-    for side, seen in ((1, rows), (-1, rows.mirrored())):
-        best = _from_a_cut(seen)
+    for side in sides:
+        best = _from_a_cut(rows if side > 0 else rows.mirrored())
         if best is not None:
             value, cut, rate = best
             found.append(CutOffLaw(value, side, side * cut, rate))

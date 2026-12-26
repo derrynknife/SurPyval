@@ -1,0 +1,73 @@
+"""Proofs of the maximum that take too long for every fit, to be asked for:
+:func:`shown`. A GeneralizedGamma's or an ExpoWeibull's on rows of any kind
+without truncation takes about as long as the fit (0.05 to 0.5 seconds with 100
+rows, one with 1,000 of mixed kinds)."""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import numpy as np
+
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+
+class Shown(NamedTuple):
+    """What is proven of a fit."""
+
+    #: Whether there is a maximum: ``True`` and ``False`` are proven, ``None``
+    #: is not known
+    exists: bool | None
+    #: The most that the highest log-likelihood over every parameter value
+    #: can be above the fit's; ``None`` where that is not shown to be within
+    #: what was asked. With weights it is for those scaled to a mean of 1,
+    #: as the fit has them (``as_weighted`` turns it to the weights as given)
+    gap: float | None
+    reason: str
+
+
+def shown(
+    dist: Any, surv_data: Any, params: Any, within: float = PROVEN_WITHIN
+) -> Shown | None:
+    """What is proven of the maximum-likelihood fit ``params`` of ``dist`` to
+    ``surv_data``, with every parameter free and no offset, share or hazard
+    ratio; ``None`` for a family or data that no proof here covers.
+
+    Examples
+    --------
+    >>> from surpyval import GeneralizedGamma, SurpyvalData
+    >>> from surpyval.univariate.parametric._maximum_on_request import shown
+    >>> x = [3, 5, 6, 7, 8, 9, 10, 11, 12, 15, 9, 13]
+    >>> data = SurpyvalData(x, c=[0] * 10 + [1] * 2)
+    >>> model = GeneralizedGamma.fit(x, c=[0] * 10 + [1] * 2)
+    >>> proof = shown(GeneralizedGamma, data, model.params)
+    >>> proof.exists, proof.gap <= 1e-6
+    (True, True)
+    """
+    from . import _expo_weibull_maximum, _generalized_gamma_censored
+    from ._maximum_exists import chance_rises, failure_ranges, meeting_time
+    from ._shape_profile import scaled
+
+    proof: Any = {
+        "GeneralizedGamma_": _generalized_gamma_censored,
+        "ExpoWeibull_": _expo_weibull_maximum,
+    }.get(type(dist).__name__)
+    if proof is None or np.any(np.isfinite(np.asarray(surv_data.t))):
+        return None
+    rows = failure_ranges(dist, surv_data)
+    if not len(rows.start) or meeting_time(rows) is not None:
+        return Shown(False, None, "one failure time explains every row")
+    if rows.one_sided and not chance_rises("log", rows):
+        return Shown(
+            False, None, "the chance of failure does not rise with age"
+        )
+    data = scaled(*rows)
+    if data is None:
+        return None
+    gap = proof.gap(data, params, within)
+    if gap is not None:
+        return Shown(
+            True, gap, "no parameter values are above the fit by more"
+        )
+    said = proof.exists(data, params)
+    return Shown(said.exists, None, said.reason)

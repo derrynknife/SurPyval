@@ -26,9 +26,10 @@ row (as for the GeneralizedGamma, ``_generalized_gamma_censored``).
 the change in ``u``. With ``dz/dmu = (du/dmu - z + log mu + 1) / mu`` that is
 ``(f' + c^2 / V) / mu^2``, ``V = -f''`` (the terms in ``u`` cancel), and it has
 to be at most ``1/mu``: ``c^2 <= V (mu - f')``. With ``m = mu - 1 > -1`` and
-``s = 1 - r = v - c``, the right side is ``(m r c + v)(m s + v)``. At ``m = -1``
-it is ``(v - r c) c``, at least ``c^2`` as ``r c <= s``: that is
-``(v/2 / sinh(v/2))^2 <= 1``. It rises with ``m``: its slope is at least that at ``m = -1``,
+``s = 1 - r = v - c``, the right side is ``(m r c + v)(m s + v)``. At
+``m = -1`` it is ``(v - r c) c``, at least ``c^2`` as ``r c <= s``: that is
+``(v/2 / sinh(v/2))^2 <= 1``. It rises with ``m``: its slope is at least that
+at ``m = -1``,
 ``r c (v - s) + s (v - r c) >= 0``. ∎
 
 For a large ``mu`` that costs ``N mu`` in the square of ``log mu``, and
@@ -45,14 +46,17 @@ the inequality of Brascamp and Lieb each unit adds at most the mean over its
 range of ``(c^2 / V + p (z - z_0) f' + p) / mu^2`` (the ``p`` at the end is the
 change of the density's spread). Below ``z_0``, ``f' >= 0`` and ``V >= c v``,
 so the first two terms add up to at most ``c / v < 1``. Above it, with ``g =
--f'``, they are at most 1 for ``p = 0.5 + 0.25 log mu``: an inequality in two
-numbers, ``v`` and ``v_0``, checked in interval arithmetic for ``log mu <= 160``
-(``test_expo_weibull_maximum.py``). ∎
+-f'`` and ``D = z - z_0``, they are ``c^2 / V - p D g``, at most 1 for ``p =
+0.5 + 0.25 log mu``: that is ``v - c r + g (p D V - c) >= 0``, true where ``p
+D >= 1`` as ``V >= v >= c`` and ``r c <= s``, and on the rest, a bounded set
+of two numbers, ``v_0 = e^{z_0}`` and ``D``, checked in cells for ``log mu <=
+160`` (``test_the_second_bound_holds_in_every_cell``). ∎
 
 **Beyond a large mu.** Let ``lam = log mu`` and ``w = lam (z - log lam)``. The
 law's ``s = v - lam`` is ``lam (e^{w / lam} - 1)``, which falls to ``w`` as
-``lam`` grows, so that at every ``lam >= L`` it is between ``w`` and ``s_1(w)``,
-its value at ``L``. The density of ``w`` is ``(1 - e^{-s} / mu)^{mu - 1}
+``lam`` grows, so that at every ``lam >= L`` it is between ``w`` and
+``s_1(w)``, its value at ``L``. The density of ``w`` is
+``(1 - e^{-s} / mu)^{mu - 1}
 e^{-s + w / lam}``, at most
 
 .. math::
