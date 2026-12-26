@@ -225,9 +225,8 @@ P(w \le -l)`, and :math:`l / b` is bounded, so it is bounded below.
 The sum grows as :math:`\sum_{n_g \ge 1} (n_g - 1) \log b`.
 :math:`\blacksquare`
 
-Between Theorems 2 and 3, without a direction, are the data where every event is
-at the end of its window, and no cluster has two or more with all of them at its
-last :math:`v`. They are open.
+What is left, without a direction, are the data where every event is at the end of
+its window, and Theorem 3 does not apply. They are open.
 
 **Theorem 4** (inverse Gaussian, exact). *Let something be watched from age 0 if
 the process is a power law. There is a best answer if and only if there is no
@@ -367,12 +366,25 @@ A *climb* is that of the page "Proofs That a Fit Has a Solution".
 
 **Theorem 8.** *At a given* :math:`\theta`, *where there is no direction (and for
 a power law something is watched from age 0), a climb in* :math:`\phi` *converges
-to the best one from any start. Over* :math:`\theta` *as well it need not.*
+to the best one from any start. Over* :math:`\theta` *as well a climb can be held
+at a peak that is not the best: with the data of Theorem 7 there are a ball around*
+:math:`(1, 0)` *and a level* :math:`\ell_0 < L(1, 0)`, *such that no climb that is
+held at* :math:`\theta \ge 0`, *starts in the ball above* :math:`\ell_0`, *never
+falls, and takes steps shorter than half the ball's radius leaves the ball. Nor
+does a continuous one.*
 
 *Proof.* The points as good as the start are closed and bounded (Lemma 4), and
 one point has a slope of 0 (Theorem 6). The proof of Theorem 4 on that page uses
-no more. With the data of Theorem 7 a climb from near :math:`(1, 0)` ends there.
-:math:`\blacksquare`
+no more.
+
+For the second let :math:`r` be such that :math:`L < L(1, 0)` at every other point
+with :math:`\theta \ge 0` within :math:`r` of :math:`(1, 0)`, the peak of Theorem
+7, and that the higher point is not among them. On the points with
+:math:`\theta \ge 0` whose distance is from :math:`r / 2` to :math:`r`, a closed
+and bounded set, :math:`L` has a highest value :math:`\ell_0 < L(1, 0)`. A step
+shorter than :math:`r / 2`, or a continuous path, out of the ball of radius
+:math:`r / 2` comes to a point of that set first, where :math:`L \le \ell_0`. A
+climb that started above :math:`\ell_0` is never there. :math:`\blacksquare`
 
 The fit in hand
 ---------------
@@ -434,8 +446,8 @@ m_{gj}`. *With* :math:`T = \sum_j \omega_j [L(p_j, \theta_i) - G_j \cdot p_j]`,
     - J(n_g, \bar m_g, \theta_i) \right]
     \qquad \text{for every } \theta .
 
-*For the log-normal and the inverse Gaussian also, for every*
-:math:`\theta > 0`, *with* :math:`\sigma = \sum_j \omega_j \, \partial L /
+*For the log-normal and the inverse Gaussian also, where* :math:`\theta_i > 0`,
+*for every* :math:`\theta > 0`, *with* :math:`\sigma = \sum_j \omega_j \, \partial L /
 \partial \theta (p_j, \theta_i) + G / 2 \theta_i`,
 
 .. math::
@@ -485,7 +497,7 @@ as in the proofs of the other models.
 :math:`m_g = A_g`, *and* :math:`d = n - m`.
 
 (a) *Log-normal:* :math:`\partial J / \partial \theta \le \frac12 [d^2 - m / (1 +
-\theta m) + e]`, *with* :math:`\beta = \theta / (1 + \theta m)^2 < 1` *and*
+\theta m) + e]` *where* :math:`\beta = \theta / (1 + \theta m)^2 < 1`, *with*
 :math:`e = \frac{\theta m^2}{1 + \theta m} \cdot \frac{\beta}{1 - \beta}`.
 
 (b) *Inverse Gaussian: let* :math:`q = n (n - 1) / 2`, *and let*
@@ -552,8 +564,36 @@ that Lemma 6 gives of its derivative over the part. Together with
 *Rounding.* The arithmetic is ordinary double precision, not intervals. What
 rounding can take from the sums, :math:`32` units in the last place of the sizes
 of their terms, is left free, and where it is above :math:`10^{-7}` nothing is
-proven. The slopes :math:`G_j` have to differ from each other as the second
-derivative says, to half their size. That these allowances are enough is not
+proven. (The gap that is reported is without that allowance.) The slopes
+:math:`G_j` have to differ from each other as the second derivative says, to
+half their size.
+
+A computed slope is not the true one. For the height :math:`T` that is allowed
+for as in Theorem 6 of the page "Proofs That a Fit Has a Solution": in standard
+errors, with the points at the distance :math:`\eta` and slopes off by
+:math:`\rho = \eta / 4 d` at most, some weights :math:`\omega'` cancel the true
+slopes, and :math:`T \le L(p) + \max_j (|G_j - G_0| + 2 \rho) |p_j - p|`, with
+:math:`G_0` the slope at :math:`p`. The :math:`\bar m_g` are mixed with the
+weights :math:`\omega` that cancel the computed slopes. By Theorem 9 those of
+:math:`\omega'`, :math:`\bar m'_g`, give a bound. As :math:`J` is convex in
+:math:`m`, and its derivative there is the best :math:`l`, :math:`l^*(m,
+\theta)`, the two bounds differ by at most
+
+.. math::
+
+    \sum_g |\bar m'_g - \bar m_g| \cdot
+    | l^*(\bar m'_g, \theta) - l^*(\bar m_g, \theta_i) | .
+
+If the slopes are off by :math:`\rho_1` the weights differ by about
+:math:`4 d \rho_1 / \eta` at most in all, so the first factors add up to no more
+than that times the sum over :math:`g` of :math:`\max_j |m_{gj} - \bar m_g|`.
+The code adds this to the height with :math:`\rho_1 = 10^{-12}` and 40 in the
+place of the second factor. That is an *assumption*, that the slopes are right to
+:math:`10^{-12}` standard errors: for :math:`n` events a sum is off by some
+:math:`10^{-16} n`, and a standard error is some :math:`1 / \sqrt n`. The same
+holds for :math:`\sigma`, which is mixed with the weights too.
+
+That these allowances are enough is not
 proven: it is an estimate of the error of a sum, not a bound of every operation.
 The log-normal integral is by the trapezoidal rule, with an error of about
 :math:`10^{-12}`, also estimated and not enclosed.
@@ -617,12 +657,13 @@ any point a larger :math:`\theta` is better, and there is no best. If every
 \mu)` has its highest at :math:`\mu = N_1 / (N_1 + N_0)`, with every
 :math:`\theta` equally good. :math:`\blacksquare`
 
-**Theorem 12.** *At a given* :math:`\theta` *there is one peak in* :math:`\mu`.
-*Over both there can be two.*
+**Theorem 12.** *Let some trial be an event and some not. At a given*
+:math:`\theta` *there is one peak in* :math:`\mu`. *Over both there can be two.*
 
 *Proof.* The sum is strictly concave in :math:`\mu`. For the second part take the
 data of Theorem 7 with :math:`R T_g` trials in the place of the exposure
-:math:`T_g`, for a whole number :math:`R`, and look at the likelihood in
+:math:`T_g`, for a whole number :math:`R` that is a multiple of 10 (so that these
+are whole), and look at the likelihood in
 :math:`(m, t)`, where :math:`\mu = m / R` and :math:`\theta = m t / R`. A source
 adds, less the constant :math:`-x \log R`,
 
@@ -692,7 +733,9 @@ The baseline is a jump :math:`h_k > 0` at each event time, or, with Efron's ties
 at risk of the :math:`j`-th with the weight :math:`1 - j / m`,
 :math:`j = 0, \dots, m - 1`. So :math:`\phi = (\log h, \beta)`, and
 :math:`A_g` is a finite sum of exponentials: of :math:`w \cdot \phi` with
-:math:`w = (e_k, z)`, over the rows of :math:`g` at risk at jump :math:`k`. The
+:math:`w = (e_k, z)`, over the rows of :math:`g` at risk at jump :math:`k`. A
+cluster that is at risk at no jump has no event and adds nothing; it is left out,
+so that every :math:`A_g > 0`. The
 events add the sum of :math:`\log h_k` over them, and of :math:`\beta \cdot z`.
 
 **Theorem 15.** *For a gamma or a log-normal frailty there is a best answer, with
@@ -756,6 +799,9 @@ Then at :math:`p + t \delta`, :math:`L - L(p) < \lambda t - t^2 / 4`, for
 :math:`t = 2 \lambda`. The slope along :math:`\delta` there is below
 :math:`\lambda - \frac12 \cdot 2 \lambda = 0`, so as :math:`L` is concave it is
 lower beyond. :math:`\blacksquare`
+
+The code asks for :math:`2 \lambda W \le 0.005` as well: its bounds on
+:math:`\bar m_g` and :math:`V_g` within that distance rest on it.
 
 **Lemma 8.** *For the gamma* :math:`K = 1` *will do, and* :math:`0 < V \le m`.
 *For the log-normal* :math:`0 < V \le m` *and* :math:`|\partial V / \partial l|
@@ -822,7 +868,13 @@ the :math:`G_j`. :math:`\blacksquare`
 
 Whether there is a best answer is proven only fit by fit: where the ceilings
 cover every variance, they are planes that bound the points as good as the fit,
-so these are a bounded set. It is a condition on the fit and not on the data.
+so these are a bounded set. The set of the coefficients is that with
+:math:`s' > 0` at each event. A spline that falls between two events is a member,
+though it is no cumulative intensity; so a bound over all members is one over the
+splines that rise, and the fit in hand has to be one of these. The set is open
+where an :math:`s'` tends to 0, and :math:`L \to -\infty` there, so that the
+points as good as the fit are a closed set. It is a condition on the fit and not
+on the data.
 
 Nested frailty
 --------------
