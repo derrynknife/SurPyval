@@ -295,11 +295,31 @@ The criterion (derived in full in ``surpyval/univariate/nonparametric/_turnbull_
 
 The first case of the last result is the collapse seen with left censoring and staggered entry: a left censored observation whose support reaches below the other observations' entry times, where their conditional likelihoods cannot see it. It also covers the delayed-entry Kaplan-Meier that falls to zero when every item at risk fails before the next item enters. The second needs a censored observation whose support runs across the gap: a left or interval censored one, or an item right censored before the next item enters (one item entering at 0 and censored at 1, another entering at 5 and failing at 6: nothing in the data says how much probability lies in :math:`(1, 5]`). With exact and right censored observations only, SurPyval returns the delayed-entry Kaplan-Meier, the maximiser that puts none there. Entering every unit at a common time removes both.
 
-With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, and otherwise ``"undetermined"``; then the EM's convergence is the guide. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
+With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, looks again without the observations and pieces that decide nothing, and otherwise says ``"undetermined"``; then the EM's convergence is the guide. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
 
 SurPyval warns when the verdict is ``"does not exist"`` (the estimate is not identifiable) or ``"not unique"``. On 240 simulated samples of 30 left truncated observations with every kind of censoring, the verdict agreed with what the EM does every time: all 63 with ``"does not exist"`` drifted to the boundary (the smallest window mass shrinking tenfold or more between 1,000 and 10,000 iterations), the one ``"not unique"`` sample settled in different places from different starts with the same likelihood, and the 176 with ``"exists"`` did not drift. The share of the fitted mass on pieces that some observation gains from and none pays for, still reported as ``exploitable_mass``, ranged from 0.11 to 0.99 on the samples whose NPMLE does not exist, which is why it no longer decides the warning.
 
-"Exists" rules out the free directions above, not every ambiguity: besides the placement of mass inside a piece, interval censored data can have a ridge of maxima with the same likelihood [GentlemanGeyer1994np]_. Two of those 176 samples did.
+"Exists" rules out the free directions above, not every ambiguity. Besides the placement of mass inside a piece, truncated data can have a ridge of maxima with the same likelihood; two of those 176 samples did. Three units are enough for one: one found failed at 2, one last seen running at 1, and one first watched at 1 and still running at 2. They say that half the units outlive 2, and nothing of the survival at 1 but that it is a half or more. (:doc:`Theorem 26 <proofs/nonparametric>` is the exact condition for a single best answer with late entry.) Without truncation there is none: the masses of the innermost intervals are the same at every maximum (on uniqueness see also [GentlemanGeyer1994np]_).
+
+**Is the estimate the maximum?** ``model.maximum`` says what is known of the estimate among *all* distributions. ``"verified"`` is proven: no distribution has a log-likelihood more than ``model.maximum_gap`` (at most :math:`10^{-6}`) above the estimate's.
+
+- A Kaplan-Meier estimate is the maximum by its formula, with or without late entry: at each failure time the share :math:`d / r` is the best chance of failing there, and it puts nothing in between. The exception is an estimate that reaches 0 before a later unit enters. Then there is no most likely distribution (``"no finite maximum"``), and the fit warns; the curve is the usual one, and can be used before it reaches 0.
+- The Nelson-Aalen and Fleming-Harrington curves are not chosen to maximise the likelihood, so for them it is ``"not applicable"``. The same goes for a Turnbull estimate with either option, and the default is Fleming-Harrington.
+- A Turnbull estimate with ``turnbull_estimator='Kaplan-Meier'`` is proven at the fit without truncation, with truncation on one side and any censoring, and with exact observations and any truncation. In each the likelihood is concave in the right coordinates (the masses, the steps of the cumulative hazard, or the logs of the masses), so there is one height and no second peak. An EM that stops short is taken on to the maximum.
+- Censored observations truncated on *both* sides can have two peaks. There the estimate is ``"not proven"``: it is a peak, and a higher one may exist. Some such data can be simplified to one of the proven kinds, and are.
+
+The theorems, with their proofs, are in :doc:`proofs/nonparametric`.
+
+.. jupyter-execute::
+
+    from surpyval import KaplanMeier, Turnbull
+
+    mle = Turnbull.fit(
+        xl=[1, 2, 3, 1, 9], xr=[5, 3, 6, 8, 10],
+        turnbull_estimator='Kaplan-Meier',
+    )
+    print(mle.maximum, mle.maximum_gap < 1e-6)
+    print(KaplanMeier.fit([2, 3, 3, 4], c=[0, 1, 0, 0]).maximum)
 
 **A collapsed estimate.** If the iteration produces a non-finite update, or (under truncation) the survival estimate collapses to essentially zero across the region the data can identify, SurPyval warns and sets ``degenerate = True`` on the model. The fitted model also records ``converged`` and ``iters``. Treat any Turnbull estimate for which a warning was raised with suspicion: it is telling you that the data do not pin down a unique curve.
 

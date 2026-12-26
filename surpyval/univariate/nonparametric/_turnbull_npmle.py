@@ -125,15 +125,23 @@ checked: an atom ``a`` that every window containing it also has in its
 support (mass at ``a`` raises every ratio it enters and lowers none), inside
 the support of an observation whose window minus support contains some
 other observation's whole support (so that ratio is below 1 at every
-admissible ``p``); adding mass at ``a`` then always helps. Remaining blocks
-are reported as "undetermined".
+admissible ``p``); adding mass at ``a`` then always helps (Theorem 27 of
+``docs/proofs/nonparametric.rst``). The fit then leaves
+out the rows and pieces that decide nothing, which can leave one of the cases
+above (``_npmle_proof.simplify`` and ``settle``: about a quarter of the random
+small structures that got here). What remains is reported as
+"undetermined".
 
 What is not claimed: "exists" rules out a free relative scale between
 parts of the data, the non-uniqueness these arguments are about. It does
 not rule out the usual Turnbull ambiguity of where inside a piece the mass
 sits (the ``R_upper`` and ``R_lower`` range), nor a ridge of maxima with
-the same likelihood, which interval-censored data can have (Gentleman and
-Geyer, 1994) and two of the 176 "exists" samples below did.
+the same likelihood, which truncated data can have and two of the 176
+"exists" samples below did. (Without truncation there is none: the masses of
+the innermost intervals are the same at every maximum, ``_npmle_proof``.) Nor
+does it say that a peak is the highest: with censored rows whose windows are
+closed on both sides there can be two (the same module, which proves the fit
+to be the maximum in the other cases).
 
 Verification
 ------------
