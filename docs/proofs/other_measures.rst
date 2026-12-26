@@ -155,8 +155,9 @@ is above it.
 *The slope.* :math:`r_0 > 0` by Lemma A, so the best :math:`r` is above 0.
 :math:`\blacksquare`
 
-With two different ages every offset puts the points on a straight line, and all
-are equally good.
+With two different ages :math:`X` takes two values, whatever the offset, and
+another offset only shifts and stretches it. So the correlation is the same for
+all, and all are equally good.
 
 **How many peaks.** *More than one; the most is not known.* Failures at 0.4,
 0.5, 9.5, 209.4, 351.4 and 837.2 on a LogLogistic plot, with the positions
@@ -166,12 +167,13 @@ offset of -67.1, 0.94243 at -0.436 and 0.94699 at 0.392, with 0.93322 and
 climb can stop at a lower peak.
 
 **Theorem 3 (the fit in hand).** *Take a piece* :math:`[s_0, s_1]` *of the*
-:math:`s`, *of length* :math:`T`. *With every vector about its mean, let*
-:math:`A = u(s_0)`, :math:`B = u(s_1) - u(s_0)` *and let* :math:`R` *have the
-elements* :math:`\frac{T}{4} | y'_{s_1}(d_i) - y'_{s_0}(d_i) |`. *Let*
-:math:`\theta` *be the least angle between* :math:`Y` *and* :math:`A + k B`,
-:math:`0 \le k \le 1`, *and* :math:`\ell` *the least length of* :math:`A + k B`.
-*If* :math:`|R| < \ell`, *then on the whole piece*
+:math:`s`, *of length* :math:`T`. *Let* :math:`A` *be* :math:`u(s_0)` *and*
+:math:`B` *be* :math:`u(s_1) - u(s_0)`, *each about its mean. Let* :math:`R`
+*have the elements* :math:`\frac{T}{4} | y'_{s_1}(d_i) - y'_{s_0}(d_i) |`, *as
+they are: no mean is taken from* :math:`R`, *and* :math:`|R|` *is its plain
+length. Let* :math:`\theta` *be the least angle between* :math:`Y`, *about its
+mean, and* :math:`A + k B`, :math:`0 \le k \le 1`, *and* :math:`\ell` *the least
+length of* :math:`A + k B`. *If* :math:`|R| < \ell`, *then on the whole piece*
 
 .. math::
 
@@ -190,9 +192,11 @@ at most
     \frac{T}{4} \left( g'(T) - g'(0) \right) .
 
 So :math:`u(s)` is within :math:`R`, element by element, of :math:`A + k B` with
-:math:`k = (s - s_0)/T`, and taking means away does not lengthen a difference. A
-vector of length :math:`\ell` or more that is moved by at most :math:`|R|` turns
-by at most :math:`\arcsin(|R| / \ell)`. Angles add up. :math:`\blacksquare`
+:math:`k = (s - s_0)/T`, and taking its mean away does not lengthen that
+difference, so it is at most :math:`|R|` long. (About its mean :math:`R` would
+be shorter, and would not do.) A vector of length :math:`\ell` or more that is
+moved by at most :math:`|R|` turns by at most :math:`\arcsin(|R| / \ell)`.
+Angles add up. :math:`\blacksquare`
 
 The angle :math:`\theta` has a formula. With :math:`p, b` the products of
 :math:`A, B` with :math:`Y / |Y|`, and :math:`q, \rho, t` those of :math:`A`
@@ -206,7 +210,7 @@ rises, since its slope is :math:`-\int_0^d v / (1 + s v)^2 dv`. So here the
 element of the first age is that at :math:`s_0` less some :math:`k \ge 0`, and
 every other one moves by at most :math:`|u(s_1) - u(s_0)|`. The same argument
 holds with :math:`B` the direction :math:`-I`, all :math:`k \ge 0`, and
-:math:`R` those moves.
+:math:`R` those moves, again as they are.
 
 *What the code does.* The pieces cover all :math:`s` from 0 to the end. A piece
 whose ceiling is above the best offset met by more than :math:`5 \cdot 10^{-8}`
@@ -219,9 +223,9 @@ the best one met is also above both ends, Theorem 2 gives existence.
 \rangle`, with :math:`|v| = 1`. On a first piece :math:`[0, s_1]` each element
 of :math:`u` and of :math:`u'` goes one way, so :math:`u` moves by at most
 :math:`d_1 = |u(s_1) - u(0)|` and :math:`u'` by at most
-:math:`d_2 = |u'(s_1) - u'(0)|`. With :math:`U = |u(0)| + d_1` and
-:math:`V = |u'(0)| + d_2` the first product changes by at most
-:math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
+:math:`d_2 = |u'(s_1) - u'(0)|`, both plain lengths, with no mean taken away.
+With :math:`U = |u(0)| + d_1` and :math:`V = |u'(0)| + d_2` the first product
+changes by at most :math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
 :math:`N(0) + 2 d_2 U^2 + 4 d_1 U V < 0`, :math:`r` falls all over the piece and
 is below :math:`r_0` there. With every other piece's ceiling below :math:`r_0`,
 no offset is best.
@@ -442,8 +446,8 @@ and a climb reaches it from any start in cases 1 and 2, and in case 3 from any
 start better than every flat law (Theorem 4 there). **The fit in hand** is
 proven by Theorems 5 and 6 there, on the made-up rows.
 
-**Theorem 8.** *For the Exponential, and the Rayleigh, with a failure at an age
-above 0 there is exactly one best answer, the only peak.*
+**Theorem 8.** *For the Exponential and the Rayleigh, with some failure and none
+at age 0, there is exactly one best answer, the only peak.*
 
 *Proof.* Let :math:`y` be the age, or half its square, and :math:`\lambda > 0`
 with :math:`1 - F = e^{-\lambda y}`. A range from :math:`p` to :math:`q` adds
@@ -1092,10 +1096,11 @@ slope of a loss.
 CoxAalen
 ~~~~~~~~
 
-**Theorem 22.** *Let the additive covariates only divide the units into groups.
-Then the equations for* :math:`\beta` *are the slope of the log partial
-likelihood of a Cox model stratified by the groups, with Breslow's rule for
-ties.*
+**Theorem 22.** *Let the additive covariates only divide the units into groups:
+together with a constant they span every function of the group. (One covariate
+with the values 0, 1 and 2 does not.) Then the equations for* :math:`\beta` *are
+the slope of the log partial likelihood of a Cox model stratified by the groups,
+with Breslow's rule for ties.*
 
 *Proof.* At an event time let :math:`W` hold the
 :math:`n_i e^{\beta^{\mathsf T} Z_i}` of the units at risk. The equations sum
@@ -1113,9 +1118,9 @@ page.
 *With other additive covariates* there can be several roots. Ages 0.253, 0.42,
 1.453, 2.703, 2.886 and 14.371, the first and the third still running, with the
 additive covariate -1.6, -0.2, -1, 1.6, -0.4 and 2.1 and the multiplicative one
-3.3, 0.5, 5.1, -0.4, 0.4 and -1.4, have roots at -0.310 and -2.981. So
-**convergence** to one answer is false. **Not proven:** when there is a root,
-and how many there can be.
+3.3, 0.5, 5.1, -0.4, 0.4 and -1.4, have roots at -0.310 and -2.981, among
+others. So **convergence** to one answer is false. **Not proven:** when there is
+a root, and how many there can be.
 
 QuantileRegression
 ~~~~~~~~~~~~~~~~~~
@@ -1132,7 +1137,8 @@ with :math:`a_i, c_i \ge 0` and :math:`g` from the levels before.
 *with* :math:`-c_i \le l_i \le a_i` *and* :math:`\sum l_i x_i = g`. *For any
 such* :math:`l`, :math:`G \ge \sum l_i y_i` *everywhere, and for the best one*
 :math:`\min G = \sum l_i y_i`. *The best answer is the only one if the*
-:math:`x_i` *with* :math:`-c_i < l_i < a_i` *have full rank.*
+:math:`x_i` *with* :math:`-c_i < l_i < a_i`, *for that best* :math:`l`, *have
+full rank.*
 
 *Proof.* Each term is at least :math:`l_i (y_i - x_i^{\mathsf T} \beta)`, as
 this is a line through 0 with a slope between the two of the term. Added up, the
@@ -1178,7 +1184,8 @@ equations can have no solution, or several.
   The iteration goes round a cycle, and the fit reports its middle.
 - *Two:* times 1.4, 0.81, 0.46, 0.68, 0.42, 1.11, 3.87 and 0.66 with a covariate
   of 2, 0, 1, 3, 1, 1, 1 and 2, the last still running, have the solutions
-  -0.0169 and -0.0363.
+  :math:`\gamma` = 0.0169 and 0.0363. (SurPyval's coefficients are
+  :math:`-\gamma`.)
 
 With one covariate there are finitely many pieces, and either is checked by
 solving one linear equation on each. So there is neither existence, nor one

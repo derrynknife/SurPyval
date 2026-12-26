@@ -172,3 +172,37 @@ def test_what_it_is_not_known_for():
     assert straightest(sp.Gamma, x, y, 0.0) is None
     assert straightest(sp.Weibull, x[:2], y[:2], 0.0).exists is None
     assert straightest(sp.Weibull, x, y[::-1], 0.0).exists is None
+
+
+@pytest.mark.parametrize("name", ["LogNormal", "LogLogistic"])
+def test_the_ceiling_of_a_piece_by_its_formula(name):
+    # cos(angle - arcsin(|R| / l)), with |R| a plain length: about its mean R is
+    # shorter, and the ceiling would be too low
+    x = np.array([2.3, 3.8, 9.0, 38.5, 74.7])
+    y = getattr(sp, name).mpp_y_transform((np.arange(1, 6) - 0.3) / 5.4)
+    paper = plot_proof._Paper(x, y, np.inf)
+    m = paper.over.middle
+    k = np.linspace(0, 1, 200001)[:, None]
+    for e, f in ((1.0, 0.8), (0.5, 0.4), (0.2, 0.15)):
+        s, t = ((1 - v) / (m - x[0]) for v in (e, f))
+
+        def curve(s):
+            return np.log1p(s * (x - m)) / s if s > 0 else x - m
+
+        def slope(s):
+            d = x - m
+            if s == 0:
+                return -0.5 * d * d
+            return d / (s * (1 + s * d)) - np.log1p(s * d) / s**2
+
+        start, move = curve(s), curve(t) - curve(s)
+        R = 0.25 * (t - s) * np.abs(slope(t) - slope(s))
+        line = start - start.mean() + k * (move - move.mean())
+        sizes = np.linalg.norm(line, axis=1)
+        v = (y - y.mean()) / np.linalg.norm(y - y.mean())
+        angle = np.arccos(np.max(line @ v / sizes))
+        turn = np.arcsin(np.linalg.norm(R) / sizes.min())
+        want = np.cos(max(angle - turn, 0.0))
+        found = paper.ceilings(np.array([e]), np.array([f]))[0]
+        assert found == pytest.approx(want, abs=1e-9)
+        assert np.linalg.norm(R - R.mean()) < 0.99 * np.linalg.norm(R)
