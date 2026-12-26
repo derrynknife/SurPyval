@@ -385,6 +385,11 @@ What the model assumes, and its limits
   ``model.maximum`` is ``"verified"``, no other :math:`k` does better
   (by more than a millionth in the log-likelihood). Where it is not,
   ``model.maximum_check()`` tries a slower proof and says what it found.
+- **The second clock alone can do best.** The likelihood then rises as
+  :math:`k` goes to infinity, and there is no best :math:`k`. The fit is
+  refused, and says to use the second clock alone. Where there is an
+  ordinary peak at some smaller :math:`k`, that is returned instead, with
+  a warning, and ``model.maximum`` is ``"local maximum"``.
 - **Units with no hours.** A unit that failed with starts but no running
   hours is fine: its age is :math:`k s`. Such a failure is impossible
   if starts did not matter, so it rules out :math:`k = 0`.

@@ -71,7 +71,9 @@ from surpyval.univariate._profile_proof import (
     fit_nodes,
     from_z,
     lowest,
+    peak_inside,
     rows_of,
+    same_place,
     settle,
     slopes,
     to_z,
@@ -495,6 +497,8 @@ def refuse_every_k(dist: Any, d: Any) -> None:
     ``u`` and ``v`` counts."""
     if canonical_name(dist) != "Exponential" or d.names or not is_own(dist):
         return
+    if fitted_anyway():
+        return
     end, start = np.column_stack([d.h, d.s]), np.column_stack([d.h_lo, d.s_lo])
     entry = np.column_stack([d.hl, d.sl])
     along = np.concatenate([end[d.i_obs], end[d.i_left]])
@@ -559,7 +563,19 @@ def judge(
         found = settle(path, q, theta, s, full=full)
         if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
-                return Verdict(refusal=_one_clock(name, d))
+                inside, peak, there_already = peak_inside(path), None, False
+                if inside is not None:
+                    there_already = same_place(q, inside[0])
+                    q, theta, s = inside
+                    there = from_z(family, theta, s, path.rows, units.shift(q))
+                    peak = np.concatenate(
+                        [there[0], [units.outer(q)], there[1]]
+                    )
+                return Verdict(
+                    refusal=_one_clock(name, d),
+                    better=peak,
+                    at_peak=there_already,
+                )
             if found.at_end or found.better is None:
                 return Verdict()
         if found.better is None:

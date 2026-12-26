@@ -74,6 +74,11 @@ that shoots up just there makes that one failure as likely as you please.
 The fit is then the usual peak inside the range, and its ``maximum`` says
 ``"local maximum"``, as for a distribution with an offset.
 
+With ``p`` held the likelihood can be highest as ``theta`` goes to 0, which is
+no member: a rate that is all rise. The fit is then refused, or, where there
+is an ordinary peak short of that, it is that peak, with a warning, and its
+``maximum`` is ``"local maximum"`` too.
+
 References
 ----------
 Cox, D. R. and Oakes, D. (1984). *Analysis of Survival Data*, section 5.2
@@ -527,6 +532,8 @@ class _Answer:
         beyond: _Found | None = None,
     ) -> None:
         self.found, self.maximum, self.beyond = found, maximum, beyond
+        #: Whether theta at 0, which is no member, is known to do better
+        self.short_of_limit = False
         if found is None:
             assert none is not None
             self.theta, self.core = none
@@ -641,8 +648,24 @@ def _fit(
     if tell and not (fitted_anyway() or estimates_only_active()):
         proof = _proof(fitter.name, dist, d, shape, fixed, answer)
         if proof.refusal is not None:
-            raise NoFiniteMaximumError(proof.refusal)
-        if proof.better is not None and again:
+            # (a limit does better than any answer: an ordinary peak short
+            # of it is kept, and said to be no more than that)
+            if answer.maximum in PASSED_CHECKS and proof.at_peak:
+                answer.maximum, answer.short_of_limit = "local maximum", True
+            elif proof.better is None or not again:
+                raise NoFiniteMaximumError(proof.refusal)
+            else:
+                return _fit(
+                    fitter,
+                    d,
+                    shape,
+                    fixed,
+                    proof.better,
+                    tell,
+                    True,
+                    again - 1,
+                )
+        elif proof.better is not None and again:
             return _fit(
                 fitter, d, shape, fixed, proof.better, tell, near, again - 1
             )
@@ -877,6 +900,15 @@ def _say_maximum(answer: _Answer, model: ServiceAgeingModel) -> None:
     elif answer.maximum == "unverified":
         warn_unverified(
             "The fit of a life that ages with the time since a service"
+        )
+    elif answer.short_of_limit:
+        warn_local_maximum(
+            "the likelihood is higher still as theta goes to 0, a rate with "
+            "which an item hardly ages at all just after a service, beside "
+            "what it does later",
+            "The answer is the best peak short of that",
+            "check the service times, hold p at another value, or use "
+            "rate='exponential'",
         )
     elif answer.beyond is not None and not model._no_highest_point:
         low, high = P_RANGE

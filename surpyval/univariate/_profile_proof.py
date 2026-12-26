@@ -1076,6 +1076,18 @@ class Verdict(NamedTuple):
     #: The refusal, where the log-likelihood is proven to rise all the way
     #: as the number goes to infinity
     refusal: str | None = None
+    #: With a ``refusal``: whether the fit is at an ordinary peak short of
+    #: the limit that does better (``better`` is the highest there is)
+    at_peak: bool = False
+
+
+def same_place(one: float, two: float) -> bool:
+    """Whether two values of the number are of one peak: to 5%, or both 0.
+    (Far out the likelihood is so flat that a search which ran off passes
+    the checks of a peak.)"""
+    if one == 0 or two == 0:
+        return max(one, two) < 1e-5
+    return bool(abs(np.log(one / two)) < 0.05)
 
 
 def concave_verdict(
@@ -1147,6 +1159,34 @@ def _peak_near(path: Path, at: _Array) -> tuple[float, _Array, float] | None:
             high = 2.0 * at[k] + 1.0
         at = np.unique(np.append(np.linspace(low, high, 14), at[k]))
     return best
+
+
+def peak_inside(path: Path) -> tuple[float, _Array, float] | None:
+    """The highest ordinary peak along ``path`` short of infinity, where
+    infinity itself does best: a value of the number with a better fit than
+    those on either side of it (0, where the model has it, with a better one
+    than those above it), and the life there; ``None`` where a close look
+    finds none. (A search, not a proof.)"""
+    at = np.geomspace(1e-6, 1e8, 281)
+    if path.best > 0 and np.isfinite(path.best):
+        at = np.unique(np.append(at, path.best))
+    if getattr(path, "at_low", False):
+        at = np.append(0.0, at)
+    values = []
+    with np.errstate(all="ignore"):
+        for part in np.array_split(at, 8):
+            y, gone, c = path.ages(part)
+            nodes = fit_nodes(path.rows, y, None, gone)
+            values.append(np.where(nodes.found, nodes.value + c, -np.inf))
+        value = np.concatenate(values)
+        before = np.append(-np.inf, value[:-1])
+        after = np.append(value[1:], np.inf)
+        clear = 1e-9 * np.maximum(1.0, np.abs(value))
+        is_peak = (value > before + clear) & (value > after + clear)
+        if not is_peak.any():
+            return None
+        k = int(np.argmax(np.where(is_peak, value, -np.inf)))
+        return _peak_near(path, at[max(k - 1, 0) : k + 2])
 
 
 def climbed(path: Path) -> tuple[Settled, float] | None:

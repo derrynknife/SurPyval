@@ -1029,3 +1029,80 @@ def test_what_is_held_is_what_is_said():
     held = fitter.fit(*data, rate="power", fixed={"p": 1})
     assert held.maximum == "verified"
     assert held.neg_ll() <= both.neg_ll() + held.maximum_gap
+
+
+# -- a limit that does better, and a peak short of it -------------------------
+#: Two failures and a unit that still runs: with p = 3 there is a peak at a
+#: theta of 10.55, and more likelihood as theta goes to 0
+SHORT = ([5.5, 11.6, 6.2], [[], [], [5.0]], [0, 0, 1])
+
+
+def test_a_peak_short_of_theta_at_0_is_kept():
+    fitter = sp.LogLogisticServiceAgeing
+
+    def fit(p):
+        x, services, c = SHORT
+        return fitter.fit(x, services, c=c, rate="power", fixed={"p": p})
+
+    with pytest.warns(UserWarning, match="higher still as theta goes to 0"):
+        model = fit(3.0)
+    assert model.maximum == "local maximum" and model.maximum_exists is False
+    said = model.maximum_check()
+    assert said.status == "none" and said.theorem.endswith("Theorem 9")
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    assert again.maximum == "local maximum" and again.maximum_exists is False
+    # Better than either side of it, and worse than thetas next to 0
+    x, services, c = SHORT
+    d = ServiceData(x, services, c)
+    path, units = service.power_path_of(sp.LogLogistic, d, 1.0, 3.0)
+    here = units.inner((d.ref / model.params[2]) ** 3)
+    y, gone, c = path.ages(here * np.array([0.8, 1.0, 1.25, 1e6]))
+    value = proof.fit_nodes(path.rows, y, None, gone).value + c
+    assert value[1] > max(value[0], value[2]) and value[1] < value[3]
+    # At a p of 1 it rises all the way
+    with pytest.raises(NoFiniteMaximumError, match="rises all the way"):
+        fit(1.0)
+
+
+def test_a_peak_short_of_the_second_clock_alone_is_kept():
+    """The search runs off along ``k``, where the likelihood is so flat that
+    the checks of a peak pass: the answer is the peak at a small ``k``."""
+    hours = [0.82, 1.24, 1.38, 0.87, 0.84, 0.82, 0.81, 0.96, 1.81, 1.19]
+    hours += [1.26, 164.5]
+    starts = [1.45, 0.7, 1.49, 0.72, 1.26, 0.86, 37.4, 0.93, 1.23, 0.95]
+    starts += [1.26, 1.83]
+    with pytest.warns(UserWarning, match="higher still as k goes to inf"):
+        model = sp.LogLogisticEquivalence.fit(hours, starts)
+    assert model.maximum == "local maximum" and model.maximum_exists is False
+    k = model.params[-1]
+    assert 0.005 < k < 0.05
+    d = _Data(np.array(hours), np.array(starts), None, None)
+
+    def best_at(k):
+        age = np.asarray(d.h) + k * np.asarray(d.s)
+        return sp.LogLogistic.fit(age).neg_ll() - np.sum(np.log(age))
+
+    # (the density of the log age: Lemma 1)
+    assert best_at(k) < min(best_at(0.5 * k), best_at(2.0 * k))
+    assert best_at(1e6) < best_at(k) - 3.0
+
+
+def test_the_most_beyond_a_rate():
+    """The last step for ``b`` to infinity, by itself: against the function
+    on a grid, and not known where it rises at first and D brings it down."""
+    rng, known, rises = np.random.default_rng(2044), 0, 0
+    for turn in range(400):
+        R, b = float(rng.integers(1, 20)), float(rng.exponential(3.0)) + 0.01
+        A, T = rng.normal(0.0, 3.0), rng.choice([0.0, 0.3, 2.0, -0.2])
+        D = -float(rng.choice([0.0, 0.01, 0.5, 5.0]))
+        most = service.most_beyond(R, A, T, D, b)
+        x = b * np.append(1.0, np.geomspace(1.0001, 1e6, 4000))
+        with np.errstate(all="ignore"):
+            value = -R * np.log(A / x + T) + x * D
+        if np.isfinite(most):
+            known += 1
+            assert np.max(value) <= most + 1e-9 * max(1.0, abs(most))
+        elif A + b * T > 0 and T >= 0 and D < 0:
+            rises += 1
+            assert value[1] > value[0]
+    assert known and rises

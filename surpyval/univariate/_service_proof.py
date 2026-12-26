@@ -90,7 +90,9 @@ from surpyval.univariate._profile_proof import (
     fitted,
     from_z,
     lowest,
+    peak_inside,
     rows_of,
+    same_place,
     settle,
     slopes,
     to_z,
@@ -428,6 +430,23 @@ def _tie(
 
 
 # -- the fit is the maximum: the exponential rate -----------------------------
+def most_beyond(R: float, A: float, T: float, D: float, b: float) -> float:
+    """The most that ``-R log(A / x + T) + x D`` is at any ``x`` from ``b``
+    on, for ``D`` of at most 0; infinite where that is not known.
+
+    Its slope is ``R A / (x (A + x T)) + D``. With ``T >= 0`` and ``A + b T``
+    above 0 the first part falls in ``x`` or is below 0, so where the slope is
+    not above 0 at ``b`` it is not beyond it. With ``D = 0`` it goes one way,
+    to ``-R log T``."""
+    S = A + b * T
+    if not S > 0 or T < 0 or D > 0:
+        return np.inf
+    here = float(-R * np.log(S / b) + b * D)
+    if D == 0:
+        return max(here, float(-R * np.log(T))) if T > 0 else np.inf
+    return here if R * A / (b * S) + D <= 0 else np.inf
+
+
 class Exponentially(Path):
     """The log effective age of each point as the rate ``b`` of an
     exponential rate of ageing moves, ``b`` per longest gap in the data. It
@@ -585,16 +604,8 @@ class Exponentially(Path):
         if rows.shape == "gamma":
             A += float(nodes.base[0])
             fixed -= float(nodes.base[0])
-        S = A + b * T
-        if not S > 0 or T < 0:
-            return none
         fixed += R * np.log(R) - R
-        here = fixed - R * np.log(S / b) + b * D
-        if D == 0:
-            if not T > 0:
-                return none
-            return np.array([max(here, fixed - R * np.log(T))])
-        return np.array([here]) if R * A / (b * S) + D <= 0 else none
+        return np.array([fixed + most_beyond(R, A, T, D, b)])
 
     def _what_is_left(self, b: float) -> tuple[_Array, _Array]:
         """What ``log v - b m + log b`` is between, at any rate above ``b``."""
@@ -873,11 +884,24 @@ def judge_power(
         return units.shift(q) + float(np.log(d.ref))
 
     with np.errstate(all="ignore"):
-        theta, s = to_z(family, own, np.empty(0), path.rows, shift(path.best))
-        found = settle(path, path.best, theta, s, full=full)
+        # (the path's own ``best`` moves as it is covered)
+        at = path.best
+        theta, s = to_z(family, own, np.empty(0), path.rows, shift(at))
+        found = settle(path, at, theta, s, full=full)
         if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
-                return Verdict(refusal=_no_ageing_without_gaps(name))
+                inside, peak, there_already = peak_inside(path), None, False
+                if inside is not None:
+                    q, theta, s = inside
+                    there_already = same_place(at, q)
+                    own, _ = from_z(family, theta, s, path.rows, shift(q))
+                    rate = to_natural("power", (units.outer(q), p), d.ref)
+                    peak = np.concatenate([own, rate])
+                return Verdict(
+                    refusal=_no_ageing_without_gaps(name),
+                    better=peak,
+                    at_peak=there_already,
+                )
             if found.at_end or found.better is None:
                 return Verdict()
         if found.better is None:
