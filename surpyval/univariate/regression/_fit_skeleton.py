@@ -51,7 +51,7 @@ from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
@@ -491,15 +491,11 @@ class HazardIdentitiesMixin:
 
 def origin_entry(kind: str | None, dist: Any) -> Any:
     """The :data:`ORIGIN_MAPS` entry of ``kind`` with the built-in
-    distribution ``dist``, or ``None``. A ``CustomDistribution`` has none,
-    whatever its name: the maps read the built-in's parameters in the
+    distribution ``dist``, or ``None``. A distribution of the user's own has
+    none, whatever its name: the maps read the built-in's parameters in the
     built-in's order, which a custom one named ``"Gompertz"`` (H = nu
     (e^{bx} - 1), parameters ``nu, b``) does not share."""
-    from surpyval.univariate.parametric.distributions.custom_distribution import (  # noqa: E501
-        CustomDistribution,
-    )
-
-    if isinstance(dist, CustomDistribution):
+    if not is_own(dist):
         return None
     return ORIGIN_MAPS.get((kind or "", canonical_name(dist) or ""))
 
@@ -4177,7 +4173,7 @@ def fit_log_linear(
     )
     _no_more_than_local(model, beside, lambda u: inv_trans(const(u)), data)
     # What ran off, at its limit, for a bootstrap's refits (#1684)
-    origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
+    origin = origin_entry(kind, fitter.dist)
     model._runaway = verdict_limits(
         verdict,
         model.params,
