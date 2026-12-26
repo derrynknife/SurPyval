@@ -19,6 +19,11 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.quantile_bounds import (
     NO_BCA_QUANTILE,
     quantiles_of_bounds,
@@ -308,6 +313,19 @@ class NonParametric(
     #: The effective sample size of the weights, ``(sum n w)^2 / sum n
     #: w^2``, of a weighted fit; None otherwise.
     effective_n: float | None = None
+    #: What the estimate is among all distributions, one of
+    #: ``utils.no_maximum.MAXIMUM_STATES``. ``"verified"``: none gives the
+    #: data a higher probability (``KaplanMeier``, and ``Turnbull`` with
+    #: ``turnbull_estimator='Kaplan-Meier'``). ``"not proven"``: a peak, with
+    #: no proof that there is no higher one (that ``Turnbull``, on censored
+    #: units truncated on both sides). ``"no finite maximum"``: there is no
+    #: most likely distribution, as the estimate reaches 0 before some units
+    #: entered. ``"not applicable"``: the curve is not chosen to maximise a
+    #: likelihood (Nelson-Aalen, Fleming-Harrington).
+    maximum: str = "not applicable"
+    #: The most that any distribution's log-likelihood can be above the
+    #: estimate's, where ``maximum`` is ``"verified"``.
+    maximum_gap: float | None = None
 
     def __repr__(self) -> str:
         out = (
@@ -3731,6 +3749,8 @@ class NonParametric(
             # variance for Greenwood's and offer the bands.
             out["weighted"] = True
             out["effective_n"] = self.effective_n
+        if self.maximum != "not applicable":
+            out.update(maximum_entry(self.maximum, self.maximum_gap))
         # The printout's "Data" line (#508), so a model restored without
         # its data prints the same.
         if self._data_repr():
@@ -3822,6 +3842,12 @@ class NonParametric(
         if None not in counts:
             out._band_excluded = (int(counts[0]), int(counts[1]))
         out._data_summary = model_dict.get("data_summary")
+        curve = model_dict.get("estimator", out.model)
+        out.maximum = restored_maximum(
+            model_dict,
+            "unknown" if curve == "Kaplan-Meier" else "not applicable",
+        )
+        out.maximum_gap = restored_gap(model_dict)
         if model_dict.get("weighted") is True:
             out.weighted = True
             out.effective_n = model_dict.get("effective_n")

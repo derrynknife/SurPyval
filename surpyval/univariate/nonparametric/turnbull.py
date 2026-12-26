@@ -8,8 +8,12 @@ import numpy.typing as npt
 from surpyval.univariate.nonparametric.nonparametric_fitter import (
     NonParametricFitter,
 )
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import reached, warn_no_maximum
 from surpyval.utils.validation import check_option
+from surpyval.utils.weights import as_weighted
 
+from ._npmle_proof import prove, settle, stationary
 from ._turnbull_npmle import (
     DOES_NOT_EXIST,
     EXISTS,
@@ -74,6 +78,11 @@ def resolve_turnbull_algorithm(algorithm: str, t: npt.ArrayLike) -> str:
     if algorithm != "auto":
         return algorithm
     return "EM" if np.isfinite(np.asarray(t)).any() else "EMICM"
+
+
+#: The EM's iterations on truncated data before a proof of its answer, and
+#: the search that comes with it, are tried.
+_EM_SOON = 300
 
 
 def _innermost(
@@ -777,6 +786,49 @@ def _collapsed(
     )
 
 
+class _Reached(NamedTuple):
+    """What a fit says of its maximum, and the search's answer, or the
+    better one that the proof led to."""
+
+    em: _EMResult
+    state: str
+    gap: "float | None"
+
+
+def _at_the_maximum(
+    em: _EMResult,
+    ranges: _Ranges,
+    windows: tuple[npt.NDArray, npt.NDArray],
+    identifiable: npt.NDArray[np.bool_],
+    any_truncated: "bool | np.bool_",
+    move: bool,
+) -> _Reached:
+    """The proof (``_npmle_proof``) that the search's answer is the most
+    likely distribution, for data whose likelihood has a maximum. The masses
+    it is of are those reported, each piece's share of the expected events.
+    With ``move`` an answer that stops short is taken on to the maximum."""
+    total = float(em.d.sum())
+    if em.degenerate or not total > 0:
+        return _Reached(em, "unverified", None)
+    rows = (ranges.lo, ranges.hi, *windows, ranges.n)
+    answer = prove(*rows, em.d / total, move=move)
+    if answer.moved:
+        p = answer.p
+        d = _expected_events(p, ranges, identifiable, any_truncated)
+        em = em._replace(p=p, r=d.sum() - d.cumsum() + d, d=d)
+        answer = prove(*rows, d / d.sum(), move=False)
+    if answer.gap is not None and answer.gap <= PROVEN_WITHIN:
+        return _Reached(
+            em._replace(converged=True), reached(True, True), answer.gap
+        )
+    passed = (
+        answer.gap is None
+        and em.converged
+        and stationary(*rows, em.d / em.d.sum())
+    )
+    return _Reached(em, reached(passed), None)
+
+
 def _npmle_time(
     bounds: npt.NDArray, npmle_piece: int, npmle_reason: str
 ) -> float:
@@ -849,6 +901,7 @@ def _warn_fit(
     max_iter: int,
     algorithm: str = "EM",
     truncated: bool = True,
+    state: str = "not applicable",
 ) -> None:
     """At most one warning about the fit.
 
@@ -867,18 +920,18 @@ def _warn_fit(
             "is needed."
         )
     elif npmle == DOES_NOT_EXIST:
-        warnings.warn(
-            "The Turnbull estimate is not identifiable from this data: the "
-            "NPMLE does not exist (`npmle` is {!r}), so the result is "
-            "unreliable. The likelihood has no maximum, only a supremum on "
-            "the boundary{}, where some observations' truncation windows "
-            "carry no probability at all (under left truncation: the "
-            "survival drops to zero before their entry). Their "
-            "contributions are conditional on their windows, so that costs "
-            "them nothing, and the EM climbs towards the boundary instead "
-            "of settling; raising `max_iter` will not help. {}".format(
-                npmle, where, _no_npmle_cause(npmle_reason)
-            )
+        warn_no_maximum(
+            "the Turnbull estimate is not identifiable from this data, as the "
+            "NPMLE does not exist (`npmle` is {!r}). The likelihood only "
+            "approaches its supremum on the boundary{}, where some "
+            "observations' truncation windows carry no probability at all "
+            "(under left truncation: the survival drops to zero before their "
+            "entry). Their contributions are conditional on their windows, so "
+            "that costs them nothing, and the EM climbs towards the boundary "
+            "instead of settling".format(npmle, where),
+            "The result is unreliable",
+            "raising `max_iter` will not help. "
+            + _no_npmle_cause(npmle_reason).rstrip("."),
         )
     elif npmle == NOT_UNIQUE:
         warnings.warn(
@@ -909,7 +962,25 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull {} did not converge to within `tol` ({}) in "
             "`max_iter` ({}) iterations; the estimate may be "
-            "inaccurate.{}".format(name, tol, max_iter, hint)
+            "inaccurate.{}{}".format(
+                name,
+                tol,
+                max_iter,
+                hint,
+                (
+                    " It did not reach a verified maximum of the likelihood."
+                    if state == "unverified"
+                    else ""
+                ),
+            )
+        )
+    elif state == "unverified":
+        warnings.warn(
+            "The Turnbull {} settled, but did not reach a verified maximum "
+            "of the likelihood: the estimate may be inaccurate. A smaller "
+            "`tol` and a larger `max_iter` take it further.".format(
+                "EM-ICM" if algorithm == "EMICM" else "EM"
+            )
         )
 
 
@@ -1028,10 +1099,6 @@ def _observed_variance_ladder(
     return var_r, var_d
 
 
-# The EM divides by empty risk sets and takes logs of zero mass on purpose.
-# As a decorator, errstate restores numpy's error state however the
-# function exits, including when it raises.
-@np.errstate(all="ignore")
 def turnbull(
     x: npt.ArrayLike,
     c: npt.ArrayLike,
@@ -1087,6 +1154,24 @@ def turnbull(
     >>> out["converged"]
     True
     """
+    # The EM divides by empty risk sets and takes logs of zero mass on
+    # purpose. (Not a decorator, whose frame a warning would name.)
+    with np.errstate(all="ignore"):
+        return _turnbull(x, c, n, t, estimator, tol, max_iter, algorithm, w)
+
+
+def _turnbull(
+    x: npt.ArrayLike,
+    c: npt.ArrayLike,
+    n: npt.ArrayLike,
+    t: npt.ArrayLike,
+    estimator: str,
+    tol: float,
+    max_iter: int,
+    algorithm: str,
+    w: npt.ArrayLike | None,
+) -> dict:
+    """:func:`turnbull`, with numpy's warnings held back."""
     if max_iter < 1:
         raise ValueError(f"max_iter must be at least 1; got {max_iter}")
     check_turnbull_estimator(estimator)
@@ -1182,10 +1267,14 @@ def turnbull(
         npmle, npmle_piece, npmle_reason = npmle_existence(
             lo, hi, w_lo_all, w_hi_all, n, M
         )
+        if npmle == UNDETERMINED:
+            npmle = settle(lo, hi, w_lo_all, w_hi_all, n, M)
+            npmle_reason = "blocks" if npmle == NOT_UNIQUE else ""
     else:
         # No denominators: the likelihood is continuous on the compact
         # simplex and attains its maximum.
         npmle, npmle_piece, npmle_reason = EXISTS, -1, ""
+        w_lo_all, w_hi_all = np.zeros_like(lo), np.full_like(hi, M - 1)
 
     # The identifiable support: a bound may carry probability mass only if it
     # lies inside at least one observation's support ``[lo, hi]``. Mass placed
@@ -1205,19 +1294,55 @@ def turnbull(
     p = _initial_mass(
         lo, hi, M, identifiable, any_truncated, interval, tr, estimator
     )
+    # What it reached. Only the Kaplan-Meier option reports the most likely
+    # distribution; the others' curves do not maximise the likelihood.
+    state, gap = "not applicable", None
+    if npmle == DOES_NOT_EXIST:
+        state = "no finite maximum"
+    proves = estimator == "Kaplan-Meier" and state == "not applicable"
+
+    def reach(em: _EMResult) -> _Reached:
+        return _at_the_maximum(
+            em,
+            ranges,
+            (w_lo_all, w_hi_all),
+            identifiable,
+            any_truncated,
+            # (the EM is run as asked on data that it need not be used for)
+            move=bool(any_truncated) or algorithm == "EMICM",
+        )
+
     if algorithm == "EMICM":
         em = _emicm(ranges, M, identifiable, tol, max_iter)
     else:
-        em = _em(
-            p,
-            ranges,
-            identifiable,
-            any_truncated,
-            estimator,
-            tol,
-            max_iter,
-            units if weighted else None,
+
+        def climb(p: npt.NDArray, most: int) -> _EMResult:
+            return _em(
+                p,
+                ranges,
+                identifiable,
+                any_truncated,
+                estimator,
+                tol,
+                most,
+                units if weighted else None,
+            )
+
+        # An EM that has not settled soon is slow, and mostly the proof takes
+        # it to the maximum from where it is
+        soon = (
+            min(max_iter, _EM_SOON) if proves and any_truncated else max_iter
         )
+        em = climb(p, soon)
+        if soon < max_iter and not (em.converged or em.degenerate):
+            there = reach(em)
+            if there.gap is not None:
+                em, state, gap = there
+            else:
+                em = climb(em.p, max_iter - soon)
+                em = em._replace(iters=em.iters + soon)
+    if proves and gap is None:
+        em, state, gap = reach(em)
     p, r, d = em.p, em.r, em.d
 
     # Report the requested hazard-form estimator on the converged ladder.
@@ -1243,6 +1368,9 @@ def turnbull(
     if not degenerate and k > 0:
         degenerate = _collapsed(R, k, bounds, tl, any_truncated)
 
+    if degenerate and state != "no finite maximum" and gap is None:
+        state = "unverified" if estimator == "Kaplan-Meier" else state
+
     _warn_fit(
         em.converged,
         degenerate,
@@ -1253,6 +1381,7 @@ def turnbull(
         max_iter,
         algorithm,
         bool(any_truncated),
+        state,
     )
 
     # Heterogeneous by design: arrays, the estimator name, and the
@@ -1300,6 +1429,9 @@ def turnbull(
         float(p[exploitable].sum()) if exploitable.any() else 0.0
     )
     out["npmle"] = npmle
+    out["maximum"] = state
+    # (of the weights as given, as every model's)
+    out["maximum_gap"] = as_weighted(gap, units_n, w if weighted else None)
 
     return out
 

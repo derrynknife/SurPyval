@@ -248,6 +248,21 @@ def test_a_fit_says_what_it_reached(case):
         check_far(case, model, SEARCHES[type(model).__name__](model, data))
 
 
+@pytest.mark.parametrize("max_iter", [1000, 1])
+def test_a_turnbull_of_the_kaplan_meier_kind_says_what_it_reached(max_iter):
+    """The option that is the most likely distribution (the registered case
+    is the default, Fleming-Harrington, which is not)."""
+    (case,) = (case for case in CASES if case.name == "Turnbull")
+    data = case.data()
+    model, said = _said(
+        lambda: sp.Turnbull.fit(
+            **data, turnbull_estimator="Kaplan-Meier", max_iter=max_iter
+        )
+    )
+    _check(case, model, said, data)
+    assert model.maximum == "verified"
+
+
 # The starved fits are the convergence property's, which the pull-request
 # job runs; their states are checked in the full suite (two thirds of this
 # module's time).
@@ -1728,6 +1743,8 @@ def _search_copula(model, data):
     copula, fitted = model.copula, model.data
     out = []
     for d, margin in enumerate(model.margins):
+        if isinstance(margin, sp.NonParametric):
+            continue  # (a step function, checked by its own case)
         if getattr(margin, "maximum", None) in AT_A_MAXIMUM:
             out += _search_parametric(margin, None, name=f"margin {d}")
     if not copula.parameter_names:
@@ -1990,7 +2007,33 @@ def _search_bivariate_turnbull(model, data):
     np.testing.assert_allclose(slope[model.mass > 0], 1, atol=1e-7)
 
 
+def _search_nonparametric(model, data):
+    """No search in parameters: the masses that the curve drops by, each
+    on the piece of time it is reported for (a failure time itself, for
+    Kaplan-Meier), and the slope of the likelihood of the rows given their
+    windows in the mass of every piece: 0 where there is mass, and nowhere
+    above it."""
+    times, drops = model.x, -np.diff(np.r_[1.0, model.R, 0.0])
+    if model.model == "Turnbull":
+        a, b = np.r_[-np.inf, times], np.r_[times, np.inf]
+    else:
+        a, b = np.r_[times, times[-1]], np.r_[times, np.inf]
+    x, c, n, t = (np.asarray(model.data[k]) for k in "xcnt")
+    left, right = (x, x) if x.ndim == 1 else x.T
+    left = np.where(c == -1, -np.inf, left)[:, None]
+    right = np.where(c == 1, np.inf, right)[:, None]
+    exact = (left == right) & (a == left) & (b == left)
+    left = np.where(left < right, np.maximum(left, t[:, :1]), left)
+    held = (left < right) & (left <= a) & (b <= right) & (b > left) | exact
+    seen = (t[:, :1] <= a) & (b <= t[:, 1:]) & (b > t[:, :1])
+    p = np.where(np.abs(drops) < 1e-14, 0.0, drops)
+    slope = (n / (held @ p)) @ held - (n / (seen @ p)) @ seen
+    assert slope.max() <= 1e-6 * n.sum()
+    np.testing.assert_allclose(slope[p > 1e-9] / n.sum(), 0, atol=1e-6)
+
+
 SEARCHES: dict[str, Callable] = {
+    "NonParametric": _search_nonparametric,
     "BivariateTurnbullModel": _search_bivariate_turnbull,
     "EquivalenceModel": _search_equivalence,
     "ServiceAgeingModel": _search_service_ageing,

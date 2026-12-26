@@ -368,7 +368,6 @@ NOT_DIFFERENTIATED = {
 # the "maximum" property does not apply to them (a case of another class
 # whose fit is not a likelihood maximisation excludes it with the reason).
 NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
-    "surpyval.NonParametric": "a product-limit or self-consistency estimate",
     "surpyval.RelativeSurvival": (
         "a non-parametric estimate: an observed cumulative hazard less an "
         "expected one"

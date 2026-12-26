@@ -75,6 +75,8 @@ PARTIAL_LIKELIHOOD = frozenset(
         # (a full likelihood over masses on as many rectangles as the data
         # make: no number of parameters to penalise)
         "surpyval.multivariate.BivariateTurnbullModel",
+        # ... the most likely of all distributions, or mean functions
+        "surpyval.NonParametric",
         "surpyval.univariate.competing_risks."
         "CompetingRisksProportionalHazards",
         "surpyval.univariate.competing_risks.regression.fine_gray."

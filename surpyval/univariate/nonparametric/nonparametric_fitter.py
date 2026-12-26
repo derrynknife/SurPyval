@@ -52,7 +52,36 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             out.H = 0.0 - np.log(out.R)
 
         out.greenwood = self._compute_var(estimator, r, d)
+        self._say_what_it_reached(out)
         return out
+
+    def _say_what_it_reached(self, out: NonParametric) -> None:
+        """The ``maximum`` of an exact estimate: that of Kaplan and Meier is
+        the most likely distribution there is, but where it reaches 0 before
+        a later unit enters (the argument is in ``_npmle_proof``). The
+        others' curves do not maximise a likelihood."""
+        if self.how != "Kaplan-Meier":
+            return
+        from surpyval.univariate.nonparametric._npmle_proof import (
+            ends_before_an_entry,
+        )
+        from surpyval.utils.no_maximum import warn_no_maximum
+
+        at = ends_before_an_entry(out.r, out.d)
+        if at < 0:
+            out.maximum, out.maximum_gap = "verified", 0.0
+            return
+        out.maximum = "no finite maximum"
+        when = f"{out.x[at]:.4g}"
+        warn_no_maximum(
+            f"every unit at risk at t = {when} failed then, and others enter "
+            "only later, so the Kaplan-Meier estimate is 0 before they enter "
+            "and no distribution is the most likely one",
+            f"The estimate is 0 from t = {when} on, and says nothing of the "
+            "units that enter later",
+            "fit the units that entered later on their own, or use "
+            "NelsonAalen, whose estimate goes on",
+        )
 
     def _compute_var(
         self, estimator: str, r: npt.ArrayLike, d: npt.ArrayLike
@@ -534,6 +563,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         out.greenwood = var
         out.weighted = True
         out.effective_n = effective_sample_size(n, data.w)
+        self._say_what_it_reached(out)
         return out
 
     def _fit_weighted_turnbull(
