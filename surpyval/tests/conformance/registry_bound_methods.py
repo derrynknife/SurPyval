@@ -136,6 +136,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             method: ("bootstrap", "bca")
             for method in ("quantile_cb", "mean_cb", "param_cb")
         },
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
@@ -161,6 +163,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bca",),
         "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     **{
         model: {

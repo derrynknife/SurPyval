@@ -36,8 +36,8 @@ from surpyval.tests.conformance.test_completeness import _resolve
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.ways_out import (
     MISSING,
+    Missing,
     MissingBound,
-    _Missing,
     names_its_missing_bounds,
 )
 
@@ -60,7 +60,7 @@ def _class(case):
 def _offers(cls, name):
     """Whether the class ``cls`` has the bound method ``name``."""
     found = inspect.getattr_static(cls, name, None)
-    return found is not None and not isinstance(found, (_Missing, RemovedName))
+    return found is not None and not isinstance(found, (Missing, RemovedName))
 
 
 def _bounds_of_the_package():

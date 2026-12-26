@@ -7322,6 +7322,25 @@ _LIFE_BOUNDS = tuple(
     for method, kind in (("quantile_cb", "function"), ("mean_cb", "summary"))
     for how in ("wald", "lr")
 )
+#: The mean residual life at two ages and the restricted mean to 10
+#: (``ResidualMeansMixin``), of a model that is no single distribution.
+_RESIDUAL_BOUNDS = tuple(
+    Bound(
+        method,
+        query=query,
+        kwargs={"method": how},
+        label=f"{method}[{how}]",
+        wald=how == "wald",
+        rtol=1e-3,
+        slow=how == "lr",
+        **options,
+    )
+    for how in ("wald", "lr")
+    for method, query, options in (
+        ("mrl_cb", (0.0, 5.0), {"point": "mrl"}),
+        ("rmst_cb", ((10.0,),), {"kind": "summary"}),
+    )
+)
 _LIFE_AND_PARAMETER_BOUNDS = _LIFE_BOUNDS + (
     Bound(
         "param_cb",
@@ -8290,6 +8309,7 @@ def _bounds(case):
                 label="cb[bootstrap]",
             ),
             *_LIFE_BOUNDS,
+            *_RESIDUAL_BOUNDS,
             _PARAM_CB,
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         ),
@@ -8976,6 +8996,7 @@ def _bounds(case):
                 label="mean_cb[lr]",
                 **lr,
             ),
+            *_RESIDUAL_BOUNDS,
         )
     if cls == "DistributionalRegressionModel":
         # The parametric regressions' bounds, and each row's parameter

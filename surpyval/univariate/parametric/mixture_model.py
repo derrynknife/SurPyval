@@ -31,6 +31,7 @@ from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.no_ceiling import (
     mixture_has_no_ceiling,
 )
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.distribution_argument import require_distribution
@@ -70,6 +71,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_bounds, _mixture_starts
+from ._residual_means import ResidualMeansMixin
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -214,6 +216,7 @@ def _stack(values: list, n: int) -> npt.NDArray:
 
 
 class MixtureModel(
+    ResidualMeansMixin,
     ParameterBoundsMixin,
     InformationCriteriaMixin,
     UnivariateDataFrameMixin,
@@ -2201,9 +2204,15 @@ class MixtureModel(
         self.w, self.params = unpack(res.x)
         self._neg_ll = float(res.fun)
 
-    def mean(self, *args: Any, **kwargs: Any) -> Any:
+    def mean(self, tau: float | None = None) -> Any:
         r"""
         The mean of the fitted mixture, :math:`\sum_{j} w_{j} E[X_{j}]`.
+
+        Parameters
+        ----------
+        tau : float, optional
+            A horizon: the mean of :math:`\min(T, \tau)`, the estimate of
+            :meth:`rmst` alone. Left out, the whole mean.
 
         Returns
         -------
@@ -2218,10 +2227,148 @@ class MixtureModel(
         >>> round(float(wmm.mean()), 4)
         9.8294
         """
+        if tau is not None:
+            t = self._rmst_horizons(tau, "mean")
+            return float(self._rmst_values(t)[0])
         mean = 0
         for i in range(self.m):
             mean += self.w[i] * self.dist.mean(*self.params[i])
         return mean
+
+    def moment(self, n: int) -> float:
+        r"""
+        The ``n``-th moment of the fitted mixture about zero,
+        :math:`\sum_{j} w_{j} E[X_{j}^{n}]`.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> round(float(wmm.moment(2)), 1)
+        132.0
+        """
+        return float(
+            sum(
+                w * float(self.dist.moment(n, *row))
+                for w, row in zip(self.w, self.params)
+                if w > 0
+            )
+        )
+
+    def var(self) -> float:
+        r"""
+        The variance of the fitted mixture,
+        :math:`\sum_{j} w_{j} \{\mathrm{Var}(X_{j}) + (E[X_{j}] -
+        \mu)^2\}` with :math:`\mu` its :meth:`mean`: that within the
+        components and that between them.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> round(wmm.var(), 1)
+        35.4
+        """
+        mean = float(self.mean())
+        if not np.isfinite(mean):
+            return mean
+        return float(
+            sum(
+                w
+                * (
+                    float(self.dist._var(*row))
+                    + (float(self.dist.mean(*row)) - mean) ** 2
+                )
+                for w, row in zip(self.w, self.params)
+                if w > 0
+            )
+        )
+
+    @keeps_query_shape
+    def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
+        r"""
+        The mean residual life of the fitted mixture at the ages ``x``, the
+        expected remaining life of a unit that has reached one,
+
+        .. math::
+            E[T - x \mid T > x] = \frac{\sum_{j} w_{j} S_{j}(x)\,
+            \mathrm{MRL}_{j}(x)}{\sum_{j} w_{j} S_{j}(x)} :
+
+        the components' averaged over the units still running. At age 0 of
+        a lifetime it is the :meth:`mean`. It is ``nan`` at an age that no
+        unit reaches.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
+        >>> wmm.mrl([0, 10]).round(2)
+        array([9.83, 6.15])
+
+        See Also
+        --------
+        mrl_cb : confidence bounds on it.
+        """
+        t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
+        with onp.errstate(all="ignore"):
+            log_w = onp.log(onp.asarray(self.w, dtype=float))[:, None]
+            alive = log_w + _stack(
+                [self.dist.log_sf(t, *row) for row in self.params], t.size
+            )
+            each = _stack(
+                [self.dist.mrl(t, *row) for row in self.params], t.size
+            )
+            total = logsumexp(alive, axis=0)
+            here = alive > -onp.inf
+            # (a component that none of the running units belongs to has no
+            # say; one with an infinite mean decides, however few they are)
+            out = onp.sum(
+                onp.where(here, onp.exp(alive - total) * each, 0.0), axis=0
+            )
+            out[onp.any(here & onp.isposinf(each), axis=0)] = onp.inf
+        out[onp.isnan(t) | (total == -onp.inf)] = onp.nan
+        return out
+
+    def _rmst_values(self, taus: npt.NDArray) -> npt.NDArray:
+        """The restricted means at ``taus``: the components', weighted."""
+        from .distributions.custom_distribution import CustomDistribution
+        from .parametric import _RMST_CLOSED_FORM, _sf_area
+
+        dist = self.dist
+        closed = None
+        if not isinstance(dist, CustomDistribution):
+            closed = _RMST_CLOSED_FORM.get(canonical_name(dist))
+        return onp.array(
+            [
+                (
+                    onp.nan
+                    if onp.isnan(tau)
+                    else sum(
+                        float(w) * _sf_area(dist, 0.0, tau, row, closed)
+                        for w, row in zip(self.w, self.params)
+                    )
+                )
+                for tau in taus
+            ],
+            dtype=float,
+        )
+
+    def _bounds_of(self, *asked: Any) -> npt.NDArray:
+        """:func:`._mixture_bounds._bounds_of` of this mixture."""
+        return _mixture_bounds._bounds_of(self, *asked)
+
+    def _times(self) -> Any:
+        return None if self.data is None else self.data.x
+
+    def _asked_bound(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        method = self._bound_method(name, method, bound)
+        warn_past_tested(alpha_ci, method, depth=1)
+        return method
 
     def random(
         self,

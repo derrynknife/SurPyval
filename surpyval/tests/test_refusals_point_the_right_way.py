@@ -114,13 +114,21 @@ def test_weights_in_data_name_every_fit_that_takes_them():
 # TypeError, "got an unexpected keyword argument". It is said who has it,
 # and what is said works.
 
+
+def _types(c, kinds):
+    """The event types ``kinds``, none on a censored row."""
+    out = np.array(kinds, dtype=object)
+    out[c == 1] = None
+    return out
+
+
 ITEM = np.repeat(np.arange(15), 4)
 TIME = np.sort(RNG.uniform(1, 50, (15, 4)), axis=1).ravel()
 END = np.tile([0, 0, 0, 1], 15)
 RATE = np.repeat(RNG.normal(size=15), 4)[:, None]
-KIND = np.where(END == 1, None, np.tile(["a", "b", "a", "b"], 15))
+KIND = _types(END, np.tile(["a", "b", "a", "b"], 15))
 WINDOWS = {k: [(0, 60)] for k in range(15)}
-CAUSE = np.where(C == 1, None, np.where(RNG.random(60) < 0.5, "a", "b"))
+CAUSE = _types(C, np.where(RNG.random(60) < 0.5, "a", "b"))
 STATE = np.array(["well"] * 60)
 
 
@@ -133,7 +141,7 @@ def _stretches(fitter, types=False):
     c = (RNG.random(60) < 0.4).astype(int)
     given = {}
     if types:
-        given["e"] = np.where(c == 1, None, np.tile(["a", "b", "b", "a"], 15))
+        given["e"] = _types(c, np.tile(["a", "b", "b", "a"], 15))
     return fitter.fit_tvc(i, xl, xr, c, np.repeat(Z[:30, :1], 2, 0), **given)
 
 
@@ -333,3 +341,29 @@ def test_what_those_letters_are_sent_to():
         assert "e" in signature(fitter.fit_tvc).parameters
     names = signature(ms.ParametricMultiStateRegression.fit).parameters
     assert "time_varying_covariates" in names
+
+
+# A method that a model's fellows have was a bare AttributeError
+
+
+def test_a_probability_has_no_density():
+    fitter = sp.FixedEventProbability
+    model = fitter.fit([0, 1, 1, 0])
+    for name, what in (("df", "density"), ("hf", "hazard rate")):
+        said = _says(lambda: getattr(model, name)(1.0))
+        assert f"FixedEventProbability.{name} is not available: " in said
+        assert f"it has no {what}. Use ff(x)" in said
+        assert not hasattr(fitter, name) and name not in vars(model)
+    assert model.ff(1.0) == 0.5
+    sp.Weibull.fit(X, C, lfp=True)
+
+
+def test_a_recurrent_cox_frailty_model_draws_no_histories():
+    given = {"i": ITEM, "c": END}
+    model = rc.RecurrentCoxFrailty.fit(TIME, RATE, **given)
+    said = _says(lambda: model.random(5))
+    assert "RecurrentCoxFrailtyModel.random is not available" in said
+    assert "cif(x, Z)" in said and model.cif(20.0, [0.0]) > 0
+    draws = rc.AndersenGill.fit(TIME, RATE, **given)
+    assert "AndersenGill" in said and "_simulation_data(T, Z)" in said
+    draws.time_terminated_simulation_data(20.0, [0.0], random_state=1)

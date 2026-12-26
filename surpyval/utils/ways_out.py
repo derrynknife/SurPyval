@@ -80,7 +80,7 @@ class MissingBound(ValueError, AttributeError):
     """
 
 
-class _Missing:
+class Missing:
     """A bound that a class lacks: reading it raises. (A non-data
     descriptor: a subclass's own method of the name wins.)"""
 
@@ -246,7 +246,8 @@ _MEDIAN = "quantile_cri(0.5) for the median life"
 _MEDIAN_AT_Z = "quantile_cri(0.5, Z) for the median life"
 
 #: For each model class (by name), the bounds it lacks among those that the
-#: package's models share: ``{class: {bound: (why, what to use)}}``. A
+#: package's models share: ``{class: {bound: (why, what to use)}}`` (or
+#: another method that its fellows have). A
 #: subclass has its parent's. ``conformance/test_missing_bounds.py`` finds a
 #: model without its entries, and an entry that names something that is not
 #: there or does not answer.
@@ -481,7 +482,15 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_recurrent("mcf_cb(x)"),
     },
     "GhoshLinModel": _recurrent("mcf_cb(x, Z)"),
-    "RecurrentCoxFrailtyModel": _recurrent("cif_cb(x, Z)"),
+    "RecurrentCoxFrailtyModel": {
+        **_recurrent("cif_cb(x, Z)"),
+        "random": (
+            "it draws no histories",
+            "cif(x, Z) for the expected number of events by a time, or "
+            "AndersenGill.fit(x, Z, i, c).time_terminated_simulation_data(T, "
+            "Z), which draws histories without a frailty",
+        ),
+    },
     "CauseSpecificFrailty": _recurrent("cif_cb(x, Z, event)"),
     "CauseSpecificPanelCountMCF": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x, event)"),
@@ -748,7 +757,7 @@ def _dir(self: Any) -> list[str]:
     return [
         name
         for name in object.__dir__(self)
-        if not isinstance(getattr_static(cls, name, None), _Missing)
+        if not isinstance(getattr_static(cls, name, None), Missing)
     ]
 
 
@@ -771,8 +780,8 @@ def names_its_missing_bounds(cls: type[T]) -> type[T]:
         # (a bound built since wins, the class's own or one it inherits, and
         # the conformance test asks for the entry to go)
         found = getattr_static(cls, name, None)
-        if found is None or isinstance(found, _Missing):
-            setattr(cls, name, _Missing(name, entry))
+        if found is None or isinstance(found, Missing):
+            setattr(cls, name, Missing(name, entry))
     setattr(cls, "__dir__", _dir)
     return cls
 
