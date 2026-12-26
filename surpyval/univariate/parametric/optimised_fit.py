@@ -1209,14 +1209,14 @@ turnbull_estimator, hr
         # Where a best answer is shown to exist all the same, it is looked
         # for from other starts, and nobody is told that there is none
         if maximum == "no finite maximum" and exists.known:
-            looked, higher = self._from_elsewhere(
+            looked, higher, near = self._from_elsewhere(
                 surv_data, results, (offset, zi, lfp), fixed, heuristic, hr
             )
             if higher is not None and higher.maximum in PASSED_CHECKS:
                 return higher
             advice = "a simpler distribution may say as much"
             if higher is not None:
-                start = ", ".join(f"{v:.6g}" for v in higher._start_again)
+                start = ", ".join(f"{v:.6g}" for v in near)
                 advice = f"a higher point is near init=[{start}]"
             elif not looked:
                 advice = "try another `init`"
@@ -1375,12 +1375,11 @@ turnbull_estimator, hr
         fixed: dict[str, float] | None,
         heuristic: str,
         hr: float,
-    ) -> tuple[bool, Parametric | None]:
+    ) -> tuple[bool, Parametric | None, list[float]]:
         """Whether a better one was looked for, and the best that was found:
         a fit from another start than that of ``results``, which ended at a
         limit of the family though there is shown to be a best answer. It is
-        higher than that, and has the ``init`` that is at it as
-        ``_start_again``. (Seen through windows the likelihood of a law far
+        higher than that, and the ``init`` that is at it comes with it. (Seen through windows the likelihood of a law far
         from the data can be rounding alone. It is worked out with care,
         ``_truncated_maximum.likelihood_at``, and nothing is looked for where
         that does not know the family.)"""
@@ -1408,9 +1407,10 @@ turnbull_estimator, hr
                 return -neg_ll
             return likelihood_at(self, surv_data, params, hr)
 
+        near: list[float] = []
         best, found = height(params, results["_neg_ll"]), None
         if windows and not (plain and np.isfinite(best)):
-            return False, None
+            return False, None, []
         best += 1e-7 * max(1.0, abs(best))
         with ignoring_warnings(), quiet_maximum_warnings():
             for start in _starts_elsewhere(params, self.bounds, surv_data.x):
@@ -1423,8 +1423,8 @@ turnbull_estimator, hr
                     best, found = ended, other
                     at = [other.gamma] * offset + [*other.params]
                     at += [other.lfp_p] * lfp + [other.f0] * zi
-                    found._start_again = at
-        return True, found
+                    near = at
+        return True, found, near
 
     def _from_above(
         self,
