@@ -122,6 +122,31 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
 
     # -- its functions ------------------------------------------------------
 
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member above the law whose hazard has no ceiling, where the
+        slope there says that there is one and the search stopped next to
+        that law: the likelihood is then level for a long way."""
+        from .._maximum_exists import failure_ranges, read_data
+        from ..fitters.promotion_time_proof import edge_of, member_above
+
+        offset, zi, lfp, fixed = options
+        if offset or zi or lfp or fixed or results.get("hr", 1.0) != 1.0:
+            return None
+        if read_data(self, surv_data) is None:
+            return None
+        rows = failure_ranges(self, surv_data, False)
+        failed = np.isfinite(rows.end)
+        ages = np.where(failed, rows.end, rows.start)
+        edge = edge_of(self, ages, failed, rows.weight)
+        reached = -float(results["_neg_ll"])
+        if edge is None or edge.slope <= 0:
+            return None
+        if reached > edge.log_likelihood + 1e-4:
+            return None
+        return member_above(self, surv_data, edge)
+
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Cumulative hazard, :math:`H(x) = \theta F_0(x)`, which rises
         to the ceiling :math:`\theta`."""

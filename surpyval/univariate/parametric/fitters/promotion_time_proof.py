@@ -264,6 +264,9 @@ class Edge(NamedTuple):
     slope: float
     #: The law, in words
     what: str
+    #: Its ``k`` and ``p`` (a Weibull's ``log c`` and shape), with the last
+    #: age, the third, as the unit of age
+    numbers: tuple[float, float, float]
 
 
 def edge_of(
@@ -289,6 +292,7 @@ def edge_of(
         inside = 2.0 * onp.sqrt(u) * _beyond(p / u)
         inside *= onp.exp(-p * (1.0 / u - 1.0))
         up, down = n * onp.exp(log_c) * inside, d * u
+        numbers = log_c + p, p
         what = (
             "one whose F0 has an infinite mean (mu growing without bound, "
             f"lam = {2.0 * p * unit:.4g})"
@@ -305,6 +309,7 @@ def edge_of(
             g, mean = u**m, a * u**m / (a + m)
         up, down = n * H * mean, d * g
         scale = unit * c ** (-1.0 / a)
+        numbers = float(onp.log(c if family == "Weibull_" else a * c)), a
         what = (
             f"a Rayleigh with sigma = {scale / 2.0**0.5:.4g}"
             if family == "Rayleigh_"
@@ -313,7 +318,78 @@ def edge_of(
         what += ", whose hazard has no ceiling (theta growing without bound)"
     terms = float(onp.sum(onp.abs(up)) + onp.sum(onp.abs(down)))
     slope = float(onp.sum(up) - onp.sum(down)) / terms
-    return Edge(value - r * float(onp.log(unit)), slope, what)
+    value -= r * float(onp.log(unit))
+    return Edge(value, slope, what, (*numbers, unit))
+
+
+def member_above(
+    dist: Any, surv_data: Any, edge: Edge
+) -> "npt.NDArray | None":
+    """A member more likely than the law at ``edge``, whose slope is above 0:
+    that with ``q`` raised from 0 and the other numbers as they are, at the
+    ``q`` where that is the most likely. ``None`` where none is found that
+    doubles can tell from the law at the edge, or can hold: with a LogNormal
+    ``theta`` is ``exp(p ** 2 / (4 q))`` and more, past 1e308 where the slope
+    is below some 1e-4."""
+    family = family_of(latency_of(dist))
+    if family == "Weibull_":
+        return _weibull_above(dist, surv_data, edge)
+    k, p, unit = edge.numbers
+
+    def member(q: float) -> npt.NDArray:
+        """In the data's own unit of age."""
+        t = [k, q] if family == "Rayleigh_" else [k, p, q]
+        out = onp.array(_LINEAR[family][2](t), dtype=float)
+        if family == "Gamma_":
+            out[1] /= unit
+        elif family == "LogNormal_":
+            out[0] += onp.log(unit)
+        else:
+            out[:-1] *= unit
+        return out
+
+    def value(q: float) -> float:
+        at = member(q)
+        if not (onp.all(onp.isfinite(at)) and at[-1] > 0):
+            return -onp.inf
+        found = -float(dist._neg_ll_func(surv_data, *at, 0.0, 0.0, 1.0))
+        return found if onp.isfinite(found) else -onp.inf
+
+    with onp.errstate(all="ignore"):
+        logs = onp.linspace(-20.0, 3.0, 47)
+        for _ in range(4):
+            values = [value(float(onp.exp(at))) for at in logs]
+            i = int(onp.argmax(values))
+            ends = logs[max(i - 1, 0)], logs[min(i + 1, logs.size - 1)]
+            best, logs = float(logs[i]), onp.linspace(*ends, 9)
+        if not values[i] > edge.log_likelihood:
+            return None
+        return member(float(onp.exp(best)))
+
+
+def _weibull_above(
+    dist: Any, surv_data: Any, edge: Edge
+) -> "npt.NDArray | None":
+    """The most likely Weibull F0 and ``theta``, by the profile over its
+    shape."""
+    from surpyval.univariate.regression.distributional._one_shape import (
+        _highest,
+    )
+
+    problem = _shapes(dist, surv_data)
+    found = None if problem is None else _highest(problem)
+    if found is None:
+        return None
+    b = found[0]
+    # (the log of theta times the rate, and the rate, with the largest age as
+    # the unit)
+    k, rate = problem.at_shapes([b]).at[0]
+    if not rate > 0:
+        return None
+    log_alpha = problem.middle + problem.y.max() - onp.log(rate) / b
+    out = onp.array([onp.exp(log_alpha), b, onp.exp(k) / rate])
+    value = -float(dist._neg_ll_func(surv_data, *out, 0.0, 0.0, 1.0))
+    return out if value > edge.log_likelihood else None
 
 
 def _power(y: npt.NDArray, d: npt.NDArray, n: npt.NDArray) -> float:
