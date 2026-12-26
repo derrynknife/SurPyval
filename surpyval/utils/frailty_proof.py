@@ -153,8 +153,8 @@ from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     SIZES,
     SLOPES_AGREE,
-    _corners,
     not_below_rounding,
+    simplex_corners,
 )
 
 #: The most ceilings, and rounds of them, before a proof is given up.
@@ -787,7 +787,7 @@ def level_planes(
     by, for slopes that are off by ``right`` standard errors at most, times
     :func:`_stretch`."""
     K, d = phi.shape
-    corners = _corners(d)
+    corners = simplex_corners(d)
     g = np.einsum("kij,ki->kj", S, g)
     if not np.all(np.sum(g**2, axis=1) <= PROVEN_WITHIN):
         return None
