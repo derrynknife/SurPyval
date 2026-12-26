@@ -656,6 +656,46 @@ which the code checks, and that the ends of the parameter space were given where
 It says nothing of the rest of the parameter space, where :math:`L` may be higher, or have no ceiling. That is
 what makes it the statement to use for a likelihood that is known to have none (mixtures, offsets).
 
+What a model's author has to prove
+----------------------------------
+
+The theorems are about a formula, a region and the number :math:`\Omega`. That these belong to the model is proven on the
+model's own page, and no code can check it.
+
+.. admonition:: What a model's author has to prove
+
+   *For every use of Theorem 5*
+
+   1. *The formula.* At every point of the region it is the model's log-likelihood, up to one constant that depends on no
+      parameter. If the parameter space is covered by several charts, this holds in each, with the *same* constant.
+   2. *The ceiling outside.* :eq:`outside`: :math:`L(\theta) \le \Omega` for the same formula, its constants and weights
+      included, at every point of the parameter space outside the region (or outside all charts). The argument names every way of
+      leaving the region: each parameter past each of its ends, alone and together with the others.
+      :math:`\Omega` is rounded up. :math:`\Omega = -\infty` is for a region that is the whole parameter space.
+   3. *The region.* It lies in the parameter space, its ends included. If an end is not a value of the model, only (a) and
+      (b) may be used, and not ``exists`` or ``only_one``, unless it is shown that the highest point is not on that end.
+   4. *The data.* The doubles are the numbers meant. A change of units is worked out with ranges, or is by a power of 2.
+   5. *The code of the formula.* It is made only of the functions of Lemma 3. The range of a parameter is not used as if it were a
+      constant, as its derivative would be lost. A function of the author's own needs its own proof: its value and both
+      derivatives are in the ranges it gives, for the whole box, and these have no bound where it jumps or its domain ends.
+
+   *Only for* ``exists`` *with* ``continuous=True``
+
+   6. :math:`L` is continuous on the region, with values in :math:`[-\infty, \infty)`. The places to look at are :math:`1/x` at
+      0, :math:`x^p` where both are 0, and a product of 0 and :math:`\infty`.
+
+   *Only for a local maximum (Theorem 6), or a fit on an edge*
+
+   7. The ends of the parameter space are given as ``lower`` and ``upper``.
+
+   *Only for the number of peaks (Theorem 7)*
+
+   8. Outside the region, but inside the parameter space, the slope is nowhere zero, and there is no peak at which :math:`L` has no
+      slope. Peaks on an edge of the parameter space are looked at by themselves.
+   9. For the check of Theorem 8, :math:`L` falls away through every face of the region.
+
+There is nothing to prove about how the fit was found, nor about the number of peaks, for Theorem 5.
+
 How many peaks
 --------------
 
