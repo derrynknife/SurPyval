@@ -401,6 +401,28 @@ def test_fits_with_a_share_and_with_a_window_that_ends(far):
         assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
 
 
+def test_a_share_with_a_window_far_out_at_both_ends():
+    """The units that never fail are outside it: the share cancels, and the
+    late unit says next to nothing."""
+    x, c = [*FAILURES, 40.5], [0, 0, 0, 1, -1]
+    window = dict(tl=[*[-np.inf] * 4, 40.0], tr=[*[np.inf] * 4, 42.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        alone = sp.Gumbel.fit(FAILURES, c=c[:4], lfp=True)
+        model = sp.Gumbel.fit(x, c=c, lfp=True, **window)
+    assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-8)
+    assert model.lfp_p == pytest.approx(alone.lfp_p, abs=1e-4)
+    data = model.surv_data
+    others = sp.SurpyvalData(FAILURES, c[:4])
+    for own, rest in (((5.0, 0.4), 0.0), ((5.0, 12.0), None)):
+        ours = -sp.Gumbel._neg_ll_func(data, *own, 0.0, 0.0, 0.8)
+        ours += sp.Gumbel._neg_ll_func(others, *own, 0.0, 0.0, 0.8)
+        if rest is None:
+            alive = [mpmath.exp(-gumbel(v, *own)[0]) for v in (40, 40.5, 42)]
+            rest = mpmath.log((alive[0] - alive[1]) / (alive[0] - alive[2]))
+        assert ours == pytest.approx(float(rest), abs=1e-9)
+
+
 def mixture_exactly(rows, params, w):
     """The log-likelihood of a mixture of Gumbels, with 300 digits."""
     with mp.workdps(300):

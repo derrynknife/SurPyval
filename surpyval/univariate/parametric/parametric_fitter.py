@@ -1571,11 +1571,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     ) -> npt.NDArray | None:
         """How the rows of each window (of ``data.x_tl``) are taken where
         some have next to no chance (``_since_entry``), or ``None`` where
-        none has. With a limited share a unit is alive at its entry with at
-        least the share that never fails; one that fails by its window's end
-        is of the share that does, in its row as in its window. (At a share
-        of 1 to the last digit all can fail, and the search has no slope in
-        the share.)"""
+        none has. With a limited share a unit in a window that does not end is
+        alive at its entry with at least the chance never to fail; one that
+        fails by its window's end is of the share that does, in its row as in
+        its window. (At a share of 1 to the last digit all can fail, and the
+        search has no slope in the share.)"""
         *dist_params, gamma, f0, p = params
         if self.discrete:
             return None
@@ -1593,7 +1593,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             # (a mass of zeros is behind one that entered after 0, and in a
             # window that begins before it)
             behind = (entry > 0) | (not zeros)
-            alive = behind & (entry > shift) & (float(unboxed(p)) == 1)
+            # (the units that never fail are outside a window that ends)
+            all_fail = (float(unboxed(p)) == 1) | onp.isfinite(end)
+            alive = behind & (entry > shift) & all_fail
             return ways_of(entry, end, log_sf, log_ff, (alive, behind))
 
         if not ways(data.tl_unique, data.tr_unique).any():
