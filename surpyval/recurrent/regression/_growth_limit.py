@@ -1,115 +1,23 @@
-r"""Whether a proportional intensity model with a growth model as its baseline
+"""Whether a proportional intensity model with a growth model as its baseline
 has a best fit, or runs off to the model's limit.
 
-``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` have the rate
-``h(t) exp(alpha + s z(t))`` with a free level ``alpha`` and a shape ``s >
-0``: ``z = -t`` and ``h = 1`` or ``t``, or ``z = -t^2 / 2`` and ``h = t``. As
-``s`` falls to 0 the rate tends to ``h(t) exp(alpha)``, a process that is none
-of the model's. With covariates ``Z`` the rate is that times ``exp(beta'Z)``.
+The proofs are on the page ``docs/proofs/growth_covariates.rst``. In short:
 
-**Theorem.** *Let every event have a known time, at the end of a stretch
-watched of positive length, and let the limiting process ``h(t) exp(alpha +
-beta'Z)`` have a best fit to the data. There is a best fit of the model if and
-only if the slope in* ``s`` *of the log-likelihood, at the best fit of the
-limiting process, is above 0. It is the only one, but for combinations of the
-covariates that are the same in every stretch watched.*
+- ``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` have the rate
+  ``h(t) exp(alpha + s z(t))`` with a shape ``s > 0``, and the limiting process
+  ``h(t) exp(alpha)`` as ``s`` falls to 0. With covariates and events at known
+  times the log-likelihood is concave in everything for every real ``s``. So
+  there is a best fit exactly where its slope in ``s`` is above 0 at the best
+  fit of the limiting process (Theorem 1).
+- Where every item was watched over the same stretch, with covariates that do
+  not change, the covariates split off. Then there is no best fit where there
+  is none without covariates, for counts over intervals too (Theorem 2).
+- ``MusaOkumoto`` has a condition that is enough for there to be none
+  (Theorem 3).
 
-*Proof.* For every real ``s`` the log-likelihood is ::
-
-    l = sum over events of [log h(x) + alpha + s z(x) + beta'Z]
-        - sum over the stretches of the integral of
-          h(t) exp(alpha + s z(t) + beta'Z)
-
-a linear function less integrals of exponentials of linear ones: concave in
-``(alpha, s, beta)``. Along a direction ``(da, ds, dbeta)`` with ``ds != 0``
-the exponent changes at all times of a stretch but one at most, as ``z`` is
-nowhere level, so there ``l`` is strictly concave. Let ``g(s)`` be the
-greatest ``l`` over ``alpha`` and ``beta`` at ``s``: it is concave, and
-``g(0)`` is the value of the best limiting process. The slope of ``l`` in
-``s`` there, ``D``, is that of a tangent plane that is level in ``alpha`` and
-``beta``, so ``l <= g(0) + s D`` everywhere.
-
-*If* ``D <= 0``: ``l <= g(0)`` for every ``s > 0``. And ``l`` comes as near to
-``g(0)`` as one likes, as ``s`` falls to 0 with the best ``alpha`` and
-``beta`` of the limit. If some point with ``s > 0`` had ``l = g(0)``, then on
-the way to it from the best limiting process, along which ``ds != 0``, a
-strictly concave ``l`` would be above ``g(0)``, which it is not. So the least
-upper bound is not reached.
-
-*If* ``D > 0``: some points with ``s > 0`` have ``l > g(0)``. Take a direction
-along which ``l`` does not go to minus infinity. Then ``da + ds z(t) +
-dbeta'Z`` is not above 0 anywhere watched (an integral would grow as an
-exponential), so not at an event, and not below 0 at an event either. An event
-ends a stretch of its own item, and earlier in it, for ``ds > 0``, ``z`` is
-higher and the sum above 0. So ``ds <= 0``. If ``ds = 0`` the direction is one
-of the limiting process: as that has a best fit, the exponent is 0 all over
-what was watched, and nothing changes. So from a point with ``s > 0`` and ``l
-> g(0)`` every direction with ``ds >= 0`` that changes anything leads to minus
-infinity. The points with ``s >= 0`` and ``l`` at least that are then closed
-and bounded (but for the directions that change nothing), and ``l`` has a
-highest value on them. It is above ``g(0)``, so ``s > 0``. By strict concavity
-there is one ``s``, and at it one rate for every item. QED.
-
-**Theorem 2.** *Let every item be watched over the same stretch ``W``, with
-covariates that do not change, and the events have known times or be counted
-over intervals. Then the covariates and the shape* ``s`` *are decided each by
-itself, for any baseline ``exp(alpha) g_s(t)``. Where the model without
-covariates has no best fit to the events of all items together, the model with
-covariates has none.*
-
-*Proof.* With ``N`` events, and ``alpha`` at its best, the log-likelihood is a
-constant plus ``B(beta) + P(s)``, where ::
-
-    B = sum over events of beta'Z - N log(sum over items of exp(beta'Z))
-    P = sum over events of log g_s(x), or of the log of the integral of g_s
-        over the interval that it was counted in,
-        - N log(the integral of g_s over W)
-
-and ``P`` is the same function without covariates. If it has no highest value,
-every ``(s, beta)`` is beaten by one with the same ``beta``. QED.
-
-For the three models above ``P`` is strictly concave (Lemma 3 of the page on
-the growth models has the counts), so its slope at the limit, the failures'
-mean time (or square of it) against the limit's, decides that end. At the
-other ``P`` rises for ever if every event was counted in the first interval
-watched.
-
-**Theorem 3.** *(MusaOkumoto,* ``g_s = 1 / (1 + s t)``, ``s > 0``.*) Let the
-hypotheses of Theorem 2 hold, with known times ``x``, and* ``W`` *from ``a`` to
-``b``. If for every ``y`` in* ``(a, b]`` *the mean of* ``max(y - x, 0)`` *over
-the events is at most* ``(y - a)^2 / (2 (b - a))``, *its mean over a time drawn
-evenly from ``W``, there is no best fit.*
-
-*Proof.* ``log(1 + s t)`` rises with ``t`` and is concave, so on ``W`` it is a
-constant plus a mix, with weights not below 0, of the functions ``min(t, y) = y
-- max(y - t, 0)`` for ``y`` in ``(a, b]``. So its mean over the events is at
-least its mean ``E`` over ``W``. By Jensen's inequality ``E[log(1 + s t)] >
--log E[1 / (1 + s t)]``, strictly, as ``t`` is not constant. Together ``P(s) =
--sum log(1 + s x) - N log E[1 / (1 + s t)] - N log(b - a)`` is below ``-N
-log(b - a) = P(0)``. Theorem 2. QED.
-
-At ``y = b`` the condition says that the failures' mean time is not before the
-middle. It is enough and not exact. Between two failures the difference is a
-line less a parabola, highest where the slopes agree.
-
-Where the limiting process has no best fit, a covariate separates, and that is
-refused for itself (:mod:`._separation`). Without covariates ``D > 0`` says
-that the failures' mean time is before the one that the limit gives them.
-
-*In the code* the limit's fit is a Poisson regression, solved by Newton's
-method, and the sign of ``D`` is taken as known where ``D`` is beyond an
-allowance for what is left of the score and for rounding. That is an estimate
-of the error and no bound on it. A tie within it is not decided: the fit is
-made, and compared with the limit. (An event at the first instant that its
-item was watched, which Theorem 1 leaves out, is refused with the data.)
-
-**What this does not settle.** A tie; counts over intervals where the items
-were watched over different stretches (the log of an integral is convex in
-``s``), a frailty, ``MusaOkumoto`` but for Theorem 3 and ``InflectionS``,
-whose log-likelihoods are not concave, and right truncation. There the fit is
-made, and compared with the limit after (:func:`stopped_at_a_limit`): where it
-is no better the model says so with a warning, which is what the search found
-and no proof.
+Where none of these tells (a tie among them) the fit is made, and compared with
+the limit after (:func:`stopped_at_a_limit`): where it is no better the model
+says so with a warning, which is what the search found and no proof.
 """
 
 from __future__ import annotations
