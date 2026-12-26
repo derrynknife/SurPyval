@@ -43,14 +43,34 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+from autograd import grad
+from scipy.optimize import minimize
 
 from surpyval.utils.no_maximum import warn_no_maximum
 
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral
 
-#: The cumulative hazard at its units' entries, for a frailty of 1, past which
-#: a group could only have lived to them with a frailty next to 0.
-RAN_OFF = 1e4
+#: The cumulative hazard at entry of a group's units, on average and for a
+#: frailty of 1, past which a fit is asked whether it ran off. (Few would
+#: have lived to it but in a group of a small frailty.)
+ASKED_PAST = 10.0
+#: How many times larger the hazards are where that is asked (its log)
+_FAR = float(np.log(1e6))
+#: How much lower the likelihood may be there and still be as high
+_AS_HIGH = 1e-6
+#: The parameter that takes the hazards of a baseline without end, whatever
+#: the others are, and by how much its log moves for ``_FAR``: the rate or the
+#: scale, or how steep the law of the log age is. (Of a Weibull's scale, for
+#: a shape of 1.)
+_TO_THE_END = {
+    "Exponential": (0, 1.0),
+    "Weibull": (0, -1.0),
+    "Rayleigh": (0, -0.5),
+    "ExpoWeibull": (0, -1.0),
+    "Gamma": (1, 1.0),
+    "LogNormal": (1, -0.5),
+    "LogLogistic": (1, 1.0),
+}
 
 #: What survival to entry selected (``fit``'s ``entry_selects``), and how a
 #: model says so.
@@ -83,29 +103,76 @@ def check_entry_selects(entry_selects: Any, tl: Any) -> "str | None":
     return entry_selects
 
 
-def told_of_run_off(at_entry: npt.NDArray, maximum: str) -> str:
-    """A fit's ``maximum``, and a warning where its search ran off (#2362):
-    every group's cumulative hazard at its units' entries, ``at_entry``, is
-    above :data:`RAN_OFF` for a frailty of 1. (It is 0 for a group with no
-    unit that entered late, and for ``entry_selects="units"``.)
+def ran_off(
+    neg_ll: Any,
+    u: npt.NDArray,
+    baselines: "list[tuple[Any, int]]",
+    at_entry: npt.NDArray,
+    units: npt.NDArray,
+) -> bool:
+    """Whether a search that ended at ``u`` was on its way to hazards without
+    end (#2362): the likelihood is as high with the hazards far larger.
 
     With ``entry_selects="groups"`` a group's likelihood is divided by its
     chance of living to its entries. Where every group entered late it then
-    tends to a limit, not to 0, as the hazards grow without end, the groups
-    being those of ever smaller frailties, and it can rise all the way."""
-    if maximum == "no finite maximum" or np.any(at_entry <= RAN_OFF):
-        return maximum
+    tends to a limit, not to 0, as the hazards grow, the groups being those
+    of ever smaller frailties, and it can rise all the way.
+
+    ``neg_ll`` is the negative log-likelihood that was searched, a positive
+    parameter by its log and that of the frailty last; ``baselines`` each
+    distribution and where its parameters start in ``u``; ``at_entry`` each
+    group's cumulative hazard at its units' entries, for a frailty of 1, and
+    ``units`` how many of its units entered late. It is asked only where every
+    group's is large, and of the baselines in ``_TO_THE_END``. Far out the
+    other parameters of the baselines and the frailty's are searched again;
+    the coefficients stay, so that it is at least as high as found."""
+    with np.errstate(all="ignore"):
+        if np.any(units == 0) or np.any(at_entry <= ASKED_PAST * units):
+            return False
+    if any(dist.name not in _TO_THE_END for dist, _ in baselines):
+        return False
+    far = np.array(u, dtype=float)
+    free = [far.size - 1]
+    for dist, first in baselines:
+        k, way = _TO_THE_END[dist.name]
+        if dist.name in ("Weibull", "ExpoWeibull"):
+            way /= min(float(np.exp(far[first + 1])), 1.0)
+        far[first + k] += way * _FAR
+        size = len(dist.bounds)
+        free += [first + i for i in range(size) if i != k]
+
+    def lower(v: Any) -> Any:
+        at = [far[i] for i in range(far.size)]
+        for i, value in zip(free, v):
+            at[i] = value
+        return neg_ll(anp.array(at))
+
+    slope = grad(lower)
+    limit = float(neg_ll(np.asarray(u, dtype=float))) + _AS_HIGH
+    with np.errstate(all="ignore"):
+        for theta in (u[-1], u[-1] + _FAR, 0.0):
+            start = np.r_[theta, far[free[1:]]]
+            if not np.isfinite(lower(start)):
+                continue
+            found = minimize(lower, start, jac=slope, method="BFGS")
+            if min(float(found.fun), float(lower(start))) <= limit:
+                return True
+    return False
+
+
+def warn_ran_off(at_entry: npt.NDArray) -> None:
+    """The warning of a fit that :func:`ran_off`."""
     warn_no_maximum(
         "every group entered late (tl), and the search ran off to ever "
         "larger hazards, with the groups taken for those of ever smaller "
         "frailties: their cumulative hazards at entry are "
-        f"{np.min(at_entry):.3g} or more for a frailty of 1",
+        f"{np.min(at_entry):.3g} or more for a frailty of 1, and the "
+        "likelihood is as high far beyond",
         "The reported parameters, their standard errors and bounds are "
         "meaningless",
         "use entry_selects='units' if the units were picked among those "
         "alive at tl, or else a model without a frailty",
     )
-    return "no finite maximum"
 
 
 def check_interval_family(family: str) -> None:

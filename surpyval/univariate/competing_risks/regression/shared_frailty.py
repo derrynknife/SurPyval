@@ -79,11 +79,12 @@ from surpyval.univariate.regression._closed_form_qf import baseline_inverse
 from surpyval.univariate.regression._fit_skeleton import (
     alias_coefficients,
     check_baseline_support,
-    finish_search,
+    judge_search,
     natural_information,
     optimise_ph,
     origin_entry,
     require_finite_fit,
+    say_verdict,
 )
 from surpyval.univariate.regression._no_maximum import (
     baseline_start,
@@ -92,7 +93,8 @@ from surpyval.univariate.regression._no_maximum import (
 from surpyval.univariate.regression._prediction import quantiles_by_inversion
 from surpyval.univariate.regression.frailty._entry_interval import (
     ENTRY_SELECTS,
-    told_of_run_off,
+    ran_off,
+    warn_ran_off,
 )
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
@@ -2012,9 +2014,7 @@ def _fit_rows(
     model.k = int(free.size)
     model._neg_ll = found_at["neg_ll"]
     model._ic_n = float(np.sum(rows.n[rows.cause >= 0]))
-    with np.errstate(all="ignore"):
-        at_entry = lik._cumulative(at, NUMPY_OPS)[2]
-    model.maximum = told_of_run_off(at_entry, found_at["maximum"])
+    model.maximum = found_at["maximum"]
     model._lik = lik
     return model
 
@@ -2052,7 +2052,7 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         require_finite_fit(float(res.fun))
         res = settle_on_zero_variance(plain, res)
         theta_zero = at_zero_variance(plain, res, n_units)
-    verdict = finish_search(
+    verdict = judge_search(
         traced,
         res,
         coefs,
@@ -2066,6 +2066,24 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
     at[positive] = np.exp(at[positive])
     if theta_zero:
         at[-1] = 0.0
+    off = False
+    if lik.levels_off and not verdict.no_maximum:
+        with np.errstate(all="ignore"):
+            at_entry = lik._cumulative(at, NUMPY_OPS)[2]
+        late = lik.entry
+        off = ran_off(
+            traced,
+            res.x,
+            [(part.dist, part.base.start) for part in lik.parts],
+            at_entry,
+            np.bincount(lik.inv[late], lik.n[late], lik.n_groups),
+        )
+    # (one warning: that it ran off says why it is not verified)
+    if off:
+        warn_ran_off(at_entry)
+    else:
+        say_verdict(verdict)
+    if theta_zero:
         covariance = held_covariance(lik.neg_ll, at)
     else:
         covariance = _covariance(lik, at, verdict, to_natural)
@@ -2074,7 +2092,7 @@ def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
         "theta_zero": theta_zero,
         "covariance": covariance,
         "neg_ll": float(lik.neg_ll(at)),
-        "maximum": verdict.maximum,
+        "maximum": "no finite maximum" if off else verdict.maximum,
     }
 
 

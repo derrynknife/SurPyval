@@ -6,11 +6,12 @@ import warnings
 
 import numpy as np
 import pytest
+from autograd import numpy as anp
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty._entry_interval import (
-    RAN_OFF,
-    told_of_run_off,
+    ASKED_PAST,
+    ran_off,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     FrailtyFitter,
@@ -78,7 +79,7 @@ def test_so_do_competing_risks_and_a_penalised_fit():
 def test_the_estimates_are_those_of_the_search():
     model, _ = told(lambda: sp.ExponentialFrailty.fit(**ROWS))
     np.testing.assert_allclose(model._neg_ll, 20.643648, atol=1e-5)
-    assert model.dist_params[0] > RAN_OFF
+    assert model.dist_params[0] > 1e6
 
 
 def test_a_fit_that_did_not_run_off_is_silent():
@@ -103,17 +104,54 @@ def test_a_fit_that_did_not_run_off_is_silent():
         assert not said and model.maximum != "no finite maximum"
 
 
-@pytest.mark.parametrize("maximum", ["not proven", "unverified"])
-def test_on_each_side_of_the_limit(maximum):
-    one = np.full(3, 1.001 * RAN_OFF)
-    with pytest.warns(UserWarning, match="No finite maximum: every group"):
-        assert told_of_run_off(one, maximum) == "no finite maximum"
-    # a single group below it is enough
-    one[1] = 0.999 * RAN_OFF
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert told_of_run_off(one, maximum) == maximum
-        # nor is it said twice
-        assert told_of_run_off(2 * one, "no finite maximum") == (
-            "no finite maximum"
+def test_large_groups_reach_large_sums_with_ordinary_hazards():
+    """A hazard of 1 a unit at entry, 3,000 units a group."""
+    rng = np.random.default_rng([2026122750])
+    x = 10 + rng.exponential(10, 24000)
+    groups = np.repeat(np.arange(8), 3000)
+    model, said = told(
+        lambda: sp.ExponentialFrailty.fit(x, groups=groups, tl=10.0)
+    )
+    assert not said and model.maximum != "no finite maximum"
+
+
+def _asked(hazard, limit, late=True, baseline=sp.Exponential):
+    """``ran_off`` of a likelihood that is ``limit`` far out, and 0 lower at
+    a fit where the hazard at entry is ``hazard``."""
+
+    def neg_ll(u):
+        return anp.where(u[0] > 5, -limit, 0.0) + 0.0 * u[1]
+
+    return ran_off(
+        neg_ll,
+        np.zeros(2),
+        [(baseline, 0)],
+        np.full(3, hazard),
+        np.array([1.0, 1.0, 1.0 if late else 0.0]),
+    )
+
+
+def test_on_each_side_of_what_it_asks():
+    above, below = 1.001 * ASKED_PAST, 0.999 * ASKED_PAST
+    assert _asked(above, 1.0)
+    assert not _asked(below, 1.0)
+    # a group followed from the start, and a likelihood lower far out
+    assert not _asked(above, 1.0, late=False)
+    assert _asked(above, -0.5e-6)
+    assert not _asked(above, -2e-6)
+    # nor is a baseline whose hazards it is not known how to raise
+    assert not _asked(above, 1.0, baseline=sp.Gompertz)
+
+
+@pytest.mark.parametrize("family", ["inverse_gaussian", "gamma"])
+def test_it_is_asked_with_the_variance_free(family):
+    """The variance runs off with the rate, so the hazards are far from
+    their end where the search stops."""
+    rng = np.random.default_rng([2026122751])
+    x = 1 + np.exp(rng.normal(0, 3, 12))
+    model, said = told(
+        lambda: FrailtyFitter.create(sp.Exponential, family).fit(
+            x, groups=np.arange(12), tl=1.0
         )
+    )
+    says_so(model, said)

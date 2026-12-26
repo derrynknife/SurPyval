@@ -159,15 +159,22 @@ def fit_frailty_penalised(
                 scale,
                 edge.penalty.effective_df + 1.0,
             )
-    if not verified:
-        warn_unverified("The penalised frailty fit")
-
     scale = penalty.scale
     nat = np.asarray(to_nat(u_hat[:-1].tolist() + [0.0], p), dtype=float)
     dist_params = nat[:k]
     beta = nat[k : k + p] / scale
     params = np.concatenate([dist_params, beta, [theta]])
     neg_ll_value = float(fitter._neg_ll_of(params, data, p))
+    # (the coefficients, and so the penalty, as they are)
+    off = fitter._said_ran_off(
+        lambda u: interior(Zm / scale, u),
+        np.maximum(u_hat, np.r_[np.full(k + p, -np.inf), np.log(1e-12)]),
+        params,
+        data,
+        p,
+    )
+    if not (off or verified):
+        warn_unverified("The penalised frailty fit")
 
     n_groups = labels.shape[0]
     post = fitter._posterior_frailties(params, data, p)
@@ -190,7 +197,7 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = fitter._checked_run_off(params, data, p, reached(verified))
+    model.maximum = "no finite maximum" if off else reached(verified)
     model.penalty = penalty
     model._fit_data = data
     model.entry_selects = rows.entry_selects

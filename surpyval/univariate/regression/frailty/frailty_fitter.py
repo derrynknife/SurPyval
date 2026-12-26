@@ -77,11 +77,12 @@ from .._fit_skeleton import (
     _gradient,
     alias_coefficients,
     check_baseline_support,
-    finish_search,
+    judge_search,
     natural_information,
     optimise_ph,
     origin_entry,
     require_finite_fit,
+    say_verdict,
 )
 from .._no_maximum import (
     FRAILTY,
@@ -96,7 +97,8 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
-    told_of_run_off,
+    ran_off,
+    warn_ran_off,
 )
 from .families import (
     LAPLACE_FAMILIES,
@@ -815,22 +817,29 @@ class FrailtyFitter(FitterRepr):
         params = nat[: self.k_dist]
         return self.dist, params, eta, theta, self.family, term, ops
 
-    def _checked_run_off(
+    def _said_ran_off(
         self,
+        neg_ll: Any,
+        u: npt.NDArray,
         nat: npt.NDArray,
         data: Mapping[str, Any],
         n_beta: int,
-        maximum: str,
-    ) -> str:
-        """The ``maximum`` of a fit at ``nat``, whose hazards may have run
-        off where every group entered late (``told_of_run_off``)."""
+    ) -> bool:
+        """Whether the search of ``neg_ll`` that ended at ``u`` (``nat`` in
+        the natural parameters) ran off, as it can where every group entered
+        late (``_entry_interval.ran_off``), and the warning if so."""
         rows = data.get("rows")
-        if rows is None:
-            return maximum
+        if rows is None or rows.by_unit or not rows.entry.size:
+            return False
         with np.errstate(all="ignore"):
             model = self._model_of(nat, data, n_beta)
             at_entry = rows.cumulative(*model[:3], _NUMPY)[1]
-        return told_of_run_off(at_entry, maximum)
+        late = rows.entry
+        units = np.bincount(rows.inv[late], rows.w[late], rows.n_groups)
+        if not ran_off(neg_ll, u, [(self.dist, 0)], at_entry, units):
+            return False
+        warn_ran_off(at_entry)
+        return True
 
     def _posterior_frailties(
         self, nat: npt.NDArray, data: Mapping[str, Any], n_beta: int
@@ -1133,7 +1142,7 @@ class FrailtyFitter(FitterRepr):
             )
             else ()
         )
-        verdict = finish_search(
+        verdict = judge_search(
             obj_traced,
             res,
             [
@@ -1148,6 +1157,12 @@ class FrailtyFitter(FitterRepr):
         res = verdict.res
         no_maximum, derivatives = verdict.no_maximum, verdict.derivatives
         nat = to_nat(res.x, n_beta)
+        # (one warning: that it ran off says why it is not verified)
+        off = not no_maximum and self._said_ran_off(
+            obj_traced, res.x, nat, data, n_beta
+        )
+        if not off:
+            say_verdict(verdict, "The maximum-likelihood search")
 
         dist_params = nat[: self.k_dist]
         beta = nat[self.k_dist : self.k_dist + n_beta]
@@ -1188,7 +1203,7 @@ class FrailtyFitter(FitterRepr):
             theta = 0.0
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
-            if verdict.maximum in PASSED_CHECKS:
+            if verdict.maximum in PASSED_CHECKS and not off:
                 _warn_boundary(self.family, n_groups)
 
         if len(aliased):
@@ -1226,9 +1241,7 @@ class FrailtyFitter(FitterRepr):
         model.n_obs_weighted = float(w.sum())
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
-        model.maximum = self._checked_run_off(
-            nat, data, n_beta, verdict.maximum
-        )
+        model.maximum = "no finite maximum" if off else verdict.maximum
         # (the frailty's variance, or the baseline, is no covariate's: with
         # it nothing is known to be still)
         model._ran_off = frozenset(
