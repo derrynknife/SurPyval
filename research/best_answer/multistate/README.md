@@ -47,7 +47,17 @@ own windows had opened, and took the other causes' survival at the opening;
 
 ## What a search costs
 
-Seconds for one fit before and after the two changes of the starts, with the
+With misclassified states the further starts pay: they ended higher in 22 of
+100 samples of 15 to 60 units (`hidden_cost.py`), 18 of them by more than 0.1
+and up to 12, and the first fit said "not proven" or "unverified", nothing
+sharper (11 of 11 looked at). A start is given up after 50 steps, or half of what
+the first search took if that is less, unless it is higher by then; or when it
+comes to the peak already found. Over other samples: short of the best by 0.1 in
+6 of 32 with the first start alone, in 1 with these, in 0 with every start run to
+its end; 1.4, 2.2 and 2.7 seconds a fit. Four samples of 200 units: 0.7, 1.4, 2.2
+and 1.4 seconds became 1.6, 7.0 (that one ended 1.13 higher), 5.2 and 3.6.
+
+The first form of the change, before starts were given up. Seconds for one fit before and after the two changes of the starts, with the
 same log-likelihood in each:
 
 | Fit | Before | After |
@@ -74,7 +84,8 @@ Of fits stopped at a lower peak: misclassified 7 of 38 before, 1 after;
 
 ## Scripts
 
-`alone_check.py`: Theorem 20 against a search. `cr_constant.py`,
+`hidden_cost.py`: what each further start finds and costs. `alone_check.py`:
+Theorem 20 against a search. `cr_constant.py`,
 `panel_constant.py`: the fits that are proven against a
 separate search. `panel_peaks.py`, `plain_starts.py`: peaks of panel fits.
 `hidden_starts.py`, `hidden_policies.py`, `hidden_read.py`, `hidden_check.py`:
