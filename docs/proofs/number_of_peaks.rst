@@ -382,7 +382,7 @@ What it does not say
 - *No usable number.* :math:`P(N)` is only known to exist.
 - *No bound over all* :math:`N`. :math:`P(N)` is finite for each :math:`N`, and for some models it has no
   limit as :math:`N` grows. There are data with as many peaks as one likes for the variance of a shared frailty, for a
-  mixture of two laws of a place and a scale, and for a Logistic seen through windows; each needs more rows for more peaks. "No limit" on another
+  mixture of two laws of a place and a scale, for a Logistic seen through windows, and for two states seen at visits; each needs more rows for more peaks. "No limit" on another
   page means that, and does not contradict this one.
 - *Nothing on a best answer.* A likelihood with no peak, or with one that is not the best, is within Theorem 1.
 - *A flat top can hold infinitely many points,* all equally good, as where two parameters cannot be told apart. It counts as one.
