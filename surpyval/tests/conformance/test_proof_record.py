@@ -444,6 +444,13 @@ def test_a_cell_says_what_a_fit_to_standard_data_says(
         assert model.maximum_exists is None, said
 
 
+def _script():
+    spec = importlib.util.spec_from_file_location("proof_record", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
 def test_every_line_of_the_tables_is_whole():
     for line in LINES:
         assert line["models"]
@@ -464,8 +471,33 @@ def test_every_line_of_the_tables_is_whole():
 @pytest.mark.skipif(
     not SCRIPT.exists(), reason="the installed package has no scripts"
 )
+def test_a_table_says_proven_only_with_its_theorem(tmp_path, monkeypatch):
+    script = _script()
+    line = next(e for e in LINES if e.get("families") == ["Gompertz"])
+    for proof, first in (
+        ("", "Tested, argued"),
+        (
+            'proof = ["area/one: Theorem 2"]',
+            "Tested, proven, by :doc:`Theorem 2 </area/one>`",
+        ),
+    ):
+        record = tmp_path / "record.toml"
+        states = line["cells"]["none"].items()
+        record.write_text(
+            '[[line]]\ntable = "without"\nmodels = "Gompertz"\n'
+            f"{proof}\n[line.cells]\nnone = {{"
+            + ", ".join(f'{k} = "{v}"' for k, v in states)
+            + "}\n"
+        )
+        monkeypatch.setattr(script, "RECORD_PATH", record)
+        cells = script.solution_table("without").splitlines()[-4:]
+        assert cells[0].endswith(f"- {first}")
+        assert cells[2].endswith("- Tested")
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
 def test_the_page_is_made_from_the_record():
-    spec = importlib.util.spec_from_file_location("proof_record", SCRIPT)
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    script = _script()
     assert script.main(["--check"]) == 0, "run python scripts/proof_record.py"

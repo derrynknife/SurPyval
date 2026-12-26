@@ -347,6 +347,9 @@ class MaximumCheck:
     def __repr__(self) -> str:
         header = "Maximum Check"
         answer = STATUSES.get(self.status, self.status)
+        if self.status == "proven" and self.maximum_exists is None:
+            # (short of the best by no more than that, if there is one)
+            answer = "no other values are better by more than the gap, proven"
         if self.gap is not None:
             answer += f", within {self.gap:.3g}"
         if self.by is not None:
@@ -643,6 +646,9 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
+        if answer.status == "proven":
+            before = f"the data alone did not tell beforehand: {known.why}"
+            return replace(answer, why=_both(answer.why, before))
         if answer.status != "not known":
             return answer
         return replace(answer, why=_both(known.why, answer.why))

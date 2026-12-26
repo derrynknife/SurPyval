@@ -470,3 +470,21 @@ def test_saving_does_not_prove_changed_parameters():
         assert each.maximum == "not proven"
         assert each.maximum_exists is True
         assert each.maximum_check().status == "exists"
+
+
+def test_a_proof_after_the_data_said_nothing(plugged):
+    """The fit is proven to be the best, which the data did not tell; and
+    where the proof itself leaves open that there is one, no more is said."""
+    plugged(
+        (None, "no rule for windows"), MaximumCheck.proven(1e-9, "a cover")
+    )
+    answer = not_proven().maximum_check()
+    assert answer.maximum_exists is True
+    assert "a cover; the data alone did not tell beforehand" in answer.why
+    assert "no rule for windows" in answer.why
+    assert "the fit is proven to be the best, within 1e-09" in repr(answer)
+    plugged(None, MaximumCheck.proven(1e-9, "a cover", exists=None))
+    text = repr(not_proven().maximum_check())
+    assert "proven to be the best" not in text
+    assert "no other values are better by more than the gap, proven" in text
+    assert "A best one exists: not known" in text

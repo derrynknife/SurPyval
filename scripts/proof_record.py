@@ -356,6 +356,12 @@ def _over_kinds(states: dict[str, str]) -> str:
     return f"{_state(rest.pop())}; proven on {on}{only}"
 
 
+def _linked(places: list[str]) -> str:
+    """Theorems by name, each a link to its page."""
+    split = [place.partition(": ") for place in places]
+    return ", ".join(f":doc:`{name} </{page}>`" for page, _, name in split)
+
+
 def solution_table(name: str) -> str:
     """One table of the page, as reStructuredText."""
     record = tomllib.loads(RECORD_PATH.read_text(encoding="utf-8"))
@@ -374,7 +380,13 @@ def solution_table(name: str) -> str:
             cells = [line["covers"]]
         else:
             cells = [line["needs"], line["state"]]
-        if "cells" in line and not line.get("proof"):
+        if "cells" in line and line.get("proof"):
+            by = _linked(line["proof"])
+            cells = [
+                f"{cell}, by {by}" if "roven" in cell else cell
+                for cell in cells
+            ]
+        elif "cells" in line:
             cells = [
                 cell.replace("proven", "argued").replace("Proven", "Argued")
                 for cell in cells
