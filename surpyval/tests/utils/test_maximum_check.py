@@ -837,3 +837,36 @@ Y, S = [9, 7, 8, 5, 6, 3], [1, 1, 2, 2, 3, 3]
 def test_an_option_is_one_that_the_user_gave(fit, options):
     model = fit(sp.AcceleratedLife(sp.Weibull, sp.life_models.Power))
     assert mc.options_of(model) == options
+
+
+AROUND_0 = [[-1], [1], [-1], [1], [1], [-1]]
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda law: sp.GeneralizedRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.GeneralizedOneRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.ProportionalIntensityRenewal.fit(
+            [1, 3, 4, 8, 9, 2, 3, 7, 8, 10],
+            Z=[[-1]] * 5 + [[1]] * 5,
+            i=[1] * 5 + [2] * 5,
+            dist=law,
+        ),
+        lambda law: sp.PH(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.AFT(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.PO(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.DegradationAnalysis.fit(
+            np.tile([1.0, 2.0, 3.0], 5),
+            np.outer([0.5, 0.7, 0.9, 1.2, 1.4], [1, 2, 3]).ravel(),
+            np.repeat(np.arange(5), 3),
+            threshold=10,
+            distribution=law,
+        ),
+        lambda law: sp.MixtureModel.fit([*X, 30, 33, 40], dist=law, m=2),
+    ],
+)
+def test_the_law_of_a_model_is_found_wherever_it_is_kept(fit):
+    assert mc.options_of(fit(Halved("Weibull"))) == {"distribution"}
+    assert mc.options_of(fit(sp.Weibull)) == set()
