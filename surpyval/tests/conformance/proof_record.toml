@@ -141,11 +141,11 @@ examples = ["sp.Exponential.fit(X, c=C, tl=1)"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Poisson, Geometric"
+models = "Poisson"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
-exists_on = "counts that are all at the first value have none, and are fitted with a warning"
+exists_on = "counts that are all 0 have none, and are fitted with a warning"
 proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
@@ -154,15 +154,41 @@ where = [
 ]
 cases = [
     "Poisson",
-    "Geometric",
 ]
-needs = "Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric)."
+needs = "Some unit is known to have failed, and some to have failed after 0."
 needs_is = "exact"
 just_enough = [
     "sp.Poisson.fit([0, 1])",
-    "sp.Geometric.fit([2])",
 ]
-just_short = ["sp.Poisson.fit([3, 4], c=[1, 1])"]
+just_short = [
+    "sp.Poisson.fit([3, 4], c=[1, 1])",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Geometric"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/distributions/geometric.py",
+    "univariate/parametric/fitters/concave.py",
+    "Parametric Estimation",
+]
+cases = [
+    "Geometric",
+]
+needs = "Some unit is known to have failed. (Where every one can have failed at 1, the best p is 1.)"
+needs_is = "exact"
+just_enough = [
+    "sp.Geometric.fit([2])",
+    "sp.Geometric.fit([1, 1, 1])",
+]
+just_short = [
+    "sp.Geometric.fit([3, 4], c=[1, 1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -300,55 +326,146 @@ cases = ["GeneralizedGamma"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "NegativeBinomial, BetaGeometric"
+models = "NegativeBinomial"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
-exists_on = "where the data do not settle it, the fit has to beat the simpler laws"
-proven = "no"
+exists_on = "where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not"
+proven = "yes"
+on = "with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed"
 where = [
+    "univariate/parametric/_negative_binomial_maximum.py",
+    "univariate/parametric/_chord_ceiling.py",
     "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/_edge_laws.py",
 ]
 cases = [
     "NegativeBinomial",
+]
+examples = [
+    "sp.NegativeBinomial.fit([1, 2, 2, 5, 9], c=[0, -1, 0, 1, 0])",
+]
+needs = "Some NegativeBinomial is more likely than the best Poisson of x - 1 and, where no unit is known to have failed after 1, than the best law whose units fail at 1 or never: the two laws that the family runs to. On failures alone that is so exactly when the variance of x (divided by n) is above the mean of x - 1."
+needs_is = "exact"
+none_where = "Failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages."
+just_enough = [
+    "sp.NegativeBinomial.fit([1, 1, 2, 9])",
+    "sp.NegativeBinomial.fit([1, 1, 3, 4])",
+]
+just_short = [
+    "sp.NegativeBinomial.fit([3, 4, 4, 5])",
+    "sp.NegativeBinomial.fit([1, 1, 2, 2])",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "BetaGeometric"
+data = "Any censoring, with or without left truncation"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not"
+proven = "yes"
+on = "where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed"
+where = [
+    "univariate/parametric/_beta_geometric_maximum.py",
+    "univariate/parametric/_chord_ceiling.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = [
     "BetaGeometric",
 ]
-needs = "The likelihood rises from the simpler law that the family tends to (a Poisson of x - 1, a Geometric), and, where no unit is known to have failed after 1, from a law whose units fail at 1 or never. For a NegativeBinomial on failures alone the first is that the variance of x (divided by n) is above the mean of x - 1."
-needs_is = "enough"
-none_where = "A NegativeBinomial on failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages."
-just_enough = ["sp.NegativeBinomial.fit([1, 1, 2, 9])"]
-just_short = ["sp.NegativeBinomial.fit([3, 4, 4, 5])"]
+examples = [
+    "sp.BetaGeometric.fit([1, 1, 1, 2, 5, 14], c=[0, 0, 0, 0, 0, 1])",
+    "sp.BetaGeometric.fit([1, 1, 1, 2, 5, 14], tl=[0, 0, 0, 0, 1, 1])",
+]
+needs = "Some BetaGeometric is more likely than the best Geometric and, where no unit is known to have failed after 1, than the best law whose units fail at 1 or never: the two laws that the family runs to. On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary."
+needs_is = "exact"
+none_where = "No exact failure and no interval, and a share found failed that is never below its value over all ages."
+just_enough = [
+    "sp.BetaGeometric.fit([1, 1, 1, 9])",
+]
+just_short = [
+    "sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Hypoexponential, two stages"
-data = "Failures and right censored rows"
+data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
-proven = "no"
-where = ["univariate/parametric/_maximum_exists.py"]
-cases = ["Hypoexponential"]
-needs = "One failure after age 0."
+exists_on = "with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not"
+proven = "yes"
+on = "with weights and zeros too"
+where = [
+    "univariate/parametric/_hypoexponential_maximum.py",
+    "univariate/parametric/_chord_ceiling.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = [
+    "Hypoexponential",
+]
+examples = [
+    "sp.Hypoexponential.fit([[1, 3], [8, 8]], c=[2, 1], stages=2)",
+]
+needs = "On failures at known ages and units still running, one failure. With left censored rows or intervals, some two rates are more likely than the best Exponential, the one law that two stages run to."
 needs_is = "exact"
 just_enough = [
     "sp.Hypoexponential.fit([5], stages=2)",
     "sp.Hypoexponential.fit([5, 8], c=[0, 1], stages=2)",
 ]
-just_short = ["sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=2)"]
+just_short = [
+    "sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=2)",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Discretize of a family above"
+models = "Hypoexponential, three stages"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
+exists_on = "the fit has to beat the best two stages, and says so where it does not"
 proven = "no"
-where = ["univariate/parametric/_maximum_exists.py"]
-cases = ["Discretize(Weibull)"]
-needs = "What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough, as they touch at 4, and failures at 4 and 6 are."
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/_hypoexponential_maximum.py",
+]
+cases = []
+examples = [
+    "sp.Hypoexponential.fit([4, 2, 6, 9], c=[0, 1, 1, 1], stages=3)",
+]
+needs = "Some three rates are more likely than the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself proven to be that.)"
 needs_is = "exact"
-just_enough = ["sp.Discretize(sp.Weibull).fit([4, 6])"]
+just_enough = [
+    "sp.Hypoexponential.fit([4, 9], c=[0, 1], stages=3)",
+]
+just_short = [
+    "sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Discretize of a Weibull, LogNormal, LogLogistic, Exponential, Rayleigh or BirnbaumSaunders"
+data = "Without windows, any censoring (and any truncation for an Exponential or a Rayleigh)"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+on = "with a limited share, zeros or a fixed parameter where the family behind it is"
+where = [
+    "univariate/parametric/fitters/count_rows.py",
+    "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = [
+    "Discretize(Weibull)",
+]
+examples = [
+    "sp.Discretize(sp.LogNormal).fit([1, 2, 4, 6], c=[0, -1, 0, 1])",
+]
+needs = "What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough for a Weibull, as they touch at 4, and failures at 4 and 6 are."
+needs_is = "exact"
+just_enough = [
+    "sp.Discretize(sp.Weibull).fit([4, 6])",
+]
 just_short = [
     "sp.Discretize(sp.Weibull).fit([4, 5])",
     "sp.Discretize(sp.Weibull).fit([5, 5])",
@@ -356,7 +473,32 @@ just_short = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime"
+models = "Discretize of a Gamma, Gompertz or InverseGaussian"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the simpler law, and says so where it does not"
+proven = "no"
+where = [
+    "univariate/parametric/fitters/count_rows.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.Discretize(sp.Gamma).fit([4, 6, 9])",
+]
+needs = "What the family behind it needs, with a failure at the count k read as one between k - 1 and k. No proof of these families for intervals is taken over: a count is never a failure at a known age."
+needs_is = "exact"
+just_enough = [
+    "sp.Discretize(sp.Gamma).fit([4, 6])",
+]
+just_short = [
+    "sp.Discretize(sp.Gamma).fit([4, 5])",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "ExpoWeibull, GeneralizedF, Beta4"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "not known"
@@ -367,8 +509,69 @@ cases = [
     "GeneralizedF",
     "Beta4",
     "Beta4[interior]",
-    "ConformanceGompertz",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+on = "with weights and zeros too; with left truncation, but for the Weibull"
+where = [
+    "univariate/parametric/fitters/promotion_time_proof.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = [
     "PromotionTime(Weibull)",
+]
+examples = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+needs = "Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched."
+needs_is = "exact"
+just_enough = [
+    "sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+    "sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])",
+    "sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = [
+    "univariate/parametric/fitters/promotion_time_proof.py",
+]
+cases = []
+examples = [
+    "sp.PromotionTime(sp.LogLogistic).fit([2, 2.5, 3, 4, 9, 9], c=[0, 0, 0, 0, 1, 1])",
+]
+none_where = "Every unit that failed can have failed at one age, and one of them did at a known age."
+just_short = [
+    "sp.PromotionTime(sp.LogLogistic).fit([4, 4, 9], c=[0, 0, 1])",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "CustomDistribution"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "not known"
+exists_on = "nothing is known of the law but values of the function given, which bound nothing between them"
+proven = "no"
+where = [
+    "univariate/parametric/fitters/declared_concave.py",
+]
+cases = [
+    "ConformanceGompertz",
 ]
 
 [[row]]
@@ -855,10 +1058,22 @@ cases = [
     "GammaPO",
     "NormalPO",
     "GumbelPO",
-    "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
 just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[[row]]
+section = "Parametric regression"
+models = "``PO(DiscreteWeibull)``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "not known"
+exists_on = "the likelihood can have two peaks, so no coordinates make it concave"
+proven = "no"
+where = []
+cases = ["PO[DiscreteWeibull]"]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.PO(sp.DiscreteWeibull).fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"

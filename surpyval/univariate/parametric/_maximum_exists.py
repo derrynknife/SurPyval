@@ -97,7 +97,9 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rate cannot run off, and every unit gains as the larger one comes back
   from infinity. With other rows there is a maximum where two rates are
   above the best Exponential, the one law it runs to
-  (``_hypoexponential_maximum``), and else the fit has to beat that.
+  (``_hypoexponential_maximum``), and else the fit has to beat that. With
+  more stages, the best law with one fewer (:func:`_more_stages`): a peak of
+  three can be below it.
 
 A ``Discretize`` of a family is that family on interval data
 (``fitters.count_rows``), and is read as it: each count is a range.
@@ -177,6 +179,7 @@ import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
+    estimates_only_active,
     few_ages_refusal,
     flat_law_refusal,
     maximum_warnings_quiet,
@@ -677,6 +680,40 @@ def _two_stages(dist: Any, rows: Ranges) -> Answer:
     )
 
 
+def _more_stages(surv_data: SurpyvalData, dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with three stages or more: as a rate grows without
+    end its stage takes no time, and a rate can fall to 0 only where no unit
+    is known to have failed. So the laws of fewer stages are all that the
+    family runs to, and there is a maximum exactly where some member is above
+    the best of them. Slower to fit than to read, so it is worked out once."""
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None or estimates_only_active():
+        return beyond or Answer()
+    # (the data are asked before the fit and after it)
+    kept = surv_data.__dict__.setdefault("_fewer_stages", {})
+    if dist.k not in kept:
+        kept[dist.k] = _fewer_stages(surv_data, dist)
+    return Answer(limit=kept[dist.k])
+
+
+def _fewer_stages(surv_data: SurpyvalData, dist: Any) -> LimitLaw | None:
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    fewer = dist._for_stages(dist.k - 1)
+    with ignoring_warnings(), quiet_maximum_warnings():
+        model = fewer._fit_from_surpyval_data(surv_data, how="MLE")
+    best, gap = -float(model._neg_ll), model.maximum_gap
+    rates = ", ".join(f"{rate:.4g}" for rate in model.params)
+    return LimitLaw(
+        # (as high as it can be)
+        best + (0.0 if gap is None else float(gap)),
+        f"a Hypoexponential with {dist.k - 1} stages (rates {rates}), as "
+        "one more stage takes no time",
+        f"fit with fewer stages (stages={dist.k - 1})",
+    )
+
+
 def _promotion_time(dist: Any, rows: Ranges) -> Answer:
     """A PromotionTime on failures and running units, by its slope at the law
     whose hazard has no ceiling (``fitters.promotion_time_proof``)."""
@@ -724,7 +761,19 @@ def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     failed = np.isfinite(rows.end) & (rows.end > 0)
     if not np.any(exact) or np.any(failed & ~exact):
         return None
-    return _promotion_time if has_an_edge(dist, rows.end[exact]) else None
+    if has_an_edge(dist, rows.end[exact]):
+        return _promotion_time
+    # An F0 that gathers at the one time at which every failure can be (those
+    # still running may never fail) raises an exact one's density without end
+    if type(dist.latency).__name__ == "Rayleigh_":
+        return None
+    gathers = _one_time(
+        dist,
+        Ranges(*(v[failed] for v in rows)),
+        _Family("log", dist.parameter_names[1]),
+        "every unit that failed",
+    )
+    return None if gathers is None else lambda dist, rows: gathers
 
 
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
@@ -1426,9 +1475,10 @@ def covered(
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
+    if name == "Hypoexponential_" and base is dist and dist.k > 2:
+        return partial(_more_stages, surv_data)
     if name == "Hypoexponential_":
         if base is not dist or dist.k != 2:
-            # (the rule is for two stages)
             return None
         rows = failure_ranges(dist, surv_data)
         if rows.one_sided and _ages_of(rows) == 1:

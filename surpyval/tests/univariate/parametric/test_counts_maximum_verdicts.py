@@ -1,6 +1,6 @@
-"""Whether there is a best answer, said before a fit (``_has_best_answer``),
-against what the fits then find; and what can be said of a law that is only
-known to its user (``fitters.declared_concave``)."""
+"""Whether there is a best answer (``model.maximum_exists``) for the count
+models, that none is refused without a proof, and what can be said of a law
+that is only known to its user (``fitters.declared_concave``)."""
 
 import warnings
 
@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.parametric._has_best_answer import has_best_answer
 from surpyval.univariate.parametric.fitters.concave import Coordinates
 from surpyval.univariate.parametric.fitters.declared_concave import (
     refuted,
@@ -34,43 +33,67 @@ def quiet_fit(dist, *args, **options):
 
 
 @pytest.mark.parametrize("name", COUNTS)
-def test_the_verdict_is_what_the_fit_finds(name):
+def test_whether_there_is_a_maximum_is_known_of_every_fit(name):
+    """Refused, or proven to have one, or ended at the simpler law."""
     rng = np.random.default_rng([20311, list(COUNTS).index(name)])
     dist = COUNTS[name]
-    said = {True: 0, False: 0, None: 0}
+    said = {True: 0, None: 0}
     for size in rng.integers(2, 9, 30):
         k = rng.geometric(rng.uniform(0.15, 0.7), size).astype(float)
         c = rng.choice([0, 0, 0, 1, -1], size)
-        data = sp.SurpyvalData(k, c)
-        verdict = has_best_answer(dist, data)
-        said[verdict.exists] += 1
-        if verdict.exists is False:
-            assert verdict.why
-            with pytest.raises(NoFiniteMaximumError):
-                quiet_fit(dist, data)
+        try:
+            model = quiet_fit(dist, k, c)
+        except NoFiniteMaximumError:
             continue
-        model = quiet_fit(dist, data)
-        if verdict.exists:
-            assert model.maximum == "verified"
-        else:
-            assert "above" in verdict.why
-            assert model.maximum in ("verified", "no finite maximum")
+        said[model.maximum_exists] += 1
+        verified = model.maximum == "verified"
+        assert model.maximum_exists is (True if verified else None)
+        assert verified or model.maximum == "no finite maximum"
     assert said[True]
 
 
-def test_the_verdicts_with_an_option_and_in_windows():
-    counts = sp.SurpyvalData([0, 0, 1, 2, 2, 7, 15])
-    assert has_best_answer(sp.NegativeBinomial, counts, zi=True).exists
-    ones = sp.SurpyvalData([0, 4, 4])
-    weibull = sp.Discretize(sp.Weibull)
-    assert has_best_answer(weibull, ones, zi=True).exists is False
-    seen = sp.SurpyvalData([2, 3, 3, 5, 9], tl=[0, 0, 1, 2, 3])
-    assert has_best_answer(weibull, seen).exists
-    assert has_best_answer(sp.NegativeBinomial, seen).exists is None
-    ages = sp.SurpyvalData([1.0, 2.5, 4.0])
-    three = sp.Hypoexponential._for_stages(3)
-    assert has_best_answer(three, ages).exists is None
-    assert has_best_answer(sp.Hypoexponential._for_stages(2), ages).exists
+# -- no refusal without a proof ------------------------------------------------
+
+
+def test_a_count_of_the_failures_refuses_nothing():
+    """One failure and running units: each was refused for having fewer
+    different failures than parameters, and each has a maximum."""
+    x, c = [4, 2, 6, 9], [0, 1, 1, 1]
+    three = quiet_fit(sp.Hypoexponential, x, c, stages=3)
+    assert three.maximum == "not proven" and three.maximum_exists is True
+    own = sp.Gompertz.fit(x, c)
+    assert own.maximum == "verified"
+    with pytest.warns(UserWarning, match="only 1 distinct failure"):
+        mine = GOMPERTZ.fit(x, c)
+    assert mine.neg_ll() == pytest.approx(own.neg_ll(), abs=1e-6)
+
+
+def test_the_warning_is_only_where_nothing_is_known():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        GOMPERTZ.fit([1, 2, 3, 5])
+        sp.Hypoexponential.fit([4, 2, 6, 9], [0, 1, 1, 1], stages=3)
+        sp.Discretize(sp.InverseGaussian).fit([4, 9], [0, 1])
+
+
+@pytest.mark.parametrize("name", ["LogLogistic", "ExpoWeibull", "Gamma"])
+def test_failures_at_one_age_are_refused_with_the_proof(name):
+    law = sp.PromotionTime(getattr(sp, name))
+    with pytest.raises(NoFiniteMaximumError, match="every unit that failed"):
+        law.fit([4, 4, 6, 9], [0, 0, 1, 1])
+
+
+def test_three_stages_are_held_to_the_best_two():
+    """There is a peak of three stages 0.008 below the best law of two, which
+    three tend to as one takes no time: it was "not proven" and no more."""
+    x = [3.132, 3.491, 1.394, 4.695, 1.547, 3.488, 0.139]
+    two = sp.Hypoexponential.fit(x, stages=2)
+    assert two.maximum == "verified"
+    with pytest.warns(UserWarning, match="Hypoexponential with 2 stages"):
+        three = sp.Hypoexponential.fit(x, stages=3)
+    assert three.neg_ll() > two.neg_ll() + 0.005
+    assert three.maximum == "no finite maximum"
+    assert three.maximum_exists is None
 
 
 # -- a law of the user's own --------------------------------------------------
@@ -100,8 +123,7 @@ def test_nothing_is_claimed_of_a_users_law():
     model = GOMPERTZ.fit(DATA)
     assert model.maximum == "not proven"
     assert model.maximum_gap is None
-    verdict = has_best_answer(GOMPERTZ, DATA)
-    assert verdict.exists is None and "VerdictGompertz" in verdict.why
+    assert model.maximum_exists is None
 
 
 def test_a_true_declaration_is_enough_for_a_proof():

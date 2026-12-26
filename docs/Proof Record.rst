@@ -39,10 +39,10 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 54
+     - 59
      - 14
-     - 8
-     - 76
+     - 4
+     - 77
    * - Known where the fit is proven
      - 17
      - 55
@@ -56,8 +56,8 @@ The models of the conformance suite, by the two answers for the data that each i
    * - Not known
      - 0
      - 0
-     - 138
-     - 138
+     - 137
+     - 137
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -94,13 +94,20 @@ One sample, by maximum likelihood
      - Yes
      -
      - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
-   * - Poisson, Geometric
+   * - Poisson
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: counts that are all at the first value have none, and are fitted with a warning
+     - Tested before the fit: counts that are all 0 have none, and are fitted with a warning
      - Yes
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - Geometric
+     - Without windows, any censoring
+     - Likelihood
+     - Tested before the fit
+     - Yes
+     -
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/distributions/geometric.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - BirnbaumSaunders
      - Without windows, any censoring
      - Likelihood
@@ -143,34 +150,76 @@ One sample, by maximum likelihood
      - No
      -
      -
-   * - NegativeBinomial, BetaGeometric
+   * - NegativeBinomial
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws
-     - No
+     - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not
+     - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed
      -
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_edge_laws.py``
+     - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - BetaGeometric
+     - Any censoring, with or without left truncation
+     - Likelihood
+     - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not
+     - Yes: where some unit seen from the start outlived its first trial; with weights and zeros too; not for counts above 3,000, nor with ``a`` or ``b`` fixed
+     -
+     - ``univariate/parametric/_beta_geometric_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
-     - Failures and right censored rows
-     - Likelihood
-     - Tested before the fit
-     - No
-     -
-     - ``univariate/parametric/_maximum_exists.py``
-   * - Discretize of a family above
      - Without windows, any censoring
      - Likelihood
-     - Tested before the fit
+     - Tested before the fit: with left censored rows or intervals, the fit has to beat an Exponential, and says so where it does not
+     - Yes: with weights and zeros too
+     -
+     - ``univariate/parametric/_hypoexponential_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
+   * - Hypoexponential, three stages
+     - Without windows, any censoring
+     - Likelihood
+     - Tested before the fit: the fit has to beat the best two stages, and says so where it does not
      - No
      -
-     - ``univariate/parametric/_maximum_exists.py``
-   * - ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/_hypoexponential_maximum.py``
+   * - Discretize of a Weibull, LogNormal, LogLogistic, Exponential, Rayleigh or BirnbaumSaunders
+     - Without windows, any censoring (and any truncation for an Exponential or a Rayleigh)
+     - Likelihood
+     - Tested before the fit
+     - Yes: with a limited share, zeros or a fixed parameter where the family behind it is
+     -
+     - ``univariate/parametric/fitters/count_rows.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/_maximum_exists.py``
+   * - Discretize of a Gamma, Gompertz or InverseGaussian
+     - Without windows, any censoring
+     - Likelihood
+     - Tested before the fit: where the data do not settle it, the fit has to beat the simpler law, and says so where it does not
+     - No
+     -
+     - ``univariate/parametric/fitters/count_rows.py``, ``univariate/parametric/_maximum_exists.py``
+   * - ExpoWeibull, GeneralizedF, Beta4
      - Without windows, any censoring
      - Likelihood
      - Not known
      - No
      -
      -
+   * - PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian
+     - Failures and right censored rows
+     - Likelihood
+     - Tested before the fit
+     - Yes: with weights and zeros too; with left truncation, but for the Weibull
+     -
+     - ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
+   * - PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull
+     - Without windows, any censoring
+     - Likelihood
+     - Not known
+     - No
+     -
+     - ``univariate/parametric/fitters/promotion_time_proof.py``
+   * - CustomDistribution
+     - Any that it takes
+     - Likelihood
+     - Not known: nothing is known of the law but values of the function given, which bound nothing between them
+     - No
+     -
+     - ``univariate/parametric/fitters/declared_concave.py``
    * - Uniform, Binomial, Bernoulli, FixedEventProbability, ExactEventTime
      - Any that they take
      - Likelihood
@@ -214,11 +263,17 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Exponential.fit([5])``, ``sp.Exponential.fit([5, 8], c=[-1, 1])``
   - *Just short:* ``sp.Exponential.fit([5, 8], c=[1, 1])``, ``sp.Exponential.fit([5, 8], c=[-1, -1])``
 
-- **Poisson, Geometric** (Without windows, any censoring)
+- **Poisson** (Without windows, any censoring)
 
-  - *Exactly when:* Some unit is known to have failed, and some to have failed after the first possible value (0 for the Poisson, 1 for the Geometric).
-  - *Just enough:* ``sp.Poisson.fit([0, 1])``, ``sp.Geometric.fit([2])``
+  - *Exactly when:* Some unit is known to have failed, and some to have failed after 0.
+  - *Just enough:* ``sp.Poisson.fit([0, 1])``
   - *Just short:* ``sp.Poisson.fit([3, 4], c=[1, 1])``
+
+- **Geometric** (Without windows, any censoring)
+
+  - *Exactly when:* Some unit is known to have failed. (Where every one can have failed at 1, the best p is 1.)
+  - *Just enough:* ``sp.Geometric.fit([2])``, ``sp.Geometric.fit([1, 1, 1])``
+  - *Just short:* ``sp.Geometric.fit([3, 4], c=[1, 1])``
 
 - **BirnbaumSaunders** (Without windows, any censoring)
 
@@ -251,24 +306,54 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.GeneralizedGamma.fit([4, 7, 9, 12, 15, 21, 8, 10])``
   - *Just short:* ``sp.GeneralizedGamma.fit([1, 2, 3])``, ``sp.GeneralizedGamma.fit([4, 5, 6, 7])``
 
-- **NegativeBinomial, BetaGeometric** (Without windows, any censoring)
+- **NegativeBinomial** (Without windows, any censoring)
 
-  - *Enough:* The likelihood rises from the simpler law that the family tends to (a Poisson of x - 1, a Geometric), and, where no unit is known to have failed after 1, from a law whose units fail at 1 or never. For a NegativeBinomial on failures alone the first is that the variance of x (divided by n) is above the mean of x - 1.
-  - *There is none where:* A NegativeBinomial on failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages.
-  - *Just enough:* ``sp.NegativeBinomial.fit([1, 1, 2, 9])``
-  - *Just short:* ``sp.NegativeBinomial.fit([3, 4, 4, 5])``
+  - *Exactly when:* Some NegativeBinomial is more likely than the best Poisson of x - 1 and, where no unit is known to have failed after 1, than the best law whose units fail at 1 or never: the two laws that the family runs to. On failures alone that is so exactly when the variance of x (divided by n) is above the mean of x - 1.
+  - *There is none where:* Failures alone, with a variance not above the mean of x - 1; or no exact failure and no interval, and a share found failed that is never below its value over all ages.
+  - *Just enough:* ``sp.NegativeBinomial.fit([1, 1, 2, 9])``, ``sp.NegativeBinomial.fit([1, 1, 3, 4])``
+  - *Just short:* ``sp.NegativeBinomial.fit([3, 4, 4, 5])``, ``sp.NegativeBinomial.fit([1, 1, 2, 2])``
 
-- **Hypoexponential, two stages** (Failures and right censored rows)
+- **BetaGeometric** (Any censoring, with or without left truncation)
 
-  - *Exactly when:* One failure after age 0.
+  - *Exactly when:* Some BetaGeometric is more likely than the best Geometric and, where no unit is known to have failed after 1, than the best law whose units fail at 1 or never: the two laws that the family runs to. On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
+  - *There is none where:* No exact failure and no interval, and a share found failed that is never below its value over all ages.
+  - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
+  - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
+
+- **Hypoexponential, two stages** (Without windows, any censoring)
+
+  - *Exactly when:* On failures at known ages and units still running, one failure. With left censored rows or intervals, some two rates are more likely than the best Exponential, the one law that two stages run to.
   - *Just enough:* ``sp.Hypoexponential.fit([5], stages=2)``, ``sp.Hypoexponential.fit([5, 8], c=[0, 1], stages=2)``
   - *Just short:* ``sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=2)``
 
-- **Discretize of a family above** (Without windows, any censoring)
+- **Hypoexponential, three stages** (Without windows, any censoring)
 
-  - *Exactly when:* What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough, as they touch at 4, and failures at 4 and 6 are.
+  - *Exactly when:* Some three rates are more likely than the best two, the laws that three stages run to as one takes no time. There can be a peak of three that is not. (Of more stages the same holds, with the best of one fewer, which is not itself proven to be that.)
+  - *Just enough:* ``sp.Hypoexponential.fit([4, 9], c=[0, 1], stages=3)``
+  - *Just short:* ``sp.Hypoexponential.fit([5, 8], c=[1, 1], stages=3)``
+
+- **Discretize of a Weibull, LogNormal, LogLogistic, Exponential, Rayleigh or BirnbaumSaunders** (Without windows, any censoring (and any truncation for an Exponential or a Rayleigh))
+
+  - *Exactly when:* What the family behind it needs, with a failure at the count k read as one between k - 1 and k. So failures at 4 and 5 are not enough for a Weibull, as they touch at 4, and failures at 4 and 6 are.
   - *Just enough:* ``sp.Discretize(sp.Weibull).fit([4, 6])``
   - *Just short:* ``sp.Discretize(sp.Weibull).fit([4, 5])``, ``sp.Discretize(sp.Weibull).fit([5, 5])``
+
+- **Discretize of a Gamma, Gompertz or InverseGaussian** (Without windows, any censoring)
+
+  - *Exactly when:* What the family behind it needs, with a failure at the count k read as one between k - 1 and k. No proof of these families for intervals is taken over: a count is never a failure at a known age.
+  - *Just enough:* ``sp.Discretize(sp.Gamma).fit([4, 6])``
+  - *Just short:* ``sp.Discretize(sp.Gamma).fit([4, 5])``
+
+- **PromotionTime of a Weibull, Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
+
+  - *Exactly when:* Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull with shape b; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen. For a Weibull, with g the age to the power b, that is enough; where it is not so, there can be one at another shape, and the shapes are searched.
+  - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``, ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
+  - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``, ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
+
+- **PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull** (Without windows, any censoring)
+
+  - *There is none where:* Every unit that failed can have failed at one age, and one of them did at a known age.
+  - *Just short:* ``sp.PromotionTime(sp.LogLogistic).fit([4, 4, 9], c=[0, 0, 1])``
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 
@@ -493,6 +578,13 @@ Parametric regression
      - No
      -
      - ``univariate/regression/_no_maximum.py``
+   * - ``PO(DiscreteWeibull)``
+     - Any that it takes
+     - Likelihood
+     - Not known: the likelihood can have two peaks, so no coordinates make it concave
+     - No
+     -
+     -
    * - ``ExponentialAH``, ``AH(Rayleigh)``
      - Any censoring and truncation
      - Likelihood
@@ -624,6 +716,11 @@ Parametric regression
 
   - *There is none where:* There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **PO(DiscreteWeibull)** (Any that it takes)
+
+  - *There is none where:* There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
+  - *Just short:* ``sp.PO(sp.DiscreteWeibull).fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
 
 - **The other parametric additive hazards models** (Any)
 

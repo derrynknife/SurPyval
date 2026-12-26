@@ -45,6 +45,9 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
     Created with the :func:`Discretize` factory rather than directly.
     """
 
+    #: (refused only on a proof: ``_fit_inputs``)
+    _count_refuses = False
+
     def __init__(self, distribution: ParametricFitter) -> None:
         if distribution.support[0] < 0:
             raise ValueError(
@@ -85,6 +88,16 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
             self.dist._parameter_initialiser(data),
             dtype=float,
         )
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, by the
+        continuous family's own proof, if it has one for intervals: the
+        likelihood is that of its interval data (``fitters.count_rows``)."""
+        from ..fitters.count_rows import as_ranges
+
+        return self.dist._ceiling_above_fit(as_ranges(surv_data), params, memo)
 
     def sf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Survival :math:`R_K(k) = R(k)` (the continuous survival)."""

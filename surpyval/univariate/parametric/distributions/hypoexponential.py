@@ -618,6 +618,9 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
             The stage rates ``lambda_1, ..., lambda_m``
         """
 
+    #: (refused only on a proof: ``_fit_inputs``)
+    _count_refuses = False
+
     def __init__(self, name: str, m: int = 0) -> None:
         # ``m == 0`` is the exported singleton, whose arity is only fixed
         # when ``from_params`` or ``fit`` is called; that call (and

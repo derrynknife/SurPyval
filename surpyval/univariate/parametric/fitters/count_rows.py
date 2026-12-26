@@ -18,6 +18,8 @@ as it stands:
   the families that have them for intervals. A count is never an exact
   failure: a family whose proof is for exact failures alone (a Gamma, an
   InverseGaussian, a Gompertz) leaves its ``Discretize`` with none;
+- *a ceiling of the family's own* (``_ceiling_above_fit``), on
+  :func:`as_ranges`;
 - *a limited share* (``share_proof``), on :func:`as_ranges`.
 
 *Zeros* (``zi=True``) are the counts of 0. A count of 1 is then a unit that

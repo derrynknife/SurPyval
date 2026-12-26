@@ -48,6 +48,9 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     exp(-theta)`` are infinite, and so is the mean.
     """
 
+    #: (refused only on a proof: ``_fit_inputs``)
+    _count_refuses = False
+
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
         if name == "Exponential":

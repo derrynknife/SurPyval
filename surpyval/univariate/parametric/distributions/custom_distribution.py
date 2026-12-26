@@ -254,6 +254,9 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
     True
     """
 
+    #: (refused only on a proof: ``_fit_inputs``)
+    _count_refuses = False
+
     def __init__(
         self,
         name: str,

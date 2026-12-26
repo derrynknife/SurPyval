@@ -66,6 +66,9 @@ def one_sample_exists(model: Any) -> Existence:
     data = model.surv_data
     joined = joined_rows(dist, data, offset)
     data = data if joined is None else joined
+    if type(dist).__name__ == "Hypoexponential_" and dist.k > 3:
+        # (the best with one stage fewer is not itself proven to be that)
+        return Existence(None)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
     if answer is not None:
         return _read(answer, model)
