@@ -41,7 +41,12 @@ def shared_exists(model: Any) -> "tuple[bool | None, str, str]":
     if exists is None:
         return exists, why, ""
     if not exists:
-        return False, why, f"{_PAGE} {20 if 'limit' in why else 5}"
+        number = 5
+        if "rises to a limit" in why:
+            number = 20
+        elif "without end" in why:
+            number = 3
+        return False, why, f"{_PAGE} {number}"
     if _nested(model):
         return True, why, f"{_PAGE} 18"
     if model.family == "inverse_gaussian":

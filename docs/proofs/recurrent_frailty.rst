@@ -290,6 +290,16 @@ There is a best answer in the other case that the package tells: where the
 supremum over :math:`b \le 0` is below the value at some point with
 :math:`b > 0`.
 
+Where there is none a fit is not always refused. The likelihood can still have an
+ordinary peak: a :math:`\theta`, 0 among them, at which :math:`P(\theta)`, the
+highest value over :math:`\phi`, is higher than next to it. The package then looks
+for one at 71 variances from 0 to 1,000, and gives the highest it finds as a "local
+maximum", with the reason why the likelihood has no highest point. It refuses the
+data where it finds none. (A peak that is narrower than the steps, or beyond them,
+is not found.) Data with a direction have none: at no :math:`\theta` is there a
+best :math:`\phi`. Nor have the data of Theorem 11 in ``pooled_rate``: at any mean,
+more spread makes both "all" and "none" more likely.
+
 How many peaks
 --------------
 

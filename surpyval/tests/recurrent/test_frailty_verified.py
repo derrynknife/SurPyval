@@ -81,6 +81,23 @@ def fitted(call):
         return call()
 
 
+def without_a_maximum(call, words):
+    """The fit of data that have no maximum, at an ordinary peak, or ``None``
+    where it is refused; and that either gives the reason."""
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        try:
+            model = call()
+        except NoFiniteMaximumError as refusal:
+            assert words in str(refusal)
+            return None
+    kept = [str(w.message) for w in said if "local maximum" in str(w.message)]
+    assert len(kept) == 1 and words in kept[0]
+    assert model.maximum == "local maximum" and model.maximum_gap is None
+    assert model.maximum_exists is False
+    return model
+
+
 def proven_gap(model):
     """The gap of a proven fit: its own, or on request, where the fit has more
     clusters than a proof is made for at every fit."""
@@ -391,8 +408,17 @@ def test_events_at_the_end_of_every_watch():
     variance: to a limit that the first of these is below everywhere with a
     gamma frailty, and the second is not."""
     i, short, enough = [1, 2, 3, 4], [10.0, 14, 30, 55], [10.0, 28, 30, 33]
-    with pytest.raises(NoFiniteMaximumError, match="only rises to a limit"):
-        fitted(lambda: CrowAMSAA.fit(short, i, frailty="gamma"))
+    kept = without_a_maximum(
+        lambda: CrowAMSAA.fit(short, i, frailty="gamma"), "rises to a limit"
+    )
+    assert kept.theta == 0
+    none = without_a_maximum(
+        lambda: CrowAMSAA.fit(
+            [50, 60, 70], [1, 2, 3], [0, 0, 1], frailty="gamma"
+        ),
+        "rises to a limit",
+    )
+    assert none is None
     model = fitted(lambda: CrowAMSAA.fit(enough, i, frailty="gamma"))
     assert model.maximum == "verified"
     for family, known in (("lognormal", None), ("inverse_gaussian", True)):
@@ -415,12 +441,13 @@ def test_ends_close_together_are_judged_as_any_others():
         assert model.maximum == "verified", spread
         # (below its limit by 9.0e-4 at the most)
         short = np.array([10.0, 14, 30, 55]) / 55
-        with pytest.raises(NoFiniteMaximumError, match="rises to a limit"):
-            fitted(
-                lambda: CrowAMSAA.fit(
-                    1000 * short ** (1 / spread), i, frailty="gamma"
-                )
-            )
+        kept = without_a_maximum(
+            lambda: CrowAMSAA.fit(
+                1000 * short ** (1 / spread), i, frailty="gamma"
+            ),
+            "rises to a limit",
+        )
+        assert kept.theta == 0
 
 
 def test_a_limit_known_only_within_a_range_proves_nothing_inside_it():
@@ -532,12 +559,15 @@ def test_an_end_of_the_nested_model_does_not_stop_it():
         (CoxLewis, [29.6, 5.5, 23], [0, 1, 0]),
     ],
 )
-def test_a_likelihood_that_only_rises_is_refused(dist, end, c):
+def test_a_fit_does_not_follow_a_likelihood_to_its_limit(dist, end, c):
     """Each system watched to its one event, or to none: with a gamma frailty
     the likelihood rises to a limit as the shape and the variance run off. A
     search from a large variance goes on to a shape of thousands."""
-    with pytest.raises(NoFiniteMaximumError, match="rises to a limit"):
-        fitted(lambda: dist.fit(end, np.arange(len(end)), c, frailty="gamma"))
+    kept = without_a_maximum(
+        lambda: dist.fit(end, np.arange(len(end)), c, frailty="gamma"),
+        "rises to a limit",
+    )
+    assert kept.theta == 0
 
 
 @pytest.mark.parametrize("exists", [False, True])
@@ -594,6 +624,66 @@ def test_a_proof_moves_a_fit_only_where_there_is_a_maximum(
     apart = np.max(np.abs(np.asarray(model.params) / better - 1))
     assert (apart > 1e-2) if exists else (apart < 1e-6)
     assert model.maximum != "verified"
+
+
+def test_without_a_maximum_an_ordinary_peak_is_kept():
+    """Every event at the end of its system's watch, two or more in some: the
+    likelihood has no bound. Where it has a peak on the way there that is the
+    fit, with the reason in a warning; it is refused only where it has none."""
+    end = [84.4, 79.4, 63.9, 48.1, 99.1, 93.2, 68.8, 88.4, 71.6]
+    counts = [2, 1, 1, 1, 2, 1, 1, 2, 1]
+    x = np.repeat(end, np.array(counts) + 1)
+    i = np.repeat(np.arange(9), np.array(counts) + 1)
+    c = np.concatenate([[0] * n + [1] for n in counts])
+    plain = fitted(lambda: CrowAMSAA.fit(x, i, c))
+    for family in ("gamma", "lognormal"):
+        with pytest.warns(UserWarning, match="A local maximum: .*very end"):
+            model = CrowAMSAA.fit(x, i, c, frailty=family)
+        assert model.maximum == "local maximum" and model.maximum_gap is None
+        assert model.theta < 5 and np.all(model.params[:2] < 200)
+        assert model.log_likelihood >= plain.log_likelihood - 1e-6
+        assert has_maximum(model)[0] is False
+    with pytest.warns(UserWarning, match="A local maximum: The nested"):
+        nested = CrowAMSAA.fit(
+            x,
+            i,
+            c,
+            frailty="gamma",
+            cluster={k: k // 3 for k in range(9)},
+            nested=True,
+        )
+    assert nested.maximum == "local maximum"
+    assert nested.log_likelihood >= plain.log_likelihood - 1e-6
+    again = SharedFrailtyModel.from_dict(model.to_dict())
+    assert again.maximum == "local maximum"
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_a_kept_peak_is_one_of_the_models_own_likelihood(family):
+    """Over seeded data with every event at an end: what is kept is higher
+    than all about it; what is refused rises along the variance."""
+    rng, said = np.random.default_rng(20270122), []
+    for _ in range(12):
+        G = int(rng.integers(4, 12))
+        end, counts = np.round(rng.uniform(40, 100, G), 1), rng.poisson(1.2, G)
+        counts[0] = 2
+        x = np.repeat(end, counts + 1)
+        i = np.repeat(np.arange(G), counts + 1)
+        c = np.concatenate([[0] * n + [1] for n in counts])
+        try:
+            model = fitted(lambda: CrowAMSAA.fit(x, i, c, frailty=family))
+        except NoFiniteMaximumError as refusal:
+            assert "very end" in str(refusal)
+            said.append(False)
+            continue
+        said.append(True)
+        assert model.maximum == "local maximum"
+        at = np.asarray(model.params, dtype=float)
+        for step in rng.normal(size=(40, 3)) * 0.02:
+            near = at * np.exp(step)
+            near[2] = at[2] * np.exp(step[2]) if at[2] else abs(step[2])
+            assert -model._neg_ll(near) <= model.log_likelihood + 1e-9
+    assert set(said) == {True, False}
 
 
 # What the data need for a maximum: for each, a sample with just enough and
@@ -762,6 +852,9 @@ def test_one_event_to_a_cluster_at_its_end(dist, late, covariate, twins):
             told.append(False)
             continue
         told.append(model.maximum)
+        if model.maximum == "local maximum":
+            # (an ordinary peak, kept where no point reaches the limit)
+            assert found < limit or late
         if model.maximum == "verified":
             assert found > limit
             # (a rate per unit of age, not of its log)

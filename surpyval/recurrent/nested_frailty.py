@@ -71,6 +71,7 @@ from surpyval.recurrent.shared_frailty import (
     cluster_of_items,
     fit_shared_frailty,
     frailty_quantiles,
+    warn_no_highest,
 )
 from surpyval.serialisation import (
     dict_numbers,
@@ -692,6 +693,7 @@ def fit_nested_frailty(
     with (
         ignoring_warnings(message="The frailty variance theta is"),
         ignoring_warnings(message="The shared-frailty fit"),
+        ignoring_warnings(message="A local maximum: "),
     ):
         by_item = fit_shared_frailty(
             dist, data, "gamma", regression=regression, _part=True
@@ -707,6 +709,9 @@ def fit_nested_frailty(
             )
     edges = [(by_cluster, _edge(by_cluster, 0)), (by_item, _edge(by_item, 1))]
     ran_off = by_item.maximum == "no finite maximum"
+    # (at one end, or at both, the likelihood has no bound, and so it has none:
+    # what is looked for is a peak near those of the two ends)
+    local = "local maximum" in (by_item.maximum, by_cluster.maximum)
     kept = np.flatnonzero(~np.isnan(by_item.coeffs))
     Zk = layout.Z[:, kept]
     sd = Zk.std(axis=0) if kept.size else np.ones(0)
@@ -757,6 +762,11 @@ def fit_nested_frailty(
         inside = -float(best.fun) > ll_edge + 1e-8 and bool(
             np.all(std[k : k + 2] >= 1e-6)
         )
+        if inside and local:
+            near = 10.0 * (1.0 + float(by_item.theta + by_cluster.theta))
+            inside = bool(np.all(std[k : k + 2] < near)) and bool(
+                _is_maximum(search, best.x, n_obs)
+            )
     if inside:
         assert best is not None
         verified = _is_maximum(search, best.x, n_obs)
@@ -781,6 +791,12 @@ def fit_nested_frailty(
     out.maximum = "no finite maximum" if ran_off else reached(verified)
     if not verified and not ran_off:
         warn_unverified("The nested-frailty fit")
+    elif local and not ran_off:
+        out.maximum = "local maximum"
+        warn_no_highest(
+            str(by_item._peak_only or by_cluster._peak_only),
+            "The nested-frailty fit",
+        )
     lik = _NestedLikelihood(dist, layout, layout.Z, of_cluster)
     out.data = data
     out._lik = lik
