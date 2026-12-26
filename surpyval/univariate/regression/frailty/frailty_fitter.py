@@ -64,6 +64,7 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -304,7 +305,9 @@ def _warn_boundary(family: str, n_groups: int) -> None:
         "The {} frailty's theta is estimated at its boundary 0: the {} "
         "groups differ no more than the model without frailty allows, so "
         "the fit is that model (every frailty 1). theta has no Wald "
-        "standard error or interval there (nan); test theta = 0 by the "
+        "standard error or interval there (nan), and those of the other "
+        "parameters take it as known; use method='lr', whose interval "
+        "starts at 0. Test theta = 0 by the "
         "likelihood ratio against the fit without frailty, whose null "
         "distribution on the boundary is a 50:50 mixture of 0 and "
         "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
@@ -1106,8 +1109,7 @@ class FrailtyFitter(FitterRepr):
         # Covariance of the natural parameters: the inverse of the exact
         # Hessian the check computed (#392), converted from the search
         # space; a numerical one where there is none (no maximum, or a
-        # Hessian that is not positive definite, as with the variance at
-        # its limit of 0).
+        # Hessian that is not positive definite).
         parameter_names = list(self.dist.parameter_names)
         parameter_names += [coefs[j] for j in kept] if len(aliased) else coefs
         parameter_names += ["theta"]
@@ -1132,9 +1134,7 @@ class FrailtyFitter(FitterRepr):
                     # exponential baseline's rate of 2.4e-5 (times in
                     # seconds) was stepped by 40% of itself, and its
                     # standard error was 37% off the one in hours. The
-                    # frailty variance has no unit and keeps its step: on
-                    # its boundary, 0, its variance is not a Wald one and
-                    # is a function of that step.
+                    # frailty variance has no unit and keeps its step.
                     steps = 1e-5 * np.maximum(np.abs(nat), 1.0)
                     scales = curvature_scales(nll_nat, nat)
                     usable = np.isfinite(scales) & (scales > 0)
@@ -1146,11 +1146,15 @@ class FrailtyFitter(FitterRepr):
                     covariance = cov
             except np.linalg.LinAlgError:
                 covariance = None
-        if held and self.family in LAPLACE_FAMILIES:
+        if held:
+            # The end of theta's range itself, not where the search stopped
+            # short of it: the other parameters' covariance with it known.
+            # (That of theta, near 0, was a function of the step.)
             theta = 0.0
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
-            _warn_boundary(self.family, n_groups)
+            if verdict.maximum in PASSED_CHECKS:
+                _warn_boundary(self.family, n_groups)
 
         if len(aliased):
             # Back to one entry per column of Z, nan where aliased.

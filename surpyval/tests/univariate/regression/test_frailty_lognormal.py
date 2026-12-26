@@ -291,12 +291,13 @@ def test_no_frailty_in_the_data_reduces_to_the_ph_fit():
     c = (x > 12).astype(int)
     x = np.minimum(x, 12.0)
     ph = sp.WeibullPH.fit(x=x, Z=Z, c=c)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    # (the fit says that theta is 0, and nothing else)
+    with pytest.warns(UserWarning, match="estimated at its boundary 0") as w:
         fr = Frailty(Weibull, family="lognormal").fit(
             x, Z=Z, c=c, groups=groups
         )
-    assert fr.theta < 1e-3
+    assert len(w) == 1
+    assert fr.theta == 0.0
     assert fr.neg_ll() == pytest.approx(ph.neg_ll(), abs=1e-4)
     assert fr.beta[0] == pytest.approx(ph.params[-1], rel=1e-3)
     assert np.all(np.isfinite(list(fr.frailties.values())))

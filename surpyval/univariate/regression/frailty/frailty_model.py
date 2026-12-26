@@ -50,8 +50,12 @@ from surpyval.univariate.information_criteria import (
 from surpyval.utils import is_missing_event
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import loaded_coefficient_names
-from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.linalg import no_wald_at_an_end, standard_errors_of
+from surpyval.utils.no_maximum import (
+    edge_line,
+    maximum_entry,
+    restored_maximum,
+)
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -105,10 +109,10 @@ if TYPE_CHECKING:
 def _standard_error(variance: Any) -> np.ndarray:
     """``sqrt`` of a variance, ``nan`` where it is negative.
 
-    With ``theta`` on its boundary at zero the numerical information matrix
-    is barely invertible and a variance can come out negative: the standard
-    error is then unavailable, which ``nan`` says without the
-    invalid-value warning a bare ``sqrt`` would emit.
+    With ``theta`` close to zero the numerical information matrix is barely
+    invertible and a variance can come out negative: the standard error is
+    then unavailable, which ``nan`` says without the invalid-value warning a
+    bare ``sqrt`` would emit.
     """
     variance = np.asarray(variance, dtype=float)
     return np.sqrt(np.where(variance >= 0, variance, np.nan))
@@ -474,6 +478,20 @@ class _SharedFrailty(
         return kendall_tau(self.family, float(self.theta))
 
     @property
+    def _at_edge(self) -> "dict | None":
+        """``theta`` where the fit put it on the end of its range, 0 (one
+        given to the fit is no estimate)."""
+        given = (self.__dict__.get("_fit_data") or {}).get("theta")
+        at_0 = self.theta == 0.0 and given is None
+        return {"theta": 0.0} if at_0 else None
+
+    def _edge_printout(self) -> str:
+        """The printed model's line on a ``theta`` of 0."""
+        if self._at_edge is None or self.penalty is not None:
+            return ""
+        return "\n" + edge_line(self._at_edge)
+
+    @property
     def aliased(self) -> np.ndarray:
         """The columns of ``Z`` whose coefficients the data cannot
         determine (#476): a constant column where the baseline's scale is
@@ -579,6 +597,9 @@ class _SharedFrailty(
                 cov, [self.parameter_names.index(k) for k in self._ran_off]
             )
         est = self._param_vector()[idx]
+        if name == "theta" and self._at_edge:
+            # (no detectable frailty)
+            return no_wald_at_an_end(name, bound)
         se = float(_standard_error(cov[idx, idx]))
         positive = name == "theta" or (
             idx < self.k_dist and self.dist.bounds[idx][0] == 0
@@ -595,22 +616,14 @@ class _SharedFrailty(
         if positive and name == "theta" and self.family == "positive_stable":
             # theta = 1 - alpha is in (0, 1): its interval on the logit
             # scale stays there (the delta method: se / (theta (1 - theta)))
-            if est <= 0:
-                return np.zeros_like(signs, dtype=float)
             logit = np.log(est / (1.0 - est))
             half = q * se / (est * (1.0 - est))
             return 1.0 / (1.0 + np.exp(-(logit + signs * half)))
         if positive:
-            if est <= 0:
-                # A boundary estimate (theta -> 0: no detectable frailty)
-                # has no log-scale Wald interval; dividing by zero gave
-                # NaN/ZeroDivision (#262).
-                return np.zeros_like(signs, dtype=float)
-            # Near the boundary ``se / est`` is huge (theta ~ 1e-14 on
-            # frailty-free data), and the upper bound really is beyond any
-            # float: ``exp`` of the log-scale half-width is inf, the lower
-            # bound underflows to 0. That is the answer, not an accident,
-            # so the overflow is not reported as one.
+            # Near the boundary ``se / est`` is huge, and the upper bound
+            # really is beyond any float: ``exp`` of the log-scale half-width
+            # is inf, the lower bound underflows to 0. That is the answer,
+            # not an accident, so the overflow is not reported as one.
             with np.errstate(over="ignore"):
                 return est * np.exp(signs * q * se / est)
         return est + signs * q * se
@@ -759,7 +772,7 @@ class _SharedFrailty(
         :meth:`param_cb`, which stay in the parameter's support. Without a
         stored covariance there are no standard errors or intervals
         (``nan``), nor for an aliased coefficient (#476), whose value is
-        ``nan`` too.
+        ``nan`` too, or a ``theta`` of 0, the end of its range.
 
         .. versionchanged:: 0.22
            Returns a ``DataFrame``; it returned the text ``repr`` prints.
@@ -1001,7 +1014,9 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         - ``"wald"`` -- from the stored covariance, on a scale chosen from
           the parameter's support (log for the positive baseline
           parameters and ``theta``, natural for the unbounded
-          coefficients) so the interval stays valid.
+          coefficients) so the interval stays valid. ``nan``, with a
+          warning, for a ``theta`` estimated at 0, the end of its range;
+          those of the other parameters take it as known.
         - ``"lr"`` -- the profile-likelihood (likelihood-ratio) interval
           (#617): the values whose profile deviance of the marginal
           likelihood, every other parameter re-fitted, stays below the
@@ -1261,7 +1276,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             + "\n"
             + block("frailty")
         )
-        return out
+        return out + self._edge_printout()
 
     # -- serialisation -----------------------------------------------------
 

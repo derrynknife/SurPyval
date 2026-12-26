@@ -394,16 +394,19 @@ def _frailty_free():
     return x, z.reshape(-1, 1), g
 
 
-def test_frailty_param_cb_theta_at_boundary_is_warning_free():
+def test_theta_at_its_boundary_has_no_wald_bound():
+    # (it was [0, inf], in silence: the inverse of a curvature that is a
+    # function of the step it was taken with)
     x, Z, g = _frailty_free()
     model = WeibullFrailty.fit(x=x, Z=Z, groups=g)
-    assert model.theta < 1e-8
+    assert model.theta == 0.0
+    with pytest.warns(RuntimeWarning, match="method='lr'") as said:
+        assert np.isnan(model.param_cb("theta")).all()
+    assert len(said) == 1
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        lower, upper = model.param_cb("theta")
-        model.standard_errors()
-    assert lower == 0.0
-    assert upper == np.inf
+        errors = model.standard_errors()
+    assert np.isnan(errors[-1]) and np.isfinite(errors[:-1]).all()
 
 
 def test_frailty_information_criteria_compare_with_ph():

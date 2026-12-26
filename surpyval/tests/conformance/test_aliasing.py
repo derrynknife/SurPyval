@@ -206,7 +206,10 @@ def test_bound_on_an_aliased_coefficient_says_so(case):
     _says_aliased(nan[-1], _aliased_bounds(model, nan[-1]))
     # The other coefficients' bounds are the method's own (no warning of
     # aliasing): the helper answers for the aliased one only.
-    other = estimated[-1]
+    # (nor is it that of a parameter at an end of its range, a frailty's
+    # theta of 0, which has no Wald bound)
+    ends = getattr(model, "_at_edge", None) or {}
+    other = [name for name in estimated if name not in ends][-1]
     with deliberate() as caught:
         got = model.param_cb(other)
     assert not any("was not estimated" in t for _, t in caught)
