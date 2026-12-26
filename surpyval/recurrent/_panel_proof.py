@@ -106,9 +106,10 @@ end. The fit refuses both. Else it is not known. (Without a run-off there is
 always one, by Theorem 22: it is only not known that rounding hides none.)
 
 What stays open: the allowance for the rounding of the sums grows with the
-number of events, and hides the slopes from about :math:`10^5` events on (of 40
-simulated fits all were proven at :math:`10^4`, 16 at :math:`10^5` and none at
-:math:`10^6`). Nothing is proven then, and the fit is ``"not proven"``.
+number of events, though they are taken to their last digits, and hides the
+slopes from about :math:`10^6` events on (of 40 simulated fits all were proven
+at :math:`10^4`, 39 at :math:`10^5`, 7 at :math:`10^6` and none at
+:math:`10^7`). Nothing is proven then, and the fit is ``"not proven"``.
 """
 
 from __future__ import annotations
@@ -138,6 +139,44 @@ _EPS = float(np.finfo(float).eps)
 _RADIUS = 5e-4
 
 
+def _running(v: npt.NDArray) -> "tuple[npt.NDArray, npt.NDArray]":
+    """The sums ``v_1 + ... + v_k`` as two numbers each, from a 0: the rounded
+    one, and the sum of what each of its additions lost (which is exact, by
+    Knuth's two-sum). Together they are wrong by some ``(eps k)^2`` of the sum
+    of the sizes of ``v``."""
+    s = np.concatenate([[0.0], np.cumsum(v)])
+    was, now = s[:-1], s[1:]
+    added = now - was
+    lost = (was - (now - added)) + (v - added)
+    return s, np.concatenate([[0.0], np.cumsum(lost)])
+
+
+class SharpRuns:
+    """The sums of ``Runs``, over runs ``[lo, hi]`` of ``L`` cells, to
+    the last digits of the result: each with a bound on its error."""
+
+    def __init__(self, lo: npt.NDArray, hi: npt.NDArray, L: int) -> None:
+        self.lo, self.end = lo, hi + 1
+        at = np.concatenate([lo, hi + 1])
+        self.order = np.argsort(at, kind="stable")
+        self.upto = np.searchsorted(at[self.order], np.arange(L), "right")
+
+    def sums(self, v: npt.NDArray) -> "tuple[npt.NDArray, npt.NDArray]":
+        """The sum of ``v``, all 0 or more, over each run."""
+        s, c = _running(v)
+        out = (s[self.end] - s[self.lo]) + (c[self.end] - c[self.lo])
+        rest = 8.0 * (len(v) * _EPS) ** 2 * s[-1]
+        return out, 4.0 * _EPS * np.abs(out) + rest
+
+    def cover(self, w: npt.NDArray) -> "tuple[npt.NDArray, npt.NDArray]":
+        """At each cell, the sum of ``w``, all 0 or more, over the runs that
+        hold it."""
+        s, c = _running(np.concatenate([w, -w])[self.order])
+        out = s[self.upto] + c[self.upto]
+        rest = 8.0 * (2 * len(w) * _EPS) ** 2 * 2.0 * float(np.sum(w))
+        return out, 4.0 * _EPS * np.abs(out) + rest
+
+
 class Counts:
     """The likelihood of section 1: the counts ``n`` over the runs ``[lo,
     hi]`` of ``L`` cells, and for each unit (inspection, for the
@@ -156,6 +195,9 @@ class Counts:
         #: Sums over the runs, and over the cells each unit is seen in
         self.runs = Runs(lo, hi, L, 128)
         self.seen = Runs(np.zeros_like(last), last, L, 128)
+        #: The same for the ceiling
+        self.sharp_runs = SharpRuns(lo, hi, L)
+        self.sharp_seen = SharpRuns(np.zeros_like(last), last, L)
 
     def watched(self, w: npt.NDArray) -> npt.NDArray:
         """``R``: the weight ``w`` of the units seen in each cell or
@@ -175,29 +217,34 @@ def counts_of(panel: Panel, how: str) -> Counts:
 
 
 def mean_shortfall(
-    counts: Counts, w: npt.NDArray, delta: npt.NDArray
+    counts: Counts, w: npt.NDArray, delta: npt.NDArray, doubt: float = 0.0
 ) -> float:
     """The most that the log-likelihood of any mean function can be above that
     with the steps ``delta``, the units' means multiplied by ``w``: the
-    ceiling of section 1, with the rounding of its calculation in it."""
-    R = counts.watched(w)
+    ceiling of section 1, with the rounding of its calculation in it.
+    ``doubt`` is the share by which each ``w`` can be wrong."""
+    R, wrong = counts.sharp_seen.cover(w)
+    if not np.all(R > 0):
+        return np.inf
+    slack = float(np.max(wrong / R)) + doubt + 2.0 * _EPS
     # (the sum exactly, of products each right to a unit of rounding)
     left = math.fsum(R * delta)
-    slack = counts.seen.slack + 8.0 * _EPS
     if not len(counts.n):
         return left * (1.0 + slack)
-    runs = counts.runs
-    D = runs.sums(delta)
-    if not np.all(D > 0):
+    D, wrong = counts.sharp_runs.sums(delta)
+    if not np.all(D > wrong):
         return np.inf
+    # (a chance taken as low as it can be makes a larger)
+    G, wrong = counts.sharp_runs.cover(counts.n / (D - wrong))
+    a = float(np.max((G + wrong) / R))
+    if not 0 < a < np.inf:
+        return np.inf
+    a *= 1.0 + slack + 4.0 * _EPS
+    # (near 1 the rounding of log a is of its own size, and not of 1)
     events = counts.events
-    a = float(np.max(runs.cover(counts.n / D) / R))
-    if not np.isfinite(a):
-        return np.inf
-    # (a is made larger by its own rounding, which the ceiling allows)
-    a *= 1.0 + slack + 2.0 * runs.slack
-    gap = events * math.log(a) + (left - events)
-    return max(gap, 0.0) + left * slack + events * 8.0 * _EPS
+    log_a = math.log1p(a - 1.0) if a > 0.5 else math.log(a)
+    gap = events * log_a + (left - events)
+    return max(gap, 0.0) + left * slack + abs(left - events) * 4.0 * _EPS
 
 
 def settled_steps(
@@ -377,9 +424,12 @@ def _profile(
                 bend = bend - cross.T @ np.stack(
                     [m for m in moved if m is not None], axis=1
                 )
+    # (of the exponent, a sum of products, and of the exponential)
+    size = float(np.max(np.abs(Z) @ np.abs(b), initial=0.0))
+    doubt = _EPS * (2.0 + (len(b) + 1.0) * size)
     return _Profile(
         delta,
-        mean_shortfall(counts, w, delta),
+        mean_shortfall(counts, w, delta, doubt),
         Z.T @ (total - mean),
         0.5 * (bend + bend.T),
         mean,

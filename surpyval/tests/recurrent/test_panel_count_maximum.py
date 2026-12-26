@@ -3,6 +3,7 @@
 samples (seeds fixed before the results were seen)."""
 
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -237,6 +238,30 @@ def test_a_step_that_the_fit_has_not_is_let_in():
         Z += [z] * len(t)
     model = PanelCountRegression.fit(x, np.array(Z), n, i=i, how="MLE")
     assert model.maximum == "verified"
+
+
+def test_the_sums_of_the_ceiling_are_within_their_bounds():
+    """Against exact sums, of numbers of very different sizes."""
+    rng = np.random.default_rng(75)
+    for _ in range(40):
+        L, m = int(rng.integers(1, 40)), int(rng.integers(1, 60))
+        lo = rng.integers(0, L, m)
+        hi = np.array([rng.integers(a, L) for a in lo])
+        runs = proof.SharpRuns(lo, hi, L)
+        v, w = (
+            np.where(rng.random(k) < 0.2, 0.0, 10 ** rng.uniform(-9, 9, k))
+            for k in (L, m)
+        )
+        exact_v, exact_w = ([Fraction(float(a)) for a in b] for b in (v, w))
+        found, wrong = runs.sums(v)
+        for a, b, one, most in zip(lo, hi, found, wrong):
+            true = sum(exact_v[a : b + 1], Fraction(0))
+            assert abs(Fraction(float(one)) - true) <= Fraction(float(most))
+        found, wrong = runs.cover(w)
+        for k, (one, most) in enumerate(zip(found, wrong)):
+            held = np.flatnonzero((lo <= k) & (k <= hi))
+            true = sum((exact_w[i] for i in held), Fraction(0))
+            assert abs(Fraction(float(one)) - true) <= Fraction(float(most))
 
 
 @pytest.mark.parametrize("how", HOWS)

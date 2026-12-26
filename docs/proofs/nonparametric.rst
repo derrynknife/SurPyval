@@ -675,8 +675,8 @@ For a set :math:`J` of pieces let :math:`\Lambda_J` be the points of
 level in the :math:`u_k` with :math:`k` in :math:`J` before the last piece of
 :math:`J`, which is the :math:`m` of all points with mass exactly on :math:`J`.
 These :math:`u_k` are free and give all such points, and :math:`\ell` is concave in
-them, so it is at least as good as all others with mass exactly on :math:`J`, and by continuity than all
-with mass on :math:`J` alone. So the finitely many :math:`\Lambda_J` cover
+them, so it is at least as good as all others with mass exactly on :math:`J`, and by continuity as good as
+all with mass on :math:`J` alone. So the finitely many :math:`\Lambda_J` cover
 :math:`\Lambda`. Each is closed. On each :math:`D^u` is constant, as all its points have the same
 :math:`s_i`. For take two of them, and the line between them in :math:`u`. It is of
 distributions with mass on :math:`J` alone, allowed, and :math:`\ell` on it is at
@@ -1094,4 +1094,4 @@ What is not proven
   the same (gaps, or several blocks).
 - **Panel counts with very many events**, where the error of the slopes is larger
   than what separates them and the hypothesis of Theorem 25 fails: from about
-  :math:`10^5` events on.
+  :math:`10^6` events on.
