@@ -8,6 +8,9 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty import _late_groups as lg
+from surpyval.univariate.regression.frailty._late_existence import (
+    has_maximum as late_existence,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     FrailtyFitter,
 )
@@ -152,3 +155,118 @@ def test_the_hazard_is_raised():
     assert lg.least_at_entry(np.array([0.0, np.inf])) == 0
     assert lg.least_at_entry(np.array([np.nan, 1.0])) == np.inf
     assert lg.least_at_entry(np.zeros(0)) == 0
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullFrailty, sp.ExponentialFrailty])
+def test_a_group_watched_from_the_start_gives_a_best_answer(fitter):
+    """Theorem 21; and the groups that all entered late may have none."""
+    x = [3, 2, 4, 1, 5, 6, 7, 8]
+    groups = [0, 0, 1, 1, 2, 2, 3, 3]
+    by = {"groups": groups, "entry_selects": "groups"}
+    model, _ = told(lambda: fitter.fit(x, tl=[0.5, 0, 1, 0, 2, 0, 0, 0], **by))
+    assert model.maximum_exists is True
+    check = model.maximum_check()
+    assert check.status == "exists"
+    assert check.theorem == "proofs/frailty: Theorem 21"
+    every, _ = told(lambda: fitter.fit(x, tl=[0.5, 0, 1, 0, 2, 0, 1, 0], **by))
+    assert every.maximum_exists is None
+
+
+def _asked(x, c, tl, groups, Z=None, shaped=True, family="gamma"):
+    size = len(x)
+    return late_existence(
+        np.asarray(x, dtype=float),
+        np.asarray(c),
+        np.ones(size),
+        np.asarray(tl, dtype=float),
+        np.zeros((size, 0)) if Z is None else np.asarray(Z, dtype=float),
+        np.asarray(groups),
+        shaped,
+        family,
+    )
+
+
+#: Three groups, one of them watched from the start
+SOUND = {
+    "x": [3, 2, 4, 1, 7, 8],
+    "c": [0, 0, 0, 0, 0, 0],
+    "tl": [0.5, 0, 1, 0, 0, 0],
+    "groups": [0, 0, 1, 1, 2, 2],
+}
+
+
+@pytest.mark.parametrize(
+    "change, why",
+    [
+        ({"family": "inverse_gaussian"}, "up to any variance"),
+        ({"family": "lognormal"}, "no theorem for this law"),
+        ({"c": [0, 0, 0, 0, -1, 0]}, "units inspected"),
+        ({"tl": [3, 0, 1, 0, 0, 0]}, "left at the age it entered"),
+        (
+            {"tl": [0.5, 1, 1, 0.5, 0, 0], "c": [0, 0, 0, 0, 1, 1]},
+            "no failure",
+        ),
+        ({"tl": [0.5, 0, 1, 0, 1, 0]}, "may grow without end"),
+        # the failures of every group at its end: the shape gathers
+        ({"x": [3, 3, 4, 4, 7, 7]}, "a variance without end"),
+        # a covariate that raises the groups that entered late alone
+        ({"Z": [[1], [1], [1], [1], [0], [0]]}, "may grow without end"),
+        # and one that explains each failure
+        (
+            {"Z": [[1], [0], [1], [0], [0], [1]], "c": [1, 0, 1, 0, 0, 1]},
+            "may grow without end",
+        ),
+    ],
+)
+def test_what_has_no_answer_from_the_data(change, why):
+    assert _asked(**SOUND)[0] is True
+    known, said, theorem = _asked(**{**SOUND, **change})
+    assert known is None and theorem == 0
+    assert why in said
+
+
+def test_an_exponential_asks_for_less():
+    """No failure from the start, and the failures at their groups' ends."""
+    rows = {**SOUND, "x": [3, 3, 4, 4, 7, 7], "tl": [0.5, 0.5, 1, 1, 0, 0]}
+    assert _asked(**rows, shaped=False)[0] is True
+    assert _asked(**rows)[0] is None
+
+
+def test_the_far_ends_are_lower_where_there_is_a_best_answer():
+    """The hazards or the variance far out, the rest as good as it gets."""
+    from scipy.optimize import minimize
+
+    x, tl, inv = (np.asarray(SOUND[k], float) for k in ("x", "tl", "groups"))
+    inv = inv.astype(int)
+
+    def neg_ll(a, b, log_theta):
+        nu = np.exp(-log_theta)
+        H = np.bincount(inv, np.exp(a + b * np.log(x)))
+        with np.errstate(divide="ignore"):
+            A = np.bincount(inv, np.exp(a + b * np.log(tl)))
+        D = np.bincount(inv)
+        each = nu * np.log(nu + A) - (D + nu) * np.log(nu + H)
+        each += D * np.log(nu) + np.log(np.where(D == 2, 1 + 1 / nu, 1))
+        return -each.sum() - np.sum(np.log(b) + a + (b - 1) * np.log(x))
+
+    model, _ = told(
+        lambda: sp.WeibullFrailty.fit(
+            x, groups=inv, tl=tl, entry_selects="groups"
+        )
+    )
+    alpha, beta = model.dist_params
+    theta = max(model.theta, 1e-9)
+    best = neg_ll(-beta * np.log(alpha), beta, np.log(theta))
+    np.testing.assert_allclose(best, model._neg_ll, atol=1e-5)
+    for far in (5.0, 10.0, 20.0):
+        up = minimize(
+            lambda v: neg_ll(far, np.exp(v[0]), np.clip(v[1], -15, 30)),
+            np.zeros(2),
+            method="Nelder-Mead",
+        )
+        spread = minimize(
+            lambda v: neg_ll(v[0], np.exp(v[1]), far),
+            np.zeros(2),
+            method="Nelder-Mead",
+        )
+        assert min(up.fun, spread.fun) > model._neg_ll + 0.1

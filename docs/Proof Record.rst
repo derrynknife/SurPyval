@@ -1019,7 +1019,15 @@ Frailty
      - Open
      - Open
      - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_on_request.py``
-   * - Shared frailty with another baseline, and with late entry
+   * - Shared frailty, gamma, with a Weibull or an Exponential baseline
+     - Failures and right censored rows, with late entry and entry_selects="groups"
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 21 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_late_existence.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty with another baseline, and with other late entry
      - Any that it takes
      - Likelihood
      - Open
@@ -1115,6 +1123,10 @@ Frailty
 
   - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/frailty>`) No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0.
   - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/frailty>`) Where some direction separates the units.
+
+- **Shared frailty, gamma, with a Weibull or an Exponential baseline** (Failures and right censored rows, with late entry and entry_selects="groups")
+
+  - *Enough:* (*proven*: :doc:`Theorem 21 </proofs/frailty>`) No direction of the parameters along which the hazards run off and the groups, taken as those of smaller and smaller frailties, still fit: without covariates, a group with no late unit is enough. And for the Weibull a failure of a unit watched from the start, and no direction with a rising shape that puts every failure at the end of its group.
 
 - **CoxFrailty, gamma** (Any that it takes)
 

@@ -187,22 +187,32 @@ def _mixed_has_maximum(model: Any) -> "tuple[bool | None, str]":
 
 
 def _inspected(model: Any) -> "tuple[bool | None, str, int | str] | None":
-    """Whether a parametric fit with units inspected has a maximum
-    (``_inspected_existence``); ``None`` for a fit of another kind."""
+    """Whether a parametric fit with units inspected (``_inspected_existence``)
+    or groups that entered late (``_late_existence``) has a maximum; ``None``
+    for a fit of another kind."""
     data = getattr(model, "_fit_data", None)
     if type(model).__name__ != _SINGLE or data is None or "rows" not in data:
         return None
     rows, name = data["rows"], proven_name(model.dist)
     late = np.isfinite(rows.tl) & (rows.tl > 0)
-    if not name or late.any():
+    if not name or (late.any() and rows.by_unit):
         return None
+    Z = np.asarray(data["Z"], dtype=float)
+    if late.any():
+        from ._late_existence import has_maximum as of_late
+
+        x, tl = rows.x[:, 0], np.where(late, rows.tl, 0.0)
+        shaped = name == "Weibull"
+        return of_late(
+            x, rows.c, rows.w, tl, Z, rows.inv, shaped, model.family
+        )
     from ._inspected_existence import has_maximum as of_inspected
 
     return of_inspected(
         rows.x,
         rows.c,
         rows.w,
-        np.asarray(data["Z"], dtype=float),
+        Z,
         rows.inv,
         name == "Weibull",
         model.family,
@@ -223,6 +233,7 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
       ``MixedCoxEngine.best_single``).
     - *An inverse Gaussian* one too (``_other_variance_proof``).
     - *Units inspected*: ``_inspected_existence``.
+    - *Late entry by groups*, gamma: ``_late_existence``.
     - *Gamma, lognormal and positive stable*, with a Weibull or an
       Exponential baseline: where ``_variance_proof``'s ``P(0)`` is finite.
       It bounds the likelihood of a group with a failure, once ``theta`` runs

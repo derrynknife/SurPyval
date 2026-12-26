@@ -632,6 +632,10 @@ running at one age.
        or if one is gathering with a rising shape for every cause and there are
        more failures than groups with one. *Open:* the other data with a
        gathering direction.
+   * - Weibull or Exponential, one cause, gamma, with
+       ``entry_selects="groups"``
+     - If no direction escapes, none is gathering, and for a Weibull some failure was
+       watched from the start (Theorem 21).
    * - Weibull or Exponential, one cause, with units inspected
      - None if a direction separates (Theorem 16). Enough for one: Theorems 17,
        17a and 18. ``maximum_exists`` says so by 16, 17 and 18.
@@ -1645,7 +1649,8 @@ What is not proven here
   and Theorem 7 is not shown. With ``"groups"`` neither is, and there are data
   with two peaks: an Exponential with a gamma frailty can have a peak at
   :math:`\theta = 0` and another at 0.64. Theorems 20 and 21 say when there is a best
-  answer; ``maximum_exists`` does not yet. Where every group entered late (Theorem
+  answer, and ``maximum_exists`` says so by 21 for the gamma. For the inverse Gaussian
+  it is known over each bounded range of the variance, and not over all. Where every group entered late (Theorem
   22) a fit that ran off, or whose far end is higher, says so, and no fit is shown to
   be the best.
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
