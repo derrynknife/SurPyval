@@ -237,27 +237,82 @@ def test_a_ph_peak_with_a_baseline_that_begins_before_the_first_failure():
     assert model.neg_ll() <= min(m.neg_ll() for m in starts) + 1e-6
 
 
-@pytest.mark.parametrize("name", ["ExpoWeibull", "GeneralizedGamma"])
-@pytest.mark.parametrize("slope", [0.08, -0.08])
-def test_a_family_is_no_worse_than_the_one_it_contains(name, slope):
-    # The one with a third shape stopped 2.5 below the Weibull it contains
+def _years(slope):
+    """Lives of log-logistic errors, by the year"""
     rng = np.random.default_rng(10)
     z = rng.integers(1995, 2025, 60) * 1.0
     error = rng.logistic(size=60) + slope * (z - 2010)
-    x = np.round(100 * np.exp(error / 2) + 0.01, 2)
-    inside = quietly(sp.WeibullPO, x, z)
-    model = quietly(sp.PO(getattr(sp, name)), x, z)
-    assert model.neg_ll() <= inside.neg_ll() + 1e-6
+    return np.round(100 * np.exp(error / 2) + 0.01, 2), z, np.zeros(60)
+
+
+def _small(seed):
+    """20 to 80 lives, a quarter of them censored, at a covariate about 0
+    (seeds 0 and 1 modulo 4), 30 or 300"""
+    rng = np.random.default_rng([90210, seed])
+    n = int(rng.choice([20, 40, 80]))
+    z = rng.normal(size=n).round(2)
+    error = [
+        rng.logistic(size=n),
+        rng.normal(size=n),
+        -rng.gumbel(size=n),
+    ][seed % 3]
+    x = np.exp(2 + 0.6 * error - 0.5 * z)
+    end = np.quantile(x, 0.75)
+    far = [0.0, 0.0, 30.0, 300.0][seed % 4]
+    return np.minimum(x, end), z + far, (x > end) * 1
+
+
+F_INSIDE = ("GeneralizedGamma", "LogLogistic")
+
+
+@pytest.mark.parametrize(
+    "kind, name, inner, sample, center",
+    [
+        # The one with a third shape stopped 2.5 below the Weibull
+        ("PO", "ExpoWeibull", ("Weibull",), _years(0.08), None),
+        ("PO", "ExpoWeibull", ("Weibull",), _years(-0.08), None),
+        ("PO", "GeneralizedGamma", ("Weibull",), _years(0.08), None),
+        ("PO", "GeneralizedGamma", ("Weibull",), _years(-0.08), None),
+        # The GeneralizedF stopped 0.28 to 1.4 below the GeneralizedGamma
+        ("PH", "GeneralizedF", F_INSIDE, _small(8), False),
+        ("PH", "GeneralizedF", F_INSIDE, _small(2), True),
+        ("PO", "GeneralizedF", F_INSIDE, _small(5), False),
+        pytest.param(
+            *("AFT", "GeneralizedF", F_INSIDE, _small(0), False),
+            marks=pytest.mark.slow,
+        ),
+    ],
+)
+def test_a_family_is_no_worse_than_the_one_it_contains(
+    kind, name, inner, sample, center
+):
+    x, z, c = sample
+    how = {} if center is None else {"center": center}
+    fits = [
+        quietly(getattr(sp, kind)(getattr(sp, one)), x, z, c=c, **how)
+        for one in (name, *inner)
+    ]
+    assert fits[0].neg_ll() <= min(m.neg_ll() for m in fits[1:]) + 1e-6
+
+
+def test_a_generalized_f_leaves_the_log_logistic():
+    # Its gradient in Q is 0 at a Q of exactly 0, where the search stayed, at
+    # 203.500 and 211.253
+    for seed, highest in ((9, 203.29742), (21, 210.61599)):
+        x, z, c = _small(seed)
+        model = quietly(sp.PO(sp.GeneralizedF), x, z, c=c, center=False)
+        assert model.neg_ll() <= highest + 1e-4
 
 
 def test_the_ways_a_family_contains_another():
     x = np.array([1.0, 3.0, 8.0, 20.0, 50.0])
     for name, kinds in _far_start._CONTAINED.items():
-        for inner, own in kinds.values():
+        for inner, own in (pair for pairs in kinds.values() for pair in pairs):
+            at = (9.0, 1.7) if inner != "GeneralizedGamma" else (2.0, 0.6, 0.4)
             np.testing.assert_allclose(
-                getattr(sp, name).sf(x, *own(9.0, 1.7)),
-                getattr(sp, inner).sf(x, 9.0, 1.7),
-                rtol=1e-12,
+                getattr(sp, name).sf(x, *own(*at)),
+                getattr(sp, inner).sf(x, *at),
+                rtol=1e-10,
             )
 
 

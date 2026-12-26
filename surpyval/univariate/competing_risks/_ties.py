@@ -397,19 +397,70 @@ def at_points_only(model: Any) -> bool:
     )
 
 
-def _at_risk(data: Any, t: npt.NDArray) -> npt.NDArray | None:
-    """The units at risk at the times ``t`` in the data a cause's model was
-    fitted to: those not gone before then that had entered. ``None`` where
-    the model keeps no such rows."""
+def _rows(model: Any) -> tuple | None:
+    """``(x, entry, n)``: the time, the entry and the count of each row the
+    cause's model was fitted to; a restored model keeps these
+    (:func:`at_risk_table`), not the data. ``None`` where it has neither,
+    or a row is a window."""
+    data = getattr(model, "data", None)
     if not isinstance(data, dict) or "x" not in data:
-        return None
+        table = getattr(model, "_at_risk_table", None)
+        if table is None:
+            return None
+        rows = [
+            (time, -np.inf if since is None else since, count)
+            for time, since, count in table
+        ]
+        return tuple(np.asarray(rows, dtype=float).T)
     x = np.asarray(data["x"], dtype=float)
     if x.ndim != 1:
         return None
-    n = np.asarray(data["n"], dtype=float)
     entry = np.asarray(data["t"], dtype=float)[:, 0]
-    here = (x >= t[:, None]) & (entry < t[:, None])
-    return (here * n).sum(axis=1)
+    return x, entry, np.asarray(data["n"], dtype=float)
+
+
+def _at_risk(rows: tuple, t: npt.NDArray) -> npt.NDArray:
+    """The units at risk at the times ``t``: those not gone before then
+    that had entered."""
+    x, entry, n = rows
+
+    def from_t_on(values: npt.NDArray) -> npt.NDArray:
+        order = np.argsort(values, kind="stable")
+        later = np.append(np.cumsum(n[order][::-1])[::-1], 0.0)
+        return later[np.searchsorted(values[order], t, side="left")]
+
+    # (all with x >= t, less those of them that had not entered before t)
+    return from_t_on(x) - from_t_on(entry)
+
+
+def at_risk_table(model: Any) -> list | None:
+    """The rows of a cause's data as far as the numbers at risk go,
+    ``[time, entry, count]`` (``None`` for no entry), to be saved with a
+    model, whose causes' data are not."""
+    rows = _rows(model)
+    if rows is None:
+        return None
+    x, entry, n = rows
+    pairs, which = np.unique(
+        np.column_stack([x, entry]), axis=0, return_inverse=True
+    )
+    total = np.bincount(np.ravel(which), weights=n)
+    return [
+        [float(a), float(b) if np.isfinite(b) else None, float(c)]
+        for (a, b), c in zip(pairs, total)
+    ]
+
+
+def _same_units(a: tuple, b: tuple, on_counts: bool) -> bool:
+    """Whether two causes' rows are of the same units: the same numbers at
+    risk at every time of either (at the whole numbers, where one of them
+    is on counts)."""
+    times = np.concatenate([a[0], b[0], a[1], b[1]])
+    times = times[np.isfinite(times)]
+    if on_counts:
+        times = np.floor(times)
+    times = np.unique(times)
+    return np.array_equal(_at_risk(a, times), _at_risk(b, times))
 
 
 def cross_covariance(
@@ -436,13 +487,16 @@ def cross_covariance(
         \frac{\partial h_b'}{1 - h_b} \right] V_b,
 
     :math:`V` each cause's own covariance. Causes fitted to different units
-    (their numbers at risk differ) are independent, and have none."""
+    (their numbers at risk differ) are independent, and have none. Where
+    the numbers at risk cannot be had (a window among a cause's rows, a
+    model saved without them) the term is left at 0, with a warning."""
     from surpyval.univariate.competing_risks._assembly import (
         central_differences,
     )
 
     at = ties.at
-    risk = [_at_risk(getattr(m, "data", None), at) for m in models]
+    rows = [_rows(m) for m in models]
+    unknown: list[int] = []
     slopes: dict[int, tuple[npt.NDArray, npt.NDArray]] = {}
 
     def slope(a: int) -> tuple[npt.NDArray, npt.NDArray]:
@@ -466,15 +520,31 @@ def cross_covariance(
     out = []
     for a in range(len(models)):
         for b in range(a + 1, len(models)):
-            n_a, n_b = risk[a], risk[b]
             both = (ties.proportion[:, a] > 0) & (ties.proportion[:, b] > 0)
-            if n_a is None or n_b is None or not both.any():
+            if not both.any():
                 continue
-            if not np.array_equal(n_a[both], n_b[both]):
+            of_a, of_b = rows[a], rows[b]
+            if of_a is None or of_b is None:
+                unknown += [a, b]
                 continue
+            on_counts = any(causes[k].first is not None for k in (a, b))
+            if not _same_units(of_a, of_b, on_counts):
+                continue
+            n_a = _at_risk(of_a, at)
             G_a, G_b = slope(a)[1], slope(b)[1]
             middle = (G_a[both] * n_a[both, None]).T @ G_b[both]
             out.append((a, b, -covs[a] @ middle @ covs[b]))
+    if unknown:
+        warnings.warn(
+            "Causes that can fail at the same instant are correlated, and "
+            "the term between them cannot be formed: a cause's data have "
+            "windows, or its model was saved without its numbers at risk. "
+            "It is taken as 0, so the standard errors and Wald bounds are "
+            "not to be relied on. Fit the causes together with this "
+            "model's fit, without windows, or use method='bootstrap'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
     return out
 
 

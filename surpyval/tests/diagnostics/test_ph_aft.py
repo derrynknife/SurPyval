@@ -859,3 +859,55 @@ def test_plot_draws_every_panel(meets_ph, shape_violation):
     fig = d.plot("common_shape")
     assert len(fig.axes[0].collections) == 2  # one level each
     plt.close(fig)
+
+
+def test_a_spline_baselines_advice_can_be_followed():
+    # It named PH(RoystonParmar).fit_tvc and AFT(RoystonParmar).fit, which
+    # there are not, and gave numpy's "setting an array element with a
+    # sequence" as why the second is not compared
+    z, t = _crossing(np.random.default_rng(11), 400)
+    c = (t > 3.0).astype(int)
+    model = sp.RoystonParmarPH.fit(np.minimum(t, 3.0), z[:, None], c=c)
+    d = model.diagnose()
+    (advice,) = (a for a in d.advice if a.check == "proportional_hazards")
+    assert "WeibullPH.fit_tvc" in advice and "LogNormalAFT.fit" in advice
+    assert "(RoystonParmar)" not in advice
+    (note,) = (n for n in d.notes if "left out" in n)
+    assert "there is no accelerated fit of a spline baseline" in note
+    ranked = ph_aft._aic_candidates(d._context, "PH")
+    assert ranked[0]["label"] == "RoystonParmarPH"
+
+
+@pytest.mark.parametrize("l1_ratio", [0.0, 1.0])
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
+def test_a_penalised_fit_is_not_given_likelihood_ratio_tests(name, l1_ratio):
+    # its report gave the tests of the unpenalised model
+    rng = np.random.default_rng(5)
+    Z = np.column_stack([rng.normal(size=120), rng.integers(0, 2, 120)])
+    x = 10 * np.exp(-0.5 * Z[:, 0]) * rng.weibull(1.5, 120)
+    c = (x > 15).astype(int)
+    x = np.minimum(x, 15)
+    fitter = getattr(sp, name)
+    m = _quiet(fitter.fit, x, Z, c=c, penalizer=0.05, l1_ratio=l1_ratio)
+    with pytest.raises(ValueError, match="not available for a penalised"):
+        m.likelihood_ratio_test()
+    if name == "WeibullPO":
+        # (every check of the family is one of those tests)
+        with pytest.raises(ValueError, match="fitted with a penalty"):
+            m.diagnose()
+        return
+    d = m.diagnose()
+    assert not d.table["test"].str.contains("likelihood-ratio").any()
+    assert d.table["p"].isna().all()
+    assert "influence" not in set(d.table["check"])
+    kept = {"baseline_distribution", "outliers", "calibration"}
+    if name == "LogNormalAFT":
+        kept = {"error_distribution", "calibration"}
+    assert set(d.table["check"]) == kept
+    said = [n for n in d.notes if n.startswith("Left out, because")]
+    assert len(said) == 1 and f"diagnose {name}.fit " in said[0]
+    assert not any("the likelihood-ratio test of" in n for n in d.notes)
+    d.plot(n_boot=0)
+    import matplotlib.pyplot as plt
+
+    plt.close("all")

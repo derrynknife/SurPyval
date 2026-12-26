@@ -399,13 +399,24 @@ estimate :math:`\pm` *t* standard errors instead); ``bound="lower"`` or
 (the default 0.05 gives 95% bounds). The variance behind them is the
 jackknife one, each item left out in turn, which allows for items differing
 in their rates (see :doc:`Recurrent Event Analysis`), with Student's t on
-the items less one. That holds its level with few items far better than the
-Lawless-Nadeau robust variance with the normal quantile, which R's
-``reda::mcf`` and SurPyval before 0.36 give and ``variance="robust"`` asks
-for: with 5 items a 95% interval of the robust kind held 66% to 92% of the
-time in simulations, the default 89% to 98%. Where only about a tenth of
-the items are still watched, the default held 87% to 94% with 5 to 10
-items; the bounds are pointwise (``mcf_cb``'s notes give the numbers).
+Bell and McCaffrey's count of its degrees of freedom at each age, a number
+of the risk sets alone: the items less one where every item is watched
+throughout, fewer where the age is reached by a few. That holds its level
+with few items far better than the Lawless-Nadeau robust variance with the
+normal quantile, which R's ``reda::mcf`` and SurPyval before 0.36 give and
+``variance="robust"`` asks for: with 5 items a 95% interval of the robust
+kind held 65% to 92% of the time in simulations, the default 93% to 100%.
+Where only about a tenth of the items are still watched, the default held
+92% to 100% with 5 to 10 items, and over a long stretch watched by 3 or 5
+of up to 30 items 94% to 98%; the bounds are pointwise (``mcf_cb``'s notes
+give the numbers).
+From the first event at which one item alone is still watched the bounds
+are NaN, with a warning saying from which age: that item's events tell
+nothing of how the items differ, and an interval would keep its width
+while the MCF rises on its steps alone. With two items left the count is
+about one: the interval held 90% to 100% of the time in the study, but it
+is wide and says little; just after the others leave it can be short,
+where neither of the two has had an event since.
 ``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
 percentile bounds instead: the items are drawn with replacement, each with all its events, and the
 MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept

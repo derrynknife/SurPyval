@@ -27,7 +27,7 @@ from surpyval.recurrent.nonparametric.mcf import (
     NonParametricCounting,
     _lawless_nadeau_var,
     _observation_origin,
-    count_items,
+    set_jackknife,
 )
 from surpyval.serialisation import (
     Codec,
@@ -86,10 +86,7 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
-    model.var_jackknife = _lawless_nadeau_var(
-        data, x, r, d, counted=label_mask(data.e, cause), jackknife=True
-    )
-    model.n_items = count_items(data)
+    set_jackknife(model, data, counted=label_mask(data.e, cause))
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.
@@ -209,6 +206,9 @@ class CauseSpecificMCF(SerialisableMixin):
     >>> model.mcf([4, 10], "seal")
     array([1.5, 2. ])
     """
+
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
@@ -334,9 +334,9 @@ class CauseSpecificMCF(SerialisableMixin):
         ``event``; ``kwargs`` are those of
         ``NonParametricCounting.mcf_cb``, and so is ``method``:
         ``'wald'`` (the default) is its Wald interval, by default with the
-        cause's jackknife variance and Student's t on the items less one
-        (``variance='robust'``: the Lawless-Nadeau variance with the
-        normal quantile); ``'bootstrap'``
+        cause's jackknife variance and Student's t on its count, from the
+        risk sets and the cause's own steps (``variance='robust'``: the
+        Lawless-Nadeau variance with the normal quantile); ``'bootstrap'``
         the case bootstrap's percentile interval, the items (with all
         their rows, of every cause) drawn with replacement and the
         cause's MCF refitted to each resample (Cook and Lawless 2007,

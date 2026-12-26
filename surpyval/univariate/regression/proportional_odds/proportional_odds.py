@@ -896,6 +896,59 @@ class ProportionalOddsModel(
         # which the baseline counts at each time.
         return float(np.sum(self.d))
 
+    def likelihood_ratio_test(self) -> dict:
+        """
+        The global likelihood-ratio test of the model: do the covariates,
+        taken together, explain anything? It compares the fit with the one
+        in which every coefficient is 0, the baseline odds alone,
+        re-estimated on the same rows: twice the gain in the log-likelihood
+        is chi-squared on as many degrees of freedom as there are estimated
+        coefficients when none has an effect (the baseline profiled out;
+        Murphy and van der Vaart 2000).
+
+        Returns
+        -------
+        dict
+            ``{"statistic", "df", "p_value", "log_likelihood",
+            "log_likelihood_null"}``.
+
+        Raises
+        ------
+        ValueError
+            For a model that does not keep its data (restored from a dict,
+            or built with :meth:`with_params`), a penalised fit, or one with
+            no estimated coefficient.
+
+        Examples
+        --------
+        >>> from surpyval import ProportionalOdds
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static()
+        >>> x, c = df["week"].values, 1 - df["arrest"].values
+        >>> model = ProportionalOdds.fit(x, df[["fin", "age", "prio"]], c=c)
+        >>> res = model.likelihood_ratio_test()
+        >>> round(res["statistic"], 2), res["df"]
+        (27.23, 3)
+        """
+        from .._global_test import lr_test_result
+        from .._penalised import refuse_lr_test
+
+        refuse_lr_test(self)
+        data = self._fit_data
+        if data is None:
+            raise ValueError(
+                "likelihood_ratio_test fits the model without covariates to "
+                "the data, which a model restored from a dict, or built with "
+                "with_params, does not keep. Call it on the fitted model."
+            )
+        x, c, n, tl = (data[k] for k in ("x", "c", "n", "tl"))
+        lik = _POLikelihood(x, c, n, tl, np.zeros((x.size, 0)))
+        with np.errstate(all="ignore"):
+            _, null = _inner(lik, np.zeros(0), lik.start(x, n, tl), 1e-12)
+        return lr_test_result(
+            self.log_likelihood, float(null["value"]), int(self._ic_k())
+        )
+
     # -- inference -------------------------------------------------------
 
     def covariance(self) -> npt.NDArray:

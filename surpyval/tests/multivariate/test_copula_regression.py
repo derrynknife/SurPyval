@@ -480,6 +480,9 @@ def test_the_shapes_of_a_prediction(follows):
     assert follows.cb(points[:2], Z, zd).shape == (2, 2)
     assert follows.kendall_tau(rows).shape == (3,)
     assert follows.kendall_tau_cb(rows).shape == (3, 2)
+    rho = follows.spearman_rho_cb(rows)
+    assert rho.shape == (3, 2)
+    assert np.all(rho[:, 0] < follows.spearman_rho(rows))
 
 
 # -- the bounds --------------------------------------------------------------
@@ -558,6 +561,71 @@ def test_the_bounds_of_every_kind_hold_the_estimate(pairs):
         ):
             assert bounds.shape == (2,)
             assert bounds[0] < estimate < bounds[1], method
+
+
+def _rho_by_hand(copula, theta):
+    """Spearman's rho, ``12`` times the mean of ``C(u, v)`` less 3."""
+    x, w = np.polynomial.legendre.leggauss(200)
+    x, w = (x + 1) / 2, w / 2
+    u, v = np.meshgrid(x, x)
+    with np.errstate(all="ignore"):
+        return 12 * float(w @ copula(u, v, theta) @ w) - 3
+
+
+@pytest.mark.parametrize("family", ["Clayton", "Gaussian"])
+def test_the_bounds_of_spearman_s_rho_are_the_parameter_s(pairs, family):
+    """Rho rises with the parameter, whose bounds are its own carried
+    through: by Pearson's formula for the Gaussian copula, by the integral
+    of the copula for Clayton's."""
+    x, Z, c = (a[:60] for a in pairs)
+    model = CopulaRegression.fit(
+        x,
+        Z=[Z, Z],
+        c=c,
+        copula={"Clayton": Clayton, "Gaussian": Gaussian}[family],
+        margins=PH,
+    )
+    name = model.parameter_names[0]
+
+    def rho(theta):
+        if family == "Gaussian":
+            return 6 / np.pi * np.arcsin(theta / 2)
+        return _rho_by_hand(clayton, theta)
+
+    assert model.spearman_rho() == pytest.approx(
+        rho(model.params[0]), abs=1e-5
+    )
+    options = dict(n_boot=40, random_state=3)
+    for method in ("wald", "lr"):
+        ends = model.param_cb(name, method=method)
+        got = model.spearman_rho_cb(method=method)
+        np.testing.assert_allclose(got, [rho(t) for t in ends], atol=1e-5)
+        upper = model.spearman_rho_cb(
+            alpha_ci=0.025, bound="upper", method=method
+        )
+        assert np.ndim(upper) == 0
+        assert upper == pytest.approx(got[1], rel=1e-5)
+    for method in ("bootstrap", "bca"):
+        low, high = model.spearman_rho_cb(method=method, **options)
+        assert low < model.spearman_rho() < high
+
+
+def test_the_bounds_of_spearman_s_rho_of_other_shapes():
+    # a rotated copula's rho falls as its parameter rises
+    x, Z = simulate(Clayton.rotated(90), 1.5, 80, 7)
+    model = CopulaRegression.fit(
+        x, Z=[Z, Z], copula=Clayton.rotated(90), margins=PH
+    )
+    ends = model.param_cb("theta")
+    got = model.spearman_rho_cb()
+    np.testing.assert_allclose(
+        got, [-_rho_by_hand(clayton, t) for t in ends[::-1]], atol=1e-4
+    )
+    assert got[0] < model.spearman_rho() < got[1] < 0
+    lower = model.spearman_rho_cb(alpha_ci=0.025, bound="lower")
+    assert lower == pytest.approx(got[0])
+    alone = CopulaRegression.fit(x, Z=[Z, Z], copula=Independence, margins=PH)
+    np.testing.assert_array_equal(alone.spearman_rho_cb(), [0.0, 0.0])
 
 
 def test_a_marginal_bound_is_the_joint_one_at_the_others_start(model):

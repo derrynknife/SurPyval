@@ -164,8 +164,8 @@ The hazard falls back at every grease and climbs until the next, while the
 machine as a whole goes on ageing.
 
 Every bound (``param_cb``, ``cb``, ``cb_at_interval``,
-``quantile_cb_at_interval``, ``interval_effect_cb``, ``ageing_rate_cb``)
-is Wald by default. ``method="lr"`` gives the likelihood-ratio bound, and
+``quantile_cb_at_interval``, ``mean_cb_at_interval``, ``interval_effect_cb``,
+``ageing_rate_cb``) is Wald by default. ``method="lr"`` gives the likelihood-ratio bound, and
 ``method="bootstrap"`` or ``"bca"`` resamples the items, each with its
 services.
 

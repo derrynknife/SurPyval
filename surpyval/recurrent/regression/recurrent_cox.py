@@ -1375,7 +1375,18 @@ class RecurrentCoxModel(SerialisableMixin):
                     _FITTER_NAME.get(self.kind, "the recurrent fitter")
                 )
             )
-        return self.cox.diagnose(*args, **kwargs)
+        found = self.cox.diagnose(*args, **kwargs)
+        # (the Cox model's note is of its own summary's arguments)
+        found.notes = [
+            (
+                "Robust standard errors: summary() gives them, clustered by "
+                "item (the rows of an item are not independent)."
+                if note.startswith("Robust standard errors:")
+                else note
+            )
+            for note in found.notes
+        ]
+        return found
 
     def plot(self, ax: Any = None) -> Any:
         """

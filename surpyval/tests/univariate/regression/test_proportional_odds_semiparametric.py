@@ -544,3 +544,41 @@ def test_a_covariate_that_no_failure_is_compared_on_is_aliased():
         model = sp.ProportionalOdds.fit(x, [0, 0, 0, 1, 0], c=c, tl=tl)
     assert np.isnan(model.beta).all()
     assert np.isfinite(model.sf([4.0], [0.0])).all()
+
+
+def test_likelihood_ratio_test_is_against_the_baseline_alone():
+    rng = np.random.default_rng(5)
+    Z = np.column_stack([rng.integers(0, 2, 80), rng.normal(size=80)])
+    x = np.exp(rng.logistic(size=80) + Z @ [0.8, -0.3]).round(2) + 0.01
+    c = (rng.random(80) < 0.25).astype(int)
+    tl = np.where(rng.random(80) < 0.3, x / 2, 0.0)
+    for given in ({"c": c}, {"c": c, "tl": tl}, {"c": c, "center": True}):
+        model = sp.ProportionalOdds.fit(x, Z, **given)
+        found = model.likelihood_ratio_test()
+        # A constant column is aliased: that fit is the baseline alone
+        with pytest.warns(UserWarning, match="constant"):
+            null = sp.ProportionalOdds.fit(x, np.ones(80), **given)
+        want = 2 * (model.log_likelihood - null.log_likelihood)
+        assert found["statistic"] == pytest.approx(want, rel=1e-8)
+        assert found["log_likelihood_null"] == pytest.approx(
+            null.log_likelihood, rel=1e-10
+        )
+        assert found["df"] == 2
+        with pytest.raises(ValueError, match="no estimated covariate"):
+            null.likelihood_ratio_test()
+    # For one coefficient it is the profile's deviance at 0
+    one = sp.ProportionalOdds.fit(x, Z[:, 0], c=c)
+    at_0 = one._lr_region().neg_ll(np.zeros(1))
+    assert one.likelihood_ratio_test()["statistic"] == pytest.approx(
+        2 * (at_0 + one.log_likelihood), rel=1e-8
+    )
+    for other in (
+        ProportionalOddsModel.from_dict(one.to_dict()),
+        one.with_params([0.3]),
+    ):
+        with pytest.raises(ValueError, match="Call it on the fitted model"):
+            other.likelihood_ratio_test()
+    with pytest.raises(ValueError, match="not available for a penalised"):
+        sp.ProportionalOdds.fit(
+            x, Z, c=c, penalizer=1.0
+        ).likelihood_ratio_test()

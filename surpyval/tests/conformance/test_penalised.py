@@ -260,6 +260,43 @@ def test_large_lasso_penalty_sets_every_coefficient_to_zero(case):
     np.testing.assert_array_equal(case.coefficients(model), 0.0)
 
 
+def _named_kinds(case, model, name, **options):
+    """The kinds of bound that the refusal of ``name`` with ``options``
+    says to use, or None where it gives a bound."""
+    method = getattr(model, name)
+    needed = {"x": 5.0, "p": 0.1, "tau": 5.0, "given": 1.0, "name": "coef_0"}
+    asked = {
+        k: needed.get(k)
+        for k, p in inspect.signature(method).parameters.items()
+        if k in needed and p.default is inspect.Parameter.empty
+    }
+    if "Z" in inspect.signature(method).parameters:
+        asked["Z"] = np.zeros(np.size(case.coefficients(model)))
+    try:
+        method(**asked, **options)
+    except ValueError as error:
+        return set(re.findall(r"method='(\w+)'", str(error)))
+    return None
+
+
+@pytest.mark.parametrize("case", CASES, ids=IDS)
+def test_no_refusal_of_a_bound_names_another_refused(case, fitted):
+    # FineGray's Wald bound was sent to the bootstrap, refused as well
+    model = fitted[case.name]
+    for name in ("cb", "quantile_cb", "mean_cb", "param_cb", "cs_cb"):
+        method = getattr(model, name, None)
+        if (
+            method is None
+            or "method" not in inspect.signature(method).parameters
+        ):
+            continue
+        for kind in ("wald", "lr", "bootstrap"):
+            named = _named_kinds(case, model, name, method=kind) or ()
+            for other in named:
+                again = _named_kinds(case, model, name, method=other)
+                assert again is None, f"{name}: {kind} -> {other}"
+
+
 # ---------------------------------------------------------------------------
 # A fit that takes no penalty
 # ---------------------------------------------------------------------------
