@@ -36,3 +36,6 @@ under `surpyval/univariate/`; `fitters/` is `parametric/fitters/`.
 | 22 | groups | `regression/cox_aalen/cox_aalen.py`, `_groups` | as many distinct rows as columns, the constant among them |
 | 23 | the primal less the dual | `level_gaps`, `_dual` | the model's own coefficients, not only a refit's |
 | 24 | the root of a piece | `root_beside` | the sign: `beta` is minus the slope of the page |
+| 25 | the fit in a window, by the planes of the likelihood | `fitters/spacings_proof.py`, `prove_in_window` | the condition on the middles of the rows is not used by the code |
+| 26 | the ceiling with one number | `fitters/squares_proof.py`, `_along` | `z` is `log(rate)` and a constant, with `b` 1 or 2 |
+| all | which theorem a claim names | `_other_theorems.py` | a window, an offset, a held value: each asked for |

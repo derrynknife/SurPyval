@@ -509,13 +509,13 @@ the failures at one age there is no best Uniform if :math:`N > 1`, as the
 measure is :math:`(1 - N) \log t` along :math:`p = q`, and a whole line of them
 if :math:`N = 1`.
 
-**Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be seen
-only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age, or
-half its square, and* :math:`y_l < y_r \le \infty` *its values at the two ends,
-and let there be some exact failure inside. The measure has one peak at most.
-If* :math:`y_r = \infty` *there is exactly one best answer. If not, there is
-exactly one if the mean, over the made-up rows, of the middle of the range of*
-:math:`y` *that each row allows is below* :math:`(y_l + y_r) / 2`, *and none
+**Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be
+seen only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age,
+or half its square, and* :math:`y_l < y_r \le \infty` *its values at the two
+ends, and let there be some exact failure inside. The measure has one peak at
+most. If* :math:`y_r = \infty` *there is exactly one best answer. If not, there
+is exactly one if the mean, over the made-up rows, of the middle of the range
+of* :math:`y` *that each row allows is below* :math:`(y_l + y_r) / 2`, *and none
 otherwise.*
 
 *Proof.* With :math:`W = y_r - y_l` and :math:`k(w) = \log(1 - e^{-\lambda w})`,
@@ -1302,6 +1302,28 @@ solving one linear equation on each. So there is neither existence, nor one
 answer, nor **convergence**. **Not proven:** a condition on the data under which
 there is a solution. For the fit in hand the linear system of its own piece is
 solved, and the distance between its solution and the fit is given.
+
+
+What each theorem allows
+------------------------
+
+The fit names a theorem only where what was fitted is what the theorem speaks
+of. Any other fit says "argued", or "not known".
+
+- *Counts* :math:`n`: all of the theorems. A row with a count is that many
+  units.
+- *Weights* that are not counts: none. These methods and regressions refuse
+  them.
+- *A window* (``t``, ``tl``, ``tr``): Theorem 25, and the plots of Theorems 1 to
+  3, which take the plotted positions as they are given. Moments and least
+  squares refuse it.
+- *An offset*: Theorems 2, 3, 5 and 10 to 15.
+- *A parameter held at a value*: only that a fit by spacings is the best on what
+  is left (Theorem 6 and the paragraph on it). That there is a best answer is
+  then not claimed by a theorem.
+- *Units withdrawn before the first failure*: Theorem 16 says when.
+- *A penalty* on an AdditiveHazards fit: none.
+- *Ties*: all. Theorem 22 is with Breslow's rule, which is the one that it uses.
 
 
 What is not proven here

@@ -152,3 +152,43 @@ def test_a_plot_with_two_ages_of_failure_keeps_its_numbers():
         [1, 2, 3, 4], c=[0, 1, 0, 1], how="MPP", on_d_is_0=True
     )
     assert model.params == pytest.approx([5.56517038, 0.9077824], rel=1e-7)
+
+
+_PAGE = "proofs/other_measures: "
+
+
+@pytest.mark.parametrize(
+    "name, options, fit_by, exists_by",
+    [
+        ("Weibull", dict(how="MPS"), "Theorem 6", "Theorem 7"),
+        ("Weibull", dict(how="MPS", fixed={"beta": 2.0}), "Theorem 6", ""),
+        ("Weibull", dict(how="MPS", tl=5.0), "", None),
+        ("Weibull", dict(how="MPS", tl=9.0, offset=True), "", None),
+        ("Exponential", dict(how="MPS"), "Theorem 8", "Theorem 8"),
+        ("Exponential", dict(how="MPS", tl=5.0), "Theorem 25", "Theorem 25"),
+        ("BirnbaumSaunders", dict(how="MPS"), "", ""),
+        ("Weibull", dict(how="MSE"), "Theorem 18", "Theorem 16"),
+        ("Weibull", dict(how="MSE", fixed={"beta": 2.0}), "", None),
+        ("Weibull", dict(how="MSE", offset=True), "", None),
+        ("Weibull", dict(how="MOM"), "", "Theorem 4"),
+        ("Weibull", dict(how="MOM", fixed={"beta": 2.0}), "", None),
+    ],
+)
+def test_a_theorem_is_named_only_of_what_it_speaks_of(
+    name, options, fit_by, exists_by
+):
+    # A window, an offset or a held value is another model's measure
+    model, _ = _fit(name, RIGHT, **options)
+    found = model.maximum_check()
+    assert found.theorem == (_PAGE + fit_by if fit_by else "")
+    if exists_by is None:
+        assert (found.status, found.maximum_exists) == ("not known", None)
+    else:
+        want = _PAGE + exists_by if exists_by else ""
+        assert found.exists_theorem == want
+
+
+@pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
+def test_weights_that_are_no_counts_are_refused(how):
+    with pytest.raises(ValueError, match="weights"):
+        sp.Weibull.fit(RIGHT, w=[1, 2, 0.5, 1, 3, 1], how=how)
