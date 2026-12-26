@@ -407,6 +407,10 @@ for: with 5 items a 95% interval of the robust kind held 66% to 92% of the
 time in simulations, the default 89% to 98%. Where only about a tenth of
 the items are still watched, the default held 87% to 94% with 5 to 10
 items; the bounds are pointwise (``mcf_cb``'s notes give the numbers).
+From the first event at which one item alone is still watched the bounds
+are NaN, with a warning saying from which age: that item's events tell
+nothing of how the items differ, and an interval would keep its width
+while the MCF rises on its steps alone.
 ``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
 percentile bounds instead: the items are drawn with replacement, each with all its events, and the
 MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept

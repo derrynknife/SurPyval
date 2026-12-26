@@ -27,7 +27,7 @@ from surpyval.recurrent.nonparametric.mcf import (
     NonParametricCounting,
     _lawless_nadeau_var,
     _observation_origin,
-    count_items,
+    _set_jackknife,
 )
 from surpyval.serialisation import (
     Codec,
@@ -86,10 +86,7 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
-    model.var_jackknife = _lawless_nadeau_var(
-        data, x, r, d, counted=label_mask(data.e, cause), jackknife=True
-    )
-    model.n_items = count_items(data)
+    _set_jackknife(model, data, counted=label_mask(data.e, cause))
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.

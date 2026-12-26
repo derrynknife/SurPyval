@@ -277,11 +277,18 @@ class NonParametricCounting(
     var: npt.NDArray | None
     #: The jackknife variance of the MCF (the items left out one at a time;
     #: :func:`_lawless_nadeau_var`), that ``mcf_cb``'s default interval
-    #: reads with t on ``n_items - 1`` degrees of freedom; ``None`` where
-    #: the model carries no per-item data (``from_xrd``, a simulation).
+    #: reads with Student's t on ``df_jackknife``; ``None`` where the model
+    #: carries no per-item data (``from_xrd``, a simulation).
     var_jackknife: npt.NDArray | None = None
+    #: The degrees of freedom of ``var_jackknife``'s t quantile at each
+    #: of the model's times: ``n_items - 1``.
+    df_jackknife: npt.NDArray | None = None
     #: The items (clusters) the MCF is told from, with ``var_jackknife``.
     n_items: int | None = None
+    #: The first event time at which one item alone was at risk, from
+    #: which the spread of the items' counts, and so every bound, is not
+    #: known; ``None`` where two or more were at every event.
+    lone_from: float | None = None
     #: The fitted histories as a SurpyvalData with units i
     #: (``_event_data`` keeps what the fits work on).
     data = RecurrentData()
@@ -319,7 +326,9 @@ class NonParametricCounting(
         Field("var", Codec(ARRAY.dump, _variance)),
         # (since 0.36: a dict saved before reads with the robust variance)
         Field("var_jackknife", Codec(ARRAY.dump, _variance), optional=True),
+        Field("df_jackknife", Codec(ARRAY.dump, _variance), optional=True),
         Field("n_items", INT, optional=True),
+        Field("lone_from", FLOAT, optional=True),
         Field("origin", FLOAT, default=0.0),
         SUPPORT,
     )
@@ -609,6 +618,15 @@ class NonParametricCounting(
           same number; besides the data sets where every item has left
           before that age (up to 73% and 61% at the latest ages).
 
+        From the first event at which one item alone is still watched
+        (``lone_from``) every bound is NaN, the bootstrap's too, with one
+        warning saying from which age: that item's events tell nothing of
+        how the items' counts differ, which the bounds are told from, and
+        an interval would keep its width there while the MCF rises on that
+        one item's steps. ``variance='robust'``, asked by name, keeps R's
+        ``reda`` numbers there, with a warning that they are too narrow.
+        Plots draw no bounds past it.
+
         The bounds are pointwise, one time at a time: there is no band
         over all ages.
         """
@@ -659,18 +677,21 @@ class NonParametricCounting(
             )
             return self._within_support(
                 x,
-                lambda q: self._known_bounds(
+                lambda q: self._alone(
                     q,
-                    self._bootstrap_mcf_cb(
+                    self._known_bounds(
                         q,
-                        resampling,
-                        bound,
+                        self._bootstrap_mcf_cb(
+                            q,
+                            resampling,
+                            bound,
+                            interp,
+                            alpha_ci,
+                            n_boot,
+                            random_state,
+                        ),
                         interp,
-                        alpha_ci,
-                        n_boot,
-                        random_state,
                     ),
-                    interp,
                 ),
             )
         from surpyval.utils.removed_names import removed_value
@@ -683,23 +704,76 @@ class NonParametricCounting(
             "0.31",
         )
         var, df = self._wald_variance(variance, dist)
+        robust = var is self.var
         return self._within_support(
             x,
-            lambda q: self._known_bounds(
+            lambda q: self._alone(
                 q,
-                self._mcf_cb(q, bound, interp, alpha_ci, bound_type, var, df),
-                interp,
-                var,
+                self._known_bounds(
+                    q,
+                    self._mcf_cb(
+                        q, bound, interp, alpha_ci, bound_type, var, df
+                    ),
+                    interp,
+                    var,
+                ),
+                keep=robust and variance == "robust",
             ),
         )
 
+    def _alone(
+        self, x: npt.ArrayLike, out: npt.NDArray, keep: bool = False
+    ) -> npt.NDArray:
+        """The bounds ``out`` at ``x``, NaN, with a warning, from the
+        first event at which one item alone was at risk (``lone_from``):
+        from there its events tell nothing of how the items' counts
+        differ, the MCF rises and an interval would keep its width (the
+        bootstrap's too: the lone item's steps are the same in every
+        resample that has it). ``keep``: ``variance='robust'`` asked by
+        name, whose numbers, R's ``reda``'s, stay, with a warning of their
+        own."""
+        lone = self.lone_from
+        if lone is None:
+            return out
+        q = np.atleast_1d(np.asarray(x, dtype=float))
+        past = q >= lone
+        if not past.any():
+            return out
+        shown = f"{lone:g}"
+        if keep:
+            warnings.warn(
+                f"From {shown} on, where one item alone is still watched, "
+                "variance='robust' keeps R's reda bounds, as asked: they are "
+                "told from that one item's own steps, and are too narrow, "
+                f"for nothing is known there of how the items differ "
+                f"({int(past.sum())} of the {past.size} time(s)). Leave "
+                "variance out for NaN there, or stop before "
+                f"{shown}.",
+                stacklevel=caller_stacklevel(),
+            )
+            return out
+        out = np.array(out, dtype=float)
+        out[past] = np.nan
+        warnings.warn(
+            f"{_FLAT} from {shown} on ({int(past.sum())} of the "
+            f"{past.size} time(s)): from that event one item alone is "
+            "still watched, so nothing is known of how the items' counts "
+            "differ, which the bounds are told from. Stop before "
+            f"{shown}, the last stretch with two items or more, or, if "
+            "the events follow a Poisson process, fit one (HPP or "
+            "CrowAMSAA) and read its cif_cb.",
+            stacklevel=caller_stacklevel(),
+        )
+        return out
+
     def _wald_variance(
         self, variance: str | None, dist: str | None
-    ) -> tuple[npt.NDArray | None, float | None]:
+    ) -> tuple[npt.NDArray | None, npt.NDArray | None]:
         """The variance of the Wald bounds and the degrees of freedom of
-        their t quantile (``None`` for z): the jackknife one on ``n_items
-        - 1`` where the model has it (the default), else the stored
-        variance (Lawless-Nadeau, or ``from_xrd``'s per step) with z."""
+        their t quantile at each time (``None`` for z): the jackknife one
+        on its count, ``df_jackknife``, where the model has it (the
+        default), else the stored variance (Lawless-Nadeau, or
+        ``from_xrd``'s per step) with z."""
         if variance is not None:
             check_option("variance", variance, ("jackknife", "robust"))
         if dist is not None:
@@ -713,8 +787,8 @@ class NonParametricCounting(
                 "default bounds (variance='jackknife') use Student's t on "
                 "the items less one; dist='z' asks for the normal quantile.",
             )
-        n_items = self.n_items
-        have = self.var_jackknife is not None and n_items is not None
+        count = self.df_jackknife
+        have = self.var_jackknife is not None and count is not None
         if variance == "jackknife" and not have:
             raise ValueError(
                 "variance='jackknife' needs the per-item data the model was "
@@ -722,10 +796,14 @@ class NonParametricCounting(
                 "simulation, or a dict saved before 0.36). Use "
                 "variance='robust', the variance it holds."
             )
-        if variance == "robust" or n_items is None:
+        if variance == "robust" or not have:
             return self.var, None
-        df = None if dist == "z" else float(max(int(n_items) - 1, 1))
-        return self.var_jackknife, df
+        if dist == "z":
+            return self.var_jackknife, None
+        # (no count where the variance is 0, before the first event or
+        # where the items do not differ: any will do there)
+        count = np.asarray(count, dtype=float)
+        return self.var_jackknife, np.where(np.isfinite(count), count, 1.0)
 
     def _drawn_bounds(self, alpha_ci: float) -> npt.NDArray | None:
         """The bounds a plot draws, at each of the model's times: without
@@ -808,16 +886,18 @@ class NonParametricCounting(
         alpha_ci: float,
         bound_type: str,
         var: npt.NDArray | None,
-        df: float | None,
+        df: npt.NDArray | None,
     ) -> npt.NDArray:
         # ``mcf_cb`` without the bounds (see ``set_support``): the variance
-        # ``var`` with Student's t on ``df`` degrees of freedom, or the
-        # normal quantile where ``df`` is None.
+        # ``var`` with Student's t on ``df`` degrees of freedom at each of
+        # the model's times, or the normal quantile where ``df`` is None.
         check_option("bound_type", bound_type, ("log", "plain"))
         x = np.atleast_1d(np.asarray(x, dtype=float))
 
-        def quantile(p: float) -> float:
-            return float(norm.ppf(p) if df is None else student.ppf(p, df))
+        def quantile(p: float) -> Any:
+            if df is None:
+                return float(norm.ppf(p))
+            return student.ppf(p, np.asarray(df, dtype=float))
 
         stat: float | npt.NDArray
         if bound in ["upper", "lower"]:
@@ -1042,10 +1122,7 @@ class NonParametricCounting(
         """
         out = self._point_estimate(data)
         out.var = _lawless_nadeau_var(data, out.x, out.r, out.d)
-        out.var_jackknife = _lawless_nadeau_var(
-            data, out.x, out.r, out.d, jackknife=True
-        )
-        out.n_items = count_items(data)
+        _set_jackknife(out, data)
         return out
 
     def _point_estimate(self, data: EventHistoryData) -> NonParametricCounting:
@@ -1177,6 +1254,29 @@ def count_items(data: EventHistoryData) -> int:
     return len({window_map[k][0] if k in window_map else k for k in data.ids})
 
 
+def _set_jackknife(
+    model: Any, data: EventHistoryData, counted: npt.NDArray | None = None
+) -> None:
+    """Give a fitted MCF ``model`` its jackknife variance, its count of
+    degrees of freedom at each time, its items and the first event at
+    which one item alone was at risk (``lone_from``); ``counted`` as for
+    :func:`_lawless_nadeau_var`."""
+    var, at_risk = _lawless_nadeau_var(
+        data,
+        model.x,
+        model.r,
+        model.d,
+        counted=counted,
+        jackknife=True,
+        moments=True,
+    )
+    model.var_jackknife = var
+    model.n_items = count_items(data)
+    model.df_jackknife = np.full(var.size, float(max(model.n_items - 1, 1)))
+    lone = np.flatnonzero((np.asarray(model.d) > 0) & (at_risk == 1))
+    model.lone_from = float(model.x[lone[0]]) if lone.size else None
+
+
 def _lawless_nadeau_var(
     data: EventHistoryData,
     x: npt.NDArray,
@@ -1184,9 +1284,12 @@ def _lawless_nadeau_var(
     d: npt.NDArray,
     counted: npt.NDArray | None = None,
     jackknife: bool = False,
-) -> npt.NDArray:
+    moments: bool = False,
+) -> Any:
     """The Lawless-Nadeau robust variance of the Nelson-Aalen MCF, or
-    (``jackknife=True``) its jackknife variance.
+    (``jackknife=True``) its jackknife variance; with ``moments=True``,
+    ``(variance, at_risk)``: also the number of items (clusters) at risk
+    at each time.
 
     With :math:`\\delta_k(t)` item ``k``'s at-risk indicator,
     :math:`n_k(t)` its events at ``t`` and :math:`\\hat{m}(t) = d(t)/r(t)`
@@ -1300,7 +1403,8 @@ def _lawless_nadeau_var(
         ]
     )
     if where.size == 0:
-        return np.zeros(m)
+        empty = np.zeros(m)
+        return (empty, empty) if moments else empty
     # Each cluster's state after each of its changes, in time order: a
     # running sum within each cluster, taken a step at a time across all
     # clusters at once (a cumsum over every cluster, less its value at
@@ -1340,6 +1444,14 @@ def _lawless_nadeau_var(
             where, alpha * alpha - alpha_prev * alpha_prev, minlength=m
         ),
     ]
+    # (the clusters at risk: those with a window open)
+    at_risk = np.cumsum(
+        np.bincount(
+            where,
+            (alpha > 0).astype(float) - (alpha_prev > 0).astype(float),
+            minlength=m,
+        )
+    )
     if starts.size > 1:
         # Each cluster's state carried into a block (after its last
         # change before the block starts) moves to the new centre there.
@@ -1368,4 +1480,6 @@ def _lawless_nadeau_var(
     if jackknife:
         n = len(keys)
         total = total * ((n - 1) / n if n > 1 else 0.0)
+    if moments:
+        return total, at_risk
     return total

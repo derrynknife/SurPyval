@@ -78,7 +78,7 @@ def test_mcf_normal_bounds_are_estimate_plus_minus_z_se():
 def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
     """Every item watched to the same end: the jackknife variance is
     ``n / (n - 1)`` times the Lawless-Nadeau one, and the bounds take
-    Student's t on ``n - 1`` degrees of freedom."""
+    Student's t on ``n - 1`` degrees of freedom (``df_jackknife``)."""
     from scipy.stats import t as student
 
     rng = np.random.default_rng(1233)
@@ -89,8 +89,10 @@ def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
         i += [item] * (times.size + 1)
         c += [0] * times.size + [1]
     model = NonParametricCounting.fit(x, i=i, c=c)
-    assert model.n_items == 6
+    assert model.n_items == 6 and model.lone_from is None
     np.testing.assert_allclose(model.var_jackknife, model.var * 6 / 5)
+    known = np.isfinite(model.df_jackknife)
+    np.testing.assert_allclose(model.df_jackknife[known], 5.0)
     k = np.searchsorted(model.x, 5.0, side="right") - 1
     q = student.ppf(0.975, 5)
     se = np.sqrt(model.var_jackknife[k])
@@ -104,7 +106,8 @@ def test_mcf_default_bounds_are_jackknife_with_t_on_the_items_less_one():
     again = type(model).from_dict(model.to_dict())
     np.testing.assert_allclose(again.mcf_cb([5.0]), model.mcf_cb([5.0]))
     old = model.to_dict()
-    del old["var_jackknife"], old["n_items"]
+    for key in ("var_jackknife", "df_jackknife", "n_items"):
+        old.pop(key, None)
     older = type(model).from_dict(old)
     np.testing.assert_allclose(
         older.mcf_cb([5.0]), model.mcf_cb([5.0], variance="robust")
@@ -237,3 +240,48 @@ def test_666_fitted_mcf_repr_says_what_it_is():
     assert "object at" not in text
     assert "Mean cumulative function" in text
     assert "2 items: 3 events at 3 unique times" in text
+
+
+def _long_stretch(seed, n=10, k=2, rate=0.4):
+    """``n`` items watched to 10 and ``k`` of them on to 50."""
+    rng = np.random.default_rng(seed)
+    x, i, c = [], [], []
+    for item in range(n):
+        end = 50.0 if item < k else 10.0
+        events = np.sort(rng.uniform(0, end, rng.poisson(rate * end)))
+        x += [*events, end]
+        i += [item] * (events.size + 1)
+        c += [0] * events.size + [1]
+    return x, i, c
+
+
+def test_the_bounds_end_where_one_item_alone_is_watched():
+    """From the first event at which one item alone is at risk its events
+    tell nothing of how the items differ: every bound is NaN from there
+    on, with one warning; variance='robust' keeps reda's numbers with a
+    warning of its own; the bootstrap's are NaN too."""
+    x, i, c = _long_stretch(1241, n=10, k=1)
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert 10 < model.lone_from < 50
+    late = model.lone_from + 1.0
+    with pytest.warns(UserWarning, match="one item alone") as said:
+        bounds = model.mcf_cb([5.0, late])
+    assert len([w for w in said if "one item alone" in str(w.message)]) == 1
+    assert np.all(np.isfinite(bounds[0])) and np.all(np.isnan(bounds[1]))
+    with pytest.warns(UserWarning, match="one item alone"):
+        assert np.isnan(model.mcf_cb([late], bound_type="plain")).all()
+    with pytest.warns(UserWarning, match="too narrow"):
+        robust = model.mcf_cb([late], variance="robust")
+    assert np.all(np.isfinite(robust))
+    with pytest.warns(UserWarning, match="one item alone"):
+        boot = model.mcf_cb(
+            [late], method="bootstrap", n_boot=50, random_state=1
+        )
+    assert np.isnan(boot).all()
+    # kept by to_dict
+    again = type(model).from_dict(model.to_dict())
+    assert again.lone_from == model.lone_from
+    np.testing.assert_allclose(again.df_jackknife, model.df_jackknife)
+    # two watched to the end: no cut
+    x, i, c = _long_stretch(1241, n=10, k=2)
+    assert NonParametricCounting.fit(x, i=i, c=c).lone_from is None

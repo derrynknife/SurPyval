@@ -433,6 +433,10 @@ class TerminalMCF(SerialisableMixin):
     #: :meth:`set_support`; ``None`` (the default) when it is not set.
     support: tuple[float, float] | None = None
     _histories: _Histories | None = None
+    #: The first recurrent event at which one unit alone was at risk, from
+    #: which every bound is NaN (as ``NonParametricCounting.lone_from``);
+    #: ``None`` where two or more were at every event.
+    lone_from: float | None = None
     _terminal: NonParametric
 
     # -- serialisation -----------------------------------------------------
@@ -450,6 +454,7 @@ class TerminalMCF(SerialisableMixin):
         Field("mcf_hat", ARRAY),
         Field("var", ARRAY),
         Field("origin", FLOAT, default=0.0),
+        Field("lone_from", FLOAT, optional=True),
         Field(
             "terminal_survival",
             get=lambda model: model._terminal.to_dict(),
@@ -519,6 +524,7 @@ class TerminalMCF(SerialisableMixin):
         curve = _curve(self.x, self.mcf_hat, self.var, self.origin)
         curve.support = self.support
         curve.unit = self.unit
+        curve.lone_from = self.lone_from
         h = self._histories
         if h is not None:
             curve._bootstrap_source = Resampling(
@@ -794,6 +800,10 @@ class TerminalMCF(SerialisableMixin):
         out.mcf_hat = steps.mcf
         out.var = _variance(h, steps)
         out.origin = h.origin
+        # (from there a lone unit's influence stops growing, and an
+        # interval would keep its width as the estimate rises)
+        lone = np.flatnonzero((steps.d > 0) & (steps.r == 1))
+        out.lone_from = float(h.grid[lone[0]]) if lone.size else None
         out._histories = h
         out._terminal = KaplanMeier.fit(
             end,

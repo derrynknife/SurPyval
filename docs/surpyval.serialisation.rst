@@ -589,11 +589,11 @@ with its own ``schema``.
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
-     - ``support``, ``var_jackknife`` and ``n_items`` (the default interval's, since 0.36)
+     - ``support``, ``var_jackknife``, ``df_jackknife`` and ``n_items`` (the default interval's, since 0.36), ``lone_from`` (the first event with one item alone at risk, from which the bounds are NaN)
    * - ``TerminalMCF``
      - ``"model": "TerminalMCF"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
-     - ``support``
+     - ``support``, ``lone_from`` (as ``NonParametricCounting``'s)
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
      - ``how``, ``x``, ``i``, ``n``
