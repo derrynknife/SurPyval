@@ -1130,6 +1130,12 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
+        self._refuse_too_few_without_peak(
+            surv_data,
+            how,
+            not (offset or zi or lfp or fixed),
+            "no finite maximum" if runaway else maximum,
+        )
         if runaway and maximum != "no finite maximum":
             # (nothing is said in a bootstrap's refits, nor worked out)
             fits = not maximum_warnings_quiet() and (

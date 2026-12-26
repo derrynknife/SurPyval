@@ -89,8 +89,8 @@ def test_nothing_is_said_with_a_known_hazard_ratio():
 
 
 def test_a_gompertz_with_one_failure_in_windows_that_end():
-    """It was refused for having one distinct failure for two parameters, and
-    has a maximum."""
+    """Of its two rows one is a failure and one, still running in a window
+    that ends, a range: there is a maximum."""
     model = quietly(sp.Gompertz, x=[5, 7], c=[0, 1], tl=0, tr=9)
     assert model.maximum_exists is True
     assert model.maximum_check().status == "proven"
@@ -104,8 +104,50 @@ def test_a_gompertz_below_its_limits_says_so():
     assert model.maximum_exists is not True
 
 
+@pytest.mark.parametrize(
+    "x, c, n, tl, tr, status",
+    [
+        # the rows show that there is a maximum; the search ends at a peak
+        ([5, 9, 5, 2], [0, 1, 0, 1], [1, 7, 1, 5], [1, 7, 3, 0], 11, "proven"),
+        ([5, 7, 5], [0, 1, 0], [5, 2, 6], [2, 0, 1], [10, INF, 8], "proven"),
+        # and at one that is not above every limit
+        ([5, 5, 6], [0, 1, 1], [7, 2, 1], [4, 1, 3], [9, INF, INF], None),
+    ],
+)
+def test_a_gompertz_with_one_distinct_failure_and_a_peak(
+    x, c, n, tl, tr, status
+):
+    tr = [tr, INF, INF, INF] if tr == 11 else tr
+    model = quietly(sp.Gompertz, x=x, c=c, n=n, tl=tl, tr=tr)
+    assert model.maximum not in ("no finite maximum", "unverified")
+    if status:
+        assert model.maximum_check().status == status
+    else:
+        assert model.maximum == "local maximum"
+
+
+@pytest.mark.parametrize(
+    "x, c, tl, tr",
+    [
+        ([5, 7, 8], [0, 1, 1], 0, [9, INF, INF]),
+        ([5, 6], [0, 1], [2, 3], [9, INF]),
+        ([5, 7], [0, 1], [0, 1], [9, INF]),
+        ([5, 8, 9, 5, 9], [0, 1, 1, 1, 1], [0, 3, 1, 2, 0], [7, *[INF] * 4]),
+    ],
+)
+def test_a_gompertz_with_one_distinct_failure_and_no_peak(x, c, tl, tr):
+    """Nothing is proven of them, and the search runs off: too few
+    failures, as where no unit has a window, and no warning before it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="1 distinct non-right-censored"):
+            sp.Gompertz.fit(x, c=c, tl=tl, tr=tr)
+
+
 def test_a_gompertz_that_a_law_of_entry_explains_has_no_best_answer():
-    model = quietly(sp.Gompertz, x=[2, 5], c=[-1, 1], tl=0, tr=[6, INF])
+    model = quietly(
+        sp.Gompertz, x=[2, 3, 5], c=[-1, -1, 1], tl=0, tr=[6, 6, INF]
+    )
     assert model.maximum_exists is False
 
 

@@ -45,10 +45,12 @@ from .fitters._truncated_maximum import (
     best_limit,
     likelihood_at,
     own_end_proves_none,
+    truncated_rows,
     windows_decide,
     windows_prove_none,
 )
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
+from .fitters.windowed_gompertz import gompertz_has_maximum
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -340,6 +342,24 @@ class FitInputsMixin:
                 f"parameters."
             )
 
+    def _refuse_too_few_without_peak(
+        self, surv_data: SurpyvalData, how: str, plain: bool, maximum: str
+    ) -> None:
+        """Refuse a plain Gompertz on truncated data, by its count of
+        distinct failures, where neither its rows show that there is a
+        maximum nor its search ended at a peak. (The count alone is no
+        proof: with one distinct failure some have a maximum, so the search
+        is made first. Without a peak nothing is known of them, and what
+        the search reached is no estimate.)"""
+        if how != "MLE" or not plain or canonical_name(self) != "Gompertz":
+            return
+        if maximum not in ("no finite maximum", "unverified"):
+            return
+        if not is_own(self) or truncated_rows(self, surv_data) is None:
+            return
+        if gompertz_has_maximum(surv_data)[0] is not True:
+            self._check_identifiable(surv_data, False, False, False, None)
+
     def _refuse_without_maximum(
         self,
         surv_data: SurpyvalData,
@@ -400,6 +420,11 @@ class FitInputsMixin:
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
             return False
+        # (before anything is said of a fit that is not returned)
+        plain = not (held or zi or lfp or results.get("fixed"))
+        self._refuse_too_few_without_peak(
+            surv_data, "MLE", plain, "no finite maximum"
+        )
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
