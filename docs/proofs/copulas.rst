@@ -19,23 +19,23 @@ not proven is called "not proven" in its place.
      - Peaks
      - The fit in hand
    * - Clayton, Gumbel, Joe, any number of series; Frank, three or more
-     - Theorem 1, both ways, for all data without truncation
+     - Theorem 1, for all data without truncation: a condition on the data, both ways, but where the powers of the rows cancel. There it compares values
      - A ceiling that depends on the number of rows alone (Theorem 3). Two can be
        equally good
-     - Theorem 5
+     - Theorem 5, but for the rounding of the values
    * - Frank and Gaussian, two series
-     - Theorem 1, both ways
+     - Theorem 1, the same, at both ends
      - The same; the Gaussian at most two where every row is seen in both series
-     - Theorem 5
+     - Theorem 5, but for the rounding of the values
    * - AMH
      - Always
      - The same; at most :math:`(3 K + 2) / 2` for :math:`K` different rows seen in
        both series
-     - Theorem 5
+     - Theorem 5, but for the rounding of the values
    * - Gaussian, three series or more
      - Theorem 6. Enough
      - More than one, the most not known. One best answer under Theorem 7
-     - Theorems 7 and 8
+     - Theorems 7 and 8, but for the rounding of the slopes
    * - Student-t, two series
      - Theorem 9: none, or one with the Gaussian counted in. Data between are open
      - More than one at a fixed :math:`\nu`; otherwise not known
@@ -47,7 +47,7 @@ not proven is called "not proven" in its place.
    * - Dependence with covariates
      - Theorems 11 and 12
      - More than one, the most not known
-     - Theorem 13
+     - Theorem 13, but for the rounding of the values
    * - Margins and copula together
      - Theorem 14. Enough
      - Not known
@@ -439,10 +439,26 @@ if and only if some row has* :math:`u \ne v` *and some row, the same or another,
 
 *Proof.* If none is ruled out, each has the power 1 or more, so :math:`S > 0`. :math:`\blacksquare`
 
-*For two series* the count is short. Where no row is ruled out, let :math:`n_=` be the weight of the rows seen in both
-series (at one probability), and :math:`n_|` that of the rows with one series found failed and the other still running, or known to intervals, that share
-one probability only. There is none for :math:`n_= > n_|`, and there is one for :math:`n_= < n_|`. A row seen in one series and
-censored in the other at the same probability has the power 0, and changes nothing.
+*For two series*, take one end, and let no row be ruled out there. Let :math:`n_=` be the weight of the rows seen in both
+series (at one probability), and :math:`n_|` that of the rows seen in neither whose two ranges share
+one probability only. Then :math:`S = n_= - n_|`. A row seen in one series and censored in the other at the same probability has the
+power 0, and changes nothing. So:
+
+- the Clayton, Gumbel and Joe have none for :math:`n_= > n_|`, and one for :math:`n_= < n_|`;
+- the Frank and the Gaussian have two ends, and the count is made at each, for the other end with one series turned. There is none if
+  :math:`n_= > n_|` at either end. There is one if at each end a row is ruled out or :math:`n_= < n_|`. One end is not enough: one row seen
+  at :math:`(\frac12, \frac12)`, and a weight of 2 on the ranges :math:`[0, 0.3]` and :math:`[0.3, 1]`, have :math:`S = -1` towards :math:`u =
+  v`. With the second series turned the ranges are :math:`[0, 0.3]` and :math:`[0, 0.7]`, which have room, so :math:`S = 1` there, and there is no
+  best answer.
+
+*Where* :math:`S = 0` the theorem gives no condition on the data that could be read off them, but in case (c). It says which number to compare :math:`\ell`
+with. By Lemma 2 the limit is the sum of :math:`n_i` times the log of
+
+- :math:`(k-1)! \, k^{-k} \, \gamma(u)^{1-k} \, \chi` for a row seen in :math:`k \ge 1` series, all at :math:`u`;
+- :math:`\gamma(u) \, \omega` for one seen in none whose ranges share :math:`u` only;
+- the length shared, for one seen in none that has room.
+
+For the Gaussian they are :math:`e^{a^2/2}`, 1 or :math:`\frac12`, :math:`e^{-a^2/2} / (2\pi)` and the length, by Lemma 4.
 
 **What is open.** Truncation: the mass of a window divides, and in (a) it can fall too. It is at most 1, so for
 :math:`S > 0` and no row ruled out :math:`\ell` still has no bound.
@@ -464,16 +480,22 @@ different rows and of series, unless* :math:`\ell` *is the same at every paramet
 *Proof.* A *Pfaffian chain* on an interval is a list of functions
 :math:`f_1, \ldots, f_r` such that each :math:`f_j'` is a polynomial in the variable
 and :math:`f_1, \ldots, f_j`. A function that is a polynomial in them, and not 0
-everywhere, has a number of zeros at which it is isolated, below a ceiling that
-depends only on :math:`r` and on the degrees (Khovanskii, *Fewnomials*, 1991). It is
+everywhere, has a number of isolated zeros below a ceiling that
+depends only on :math:`r` and on the degrees (Khovanskii, *Fewnomials*, 1991). His theorem counts the zeros at which
+the slope is not 0. That is enough: let :math:`f` have :math:`q` isolated zeros. For a small
+:math:`\epsilon > 0` each of them gives a zero of :math:`f - \epsilon` or of :math:`f + \epsilon` close by, and
+for almost every such :math:`\epsilon` no zero of either has the slope 0 (Sard). Both functions have the
+same chain and degrees, so :math:`q` is at most twice his ceiling. It is
 enough to write :math:`\ell'` so, with :math:`r` and the degrees given by the
 number of rows. As :math:`\ell'` is analytic, its zeros are isolated unless it is 0
 everywhere. Between two peaks there is a zero, and so is every peak that is not at an end.
 
 If :math:`f` is in a chain and not 0, then :math:`1/f` can be added, as
-:math:`(1/f)' = -f' (1/f)^2`; so can :math:`\log f`, as its slope is
+:math:`(1/f)' = -f' (1/f)^2`; so can :math:`\log f` where :math:`f > 0`, as its slope is
 :math:`f' \cdot (1/f)`; and :math:`e^g`, for :math:`g` a polynomial in the chain. The
-variable is :math:`\theta`, and :math:`1/\theta` is added.
+variable is :math:`\theta`, and :math:`1/\theta` is added. So the chain is one on :math:`\theta > 0`. For the Frank of two series
+there is another on :math:`\theta < 0`: add the two ceilings, and one peak for 0 itself. A closed end adds one more. All the
+functions whose log is taken below (:math:`E`, :math:`T`, :math:`1 - p` and each :math:`P_i`) are above 0.
 
 - *Clayton, Gumbel, Joe, Frank.* The powers :math:`u^{\pm\theta}`, :math:`x^\theta`,
   :math:`\bar u^\theta`, :math:`e^{-\theta u}` are of the form :math:`e^{\lambda \theta}`. Then come
@@ -547,6 +569,12 @@ the other end evenly along the path. If* :math:`\ell < 0` *for all* :math:`\thet
 path. The highest value from :math:`\theta_0 + \epsilon` on is continuous along the
 path, starts below 0 and ends above it.
 
+*Frank, with* :math:`\theta \ge 0` *only,* as for three series or more. Take the row :math:`(u, 1 - u)` with :math:`u` from
+:math:`\frac14` up to 0.49. The slope of :math:`\log c` at 0 is :math:`\frac12 (1 - 2u)(1 - 2v) = -\frac12 (1 - 2u)^2 <
+0` all along. At the start :math:`\delta = \frac12`, and :math:`\theta / (1 - e^{-\theta}) < e^{\theta/2}`, as :math:`e^{\theta/2} -
+e^{-\theta/2} > \theta`. So Lemma 1 gives :math:`\log c < 0` for every
+:math:`\theta > 0`. At the finish :math:`c_{1.5} = 1.0459\ldots > 1`. The fall is even by Lemma 1, as :math:`\delta \ge 0.02`.
+
 *Clayton.* The slope of :math:`\log c` at 0 is :math:`(1 - x_1)(1 - x_2)`, from
 :math:`\log E = \theta (x_1 + x_2) - \theta^2 x_1 x_2 + O(\theta^3)`. Take
 :math:`x_2 = 1.05` fixed and :math:`x_1` from 0 up to 0.92. The slope is
@@ -603,7 +631,7 @@ m)^{-3}` and :math:`c_1 = 2p (1 - m)^{-3}` are 1.0725 and 1.0547 at the start an
 :math:`\blacksquare`
 
 The same data, with series added of which nothing is said, show two peaks for more
-series.
+series, and two best answers: for the Frank those of the row :math:`(u, 1 - u)`.
 
 *What follows.* No change of parameter makes :math:`\ell` concave: that keeps the
 number of peaks.
@@ -739,13 +767,28 @@ bounds :math:`\ell`. :math:`\blacksquare`
   gathered in a box, use Lemma 6. A chance of ranges is a sum of :math:`2^m` such terms with signs, or, with
   :math:`s_i` the length of the range of series :math:`i` on the scale of :math:`\psi^{-1}`, the
   integral of the positive terms :math:`\prod_i s_i \, |\psi^{(k+m)}(T_0 + \sum_i z_i s_i)|` over
-  :math:`z \in [0, 1]^m`, to which Lemma 6 applies. The lower ceiling is taken. For a mass in the denominator Lemma 7
-  puts it between its values at the ends of the cell.
-- *Past* :math:`x_m`: the sum of Lemma 1's right sides is concave, so it falls from any point at
-  which its slope is not above 0. (For two series the code takes slightly different constants, by the same steps, and
-  for the Gaussian the formula of Lemma 4 itself.) A row seen in one series is at most Lemma 8's bound for any one of its
-  other ranges. A row seen in none is at most its limit where it rises
-  and its value at :math:`x_m` where it falls, by Lemma 7.
+  :math:`z \in [0, 1]^m`, to which Lemma 6 applies. The lower ceiling is taken. The mass in the
+  denominator is between its values at the ends of the cell where Lemma 7 covers it (for two series: all four corners of the square, as each is
+  :math:`C`, :math:`u - C`, :math:`v - C` or :math:`1 - u - v + C`). Elsewhere it is above the lines from its values at the two ends of the cell, with the steepest slopes that
+  the range of its derivative allows.
+- *Past* :math:`x_m` each kind of row has a bound, and the sum of the bounds does not rise from :math:`x_m` on.
+
+  - *Seen in two series or more.* The sum of Lemma 1's right sides is concave, so it falls from any point at
+    which its slope is not above 0. (For two series the code takes slightly different constants, by the same steps.) For the Gaussian the sum in
+    :math:`\eta = \operatorname{artanh} \rho \ge 0` is, by the form of Lemma 4 in Theorem 12, at most a constant plus :math:`N \eta - \frac18 [A
+    e^{2\eta} + B e^{-2\eta}]`, with :math:`A` and :math:`B` the sums of :math:`(a - b)^2` and :math:`(a + b)^2`, as :math:`\log \cosh \eta \le \eta`. That
+    is concave too. For :math:`\eta < 0` turn one series.
+  - *Seen in one.* It is at most Lemma 8's bound for any one of its other ranges :math:`[0, v]` or :math:`[v, 1]`, and at most 1. For
+    the Gaussian the chance is :math:`\Phi(w)`, with :math:`w = b \cosh \eta - a \sinh \eta` or minus that, and :math:`w` falls from
+    where its slope is below 0 and stays so.
+  - *Seen in none.* A row is at most as likely as what it says of some of its series, or with a range made larger. So it is at most the length of the
+    range of one series; and with a range :math:`[0, u]` or :math:`[u', u]` in one series and :math:`[v, 1]` or
+    :math:`[v, v']` in another it is at most :math:`P(U \le u, V \ge v) = u - C(u, v)`, which falls, as :math:`C` rises by Lemma 7: at most its value at
+    :math:`x_m`. For two series and ranges that all start at 0, or all end at 1, it is at most the length shared. Nothing else is used: of
+    a row with intervals or mixed ranges it is not said which way it goes.
+  - *The mass of a window* divides, so it needs a bound from below. If the window is open at the same side in every series, the mass rises by Lemma 7 and is
+    at least its value at :math:`x_m`. If not, it is at least 1 less the mass outside, series by series, where that is above 0; for two series and
+    one turned it is at least its limit :math:`u - v`, where that is. For two series with a window that has a right end nothing is proven.
 - *Rounding.* Each value of :math:`\ell` is given an allowance, added to :math:`T` and to :math:`G`. The
   theorem then holds if no computed value is off by more. *That the allowance is enough is not proven.* It is
   a multiple of the size of each row's terms. The interval operations are widened by
@@ -849,11 +892,13 @@ negative. :math:`\blacksquare`
 2. Take the :math:`R` whose least :math:`m_j` is in :math:`[a, a']`, and the others at most :math:`b`. Then :math:`W / b \le R \le W / a` as matrices,
    and so for the blocks. With :math:`V = W_S`, a row seen in :math:`k` series is at most :math:`\frac12 (k \log b - \log \det V - a \, z^{\mathsf T} V^{-1}
    z + |z|^2)`. And the normal density with :math:`R` is at most :math:`(\prod_j m_j / a^D)^{1/2}` times that with :math:`W / a`, as
-   :math:`R^{-1} \ge a W^{-1}`; so the same holds for the integral over any ranges. With the lower of these for each row as a constant, :math:`\ell(R) \le \kappa' -
+   :math:`R^{-1} \ge a W^{-1}`; so the same holds for the integral over any ranges. As
+   :math:`m_1 \le a'` for the least and :math:`m_j \le b` for the others, that factor is at most :math:`(a' b^{D-1} / a^D)^{1/2}`. With the lower of these for each row as a constant, :math:`\ell(R) \le \kappa' -
    \frac{N}{2} \sum_j (m_j - \log m_j)`, and :math:`\sum_j (m_j - \log m_j - 1)` is at most a known number. For :math:`a' < 1` the least :math:`m_j` takes
    :math:`a' - \log a' - 1` of it or more. What is left lowers :math:`b`, and the step is made again. If nothing is left, no such :math:`R` is as good as the
    fit.
-3. When the ranges :math:`[a, a']` so ruled out cover everything from the lowest number of step 1 up to :math:`m_0`, the hypothesis holds.
+3. When the ranges :math:`[a, a']` so ruled out cover everything from the lowest number of step 1 up to :math:`m_0`, the hypothesis holds. As step 2 needs
+   :math:`a' < 1`, this can show it for an :math:`m_0 < 1` only, so with :math:`C < N`.
 
 *The ceiling.* In the convex set of Theorem 7 or 8, Theorems 5 and 6 of the first page bound :math:`\ell` from the slopes at a few points of
 the set. Outside it nothing is as good as the fit. *Assumed:* the rounding of the slopes, as there.
@@ -914,8 +959,8 @@ chance :math:`\alpha < \frac12` above it, :math:`\alpha = \frac12 (1 + o(1)) \, 
 
 So :math:`(1 + y^2/\nu)^{\nu/2}` is bounded. For a plain row, name the series so that :math:`|x| > |y|`. The two chances :math:`\alpha` differ, so
 :math:`|y| / |x| \le e^{-d/\nu}` with some :math:`d > 0` (:math:`y = 0` included), and the root in :math:`c` is at most a constant times :math:`e^{-d/\nu}`. From some
-:math:`n` on, :math:`b \ge 1/(2e)`: where :math:`\rho^2 < \frac12` this is below 1, and where :math:`\rho^2 \ge \frac12`, :math:`b - 1` is :math:`\rho^2 / e` times a number that tends
-to 1, as :math:`y / x \to 0` and :math:`\nu / x^2 \to 0`. So a plain row has :math:`c \le \frac{\text{constant}}{\nu} \, e^{1/2} e^{-d/\nu}`. A tied row has
+:math:`n` on, :math:`b \ge 1/(2e)`: where :math:`e \ge \frac12` the right side is at most 1, and where :math:`e < \frac12`, :math:`b = 1 + (1 - e)(1 + o(1)) / e`, as
+:math:`y / x \to 0` and :math:`\nu / x^2 \to 0`; that is :math:`1/e` less :math:`o(1)/e`. So a plain row has :math:`c \le \frac{\text{constant}}{\nu} \, e^{1/2} e^{-d/\nu}`. A tied row has
 :math:`b \ge 1` and :math:`c \le \frac{\text{constant}}{\nu} \, e^{-1/2}`. An opposite row that is not tied has :math:`b \ge 1` and, as :math:`y = -x`, :math:`b \ge 1 + (1 + \rho) / (2 (1 -
 \rho)) \ge 1/(2e)`, so :math:`c \le \frac{\text{constant}}{\nu} \, e^{1/2}`. Together, with :math:`N` the weight of the rows seen in both,
 
