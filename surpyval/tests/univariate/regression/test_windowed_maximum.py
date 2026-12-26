@@ -868,15 +868,22 @@ def test_a_point_short_of_the_top_is_not_taken_for_it(monkeypatch):
 def test_a_refusal_allows_for_what_is_missing():
     one, none = np.ones(2), np.full(2, INF)
     seen = Seen(one, one, 0 * one, none, np.eye(2), one, 1e-10, 0.0)
-    slope = -2e-6
-    assert _Top(one).told(slope, seen) == (False, True)
-    assert _Top(one, missing=1e-14).told(slope, seen) == (False, True)
-    assert _Top(one, missing=1e-13).told(slope, seen) == (False, False)
+    top, slope = _Top(one, bend=np.eye(2)), -2e-6
+    assert top.none(slope, seen)
+    assert top._replace(missing=1e-14).none(slope, seen)
+    assert not top._replace(missing=1e-13).none(slope, seen)
     # and for rows that count for less than a unit
     light = seen._replace(n=np.array([1.0, 0.01]))
-    assert _Top(one, missing=1e-14).told(slope, light) == (False, False)
-    assert _Top(one, firm=False).told(slope, seen) == (False, False)
-    assert _Top(one, firm=False).told(-slope, seen) == (True, False)
+    assert not top._replace(missing=1e-14).none(slope, light)
+    assert not top._replace(firm=False).none(slope, seen)
+
+
+def test_whether_the_top_is_near():
+    top = _Top(np.ones(2), missing=1e-6, bend=np.diag([1.0, 1e-4]))
+    assert top.near(np.eye(2), np.array([1.0, 1.0]))
+    # the third derivative bound that a half of A allows, and one beyond
+    assert top.near(np.eye(2), np.array([1.0, 4.9]))
+    assert not top.near(np.eye(2), np.array([1.0, 5.1]))
 
 
 def test_a_group_with_a_failure_is_not_held_at_the_corner():
