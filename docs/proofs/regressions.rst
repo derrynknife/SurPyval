@@ -914,7 +914,7 @@ values). Write :math:`D` for the derivative by :math:`v`.
   :math:`|\psi''''| < 0.06`; :math:`\lambda = \log H' - \psi`, :math:`\log H' = -\log K`, gives
   0.07. *Odds,* and *hazards for* :math:`v \le -8`: here :math:`\psi` and :math:`\lambda` are a
   function of degree two, :math:`\pm \log K` and a power series in a :math:`1 - \Phi(|v|)` below
-  :math:`10^{-15}`, whose derivatives are below :math:`10^{-10}`. So both are below 0.01.
+  :math:`10^{-15}`, whose derivatives are below :math:`10^{-10}`. So both are below 0.01. :math:`\blacksquare`
 
 **Rounding.** The best :math:`\gamma` is taken to where Newton's next step promises less
 than :math:`10^{-20}`, and :math:`10^{-12}` of the sizes of the terms is added to each

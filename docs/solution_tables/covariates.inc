@@ -11,28 +11,31 @@
      - In the package
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*
-     - Condition checked, fit proven (:doc:`Theorems 1 to 6 </proofs/regressions>`): any censoring. Failures and running units with left truncation: condition checked, fit argued. Other truncation: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`): any censoring. Failures and running units with left truncation: condition checked, fit argued. Other truncation: open
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - As above. *Exact.*
-     - Condition checked, fit proven (:doc:`Theorems 1 to 5 </proofs/regressions>`): any censoring. Truncation: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 5 </proofs/regressions>`): any censoring. Truncation: open
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``
-     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact.*
+     - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
      - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
+   * - ``AcceleratedLife`` with any other life model
+     - Not known in advance
+     - Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open
    * - ``GammaAFT``, and ``AcceleratedLife`` of a Gamma
      - *None* where there is such a direction
      - Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open
    * - ``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``; ``PH(Gompertz)``
      - As above. *Exact.*
-     - Condition checked, fit proven (:doc:`Theorems 6 and 7 </proofs/regressions>`): any censoring; for the Gompertz failures and running units. Else open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 7 </proofs/regressions>`): any censoring; for the Gompertz failures and running units. Else open
    * - ``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``
      - With covariates that only name groups, and a failure in each: no age in each group, all above 0 or all below it, explains every row, and the age 0 explains no group. *Exact.*
-     - Condition checked, fit proven (:doc:`Theorem 8 </proofs/regressions>`) for such covariates. With a measured covariate: open
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 8 </proofs/regressions>`) for such covariates. With a measured covariate: open
    * - ``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``
      - A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*
-     - Known from the data (:doc:`Theorems 9 and 10 </proofs/regressions>`), and most fits proven, by ``model.maximum_check()`` only: any censoring. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`), and most fits shown to be the best (proven: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Truncation: open
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say
-     - Known from the data (:doc:`Theorems 10 to 12 </proofs/regressions>`), and most fits proven, by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`), and most fits shown to be the best (proven: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
    * - The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``
      - *None* where there is such a direction
      - Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)
@@ -40,19 +43,22 @@
      - Not known in advance
      - Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation
    * - The other parametric additive hazards models
-     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one: the baseline can gather at that failure
+     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure
      - Known, and said (``"local maximum"``). Else open
    * - ``Distributional`` regressions
-     - *None* where the spread can shrink to 0 at one end of a covariate
+     - Not known. With covariates on the spread some data have *none*: the spread shrinks to 0 at one end of a covariate
      - Fit argued with covariates on the life only. Else open
+   * - Zero-inflated regressions (``WeibullZeroInflated``, ...)
+     - Not known in advance
+     - Fit argued for the Weibull, LogNormal, LogLogistic and Exponential, where it is said which units failed at 0. ``GammaZeroInflated``: open
    * - Cure models (``WeibullMixtureCure``, ``WeibullPromotionTimeCure``, ...)
      - *None* where the covariates explain every failure age, or no unit was still running
      - Fit argued with covariates on ``theta`` (promotion time), or that only name groups (mixture). Else open
    * - ``BinomialRegression``, ``DiscreteTimeRegression``
-     - No combination of the coefficients separates the outcomes. *Exact.*
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
    * - ``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models
-     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. *Exact.*
+     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact, argued.*
      - Condition checked, fit argued
    * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
      - As for ``CoxPH``, but not worked out in advance

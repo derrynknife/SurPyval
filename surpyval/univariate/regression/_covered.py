@@ -5,6 +5,7 @@ data and parameters in that module's terms, and back."""
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -18,7 +19,7 @@ from surpyval.univariate.parametric.fitters.concave import (
 from surpyval.univariate.parametric.fitters.share_proof import (
     POSITION_AND_SPREAD,
 )
-from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.weights import as_weighted
 
@@ -385,7 +386,7 @@ def rises_without_limit(model: Any) -> bool:
     return no_upper_limit(terms.problem, law)
 
 
-def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
+def baseline_exists(model: Any) -> "Existence | None":
     """Whether the data of a fitted regression have a maximum under it, where
     the data alone say (:mod:`._data_say`, and
     :func:`._grouped_ages.grouped_ages_say`), for ``model.maximum_exists``.
@@ -395,14 +396,15 @@ def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
     >>> from surpyval import LogNormalPO
     >>> from surpyval.univariate.regression._covered import baseline_exists
     >>> x = [3.0, 5.0, 6.0, 8.0, 9.0, 12.0, 14.0, 20.0]
-    >>> baseline_exists(LogNormalPO.fit(x, [0, 1, 0, 1, 0, 1, 1, 0]))
-    True
+    >>> said = baseline_exists(LogNormalPO.fit(x, [0, 1, 0, 1, 0, 1, 1, 0]))
+    >>> said.exists, said.theorem
+    (True, 'proofs/regressions: Theorem 9')
     """
     kind = getattr(model, "kind", None)
     if kind not in (*_LINKS, ACCELERATED_FAILURE_TIME) or model.fixed:
         return None
     if not _what_the_theorems_are_about(model):
-        return None, _NOT_ABOUT
+        return Existence(None, _NOT_ABOUT)
     data = _data_of(model)
     if kind == ACCELERATED_FAILURE_TIME:
         if not lost_quietly(kind, model.distribution):
@@ -413,12 +415,18 @@ def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
         ):
             return None
         said = grouped_ages_say(data, np.asarray(data.Z, dtype=float))
-        if said is False:
-            return False, (
-                "one age in each group explains every row, so that the "
+        if said is None:
+            return None
+        return Existence(
+            said,
+            (
+                "no choice of one age in each group explains every row"
+                if said
+                else "one age in each group explains every row, so that the "
                 "likelihood rises without limit as the law tightens there"
-            )
-        return said
+            ),
+            "proofs/regressions: Theorem 8",
+        )
     params = np.asarray(model.params, dtype=float)
     if not np.all(np.isfinite(params)):
         params = np.ones(params.size)
@@ -426,8 +434,53 @@ def baseline_exists(model: Any) -> "bool | tuple[Any, str] | None":
     if terms is None:
         return None
     law = POSITION_AND_SPREAD[family_of(model.distribution)][0]
-    say = data_say(terms.problem, law)
-    return say.exists if say.exists else (say.exists, say.why)
+    return Existence(*data_say(terms.problem, law))
+
+
+#: The regressions whose likelihood is concave, so that a fit is proven as it
+#: is made: the baselines, by the kind.
+_CONCAVE = {
+    PROPORTIONAL_HAZARD: {
+        *("Weibull_", "Exponential_", "Gumbel_", "Rayleigh_", "Geometric_"),
+        *("DiscreteWeibull_", "Gompertz_"),
+    },
+    ACCELERATED_FAILURE_TIME: {
+        *("Weibull_", "Exponential_", "Rayleigh_", "LogNormal_"),
+        "LogLogistic_",
+    },
+    PROPORTIONAL_ODDS: {"Logistic_", "LogLogistic_"},
+}
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorem that a ``"verified"`` regression is the best by, with its
+    page: on data without windows, with nothing held. ``""`` for any other.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.regression._covered import theorem_of_fit
+    >>> x, Z = [4, 7, 9, 12, 15], [0, 1, 0, 1, 0]
+    >>> theorem_of_fit(surv.WeibullPH.fit(x, Z))
+    'proofs/regressions: Theorem 5'
+    >>> theorem_of_fit(surv.WeibullPH.fit(x, Z, tl=1))
+    ''
+    """
+    kind = getattr(model, "kind", None)
+    if kind not in _CONCAVE or model.fixed or model.data is None:
+        return ""
+    if not _what_the_theorems_are_about(model):
+        return ""
+    dist = model.distribution
+    data = _data_of(model)
+    if not kinds_of_data(data, dist.support) <= ANY_CENSORING:
+        return ""
+    groups = lost_quietly(kind, dist) and (
+        grouped_ages_say(data, np.asarray(data.Z, dtype=float)) is True
+    )
+    if type(dist).__name__ in _CONCAVE[kind] or groups:
+        return "proofs/regressions: Theorem 5"
+    return ""
 
 
 def check_maximum(model: Any) -> MaximumCheck:
@@ -452,8 +505,8 @@ def check_maximum(model: Any) -> MaximumCheck:
         return MaximumCheck.not_known(_NOT_ABOUT)
     data = _data_of(model)
     said = baseline_exists(model)
-    if isinstance(said, tuple) and said[0] is False:
-        return MaximumCheck.none(said[1])
+    if said is not None and said.exists is False:
+        return replace(MaximumCheck.none(said.why), theorem=said.theorem)
     weight = as_weighted(1.0, data.n, data.w)
     proof = cover_proof(
         model.kind,
@@ -469,7 +522,8 @@ def check_maximum(model: Any) -> MaximumCheck:
             "ones, say, or none that failed at a known age)"
         )
     if proof.gap is not None:
-        return MaximumCheck.proven(proof.gap * weight, _WHY)
+        found = MaximumCheck.proven(proof.gap * weight, _WHY)
+        return replace(found, theorem="proofs/regressions: Theorem 15")
     for higher in (getattr(model, "_higher_point", None), proof.higher):
         if higher is None:
             continue
@@ -480,6 +534,6 @@ def check_maximum(model: Any) -> MaximumCheck:
                 higher, by, "met in a search over every baseline"
             )
     why = _MISSING.get(proof.why, proof.why)
-    if said is True:
-        return MaximumCheck.exists(why)
+    if said is not None and said.exists:
+        return replace(MaximumCheck.exists(why), theorem=said.theorem)
     return MaximumCheck.not_known(why)

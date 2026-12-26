@@ -22,6 +22,7 @@ from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.theorems import READ, theorems_in
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -63,7 +64,7 @@ KEYS = {
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
     *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
-    *("counted", "counted_fits"),
+    *("counted", "counted_fits", "rounding"),
 }
 
 
@@ -80,6 +81,12 @@ def _held_to(model, row):
     else:
         # (maximum is a word about the likelihood)
         verified = model.maximum_check().status in ("proven", "root")
+    if row["measure"] != "none":
+        # what the answer calls proven somebody has read
+        answer = model.maximum_check()
+        for by in (answer.theorem, answer.exists_theorem or ""):
+            assert bool(by) == bool(theorems_in(by)), by
+            assert theorems_in(by) <= READ, by
     if row["proven"] == "yes":
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
@@ -172,10 +179,25 @@ def test_a_proof_that_is_lost_fails():
 
 #: A theorem as a row names it: its page, and what it is called there
 THEOREM = re.compile(
-    r"(?P<page>.+): (?P<name>(Theorem|Lemma|Proposition|Corollary) \d+[a-z]?)"
+    r"(?P<page>.+): "
+    r"(?P<name>(Theorem|Lemma|Proposition|Corollary) [A-Z]?\d*[a-z]?)"
 )
-#: The end of a proof
-QED = "\\blacksquare"
+#: How the paragraph after the statement of a theorem begins: "*Proof.*",
+#: "*Proof that there is one ...*" or "*Proof of (a).*"
+PROOF = re.compile(r"\*Proof(\.| (?:that|of) [^*]+)(\*|\s\*)")
+#: What can stand before it: the rest of the statement (italic, a formula, a
+#: table, or a part of a list) or a remark in brackets
+STATEMENT = re.compile(
+    r"\*(?!\*)|\.\. (?:math|list-table)::|[ ]|:math:|\d+\. |- |``|\([a-z]\) "
+    r"|\(.*\)$",
+    re.DOTALL,
+)
+#: The end of a proof, and of a paragraph of it
+QED = re.compile(r"\\blacksquare`?$")
+#: A theorem in a text of a line
+MARK = re.compile(r"\[\[(.+?)\]\]")
+#: A word that only the theorems of a claim can give it
+WORD = re.compile(r"\b(un)?proven\b", re.IGNORECASE)
 
 
 def _written_out(place, docs):
@@ -187,48 +209,110 @@ def _written_out(place, docs):
     path = docs / f"{found['page']}.rst"
     if not path.is_file():
         return f"there is no page {path.name}"
-    after = path.read_text(encoding="utf-8").split(f"**{found['name']}.", 1)
+    # ("**Theorem 12.**", or with a title: "**Theorem 12 (Gompertz).**",
+    # "**Theorem 12** (Gompertz).")
+    begins_at = rf"\*\*{found['name']}(?:\.| \([^)*]*\)\.|\*\* \([^)]*\)\.)"
+    after = re.split(begins_at, path.read_text(encoding="utf-8"), maxsplit=1)
     if len(after) == 1:
         return f"{path.name} has no {found['name']}"
-    proof = re.split(r"(?m)^\*\*(?:Theorem|Lemma|Prop|Cor)", after[1])[0]
-    if "Proof" not in proof or QED not in proof:
+    own = re.split(r"(?m)^\*\*(?:Theorem|Lemma|Prop|Cor)", after[1])[0]
+    parts = [part.rstrip() for part in re.split(r"\n\s*\n", own.strip("\n"))]
+    # (the first is the statement, or how it begins)
+    begins = next(
+        (k for k, part in enumerate(parts) if k and PROOF.match(part)), None
+    )
+    if begins is None or not all(
+        STATEMENT.match(part) for part in parts[1:begins]
+    ):
         return f"{found['name']} on {path.name} has no proof written out"
+    if not any(QED.search(part) for part in parts[begins:]):
+        return f"the proof of {found['name']} on {path.name} does not end"
     return ""
 
 
+def _named():
+    """Every theorem that a row or a line names."""
+    for row in ROWS:
+        for places in row.get("proofs", {}).values():
+            yield from places
+    for line in LINES:
+        for kinds in line.get("proofs", {}).values():
+            for claims in kinds.values():
+                for places in claims.values():
+                    yield from places
+        for text in (line.get("needs", ""), line.get("state", "")):
+            for places in MARK.findall(text):
+                yield from places.split("; ")
+
+
 def test_a_claim_names_a_theorem_that_is_written_out():
-    """What a row calls proven is a theorem with its proof on the page that
-    it names (a claim that names none is only called argued)."""
+    """What a row rests on is a theorem with its proof on the page that it
+    names (a claim that names none is only called argued)."""
     docs = ROOT / "docs"
     if not docs.is_dir():
         pytest.skip("the installed package has no documentation")
-    named = [
+    # (a page of the list of those read can still be on its way)
+    there = {
         place
-        for row in ROWS
-        for places in row.get("proofs", {}).values()
-        for place in places
-    ] + [
-        place
-        for line in LINES
-        for places in line.get("proofs", {}).values()
-        for place in places
+        for place in READ
+        if (docs / f"{place.partition(': ')[0]}.rst").is_file()
+    }
+    wrong = [
+        why
+        for place in {*_named(), *there}
+        if (why := _written_out(place, docs))
     ]
-    wrong = [why for place in named if (why := _written_out(place, docs))]
     assert not wrong, wrong
 
 
-def test_what_counts_as_written_out(tmp_path):
+@pytest.mark.parametrize(
+    "proof, wrong",
+    [
+        ("*Proof.* See. :math:`\\blacksquare`", ""),
+        ("*Proof that it is* :math:`t`. See.\n\n:math:`\\blacksquare`", ""),
+        ("(Only so.)\n\n*Proof.* See.\n\n    \\quad \\blacksquare", ""),
+        ("*with*\n\n.. math::\n\n    a\n\n*Proof.* :math:`\\blacksquare`", ""),
+        (
+            "- *one;*\n\n(b) *two.*\n\n*Proof of (a).* :math:`\\blacksquare`",
+            "",
+        ),
+        ("Not proven.", "no proof"),
+        ("**Remark.** No.\n\n*Proof.* :math:`\\blacksquare`", "no proof"),
+        ("Not so.\n\n*Proof.* See. :math:`\\blacksquare`", "no proof"),
+        ("*Proof sketch.* See. :math:`\\blacksquare`", "no proof"),
+        ("The Proof is :math:`\\blacksquare` to be written.", "no proof"),
+        ("*Proof.* It is believed.", "does not end"),
+        ("*Proof.* Up to :math:`\\blacksquare` it is believed.", "not end"),
+    ],
+)
+def test_what_counts_as_written_out(tmp_path, proof, wrong):
     (tmp_path / "area.rst").write_text(
-        "**Theorem 1.** *It is so.*\n\n*Proof.* See. "
-        ":math:`\\blacksquare`\n\n"
-        "**Theorem 2.** *It is believed to be so.*\n\nNot proven.\n\n"
-        "**Lemma 3** (*of old*). *So.*\n"
+        f"**Theorem 1.** *It is so.*\n\n{proof}\n\n"
+        "**Lemma 3** (*of old*). *So.*\n\n*Proof.* :math:`\\blacksquare`\n"
     )
-    assert _written_out("area: Theorem 1", tmp_path) == ""
-    assert "no proof" in _written_out("area: Theorem 2", tmp_path)
+    assert wrong in _written_out("area: Theorem 1", tmp_path)
+    assert bool(wrong) == bool(_written_out("area: Theorem 1", tmp_path))
+    for title in ("1 (of a title).**", "1** (of a title).", "1. A title.**"):
+        (tmp_path / "area.rst").write_text(
+            f"**Theorem {title} *It is so.*\n\n{proof}\n"
+        )
+        assert bool(wrong) == bool(_written_out("area: Theorem 1", tmp_path))
     assert "has no Theorem 4" in _written_out("area: Theorem 4", tmp_path)
     assert "no page" in _written_out("other: Theorem 1", tmp_path)
     assert "is not" in _written_out("area", tmp_path)
+
+
+def test_no_text_of_the_record_says_it_itself():
+    """Only the theorems of a claim make it proven, in the words of the
+    page. (The keys "proven" and "exists" and the cells are no text.)"""
+    no_text = ("proven", "exists", "cells", "proofs")
+    wrong = [
+        (entry["models"][:40], key)
+        for entry in (*ROWS, *LINES)
+        for key, value in entry.items()
+        if key not in no_text and WORD.search(MARK.sub("", str(value)))
+    ]
+    assert not wrong, wrong
 
 
 def _fitted_to(text):
@@ -323,7 +407,7 @@ def test_a_row_is_whole(row):
     assert row["proven"] != "some" or row.get("on")
     # the four statements: a theorem is of a claim that is made
     proofs = row.get("proofs", {})
-    assert set(proofs) <= {"existence", "peaks", "climb", "fit"}
+    assert set(proofs) <= {"existence", "none", "peaks", "climb", "fit"}
     assert all(proofs.values()), "an empty list of theorems"
     assert str(row.get("peaks", "one")) in (
         "one",
@@ -335,12 +419,14 @@ def test_a_row_is_whole(row):
     claims_of = {
         "existence": {"needs", "none_where"} & row.keys()
         or row["exists"] in ("always", "depends", "no"),
+        "none": "none_where" in row,
         "peaks": "peaks" in row,
         "climb": "climb" in row,
         "fit": row["proven"] != "no" or "on_request" in row,
     }
     for statement in proofs:
         assert claims_of[statement], f"a theorem on {statement}, and no claim"
+    assert row.get("rounding", "allowed for") in ("allowed for", "enclosed")
     # what the data need, and which half of it is proven
     assert ("needs" in row) == ("needs_is" in row)
     assert row.get("needs_is", "exact") in ("exact", "enough")
@@ -456,6 +542,45 @@ def _script():
     return script
 
 
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+@pytest.mark.parametrize(
+    "text, says",
+    [
+        ('read = ["area: Theorem 1"]\n', "theorems.py"),
+        ('[line.proofs]\nfit = ["area: Theorem 1"]\n', "for each cell"),
+        ('[line.proofs.none]\nfit = ["area: Theorem 1"]\n', "each cell"),
+        ('[line.proofs.none.failures]\npeaks = ["a: b"]\n', "each cell"),
+    ],
+)
+def test_a_record_in_an_older_form_fails(tmp_path, monkeypatch, text, says):
+    """Not in silence, as a claim that is only argued."""
+    script = _script()
+    line = '[[line]]\ntable = "without"\nmodels = "A family"\n'
+    cells = ", ".join(f'{kind} = "tested"' for kind in CENSORED)
+    line += f"[line.cells]\nnone = {{{cells}}}\n"
+    record = tmp_path / "record.toml"
+    record.write_text(text + line if text[0] == "r" else line + text)
+    monkeypatch.setattr(script, "RECORD_PATH", record)
+    with pytest.raises(ValueError, match=says):
+        script.solution_table("without")
+
+
+def test_the_record_has_rows_and_lines_alone():
+    assert set(RECORD) == {"row", "line"}
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_a_proof_by_a_quoted_theorem_says_so():
+    script = _script()
+    said = script._said(["proofs/copulas: Theorem 3"], "*")
+    assert said.startswith("*proven*, given a quoted theorem not yet compared")
+    assert "given" not in script._said(["proofs/copulas: Theorem 1"])
+
+
 def test_every_line_of_the_tables_is_whole():
     for line in LINES:
         assert line["models"]
@@ -467,39 +592,77 @@ def test_every_line_of_the_tables_is_whole():
             for states in line["cells"].values():
                 assert list(states) == list(CENSORED)
                 assert set(states.values()) <= STATES
+            # a theorem is of one cell, and of a claim that it makes
+            for window, kinds in line.get("proofs", {}).items():
+                for kind, claims in kinds.items():
+                    state = line["cells"][window][kind]
+                    assert "existence" not in claims or "tested" in state
+                    assert "fit" not in claims or state.endswith("proven")
+                    assert set(claims) <= {"existence", "fit"}
         elif line["table"] == "checking":
             assert line["covers"]
         else:
             assert line["needs"] and line["state"]
+            assert "proofs" not in line, "name them in the text: [[...]]"
 
 
 @pytest.mark.skipif(
     not SCRIPT.exists(), reason="the installed package has no scripts"
 )
-def test_a_table_says_proven_only_with_its_theorem(tmp_path, monkeypatch):
+def test_the_word_comes_from_a_theorem_that_was_read(tmp_path, monkeypatch):
+    """Cell by cell, in a text and in a row."""
     script = _script()
-    line = next(e for e in LINES if e.get("families") == ["Gompertz"])
-    for proof, first in (
-        ("", "Condition checked; fit argued"),
-        (
-            'proofs.existence = ["area/one: Theorem 1"]\n'
-            'proofs.fit = ["area/one: Theorem 2"]',
-            "Condition checked (:doc:`Theorem 1 </area/one>`); "
-            "fit proven (:doc:`Theorem 2 </area/one>`)",
-        ),
+    claim = 'existence = ["area/one: Theorem 1"]\n'
+    link = ":doc:`Theorem 1 </area/one>`"
+    cells = ", ".join(f'{kind} = "tested"' for kind in CENSORED)
+    row = {**ROW_OF["Weibull"], "proofs": {"existence": [link]}}
+    for proofs, read, said in (
+        ("", "", "argued"),
+        (claim, "", f"written, not read: {link}"),
+        (claim, "area/one: Theorem 1", f"proven: {link}"),
     ):
         record = tmp_path / "record.toml"
-        states = line["cells"]["none"].items()
+        mark = "[[area/one: Theorem 1]]" if proofs else "argued"
         record.write_text(
-            '[[line]]\ntable = "without"\nmodels = "Gompertz"\n'
-            f"{proof}\n[line.cells]\nnone = {{"
-            + ", ".join(f'{k} = "{v}"' for k, v in states)
-            + "}\n"
+            '[[line]]\ntable = "options"\nmodels = "An option"\n'
+            f'needs = "Two failures"\nstate = "Fit ({mark})"\n'
+            '[[line]]\ntable = "without"\nmodels = "A family"\n'
+            f"[line.cells]\nnone = {{{cells}}}\n"
+            f"[line.proofs.none.failures]\n{proofs}"
         )
         monkeypatch.setattr(script, "RECORD_PATH", record)
-        cells = script.solution_table("without").splitlines()[-4:]
-        assert cells[0].endswith(f"- {first}")
-        assert "fit" not in cells[2]
+        monkeypatch.setattr(script, "READ", {read})
+        lines = script.solution_table("without").splitlines()[-4:]
+        assert lines[0].endswith(f"- Condition checked ({said})")
+        assert all(cell.endswith("(argued)") for cell in lines[1:])
+        text = script.solution_table("options").splitlines()[-1]
+        assert text.endswith(f"- Fit ({said})")
+        row["proofs"] = (
+            {"existence": ["area/one: Theorem 1"]} if proofs else {}
+        )
+        said = said.replace(said.split(":")[0], f"*{said.split(':')[0]}*", 1)
+        assert script._cell(row, "existence") == f"Exact condition, {said}"
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_the_word_is_beside_a_theorem_wherever_it_is_printed():
+    script = _script()
+    page = script.render().split("Totals\n------")[1].split("\n", 12)[-1]
+    tables = [script.solution_table(name) for name in script.TABLES]
+    for text in (page, *tables):
+        for line in text.splitlines():
+            for found in WORD.finditer(line):
+                after = line[found.end() :]
+                assert re.match(
+                    r"\*?(, given [^:]*)?: :doc:`(Theorem|Lemma)", after
+                ) or (
+                    line.strip() == "- Proven"  # (a column of the totals)
+                ), line
+    # and each condition with its grounds
+    for line in re.findall(r"(?m)^  - \*(?:Exactly|Enough|There is).*", page):
+        assert re.search(r":\* \(\*(argued|proven|written, not read)\*", line)
 
 
 @pytest.mark.skipif(

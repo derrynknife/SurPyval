@@ -3744,8 +3744,9 @@ def _from_the_best(
 ) -> "tuple[SearchVerdict, npt.NDArray, tuple[float, npt.NDArray] | None]":
     """:func:`_from_another`, from the best that a look over every baseline
     met; and, where the likelihood is higher with a baseline that ``closes``
-    on one age, by how much and where. An ordinary peak is not left for one that does, or for one that
-    ran off: the first is there only as a covariate is far from 0."""
+    on one age, by how much and where. An ordinary peak is not left for one
+    that does, or for one that ran off: the first is there only as a covariate
+    is far from 0."""
     if params is None:
         return verdict, start, None
     second = np.asarray(transform(np.asarray(params)), dtype=float)

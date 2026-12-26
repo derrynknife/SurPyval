@@ -548,8 +548,12 @@ The proof record
 :doc:`Proof Record` says of each model and measure whether a best answer
 exists, how many peaks there can be, whether a climb reaches the best and
 whether the fit in hand is it. A claim is called *proven* only where the row
-names a written theorem (``proofs``, checked to be on its page with its proof);
-without one it is *argued*. What only samples support is *open*. It is
+names written theorems (``proofs``, checked to be on their page with their
+proofs) and somebody who did not write them has read each (``READ`` in
+``surpyval/utils/theorems.py``; a theorem that is changed comes off it). Before that it is
+*written, not read*, and without a theorem *argued*. The word comes from the
+theorems alone: a text of the record that holds it fails. What only samples
+support is *open*. It is
 made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
 a row holds, and ``conformance/test_proof_record.py`` holds each row to what
 the registered fits say of themselves: a proof that is added, or lost, fails
@@ -567,7 +571,11 @@ table. Then change the row, and write the page again:
 
 ``PROOFS`` and the record are in the same groups, one for each kind of model.
 Add at the end of a group, so that branches merge. The page itself is never
-merged by hand: after a merge, run the script again.
+merged by hand, nor are the tables in ``docs/solution_tables``: take either side,
+finish the merge of ``proof_record.toml``, and run the script again. The list of
+theorems that are read has a line for each page, also for pages that are still
+to come. Once every part is merged ``python scripts/proof_record.py --pages``
+has to find none missing.
 
 The same file has the tables of :file:`docs/When a Fit Has a Solution.rst`, at
 its end, a ``[[line]]`` for each line. The script writes them to

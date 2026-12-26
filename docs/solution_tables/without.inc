@@ -12,57 +12,57 @@
      - Any mix with an exact failure or an interval
      - Only units found failed or still running
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
-     - Condition checked (:doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit proven (:doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (:doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit proven (:doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (:doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit proven (:doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (:doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit proven (:doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders
-     - Condition checked; fit argued
-     - Condition checked; fit argued
-     - Condition checked; fit argued
-     - Condition checked; fit argued
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
    * - InverseGaussian
-     - Condition checked; fit argued
-     - Condition checked; fit argued
-     - Condition mostly checked
-     - Condition mostly checked
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - Gamma, Beta
-     - Condition checked; fit argued
-     - Condition checked
-     - Condition checked
-     - Condition checked
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
    * - Gompertz
-     - Condition checked; fit argued
-     - Condition checked; fit argued
-     - Condition checked
-     - Condition mostly checked
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued)
+     - Condition mostly checked (argued)
    * - GeneralizedGamma
-     - Condition checked; fit argued (but for near ties with a limit, and with weights)
+     - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
      - Open
      - Open
      - Open
    * - Hypoexponential, two stages
-     - Condition checked
-     - Condition checked
+     - Condition checked (argued)
+     - Condition checked (argued)
      - Open
      - Open
    * - NegativeBinomial
-     - Condition checked
-     - Condition mostly checked
-     - Condition mostly checked
-     - Condition mostly checked
+     - Condition checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - BetaGeometric
-     - Condition mostly checked
-     - Condition mostly checked
-     - Condition mostly checked
-     - Condition mostly checked
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - ``Discretize`` of a family with a condition
-     - Condition checked
-     - Condition checked
-     - Condition checked
-     - Condition checked (as the family)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued) (as the family)
    * - Uniform
-     - Condition checked; fit argued
+     - Condition checked (argued); fit shown to be the best (argued)
      - Not taken
      - Not taken
      - Not taken

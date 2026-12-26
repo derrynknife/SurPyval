@@ -136,8 +136,8 @@ What a Fit Reached
 ------------------
 
 ``model.maximum_check()``, on every fitted model, returns a ``MaximumCheck``:
-whether the fit is proven to be the best there is, and whether there is a best
-one (see "Proof of the maximum" in :doc:`Parametric Estimation`).
+whether the fit is shown to be the best there is, whether there is a best
+one, and by which written theorem (see "Proof of the maximum" in :doc:`Parametric Estimation`).
 
 .. autoclass:: surpyval.utils.maximum_check.MaximumCheck
    :members:

@@ -70,11 +70,15 @@ _LARGEST = 1e4
 
 
 class DataSay(NamedTuple):
-    """What the data say of a maximum: ``True``, ``False`` or ``None``, and
-    in words why."""
+    """What the data say of a maximum: ``True``, ``False`` or ``None``, in
+    words why, and the theorem."""
 
     exists: "bool | None"
     why: str = ""
+    theorem: str = ""
+
+
+_PAGE = "proofs/regressions"
 
 
 #: What is said where there is none.
@@ -84,6 +88,7 @@ TIGHTENS = (
     "about that age while the coefficients keep every later unit's hazard "
     "where it was"
 )
+NO_WAY_OUT = "no baseline and coefficients that run off explain every row"
 _WAY_OUT = (
     "it is not ruled out that the baseline and the coefficients run off "
     "together: some rising function of the age and some mix of the covariates "
@@ -130,12 +135,13 @@ def data_say(every: Problem, law: str) -> DataSay:
     if problem.begins.size < 2:
         return DataSay(None)
     if problem.link == "hazard" and no_upper_limit(every, law):
-        return DataSay(False, TIGHTENS)
+        return DataSay(False, TIGHTENS, f"{_PAGE}: Theorem 11")
     if _no_way_out(problem) and (
         problem.link == "odds"
         or _held_at_first(_Told.of(every, late=True), _KAPPA[law])
     ):
-        return DataSay(True)
+        number = 9 if problem.link == "odds" else 12
+        return DataSay(True, NO_WAY_OUT, f"{_PAGE}: Theorem {number}")
     return DataSay(None, _WAY_OUT)
 
 
