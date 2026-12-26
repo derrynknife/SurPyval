@@ -280,3 +280,11 @@ def test_two_peaks_over_the_shapes():
     )[0]
     assert at_least(0.6) > -23.39 and at_least(2.35) > -23.39
     assert top < -23.8
+
+
+def test_covariates_too_far_apart_have_no_balance():
+    """The weight that balances them is above the largest double."""
+    for p in (1, 2):
+        Z = np.array([[1e200, 0.0], [-1e-200, 0.0], [0.0, 1.0]])[:, :p]
+        rows = _rows([1.0, 2.0, 3.0], Z, np.ones(3))
+        assert sc.balance_of(rows, 0, np.arange(3), np.ones(3)) is None

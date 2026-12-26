@@ -44,6 +44,7 @@ RANGES = 20_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
+_LARGEST = Fraction(float(np.finfo(float).max))
 #: The width, as a share, at which a range is tried without it
 _NARROW = 1e-2
 
@@ -390,9 +391,9 @@ def next_to_0(rows: Rows, end: float, q: "tuple[Array, Array]") -> float:
                 part = (Iv(Z[:, m]) * D[:, j]).sum() * unit[m]
                 cell = cell + Iv(M[i, m]) * part
             row = row + Iv((cell - float(i == j)).size)
+        if not float(row.hi) < 0.5:
+            return np.inf
         off = max(off, float(row.hi))
-    if not off < 0.5:
-        return np.inf
     first = [
         sum((Iv(M[i, j]) * lack[j] for j in range(p)), Iv(0.0))
         for i in range(p)
@@ -449,7 +450,8 @@ def _exact(Z: Array, units: "list[int]") -> "list[Fraction] | None":
     if any(table[j][k] != 0 for j in range(at, p)):
         return None
     found = [Fraction(1)] + [table[i][k] for i in range(k)]
-    return found if all(w > 0 for w in found) else None
+    # (nor any that no double is as large as)
+    return found if all(0 < w < _LARGEST for w in found) else None
 
 
 def balance_of(
@@ -469,10 +471,8 @@ def balance_of(
         if not other.size:
             return None
         k = int(other[np.argmin(cost[other] / np.abs(Z[other, 0]))])
-        return Balance(
-            [unit, k],
-            [Fraction(1), Fraction(-Z[unit, 0]) / Fraction(Z[k, 0])],
-        )
+        weights = _exact(Z, [unit, k])
+        return None if weights is None else Balance([unit, k], weights)
     size = np.max(np.abs(Z), axis=0)
     size = np.where(size > 0, size, 1.0)
     scale = np.max(cost[among])
