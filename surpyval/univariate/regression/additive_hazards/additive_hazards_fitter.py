@@ -367,10 +367,9 @@ class AdditiveHazardsFitter(
         times (where only the cumulative hazard is checked: a window may
         open where the hazard of a protective row is still negative, as
         at 0), an interval's bound that is one of them included
-        (:mod:`._window_ends`). A row that says nothing, a unit still
-        running at 0, was not watched at any age, and asks for nothing
-        (``utils.silent_rows``)."""
-        data = telling(data, self)
+        (:mod:`._window_ends`). A row that says nothing of the life
+        still has a hazard, and is among them (``utils.silent_rows``)."""
+        data = getattr(data, "given", data)
         points = [
             (data.x_o, data.Z_o, True),
             (data.x_r, data.Z_r, True),

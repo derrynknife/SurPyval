@@ -175,9 +175,54 @@ def test_regressions(name, kind):
         x[rng.uniform(size=60) < 0.4] = 99.0
     c = (x > 8.0).astype(int)
     more, extra = {"Z": Z}, {"Z": [[0.3, -0.2]]}
+    if name.endswith("AH"):
+        # (a row whose hazard is above 0 at the fit; the next test has others)
+        extra = {"Z": [[-0.3, 0.2]]}
     if name.endswith("Frailty"):
         more["groups"], extra["groups"] = np.arange(60) // 5, [3]
     _same(getattr(sp, name).fit, np.minimum(x, 8.0), c, kind, more, extra)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_additive_hazards_ask_every_row_for_a_hazard(kind):
+    """The row says nothing of the life, but its hazard at 0 is that of its
+    covariates alone under a LogNormal baseline, and may not be below 0."""
+    rng = np.random.default_rng([2346, 7])
+    Z = rng.normal(size=(60, 2))
+    x = 5.0 * np.exp(0.4 * Z[:, 0]) * rng.weibull(0.7, 60) + 1e-3
+    c = (x > 8.0).astype(int)
+    x, z = np.minimum(x, 8.0), np.array([1.0, -1.0])
+    without, _ = _fit(sp.LogNormalAH.fit, x=x, c=c, Z=Z)
+    assert without.params[2:] @ z < -1e-2
+    rows = _with_row(x, c, kind)
+    model, _ = _fit(sp.LogNormalAH.fit, **rows, Z=np.r_[Z, [z]])
+    assert model.params[2:] @ z > -1e-9
+    assert model.held_at == 0.0
+    assert model.neg_ll() > without.neg_ll() + 0.1
+    # An infinite hazard is not below 0 whatever the covariates add
+    without, _ = _fit(sp.WeibullAH.fit, x=x, c=c, Z=Z)
+    model, _ = _fit(sp.WeibullAH.fit, **rows, Z=np.r_[Z, [z]])
+    assert without.params[1] < 1 and without.params[2:] @ z < 0
+    np.testing.assert_allclose(model.params, without.params, rtol=1e-4)
+    assert model.maximum == without.maximum
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Gamma", "Weibull"])
+def test_the_limits_slopes_at_the_start(name):
+    """Of a baseline whose hazard at 0 is neither 0 nor infinite too."""
+    from surpyval.univariate.regression.additive_hazards import _boundary
+
+    fitter = getattr(sp, f"{name}AH")
+    Z = np.array([[0.1], [0.4], [0.2]])
+    data = sp.SurpyvalData([1.0, 2.0, 0.0], c=[0, 0, 1], group_and_sort=False)
+    data.add_covariates(Z)
+    limits = _boundary._Limits(fitter, data)
+    at = np.r_[[1.3, 1.4][: limits.k], 0.2]
+    slope = limits.slope(at)
+    for j in range(at.size):
+        step = 1e-6 * np.eye(at.size)[j]
+        by_steps = (limits.value(at + step) - limits.value(at - step)) / 2e-6
+        np.testing.assert_allclose(slope[:, j], by_steps, atol=1e-7)
 
 
 @pytest.mark.parametrize("kind", KINDS)

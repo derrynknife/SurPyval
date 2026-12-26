@@ -13,7 +13,9 @@ holds for some kinds of rows has no use for one more kind.
 likelihood reads is changed (the rows by the kind of observation, ``x_o``,
 ``x_r``, ``x_l``, ``x_il``, the windows and their covariates): the rows
 themselves, their counts and their weights stay, so that whatever a fit
-counts, it counts as before.
+counts, it counts as before. The data as given are its ``given``, for what a
+model asks of every row, whether it says anything or not (additive hazards: a
+hazard that is not below 0).
 """
 
 from __future__ import annotations
@@ -100,6 +102,7 @@ def telling(
     if not np.any(silent) or np.all(silent):
         return data
     out = copy.copy(data)
+    out.given = getattr(data, "given", data)
     has_Z = getattr(data, "Z", None) is not None
     for kind, times in (("r", ("x_r",)), ("l", ("x_l",)), ("i", _INTERVAL)):
         mask = getattr(data, f"mask_{kind}")
