@@ -40,7 +40,8 @@ In plain words
   away from its estimate, with the baseline re-fitted at each value.
   ``param_cb`` gives Wald intervals from them, profile likelihood-ratio
   intervals (``method="lr"``) or bootstrap intervals
-  (``method="bootstrap"``).
+  (``method="bootstrap"``). ``likelihood_ratio_test()`` asks whether the
+  covariates, taken together, explain anything.
 
 The model
 ---------
