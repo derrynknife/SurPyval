@@ -1165,7 +1165,7 @@ class NonParametricCounting(
         """
         out = self._point_estimate(data)
         out.var = _lawless_nadeau_var(data, out.x, out.r, out.d)
-        _set_jackknife(out, data)
+        set_jackknife(out, data)
         return out
 
     def _point_estimate(self, data: EventHistoryData) -> NonParametricCounting:
@@ -1294,7 +1294,7 @@ def count_items(data: EventHistoryData) -> int:
     return len({window_map[k][0] if k in window_map else k for k in data.ids})
 
 
-def _set_jackknife(
+def set_jackknife(
     model: Any, data: EventHistoryData, counted: npt.NDArray | None = None
 ) -> None:
     """Give a fitted MCF ``model`` its jackknife variance, its count of
