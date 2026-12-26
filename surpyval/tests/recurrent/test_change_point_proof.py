@@ -3,6 +3,8 @@ parameter (``parametric/_change_point_proof.py``), against the likelihood
 written out here at points drawn at random and by a separate search. The seeds
 were fixed before the results were seen."""
 
+import copy
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -13,6 +15,7 @@ from surpyval.recurrent import (
     GoelOkumoto,
     InflectionS,
 )
+from surpyval.recurrent._maximum_checks import _change_check
 from surpyval.recurrent.parametric._change_point_proof import (
     Times,
     _convex,
@@ -104,10 +107,14 @@ def test_an_estimated_change_is_proven_the_best(base):
         except NoFiniteMaximumError:
             assert base is GoelOkumoto
             continue
-        assert model.maximum == "verified"
-        assert 0 <= model.maximum_gap <= 1e-6
+        # (on request: it takes as long as the fit)
+        assert (model.maximum, model.maximum_gap) == ("not proven", None)
+        check = model.maximum_check()
+        assert check.status == "proven" and model.maximum_exists
+        assert "Theorems 6, 13 and 14" in check.theorem
+        assert 0 <= check.gap <= 1e-6
         proven += 1
-        most = -model.neg_ll() + model.maximum_gap + 1e-9
+        most = -model.neg_ll() + check.gap + 1e-9
         # Any time that leaves three on each side, not only a failure's
         first, last = x[2], np.nextafter(x[-3], 0)
         for tau in rng.uniform(first, last, 12):
@@ -217,7 +224,7 @@ def test_a_refusal_is_proven():
                     value = log_likelihood(x, 0.0, 100.0, tau, b, c)
                     assert value < top
             continue
-        assert model.maximum == "verified"
+        assert model.maximum_check().status == "proven"
         assert not no_best_change(GoelOkumoto, data, ends)
     assert 3 < refused < 27
 
@@ -229,7 +236,7 @@ def test_a_failure_at_the_time_of_the_change():
     x = [16.98, 20.39, 20.63, 23.57, 28.45, 28.96, 29.06, 30.56, 30.87]
     x += [36.28, 39.04, 39.78, 39.89, 46.71, 50.0]
     model = ChangePoint(CoxLewis).fit(x, c=[0] * 14 + [1])
-    assert model.maximum == "verified" and model.dist.tau == 30.87
+    assert model.maximum_check().status == "proven" and model.dist.tau == 30.87
     data = handle_xicn(x, c=[0] * 14 + [1], as_recurrent_data=True)
     value = -model.neg_ll()
     gap, better = prove_change(CoxLewis, data, value, tau=30.87)
@@ -286,3 +293,15 @@ def test_the_best_share_where_the_roots_are_far_apart():
             best = n1 * mpmath.log(p) + n2 * mpmath.log(1 - p)
             best -= v * (p * mpmath.mpf(a1) + (1 - p) * mpmath.mpf(a2))
             assert abs(best - float(found[0])) < 8 * 2.3e-16 * float(size[0])
+
+
+def test_a_change_that_is_not_the_best_is_beaten():
+    x = [1, 3, 4, 9, 11, 12, 13, 14, 15]
+    model = ChangePoint(CoxLewis).fit(x)
+    best = -model.neg_ll()
+    moved = copy.copy(model)
+    moved.params = np.asarray(model.params) * [1.0, 1.0, 1.3]
+    check = _change_check(moved, handle_xicn(x, as_recurrent_data=True))
+    assert check.status == "beaten" and "tau = " in check.why
+    value = -float(model._neg_ll(moved.params)) + check.by
+    assert value <= best + 1e-6

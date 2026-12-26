@@ -11,7 +11,10 @@ from typing import Any
 import numpy as np
 
 from surpyval.recurrent._stage_proof import prove_configurations
-from surpyval.recurrent.parametric._change_point_proof import no_best_change
+from surpyval.recurrent.parametric._change_point_proof import (
+    no_best_change,
+    prove_change,
+)
 from surpyval.recurrent.parametric._growth_proof import (
     best_answer,
     is_judged,
@@ -25,6 +28,7 @@ from surpyval.recurrent.parametric._inflection_cover import (
     prove_closest_inflection,
     prove_inflection,
 )
+from surpyval.recurrent.parametric._rising_change_proof import rises_first
 from surpyval.recurrent.software._gap_cover import (
     CELLS,
     no_best_gaps,
@@ -67,22 +71,84 @@ def intensity_exists(model: Any) -> Any:
                 f"{_PAGE}: Theorem 9",
             )
         return None
-    change = _change_of(dist)
-    if change is not None:
-        base, tau = change
-        if tau is None:
-            return None
-        if no_best_change(base, data, tau=tau):
-            return (
-                False,
-                "a constant rate that changes is more likely than any curve "
-                "of the model",
-                f"{_PAGE}: Theorems 8 and 15",
-            )
-        return None
+    if _change_of(dist) is not None:
+        return _change_exists(model, data)
     answer = best_answer(dist, data)
     by = "" if answer.exists is None else f"{_PAGE}: Theorem 5"
     return answer.exists, answer.reason, by
+
+
+def _change_exists(model: Any, data: Any) -> Any:
+    """:func:`intensity_exists` of a ``ChangePoint``: ``True`` where one is
+    proven to be the best of all."""
+    base, times = model.dist.base, _times_of(model)
+    if times is None:
+        return None
+    if no_best_change(base, data, **times):
+        return (
+            False,
+            "a constant rate that changes is more likely than any curve "
+            "of the model",
+            f"{_PAGE}: Theorem"
+            + (" 15b" if rises_first(base) else "s 8 and 15"),
+        )
+    if _change_check(model, data).status in ("proven", "beaten"):
+        return (
+            True,
+            "a change is more likely than every limit",
+            f"{_PAGE}: Theorem 15" + "b" * rises_first(base),
+        )
+    return None
+
+
+def _times_of(model: Any) -> dict | None:
+    """The times of the change that a ``ChangePoint`` fit chose from, as
+    ``prove_change`` takes them: the ends of the stretches between failures,
+    or the one that was given."""
+    chosen = getattr(model, "change_point", None) or {}
+    if not chosen.get("estimated"):
+        tau = model.dist.tau
+        return None if tau is None else {"tau": tau}
+    if chosen.get("candidates") is None:
+        return None
+    ends = np.asarray(chosen["candidates"], dtype=float)
+    return {"ends": ends.reshape(-1, 2)}
+
+
+def _change_check(model: Any, data: Any) -> MaximumCheck:
+    """:func:`intensity_check` of a ``ChangePoint``."""
+    base, times = model.dist.base, _times_of(model)
+    value = -float(model._neg_ll(np.asarray(model.params)))
+    fit = (model.dist.tau, model.params)
+    found = None
+    if times is not None:
+        found = prove_change(base, data, value, fit=fit, **times)
+    if found is None:
+        return MaximumCheck.not_known(
+            "the proof is of GoelOkumoto, CoxLewis, YamadaDelayedS and "
+            "RayleighDefects, and of one system's failures at known times"
+        )
+    gap, better = found
+    named = "s 6, 13 and 14"
+    if rises_first(base):
+        named = " 15b" if "tau" in (times or {}) else "s 15a and 15b"
+    if gap is not None:
+        return replace(
+            MaximumCheck.proven(gap, "a ceiling over every change"),
+            theorem=f"{_PAGE}: Theorem{named}",
+        )
+    if better is None:
+        return MaximumCheck.not_known(
+            "a ceiling over every change could not be brought down to the fit"
+        )
+    tau, params = better
+    other = type(model.dist)(base, tau=tau).create_negll_func(data)
+    by = -float(other(params)) - value
+    if not by > 0:
+        return MaximumCheck.not_known("the two are the same to rounding")
+    return MaximumCheck.beaten(
+        params, by, f"a change at tau = {tau:.17g} that the proof came upon"
+    )
 
 
 def _change_of(dist: Any) -> tuple[Any, float | None] | None:
@@ -98,6 +164,8 @@ def intensity_check(model: Any) -> MaximumCheck:
     dist, data = model.dist, event_data(model)
     if data is None:
         return MaximumCheck.not_known("the model has no data")
+    if _change_of(dist) is not None:
+        return _change_check(model, data)
     if is_inflection(dist):
         found = prove_inflection(dist, data, model.params)
     else:

@@ -1029,11 +1029,14 @@ and after it from :math:`c` and :math:`v`, and :math:`-2 n` from the integral.) 
 no parameters have, as the scale would be infinite.
 
 **Theorem 15a.** *Let* :math:`n_1, n_2 \ge 1`, *and let some failure be later than every*
-:math:`\tau` *considered. Over the changes from just after one failure to just before the
+:math:`\tau` *considered. Let* :math:`P` *stand for the whole log-likelihood at the best
+scale, with what depends on* :math:`\tau` *alone:* :math:`\sum_{x_i \le \tau} \log x_i -
+2 n_1 \log \tau - n_2 \log(T - \tau)`. *Over the changes from just after one failure to just before the
 next, both ends counted in, and all* :math:`p` *and* :math:`r \ge 0`, :math:`P` *has a
 highest value, and it is reached at one of the two ends.*
 
-*Proof.* *It is reached.* Let :math:`p`, :math:`r` leave every closed bounded part of
+*Proof.* *It is reached.* The terms in :math:`\tau` alone are finite and continuous over
+the closed stretch. Let :math:`p`, :math:`r` leave every closed bounded part of
 :math:`0 < p < 1`, :math:`r \ge 0`. The part :math:`- r \sum z_i^k - n \log \int` is at
 most :math:`C + 2 n \log(1 + r) - r (\sum_i z_i^k - n \sigma^k)`, as :math:`1 - \sigma` is
 at least a number above 0. No :math:`z_i` is below :math:`\sigma`, and the latest

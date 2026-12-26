@@ -1121,15 +1121,15 @@ Recurrent events
      - Enough, *proven*: :doc:`Theorem 15 </proofs/growth>`
      - Open
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 13 </proofs/growth>`, :doc:`Theorem 14 </proofs/growth>`
+     - At the fit; on request: with ``tau`` estimated, *proven*: :doc:`Theorem 6 </proofs/growth>`, :doc:`Theorem 13 </proofs/growth>`, :doc:`Theorem 14 </proofs/growth>` (with ``tau`` given)
      - ``recurrent/parametric/_change_point_proof.py``
    * - ``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``
      - One system's failures at known times; ``tau`` given or estimated
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 15b </proofs/growth>`
+     - Enough, *proven*: :doc:`Theorem 15b </proofs/growth>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 15a </proofs/growth>`, :doc:`Theorem 15b </proofs/growth>`
+     - On request: all, *written, not read*: :doc:`Theorem 15a </proofs/growth>`, :doc:`Theorem 15b </proofs/growth>`
      - ``recurrent/parametric/_rising_change_proof.py``
    * - ``ChangePoint``: other models, several systems, or counts
      - ``tau`` given or estimated
@@ -1275,8 +1275,8 @@ Recurrent events
 
 - **ChangePoint of YamadaDelayedS or RayleighDefects** (One system's failures at known times; ``tau`` given or estimated)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 15b </proofs/growth>`) Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 15b </proofs/growth>`) No curve is as likely as a rate in proportion to time that changes its pace, which is tested over all of them.
+  - *Enough:* (*proven*: :doc:`Theorem 15b </proofs/growth>`) Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 15b </proofs/growth>`) No curve is as likely as a rate in proportion to time that changes its pace, which is tested over all of them.
 
 - **LloydLipow** (Failures and trials by stage)
 

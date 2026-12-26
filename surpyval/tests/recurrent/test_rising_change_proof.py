@@ -81,10 +81,13 @@ def test_no_change_is_more_likely(dist):
                 continue
         value = -model.neg_ll()
         assert top <= value + 1e-6
-        if model.maximum != "verified":
+        # (made on request: it takes a third of the fit's time or more)
+        assert model.maximum != "verified"
+        check = model.maximum_check()
+        if check.status != "proven":
             continue
         proven += 1
-        assert model.maximum_gap <= 1e-6
+        assert check.gap <= 1e-6 and check.theorem.endswith("Theorem 15b")
         assert not no_best_change(dist, data, tau=tau)
         # A value that is too low is found out, with a better curve
         gap, better = prove_change(dist, data, value - 3e-6, tau=tau)
@@ -111,7 +114,7 @@ def test_an_estimated_time_is_the_best_of_all(dist):
                 model = ChangePoint(dist).fit(data)
             except NoFiniteMaximumError:
                 continue
-        if model.maximum != "verified":
+        if model.maximum_check().status != "proven":
             continue
         proven += 1
         value = -model.neg_ll()

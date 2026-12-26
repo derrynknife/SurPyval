@@ -1786,7 +1786,9 @@ models = "``ChangePoint`` of ``GoelOkumoto`` or ``CoxLewis``"
 data = "One system's failures at known times; ``tau`` given or estimated"
 measure = "likelihood"
 exists = "tested"
-proven = "yes"
+proven = "some"
+on = "with ``tau`` given"
+on_request = "with ``tau`` estimated"
 where = ["recurrent/parametric/_change_point_proof.py"]
 examples = [
     "sp.recurrent.ChangePoint(sp.recurrent.CoxLewis).fit([1, 3, 4, 9, 11, 12, 13, 14, 15])",
@@ -1804,10 +1806,11 @@ models = "``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``"
 data = "One system's failures at known times; ``tau`` given or estimated"
 measure = "likelihood"
 exists = "tested"
-proven = "yes"
+proven = "no"
+on_request = "all"
 where = ["recurrent/parametric/_rising_change_proof.py"]
 examples = [
-    "sp.recurrent.ChangePoint(sp.recurrent.YamadaDelayedS).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
+    "sp.recurrent.ChangePoint(sp.recurrent.YamadaDelayedS, tau=8.0).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
     "sp.recurrent.ChangePoint(sp.recurrent.RayleighDefects, tau=8.0).fit([2, 5, 7, 8, 9, 12, 13, 15, 30], c=[0] * 8 + [1])",
 ]
 needs = "Failures up to the change and after it (three different times on each side, where ``tau`` is estimated). And, at the best change of a rate in proportion to time, the failures come earlier on that rate's own clock than it expects: with the clock at 1 at the end of the test, their mean place is below 2 / 3 (``YamadaDelayedS``), or the mean of its square below 1 / 2 (``RayleighDefects``), for a test watched from 0."

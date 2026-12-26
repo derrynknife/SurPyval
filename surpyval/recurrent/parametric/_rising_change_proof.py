@@ -55,6 +55,13 @@ _TABLE = 2_000_000
 _POWER = {"YamadaDelayedS": 1, "RayleighDefects": 2}
 
 
+def rises_first(base: Any) -> bool:
+    """Whether ``base`` is one of the two models that this proof is of."""
+    from ._change_point_region import _kind
+
+    return (_kind(base) or "") in _POWER
+
+
 class History(NamedTuple):
     """One system's failures ``x``, watched from ``start`` to ``end``, and the
     power ``k`` of the model's clock."""
@@ -433,16 +440,41 @@ def prove_rising_change(
             return None, None
         k, p, r = better
         when = float(cells.tau[k])
-        rho = (of.k * r) ** (1.0 / of.k)
-        b, c = rho * (1.0 - p) / when, rho * p / (of.end - when)
-        # The events expected are a times the integral of v exp(-v**k / k)
-        sigma = np.array([(1.0 - p) * of.start / when])
-        whole = rho**2 * float(
-            np.exp(_integral(np.array([r]), sigma, of.k)[0][0])
-        )
-    a = of.x.size / whole
-    shape = b if of.k == 1 else 1.0 / b
-    return None, (when, np.array([a, shape, c / b]))
+        params = _params_at(of, when, p, r)
+    return None, (when, params)
+
+
+def _params_at(of: History, tau: float, p: float, r: float) -> NDArray:
+    """The model's parameters at a place, the scale at its best."""
+    rho = (of.k * r) ** (1.0 / of.k)
+    b, c = rho * (1.0 - p) / tau, rho * p / (of.end - tau)
+    # The events expected are a times the integral of v exp(-v**k / k)
+    sigma = np.array([(1.0 - p) * of.start / tau])
+    log_whole = _integral(np.array([r]), sigma, of.k)[0][0]
+    a = of.x.size / (rho**2 * float(np.exp(log_whole)))
+    return np.array([a, b if of.k == 1 else 1.0 / b, c / b])
+
+
+def likelier_change(
+    base: Any, data: Any, log_likelihood: float, tau: float
+) -> NDArray | None:
+    """The parameters of a change at ``tau`` that is more likely than
+    ``log_likelihood`` by over 1e-6, the best of a grid of ``p`` with the best
+    ``r`` for each; ``None`` where the grid has none. (A search can stop at a
+    lower peak in ``p``; in ``r`` there is one.)"""
+    problem = _problem(base, data, None, tau)
+    if problem is None or not np.isfinite(log_likelihood):
+        return None
+    of, times, early = problem
+    p = np.linspace(0.0, 1.0, 66)[1:-1]
+    rows = Cells(np.full(p.size, times[0]), np.full(p.size, early[0]), p, p)
+    with np.errstate(all="ignore"):
+        value, r = _values(of, rows, p)
+        value = np.where((r > 0) & np.isfinite(value), value, -np.inf)
+        k = int(np.argmax(value))
+        if not value[k] + _constant(of) > log_likelihood + PROVEN_WITHIN:
+            return None
+        return _params_at(of, float(tau), float(p[k]), float(r[k]))
 
 
 def _at_the_fit(
