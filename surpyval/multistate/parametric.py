@@ -2269,6 +2269,14 @@ class ParametricMultiState(_ParametricMultiStateBase):
         default the earliest entry); with ``clock="reset"``, for a unit
         that entered ``a`` at ``s``. NaN before ``s``.
 
+        A move at time 0 (a transition with a mass there: a Poisson, a
+        zero-inflated distribution) is in :math:`P(0, t)`, with ``s = 0``
+        given or by default, as in competing risks, also where every unit
+        was entered at ``tl = 0`` (the fit is then conditional on no move
+        at 0, and the prediction is of the distributions themselves, as
+        ``Poisson.fit(x, tl=0).sf(0)`` is); for units still where they
+        were just after 0, give ``s=np.nextafter(0, 1)``.
+
         Examples
         --------
         >>> from surpyval import Exponential
