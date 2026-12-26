@@ -424,31 +424,44 @@ def cell_tops(
 
 
 class _Slope:
-    """``F``, the most that the log-likelihood rises for each unit of
-    ``theta`` below ``most``, in a ball of other parameters."""
+    """The most that the log-likelihood rises for each unit of ``theta``
+    below some value, in a ball of other parameters: with ``H`` the
+    cumulative hazard of a group, the sum over the groups of ``rest - pull H
+    / (1 + damp H) + push H^2 / 2``. For the gamma frailty ``rest`` is
+    ``D (D - 1) / 2``, ``pull`` is ``D``, ``damp`` the largest variance and
+    ``push`` 1: ``F``."""
 
     def __init__(
-        self, atoms: Atoms, phi: npt.NDArray, S: npt.NDArray, most: float
+        self,
+        atoms: Atoms,
+        phi: npt.NDArray,
+        S: npt.NDArray,
+        damp: float,
+        rest: "npt.NDArray | None" = None,
+        pull: "npt.NDArray | None" = None,
+        push: "npt.NDArray | float" = 1.0,
     ) -> None:
         A, D = atoms, atoms.D
-        self.most, self.D = most, D
+        self.rest = 0.5 * D * (D - 1.0) if rest is None else rest
+        self.pull = D if pull is None else pull
+        self.push, self.damp = push, damp
         self.starts = A.starts
         self.e = np.exp(A.Y @ phi + A.offset)
         H = np.add.reduceat(self.e, A.starts)
-        damp = 1.0 + most * H
-        terms = 0.5 * D * (D - 1.0), -D * H / damp, 0.5 * H**2
+        less = 1.0 + damp * H
+        terms = self.rest, -self.pull * H / less, 0.5 * push * H**2
         self.at = float(sum(t.sum() for t in terms))
         self.at += A.rounding * float(sum(np.abs(t).sum() for t in terms))
-        by_H = H - D / damp**2
+        by_H = push * H - self.pull / less**2
         self.rise = float(np.linalg.norm(((by_H[A.group] * self.e) @ A.Y) @ S))
         self.reach = np.linalg.norm(A.Y @ S, axis=1)
 
     def within(self, radius: float) -> float:
-        """The most of ``F`` within ``radius``, by its slope at the centre
-        and the most it can curve in the ball. Along a direction there, a
+        """The most of it within ``radius``, by its slope at the centre and
+        the most it can curve in the ball. Along a direction there, a
         cumulative hazard ``e`` grows to at most ``e exp(reach radius)``;
-        ``H^2 / 2`` curves by ``H'^2 + H H''``, and ``-D H / (1 + t H)`` by
-        ``2 D t H'^2 / (1 + t H)^3`` less a multiple of ``H'' >= 0``."""
+        ``H^2 / 2`` curves by ``H'^2 + H H''``, and ``-H / (1 + t H)`` by
+        ``2 t H'^2 / (1 + t H)^3`` less a multiple of ``H'' >= 0``."""
         if not np.isfinite(radius):
             return np.inf
         with np.errstate(over="ignore", invalid="ignore"):
@@ -457,7 +470,8 @@ class _Slope:
             first = np.add.reduceat(e * self.reach, self.starts)
             second = np.add.reduceat(e * self.reach**2, self.starts)
             curve = np.sum(
-                (1.0 + 2.0 * self.D * self.most) * first**2 + total * second
+                (self.push + 2.0 * self.pull * self.damp) * first**2
+                + self.push * total * second
             )
             out = self.at + self.rise * radius + 0.5 * radius**2 * curve
         return float(out) if np.isfinite(out) else np.inf
@@ -540,10 +554,7 @@ def ceiling(
     A, D = atoms, atoms.D
     if not np.all(D == np.round(D)) or not D.any():
         return Ceiling(None, reason="the counts are not whole numbers")
-    e = np.exp(A.Y @ phi + A.offset)
-    start = phi[None, :].copy()
-    start[:, A.levels] += np.log(D.sum() / e.sum())
-    none = A.solve(start, np.zeros((1, A.G)), scale=np.ones(1))
+    none = without(A, phi)
     if not np.isfinite(none.top[0]):
         return Ceiling(None, reason="the fit without a frailty is not proven")
     total = float(D.sum())
@@ -598,6 +609,14 @@ def ceiling(
         low, high = np.r_[low, middle], np.r_[middle, high]
         Pl, Ph = np.r_[Pl, Pm], np.r_[Pm, Ph]
     return Ceiling(None, better, "too many intervals")
+
+
+def without(atoms: Atoms, phi: npt.NDArray) -> Solved:
+    """The best fit without a frailty, looked for from ``phi``."""
+    e = np.exp(atoms.Y @ phi + atoms.offset)
+    start = phi[None, :].copy()
+    start[:, atoms.levels] += np.log(atoms.D.sum() / e.sum())
+    return atoms.solve(start, np.zeros((1, atoms.G)), scale=np.ones(1))
 
 
 def _endless(atoms: Atoms, phi: npt.NDArray) -> float:
@@ -898,6 +917,37 @@ def prove_gamma(
     if gap > PROVEN_WITHIN:
         return Ceiling(None, reason="rounding")
     return found._replace(gap=not_below_rounding(gap, neg_ll))
+
+
+def without_is_higher(
+    x: npt.NDArray,
+    failed: npt.NDArray,
+    n: npt.NDArray,
+    Z: npt.NDArray,
+    inv: npt.NDArray,
+    cause: Cause,
+    neg_ll: float,
+) -> Ceiling:
+    """Whether the best fit without a frailty is higher than one of any
+    family to failures and running units, whose negative log-likelihood is
+    ``neg_ll``: ``better`` is it, if so. (A likelihood can have a peak at 0
+    beside the one that a search finds.)"""
+    seen = (n > 0) & ((x > 0) | failed)
+    if cause.name not in LINEAR_BASELINES or not np.all(x[seen] > 0):
+        return Ceiling(None, reason="not a proven kind of fit")
+    x, failed, n, Z, inv = (a[seen] for a in (x, failed, n, Z, inv))
+    inv = np.unique(inv, return_inverse=True)[1]
+    layout = Layout(x, np.where(failed, 0, -1), n, Z, inv, [cause])
+    atoms, phi = layout.atoms, layout.to_phi()
+    if not np.all(np.isfinite(phi)):
+        return Ceiling(None, reason="the fit has a parameter without end")
+    with np.errstate(all="ignore"):
+        none = without(atoms, phi)
+    by = float(none.value[0]) + layout.constant + neg_ll
+    if none.length[0] < 1e-3 and by > PROVEN_WITHIN:
+        point = layout.from_phi(none.phi[0])
+        return Ceiling(None, (0.0, point, by), "lower")
+    return Ceiling(None, reason="proven on request only")
 
 
 def tied_at_the_end(

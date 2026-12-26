@@ -31,10 +31,10 @@ pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 THETAS = np.r_[0.0, np.geomspace(1e-5, 300.0, 40)]
 
 
-def sample(seed):
+def sample(seed, part=1):
     """A small sample of 2 to 8 groups, of any kind: with and without a
     frailty, censoring, and covariates of a unit or of a group."""
-    rng = np.random.default_rng([1, seed])
+    rng = np.random.default_rng([part, seed])
     G, m = int(rng.integers(2, 9)), int(rng.integers(2, 7))
     theta = float(rng.choice([0, 0.3, 1, 4]))
     k = int(rng.integers(0, 3))

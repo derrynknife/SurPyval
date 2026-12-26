@@ -101,7 +101,13 @@ from ._entry_interval import (
     check_entry_selects,
     check_interval_family,
 )
-from ._variance_proof import Cause, Ceiling, prove_gamma, refuse_tied
+from ._variance_proof import (
+    Cause,
+    Ceiling,
+    prove_gamma,
+    refuse_tied,
+    without_is_higher,
+)
 from .families import (
     LAPLACE_FAMILIES,
     check_family,
@@ -854,22 +860,30 @@ class FrailtyFitter(FitterRepr):
         proven to be the maximum (``_variance_proof``), with the variance at
         0 where it is ``held``. ``in_fit`` gives up on a proof that would
         take more than about a fifth of the fit's time."""
-        if self.family != "gamma" or "rows" in data:
+        if "rows" in data:
             return Ceiling(None, reason="not a proven kind of fit")
         k, Z = self.k_dist, data["Z"]
         if held:
             nat = np.r_[nat[:-1], 0.0]
-        beta = nat[k:-1]
-        return prove_gamma(
-            data["x"],
-            np.where(data["c"] == 0, 0, -1),
-            data["w"],
-            Z,
-            data["inv"],
-            [Cause(self.dist.name, nat[:k], beta, np.arange(beta.size))],
-            float(nat[-1]),
-            float(self._neg_ll_of(nat, data, beta.size)),
-            in_fit,
+        beta, theta = nat[k:-1], float(nat[-1])
+        cause = Cause(self.dist.name, nat[:k], beta, np.arange(beta.size))
+        x, failed, w, inv = (data[j] for j in ("x", "c", "w", "inv"))
+        failed = failed == 0
+        neg_ll = float(self._neg_ll_of(nat, data, beta.size))
+        if self.family == "gamma":
+            number = np.where(failed, 0, -1)
+            return prove_gamma(
+                x, number, w, Z, inv, [cause], theta, neg_ll, in_fit
+            )
+        if in_fit:
+            if held:
+                return Ceiling(None, reason="proven on request only")
+            return without_is_higher(x, failed, w, Z, inv, cause, neg_ll)
+        # (it takes about as long as the fit)
+        from ._other_variance_proof import prove_other
+
+        return prove_other(
+            x, failed, w, Z, inv, cause, self.family, theta, neg_ll
         )
 
     # -- fit ---------------------------------------------------------------
