@@ -38,6 +38,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._maximum_exists import _GATHER_OR_FLATTEN, limit_to_beat
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
@@ -224,6 +225,22 @@ def _running_off(
     ):
         runaway = ["gamma"]
     return runaway, falling
+
+
+def _below_the_limit(model: Parametric, results: dict) -> bool:
+    """Whether the peak ``results`` of a Gamma, a Beta or a Gompertz with a
+    limited share is no more likely than the law that the rows say it can run
+    to: not the maximum, then, though a peak."""
+    if not getattr(model, "lfp", False) or (
+        type(model.dist).__name__ not in _GATHER_OR_FLATTEN
+        or model.fitting_info.get("fixed_idx", ())
+    ):
+        return False
+    options = (bool(model.offset), True, bool(model.zi))
+    limit = limit_to_beat(
+        model.dist, model.surv_data, *options, hr=float(model.hr)
+    )
+    return limit is not None and not limit.beaten_by(-results["_neg_ll"])
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -1352,13 +1369,17 @@ turnbull_estimator, hr
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
         maximum-likelihood estimate is the maximum where there is one. For
-        the same reason an answer proven to be the maximum is kept."""
+        the same reason an answer proven to be the maximum is kept. (One that
+        a limit law is known to be above is no such maximum: then the more
+        likely of the two is kept, ``_below_the_limit``.)"""
         if alt.get("_proven") and not results.get("_proven"):
             model.fitting_info = alt_info
             return alt
         if bool(results.get("_runaway")) != bool(alt.get("_runaway")):
             verified = results if not results.get("_runaway") else alt
-            if verified.get("_verified", False):
+            if verified.get("_verified", False) and not _below_the_limit(
+                model, verified
+            ):
                 if verified is alt:
                     model.fitting_info = alt_info
                 return verified

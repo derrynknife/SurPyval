@@ -169,3 +169,17 @@ def test_other_families_are_not_refused_either(dist):
         model = getattr(sp, dist).fit(**LOOKED, lfp=True)
     assert model.maximum_exists is None
     assert -model.neg_ll() > -16.552 + 0.5
+
+
+def test_a_peak_below_the_limit_is_not_kept_over_a_more_likely_search():
+    """The search runs to a law with one step, at a log-likelihood of -44.74.
+    There is a peak without a share at -47.72: a peak is kept over a search
+    that runs off, as it is the best where there is one, but not this one."""
+    x = [3, 4, 5, 8, 19]
+    failed, running = [0, 1, 6, 2, 7], [12, 51, 29, 16, 26]
+    rows = [(a, -1, n) for a, n in zip(x, failed) if n]
+    rows += [(a, 1, n) for a, n in zip(x, running)]
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gompertz.fit(*zip(*rows), lfp=True)
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(44.7444, abs=1e-3)
