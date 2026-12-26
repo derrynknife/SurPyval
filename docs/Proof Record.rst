@@ -1424,7 +1424,7 @@ Degradation and joint models
    * - Joint models of a marker and a life
      - Any that they take
      - Likelihood
-     - None on some data, *proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`
+     - None on some data, *proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`, :doc:`Theorem 22 </proofs/degradation_joint>`, :doc:`Theorem 23 </proofs/degradation_joint>`, :doc:`Theorem 25 </proofs/degradation_joint>`
      - Open
      - Open
      - Open
@@ -1478,7 +1478,7 @@ Degradation and joint models
 
 - **Joint models of a marker and a life** (Any that they take)
 
-  - *There is none where:* (*proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`) Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path.
+  - *There is none where:* (*proven*: :doc:`Theorem 18 </proofs/degradation_joint>`, :doc:`Theorem 19 </proofs/degradation_joint>`, :doc:`Theorem 22 </proofs/degradation_joint>`, :doc:`Theorem 23 </proofs/degradation_joint>`, :doc:`Theorem 25 </proofs/degradation_joint>`) Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path. With a Weibull life of one failure mode and proportional hazards, a straight path whose start and slope are correlated, and the link on the value without a lag, and with no failure known only by an interval, also: twice the failures at the last known age are more than the items that outlived it; or every failure is at one age. And with these or a faster clock, where one age has more failures than the other failures and the items that outlived it together. The fit does not say so yet for these three: its answer is then the best near the data.
 
 Other measures
 --------------

@@ -2307,7 +2307,7 @@ data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
 exists_on = "some data shown to have none are refused"
-none_where = "Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path."
+none_where = "Every item is still running; the hazard's covariates separate the items that failed from the others; one law and the covariates give every failure age exactly; or every item's readings of a marker lie exactly on its path. With a Weibull life of one failure mode and proportional hazards, a straight path whose start and slope are correlated, and the link on the value without a lag, and with no failure known only by an interval, also: twice the failures at the last known age are more than the items that outlived it; or every failure is at one age. And with these or a faster clock, where one age has more failures than the other failures and the items that outlived it together. The fit does not say so yet for these three: its answer is then the best near the data."
 proven = "no"
 where = ["univariate/joint/_exists.py", "univariate/joint/joint_ph.py"]
 cases = [
@@ -2327,7 +2327,7 @@ cases = [
 ]
 
 [row.proofs]
-existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: Theorem 19"]
+existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: Theorem 19", "proofs/degradation_joint: Theorem 22", "proofs/degradation_joint: Theorem 23", "proofs/degradation_joint: Theorem 25"]
 
 # ==== _OTHER_MEASURES ===================================================
 
