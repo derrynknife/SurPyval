@@ -220,10 +220,10 @@ lemma off_continuous (row : Row) : Continuous fun q : ℝ × ℝ => off row q.1 
   · split_ifs <;> fun_prop
 
 /-- A row falls at least as fast as a line in every direction that does not explain it. -/
-lemma val_le_off {row : Row} (h : row.Legal) (hw : row.NoWindow) {b : ℝ} (hb : 0 < b) (w : ℝ) :
+lemma val_le_off {row : Row} (h : row.Legal) (hw : row.NoWindow) {b : ℝ} (hb : Fine row b) (w : ℝ) :
     val row b w ≤ base row b - row.n / 4 * off row b w := by
   have hn : 0 < row.n := h.1
-  obtain ⟨k0, k1, k2⟩ := val_bounds h hw (Or.inl hb : Fine row b) w
+  obtain ⟨k0, k1, k2⟩ := val_bounds h hw hb w
   have up : ∀ s, row.LivedTo s → val row b w ≤ base row b - row.n / 2 * max (b * log s + w) 0 := by
     intro s hs
     have h1 := k1 s hs
@@ -387,10 +387,11 @@ lemma direction_off {e : ℝ × ℝ × (Fin p → ℝ)} (hb : 0 ≤ e.1)
     · have k1 := (k r hrow).2 v hv
       rw [← le_log_iff_exp_le hv.1, div_le_iff₀ hb]; linarith
 
-/-- The points above any level are bounded. -/
-lemma pvals_bounded : (∃ C, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 →
+/-- The log-likelihood falls at least as fast as a line in every direction. -/
+lemma pvals_falls : (∃ C, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 →
       pvals rows e ≤ failedWeight (rows.map PHRow.row) * log e.1 + C) ∧
-    ∀ K, ∃ R, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 → K ≤ pvals rows e → ‖e‖ ≤ R := by
+    ∃ C d, 0 < d ∧ ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 ≤ e.1 → (∀ r ∈ rows, Fine r.row e.1) →
+      pvals rows e ≤ C - d * ‖e‖ := by
   set N := failedWeight (rows.map PHRow.row) with hN'
   have hN : 0 ≤ N := failedWeight_nonneg fun row hrow => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hrow; exact h r hr
@@ -401,13 +402,14 @@ lemma pvals_bounded : (∃ C, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 →
     mul_nonneg (by linarith [(h r hrow).1]) (off_nonneg _ _ _)
   have hH0 : ∀ e, 0 ≤ H e := fun e => List.sum_nonneg fun y hy => by
     obtain ⟨r, hrow, rfl⟩ := List.mem_map.mp hy; exact hnn e r hrow
-  have main : ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 → pvals rows e ≤ N * log e.1 + C - H e := by
+  have main : ∀ e : ℝ × ℝ × (Fin p → ℝ), (∀ r ∈ rows, Fine r.row e.1) →
+      pvals rows e ≤ N * log e.1 + C - H e := by
     intro e he
     have b1 : (rows.map fun r => base r.row e.1).sum = N * log e.1 + C := by
       rw [← base_sum, List.map_map]; rfl
     rw [← b1, le_sub_iff_add_le, hH, pvals, ← List.sum_map_add]
     exact List.sum_le_sum fun r hrow => by
-      linarith [val_le_off (h r hrow) (hw r hrow) he (place r e)]
+      linarith [val_le_off (h r hrow) (hw r hrow) (he r hrow) (place r e)]
   have hcont : Continuous H := by
     apply continuous_list_sum
     intro r _
@@ -439,16 +441,24 @@ lemma pvals_bounded : (∃ C, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 →
     simp only [List.map_const', List.sum_replicate, smul_zero] at this
     exact absurd hz.symm (ne_of_lt this)
   obtain ⟨d, hd, fall⟩ := least_fall hcont hscale hH0 hzero
-  refine ⟨⟨C, fun e he => by linarith [main e he, hH0 e]⟩, fun K => ?_⟩
+  refine ⟨⟨C, fun e he => by linarith [main e fun _ _ => Or.inl he, hH0 e]⟩, ?_⟩
   obtain ⟨L, -, hlog⟩ := log_le_line hN (half_pos hd)
-  refine ⟨(L + C - K) / (d / 2), fun e he hK => ?_⟩
-  have h1 := main e he
-  have h2 := hlog e.1 he.le
-  have h3 := fall e he.le
+  refine ⟨L + C, d / 2, half_pos hd, fun e he hfine => ?_⟩
+  have h1 := main e hfine
+  have h2 := hlog e.1 he
+  have h3 := fall e he
   have h4 : e.1 ≤ ‖e‖ := (le_abs_self _).trans (norm_fst_le e)
   have h5 := mul_le_mul_of_nonneg_left h4 (half_pos hd).le
-  rw [le_div_iff₀ (half_pos hd)]
   linarith
+
+/-- The points above any level are bounded. -/
+lemma pvals_bounded : (∃ C, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 →
+      pvals rows e ≤ failedWeight (rows.map PHRow.row) * log e.1 + C) ∧
+    ∀ K, ∃ R, ∀ e : ℝ × ℝ × (Fin p → ℝ), 0 < e.1 → K ≤ pvals rows e → ‖e‖ ≤ R := by
+  obtain ⟨h1, C, d, hd, k⟩ := pvals_falls h hw hf hr ho
+  refine ⟨h1, fun K => ⟨(C - K) / d, fun e he hK => ?_⟩⟩
+  rw [le_div_iff₀ hd]
+  linarith [k e he.le fun _ _ => Or.inl he]
 
 /-- They have a shape that stays away from 0. -/
 lemma pvals_shape (h2 : ∃ r ∈ rows, r.row.TwoEnds) (K : ℝ) :
