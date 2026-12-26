@@ -55,6 +55,7 @@ import numpy.typing as npt
 from scipy.special import log_ndtr
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import prove as prove_concave
 from surpyval.utils.no_maximum_proof import (
     Model,
@@ -157,6 +158,8 @@ def exists(
     law = law_of(dist)
     if law is None:
         return None, "this law"
+    if not np.all(np.isfinite(phi)):
+        return None, "times too large or small to work with"
     exact_Z, logs = _exact_phi(transform, x)
     low = np.where(c == -1, -np.inf, y)
     high = np.where(c == 1, np.inf, y)
@@ -208,7 +211,7 @@ def _alpha_exists(
         return None, "exact readings at fewer than two times"
     design = np.column_stack([np.ones(exact.sum()), phi[exact]])
     y = low[exact]
-    off = y - design @ np.linalg.lstsq(design, y, rcond=None)[0]
+    off = y - design @ finite_lstsq(design, y, rcond=None)[0]
     if np.max(np.abs(off)) <= 1e-9 * np.max(np.abs(y)):
         return None, "readings nearly on a path"
     ends = phi[exact].min(), phi[exact].max()

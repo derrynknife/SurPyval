@@ -209,3 +209,10 @@ def test_a_path_of_the_users_own_is_not_judged():
     )
     assert population_exists(model) == (None, own)
     assert model.maximum_exists is None
+
+
+def test_times_that_a_double_cannot_square_are_not_judged():
+    x, y = np.array([1e200, 2e200, 3e200, 4e200]), np.array([1.0, 2.0, 2.5, 3])
+    with np.errstate(all="ignore"):
+        found = path_answer(dg.QuadraticPath, x, y, np.array([1.0, 0.0, 0.0]))
+    assert (found.exists, found.why) == (None, "times too large to work with")

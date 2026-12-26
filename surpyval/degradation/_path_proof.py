@@ -304,6 +304,8 @@ def path_answer(
     if getattr(model, "linear_in_parameters", False):
         design = model.jacobian(x, *params)
         scale = np.linalg.norm(design, axis=0)
+        if not (np.all(np.isfinite(design)) and np.all(np.isfinite(scale))):
+            return Answer(None, "times too large to work with")
         rank = np.linalg.matrix_rank(design / np.where(scale > 0, scale, 1.0))
         only = bool(rank == design.shape[1])
         why = "" if only else "the readings leave a parameter free"

@@ -587,3 +587,18 @@ def test_a_process_of_the_users_own_is_not_judged(fitter):
         assert one.maximum == "not proven"
         assert one.maximum_exists is None
         assert one.maximum_check().status == "not known"
+
+
+@pytest.mark.parametrize("stress", [False, True])
+def test_rates_that_a_double_cannot_hold_are_not_judged(stress):
+    dt, dy = np.array([1e-200, 1.0, 1.0, 1.0]), np.array([1e200, 1, 2, 3.0])
+    Z = np.array([[0.0], [0.0], [1.0], [1.0]]) if stress else None
+    none = np.zeros(4, dtype=bool)
+    exact = lambda: pytest.fail("no need of it")  # noqa: E731
+    found = [proof.gamma_exists(dt, dy, none, None, Z, exact)]
+    if stress:
+        found.append(proof.wiener_exists(dt, dy, Z, exact))
+    else:
+        found.append(proof.noise_free_exists(dt, dy, exact))
+    for exists, why in found:
+        assert exists is None and "too large" in why
