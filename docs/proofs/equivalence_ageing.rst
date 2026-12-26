@@ -548,7 +548,8 @@ less than a thousand times the allowance.
 
 Two failures are of one age somewhere between two rates that put them in opposite orders, each by more than four times
 the allowance. The code draws two such rates together, along rates that keep a :math:`\theta` that is held. The log of an age
-moves by at most :math:`g` per unit of :math:`b`, :math:`1 / \kappa` per unit of :math:`\kappa` and :math:`1 + |\log(g / \theta)|` per unit
+moves by at most :math:`g` per unit of :math:`b`, :math:`1 / \kappa` or the largest :math:`(g / x_0)^p`, the less of the two, per unit of
+:math:`\kappa = (x_0 / \theta)^p` (the second serves at :math:`\kappa = 0`; :math:`x_0` is the unit of time) and :math:`1 + |\log(g / \theta)|` per unit
 of :math:`p`. So between the two rates no log age moves by more than some :math:`\delta`, and the other rows are asked to be
 clear by :math:`4 \delta` more. They are then on their side at the tie itself, wherever between the two it is.
 

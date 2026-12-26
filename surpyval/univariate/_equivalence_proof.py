@@ -70,7 +70,6 @@ from surpyval.univariate._profile_proof import (
     cover,
     fit_nodes,
     from_z,
-    is_own,
     lowest,
     rows_of,
     settle,
@@ -78,7 +77,7 @@ from surpyval.univariate._profile_proof import (
     to_z,
 )
 from surpyval.utils import maximum_check as known
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, prove

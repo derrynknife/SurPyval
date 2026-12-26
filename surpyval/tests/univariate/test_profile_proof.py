@@ -20,6 +20,7 @@ from surpyval.univariate import _profile_proof as proof
 from surpyval.univariate import _service_proof as service
 from surpyval.univariate._service_data import ServiceData
 from surpyval.univariate.equivalence import _Data
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import NoFiniteMaximumError, estimates_only
 
 FAMILIES = ("Weibull", "LogNormal", "LogLogistic", "Exponential", "Gamma")
@@ -1003,7 +1004,7 @@ def test_nothing_is_claimed_of_another_life_by_the_same_name(build):
         except ValueError:
             pass
     # Another name of SurPyval's own is its own
-    assert proof.is_own(sp.Galton) and not proof.is_own(another.dist)
+    assert is_own(sp.Galton) and not is_own(another.dist)
 
 
 def test_what_is_held_is_what_is_said():

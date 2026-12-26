@@ -89,7 +89,6 @@ from surpyval.univariate._profile_proof import (
     concave_verdict,
     fitted,
     from_z,
-    is_own,
     lowest,
     rows_of,
     settle,
@@ -99,7 +98,7 @@ from surpyval.univariate._profile_proof import (
 from surpyval.univariate._service_data import ServiceData, log_lik
 from surpyval.univariate._service_rate import P_RANGE, to_core, to_natural
 from surpyval.utils import maximum_check as known
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (

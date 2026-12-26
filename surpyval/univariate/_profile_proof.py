@@ -76,7 +76,6 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
-from surpyval.utils.aliases import canonical_name
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
@@ -1107,15 +1106,6 @@ OTHER_LIFE = (
     "the proofs are about SurPyval's own distributions, and this one is "
     "another class by the same name"
 )
-
-
-def is_own(dist: Any) -> bool:
-    """Whether ``dist`` is SurPyval's own distribution of its name, which is
-    the one that the theorems are about; a subclass can have any density."""
-    import surpyval
-
-    own = getattr(surpyval, str(canonical_name(dist)), None)
-    return type(dist) is type(own)
 
 
 class Existence(NamedTuple):
