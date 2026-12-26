@@ -35,10 +35,11 @@ for every `t`. So flat(p) in both.
 *Beta.* `a`, `b` both to `inf`: the variance goes to 0, one age. One of them to `inf`, the other to a number or to 0: with `b` to `inf`, `E T = a/(a + b)` to 0; one age at 0, or at 1. Neither to `inf`, one to 0 at least: `B(a, b)` goes to `inf`,
 as the integral near that end does. The mass of any `[l, r]` inside `(0, 1)` is a bounded integral over it: it goes to 0. So flat(p), `p` the limit of `F` at one, and then at every `t`.
 
-**G3 (exact failures).** The density in `y` at a fixed `y` is, along such a sequence, at most a constant times `sqrt(a)` (Gamma) or `sqrt(min(a, b))` where the law gathers, and goes to 0 where it tends to flat or to an
-end with the shape bounded. A row that the one age misses has, when the shape grows, at most `e^(-c a)` (with `min(a, b)` for the Beta) for some `c > 0`: Chernoff's bound, as the moment generating function of `log T` is `Gamma(a + s)/Gamma(a)`.
-Where only one of the Beta's parameters grows, a missed row falls faster than any power of it (off 0) or as fast as the density at the others rises can not make up for: `T` near 0 has the law of a Gamma of shape `a` with a scale `1/b`, whose mass above a fixed `t` is of the order `e^(-c b)`.
-So if one age misses some row, the log-likelihood goes to `-inf` in spite of the exact rows.
+**G3 (exact failures).** *If the law gathers at one age that misses some row, the log-likelihood goes to `-inf`, exact rows or not.*
+If the age is an end, or the law tends to flat(p), every exact row is missed itself: its density goes to 0 and none grows. (Flat: `a g e^...`, a bounded integrand over `Gamma(a)` or `B(a, b)`, to 0. An
+end: the law is a fixed one moved off, or the density at a fixed age is at most a power of the growing parameter times an exponential that falls in it.) So a row that is missed goes to 0 and the others stay bounded.
+If the age is an inner `t`, the shape `k` grows (`a`, or for the Beta both, in a ratio that tends to `(1 - t)/t`): the density in `y` is at most a constant times `sqrt(k)`, by Stirling's formula at the mode, and a row that is missed has
+at most `e^(-c k)`, `c > 0`, by Chernoff's bound (`log T` has the moment generating function `Gamma(a + s)/Gamma(a)` times `e^(s eta)`, and the Beta's `y` is a difference of two such). The second wins over any number of the first. []
 
 ## Proof of (i)
 
