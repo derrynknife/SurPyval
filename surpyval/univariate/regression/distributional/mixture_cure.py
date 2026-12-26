@@ -73,6 +73,7 @@ from .._no_maximum import (
 )
 from . import _by_univariate, _concave, _links, _one_shape, _ways_out
 from ._cure_bounds import CuredShareBounds
+from ._few_looks import looks_alone
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -466,7 +467,8 @@ class MixtureCureFitter(DistributionalFitter):
         not reach. ``"verified"`` where it is proven to be the highest
         (``_by_univariate.best_at_one``)."""
         k = self.k_dist - 1
-        if not self._share_is_constant(held):
+        if not self._share_is_constant(held) or looks_alone(data):
+            # (of units each looked at once a search says too little)
             return None
         place = space.positions_free[k]
         x = onp.asarray(verdict.res.x, dtype=float)
