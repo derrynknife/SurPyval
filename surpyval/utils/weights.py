@@ -223,7 +223,10 @@ TAKES_WEIGHTS = (
 
 
 def refuse_unsupported_weights(
-    owner: Any, qualname: str = "fit", argument: str = "w"
+    owner: Any,
+    qualname: str = "fit",
+    argument: str = "w",
+    module: str | None = None,
 ) -> WeightedRefusal:
     """The refusal of ``w=`` by the ``fit`` of ``owner`` (a fitter, or
     its class), which takes no weights: a ``ValueError`` naming ``w``, the
@@ -231,7 +234,8 @@ def refuse_unsupported_weights(
     ``TypeError`` for an unexpected keyword (principle 2). ``qualname``,
     the method's, names the fitter where ``owner`` is not one (the first
     argument of a fit called on its class), and ``argument`` is the one
-    refused (``w``, or ``w_col`` of a ``fit_from_df``).
+    refused (``w``, or ``w_col`` of a ``fit_from_df``), and ``module`` the
+    method's module, where ``owner`` may not be the fitter.
 
     Examples
     --------
@@ -254,8 +258,14 @@ def refuse_unsupported_weights(
         except (TypeError, ValueError):
             pass
     # (a fit with no counts of its own is not sent to them, nor one of
-    # events of units, whose counts are those of a range of time)
+    # events of units, whose counts are those of a range of time: told by
+    # its arguments, or by the method's module where the owner is not the
+    # fitter, a fit that takes the data first)
     recurrent = "i" in takes and not {"s", "state", "y"} & set(takes)
+    recurrent = recurrent or any(
+        str(where).startswith("surpyval.recurrent")
+        for where in (getattr(owner, "__module__", ""), module or "")
+    )
     counts = " (identical units can be given as counts, n)"
     counts = counts if "n" in takes or not takes else ""
     if method != "fit" and fit is not None:

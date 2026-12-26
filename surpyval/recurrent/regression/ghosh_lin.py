@@ -651,7 +651,10 @@ class GhoshLinModel(SerialisableMixin):
         refit's curve is left out past its own last observed time. Both
         need the fitted data, which a model restored from a dictionary
         does not keep. There is no likelihood-ratio bound: the fit has no
-        likelihood.
+        likelihood. From the first event at which one unit alone is still
+        under observation every bound is NaN, with a warning saying from
+        which age: that unit's events tell nothing of how the units'
+        counts differ, which the bounds are told from.
 
         Parameters
         ----------
