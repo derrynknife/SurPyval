@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     estimates_only_active,
@@ -248,7 +249,55 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         starts = self._starts_without_a_share(surv_data)
         return onp.append(starts[0], 0.999) if starts else None
 
+    def _warn_if_below_a_window_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """The comparison of a plain fit to truncated data with the best of
+        the laws that a Gompertz tends to in windows
+        (``windowed_gompertz.limit_to_beat``)."""
+        plain = (
+            (results.get("gamma") or 0.0) == 0.0
+            and (results.get("f0") or 0.0) == 0.0
+            and results.get("lfp_p", 1.0) == 1.0
+            and results.get("hr", 1.0) == 1.0
+        )
+        if not plain or estimates_only_active() or not is_own(self):
+            return False
+        # (imported here: the fitters import the distributions' package)
+        from surpyval.univariate.parametric.fitters.windowed_gompertz import (
+            gompertz_has_maximum,
+            limit_to_beat,
+        )
+
+        limit = limit_to_beat(self, surv_data)
+        value = -float(results.get("_neg_ll", onp.nan))
+        if limit is None or not onp.isfinite(value):
+            return False
+        level = 1e-6 * max(1.0, abs(limit.log_likelihood))
+        if not limit.log_likelihood > value + level:
+            return False
+        none = gompertz_has_maximum(surv_data)[0] is False
+        known = "the likelihood has no maximum on this data: it"
+        warn_local_maximum(
+            f"{known if none else 'the likelihood'} is higher towards "
+            f"{limit.what} (log-likelihood {limit.log_likelihood:.7g} against "
+            f"{value:.7g} here), which no {self.name} reaches",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice,
+        )
+        return True
+
     def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """The limit as the rate falls to 0 is told in words of its own; then
+        any other that truncated data have."""
+        return self._warn_if_below_the_limit_at_0(
+            surv_data, results
+        ) or self._warn_if_below_a_window_limit(surv_data, results)
+
+    def _warn_if_below_the_limit_at_0(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
         """Warn when the fit is a local maximum, and members next to the

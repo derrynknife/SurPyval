@@ -1272,8 +1272,8 @@ turnbull_estimator, hr
         )
         self._refuse_too_few_without_peak(
             surv_data,
-            how,
-            not (offset or zi or lfp or fixed),
+            {**results, "hr": hr},
+            how == "MLE" and not (offset or zi or lfp or fixed),
             "no finite maximum" if runaway else maximum,
         )
         if runaway and maximum != "no finite maximum":

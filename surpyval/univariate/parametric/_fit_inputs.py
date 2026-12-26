@@ -24,6 +24,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     quiet_maximum_warnings,
     reason_of,
     warn_as_of_ours,
@@ -475,21 +476,37 @@ class FitInputsMixin:
         )
 
     def _refuse_too_few_without_peak(
-        self, surv_data: SurpyvalData, how: str, plain: bool, maximum: str
+        self, surv_data: SurpyvalData, results: dict, plain: bool, maximum: str
     ) -> None:
-        """Refuse a plain Gompertz on truncated data, by its count of
-        distinct failures, where neither its rows show that there is a
-        maximum nor its search ended at a peak. (The count alone is no
-        proof: with one distinct failure some have a maximum, so the search
-        is made first. Without a peak nothing is known of them, and what
-        the search reached is no estimate.)"""
-        if how != "MLE" or not plain or canonical_name(self) != "Gompertz":
-            return
-        if maximum not in ("no finite maximum", "unverified"):
+        """Refuse a plain Gompertz on truncated data where its search did not
+        end at a peak, and either no Gompertz is the best on them, proven
+        (``gompertz_has_maximum``), or nothing is proven and the distinct
+        failures are too few. (The count alone is no proof: with one distinct
+        failure some have a maximum, so the search is made first. Without a
+        peak what it reached is no estimate. A peak is kept, and told as a
+        local maximum where it is below a limit.)"""
+        if not plain or canonical_name(self) != "Gompertz":
             return
         if not is_own(self) or truncated_rows(self, surv_data) is None:
             return
-        if gompertz_has_maximum(surv_data)[0] is not True:
+        known, why = gompertz_has_maximum(surv_data)
+        # (a law that explains every row has a likelihood of 1: a fit as high
+        # as that is on its way there, not at a peak)
+        there = known is False and results["_neg_ll"] <= 1e-6
+        ran_off = maximum in ("no finite maximum", "unverified")
+        if known is True or not (ran_off or there):
+            return
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if known is False and results.get("hr", 1.0) == 1 and not wanted:
+            raise NoFiniteMaximumError(
+                no_maximum_refusal(
+                    self.name,
+                    why,
+                    "Provide a unit without a tr that failed at a known time, "
+                    "or between two known ones",
+                )
+            )
+        if ran_off:
             self._check_identifiable(surv_data, False, False, False, None)
 
     def _refuse_without_maximum(
@@ -669,7 +686,7 @@ class FitInputsMixin:
         # (before anything is said of a fit that is not returned)
         plain = not (held or zi or lfp or results.get("fixed"))
         self._refuse_too_few_without_peak(
-            surv_data, "MLE", plain, "no finite maximum"
+            surv_data, results, plain, "no finite maximum"
         )
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
