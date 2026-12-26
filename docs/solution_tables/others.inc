@@ -35,7 +35,7 @@
      - Condition checked; fit shown to be the best without truncation (proven: :doc:`Theorem 3 </proofs/nonparametric>`) and with it (proven: :doc:`Theorem 14 </proofs/nonparametric>`)
    * - ``Turnbull`` in the same way, truncated on both sides
      - Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* (proven: :doc:`Theorem 11 </proofs/nonparametric>`). With censoring: enough conditions only (proven: :doc:`Theorem 9 </proofs/nonparametric>`), as the counts can decide (proven: :doc:`Theorem 13 </proofs/nonparametric>`)
-     - Failures alone: condition checked, fit shown to be the best (proven: :doc:`Theorem 15 </proofs/nonparametric>`). With censoring: open, and there can be two peaks (proven: :doc:`Theorem 16 </proofs/nonparametric>`); ``maximum_check()`` settles most data with a few different windows (written, not read: :doc:`Theorem 31 </proofs/nonparametric>`)
+     - Failures alone: condition checked, fit shown to be the best (proven: :doc:`Theorem 15 </proofs/nonparametric>`). With censoring: open, and there can be two peaks (proven: :doc:`Theorem 16 </proofs/nonparametric>`)
    * - ``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units
      - At no time does every unit being watched fail while another enters then or later. *Exact* (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`). ``MultiState``: nothing (proven: :doc:`Theorem 8 </proofs/nonparametric>`)
      - Condition checked, and a formula that gives the best answer (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`, :doc:`Theorem 8 </proofs/nonparametric>`)

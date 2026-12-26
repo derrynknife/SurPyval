@@ -54,9 +54,9 @@ at (1/4, 0, 1/4, 1/2), log-likelihood -9.364. (0, 2/9, 1/36, 3/4) has -9.266.
 
 ## Still open
 
-- Censored rows with more than a few different windows closed on both sides: a
-  ceiling, and existence, which can depend on the counts.
-- Panel regressions with so many events (from some 10^6) that rounding hides
+- Censored rows with windows closed on both sides: a ceiling, and existence,
+  which can depend on the counts.
+- Panel regressions with so many events (from some 10^5) that rounding hides
   the slopes. Nothing checks the arguments but the writer and the tests yet.
 
 `many_events.py`: from how many events on a panel regression is "not proven".
@@ -69,9 +69,3 @@ each event, and the error of the slopes is the square root of that.
 linear programs over all best answers. Seeds 0, 1 and 2, 1,000 samples each: 292
 without a best answer, 2 not settled, the other 2,706 agree (263 have many best
 answers, 22 of them without a gap).
-
-`few_windows.py`: the slower ceiling (`_window_ceiling.py`, Theorems 29 to 31) on
-small random samples with 2 to 6 pieces, against the EM from other starts. Seeds
-1, 2, 3 and 11 to 15, 75 to 80 seconds each: no masses above a ceiling; of the
-samples known to have a best answer about nine in ten get one within 400 boxes
-(median 10 to 27). It stops at times: more seconds, more samples.

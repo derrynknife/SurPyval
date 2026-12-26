@@ -10,7 +10,7 @@ It proves on which data there is a best answer, when it is the only one, and how
 far a fit in hand can be from it.
 
 **Nothing here rests on an algorithm converging.** The theorems on the fit in
-hand (3, 14, 15, 19, 25 and 31) hold for *any* masses or mean function, however they
+hand (3, 14, 15, 19 and 25) hold for *any* masses or mean function, however they
 were found. Theorems 4 and 17 say which of the package's searches are proven to
 converge, and `What is not proven`_ which are not.
 
@@ -795,116 +795,6 @@ three is :math:`[1 - S(2)] \, S(1) \, S(2) / S(1)`: it is highest where the
 survival :math:`S(2)` is a half, whatever :math:`S(1)` is from a half to 1. With
 units watched only up to a time read time backwards.
 
-A ceiling for a few windows
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-What is left is censored rows with windows closed on both sides. Let :math:`V_1,
-\dots, V_d` be the different windows that are not all the pieces, :math:`N_j` the
-count of the rows with the window :math:`V_j`, and let every sum of masses be 1:
-
-.. math::
-
-    \ell(p) = \sum_i n_i \log p(S_i) - \sum_{j \le d} N_j \log p(V_j) .
-
-Only the second sum is not concave, and it sees :math:`p` through the :math:`d`
-numbers :math:`p(V_j)`. For given :math:`0 \le l_j < u_j \le 1` call the masses with
-:math:`l_j \le p(V_j) \le u_j` for every :math:`j` a *box*. For a set :math:`R` of
-rows with the window :math:`V_j` let :math:`B(R)` be a number that :math:`\sum_{i
-\in R} n_i \log [p(S_i) / p(V_j)]` is never above: 0, or the ceiling of Theorem 3
-for the masses :math:`p_k / p(V_j)`, and :math:`B_j` that of all such rows.
-
-**Theorem 29.** (The ceiling of a box.) *Let* :math:`G` *be a set of windows that
-holds each with* :math:`l_j = 0`. *For* :math:`j \notin G` *let* :math:`a_j + b_j
-x` *be the line through* :math:`-\log x` *at* :math:`l_j` *and* :math:`u_j`. *Take
-any* :math:`s_i > 0` *for the rows with no window in* :math:`G`, *and any*
-:math:`y_j, z_j \ge 0`, *with* :math:`z_j = 0` *where* :math:`l_j = 0`. *Then
-every* :math:`p` *in the box has*
-
-.. math::
-
-    \ell(p) \le \sum_{j \in G} B_j + \sum_{i : W_i \notin G} n_i (\log s_i - 1) +
-    \sum_{j \notin G} N_j a_j + \sum_j (y_j u_j - z_j l_j) + \max_k g_k ,
-
-*with* :math:`g_k = \sum_{i : W_i \notin G, k \in S_i} n_i / s_i + \sum_{j \notin
-G, k \in V_j} N_j b_j - \sum_{j : k \in V_j} (y_j - z_j)`.
-
-*Proof.* The rows with a window in :math:`G` add at most :math:`\sum_G B_j`. For
-the others :math:`\log p(S_i) \le \log s_i - 1 + p(S_i) / s_i`, and :math:`-\log
-p(V_j) \le a_j + b_j p(V_j)`, as a convex function is below its chord. Add
-:math:`y_j (u_j - p(V_j)) \ge 0` and :math:`z_j (p(V_j) - l_j) \ge 0`. The terms in
-:math:`p` are :math:`\sum_k p_k g_k \le \max_k g_k`. :math:`\blacksquare`
-
-**Theorem 30.** (Near the fit.) *Let every* :math:`l_j > 0`, *and let* :math:`\hat
-p` *be allowed masses in the box, with the slopes* :math:`D_k`. *Let* :math:`C`
-*be a convex set of masses in the box that holds* :math:`\hat p` *and every*
-:math:`p` *of the box with* :math:`\ell(p) \ge \ell(\hat p)`. *On* :math:`C` *let*
-:math:`p(S_i) \le m_i`. *Let* :math:`O` *be pieces with* :math:`\hat p_k = 0` *and*
-:math:`D_k < 0`, *and on* :math:`C` *let* :math:`p_k \le e_k` *for these, with*
-:math:`e_k > 0`. *If every* :math:`v` *with the sum 0 has*
-
-.. math::
-
-    \sum_j N_j \left( \frac{v(V_j)}{l_j} \right)^2 \le \sum_i n_i \left(
-    \frac{v(S_i)}{m_i} \right)^2 + 2 \sum_{k \in O} \frac{|D_k|}{e_k} v_k^2 ,
-
-*then every* :math:`p` *of the box has* :math:`\ell(p) \le \ell(\hat p) + \max(0,
-\max_{k \notin O} D_k)`.
-
-*Proof.* Let :math:`\ell(p) \ge \ell(\hat p)`, or there is nothing to show. Then
-:math:`p` and the points between it and :math:`\hat p` are in :math:`C`. With
-:math:`v = p - \hat p`, for some point :math:`q` between them
-
-.. math::
-
-    \ell(p) = \ell(\hat p) + \sum_k D_k v_k + \frac12 \left[ \sum_j N_j \left(
-    \frac{v(V_j)}{q(V_j)} \right)^2 - \sum_i n_i \left( \frac{v(S_i)}{q(S_i)}
-    \right)^2 \right] ,
-
-and the bracket is at most the same with :math:`l_j` and :math:`m_i` in place of
-:math:`q(V_j)` and :math:`q(S_i)`, so at most :math:`2 \sum_O |D_k| v_k^2 / e_k`. As
-:math:`\sum_k \hat p_k D_k = 0`, the middle term is :math:`\sum_k D_k p_k`. In
-:math:`O` it is :math:`p_k = v_k \le e_k`, so :math:`D_k p_k \le - |D_k| v_k^2 /
-e_k`, which pays for the bracket. The rest is at most the greatest of the other
-:math:`D_k`, or 0. :math:`\blacksquare`
-
-**Theorem 31.** (All the boxes.) *Let* :math:`\hat p` *be allowed masses, and let
-finitely many boxes hold every* :math:`p` *with* :math:`\ell(p) \ge \ell(\hat p)`.
-*Let* :math:`\ell` *be at most* :math:`h` *in a box, a number for each. (i) No
-masses have* :math:`\ell` *above the greatest* :math:`h`, *and* :math:`\ell(\hat p)`.
-*(ii) If* :math:`h \le \ell(\hat p)` *for every box with some* :math:`l_j = 0`,
-*there is a best answer. (iii) If* :math:`\ell(p) \ge c`, *then*
-
-.. math::
-
-    n_i \log \frac{p(S_i)}{p(V_j)} \ge c - \sum_{j' \ne j} B_{j'} - B(R)
-
-*for a row* :math:`i` *with the window* :math:`V_j` *and* :math:`R` *the other
-rows with that window.*
-
-*Proof.* *(i)* is what is said of the boxes. *(ii)* The masses in the boxes with
-every :math:`l_j > 0` are a closed and bounded set, on which :math:`\ell` is
-continuous, with values in :math:`[-\infty, 0]`. If the set is not empty it has a
-highest point there. That or :math:`\hat p` is a best answer, as no masses outside
-the set are above :math:`\hat p`. *(iii)* The rows with no such window add at most
-0, those of :math:`V_{j'}` at most :math:`B_{j'}`, and those of :math:`R` at most
-:math:`B(R)`. :math:`\blacksquare`
-
-*What the code does.* This is too slow for every fit: ``model.maximum_check()``
-does it, for up to six windows and a limited number of boxes. The first box has the
-:math:`l_j` that (iii) gives: it says :math:`p(S_i) \ge \rho_i p(V_j)` with a
-number :math:`\rho_i`, and the least :math:`p(V_j)` under such conditions has a
-bound as in Theorem 29. One box about the fit is settled by Theorem 30. There
-:math:`C` is where the concave function :math:`\sum_i n_i \log p(S_i) + \sum_j N_j
-[a_j + b_j p(V_j)]`, which is at least :math:`\ell`, is at least :math:`\ell(\hat
-p)`, and the :math:`m_i` and :math:`e_k` are bounds as in Theorem 29, with one
-multiplier more for that condition. The other boxes are cut in two till Theorem 29
-puts them below the fit. The numbers :math:`s_i`, :math:`y_j` and :math:`z_j` come
-from linear programs, whose errors only make the ceiling less close: it is worked
-out from them in the closed form, with a bound on its rounding. If better masses
-are met on the way the answer is that the fit is beaten, as it is on the data of
-Theorem 16. With :math:`v = 30` the data of Theorem 13 are shown to have a best
-answer, which no condition here on the windows alone can show.
-
 Panel counts: the mean function
 -------------------------------
 
@@ -1193,10 +1083,8 @@ What is not proven
 - **``Turnbull``, censored rows with windows closed on both sides**, where
   Theorem 12 leaves such rows. Theorem 9 is enough for a best answer; no condition
   that is also necessary is known, and by Theorem 13 none on the windows alone can
-  be. There can be more than one peak (Theorem 16); the most is not known. The fit
-  is ``"not proven"``. With few different windows ``model.maximum_check()`` can
-  prove it, or find a better one (Theorems 29 to 31); with many, as where each
-  unit has a window of its own, nothing is known.
+  be. There can be more than one peak (Theorem 16); the most is not known. No
+  ceiling is known. The fit is ``"not proven"``.
 - **Convergence of the other searches:** the EM-ICM of ``Turnbull`` without
   truncation; the accelerated EM of ``CompetingRisks``; the EM, iterative convex
   minorant and Newton steps of the panel counts; and the searches that finish a

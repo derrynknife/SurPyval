@@ -1624,12 +1624,11 @@ data = "Truncated on both sides, with censoring, where no simpler sample decides
 measure = "likelihood"
 exists = "when proven"
 proven = "no"
-on_request = "Up to six different windows, unless the search takes too many steps. It says so too where a better curve is found."
 needs = "Call a set of times closed if every unit that could have been seen failing in it may have failed in it. Every closed set that is not empty meets every unit's window. No condition on the windows and intervals alone can be exact: the counts can decide."
 needs_is = "enough"
 none_where = "At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval."
 peaks = "more than one"
-proofs = {existence = ["proofs/nonparametric: Theorem 9", "proofs/nonparametric: Theorem 13"], none = ["proofs/nonparametric: Theorem 27"], peaks = ["proofs/nonparametric: Theorem 16"], fit = ["proofs/nonparametric: Theorem 31"]}
+proofs = {existence = ["proofs/nonparametric: Theorem 9", "proofs/nonparametric: Theorem 13"], none = ["proofs/nonparametric: Theorem 27"], peaks = ["proofs/nonparametric: Theorem 16"]}
 where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
 examples = ['sp.Turnbull.fit(xl=[3]*6 + [2]*7 + [1]*4 + [0]*2, xr=[4]*13 + [3]*4 + [2]*2, c=[2]*19, tl=[1]*13 + [-float("inf")]*6, tr=[4]*13 + [float("inf")]*4 + [3]*2, turnbull_estimator="Kaplan-Meier")']
 
@@ -2862,7 +2861,7 @@ state = "Condition checked; fit shown to be the best without truncation ([[proof
 table = "others"
 models = "``Turnbull`` in the same way, truncated on both sides"
 needs = "Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* ([[proofs/nonparametric: Theorem 11]]). With censoring: enough conditions only ([[proofs/nonparametric: Theorem 9]]), as the counts can decide ([[proofs/nonparametric: Theorem 13]])"
-state = "Failures alone: condition checked, fit shown to be the best ([[proofs/nonparametric: Theorem 15]]). With censoring: open, and there can be two peaks ([[proofs/nonparametric: Theorem 16]]); ``maximum_check()`` settles most data with a few different windows ([[proofs/nonparametric: Theorem 31]])"
+state = "Failures alone: condition checked, fit shown to be the best ([[proofs/nonparametric: Theorem 15]]). With censoring: open, and there can be two peaks ([[proofs/nonparametric: Theorem 16]])"
 
 [[line]]
 table = "others"
