@@ -1,0 +1,377 @@
+r"""The best answers of the regressions that are not fitted by a likelihood:
+whether there is one, whether it is the only one, and how far a fit is from
+it.
+
+*AdditiveHazards.* Lin and Ying's equations :math:`A \beta = b` are the slope
+of :math:`\beta' A \beta / 2 - b' \beta`, a parabola, as ``A`` is a sum of
+squares. It always has a lowest point: where :math:`d' A d = 0` the units at
+risk have the same :math:`d' Z` at almost every age, and so at every event
+(a unit at risk at an event was at risk for some time before it), and
+:math:`d' b = 0` too. It is the only one exactly when ``A`` has full rank;
+the columns that leave it less are aliased. A fit whose slope is ``r`` is
+:math:`r' A^{-1} r / 2` above the least, exactly (:func:`quadratic_gap`).
+
+*AalenAdditive.* The same at each event time: the increment is the least
+squares of the events on the covariates of the units at risk, with one answer
+exactly when these have full rank, and the fit stops before the first event
+time at which they do not.
+
+*RankAFT, Gehan.* See :func:`gehan_gap`. (When there is a best answer is in
+``rank_aft``: the fit refuses the data that have none, and otherwise there is
+one, and only one.) For the log-rank weights there is no measure: the fit is a
+root of a function that can have others.
+
+*CoxAalen.* Where the additive covariates only divide the units into groups the
+equations are the slope of the partial likelihood of a Cox model stratified by
+the groups (``cox_aalen``), and the proof is that of ``CoxPH``
+(:func:`grouped_gap`). With other additive covariates there is no measure
+known behind them, and the fit is a root.
+
+*QuantileRegression.* See :func:`level_gaps`: a linear programme at each
+level, whose dual is a proof.
+
+*BuckleyJames.* No measure is behind the equations. :func:`root_beside`
+finds the exact root next to a fit. They can have several, or none.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.linalg import finite_lstsq
+from surpyval.utils.maximum_proof import log_sum_exp_shortfall
+
+_Array = npt.NDArray[np.float64]
+
+
+def quadratic_gap(
+    A: npt.ArrayLike, b: npt.ArrayLike, beta: npt.ArrayLike
+) -> "float | None":
+    """How far :math:`x' A x / 2 - b' x` is above its least at ``beta``;
+    ``None`` where ``A`` is not positive definite.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._measure_proof import (
+    ...     quadratic_gap,
+    ... )
+    >>> quadratic_gap([[2.0]], [4.0], [2.0]), quadratic_gap([[2.0]], [4], [1])
+    (0.0, 1.0)
+    """
+    A = np.atleast_2d(np.asarray(A, dtype=float))
+    r = A @ np.asarray(beta, dtype=float) - np.asarray(b, dtype=float)
+    if not r.size:
+        return 0.0
+    unit = np.sqrt(np.diag(A))
+    if not np.all(unit > 0):
+        return None
+    try:
+        root = np.linalg.cholesky(A / np.outer(unit, unit))
+    except np.linalg.LinAlgError:
+        return None
+    return 0.5 * float(np.sum(np.linalg.solve(root, r / unit) ** 2))
+
+
+def additive_hazards_gap(model: Any) -> "float | None":
+    """How far an ``AdditiveHazards`` fit is above the least of its loss."""
+    kept = np.flatnonzero(~np.isnan(model.beta))
+    return quadratic_gap(
+        model._A[np.ix_(kept, kept)], model._b[kept], model.beta[kept]
+    )
+
+
+# -- RankAFT -----------------------------------------------------------------
+
+#: The furthest step, in the smoothing's own standard deviations, for which
+#: :func:`gehan_gap`'s bound holds
+_FURTHEST = 2.5e-5
+
+
+def gehan_gap(
+    slope: npt.ArrayLike, bend: npt.ArrayLike, smoothing: npt.ArrayLike
+) -> "float | None":
+    r"""The most that the smoothed Gehan loss can be below its value at a
+    point, anywhere, from its ``slope`` and second derivative ``bend`` there
+    and the covariance of its ``smoothing``; ``None`` where that is not
+    proven.
+
+    The loss is a sum over pairs, each with a weight ``w`` and :math:`h(d) =
+    d\,\Phi(d/r) + r\,\varphi(d/r)`, where ``d`` is linear in the
+    coefficients: its slope is a covariate difference ``x``, and :math:`r^2 =
+    x' \Gamma x`. (A pair with ``r = 0`` does not move.) The tangent of ``h``
+    with any slope :math:`\lambda` in (0, 1) lies below it everywhere. So with
+    slopes for which :math:`\sum w \lambda x = 0` the sum of the tangents is
+    one number, below the loss at every value of the coefficients.
+
+    Such slopes are :math:`\lambda = \Phi(u) + \varphi(u)\, x'k / r`, with
+    :math:`u = d/r` and ``k`` the Newton step :math:`-H^{-1} U`: they add up
+    to :math:`U + H k = 0`. A tangent is below ``h`` at the point by at most
+    :math:`(\lambda - \Phi(u))^2 r / (2 \varphi)`, with the least
+    :math:`\varphi` between ``u`` and where the slope is :math:`\lambda`.
+    By Cauchy and Schwarz :math:`|x'k| / r \le \kappa`, with :math:`\kappa^2 =
+    k' \Gamma^{-1} k`, whatever the pair. With :math:`\kappa \le 2.5 \times
+    10^{-5}`, for a pair with :math:`|u| \le 1 / (1000 \kappa)` the
+    :math:`\lambda` are in (0, 1), ``u`` moves by at most :math:`2 \kappa`,
+    and :math:`\varphi` falls by less than one part in 400. In a pair beyond
+    that ``u`` is over 40, and :math:`\varphi(u)` below :math:`10^{-347}`:
+    its :math:`\lambda` is left at :math:`\Phi(u)`, and ``H`` without it is
+    the same to more digits than are held. Added up, the loss is nowhere lower
+    by more than :math:`0.51\, U' H^{-1} U`.
+
+    ``H`` is positive definite, so that there is only one lowest point.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression._measure_proof import gehan_gap
+    >>> round(gehan_gap([1e-6], [[2.0]], [[0.25]]) / 1e-12, 6)
+    0.255
+    >>> print(gehan_gap([1.0], [[2.0]], [[0.25]]))
+    None
+    """
+    U = np.atleast_1d(np.asarray(slope, dtype=float))
+    H = np.atleast_2d(np.asarray(bend, dtype=float))
+    G = np.atleast_2d(np.asarray(smoothing, dtype=float))
+    if not all(np.all(np.isfinite(v)) for v in (U, H, G)):
+        return None
+    unit = np.sqrt(np.maximum(np.diag(G), 0.0))
+    if not np.all(unit > 0):
+        return None
+    # In the smoothing's own standard deviations
+    U, H, G = U * unit, H * np.outer(unit, unit), G / np.outer(unit, unit)
+    try:
+        np.linalg.cholesky(H)
+        np.linalg.cholesky(G)
+        step = np.linalg.solve(H, U)
+        kappa = float(np.sqrt(step @ np.linalg.solve(G, step)))
+    except np.linalg.LinAlgError:
+        return None
+    if not kappa <= _FURTHEST:
+        return None
+    return 0.51 * float(U @ step)
+
+
+class Loss(NamedTuple):
+    """How far a fit is above the least of its loss, and the loss."""
+
+    above: "float | None"
+    loss: float
+
+
+def rank_aft_gap(model: Any) -> "Loss | None":
+    """:func:`gehan_gap` of a fitted ``RankAFT`` with Gehan weights, by a
+    pass over its data; ``None`` for the log-rank weights."""
+    from .rank_aft.rank_aft import smoothed_gehan
+
+    if model.rank_weights != "gehan" or model._data is None:
+        return None
+    Y, delta, Z, w = model._data
+    kept = np.flatnonzero(~np.isnan(model.beta))
+    if not kept.size:
+        return Loss(0.0, np.nan)
+    loss, slope, bend = smoothed_gehan(
+        -model.beta[kept], Y, delta, Z[:, kept], w, model._smoothing
+    )
+    return Loss(gehan_gap(slope, bend, model._smoothing), loss)
+
+
+# -- CoxAalen ----------------------------------------------------------------
+
+
+def grouped_gap(
+    groups: "npt.NDArray | None",
+    score: npt.NDArray,
+    information: npt.NDArray,
+    Z: npt.NDArray,
+    events: float,
+) -> "float | None":
+    """The most that the partial likelihood behind a ``CoxAalen`` fit can be
+    above its value there, where the additive covariates only divide the units
+    into ``groups``; ``None`` where they do not, or it is not proven.
+    ``score`` and ``information`` are at the fit, ``Z`` the multiplicative
+    covariates and ``events`` the number of events used."""
+    if groups is None:
+        return None
+    # (within a group: a covariate's mean over it is nothing to the stratum)
+    inside = Z.astype(float).copy()
+    for group in np.unique(groups):
+        those = groups == group
+        inside[those] -= inside[those].mean(axis=0)
+    symmetric = 0.5 * (information + information.T)
+    return log_sum_exp_shortfall(score, symmetric, inside, events)
+
+
+# -- QuantileRegression ------------------------------------------------------
+
+
+class Level(NamedTuple):
+    """What is proven of one level of a quantile process."""
+
+    tau: float
+    #: How far the coefficients are above the least of the level's objective
+    #: (in the units of the standardised log times), by the dual
+    above: "float | None"
+    #: Whether they are proven to be the only best ones
+    only: bool
+
+
+def level_gaps(model: Any) -> "list[Level]":
+    r"""The proof of each level of a fitted ``QuantileRegression``.
+
+    At a level the coefficients minimise :math:`\sum a_i (y_i - x_i'b)^+ + c_i
+    (y_i - x_i'b)^- + g'b`, given those of the levels before. For any ``l``
+    with :math:`-c \le l \le a` and :math:`X'l = g` each term is at least
+    :math:`l_i (y_i - x_i' b)`, so that the sum is nowhere below :math:`y'l`.
+    The programme gives the ``l`` with the highest :math:`y'l`, and the gap is
+    what is left between the two.
+
+    The best ``b`` is the only one if the rows with :math:`l_i` strictly
+    between its ends have full rank: at any best ``b`` such a row has
+    :math:`y_i = x_i' b`. Otherwise others can be as good, as where a quantile
+    lies anywhere between two ages: the median of 1, 2, 3 and 4 is any number
+    from 2 to 3. The levels above then start from the one that was chosen, and
+    another choice would lead to another process.
+
+    It is a proof level by level: of the process as a whole there is no one
+    measure."""
+    from .quantile._process import ON_LINE, fit_process
+    from .quantile.quantile_regression import _grid
+
+    Y, delta, Z, n = model._need_data()
+    kept = np.setdiff1d(np.arange(Z.shape[1]), model.aliased)
+    seen: list = []
+    fit_process(Y, delta, Z[:, kept], n, _grid(model.step), model.method, seen)
+    out = []
+    for tau, X, y, a, c, g, b in seen:
+        dual = _dual(X, y, a, c, g)
+        if dual is None:
+            out.append(Level(float(tau), None, False))
+            continue
+        off = y - X @ b
+        value = a @ np.maximum(off, 0.0) + c @ np.maximum(-off, 0.0) + g @ b
+        room = ON_LINE * np.maximum(a + c, 1e-300)
+        free = (dual > -c + room) & (dual < a - room)
+        only = np.linalg.matrix_rank(X[free]) == X.shape[1]
+        out.append(Level(float(tau), float(value - y @ dual), bool(only)))
+    return out
+
+
+def _dual(
+    X: npt.NDArray,
+    y: npt.NDArray,
+    a: npt.NDArray,
+    c: npt.NDArray,
+    g: npt.NDArray,
+) -> "npt.NDArray | None":
+    """The ``l`` with the highest ``y'l`` among those with ``X'l = g`` and
+    ``-c <= l <= a``, made to meet both exactly, to rounding."""
+    from scipy.optimize import linprog
+
+    result = linprog(
+        -y, A_eq=X.T, b_eq=g, bounds=np.column_stack([-c, a]), method="highs"
+    )
+    if result.status != 0:
+        return None
+    dual = np.clip(result.x, -c, a)
+    # What rounding left of the equations, put on the rows with room
+    free = (dual > -c) & (dual < a)
+    if np.any(free):
+        short = g - X.T @ dual
+        dual[free] += finite_lstsq(X[free].T, short, rcond=None)[0]
+        dual = np.clip(dual, -c, a)
+    return dual
+
+
+# -- BuckleyJames ------------------------------------------------------------
+
+
+def buckley_james_step(
+    gamma: npt.ArrayLike,
+    Y: npt.NDArray,
+    delta: npt.NDArray,
+    Z: npt.NDArray,
+    w: npt.NDArray,
+) -> npt.NDArray:
+    """What one round of the Buckley-James iteration makes of the slope
+    ``gamma``, less ``gamma``: 0 at a root."""
+    from .buckley_james.buckley_james import _impute, _wls_slope
+
+    gamma = np.atleast_1d(np.asarray(gamma, dtype=float))
+    return _wls_slope(Z, _impute(Y, delta, Z @ gamma, w), w) - gamma
+
+
+class Root(NamedTuple):
+    """The root of the Buckley-James equations next to a fit."""
+
+    #: Whether there is one on the fit's own piece
+    there: bool
+    #: How far off it the fit is, in the largest change of a linear
+    #: predictor between two units; how far a round moves it where there is
+    #: none
+    away: float
+    slopes: npt.NDArray
+
+
+def root_beside(model: Any) -> Root:
+    r"""The exact root of the equations of a fitted ``BuckleyJames`` on the
+    piece that its slopes are in, if there is one.
+
+    A round of the iteration imputes from the order of the residuals. While no
+    two of them change places it is linear in the slopes, so that on such a
+    piece the root is the answer of a linear system, if that answer is on the
+    piece. Between pieces the round jumps, and it can step over 0: the
+    equations need not have a root at all, and can have several.
+
+    *None:* times 5.96, 0.13, 0.92, 2.81, 3.92 and 1.97 with a covariate of
+    2, 1, 0, 2, 0 and 3, the first and the last two of them running. The fit
+    goes round a cycle and reports its middle, which is no root.
+
+    *Several:* times 1.4, 0.81, 0.46, 0.68, 0.42, 1.11, 3.87 and 0.66 with a
+    covariate of 2, 0, 1, 3, 1, 1, 1 and 2, the last of them running, have the
+    two roots -0.0169 and -0.0363, as ``beta``.
+
+    The answer holds for the data as given; it is no claim that this root is
+    the only one."""
+    if model._data is None:
+        raise ValueError("the model does not carry the data of its fit")
+    Y, delta, Z, w = model._data
+    kept = np.flatnonzero(~np.isnan(model.beta))
+    Z, gamma = Z[:, kept], -model.beta[kept]
+    if not kept.size:
+        return Root(True, 0.0, gamma)
+    data = (Y, delta, Z, w)
+    reach = np.ptp(Z, axis=0)
+
+    def away(step: npt.NDArray) -> float:
+        return float(np.abs(step) @ reach)
+
+    def order(at: npt.NDArray) -> npt.NDArray:
+        return np.argsort(Y - Z @ at, kind="stable")
+
+    at, step = gamma, buckley_james_step(gamma, *data)
+    for _ in range(3):
+        # (a move this small leaves the residuals in their order, or shows
+        # that two are level there)
+        by = 1e-7 / reach
+        J = np.column_stack(
+            [
+                (buckley_james_step(at + move, *data) - step) / by[j]
+                for j, move in enumerate(np.diag(by))
+            ]
+        )
+        try:
+            nearer = at - np.linalg.solve(J, step)
+        except np.linalg.LinAlgError:
+            break
+        there = buckley_james_step(nearer, *data)
+        if not (np.all(np.isfinite(there)) and away(there) < away(step)):
+            break
+        at, step = nearer, there
+        if away(step) < 1e-11:
+            break
+    same = np.array_equal(order(at), order(gamma))
+    if away(step) < 1e-9 and (same or away(at - gamma) < 1e-4):
+        return Root(True, away(at - gamma), at)
+    return Root(False, away(buckley_james_step(gamma, *data)), gamma)
