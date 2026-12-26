@@ -503,8 +503,10 @@ the value. :math:`\blacksquare`
 **Other lives.** Say that a life *gathers* if for every time :math:`\tau` some
 members of it have a density at :math:`\tau` that grows without limit, a chance of
 passing :math:`\tau` of at least some :math:`\kappa > 0`, and one of passing any
-earlier time that tends to 1. A LogNormal, LogLogistic, Gamma, Gompertz and
-BirnbaumSaunders do, and what has a Weibull among its members.
+earlier time that tends to 1. A Normal, LogNormal, Logistic, LogLogistic,
+GumbelLEV, Gamma, Gompertz, BirnbaumSaunders and InverseGaussian do, and what has
+one of these or a Weibull among its members (ExpoWeibull, GeneralizedGamma,
+GeneralizedF).
 
 **Theorem 16.** (one age, other lives). *Let the life gather, no failure be tied, and
 some* :math:`q` *(from 0 to 1 for ARA) put every failure at one age* :math:`\tau`
