@@ -36,7 +36,7 @@ def _step(P0, P1_, d, c, L, h):
     for n in range(3):
         g0 = [1.0, P0, P0.sq()][n]
         g1 = [1.0, P1_, P1_.sq()][n]
-        trap = (r * g0 + g1) * (h / 2)
+        trap = (r * g0 + g1) * (h / 2) * I(1 - 1e-12, 1 + 1e-12)
         # f on the cell is at most max(r, 1) f(next)  (one side of the mode)
         m = np.maximum(r.hi, 1.0) * c[n] * h**3 / 12 * (1 + 1e-12)
         out.append(L[n] * r + trap + I(-m, m))

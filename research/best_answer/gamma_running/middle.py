@@ -80,7 +80,7 @@ class Shapes:
             loss = self.h * np.maximum(E.hi, 0) * d["grow"]
             if not low:
                 loss = loss * d["M"].hi
-            out.append(T.lo - loss)
+            out.append((I(T.lo) - loss * (1 + 1e-9)).lo)
         return out
 
 

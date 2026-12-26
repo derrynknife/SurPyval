@@ -170,7 +170,9 @@ def far():
         e[1] = e[1] + np.r_[-1e-9, np.zeros(159), 1e-9]
         lo = np.meshgrid(*[x[:-1] for x in e])
         hi = np.meshgrid(*[x[1:] for x in e])
-        least = min(least, beyond(*[I(a, b) for a, b in zip(lo, hi)]).min())
+        least = np.minimum(
+            least, beyond(*[I(a, b) for a, b in zip(lo, hi)]).min()
+        )
     if not least > 0:
         raise SystemExit("NOT SHOWN for q >= 8")
     return least

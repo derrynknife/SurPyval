@@ -48,6 +48,11 @@ def far_right(e, l, s, sg, a, b, z):
     return E, v, r
 
 
+def least_of(*x):
+    """The least; nan, which passes no test, if one is nan."""
+    return float(np.min(x))
+
+
 def sweep(shapes, make, lo, hi, step, depth=12):
     """Cover sigma in [lo, hi] by boxes, halved where the bound is not > 0."""
     n = len(shapes.e.lo)
@@ -68,7 +73,8 @@ def sweep(shapes, make, lo, hi, step, depth=12):
         if u < 0 < v:
             g, E = 1.0 + v * r, s - a * l + a * PQt(e, shapes.right)[0]
         if u < 0:
-            assert -u * r.hi.max() <= 1
+            if not -u * r.hi.max() <= 1:
+                raise ValueError("the slope in p is not between 0 and 1")
         far = (E - var * g.sq()).lo
         m = np.minimum(np.minimum(low.min(1), high.min(1)), far)
         boxes += len(who)
@@ -78,8 +84,9 @@ def sweep(shapes, make, lo, hi, step, depth=12):
         bad = who[~good]
         if len(bad):
             if d == depth:
-                raise SystemExit(
-                    f"not shown: sigma {u} to {v}, e {e[~good].lo[0]}"
+                # not SystemExit: that would kill a worker of the pool
+                raise ValueError(
+                    f"NOT SHOWN: sigma {u} to {v}, e {e[~good].lo[0]}"
                 )
             w = np.sqrt(u * v) if u > 0 else (u + v) / 2
             stack += [(u, w, bad, d + 1), (w, v, bad, d + 1)]
@@ -105,15 +112,15 @@ def negative(shapes):
             c1 = M * lin - 2.0 * d["c1"]
             c0 = d["c1"].sq() - M * d["c2"]
         c2, c0 = c2 - loss, c0 - loss * s
-        out = min(
+        out = least_of(
             out, c2.lo.min(), (c1 + 2.0 * c2).lo.min(), (c0 + c1 + c2).lo.min()
         )
     # further right: the slope of omega in p is at most max(1, |sigma| r) in size
     _, v, r = far_right(
         shapes.e, shapes.l, shapes.s, 1.0, 0.0, 0.0, shapes.right
     )
-    far = min((1.0 + shapes.s - v).lo.min(), (1.0 - v * r.sq()).lo.min())
-    return min(out, far)
+    far = least_of((1.0 + shapes.s - v).lo.min(), (1.0 - v * r.sq()).lo.min())
+    return least_of(out, far)
 
 
 def top(shapes):
@@ -139,12 +146,12 @@ def top(shapes):
             A = v.sq() * (a * d["c1"] - d["c2"]) - (d["Q"] + e)
             T = d["M"] * A + 1.0 + v * (2.0 * d["c1"] - d["M"] * tw)
             loss = shapes.h * d["grow"] * big.hi * d["M"].hi
-        out = min(out, (T.lo - loss).min())
+        out = least_of(out, (I(T.lo) - loss * (1 + 1e-9)).lo.min())
     P, Q, _ = PQt(shapes.e, shapes.right)
     r = shapes.e + 1.0 / Q
     var = 2.0 - (1.0 - 2.0 * r / Q).sq()
     far = 1.0 - v.sq() - var * (v + r).sq()
-    return min(out, far.lo.min())
+    return least_of(out, far.lo.min())
 
 
 def chunk(j):
@@ -172,7 +179,7 @@ def chunk(j):
             ab=lambda e, sg, a=a, b=b: (I(a + 0 * e.lo), I(b + 0 * e.lo)),
         )
         m, n = sweep(sh, make, u, v, 0.02)
-        res[f"sigma {u} to {v}"] = min(m, room)
+        res[f"sigma {u} to {v}"] = least_of(m, room)
     sh.from_z(-3.0)
     make = dict(
         edges=lambda p, q, h: np.r_[
@@ -202,7 +209,12 @@ if __name__ == "__main__":
         print(
             k,
             "least" if k != "boxes" else "",
-            min(m) if k != "boxes" else -sum(m),
+            least_of(*m) if k != "boxes" else -sum(m),
         )
-        ok = ok and (k == "boxes" or min(m) > 0)
-    print("shown" if ok else "NOT SHOWN")
+        ok = ok and (k == "boxes" or least_of(*m) > 0)
+    if not ok:
+        print("NOT SHOWN")
+    elif len(sys.argv) > 1:
+        print("these stretches of e: shown; the others: not looked at")
+    else:
+        print("shown")
