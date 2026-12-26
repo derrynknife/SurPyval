@@ -90,6 +90,12 @@ a floor: it can stop short, and a best answer is claimed where there is none. So
   the truth: a formula, a concave search with its gap, or the boxes;
 - "there is none" needs an edge that is higher than a ceiling over every member.
 
+Where the edge has a formula, the two still need two numbers. An allowance for
+rounding that raises the edge is safe for "there is one" and wrong for "there is
+none": it refuses data that have a best answer. So one number that is surely not too
+low, one that is surely not too high, and between them "not known". Test with a sample
+a hair to each side, and with ages that are nearly equal and large.
+
 ## Rounding
 
 - A fit may say "verified" on an allowance for rounding that is an estimate. The
