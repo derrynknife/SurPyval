@@ -229,7 +229,7 @@ there is no such direction then shows nothing, and the code says "not known".
 
 The conditions are linear in :math:`\delta`. Whether there is a safe direction without
 equality is a linear programme. SurPyval solves it in floating point, and says that there
-is none of a best answer only after it has moved the direction found to one that satisfies
+is no best answer only after it has moved the direction found to one that satisfies
 every condition in fractions, exactly. That there is one rests on the programme's own
 answer, a computation.
 
