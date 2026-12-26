@@ -434,8 +434,8 @@ Sources
 abstracts of the papers, and say what those say. The number of points in (K1), for finite :math:`A_D`, is stated so in later papers, which
 give it as Theorem 3.2.13 of van den Dries 1998, and in S. Starchenko's lecture notes *Notes on o-minimality* (Theorem 2.2, "Uniform
 Finiteness"). (K2) and (K5) are quoted in later papers with the same authors. Of the number in (K6) only the first factor, the term
-:math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest is as it is commonly stated. The whole of it is to be found in
-A. Zell, *Quantitative study of semi-Pfaffian sets* (arXiv math/0401079), and, with a proof, in *Khovanskii's Bezout-type Theorem for
+:math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest is as it is commonly stated. Two open papers that state
+the theorem, whose texts were not seen, are A. Zell, *Quantitative study of semi-Pfaffian sets* (arXiv math/0401079), and, with a proof, *Khovanskii's Bezout-type Theorem for
 Pfaffian Functions: A Self-Contained Proof, and Applications* (arXiv 2607.29267).
 **Not yet done:** to compare all six with the originals, and (K6) with those two.
 
