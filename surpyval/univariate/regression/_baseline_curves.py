@@ -244,9 +244,11 @@ class Curve:
     def psi_and_lam(self, v: _Array) -> tuple[_Array, _Array]:
         """``psi`` and ``lam`` at ``v``."""
         log_G, log_S = self.law.log_G(v), self.mirror.log_G(-v)
-        log_down = self.law.log_down(v)
+        log_down, log_up = self.law.log_down(v), self.law.log_up(v)
         if self.link == "odds":
-            return log_G - log_S, log_down - log_S
+            # g / (G S), by the one of the two that is not next to 0
+            lam = np.where(v < 0, log_down - log_S, log_up - log_G)
+            return log_G - log_S, lam
         G = np.exp(log_G)
         small = G < 1e-3
         # -log(1 - G) by its series, as 1 - G has lost the digits of G
@@ -254,7 +256,7 @@ class Curve:
         more = np.log1p(G * (0.5 + G * (1 / 3 + G * (0.25 + G / 5))))
         log = np.log(np.where(small, 1.0, -log_S))
         psi = np.where(small, log_G + more, log)
-        lam = np.where(small, log_down - more, self.law.log_up(v) - log)
+        lam = np.where(small, log_down - more, log_up - log)
         # (g / S is g / G times G / S)
         return psi, np.where(small, lam - log_S, lam)
 

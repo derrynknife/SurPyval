@@ -63,6 +63,8 @@ from surpyval.utils.splines import lowest_slopes
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
 _ANY = _WATCHED | {"left", "interval"}
+#: The same, for the regressions' own modules.
+ANY_CENSORING = _ANY
 _ENTRY = frozenset({"entry"})
 _WINDOWS = _ENTRY | {"end"}
 

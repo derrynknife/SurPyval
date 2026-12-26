@@ -42,7 +42,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.concave import (
-    _ANY,
+    ANY_CENSORING,
     Coordinates,
     family_of,
     kinds_of_data,
@@ -75,7 +75,7 @@ def grouped_coordinates(
         kind != ACCELERATED_FAILURE_TIME
         or family_of(dist) not in _WHOLE_LINE
         or any(i < 2 for i in fixed)
-        or not kinds_of_data(data, dist.support) <= _ANY
+        or not kinds_of_data(data, dist.support) <= ANY_CENSORING
     ):
         return None
     Z = np.asarray(data.Z, dtype=float)
@@ -111,7 +111,7 @@ def grouped_coordinates(
         return lambda v: (tuple(row), v)
 
     return Coordinates(
-        _ANY,
+        ANY_CENSORING,
         tuple(range(G)),
         to,
         back,

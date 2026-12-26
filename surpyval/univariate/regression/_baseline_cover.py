@@ -93,6 +93,10 @@ _GROW = 1.4
 #: How far apart the rows' ``psi`` may be where the slopes for a wedge are
 #: looked for.
 _APART = 30.0
+#: Where on its arc a wedge's slopes are looked for, one try after another.
+_SHARES = (0.5, 0.999, 0.001)
+#: From where the exponential on a steep side is made to pay for a line.
+_LINE = 3.0
 #: How far out the wedges may begin.
 _FAR = 1e4
 #: The wedges at first, the most rounds of taking them further out or
@@ -269,7 +273,7 @@ class Problem:
         self.n = np.bincount(np.ravel(of), weights=n)
         p = self.Z.shape[1]
         self.pairs = (self.Z[:, :, None] * self.Z[:, None, :]).reshape(
-            -1, p * p
+            len(self.y), p * p
         )
         self.exact = np.where(self.kind == EXACT, self.n, 0.0)
         self.failures = float(self.exact.sum())
@@ -303,7 +307,7 @@ class Problem:
             )
         ridge = 1e-13 * np.eye(p)
         busy = np.arange(len(psi))
-        for _ in range(60):
+        for _ in range(30):
             g = (slope[busy] * n[busy]) @ Z
             h = ((curve[busy] * n[busy]) @ self.pairs).reshape(-1, p, p)
             unit = np.sqrt(np.einsum("mii->mi", h))
@@ -325,7 +329,7 @@ class Problem:
                 break
             old, before = total[busy], gamma[busy]
             size = np.ones(len(busy))
-            for _ in range(40):
+            for _ in range(20):
                 to = before + size[:, None] * step
                 at = fixed[busy] + to @ Z.T
                 new, new_slope, new_curve = self._terms(at, self.kind)
@@ -361,7 +365,10 @@ class Problem:
         Far out, where the rows' ``psi`` are thousands apart, ``g`` has no
         curvature left at the best ones to find them by."""
         by = tau[:, None]
-        found = self.inner((psi + self.known) / by - self.known, start / by, n)
+        # (coefficients from elsewhere are of no use where these are not
+        # those of the likelihood)
+        start = np.where(by > 1.0, 0.0, start)
+        found = self.inner((psi + self.known) / by - self.known, start, n)
         return found._replace(gamma=found.gamma * by)
 
     def highest(
@@ -536,7 +543,8 @@ class Problem:
         psi, lam = self.curve.psi_and_lam(t[:, :1] + t[:, 1:] * self.y)
         by = psi
         if even is not None and even.any():
-            line = np.where(t[:, :1] > 0, 8.0, -8.0) + 3.0 * self.y
+            v = t[:, :1] + t[:, 1:] * self.y
+            line = 8.0 * v / np.max(np.abs(v), axis=1)[:, None] + 3.0 * self.y
             by = np.where(even[:, None], line, psi)
         found = self._tempered(by, self._tau(by), start, n)
         psi = psi + self.known
@@ -683,40 +691,52 @@ class Problem:
     def _falls_by_order(
         self, low: _Array, high: _Array, pull: _Array
     ) -> _Array:
-        """:meth:`_never_rises` where ``v`` is on one side of 0 at every row,
-        for the slopes times weights ``pull``.
+        """:meth:`_never_rises` by the order of the rows, for the slopes
+        times weights ``pull``.
 
-        ``F(v) = v psi'(v)`` rises, and ``v`` rises with ``y``. So above 0,
-        where every sum of ``pull`` from some row to the last is at most 0,
-        the sum of ``pull F(v)`` is at most that of all of ``pull`` times the
-        first row's ``F``, which rises with ``r``. Below 0 it is so with sums
-        from the first row on that are at least 0, and the last row's. On a
-        steep side ``v lam'`` is at most ``|v|``, which is at most
-        ``exp(-|v|) |F|``."""
-        exact, out = self.exact, np.zeros(len(pull), dtype=bool)
-        below, above = self.curve.sides
-        for side, sign, near in (
-            (above, 1.0, np.min(low, axis=1)),
-            (below, -1.0, np.min(-high, axis=1)),
+        ``F(v) = v psi'(v)`` rises, is 0 at 0, and ``v`` rises with ``y``. So
+        its part above 0 is 0 up to some row and rises from there, and the
+        sum of ``pull`` times it is the sum of its steps, each times the sum
+        of ``pull`` from that row to the last. Where those are all at most 0,
+        the steps up to any one row give at most the largest of theirs times
+        that row's ``F``, which rises with ``r``. Below 0 it is the same from
+        the other end, with sums from the first row on that are at least 0.
+        On a steep side ``v lam'`` is at most ``|v|``, which is at most
+        ``_LINE + exp(-_LINE) |F|``."""
+        exact, below_above = self.exact, self.curve.sides
+        total = np.full(len(pull), self.failures)
+        can = np.ones(len(pull), dtype=bool)
+        most = np.full(pull.shape, -np.inf)
+        for side, sign, near, far in (
+            (below_above[1], 1.0, low, high),
+            (below_above[0], -1.0, -high, -low),
         ):
-            if not side.power:
-                continue
-            here = near > 0
-            size = np.where(here, near, 1.0)
+            there = far > 0
             tied = pull * sign
-            most = self.failures * (1.0 + (0.0 if side.steep else side.most))
             if side.steep:
-                tied = tied + np.exp(-size)[:, None] * exact
-            if sign > 0:
-                tied = tied[:, ::-1]
-            sums = np.cumsum(tied, axis=1)
-            F = size * self.curve.at(sign * size).slope
-            out |= (
-                here
-                & np.all(sums <= 0, axis=1)
-                & (sums[:, -1] * F + most <= 0)
+                tied = tied + np.exp(-_LINE) * exact
+            most = np.where(
+                there,
+                np.maximum(most, _LINE if side.steep else side.most),
+                most,
             )
-        return out
+            if sign > 0:
+                sums = np.cumsum(tied[:, ::-1], axis=1)[:, ::-1]
+            else:
+                sums = np.cumsum(tied, axis=1)
+            sums = np.where(there, sums, -np.inf)
+            can &= np.all(sums <= 0, axis=1)
+            near = np.maximum(near, 0.0)
+            F = near * self.curve.at(sign * near).slope
+            F = np.where(np.isfinite(F), F, 1e300)
+            if sign > 0:
+                so_far = np.maximum.accumulate(sums, axis=1)
+            else:
+                so_far = np.maximum.accumulate(sums[:, ::-1], axis=1)[:, ::-1]
+            gain = np.where(F > 0, so_far * F, 0.0)
+            total += np.min(gain, axis=1, initial=0.0)
+        most = np.where(np.isfinite(most), most, 0.0)
+        return can & (total + most @ exact <= 0.0)
 
 
 # -- the proof ----------------------------------------------------------------
@@ -748,30 +768,54 @@ def _wedges(
     #: From where on nothing is as high, as far as is known: up to ``r``
     clear = r.copy()
     start = np.tile(gamma, (_WEDGES, 1))
-    tries = np.zeros(_WEDGES)
-    below, above = problem.curve.sides
+    tries = np.zeros(_WEDGES, dtype=int)
     seen, corners = 0, [np.zeros((1, 2))]
     for _ in range(_ROUNDS):
         seen += len(r)
-        # The slopes are those in the middle, then at either end
-        share = np.choose(tries.astype(int) % 3, [0.5, 1.0, 0.0])
-        u = first + np.clip(share, 1e-3, 1.0 - 1e-3) * (last - first)
-        at = r[:, None] * np.column_stack([np.cos(u), np.sin(u)])
-        even = (tries % 2 == 1) & (first == 0.0) & above.steep
-        even |= (tries % 2 == 1) & (last == np.pi) & below.steep
-        n, most_at, here, found = problem.pulls(
-            at, *problem.arcs(first, last), start, even
-        )
-        here = np.where(found.found, here, -np.inf)
-        k = int(np.argmax(here))
-        if here[k] > level + _HIGHER:
-            return None, seen, (at[k], found.gamma[k])
-        args = first, last, n, found
-        most, falls = problem.beyond(r, r, *args)
-        further = _GROW * r
-        most_to, falls_to = problem.beyond(r, further, *args)
-        known = most_to <= level
-        done = ((most <= level) & falls) | (known & falls_to)
+        size = len(r)
+        done = np.zeros(size, dtype=bool)
+        low = np.zeros(size, dtype=bool)
+        #: Whether the arc is below, and how far out all is
+        below, to = np.zeros(size, dtype=bool), r.copy()
+        for even in (False, True):
+            # The slopes are those in the middle of the arc, then at either
+            # end of it; and where the first did not do, even ones
+            some = np.flatnonzero(~done & ((tries > 0) | (not even)))
+            if not some.size:
+                continue
+            f, l, R = first[some], last[some], r[some]
+            share = 0.5 if even else np.choose(tries[some] % 3, _SHARES)
+            u = f + share * (l - f)
+            at = R[:, None] * np.column_stack([np.cos(u), np.sin(u)])
+            low_c, high_c = problem.arcs(f, l)
+            n, most_at, here, found = problem.pulls(
+                at, low_c, high_c, start[some], np.full(len(some), even)
+            )
+            here = np.where(found.found, here, -np.inf)
+            k = int(np.argmax(here))
+            if here[k] > level + _HIGHER:
+                return None, seen, (at[k], found.gamma[k])
+            if not even:
+                start[some[found.found]] = found.gamma[found.found]
+            low[some] |= most_at < level - 5.0
+            for grow in (1.0, _GROW, 1.0 + 0.25 * (_GROW - 1.0)):
+                j = np.flatnonzero(~done[some] & (to[some] < grow * R))
+                if grow == 1.0:
+                    j = np.arange(len(some))
+                if not j.size:
+                    break
+                most, falls = problem.beyond(
+                    R[j],
+                    grow * R[j],
+                    f[j],
+                    l[j],
+                    n[j],
+                    Inner(*(part[j] for part in found)),
+                )
+                good = most <= level
+                done[some[j[good & falls]]] = True
+                below[some[j[good]]] = True
+                to[some[j[good]]] = grow * R[j[good]]
         # The arc is inside the triangle on its chord, moved out by this
         out = clear[done] / np.cos(0.5 * (last[done] - first[done]))
         for end in (first[done], last[done]):
@@ -782,13 +826,12 @@ def _wedges(
             return np.vstack(corners), seen, None
         # Halved where the ceiling is above the fit and that in the middle
         # is not, or three times further out did not do; else further out
-        low = most_at < level - 5.0
-        halved = low & (~(most <= level) | (tries >= 3))
-        clear = np.where(known | halved, clear, further)
-        r = np.where(halved, r, further)
-        u = 0.5 * (first + last)
+        halved = low & (~below | (tries >= 3))
+        known = to > r
+        clear = np.where(known | halved, clear, _GROW * r)
+        r = np.where(halved, r, np.where(known, to, _GROW * r))
         tries = np.where(halved, 0, tries + 1)
-        start = np.where(found.found[:, None], found.gamma, start)
+        u = 0.5 * (first + last)
         first, last, r, clear, tries, start = (
             np.concatenate([one[~done], other[~done & halved]])
             for one, other in (
@@ -823,7 +866,7 @@ def _ends(
             r, u = float(np.hypot(*at)), float(np.arctan2(at[1], at[0]))
             # Beyond it the line is in the wedge from there to its own
             # direction, at a greater distance from the origin
-            last = float(np.arctan2(to[1], to[0]))
+            last = float(np.arctan2(abs(to[1]), to[0]))
             wedge = np.array([min(u, last)]), np.array([max(u, last)])
             n, _, _, found = problem.pulls(
                 at[None], *problem.arcs(*wedge), start
@@ -901,16 +944,44 @@ def _cells(
         above = max(above, float(np.max(over[~left], initial=0.0)))
         g = np.where(found.found[:, None], found.gamma, g)[left]
         c, h = c[left], h[left]
-        cut = np.argmax(h, axis=1)
-        row = np.arange(len(c))
-        h[row, cut] *= 0.5
-        for side in (-1.0, 1.0):
-            moved = c.copy()
-            moved[row, cut] += side * h[row, cut]
-            centre = np.concatenate([centre, moved])
-            half = np.concatenate([half, h])
-            start = np.concatenate([start, g])
+        centre, half, start = _quarters(c, h, g, (centre, half, start))
     return Covered(True, above, None, seen)
+
+
+def _quarters(
+    c: _Array, h: _Array, g: _Array, others: tuple
+) -> tuple[_Array, _Array, _Array]:
+    """``others`` and the parts of the cells with the centres ``c`` and
+    half-widths ``h``: four of each, cut across both ways, or twice across
+    the longer where that is more than twice the other; in one dimension
+    two."""
+    if c.shape[1] == 1:
+        moves = np.array([[-1.0], [1.0]])[:, None] * (0.5 * h)
+        parts = [(c + move, 0.5 * h, g) for move in moves]
+    else:
+        long = np.argmax(h, axis=1)
+        row = np.arange(len(c))
+        thin = h[row, long] > 2.0 * h[row, 1 - long]
+        size = 0.5 * h
+        size[row[thin], long[thin]] *= 0.5
+        size[row[thin], 1 - long[thin]] *= 2.0
+        parts = []
+        for one, two, along in (
+            (-1, -1, -3),
+            (-1, 1, -1),
+            (1, -1, 1),
+            (1, 1, 3),
+        ):
+            move = size * np.array([one, two])
+            move[thin] = 0.0
+            move[row[thin], long[thin]] = along * size[row, long][thin]
+            parts.append((c + move, size, g))
+    first, second, third = zip(*parts)
+    return (
+        np.concatenate([others[0], *first]),
+        np.concatenate([others[1], *second]),
+        np.concatenate([others[2], *third]),
+    )
 
 
 def _hull(points: _Array) -> tuple[_Array, _Array]:
