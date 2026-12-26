@@ -37,10 +37,10 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 137
    * - How many peaks?
-     - 14
+     - 15
      - 0
      - 0
-     - 282
+     - 281
    * - Does a climb with halved steps reach it?
      - 11
      - 0
@@ -215,7 +215,7 @@ One sample, by maximum likelihood
      - With truncation, any censoring
      - Likelihood
      - Enough, *argued*
-     - Open
+     - No limit, for the Weibull, LogNormal, Normal, Gumbel and GumbelLEV, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
      - At the fit, *argued* (Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`

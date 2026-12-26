@@ -488,6 +488,8 @@ data = "With truncation, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+peaks = "no limit"
+peaks_on = "for the Weibull, LogNormal, Normal, Gumbel and GumbelLEV, on units found failed or still running, with windows shut at both ends among them"
 proven = "some"
 on = "Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
 where = [
@@ -511,6 +513,9 @@ just_short = [
     "sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
     "sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])",
 ]
+
+[row.proofs]
+peaks = ["proofs/counting_peaks: Theorem 8"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
