@@ -694,16 +694,19 @@ j) + r \log p` and terms without :math:`r`, so its second derivative is :math:`-
 for a unit still running.
 
 *Near* :math:`r = 0`. For :math:`y \ge 1` and :math:`r \le 1`, :math:`f(y) \le r \prod_{i = 1}^{y - 1} \frac{r +
-i}{i + 1} \le r`. A row that starts late and ends has a chance of at most :math:`r (b - s + 1)`. If there is one,
-:math:`\ell` is below the fit's up to some :math:`r_* > 0`. If there is none, let :math:`w = P(y \ge 1)`. The rows that
-end have a chance of at most :math:`1 - w + r B`, with :math:`B` the largest :math:`b_i` of them, and the others of at
-most :math:`w`. With the weights :math:`n_E` and :math:`n_L` of the two, :math:`n_E \log(1 + r B - w) + n_L \log w` is
-highest at :math:`w = \min(1, (1 + r B) \, n_L / (n_E + n_L))`. Again some :math:`r_*` has all of it below the
-fit's, if the fit is above every :math:`N_w`.
+i}{i + 1} \le r`. So a row that starts late and ends has a chance of at most :math:`\min(1, r (b - s + 1))`. Let :math:`w =
+P(y \ge 1)`. The other rows that end have a chance of at most :math:`1 - w + r B`, with :math:`B` the largest
+:math:`b_i` of them, and those that do not end of at most :math:`w`. With the weights :math:`n_E` and :math:`n_L` of these
+two kinds, :math:`n_E \log(1 + r B - w) + n_L \log w` is highest at :math:`w = \min(1, (1 + r B) \, n_L / (n_E +
+n_L))`. The sum of all of these logs, at that :math:`w`, does not fall as :math:`r` rises. So where it is below the fit's
+log-likelihood at one :math:`r_*`, it is so at every smaller :math:`r`. There is such an :math:`r_*` if some row starts late
+and ends, as its log goes to :math:`-\infty`; and if none does, wherever the fit is above every :math:`N_w`.
 
 The three parts cover every :math:`r > 0`, and Theorem 5 covers every :math:`p` at each. The code also asks that the
 fit be above the best Poisson and above the bound near :math:`r = 0`. So where it says ``"verified"`` a best answer
-exists, by Theorem 3, and the fit is within :math:`10^{-6}` of it.
+exists, by Theorem 3, and the fit is within :math:`10^{-6}` of it. The ranges can run out before that: with a single failure
+among units still running after many trials the limit :math:`m_1` is far above the best :math:`m`, and :math:`K` with it.
+Then the fit is not proven.
 
 **The BetaGeometric.** :math:`s = \pi`.
 

@@ -63,20 +63,24 @@ mean.
 
   whatever ``p`` is.
 - *Near* ``r = 0`` a count from ``a >= 1`` to ``b`` has a probability of at
-  most :math:`r (b - a + 1)` (as :math:`(r)_y / y! \le r` for ``r`` up to 1),
-  which is too low from some ``r`` on. Where no row is one, the rows say that
-  ``y`` is at most ``b`` or at least ``a``: with ``w`` the chance of ``y >=
-  1`` these have at most :math:`1 - w + r b` and ``w``, and the highest that
-  such a likelihood can be has a closed form.
+  most :math:`r (b - a + 1)` (as :math:`(r)_y / y! \le r` for ``r`` up to 1).
+  The other rows say that ``y`` is at most ``b`` or at least ``a``: with ``w``
+  the chance of ``y >= 1`` these have at most :math:`1 - w + r b` and ``w``,
+  and the highest that such a likelihood can be has a closed form. The product
+  of all of it rises with ``r``, and is too low up to some ``r``.
 
 There is a maximum, as the likelihood there and at the Poisson is below the
 fit's.
 
 **What is not proven.** Windows: a unit that entered late divides by a
 probability, and the log-likelihood is then not known to be concave in ``s``.
-Counts past :data:`_LONGEST`, where the sums over them take too long. And
-that there is *no* maximum, but for the data that ``_maximum_exists`` refuses:
-the ceiling can only say that nothing is more than 1e-6 above the Poisson.
+Counts past :data:`_LONGEST`, where the sums over them take too long. And that
+there is *no* maximum, but for the data that ``_maximum_exists`` refuses: the
+ceiling can only say that nothing is more than 1e-6 above the Poisson. Some
+censored data stay unproven all the same, as the ranges run out: a single
+failure among units still running after many trials, for which the best ``m``
+is hardly bounded from above. And so do data whose weights add up to millions,
+where rounding alone can take more than 1e-6 from the log-likelihood.
 
 *Rounding.* Sums of positive numbers from the mass function, with the size of
 each log's terms kept; the chance of ``y >= a`` is 1 less such a sum where
@@ -402,23 +406,40 @@ class _Rows:
     def least_r(self, level: float) -> "float | None":
         """An ``r``, at most 1, up to which no log-likelihood reaches
         ``level``; ``None`` where none is found."""
-        late, wide = self.y[self.y > 0], self.b - self.a + 1.0
         between = self.a > 0
-        n = float(np.sum(self.n_y[self.y > 0]) + np.sum(self.n_ab[between]))
-        if late.size or np.any(between):
-            widths = float(np.log(wide[between]) @ self.n_ab[between])
-            return min(1.0, float(np.exp((level - widths) / n)) * (1 - 1e-9))
-        early = float(np.sum(self.n_y) + np.sum(self.n_ab))
-        after = float(np.sum(self.n_from[self.from_ > 0]))
-        most = float(np.max(self.b, initial=0))
-        for r in 0.5 ** np.arange(1.0, 40.0):
-            # w^after (1 - w + r b)^early at its best w
+        late = self.y > 0
+        wide = np.append(self.b[between] - self.a[between] + 1.0, 1.0)
+        n_wide = np.append(self.n_ab[between], np.sum(self.n_y[late]))
+        early = float(np.sum(self.n_y[~late]) + np.sum(self.n_ab[~between]))
+        after = float(np.sum(self.n_from))
+        most = float(np.max(self.b[~between], initial=0))
+        level -= 1e-9 * (1.0 + abs(level))
+
+        def top(r: float) -> float:
+            # each count from 1 on has at most r, and with w the chance of
+            # them all the rest have w^after (1 - w + r b)^early at its best
+            out = float(n_wide @ np.log(np.minimum(r * wide, 1.0)))
             whole = 1.0 + r * most
-            w = min(1.0, whole * after / (after + early))
-            top = after * np.log(w) + early * np.log(whole - w)
-            if top < level:
-                return float(r)
-        return None
+            if early:
+                w = min(1.0, whole * after / (after + early))
+                out += early * float(np.log(whole - w))
+                out += float(special.xlogy(after, w))
+            return out
+
+        # (it rises with r)
+        low = 1.0
+        while not top(low) < level:
+            low *= 0.5
+            if low < 1e-300:
+                return None
+        high = min(1.0, 2.0 * low)
+        for _ in range(20):
+            middle = float(np.sqrt(low * high))
+            if top(middle) < level:
+                low = middle
+            else:
+                high = middle
+        return low
 
 
 def _rows(surv_data: Any) -> "_Rows | None":

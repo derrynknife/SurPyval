@@ -154,7 +154,7 @@ One sample, by maximum likelihood
      - Without windows, any censoring
      - Likelihood
      - Tested before the fit: where the data do not settle it, the fit has to beat the simpler laws, and says so where it does not
-     - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed
+     - Yes: with weights, zeros, or ``r`` fixed too; not for counts above 3,000, nor with ``p`` fixed, nor for some data with a single failure among units that ran long, nor for weights that add up to millions
      -
      - ``univariate/parametric/_negative_binomial_maximum.py``, ``univariate/parametric/_chord_ceiling.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
