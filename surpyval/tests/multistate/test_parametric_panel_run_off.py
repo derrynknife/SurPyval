@@ -30,6 +30,7 @@ from surpyval.tests.multistate.test_parametric_panel_bootstrap import (
     _illness_death,
     _rows_of,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 fit = ParametricPanelMultiState.fit
 
@@ -208,9 +209,10 @@ def test_the_others_not_definite_are_said_as_well(monkeypatch):
         "_conditional_cov",
         lambda joint, boundary, neg_ll: np.full((boundary.size,) * 2, np.nan),
     )
-    reg, messages = _caught(
-        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
-    )
+    with fit_anyway():  # (these data are refused otherwise)
+        reg, messages = _caught(
+            lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+        )
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert len(_no_maximum(messages)) == 1
@@ -223,9 +225,10 @@ def test_the_not_definite_warning_agrees_with_the_covariance():
     is named once, and the fit warns that the Hessian is not positive
     definite exactly where the others' covariance is not finite: what
     holds on every build, whichever sign the rounding gives."""
-    reg, messages = _caught(
-        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
-    )
+    with fit_anyway():  # (these data are refused otherwise)
+        reg, messages = _caught(
+            lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+        )
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert len(_no_maximum(messages)) == 1

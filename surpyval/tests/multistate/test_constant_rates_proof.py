@@ -189,7 +189,13 @@ def test_a_state_left_by_every_next_visit_is_refused():
 def test_a_covariate_that_leaves_no_maximum_is_refused():
     x, s, i, _ = _visits(21, 40, OUT, [0.4, 0.3])
     group = (i % 4 == 0).astype(float)
-    # In the group nobody withdraws
+    # A move nobody made is best at 0, whatever the covariate
+    alive = np.where(s == "w", "a", s)
+    model = PanelMultiStateRegression.fit(
+        x, group[:, None], alive, i, transitions=OUT
+    )
+    assert model.maximum == "no finite maximum"  # (of its coefficient)
+    # In the group nobody withdraws, and others do
     s = np.where((group == 1) & (s == "w"), "d", s)
     data = dict(x=x, Z=group[:, None], s=s, i=i, transitions=OUT)
     with pytest.raises(NoFiniteMaximumError, match="'a -> w"):
@@ -205,14 +211,19 @@ def test_a_state_no_visit_saw_is_refused():
         s=["a", "d", "a", "a", "d", "a", "a"],
         i=[1, 1, 2, 2, 2, 3, 3],
     )
+    through = [ILL[0], ILL[2]]
     with pytest.raises(NoFiniteMaximumError, match="in state 'b'"):
-        PanelMultiState.fit(**data, transitions=ILL)
+        PanelMultiState.fit(**data, transitions=through)
     with fit_anyway():
-        model = PanelMultiState.fit(**data, transitions=ILL)
+        model = PanelMultiState.fit(**data, transitions=through)
     lik = model._likelihood()
-    theta = np.zeros(3)
-    along = [lik.fun(theta + [0, 0, far]) for far in range(5)]
+    along = [lik.fun(np.array([0.0, far])) for far in range(5)]
     assert np.all(np.diff(along) < 0)
+    # Where the unit can have gone past it, a rate of 0 into the state does
+    # as well as leaving it at once, and there is a maximum
+    model = PanelMultiState.fit(**data, transitions=ILL)
+    past = PanelMultiState.fit(**data, transitions=[ILL[1]])
+    assert model.neg_ll() >= past.neg_ll() - 1e-9
 
 
 def _unseen(transitions, **data):
@@ -234,6 +245,9 @@ def test_what_is_said_of_a_state_no_visit_saw():
     x, i, s = [0, 1, 0, 1], [0, 0, 1, 1], ["a", "d", "a", "a"]
     data = dict(x=x, i=i, s=s)
     chain = [("a", "b"), ("b", "c"), ("c", "d")]
+    assert _unseen(ILL, **data) is None
+    through = [ILL[0], ILL[2]]
+    assert _unseen(through, **data) == "b"
     # The last of a chain is; one left for a state that is itself left, or
     # for that it was entered from, is not known to be left at once
     assert _unseen(chain, **data) == "c"
@@ -241,9 +255,9 @@ def test_what_is_said_of_a_state_no_visit_saw():
     assert _unseen([*ILL, ("b", "a")], **data) is None
     # ... nor where nobody was seen to have gone through it, or the last
     # move was at a known time
-    assert _unseen(ILL, **{**data, "s": ["a", "a", "a", "a"]}) is None
+    assert _unseen(through, **{**data, "s": ["a", "a", "a", "a"]}) is None
     timed = ["panel", "exact_entry", "panel", "panel"]
-    assert _unseen(ILL, **data, obstype=timed) is None
+    assert _unseen(through, **data, obstype=timed) is None
 
 
 def test_the_shares_bound_any_chain():

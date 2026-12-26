@@ -37,16 +37,21 @@ those have a sum below 1. If not, any maximum inside :math:`p + q < 1`
 would be a peak of a concave function elsewhere than its only one: the
 likelihood keeps rising as both intensities run to infinity.
 
-**A state that no visit saw, and that is only left for states that are never
-left.** Let every intensity out of it grow by the same factor. The path of a
-unit that goes through it reaches its last state sooner, by the same move,
-and any other path keeps its chance. So the chance of being seen in that
-last state rises, that of no other visit moves (nobody was seen in the
-state itself), and there is no maximum if such a move was seen from a state
-that leads there: the likelihood keeps rising as the state is left at once.
-This needs the last move's time to be unknown (the *density* of the time
-does not rise for ever), and holds with covariates and periods, as every
-transition has an intensity of its own to grow.
+**A state that no visit saw, that is only left for states that are never
+left, and that a unit must have gone through.** Let every intensity out of it
+grow by the same factor. The path of a unit that goes through it reaches its
+last state sooner, by the same move, and any other path keeps its chance. So
+the chance of being seen in that last state rises, if such a path has a
+chance at all, and that of no other visit moves (nobody was seen in the state
+itself). If a unit was seen to go from one state to another that it cannot
+reach by any path past the unseen one, every parameter with a likelihood
+above 0 gives such a path a chance, and so none of them is best: there is no
+maximum, and the likelihood keeps rising as the state is left at once. (With
+another way to go there may be one, with the intensity into the state at 0:
+to die from it at once is to die of the state before.) This needs the last
+move's time to be unknown, as the *density* of the time does not rise for
+ever, and holds with covariates and periods, as every transition has an
+intensity of its own to grow.
 """
 
 from __future__ import annotations
@@ -142,10 +147,15 @@ def _by_state(gaps: GapRows) -> list[tuple[npt.NDArray, Rows]]:
     return out
 
 
-def _masked(tm: Any, gaps: GapRows, design: npt.NDArray) -> tuple:
+def _masked(
+    tm: Any, gaps: GapRows, design: npt.NDArray, seen: bool = False
+) -> tuple:
     """``design`` (rows, transitions, parameters) with the transitions out
-    of other states taken out, and the offset that does so."""
+    of other states taken out, and the offset that does so; with ``seen``
+    also those that no unit made, whose best intensity is 0."""
     own = tm.from_index()[None, :] == gaps.state[:, None]
+    if seen:
+        own = own & np.isin(np.arange(own.shape[1]), gaps.rows.way)
     return (
         np.where(own[:, :, None], design, 0.0),
         np.where(own, 0.0, -np.inf),
@@ -181,7 +191,7 @@ def has_maximum(
         return True, "in every state left, a unit is known to have stayed"
     if not gaps.covered:
         return None, "a move was in a gap across a change of the intensities"
-    return proof.has_maximum(gaps.rows, _masked(data.tm, gaps, design)[0])
+    return proof.has_maximum(gaps.rows, _masked(data.tm, gaps, design, True)[0])
 
 
 def _two_way_shares(data: Any) -> "float | None":
@@ -204,34 +214,40 @@ def _two_way_shares(data: Any) -> "float | None":
     return float(np.mean(b[a == 0]) + np.mean(1 - b[a == 1]))
 
 
+def _reach(tm: Any, without: int = -1) -> npt.NDArray:
+    """Whether each state can be reached from each, itself included, by the
+    moves that do not touch the state ``without``."""
+    frm, to = tm.from_index(), tm.to_index()
+    use = (frm != without) & (to != without)
+    out = np.eye(tm.n_states, dtype=bool)
+    for _ in range(tm.n_states):
+        for f, t in zip(frm[use], to[use]):
+            out[:, t] |= out[:, f]
+    return out
+
+
 def unseen_state(data: Any) -> Any:
     """The label of a state that no visit can have seen, that is only left
-    for states never left, and that some unit may have passed through to one
-    of those at a time not known; ``None`` where there is none. The data
-    then have no maximum (the module docstring)."""
+    for states never left, and that a unit must have gone through to one of
+    those at a time not known; ``None`` where there is none. The data then
+    have no maximum (the module docstring)."""
     tm = data.tm
     frm, to = tm.from_index(), tm.to_index()
     left = np.isin(np.arange(tm.n_states), frm)
-    reach = np.eye(tm.n_states, dtype=bool)
-    for _ in range(tm.n_states):
-        reach[:, to] |= reach[:, frm]
     ends = data.intervals()
     one = data.obs.sum(axis=1) == 1
     ends = ends[(data.kind[ends] == _PANEL) & one[ends] & one[ends - 1]]
     state = np.argmax(data.obs, axis=1)
-    moves = {(int(a), int(b)) for a, b in zip(state[ends - 1], state[ends])}
+    a, b = state[ends - 1], state[ends]
+    timed = np.flatnonzero(data.kind == _ENTRY)
     for r in np.flatnonzero(left & ~data.obs.any(axis=0)):
         out = to[frm == r]
         if np.any(left[out]):
             continue
-        through = {
-            (a, int(b)) for a in np.flatnonzero(reach[:, r]) for b in out
-        }
         # (an entry at a known time that may have been by way of the state)
-        timed = np.flatnonzero(data.kind == _ENTRY)
         if np.any(data.obs[timed][:, out]):
             continue
-        if through & moves:
+        if np.any(~_reach(tm, int(r))[a, b]):
             return tm.states[r]
     return None
 
@@ -248,7 +264,7 @@ def refuse(data: Any, design: Any, names: list) -> None:
     if state is not None:
         raise NoFiniteMaximumError(
             f"No finite maximum: no visit saw a unit in state {state!r}, and "
-            "units were seen that may have passed through it, so the "
+            "units were seen that must have passed through it, so the "
             "likelihood keeps rising with the intensities of the moves out "
             "of it: the data say nothing of the time spent there. Leave "
             f"the state {state!r} out of 'transitions' (allow the moves "
@@ -281,7 +297,7 @@ def refuse(data: Any, design: Any, names: list) -> None:
     if not gaps.covered or not gaps.rows.n.size:
         return
     along = proof.rising_direction(
-        gaps.rows, _masked(data.tm, gaps, design(gaps))[0]
+        gaps.rows, _masked(data.tm, gaps, design(gaps), True)[0]
     )
     if along is None or not along.size:
         return
@@ -289,7 +305,7 @@ def refuse(data: Any, design: Any, names: list) -> None:
     raise NoFiniteMaximumError(
         f"No finite maximum: the likelihood keeps rising as {listed} run "
         "off to 0 or infinity: for some covariate values or periods a move "
-        "was never seen, or no unit was seen to stay for any time. Leave "
+        "seen for others never was, or no unit was seen to stay for any time. Leave "
         "the covariate, period or transition out of the model, or merge "
         "the group with another."
     )
