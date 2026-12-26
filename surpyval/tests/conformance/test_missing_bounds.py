@@ -36,8 +36,8 @@ from surpyval.tests.conformance.test_completeness import _resolve
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.ways_out import (
     MISSING,
+    Missing,
     MissingBound,
-    _Missing,
     names_its_missing_bounds,
 )
 
@@ -60,7 +60,7 @@ def _class(case):
 def _offers(cls, name):
     """Whether the class ``cls`` has the bound method ``name``."""
     found = inspect.getattr_static(cls, name, None)
-    return found is not None and not isinstance(found, (_Missing, RemovedName))
+    return found is not None and not isinstance(found, (Missing, RemovedName))
 
 
 def _bounds_of_the_package():
@@ -87,7 +87,15 @@ def _missing(model):
             continue
         if getattr(model, quantity, None) is not None:
             out.append(name)
-    return out
+    # (and what the package's list says of it, of a bound that no model has)
+    listed = {
+        name
+        for cls in type(model).__mro__
+        for name in MISSING.get(cls.__name__, ())
+    }
+    return out + sorted(
+        name for name in listed - set(out) if not _offers(type(model), name)
+    )
 
 
 class _Unregistered(NamedTuple):

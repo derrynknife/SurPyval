@@ -513,3 +513,33 @@ def test_plot():
         ax.get_lines()[0].get_ydata()[1:], model.mcf_hat
     )
     plt.close("all")
+
+
+def _one_watched_on(seed, units=10):
+    """``units`` units watched to 10, the terminal event ending some; the
+    first watched on to 50, alone from 10."""
+    rng = np.random.default_rng(seed)
+    x, i, c, terminal = [], [], [], []
+    for unit in range(units):
+        end = 50.0 if unit == 0 else 10.0
+        events = np.sort(rng.uniform(0, end, rng.poisson(0.4 * end)))
+        x += [*events, end]
+        i += [unit] * (events.size + 1)
+        c += [0] * events.size + [1]
+        terminal += [0] * events.size + [int(unit > 0 and rng.random() < 0.3)]
+    return {k: np.asarray(v) for k, v in zip("xict", (x, i, c, terminal))}
+
+
+def test_the_bounds_end_where_one_unit_alone_is_watched():
+    """From the first recurrent event at which one unit alone is at risk
+    its steps tell nothing of how the units differ: the bounds are NaN
+    from there, with a warning, as the MCF's."""
+    d = _one_watched_on(1242)
+    model = TerminalMCF.fit(d["x"], i=d["i"], c=d["c"], terminal=d["t"])
+    assert 10 < model.lone_from < 50
+    late = model.lone_from + 1.0
+    with pytest.warns(UserWarning, match="one item alone"):
+        bounds = model.mcf_cb([5.0, late])
+    assert np.isfinite(bounds[0]).all() and np.isnan(bounds[1]).all()
+    again = TerminalMCF.from_dict(model.to_dict())
+    assert again.lone_from == model.lone_from

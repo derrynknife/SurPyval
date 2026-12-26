@@ -697,6 +697,7 @@ _ESTIMATE_OF = {
     "mean_cb_at_usage": "mean_at_usage",
     "cb_at_interval": "sf_at_interval",
     "quantile_cb_at_interval": "qf_at_interval",
+    "mean_cb_at_interval": "mean_at_interval",
     "interval_effect_cb": "interval_effect",
     "ageing_rate_cb": "ageing_rate",
 }

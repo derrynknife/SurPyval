@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy.integrate import quad
-from scipy.stats import gamma
+from scipy.optimize import brentq
+from scipy.stats import chi2, gamma, norm
 
 import surpyval
 from surpyval import (
@@ -30,6 +31,7 @@ from surpyval import (
     Weibull,
     WeibullFrailty,
 )
+from surpyval.tests._ratio_reference import furthest
 
 TRUTH = {
     "damage: alpha": 20.0,
@@ -593,9 +595,139 @@ def test_the_bounds_contain_the_estimate(model, method):
         assert lower < model.cif(5.0, [1], "wear", frailty=1.5) < upper
 
 
+def _written_out(params, frailty=None, z=1.0):
+    """The all-cause cumulative hazard and the rate of failures from wear,
+    for the population or at one frailty."""
+    a1, b1, c1, a2, b2, c2, theta = params
+
+    def s(t):
+        return (
+            np.exp(c1 * z) * (t / a1) ** b1 + np.exp(c2 * z) * (t / a2) ** b2
+        )
+
+    def Hf(t):
+        return (
+            np.log1p(theta * s(t)) / theta
+            if frailty is None
+            else (frailty * s(t))
+        )
+
+    def rate(t):
+        own = np.exp(c2 * z) * b2 / a2 * (t / a2) ** (b2 - 1)
+        if frailty is None:
+            return own * (1 + theta * s(t)) ** (-1 / theta - 1)
+        return own * frailty * np.exp(-frailty * s(t))
+
+    return Hf, rate
+
+
+def _median(params, frailty=None):
+    Hf, _ = _written_out(params, frailty)
+    return brentq(lambda t: Hf(t) - np.log(2), 1e-6, 1e4, xtol=1e-13)
+
+
+@pytest.mark.parametrize("frailty", [None, 1.5])
+def test_wald_bounds_of_a_quantile_and_a_rate(model, frailty):
+    """The delta method on the log, by differences of the functions written
+    out."""
+    at, cov = model.params, model.covariance()
+    for value, got in (
+        (_median, model.quantile_cb(0.5, [1], frailty=frailty)),
+        (
+            lambda q, u: _written_out(q, u)[1](6.0),
+            model.iif_cb(6.0, [1], "wear", frailty=frailty),
+        ),
+    ):
+        steps = 1e-5 * np.maximum(np.abs(at), 0.1)
+        g = [
+            (np.log(value(at + d, frailty)) - np.log(value(at - d, frailty)))
+            / (2 * d.max())
+            for d in np.diag(steps)
+        ]
+        se = np.sqrt(np.array(g) @ cov @ g)
+        z = norm.ppf(0.975) * np.array([-1, 1])
+        want = value(at, frailty) * np.exp(z * se)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+@pytest.mark.parametrize("frailty", [None, 1.5])
+def test_a_ratio_bound_of_a_quantile_is_the_curve_s_turned_round(
+    model, frailty
+):
+    ends = model.quantile_cb([0.1, 0.5], [1], method="lr", frailty=frailty)
+    of = {"on": "ff", "method": "lr", "frailty": frailty}
+    for p, (soon, late) in zip((0.1, 0.5), ends):
+        assert soon < model.qf(p, [1], frailty=frailty) < late
+        most = model.cb(soon, [1], bound="upper", alpha_ci=0.025, **of)
+        least = model.cb(late, [1], bound="lower", alpha_ci=0.025, **of)
+        np.testing.assert_allclose([most, least], p, rtol=1e-4)
+
+
+def test_a_ratio_bound_of_a_rate_is_its_extreme_over_the_region(model):
+    lik = model._lik
+
+    def neg_ll(params):
+        return float(lik.neg_ll(np.asarray(params, dtype=float)))
+
+    bounds = model._parameter_bounds()
+    want = [
+        furthest(
+            neg_ll,
+            model.params,
+            bounds,
+            lambda q: np.log(_written_out(q)[1](6.0)),
+            chi2.ppf(0.95, 1),
+            side,
+            starts=2,
+        )
+        for side in (-1, 1)
+    ]
+    got = model.iif_cb(6.0, [1], "wear", method="lr")
+    np.testing.assert_allclose(np.log(got), want, atol=1e-4)
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_bootstrap_bounds_of_a_quantile_and_a_rate(model, method):
+    of = {"method": method, "n_boot": 40, "random_state": 1}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        times = model.quantile_cb([0.1, 0.5], [1], **of)
+        rates = model.iif_cb([3.0, 6.0], [1], "wear", **of)
+        # (of the same refits as the curve's)
+        curve = model.cb(times[1, 0], [1], on="ff", **of)
+    for ends, est in (
+        (times, model.qf([0.1, 0.5], [1])),
+        (rates, model.iif([3.0, 6.0], [1], "wear")),
+    ):
+        assert np.all((ends[:, 0] < est) & (est < ends[:, 1]))
+    if method == "bootstrap":
+        np.testing.assert_allclose(curve[1], 0.5, rtol=0.02)
+
+
+def test_the_shapes_and_ends_of_a_quantile_s_bounds(model):
+    assert model.quantile_cb(0.1, [[0], [1]]).shape == (2, 2)
+    assert model.quantile_cb([0.1, 0.2], [1], bound="upper").shape == (2,)
+    assert model.iif_cb([], [1], "wear").shape == (0, 2)
+    ends = model.quantile_cb([0.0, 0.1, 1.0], [1])
+    assert np.isnan(ends[[0, 2]]).all() and np.isfinite(ends[1]).all()
+    # a unit of frailty 0 never fails, whatever the parameters
+    never = model.quantile_cb(0.1, [1], frailty=0)
+    np.testing.assert_array_equal(never, [np.inf, np.inf])
+    np.testing.assert_array_equal(
+        model.iif_cb(5.0, [1], "wear", frailty=0), [0.0, 0.0]
+    )
+    with pytest.raises(ValueError, match="event"):
+        model.iif_cb(5.0, [1])
+
+
 def test_a_group_has_no_bound(model):
-    with pytest.raises(ValueError, match="frailty="):
-        model.cb(5.0, [1], "wear", group=3)
+    for call in (
+        lambda **of: model.cb(5.0, [1], "wear", **of),
+        lambda **of: model.quantile_cb(0.1, [1], **of),
+        lambda **of: model.iif_cb(5.0, [1], "wear", **of),
+    ):
+        with pytest.raises(ValueError, match="frailty="):
+            call(group=3)
 
 
 def test_a_resample_without_a_cause(data):
@@ -613,6 +745,11 @@ def test_a_resample_without_a_cause(data):
     assert lower == 0 < upper < 1
     with pytest.warns(UserWarning, match="bootstrap refits had no failure"):
         model.param_cb("rare: alpha", **of)
+    with pytest.warns(UserWarning):
+        lower, upper = model.iif_cb(10.0, event="rare", **of)
+        first = model.quantile_cb(0.5, **of)
+    assert lower == 0 < upper < 1
+    assert first[0] < model.qf(0.5) < first[1]
 
 
 def _all_late():
@@ -631,7 +768,6 @@ def test_a_likelihood_region_with_no_end():
     cumulative hazard has no upper bound, and the search's last point is
     not one."""
     from scipy.optimize import minimize
-    from scipy.stats import chi2
 
     model = CompetingRisksFrailty.fit(**_all_late())
     lik, logged = model._lik, model._lik.positive()
@@ -666,6 +802,16 @@ def test_a_likelihood_region_with_no_end():
     np.testing.assert_allclose(survival, [0, np.exp(-lower)])
     with pytest.warns(UserWarning, match="incidence are nan"):
         assert np.isnan(model.cb(0.5, [0], "a", **of)).all()
+    with pytest.warns(UserWarning, match="rate are nan"):
+        assert np.isnan(model.iif_cb(0.5, [0], "a", **of)).all()
+    # as short a life as one likes, and the longest where the least hazard
+    # allows it
+    with pytest.warns(UserWarning, match="no lower bound above 0"):
+        soon, late = model.quantile_cb(0.5, [0], **of)
+    assert soon == 0
+    with pytest.warns(UserWarning, match="has no end"):
+        least = model.cb(late, [0], on="ff", **of)[0]
+    np.testing.assert_allclose(least, 0.5, rtol=1e-3)
 
 
 def test_the_region_ends_where_a_group_has_no_late_entry(data):

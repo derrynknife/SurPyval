@@ -211,7 +211,7 @@ def test_an_event_time_with_a_window():
     fit = sp.ExactEventTime.fit
     inf = np.inf
     window = [[-inf, inf], [3.0, inf]]
-    with pytest.raises(ValueError, match=r"truncation \(t\).*c=1 at the left"):
+    with pytest.raises(ValueError, match="no truncation: .*c=1 at the left"):
         fit([2, 4], c=[1, -1], t=window)
     with pytest.raises(ValueError, match="truncation"):
         fit(sp.SurpyvalData([2, 4], c=[1, -1], tl=[-inf, 3.0]))

@@ -1735,9 +1735,12 @@ hyperbolic tangent for the Gaussian's ``rho``:
     print("AIC: one dependence %.1f, one for each size %.1f"
           % (both.aic(), follows.aic()))
 
-Bounds are as for a copula: ``param_cb`` and ``cb`` (on the joint ``sf`` and
-``ff``) by the Wald method, or with ``method="lr"``, ``"bootstrap"`` or
-``"bca"``. The likelihood-ratio bounds need the ``"MLE"`` fit. A copula
+Bounds are as for a copula: ``param_cb``, ``cb`` (on the joint ``sf`` and
+``ff``), ``kendall_tau_cb`` and ``spearman_rho_cb`` (at each row of
+``Z_dependence``, where the dependence follows covariates) by the Wald method,
+or with ``method="lr"``, ``"bootstrap"`` or ``"bca"``. The likelihood-ratio
+bounds need the ``"MLE"`` fit. The survival of one series given the other's
+life has an estimate and no bound. A copula
 regression takes two series and a family with one parameter: the Student-t, a
 vine and more than two series are refused.
 

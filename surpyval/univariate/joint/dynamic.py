@@ -18,6 +18,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import refuses_arguments
 
 if TYPE_CHECKING:  # pragma: no cover
     from ._never import Forever
@@ -560,6 +561,10 @@ class DynamicPrediction:
 
     # -- uncertainty -------------------------------------------------------
 
+    @refuses_arguments(
+        method="The bounds are Wald's, by the delta method. For others, draw "
+        "parameters from covariance() and predict with with_params(params)."
+    )
     def cb(
         self,
         x: npt.ArrayLike,

@@ -832,10 +832,12 @@ class FitInputsMixin:
         """Refuse probability plotting for a distribution with no
         straight-line probability plot."""
         if not self.supports_mpp:
+            # (spacings are of continuous times)
+            spacings = "" if self.discrete else " 'MPS',"
             detail = (
                 f"{self.name} distribution does not work"
-                " with probability plot fitting; use how='MLE', 'MSE' or"
-                " 'MOM' instead"
+                f" with probability plot fitting; use how='MLE',{spacings}"
+                " 'MSE' or 'MOM' instead"
             )
             raise ValueError(detail)
 

@@ -5,6 +5,7 @@ from surpyval.utils.validation import check_bound_method, warn_past_tested
 
 from . import _royston_bounds
 from ._maximum_exists import failure_ranges, range_in_words
+from ._residual_means import ResidualMeansMixin
 
 """
 Royston-Parmar flexible parametric survival models.
@@ -375,7 +376,10 @@ def refuse_falling(
 
 
 class RoystonParmarModel(
-    ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
+    ResidualMeansMixin,
+    ParameterBoundsMixin,
+    InformationCriteriaMixin,
+    SerialisableMixin,
 ):
     """A fitted Royston-Parmar flexible parametric model.
 
@@ -383,7 +387,7 @@ class RoystonParmarModel(
     link ``scale``, and (for a maximum-likelihood fit) the coefficient
     covariance for confidence bounds. Exposes the usual distribution surface:
     :meth:`sf`, :meth:`ff`, :meth:`hf`, :meth:`Hf`, :meth:`df`, :meth:`qf`,
-    :meth:`random`, :meth:`mean`, and :meth:`cb`.
+    :meth:`random`, :meth:`mean`, :meth:`mrl`, :meth:`rmst` and :meth:`cb`.
 
     Examples
     --------
@@ -752,12 +756,86 @@ class RoystonParmarModel(
             u = as_generator(random_state).uniform(0, 1, size)
         return self.qf(u)
 
-    def mean(self) -> float:
+    def mean(self, tau: "float | None" = None) -> float:
         """Mean life, by integrating the survival function; infinite where
-        that falls no faster than ``1 / t``."""
+        that falls no faster than ``1 / t``. With a horizon ``tau`` it is
+        the mean of the life up to it, the estimate of :meth:`rmst`
+        alone."""
         from surpyval.univariate.regression.tvc_path import integrate_life
 
+        if tau is not None:
+            t = self._rmst_horizons(tau, "mean")
+            return float(self._rmst_values(t)[0])
         return integrate_life(self.sf, 0.0, self.Hf)
+
+    @keeps_query_shape
+    def mrl(self, x: Any) -> np.ndarray:
+        r"""
+        The mean residual life at the ages ``x``, the expected remaining
+        life of a unit that has reached one,
+        :math:`\int_x^\infty S(u)\, du / S(x)`: the :meth:`mean` at age 0,
+        and infinite where that is. Like it, it takes the survival to 0
+        along the straight line past the last event.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.mrl([0, 5, 10]).round(1)
+        array([9. , 5.4, 3.8])
+
+        See Also
+        --------
+        mrl_cb : confidence bounds on it.
+        """
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
+        def log_sf(t: np.ndarray) -> np.ndarray:
+            with np.errstate(all="ignore"):
+                out = _scale_terms(self._eta(t), self.scale)[0]
+            return np.where(t <= 0.0, 0.0, out)
+
+        def left(age: float) -> float:
+            here = float(log_sf(np.array([age]))[0])
+            if not np.isfinite(here):
+                return np.nan
+            return integrate_life(
+                lambda more: np.exp(log_sf(age + more) - here),
+                0.0,
+                lambda more: here - log_sf(age + more),
+            )
+
+        ages = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
+        return np.array(
+            [
+                (
+                    left(max(age, 0.0)) + max(-age, 0.0)
+                    if np.isfinite(age)
+                    else np.nan
+                )
+                for age in ages
+            ]
+        )
+
+    def _rmst_values(self, taus: np.ndarray) -> np.ndarray:
+        """The restricted means at ``taus``, the area under ``sf`` to each
+        on panels graded towards 0."""
+        from surpyval.univariate.regression.tvc_path import integrate_to
+
+        return np.array([integrate_to(self.sf, tau) for tau in taus])
+
+    def _bounds_of(self, *asked: Any) -> np.ndarray:
+        """:func:`._royston_bounds._bounds_of` of this model."""
+        return _royston_bounds._bounds_of(self, *asked)
+
+    def _times(self) -> Any:
+        return None if self._data is None else self._data.x
+
+    def _asked_bound(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        return self._bound_kind(name, method, alpha_ci, bound, depth=2)
 
     # -- confidence bounds -------------------------------------------------
 
@@ -872,15 +950,21 @@ class RoystonParmarModel(
             return 0.0 - np.log(band[:, ::-1] if band.ndim == 2 else band)
 
     def _bound_kind(
-        self, name: str, method: Any, alpha_ci: float, bound: str
+        self,
+        name: str,
+        method: Any,
+        alpha_ci: float,
+        bound: str,
+        depth: int = 1,
     ) -> str:
-        """The checks of a bound method, and its ``method``."""
+        """The checks of a bound method, and its ``method``; ``depth`` is
+        ``warn_past_tested``'s."""
         method = check_bound_method(
             self, name, method, ("wald", "lr", "bootstrap", "bca")
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        warn_past_tested(alpha_ci, method, depth=1)
+        warn_past_tested(alpha_ci, method, depth=depth)
         return method
 
     @keeps_query_shape

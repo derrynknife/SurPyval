@@ -371,6 +371,9 @@ class CauseSpecificProportionalIntensity(
     True
     """
 
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
+
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
     # for a fit from arrays.

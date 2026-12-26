@@ -2581,8 +2581,8 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     def _warn_unidentified(self, dist: Any) -> None:
         """Nothing to warn of: an Exponential gap is stretched too."""
 
-    def create_negll_func(
-        self, data: Any, dist: Any, Z: np.ndarray, **options: Any
+    def create_negll_func(  # type: ignore[override]
+        self, data: Any, dist: Any, Z: np.ndarray
     ) -> Callable:
         """The negative log-likelihood of ``[q, *life, *coefficients]``
         for the rows' covariates ``Z``."""

@@ -743,8 +743,17 @@ default), the likelihood ratio and the bootstraps.
     print("     by the likelihood ratio  %s"
           % pmodel.quantile_cb(0.1, method="lr").round(1))
 
-For a number with no bounds of its own, such as the share of units that wear
-ends, draw parameter vectors from the covariance and rebuild the model at each
+The share of units that wear ends in the long run, ``probability_of_cause``,
+is its incidence at infinity, and that is where its bounds are:
+
+.. jupyter-execute::
+
+    print("share by wear %.2f, 95%% bounds %s"
+          % (pmodel.probability_of_cause("wear"),
+             pmodel.cb(np.inf, "wear").round(2)))
+
+For a number with no bounds of its own, such as wear's share of the failures by
+100, draw parameter vectors from the covariance and rebuild the model at each
 with ``with_params``; the spread of the number over the draws shows its
 uncertainty. This rests on the same normal approximation as the bands:
 
@@ -753,10 +762,12 @@ uncertainty. This rests on the same normal approximation as the bands:
     rng = np.random.default_rng(1)
     draws = rng.multivariate_normal(pmodel._estimates(), pmodel.covariance(),
                                     size=300)
-    share = [pmodel.with_params(d).probability_of_cause("wear") for d in draws]
-    print("share by wear %.2f, 95%% range of the draws %s"
-          % (pmodel.probability_of_cause("wear"),
-             np.percentile(share, [2.5, 97.5]).round(2)))
+    def early(model):
+        return float(model.cif(100, "wear") / model.ff(100))
+
+    share = [early(pmodel.with_params(d)) for d in draws]
+    print("wear's share by 100 %.2f, 95%% range of the draws %s"
+          % (early(pmodel), np.percentile(share, [2.5, 97.5]).round(2)))
 
 .. jupyter-execute::
     :hide-code:
@@ -768,8 +779,9 @@ uncertainty. This rests on the same normal approximation as the bands:
     assert _band[0] < pmodel.mean() < _band[1]
     _band = pmodel.quantile_cb(0.1)
     assert _band[0] < pmodel.qf(0.1) < _band[1]
-    _share = pmodel.probability_of_cause("wear")
-    assert np.percentile(share, 2.5) < _share < np.percentile(share, 97.5)
+    _band = pmodel.cb(np.inf, "wear")
+    assert _band[0] < pmodel.probability_of_cause("wear") < _band[1]
+    assert np.percentile(share, 2.5) < early(pmodel) < np.percentile(share, 97.5)
     assert pmodel.covariance_names[0] == "shock: failure_rate"
 
 Assembling a model from separately fitted causes
@@ -2469,7 +2481,9 @@ less prone to wear too. ``sf``, ``ff``, ``Hf`` and ``df`` are of a failure of an
 cause; what one cause would do alone is not offered.
 
 ``cb`` bounds the population's functions, or those at a value of ``frailty=``,
-and ``param_cb`` each parameter, by ``method="wald"``, ``"lr"`` (the profile
+``quantile_cb(p, Z)`` the quantiles of the time to the first failure (the B10
+life at ``p=0.1``), ``iif_cb(x, Z, k)`` the rate at which pumps fail from cause
+``k``, and ``param_cb`` each parameter, by ``method="wald"``, ``"lr"`` (the profile
 likelihood), ``"bootstrap"`` or ``"bca"`` (which draw whole groups). A fitted
 group's own curve has no bound, as its frailty is itself an estimate from a few
 units.

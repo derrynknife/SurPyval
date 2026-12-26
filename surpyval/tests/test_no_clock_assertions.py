@@ -61,6 +61,10 @@ SEARCH_RECORDS = {
     "univariate/parametric/test_likelihood_ratio_cost.py": (
         "sets the likelihood memo (writes it; reads nothing of a path)"
     ),
+    "univariate/joint/test_joint_bounds.py": (
+        "drops the region a fit keeps, to ask for a new one (reads "
+        "nothing of a path)"
+    ),
 }
 
 
