@@ -173,8 +173,10 @@ single item there is nothing to compare the item with, and the bounds are
 
 By default the bounds are computed on the log scale,
 :math:`\hat{M} \exp(\pm t \sqrt{\widehat{\text{Var}}} / \hat{M})`, so that
-they cannot go below zero, with :math:`t` Student's t quantile on the items
-less one (the normal quantile for ``variance="robust"``);
+they cannot go below zero, with :math:`t` Student's t quantile on the count
+of the items still watched at that age (Bell and McCaffrey's, from the risk
+sets: the items less one where every item is watched; the normal quantile
+for ``variance="robust"``);
 ``bound_type="plain"`` gives the plain
 :math:`\hat{M} \pm t \sqrt{\widehat{\text{Var}}}`. These are *pointwise*
 bounds: each one covers the MCF at a single time, not the whole curve at once.

@@ -713,6 +713,7 @@ class NonParametricCounting(
                         ),
                         interp,
                     ),
+                    interp=interp,
                 ),
             )
         from surpyval.utils.removed_names import removed_value
@@ -739,11 +740,16 @@ class NonParametricCounting(
                     var,
                 ),
                 keep=robust and variance == "robust",
+                interp=interp,
             ),
         )
 
     def _alone(
-        self, x: npt.ArrayLike, out: npt.NDArray, keep: bool = False
+        self,
+        x: npt.ArrayLike,
+        out: npt.NDArray,
+        keep: bool = False,
+        interp: str = "step",
     ) -> npt.NDArray:
         """The bounds ``out`` at ``x``, NaN, with a warning, from the
         first event at which one item alone was at risk (``lone_from``):
@@ -752,12 +758,25 @@ class NonParametricCounting(
         bootstrap's too: the lone item's steps are the same in every
         resample that has it). ``keep``: ``variance='robust'`` asked by
         name, whose numbers, R's ``reda``'s, stay, with a warning of their
-        own."""
+        own. Joined linearly (``interp='linear'``), from just after the
+        time before ``lone_from`` on the grid, where the line to its
+        bounds starts."""
         lone = self.lone_from
         if lone is None:
             return out
         q = np.atleast_1d(np.asarray(x, dtype=float))
         past = q >= lone
+        joined, stop = "", f"before {lone:g}"
+        if interp == "linear":
+            grid, _ = self._curve_from_origin(self.mcf_hat)
+            before = grid[grid < lone]
+            if before.size:
+                past = q > before[-1]
+                joined = (
+                    f" (joined linearly, from just after {before[-1]:g}, "
+                    "where the line to it starts)"
+                )
+                stop = f"at {before[-1]:g}"
         if not past.any():
             return out
         shown = f"{lone:g}"
@@ -777,10 +796,10 @@ class NonParametricCounting(
         out[past] = np.nan
         warnings.warn(
             f"{_FLAT} from {shown} on ({int(past.sum())} of the "
-            f"{past.size} time(s)): from that event one item alone is "
+            f"{past.size} time(s)){joined}: from that event one item alone is "
             "still watched, so nothing is known of how the items' counts "
-            "differ, which the bounds are told from. Stop before "
-            f"{shown}, the last stretch with two items or more, or, if "
+            f"differ, which the bounds are told from. Stop {stop}, the "
+            "end of the last stretch with two items or more, or, if "
             "the events follow a Poisson process, fit one (HPP or "
             "CrowAMSAA) and read its cif_cb.",
             stacklevel=caller_stacklevel(),

@@ -360,3 +360,20 @@ def test_the_bounds_end_where_one_item_alone_is_watched():
     # two watched to the end: no cut
     x, i, c = _long_stretch(1241, n=10, k=2)
     assert NonParametricCounting.fit(x, i=i, c=c).lone_from is None
+
+
+def test_linear_bounds_end_where_the_line_to_the_lone_event_starts():
+    """Joined linearly, the bounds between the last time before the lone
+    event and the lone event would be drawn towards its bounds, which the
+    rule calls unknown: NaN from just after that time."""
+    x = [2, 4, 8, 10, 3, 6, 10, 1, 5, 7, 20, 30]
+    i = [1] * 4 + [2] * 3 + [3] * 5
+    c = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+    model = NonParametricCounting.fit(x, i=i, c=c)
+    assert model.lone_from == 20
+    with pytest.warns(UserWarning, match="joined linearly, from just after"):
+        linear = model.mcf_cb([9.5, 10.0, 10.5, 19.99, 20.0], interp="linear")
+    assert np.isfinite(linear[:2]).all() and np.isnan(linear[2:]).all()
+    with pytest.warns(UserWarning, match="one item alone"):
+        step = model.mcf_cb([19.99, 20.0])
+    assert np.isfinite(step[0]).all() and np.isnan(step[1]).all()

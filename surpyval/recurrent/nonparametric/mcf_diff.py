@@ -376,10 +376,16 @@ class MCFDiffResult:
         var_jk, df_jk = self.var_jackknife, self.df
         have = var_jk is not None and df_jk is not None
         if variance == "jackknife" and not have:
+            why = (
+                "a comparison of two TerminalMCF has none: their variance "
+                "is the one of the units' influence functions"
+                if self.n_terminal is not None
+                else "it was saved before 0.36"
+            )
             raise ValueError(
-                "variance='jackknife' needs the jackknife variances, which "
-                "this result does not hold (it was saved before 0.36). Use "
-                "variance='robust'."
+                "variance='jackknife' needs the groups' jackknife variances, "
+                f"which this result does not hold ({why}). Leave variance "
+                "out, or use variance='robust'."
             )
         centre = self._lookup(x, self.difference)
         level = alpha_ci / 2 if bound == "two-sided" else alpha_ci
@@ -397,7 +403,9 @@ class MCFDiffResult:
         self._warn_of_the_bounds(
             int(np.sum(np.isnan(width) & ~np.isnan(centre))), few=not jackknife
         )
-        width = self._alone(x, width, keep=not jackknife)
+        # (the robust numbers stay only where asked for by name: a pair of
+        # TerminalMCF falls to them by default, with no jackknife)
+        width = self._alone(x, width, keep=variance == "robust")
         if bound == "two-sided":
             return np.column_stack([centre - width, centre + width])
         return centre + width if bound == "upper" else centre - width
@@ -1574,7 +1582,12 @@ def mcf_diff(
     it to Student's t with Satterthwaite's degrees of freedom,
     :math:`(V_a + V_b)^2 / (V_a^2/(n_a - 1) + V_b^2/(n_b - 1))` (with
     every item watched over the same time and the constant weight, it is
-    Welch's t test on the items' numbers of events). ``method="chi2"`` is
+    Welch's t test on the items' numbers of events). That count, each
+    group's items less one, as the pointwise bounds had before they took
+    the count of the items still watched, can reject too often where few
+    items are left over long stretches (the bounds' study,
+    ``test_coverage_mcf_few_items``, says where), so the permutation test
+    is the default. ``method="chi2"`` is
     the test of Cook, Lawless and Nadeau as published: :math:`U^2 /
     \widehat{Var}(U)` against chi-squared with one degree of freedom,
     with the Lawless-Nadeau robust variance (each item's weighted
