@@ -280,7 +280,14 @@ jobs:
     # to 77 minutes and two took 107 and 108, on runners about half as fast
     # by the tests' recorded times: with the per-test limit and a margin
     # that is 160 (it was 120).
-    timeout-minutes: 160
+    #
+    # Later that day (run 51949549609) two of the four parts of the 3.11
+    # sample were still running after 145 minutes. Part 2 took 109 on 3.13
+    # and part 4 114 on 3.11 (88 on 3.13): 0.36 adds thousands of tests,
+    # the times and the list of long tests are from before them, and the
+    # same test takes up to 2.5 times as long from one runner to the next.
+    # So 240, until both are refreshed from a green release run.
+    timeout-minutes: 240
     needs: plan
     strategy:
       fail-fast: false
@@ -443,7 +450,7 @@ jobs:
   #
   # Not on a push (the maintainer's decision of 19 December 2026): on the
   # release and nightly. It starts once every test part has finished,
-  # passed or failed (``needs`` with ``!cancelled()``), so its nineteen
+  # passed or failed (``needs`` with ``!cancelled()``), so its twenty
   # jobs never compete with the test parts for the twenty jobs the
   # account runs at once; on the release it adds its longest job, about
   # 40 minutes (39 in run 50515459090, 42 in run 50860711974), to the

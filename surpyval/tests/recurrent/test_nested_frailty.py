@@ -378,6 +378,28 @@ def test_recovery():
     assert np.all(errors[2:] < 0.08)
 
 
+@pytest.mark.parametrize("seed", [8, 9, 10])
+def test_recovery_with_a_covariate(seed):
+    # The same fleets, the odd items failing exp(0.4) times as often: each
+    # parameter within 4 of its standard errors (seeds, sizes and rule
+    # fixed before the first run)
+    rows, Z, site = _simulate(
+        np.random.default_rng([SEED, seed]), 300, 5, 0.5, 0.3, 0.4
+    )
+    got = ProportionalIntensityNHPP.fit(
+        **rows,
+        Z=Z,
+        baseline=CrowAMSAA,
+        frailty="gamma",
+        cluster=site,
+        nested=True,
+    )
+    errors = got.standard_errors()
+    truth = [20, 1.3, 0.5, 0.3, 0.4]
+    assert np.all(np.abs(got.params - truth) < 4 * errors)
+    assert np.all(errors[2:] < 0.08)
+
+
 # -- the edges ----------------------------------------------------------------
 def _counts(counts, end=60.0):
     counts = np.asarray(counts)
