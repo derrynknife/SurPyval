@@ -392,24 +392,27 @@ def mean_life_band(
     random_state: Any,
     Z: Any = None,
 ) -> npt.NDArray:
-    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate`` and
-    the covariates' pace, by each method (:mod:`surpyval._function_bounds`);
-    an infinite mean is an ordinary point of its scale but for the Wald
-    bound's."""
-    dist = model.dist
-    last, z = model._k_at, model._rows(Z, rate.size)
+    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate``
+    and the covariates' pace, by each method
+    (:mod:`surpyval._function_bounds`); an infinite mean is an ordinary
+    point of its scale but for the Wald bound's."""
+    dist, k = model.dist, model._k_at
+    z = model._rows(Z, rate.size)
+    # (the parameters without the coefficients the fit could not tell)
+    kept = np.r_[
+        np.arange(k + 1),
+        k + 1 + np.flatnonzero(np.isfinite(model.coefficients)),
+    ]
 
     def mean(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        # (a coefficient that a refit can't tell is nan, and so is a mean
-        # that needs it)
-        used = np.where(z[at] != 0, z[at] * phi[last + 1 :], 0.0)
-        pace = (1.0 + phi[last] * rate[at]) * np.exp(np.sum(used, axis=1))
-        return float(dist.mean(*phi[:last])) / pace
+        # (a coefficient that a resample can't tell matters where used)
+        pace = np.exp(np.sum(np.where(z[at] != 0, z[at] * phi[k + 1 :], 0), 1))
+        return float(dist.mean(*phi[:k])) / (1.0 + phi[k] * rate[at]) / pace
 
     def past(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        if phi[last] == np.inf:  # (a mean of 0: a refit whose k ran off)
+        if phi[k] == np.inf:  # (a mean of 0: a refit whose k ran off)
             return np.zeros(at.size)
-        far = past_a_mean(lambda t: dist.Hf(t, *phi[:last]))
+        far = past_a_mean(lambda t: dist.Hf(t, *phi[:k]))
         return np.full(at.size, far)
 
     return function_bounds(
@@ -417,7 +420,9 @@ def mean_life_band(
             model._estimated(),
             model._estimated_covariance,
             lambda: region(model),
-            over_refits(lambda: refit_bounds(model), _params),
+            over_refits(
+                lambda: refit_bounds(model), lambda fit: _params(fit)[kept]
+            ),
         ),
         mean,
         rate.size,

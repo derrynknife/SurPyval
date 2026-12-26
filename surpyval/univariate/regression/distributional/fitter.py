@@ -135,6 +135,7 @@ from ..regression_data import (
 )
 from . import _concave, _links, _one_shape
 from ._few_looks import fit_at_the_shares, in_units, looks_alone, only_a_limit
+from ._no_ceiling import has_no_ceiling
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -311,6 +312,22 @@ class DistributionalFitter(
                 refuse_separated_share(
                     rows_more[says], Zf[says], called, words
                 )
+
+    def _has_no_ceiling(
+        self,
+        links: tuple[str, ...],
+        held: bool,
+        data: SurpyvalData,
+    ) -> bool:
+        """Whether the likelihood is shown to have no upper limit on
+        ``data`` (``._no_ceiling``): of a law of its own, with one covariate
+        and nothing ``held``."""
+        if held or hasattr(self.dist, "latency") or len(links) != 2:
+            return False
+        location, scale = (
+            cols.size == 1 for cols in self._require_positions()
+        )
+        return has_no_ceiling(self.dist, links, (location, scale), data)
 
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         """The coordinates of the parameters not ``held`` in which the
@@ -960,6 +977,11 @@ class DistributionalFitter(
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
         verdict = at_known_tail(verdict, bound, data_c, params_c)
+        endless = verdict.maximum == "not proven" and bound._has_no_ceiling(
+            link_names, bool(held), data
+        )
+        if endless:
+            verdict = verdict._replace(maximum="local maximum")
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -997,6 +1019,7 @@ class DistributionalFitter(
         if higher is not None:
             bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
+        model._no_highest_point = endless
         model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
@@ -2349,10 +2372,13 @@ def _joint_run_off(
             higher = min([higher, *walked], key=lambda step: step[0])
             # The walk until it first rises (far out, the inner search can
             # lose the valley): eight units out at least, never less likely
-            # than the step before, and more likely than the answer at its end
+            # than the step before, and more likely than the answer at its
+            # end. (Near a limit the gains are of the size of the inner
+            # search's own error: a tenth of what is gained is no fall)
             kept: list = []
             for v, _ in walked:
-                if v > (kept[-1] if kept else f0) + tol:
+                least = min([f0, *kept])
+                if v > least + max(tol, 0.1 * (f0 - least)):
                     break
                 kept.append(v)
             if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:

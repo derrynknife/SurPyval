@@ -48,7 +48,10 @@ always `random_state`, bootstrap sizes `n_boot`, times `x` and probabilities
 `conf.type` names everywhere: `"log-log"` (the default of the non-parametric,
 Cox, competing-risks and multi-state curves), `"log"` (the MCF's default),
 `"plain"`, `"logit"`, `"arcsine"`; `"exp"` and `"normal"` are refused since
-0.31. A model's coefficient bounds are `param_cb` (Buckley-James and quantile
+0.31. The additive hazards models (`AalenAdditive`, `CoxAalen`,
+`AdditiveHazards`) default to their own `"mixed"` (upper end of the survival
+from log, lower end from log-log, held where the estimate is near 1). A
+model's coefficient bounds are `param_cb` (Buckley-James and quantile
 regression too; `bootstrap_ci` is removed in 0.31), and `diagnose`,
 `compare_concordance`, `compare_predictions` and `calibration_curve` take
 `alpha_ci`.

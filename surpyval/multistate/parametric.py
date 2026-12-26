@@ -654,7 +654,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         rest[together] = False
         within = lik.without(rest)
         starts = [starts[h] for h in together]
-        units = _joint.coefficient_units(starts, Z)
+        units = _joint.coefficient_units(starts, Z, data.x)
 
         # Where a single time explains a transition, its distribution may
         # gather there without end, and there is no use in going after it
@@ -716,10 +716,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             starts,
             neg_ll,
             what,
-            polish=True,
+            float(np.sum(data.n)),
             central=True,
             units=units,
-            warn=False,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
         )
@@ -752,7 +751,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             elif joint.on_edge:
                 warn_on_edge(what, joint.models, names)
             elif joint.maximum == "unverified":
-                _joint.warn_not_definite(what, joint.step is not None)
+                _joint.warn_not_definite(
+                    what, joint.step is not None, edge is not None
+                )
         if edge is not None:
             for h, m in zip(together, joint.models):
                 every[h] = m

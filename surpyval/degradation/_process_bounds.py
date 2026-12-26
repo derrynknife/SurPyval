@@ -271,7 +271,6 @@ def life_bounds(
 
     with np.errstate(all="ignore"):
         hat = np.ravel(np.asarray(value(model), dtype=float))
-    known = hat[np.isfinite(hat) & (hat > 0)]
     if method in ("bootstrap", "bca"):
         warn_few_units(model)
 
@@ -289,7 +288,7 @@ def life_bounds(
         ),
         at_values,
         size,
-        time_scale(method, float(np.median(known)) if known.size else 1.0),
+        time_scale(method, hat),
         method,
         alpha_ci,
         bound,

@@ -869,12 +869,11 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
         # (refuses a fit whose life is not a distribution)
         hat = np.ravel(np.asarray(function(self), dtype=float))
-        known = hat[np.isfinite(hat) & (hat > 0)]
         return bounds_of.bounds(
             self,
             lambda model: bounds_of.life(model, function, hat.size),
             hat.size,
-            time_scale(method, float(np.median(known)) if known.size else 1.0),
+            time_scale(method, hat),
             method,
             alpha_ci,
             bound,
