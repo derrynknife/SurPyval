@@ -379,7 +379,8 @@ def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
     """The joint fit without covariates, with each transition flagged whose
     law has run off to :class:`_AtOnce`: a warning that there is no finite
     maximum, naming it, ``maximum = "no finite maximum"``, and ``nan`` for its
-    parameters' variances and covariances.
+    parameters' variances and covariances (the others' conditional on it, as
+    :func:`flag_run_off` gives them).
 
     That is asked only of a law whose cumulative hazard is nearly the same
     from the first of the ``times`` (those that the data tell of, above 0) to
@@ -387,6 +388,7 @@ def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
     limit, the others at the fit, to the accuracy of a grid (each on a grid
     planned for it). No parameters reach the limit, and it is not said that
     none do better."""
+    from surpyval.multistate._truncation import _conditional_cov
     from surpyval.utils.no_maximum import warn_no_maximum
     from surpyval.utils.warnings import ignoring_warnings
 
@@ -420,17 +422,20 @@ def flag_at_once(joint: Any, lik: Any, tm: Any, times: npt.NDArray) -> Any:
             f"{max(up, 0.0):.2g} higher there than at the fit)"
             for h, p, up in gone
         ),
-        "Its estimates, standard errors (nan) and bounds mean nothing",
+        "Its estimates, standard errors (nan) and bounds mean nothing; the "
+        "other transitions' standard errors are conditional on that law held "
+        "at its estimate",
         "give that transition a distribution of one parameter (Exponential), "
         "leave it out of 'transitions', or add visits close to the start",
     )
     edges = np.r_[
         0, np.cumsum([len(m.covariance_names) for m in joint.models])
     ]
-    cov = np.array(joint.cov, dtype=float)
+    held = np.zeros(int(edges[-1]), dtype=bool)
     for h, *_ in gone:
-        cov[edges[h] : edges[h + 1]] = np.nan
-        cov[:, edges[h] : edges[h + 1]] = np.nan
+        held[edges[h] : edges[h + 1]] = True
+    value(joint.models)  # (the grid planned at the fit, for the differences)
+    cov = _conditional_cov(joint, held, lik.neg_ll)
     return replace(joint, cov=cov, maximum="no finite maximum")
 
 
