@@ -93,7 +93,7 @@ from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     dataframe_covariates,
 )
-from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.covariates import coefficient_floor, in_age_units
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     UNPROVEN,
@@ -700,7 +700,10 @@ class AdditiveHazardsFitter(
             low, upp = self.bounds[self.param_map[name]]
             if low is None and upp is None and spread > 0:
                 floor[pos] = min(spread, 1.0)
-        return floor
+        # (a Gompertz's shape is a rate, and has the ages' unit, #2374)
+        at = [self.param_map[name] for _, name in free_baseline(self, fixed)]
+        unit = in_age_units(np.ones(size), self.dist, at, x)
+        return np.where(unit != 1.0, unit, floor)
 
     @staticmethod
     def _gradient_first(
