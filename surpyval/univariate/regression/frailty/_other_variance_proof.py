@@ -377,6 +377,22 @@ def _beside_none(
     return None
 
 
+def _lognormal_end(
+    atoms: Atoms, phi: npt.NDArray, best: float
+) -> "float | None":
+    """The ``nu`` up to which the lognormal's log-likelihood is nowhere above
+    ``best`` (Theorem 10 (a) of docs/proofs/frailty); ``None`` where that is
+    not bounded."""
+    with_failure = atoms.D > 0
+    most = _endless(atoms, phi)
+    most += float(np.sum(gammaln(atoms.D[with_failure])))
+    if not np.isfinite(most):
+        return None
+    half = 0.5 * float(with_failure.sum())
+    low = 2.0 * np.pi * float(np.exp(min((best - most) / half, 700.0)))
+    return low * (1.0 - 1e-9)
+
+
 def cover(
     atoms: Atoms, family: str, phi: npt.NDArray, theta: float
 ) -> Ceiling:
@@ -415,14 +431,10 @@ def cover(
     if scaled:
         low = 0.0
     else:
-        with_failure = D > 0
-        most = _endless(A, phi) + float(np.sum(gammaln(D[with_failure])))
-        if not np.isfinite(most):
+        found = _lognormal_end(A, phi, best)
+        if found is None:
             return Ceiling(None, reason="a variance without end")
-        half = 0.5 * float(with_failure.sum())
-        # (below this nothing is higher than the fit)
-        low = 2.0 * np.pi * float(np.exp(min((best - most) / half, 700.0)))
-        low *= 1.0 - 1e-9
+        low = found
         if low >= last:
             return Ceiling(max(beside - best, 0.0), at=best)
     return _intervals(profile, best, limit, low, last, theta, beside)
