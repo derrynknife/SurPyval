@@ -66,3 +66,22 @@ rule for the bounds on `lfp_p`: a decision for the maintainer.
 
 Seeds are the first argument. Each compares the package with a search of its own,
 or counts how often something is settled.
+
+## What the proofs cost, and one accepted exception
+
+A proof runs at every fit where it takes less than about a fifth of the fit's
+time. Measured on four cores, medians, in ms:
+
+| Units | InverseGaussian fit | of it the proof | `highest_peak` on a Weibull |
+|---|---|---|---|
+| 20 | 34 | 7 | 300 |
+| 200 | 54 | 14 | 300 |
+| 2,000 | 78 | 28 | 2,500 |
+
+- The InverseGaussian's is over a fifth and runs at every fit all the same: 28
+  ms at 2,000 units are not noticed, and a label that hangs on the sample's
+  size would be worse.
+- `highest_peak` runs on request, and in a fit only where the search ended
+  without a peak or there are few distinct failures.
+- A Gamma's data are first asked for a peak at a few offsets, which is enough
+  to know that there is one; all its peaks are counted only where none is seen.
