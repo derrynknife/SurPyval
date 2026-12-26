@@ -108,7 +108,10 @@ def one_sample_exists(model: Any) -> Existence:
         return Existence(False, _NO_CEILING)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
     if answer is not None:
-        return _read(answer, model)
+        found = _read(answer, model)
+        if found.exists is None or answer.level or not _on_the_page(model):
+            return found
+        return found._replace(theorem=f"{_PROOFS_PAGE}: Theorems 2 and 3")
     if offset or fixed:
         return Existence(None)
     if lfp or zi:
@@ -133,6 +136,24 @@ def one_sample_exists(model: Any) -> Existence:
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
 
 
+def _on_the_page(model: Any) -> bool:
+    """Whether the theorems of the first page of proofs cover ``model``: the
+    families that are a location and a scale, on data without windows and
+    with no option."""
+    name = type(model.dist).__name__
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if name not in (*_POSITION_SPREAD, "DiscreteWeibull_") or not plain:
+        return False
+    if model._user_fixed_idx() or model.data is None:
+        return False
+    model._ensure_surv_data()
+    data = model.surv_data
+    return (
+        truncated_rows(model.dist, data) is None
+        or joined_rows(model.dist, data) is not None
+    )
+
+
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
@@ -147,16 +168,7 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
-    name = type(model.dist).__name__
-    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
-    if name not in (*_POSITION_SPREAD, "DiscreteWeibull_") or not plain:
-        return ""
-    if model._user_fixed_idx() or model.data is None:
-        return ""
-    model._ensure_surv_data()
-    data = model.surv_data
-    windows = truncated_rows(model.dist, data) is not None
-    if windows and joined_rows(model.dist, data) is None:
+    if not _on_the_page(model):
         return ""
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)

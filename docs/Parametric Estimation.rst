@@ -1259,8 +1259,8 @@ worth knowing what they are, because they explain the warnings you may see.
    warns ("did not reach a verified maximum", with the optimiser's loss of
    precision as the reason where it reported one). The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
-   and what it reached in ``model.maximum``: ``'verified'`` (proven, or
-   exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
+   and what it reached in ``model.maximum``: ``'verified'`` (the most that any
+   others can be better by was worked out, or the answer is exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
    no proof that no other parameter values fit better),
    ``'local maximum'`` (the likelihood is higher elsewhere: the fit warned
    that a limit of the family fits better, or, with an offset or a mixture,
@@ -1321,13 +1321,16 @@ proof is as sharp for a billion units as for ten.
     model = Weibull.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
     print(model.maximum, model.maximum_gap)
 
-:doc:`Proof Record` lists what is proven, of every model, kind of data and
-measure: whether there is a best answer at all, whether the fit is proven to be
-it, and where the argument is.
+``"verified"`` means that the ceiling was worked out for this fit: how far any
+other values can be above it. For some models the argument behind the ceiling
+is a written theorem, for others it is still to be written out, and
+``model.maximum_check()`` says which. :doc:`Proof Record` lists it for every
+model, kind of data and measure: whether there is a best answer at all, whether
+the fit is shown to be it, and by which theorem or argument.
 
-A fit that is not proven to be the maximum can still have a proof that there is
-one: ``model.maximum_exists`` is then ``True``. It is ``False`` where it is
-proven that there is none, and ``None`` where neither is known.
+A fit that is not ``"verified"`` can still be known to have a best answer:
+``model.maximum_exists`` is then ``True``. It is ``False`` where there is shown
+to be none, and ``None`` where neither is known.
 ``model.maximum_check()`` gives the reason, and where a model has a proof that
 is too slow for every fit, it makes it:
 

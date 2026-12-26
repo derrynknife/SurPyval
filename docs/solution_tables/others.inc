@@ -16,7 +16,7 @@
      - Not known
      - Open
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
-     - No combination of the coefficients separates the outcomes. *Exact.*
+     - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
    * - Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins
      - *None* where both series are at the same fitted probability in every row, or every row is likeliest at perfect dependence

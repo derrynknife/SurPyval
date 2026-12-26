@@ -13,5 +13,5 @@
      - Nothing is in the package yet
      - Open. The data need as many different ages of failure as there are free parameters: a count, not a proof
    * - ``MPP``
-     - Without an offset the best line is a formula, and needs failures at two ages. *Exact.*
+     - Without an offset the best line is a formula, and needs failures at two ages. *Exact, argued.*
      - Condition checked, and a formula
