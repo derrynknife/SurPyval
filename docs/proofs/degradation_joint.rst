@@ -364,10 +364,10 @@ Lemma 1.
 :math:`g^*` a best point of :math:`A_G`, :math:`S(g^* + x d_0) \le A(g^* + x d_0) \to a^*`. So :math:`S` comes as near to :math:`a^*` as one likes and
 never has it.
 
-(b) Here :math:`A = A_G`, and :math:`S(g^*) = a^* - Y^2 / T < a^*`: as in (c). :math:`\blacksquare`
+(b) Here :math:`A = A_G`, and :math:`S(g^*) = a^* - Y^2 / T < a^*`, as :math:`Y > 0` throughout this section: as in (c). :math:`\blacksquare`
 
 *Both happen in (c).* With one covariate take an increment :math:`\varepsilon` at the stress 0, two others above 0 at the stresses 1 and 2, and
-increments of 0 that make the mean stress 0. :math:`S > a^*` says that :math:`A_H T > Y^2`, with :math:`A_H` the sum over the two. By Cauchy and
+increments of 0 at stresses below 0 that make the mean stress 0. :math:`S > a^*` says that :math:`A_H T > Y^2`, with :math:`A_H` the sum over the two. By Cauchy and
 Schwarz :math:`A_H T` is above the square of their sum :math:`Y_H` at every :math:`g`, as :math:`T` has more terms, and goes to infinity both ways. So it
 is above :math:`Y_H^2` by some fixed number, and :math:`S > a^*` everywhere for a small :math:`\varepsilon`: no best answer. With only the stress 1 in
 the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a). It says that
