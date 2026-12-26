@@ -263,6 +263,24 @@ def test_a_known_time_that_explains_the_rest_is_refused(clock):
     assert_allclose(rise, np.log(100.0), rtol=0.05)
 
 
+def test_a_law_of_the_users_own_is_told_of_a_known_time():
+    """What is proven of SurPyval's Weibull is not proven of theirs."""
+    mine = type("Mine", (type(sp.Weibull),), {"__module__": "users"})("Mine")
+    units = [
+        ("ill", 1, 2, "dead", 4),
+        ("ill", 2, 3, "dead", 9),
+        ("ill", 2, 4, "alive", 7),
+        ("dead", 4),
+        ("alive", 3),
+        ("alive", 4),
+    ]
+    with pytest.warns(
+        UserWarning, match="With SurPyval's Weibull .* a single time, 4, "
+    ):
+        model = _three(units, mine)[1]()
+    assert model.maximum == "unverified" and model.maximum_exists is None
+
+
 def test_a_known_time_that_one_spell_rules_out_is_not_refused():
     """The unit ill after 4 had not died by then."""
     units = ORDINARY[:5] + [("dead", 2), ("dead", 2), ("alive", 2)]

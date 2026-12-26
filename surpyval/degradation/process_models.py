@@ -72,6 +72,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import refuse_column_names
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.linalg import (
     delta_method_se,
     numerical_hessian,
@@ -3216,7 +3217,7 @@ class WienerProcessModel(FirstPassageProcessModel):
     "Use WienerProcess.fit_bayes with the DataFrame's columns.",
     methods=("fit_bayes_from_df",),
 )
-class WienerProcess:
+class WienerProcess(ToldApart):
     """Fitter for the Wiener-process degradation model (see
     :class:`WienerProcessModel`)."""
 
@@ -3805,7 +3806,7 @@ class GammaProcessModel(FirstPassageProcessModel):
     "Use GammaProcess.fit_bayes with the DataFrame's columns.",
     methods=("fit_bayes_from_df",),
 )
-class GammaProcess:
+class GammaProcess(ToldApart):
     """Fitter for the Gamma-process degradation model (see
     :class:`GammaProcessModel`)."""
 
