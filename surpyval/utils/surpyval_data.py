@@ -17,7 +17,7 @@ from surpyval.serialisation import (
     decode_non_finite,
     encode_non_finite,
 )
-from surpyval.utils import xcnt_handler
+from surpyval.utils import reading, xcnt_handler
 from surpyval.utils.data_reshape import LIFETIME_PARTS, ReshapeMixin
 from surpyval.utils.ids import id_array, plain_ids
 from surpyval.utils.item_history import missing_type
@@ -2954,7 +2954,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         if by_row is not None:
             # One list of [age, value] pairs per row (JSON keys are text)
             data["markers"] = [
-                [[age, value] for age, value in readings.items()]
+                [[age, reading.to_json(v)] for age, v in readings.items()]
                 for readings in by_row
             ]
         # Strict JSON, as for the models: the -inf/inf truncation bounds
@@ -2968,6 +2968,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             or self.s is not None
             or self.a is not None
             or "m" in data
+            or (by_row is not None and reading.any_in_json(data["markers"]))
         ):
             # Schema 3 (a weighted model's dict is 4): a reader that
             # checks the schema and has no weights refuses it rather than
@@ -2975,7 +2976,8 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             # without them refuses rather than read the stays of every
             # state as one sample; so is data with terminal flags, whose
             # units' several rows such a reader would take as units of
-            # their own. Other data keeps its unstamped layout.
+            # their own; and data with readings known as ranges is schema
+            # 8. Other data keeps its unstamped layout.
             from surpyval.serialisation import required_schema
 
             out["schema"] = required_schema(out)
@@ -3067,7 +3069,7 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         if "markers" in data:
             keys = out.ids if out.ids is not None else range(len(out.x))
             out.markers = {
-                key: {float(age): float(value) for age, value in pairs}
+                key: {float(age): reading.from_json(v) for age, v in pairs}
                 for key, pairs in zip(keys, data["markers"])
             }
         if "m" in data:

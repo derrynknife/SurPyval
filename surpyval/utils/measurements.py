@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils import reading
 from surpyval.utils.ids import plain_ids
 
 # The parts of a SurpyvalData's ``without`` that drop its measurements:
@@ -27,8 +28,9 @@ MEASUREMENT_PARTS = ("markers", "m", "measurements")
 #: What to do with a reading that is not a number, for the refusals of one.
 LEFT_OUT = (
     "leave out a reading that was not taken, but not one below a limit of "
-    "detection: a fit without those, or with the limit in their place, is "
-    "biased (see 'Readings below a limit' in the chapter on joint models)"
+    "detection, which is a range up to that limit: a joint model takes it as "
+    "one, and a fit without it, or with the limit in its place, is biased "
+    "(see 'Readings below a limit' in the chapter on joint models)"
 )
 
 
@@ -60,22 +62,15 @@ def _time(unit: Any, name: Any, x: Any) -> float:
     return value
 
 
-def _value(unit: Any, name: Any, x: float, value: Any) -> float:
-    """One reading: a finite number."""
-    try:
-        number = float(value) if np.ndim(value) == 0 else None
-    except (TypeError, ValueError):
-        number = None
-    if (
-        number is None
-        or isinstance(value, (bool, np.bool_))
-        or not np.isfinite(number)
-    ):
+def _value(unit: Any, name: Any, x: float, value: Any) -> Any:
+    """One reading: a finite number, or the range it lies in."""
+    found = reading.checked(value)
+    if found is None:
         raise ValueError(
-            f"{_where(unit, name)}: the reading at {x:g} must be one finite "
-            f"number; got {value!r}; {LEFT_OUT}."
+            f"{_where(unit, name)}: the reading at {x:g} must be "
+            f"{reading.MUST_BE}; got {value!r}; {LEFT_OUT}."
         )
-    return number
+    return found
 
 
 def _where(unit: Any, name: Any) -> str:
@@ -234,10 +229,12 @@ class Measurements:
         label, as a model's ``unit``); one label where there is one
         measurement.
 
-    Each time and reading is a finite number, one reading per time for a
-    unit and measurement; unit ids are text or numbers, all of one kind.
-    There is no censoring or count on a reading: a reading not taken is
-    left out.
+    Each time is a finite number, one reading per time for a unit and
+    measurement; unit ids are text or numbers, all of one kind. A reading is
+    a finite number too, or the range ``(low, high)`` it is known to lie in:
+    ``(-inf, 2.8)`` for one below what the instrument can tell, ``(12, inf)``
+    for one off its scale. The joint models take ranges; a fit that does not
+    says so. A reading not taken is left out.
 
     Examples
     --------
@@ -318,8 +315,10 @@ class Measurements:
     ) -> Measurements:
         """
         The readings in a long DataFrame, one row per reading: the unit
-        (``i_col``), the time (``x_col``), the value (``m_col``) and,
-        for several measurements in one frame, the measurement's name
+        (``i_col``), the time (``x_col``), the value (``m_col``, or a pair
+        of columns ``(low, high)`` where readings are known as ranges, the
+        same number in both where not) and, for several measurements in one
+        frame, the measurement's name
         (``m_name_col``; else the frame is one measurement, unnamed or
         named ``name``). A blank cell is refused, naming the rows (leave
         a reading not taken out of the frame), and so is a second reading
@@ -356,7 +355,19 @@ class Measurements:
             )
         units_col = [_plain(v) for v in frame_column(df, i_col, "i_col")]
         times = [_plain(v) for v in frame_column(df, x_col, "x_col", True)]
-        values = [_plain(v) for v in frame_column(df, m_col, "m_col")]
+        pair = isinstance(m_col, list) or (
+            isinstance(m_col, tuple) and m_col not in df.columns
+        )
+        if pair and len(m_col) != 2:
+            raise ValueError(
+                "m_col= is the readings' column, or the two (low, high) of "
+                f"the ranges they lie in; got {m_col!r}."
+            )
+        parts = [
+            [_plain(v) for v in frame_column(df, column, "m_col")]
+            for column in (m_col if pair else [m_col])
+        ]
+        values: list = list(zip(*parts)) if pair else parts[0]
         names = (
             [name] * len(df)
             if m_name_col is None
@@ -368,7 +379,7 @@ class Measurements:
         for column, arg in (
             (units_col, "i_col"),
             (times, "x_col"),
-            (values, "m_col"),
+            *((part, "m_col") for part in parts),
         ) + (((names, "m_name_col"),) if m_name_col is not None else ()):
             blank = [
                 labels[k] for k, v in enumerate(column) if missing_type(v)
@@ -485,7 +496,10 @@ class Measurements:
         (a unit listed with no readings has no row).
         ``Measurements.from_dataframe(df, i_col="i", x_col="x",
         m_col="value", m_name_col="name")`` reads it back (without
-        ``m_name_col`` for one unnamed measurement), with ``units=``.
+        ``m_name_col`` for one unnamed measurement), with ``units=``. Where a
+        reading is a range, ``low`` and ``high`` are in the place of
+        ``value`` (a number is both), and ``m_col=("low", "high")`` reads
+        them back.
         """
         import pandas as pd
 
@@ -498,8 +512,12 @@ class Measurements:
         columns = {
             "i": [r[0] for r in rows],
             "x": np.array([r[1] for r in rows], dtype=float),
-            "value": np.array([r[2] for r in rows], dtype=float),
         }
+        values = reading.as_array(r[2] for r in rows)
+        if values.ndim == 1:
+            columns["value"] = values
+        else:
+            columns["low"], columns["high"] = values.T
         if self.names != [None]:
             columns["name"] = [r[3] for r in rows]
         return pd.DataFrame(columns)
@@ -527,7 +545,10 @@ class Measurements:
             if self._units.get(k) is not None:
                 entry["unit"] = self._units[k]
             entry["readings"] = [
-                [label(i), [[x, v] for x, v in readings.items()]]
+                [
+                    label(i),
+                    [[x, reading.to_json(v)] for x, v in readings.items()],
+                ]
                 for i, readings in one.items()
             ]
             out.append(entry)
@@ -561,7 +582,9 @@ class Measurements:
         for entry in data_dict["measurements"]:
             k = label_back(entry.get("name"))
             store[k] = {
-                label_back(i): {float(x): float(v) for x, v in pairs}
+                label_back(i): {
+                    float(x): reading.from_json(v) for x, v in pairs
+                }
                 for i, pairs in entry["readings"]
             }
             if entry.get("unit") is not None:

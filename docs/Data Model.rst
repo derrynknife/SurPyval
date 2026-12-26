@@ -300,7 +300,10 @@ value; it has no censoring and no count (a reading not taken is left out).
 - ``Measurements.from_dataframe(df, i_col=, x_col=, m_col=, m_name_col=)``
   reads a long table with one row per reading; ``to_dataframe()`` writes one.
 - Times and values are finite numbers, one reading per unit, measurement and
-  time.
+  time. A value may be the range it is known to lie in too, ``(low, high)``:
+  ``(-np.inf, 2.8)`` for a reading below a limit of detection. The joint models
+  take those (:ref:`Readings below a limit <joint-ranges>`); a fit that does not
+  says so.
 - Unit labels are **kept as typed**: ``"mm/s"`` prints and saves as
   ``"mm/s"``. Labels are only compared (``"h"`` and ``"hours"`` agree), never
   converted.

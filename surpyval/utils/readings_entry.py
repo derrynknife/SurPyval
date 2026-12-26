@@ -23,6 +23,7 @@ from typing import Any, TypeVar
 import numpy as np
 
 from surpyval.utils.ids import plain_ids
+from surpyval.utils.reading import refuse_ranges
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -171,6 +172,7 @@ def degradation_readings(source: Any, what: str) -> tuple:
             i.append(unit)
             if Z_rows is not None:
                 Z.append(Z_rows[unit])
+    refuse_ranges({unit: store.get(unit, {}) for unit in units}, what)
     _warn_no_readings(empty)
     if not x:
         raise ValueError(f"{what} has no readings to fit.")

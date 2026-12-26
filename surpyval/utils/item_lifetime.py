@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils import reading
 from surpyval.utils.item_history import (
     _age,
     _attributes,
@@ -93,8 +94,10 @@ class ItemLifetime(_ItemRecord):
     markers : dict, optional
         Repeated measurements of one marker (a vibration level, a wear or
         oil-debris reading, a biomarker), ``{age: value}``: one reading
-        per age, each a finite number taken at age 0 or later, and at or
-        before its outcome's age (the upper end of an interval). Readings
+        per age, taken at age 0 or later, and at or before its outcome's age
+        (the upper end of an interval). Each is a finite number, or the range
+        ``(low, high)`` it is known to lie in: ``{240: (-inf, 2.8)}`` for one
+        below what the instrument can tell. Readings
         from before the start of observation (``left_truncation``), at the
         factory say, count too: see "Late entry" in the chapter on joint
         models for when they may. The joint models (``WeibullJointPH``)
@@ -258,7 +261,7 @@ class ItemLifetime(_ItemRecord):
         ages = getattr(self, "_marker_ages", None)
         if ages is None or not len(ages):
             return None
-        return dict(zip(ages.tolist(), self._marker_values.tolist()))
+        return dict(zip(ages.tolist(), reading.as_list(self._marker_values)))
 
     def _window(self) -> tuple[float, float]:
         """The ages over which it was observed: from the start of
@@ -273,9 +276,9 @@ class ItemLifetime(_ItemRecord):
         return start, end
 
     def _checked_markers(self, value: Any) -> tuple[np.ndarray, np.ndarray]:
-        """The readings ``{age: value}`` as arrays of ages and values in
-        order of age (empty where none), each a finite number read in the
-        item's life, up to the end of its observation."""
+        """The readings ``{age: value}`` as arrays of ages and values
+        (:func:`.reading.as_array`) in order of age (empty where none), each
+        read in the item's life, up to the end of its observation."""
         item = self.id
         if value is None:
             return np.empty(0), np.empty(0)
@@ -286,20 +289,17 @@ class ItemLifetime(_ItemRecord):
                 "series.to_dict())."
             )
         ages, values = [], []
-        for age, reading in value.items():
+        for age, given in value.items():
             age = _age(item, "markers", age)
-            try:
-                number = float(reading) if np.ndim(reading) == 0 else None
-            except (TypeError, ValueError):
-                number = None
-            if number is None or not np.isfinite(number):
+            found = reading.checked(given)
+            if found is None:
                 raise ValueError(
                     f"Item {item!r}: the marker reading at age {age:g} must "
-                    f"be one finite number; got {reading!r}; {LEFT_OUT}."
+                    f"be {reading.MUST_BE}; got {given!r}; {LEFT_OUT}."
                 )
             ages.append(age)
-            values.append(number)
-        ages_arr, values_arr = np.array(ages), np.array(values)
+            values.append(found)
+        ages_arr, values_arr = np.array(ages), reading.as_array(values)
         if len(np.unique(ages_arr)) < len(ages_arr):
             raise ValueError(
                 f"Item {item!r}: 'markers' has two readings at one age; "

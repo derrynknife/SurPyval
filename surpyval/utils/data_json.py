@@ -169,6 +169,12 @@ def record_from_dict(cls: Any, record_dict_: dict) -> Any:
             kwargs[name] = [[lo, hi, label_back(st)] for lo, hi, st in value]
         elif name == "initial_state":
             kwargs[name] = label_back(value)
+        elif name == "markers" and isinstance(value, dict):
+            # (a reading known as a range: JSON has no tuple)
+            kwargs[name] = {
+                age: tuple(v) if isinstance(v, list) else v
+                for age, v in value.items()
+            }
         else:
             kwargs[name] = value
     return cls(item, **kwargs)

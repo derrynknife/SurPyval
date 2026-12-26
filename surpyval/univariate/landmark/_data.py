@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.ids import plain_ids
+from surpyval.utils.reading import refuse_ranges
 from surpyval.utils.ways_out import who_takes
 
 
@@ -267,6 +268,9 @@ def _measurements(m: Any, ids: list) -> dict:
     out = {}
     for name in m.names:
         per_unit = m[name]
+        refuse_ranges(
+            {u: per_unit.get(u, {}) for u in ids}, "A landmark model"
+        )
         series = []
         for u in ids:
             readings = per_unit.get(u, {})

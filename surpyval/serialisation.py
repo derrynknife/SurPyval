@@ -404,8 +404,11 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # And by a Cox-Aalen model whose multiplicative covariates are so far from 0
 # that no float holds its curves there (``"middle_only"``): a reader of
 # schema 7 would take them for 0, and predict that nothing ever fails.
+# A document is stamped 9 by data with a marker reading known as a range,
+# ``[low, high]`` in the place of a number, which a reader of schema 8 fails
+# on without saying why.
 # Every other document keeps the schema it had.
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -466,6 +469,8 @@ SCHEMA_FIRTH_TRIALS = 8
 _SCHEMA_HIDDEN_COVARIATES = 8
 # A parametric regression on a discrete baseline (schema 8).
 SCHEMA_COUNTS_LIKELIHOOD = 8
+# Data with a reading known as a range (schema 9).
+_SCHEMA_RANGES = 9
 
 # A Cox-Aalen model with no curves at covariates of 0 (schema 8).
 SCHEMA_CURVES_AT_THE_MIDDLE = 8
@@ -960,6 +965,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_RANGES in stamped_versions or any(
+        _has_ranges(d) for d in dicts
+    ):
+        return _SCHEMA_RANGES
     if _SCHEMA_EFRON_BAYES in stamped_versions or any(
         _is_efron_bayes(d) for d in dicts
     ):
@@ -1049,6 +1058,20 @@ def _is_hidden_panel(d: dict) -> bool:
     return d.get("misclassification") is not None and d.get("model") in (
         "PanelMultiState",
         "PanelMultiStateRegression",
+    )
+
+
+def _has_ranges(d: dict) -> bool:
+    """Whether ``d`` is data with a reading known as a range: schema 9."""
+    from surpyval.utils.reading import any_in_json
+
+    if isinstance(d.get("measurements"), list):
+        return any(
+            any_in_json(readings for _, readings in entry["readings"])
+            for entry in d["measurements"]
+        )
+    return d.get("class") == "SurpyvalData" and any_in_json(
+        d.get("markers") or []
     )
 
 
