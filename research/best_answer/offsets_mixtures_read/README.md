@@ -18,3 +18,10 @@ seed and a number of seconds, unless it says otherwise.
 - `how_many_peaks.md`: theorems on the number of peaks, with
   `mixture_many_peaks.py`, `offset_many_peaks.py` and
   `exact_failures_two_peaks.py`; `exact_failures_enclosed.py` bounds the rounding.
+
+Each bound by itself, members inside its region (read at 72a680c70):
+
+- `bounds_offset_profile.py SEED SECONDS cells|corner|count`
+- `bounds_mixtures.py SEED SECONDS laws|D|circle`
+- `near_ties_formula.py SEED SECONDS`: ages down to 1e-13 from the first, 60 digits.
+- `cure_share_of_1.py`: the best share is 1; and a coefficient held at 5.
