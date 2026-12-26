@@ -105,17 +105,22 @@ def test_d_is_bounded_on_cells(name, censored):
     rng = np.random.default_rng(3)
     data = _sample(name, rng, censored)
     rows = proof._rows_of(getattr(surv, name), data)
-    u = np.asarray(rows.back(np.array(_TWO[name])), dtype=float)
-    terms = proof._terms_of(rows, np.log([0.4, 0.6]), u)
+    params = np.array(_TWO[name], dtype=float)
+    terms = proof._terms_of(rows, np.array([0.4, 0.6]), params)
     # (from the family's own likelihood)
     at = np.linspace(-4.0, 2.0, 25)
     likes, n = _rows(name, data, rows.to(at))
     fitted = np.array([0.4, 0.6]) @ _rows(name, data, _TWO[name])[0]
     np.testing.assert_allclose(
-        terms.at(at)[0], (likes / fitted) @ n - n.sum(), rtol=1e-8, atol=1e-8
+        terms.at(at)[0].mid,
+        (likes / fitted) @ n - n.sum(),
+        rtol=1e-8,
+        atol=1e-8,
     )
     step = 1e-4
-    ahead, here, behind = (terms.at(at + s) for s in (step, 0.0, -step))
+    ahead, here, behind = (
+        [v.mid for v in terms.at(at + s)] for s in (step, 0.0, -step)
+    )
     np.testing.assert_allclose(
         here[1], (ahead[0] - behind[0]) / (2 * step), rtol=1e-4, atol=1e-4
     )
@@ -240,3 +245,47 @@ def test_units_still_running_leave_a_proof():
             )
             assert best > model.neg_ll()
     assert proven
+
+
+def _exact_gain(x, w, rates, u):
+    """``D`` at the log rate ``u`` for Poisson counts, in 60 digits."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(60):
+        rates = [mpmath.mpf(float(r)) for r in rates]
+        w = [mpmath.mpf(float(v)) for v in w]
+        r = mpmath.exp(mpmath.mpf(float(u)))
+        total = mpmath.mpf(-len(x))
+        for k in x:
+            log = [k * mpmath.log(v) - v for v in rates]
+            top = max(log)
+            fit = sum(a * mpmath.exp(b - top) for a, b in zip(w, log))
+            total += (
+                mpmath.exp(k * mpmath.log(r) - r - top) * mpmath.fsum(w) / fit
+            )
+        return total
+
+
+@pytest.mark.parametrize("size", [10, 1e4, 1e6, 1e9])
+def test_the_ranges_hold_the_exact_numbers(size):
+    """However large the counts: at 1e6 some 9 digits of a likelihood are
+    left."""
+    z = np.array([-1.2, 0.3, 1.1, -0.8, 0.1, 0.9])
+    mean = np.repeat([size, size + 3 * np.sqrt(size)], 3)
+    x = (mean + z * np.sqrt(mean)).round()
+    data = surv.SurpyvalData(x, group_and_sort=False)
+    rows = proof._rows_of(surv.Poisson, data)
+    w, rates = np.array([0.4, 0.6]), mean[[0, 3]]
+    terms = proof._terms_of(rows, w, rates)
+    u = np.log(np.r_[rates, rates * (1 + 0.3 / np.sqrt(size))])
+    value, slope = terms.at(u)
+    for i, v in enumerate(u):
+        exact = _exact_gain(x, w, rates, v)
+        assert value.lo[i] <= exact <= value.hi[i]
+        ahead = v + 1e-7 / np.sqrt(size)
+        rise = _exact_gain(x, w, rates, ahead) - exact
+        by_step = float(rise / (ahead - v))
+        near = 1e-3 * (1.0 + abs(by_step))
+        assert slope.lo[i] - near <= by_step <= slope.hi[i] + near
+    # (and are no wider than the counts make them)
+    width = np.max(value.hi - value.lo)
+    assert width < 1e-12 * size * (1 + np.log(size))

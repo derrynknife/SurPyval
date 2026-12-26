@@ -66,8 +66,11 @@ the slack.
 
 Towards the two ends every row's likelihood goes one way, from where ``t`` is
 below 1 (or above ``k``) for all of its terms on: it is at most its value
-there, or its limit. The rounding of ``D`` is allowed for by 1e-12 of the sizes
-of its terms.
+there, or its limit.
+
+Rounding: all of this is worked out in ranges that hold the exact numbers
+(:mod:`surpyval.utils.enclosures`), from the ages and the fitted numbers as
+they are stored.
 """
 
 from __future__ import annotations
@@ -77,15 +80,23 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import gammaln, logsumexp
+from scipy import special
+from scipy.special import logsumexp
 
+from surpyval.utils.enclosures import (
+    Iv,
+    gammaln,
+    iv_exp,
+    iv_log,
+    iv_log1p,
+    trusted,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .fitters.concave import family_of, kinds_of_data
 
 _Array = npt.NDArray
 
-_ROUNDING = 1e-12
 #: How far above 0 a cell's bound may be, for the mean weight of a unit
 _SLACK = 0.25 * PROVEN_WITHIN
 #: The most cells times rows worked through
@@ -106,6 +117,10 @@ class _Rows(NamedTuple):
     #: Its parameter from ``log r``, and back
     to: Any
     back: Any
+    family: str
+    #: The ages as they were given (those of a Rayleigh are squared above)
+    age: _Array
+    last: _Array
 
     def log_parts(self, u: _Array) -> _Array:
         """The log-likelihood of each row (columns) under each member."""
@@ -151,9 +166,12 @@ def _rows_of(dist: Any, data: Any) -> "_Rows | None":
             np.asarray(data.n_o, dtype=float),
             one,
             k,
-            -gammaln(k + 1.0),
+            -special.gammaln(k + 1.0),
             np.full(k.size, np.inf),
             *_RATES[family],
+            family,
+            one,
+            one,
         )
     failed, running, by = (
         np.asarray(v, dtype=float) for v in (data.x_o, data.x_r, data.x_l)
@@ -161,6 +179,7 @@ def _rows_of(dist: Any, data: Any) -> "_Rows | None":
     low, high = (np.asarray(v, dtype=float) for v in (data.x_il, data.x_ir))
     k_failed, log_c = np.ones(failed.size), zero(failed.size)
     until = np.full(failed.size, np.inf)
+    given = failed, running, by, low, high
     to, back = _RATES[family]
     if family == "Geometric_":
         failed, until, k_failed = failed - 1.0, failed, zero(failed.size)
@@ -182,105 +201,163 @@ def _rows_of(dist: Any, data: Any) -> "_Rows | None":
         np.concatenate([until, np.full(running.size, np.inf), by, high]),
         to,
         back,
+        family,
+        np.concatenate([*given[:2], zero(by.size), given[3]]),
+        np.concatenate(
+            [until, np.full(running.size, np.inf), *given[2:3], given[4]]
+        ),
     )
     # (one that says nothing: running at age 0)
     says = (rows.x > 0) | (rows.k > 0) | np.isfinite(rows.until)
     return rows._replace(
         **{
             name: getattr(rows, name)[says]
-            for name in ("n", "x", "k", "log_c", "until")
+            for name in ("n", "x", "k", "log_c", "until", "age", "last")
         }
     )
 
 
 class _Terms(NamedTuple):
-    """``D`` and what bounds it: the terms ``c t^k e^-t`` of the rows, each
-    over the row's likelihood under the fit, as logs with a sign."""
+    """``D`` and what bounds it, all as ranges that hold the exact values: the
+    terms ``C t^k e^-t`` of the rows, times each row's ``n_i / M_i``."""
 
-    rows: _Rows
-    #: ``log(n_i / M_i)``
-    log_n: _Array
-    units: float
+    n: _Array
+    x: Iv
+    k: _Array
+    #: The log of ``C n_i / M_i``, and of ``n_i / M_i``
+    log_c: Iv
+    log_n: Iv
+    #: Which rows have a second term, and its age (else 1)
+    closed: _Array
+    until: Iv
+    units: Iv
 
-    def at(self, u: _Array) -> "tuple[_Array, _Array, _Array]":
-        """``D``, its slope in ``u``, and the size of its terms."""
-        rows = self.rows
-        r = np.exp(u)[:, None]
-        t, s = r * rows.x, r * rows.until
-        whole = np.exp(rows.log_parts(u) + self.log_n)
-        # The slope of the second term, taken off: -s e^-s
-        first = self._term(u, rows.x, rows.k, rows.log_c)
-        last = self._term(u, rows.until, 0.0 * rows.k, 0.0)
-        last = np.where(np.isfinite(rows.until), last, 0.0)
-        s = np.where(np.isfinite(rows.until), s, 0.0)
-        slope = (rows.k - t) * first + s * last
-        return (
-            np.sum(whole, axis=1) - self.units,
-            np.sum(slope, axis=1),
-            np.sum(whole, axis=1) + self.units,
+    def _term(self, r: Iv, x: Iv, k: _Array, log_c: Iv) -> "tuple[Iv, Iv]":
+        """``t`` and ``C t^k e^-t`` at single rates (rows by rates)."""
+        t = r * x
+        some = k > 0
+        safe = Iv(np.where(some, t.lo, 1.0), np.where(some, t.hi, 1.0))
+        return t, iv_exp(log_c + k * iv_log(safe) - t)
+
+    def _second(self, r: Iv) -> "tuple[Iv, Iv]":
+        """The same of what is taken off; 0 for a row without."""
+        s, off = self._term(r, self.until, np.zeros(1), self.log_n)
+        zero = np.zeros(1)
+        return s, Iv(
+            np.where(self.closed, off.lo, zero),
+            np.where(self.closed, off.hi, zero),
         )
 
-    def _term(self, u: _Array, x: _Array, k: Any, log_c: Any) -> _Array:
-        t = np.exp(u)[:, None] * np.where(np.isfinite(x), x, 0.0)
-        some = np.asarray(k) > 0
-        power = np.where(some, k * np.log(np.where(some, t, 1.0)), 0.0)
-        return np.exp(log_c + power - t + self.log_n)
+    def at(self, u: _Array) -> "tuple[Iv, Iv]":
+        """``D`` and its slope in ``u``."""
+        r = iv_exp(Iv(u[:, None]))
+        t, first = self._term(r, self.x, self.k, self.log_c)
+        s, last = self._second(r)
+        return (
+            (first - last).sum() - self.units,
+            ((self.k - t) * first + s * last).sum(),
+        )
 
     def bend(self, low: _Array, high: _Array) -> _Array:
         """The most that the second derivative of ``D`` is on each cell."""
-        rows = self.rows
-        total = np.zeros(len(low))
-        for x, k, log_c, sign in (
-            (rows.x, rows.k, rows.log_c, 1.0),
-            (rows.until, 0.0 * rows.k, 0.0 * rows.k, -1.0),
-        ):
-            some = np.isfinite(x)
-            a, b = (np.exp(u)[:, None] * x[some] for u in (low, high))
-            k, log_n = k[some], self.log_n[some] + log_c[some]
-            ends = [self._size(t, k, log_n) for t in (a, b)]
-            peak = self._size(np.broadcast_to(k, a.shape), k, log_n)
-            most = np.maximum(*ends)
-            most = np.where((a < k) & (b > k), np.maximum(most, peak), most)
-            least = np.minimum(*ends)
-            # (k - t)^2 - t is lowest at t = k + 1/2
-            q = [(k - t) ** 2 - t for t in (a, b)]
-            bottom = np.where((a < k + 0.5) & (b > k + 0.5), -k - 0.25, np.inf)
-            q_low = np.minimum(np.minimum(*q), bottom)
-            q_high = np.maximum(*q)
-            if sign < 0:
-                q_low, q_high = -q_high, -q_low
-            total += np.sum(q_high * np.where(q_high > 0, most, least), axis=1)
-        return total
-
-    @staticmethod
-    def _size(t: _Array, k: _Array, log_c: _Array) -> _Array:
-        some = k > 0
-        power = np.where(some, k * np.log(np.where(some, t, 1.0)), 0.0)
-        return np.exp(log_c + power - t)
+        r = [iv_exp(Iv(u[:, None])) for u in (low, high)]
+        t, size = zip(*(self._term(v, self.x, self.k, self.log_c) for v in r))
+        # Each term is highest at t = k
+        whole = _hull(*size)
+        k = self.k
+        peak = self._term(Iv(1.0), Iv(np.maximum(k, 1e-300)), k, self.log_c)
+        across = (t[0].lo < k) & (t[1].hi > k)
+        most = np.where(across, np.maximum(whole.hi, peak[1].hi), whole.hi)
+        # (k - t)^2 - t is lowest at t = k + 1/2
+        q = _hull(*((k - v).square() - v for v in t))
+        across = (t[0].lo < k + 0.5) & (t[1].hi > k + 0.5)
+        q = Iv(np.where(across, -k - 0.25, q.lo), q.hi)
+        total = Iv(q.lo, q.hi) * Iv(whole.lo, most)
+        s, off = zip(*(self._second(v) for v in r))
+        q = _hull(*(v.square() - v for v in s))
+        across = (s[0].lo < 0.5) & (s[1].hi > 0.5)
+        q = Iv(np.where(across, -0.25, q.lo), q.hi)
+        return (total - q * _hull(*off)).sum().hi
 
     def beyond(self, u: float, up: bool) -> float:
         """The most that ``D`` is for every member past ``u``, on its way up
         or down; infinite where some row can still rise."""
-        rows, r = self.rows, float(np.exp(u))
-        here = np.exp(rows.log_parts(np.array([u]))[0] + self.log_n)
-        n = np.exp(self.log_n)
-        closed = np.isfinite(rows.until)
+        r = iv_exp(Iv(np.array([[u]])))
+        (t, first), (s, last) = (
+            self._term(r, self.x, self.k, self.log_c),
+            self._second(r),
+        )
+        here = (first - last).hi[0]
+        to_1 = self.at_an_end(up)
         if up:
-            from_0 = closed & (rows.x == 0)
-            if np.any((r * rows.x < np.maximum(rows.k, 1.0)) & ~from_0):
+            if np.any((t.lo[0] < np.maximum(self.k, 1.0)) & ~to_1):
                 return np.inf
-            return float(np.sum(np.where(from_0, n, here))) - self.units
-        last = np.where(closed, rows.until, rows.x)
-        if np.any(r * last > 1.0):
+        elif np.any(np.where(self.closed, s.hi[0], t.hi[0]) > 1.0):
             return np.inf
-        # (a unit still running, or a count of 0, is ever more likely)
-        to_1 = ~closed & (rows.k == 0)
-        return float(np.sum(np.where(to_1, n, here))) - self.units
+        # (one that tends to 1 is ever more likely)
+        most = np.where(to_1, self.share.hi, here)
+        return float((Iv(most).sum() - self.units).hi)
+
+    @property
+    def share(self) -> Iv:
+        """``n_i / M_i``"""
+        return iv_exp(self.log_n)
+
+    def at_an_end(self, up: bool) -> _Array:
+        """The rows whose likelihood tends to 1 as the rate rises without end,
+        or falls to 0; that of the others tends to 0."""
+        if up:
+            return self.closed & (self.x.hi == 0)
+        return ~self.closed & (self.k == 0)
 
 
-def _terms_of(rows: _Rows, log_w: _Array, u: _Array) -> _Terms:
-    fitted = logsumexp(rows.log_parts(u) + log_w[:, None], axis=0)
-    return _Terms(rows, np.log(rows.n) - fitted, float(np.sum(rows.n)))
+def _hull(a: Iv, b: Iv) -> Iv:
+    return Iv(np.minimum(a.lo, b.lo), np.maximum(a.hi, b.hi))
+
+
+def _rates_of(family: str, params: _Array) -> Iv:
+    """The rates of the family's parameters."""
+    if family == "Rayleigh_":
+        return (2.0 * Iv(params).square()).inverse()
+    if family == "Geometric_":
+        return -iv_log1p(-Iv(params))
+    return Iv(params)
+
+
+def _terms_of(rows: _Rows, w: _Array, params: _Array) -> _Terms:
+    """The terms for the fit with the weights ``w`` (over their sum) and the
+    family's parameters ``params``."""
+    n, k = rows.n, rows.k
+    closed = np.isfinite(rows.until)
+    until = Iv(np.where(closed, rows.until, 1.0))
+    x = Iv(rows.x)
+    log_c = Iv(np.zeros(n.size))
+    if rows.family == "Rayleigh_":
+        # (2 x / x^2, t over the age: the ages here are the squares)
+        x, until = (
+            Iv(rows.age).square(),
+            Iv(np.where(closed, rows.last, 1.0)).square(),
+        )
+        x = Iv(
+            np.where(rows.x == 0, 0.0, x.lo), np.where(rows.x == 0, 0, x.hi)
+        )
+    elif rows.family == "Poisson_":
+        log_c = -gammaln(Iv(k + 1.0))
+    if rows.family in ("Exponential_", "Rayleigh_"):
+        # A failure's r x e^(-r x) over x, or 2 over the age
+        age = Iv(np.where(k > 0, rows.age, 1.0))
+        log_c = -iv_log(age)
+        if rows.family == "Rayleigh_":
+            log_c = log_c + iv_log(Iv(np.where(k > 0, 2.0, 1.0)))
+    zero = Iv(np.zeros(n.size))
+    alone = _Terms(n, x, k, log_c, zero, closed, until, Iv(0.0))
+    r = _rates_of(rows.family, params[:, None])
+    first, last = alone._term(r, x, k, log_c)[1], alone._second(r)[1]
+    # (a sum over the parts, each row's)
+    parts = (Iv(w[:, None]) / Iv(w).sum()) * (first - last)
+    fitted = Iv(parts.lo.T, parts.hi.T).sum()
+    log_n = iv_log(Iv(n)) - iv_log(fitted)
+    return alone._replace(log_c=log_c + log_n, log_n=log_n, units=Iv(n).sum())
 
 
 def _most(terms: _Terms, u: _Array, slack: float) -> "float | None":
@@ -304,22 +381,27 @@ def _most(terms: _Terms, u: _Array, slack: float) -> "float | None":
     a, b = edges[:-1], edges[1:]
     work = 0
     while a.size:
-        work += a.size * terms.log_n.size
+        work += a.size * terms.n.size
         if work > _WORK:
             return None
-        middle, half = 0.5 * (a + b), 0.5 * (b - a)
-        value, slope, size = terms.at(middle)
-        value = value + _ROUNDING * size
-        if np.any(value - 2.0 * _ROUNDING * size > slack):
+        middle = 0.5 * (a + b)
+        value, slope = terms.at(middle)
+        if not np.all(value.lo <= slack):
             return None
-        slope = np.abs(slope) + _ROUNDING * size * (1.0 + np.exp(high))
+        # (the middle, as it was rounded, to the farther end)
+        half = Iv(np.maximum((Iv(b) - middle).hi, (Iv(middle) - a).hi))
+        steep = Iv(slope.size)
         bend = terms.bend(a, b)
-        bend = bend + _ROUNDING * np.abs(bend)
-        top = value + slope * half + 0.5 * np.maximum(bend, 0.0) * half**2
+        some = np.isfinite(bend) & np.isfinite(slope.size)
+        curve = Iv(np.where(some, np.maximum(bend, 0.0), 0.0))
+        steep = Iv(np.where(some, steep.lo, 0.0))
+        top = (Iv(value.hi) + steep * half + 0.5 * curve * half.square()).hi
         # (a parabola that opens downwards has its own top)
-        round_ = np.where(bend < 0, value - 0.5 * slope**2 / bend, np.inf)
-        top = np.minimum(top, round_)
-        ok = top <= slack
+        down = some & (bend < 0)
+        under = Iv(np.where(down, -bend, 1.0))
+        own = (Iv(value.hi) + 0.5 * steep.square() / under).hi
+        top = np.where(down, np.minimum(top, own), top)
+        ok = some & (top <= slack)
         most = max(most, float(np.max(top[ok], initial=0.0)))
         a, b, middle = a[~ok], b[~ok], middle[~ok]
         if a.size and np.min(b - a) < 1e-9:
@@ -331,18 +413,17 @@ def _most(terms: _Terms, u: _Array, slack: float) -> "float | None":
 def _none_at_an_end(terms: _Terms, short: float) -> bool:
     """Whether the most likely mixture is proven to have no part at an end of
     the parameter's range, for a fit that is ``short`` of it at most."""
-    rows, n = terms.rows, terms.rows.n
-    share = np.exp(terms.log_n)
-    closed = np.isfinite(rows.until)
-    e = float(np.sqrt(2.0 * short / np.min(n)))
+    square = (2.0 * Iv(short) / Iv(float(np.min(terms.n)))).hi
+    e = float(np.sqrt(square)) * (1.0 + 1e-15)
     if not e < 0.5:
         return False
-    # Where nothing fails, and where everything does at once
-    for of in (~closed & (rows.k == 0), closed & (rows.x == 0)):
+    share = terms.share
+    for up in (False, True):
+        of = terms.at_an_end(up)
         at = share[of]
-        most = float(np.sum(at)) - terms.units
-        most += float(np.sqrt(2.0 * short * np.sum(at**2 / n[of]))) / (1 - e)
-        if not most < -_ROUNDING * terms.units:
+        size = (2.0 * Iv(short) * (at.square() / Iv(terms.n[of])).sum()).hi
+        room = Iv(float(np.sqrt(size)) * (1.0 + 1e-15)) / (1.0 - Iv(e))
+        if not float((at.sum() - terms.units + room).hi) < 0:
             return False
     return True
 
@@ -467,16 +548,14 @@ def prove_mixture(
         apart = np.diff(np.sort(u))
         if np.any(apart < 1e-6):
             return None
-        terms = _terms_of(rows, np.log(w), u)
+        if not trusted():
+            return None
+        best = np.asarray(rows.to(u), dtype=float)
+        terms = _terms_of(rows, w, best)
         short = _most(terms, u, _SLACK)
-        if short is None:
+        if short is None or not _none_at_an_end(terms, short):
             return None
-        lost = _ROUNDING * float(np.sum(rows.n))
-        if short + lost > PROVEN_WITHIN:
-            return None
-        if not _none_at_an_end(terms, short + lost):
-            return None
-    return MixtureProof(w, np.asarray(rows.to(u), dtype=float), short + lost)
+    return MixtureProof(w, best, short)
 
 
 def mixing_gains(dist: Any, data: Any, param: float) -> "bool | None":
@@ -505,10 +584,11 @@ def mixing_gains(dist: Any, data: Any, param: float) -> "bool | None":
         u = np.atleast_1d(np.asarray(rows.back(float(param)), dtype=float))
         if not np.all(np.isfinite(u)):
             return None
-        terms = _terms_of(rows, np.zeros(1), u)
+        if not trusted():
+            return None
+        terms = _terms_of(rows, np.ones(1), np.array([float(param)]))
         if _most(terms, u, _SLACK) is not None:
             return False
         # A little of another member is a gain where D is above 0 there
         at = np.linspace(float(u[0]) - 12.0, float(u[0]) + 12.0, 481)
-        value, _, size = terms.at(at)
-        return True if np.any(value > 1e-9 * size) else None
+        return True if np.any(terms.at(at)[0].lo > 0) else None

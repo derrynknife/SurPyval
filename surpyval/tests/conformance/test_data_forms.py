@@ -70,6 +70,7 @@ from surpyval.tests.conformance.registry import (
 )
 from surpyval.tests.conformance.registry_cases import _readings
 from surpyval.utils.data_formats import is_missing_event
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.ways_out import WHO_TAKES, public_name, who_takes
 
 #: Cases with fits of seconds: in the full run only.
@@ -640,6 +641,12 @@ def _try(fit, data):
     """What the fit made of the data: a model, or the error it raised."""
     try:
         return _seeded(fit, data)
+    except NoFiniteMaximumError as error:
+        if "no peak at any offset" not in str(error):
+            return error
+        # (which it says of the likelihood of the data: they were read)
+        with fit_anyway():
+            return _seeded(fit, data)
     except Exception as error:
         return error
 

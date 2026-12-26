@@ -28,7 +28,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import no_maximum_refusal
 
 from .concave import family_of
-from .offset_formula import formula_peak
+from .offset_formula import formula_peak, short_of_the_peak
 from .offset_profile import highest_peak
 
 #: The law that each family tends to as its offset runs off
@@ -116,9 +116,9 @@ def no_peak_refusal(dist: Any, data: Any, rises: bool) -> str:
         f"Fit a {far}, the law that the {dist.name} tends to as gamma falls: "
         f"surpyval.{far}.fit(...), with the same data and without `offset`. "
         f"Or {held}, or fit without `offset=True`. For the search's own "
-        "answer all the same, and likelihood-ratio bounds measured from that law, "
-        "`from surpyval.utils.no_maximum import fit_anyway` and fit inside "
-        "`with fit_anyway():`",
+        "answer all the same, and likelihood-ratio bounds measured from "
+        "that law, `from surpyval.utils.no_maximum import fit_anyway` and "
+        "fit inside `with fit_anyway():`",
     )
 
 
@@ -174,8 +174,7 @@ def check_offset(model: Any) -> MaximumCheck:
     square = float(off @ H @ off)
     short = known.short_by
     if short is None and family_of(dist) == "Gamma_":
-        lost = 1e-12 * (float(np.sum(data.n_o)) + abs(float(neg_ll(top))))
-        short = max(by, 0.0) + lost
+        short = short_of_the_peak(dist, data, float(at[0]), at[1:])
     why = (
         "bounds on the slope of the likelihood over every offset before the "
         f"first failure find {known.peaks} "

@@ -64,7 +64,8 @@ Cells
 ends, as each is monotone in ``s``. These bound the slope of ``K`` or ``J``.
 Either that shows that it has one sign on the cell, or that it only rises or
 only falls, so that the signs at the ends say whether it passes 0; or the cell
-is halved. A sign has to be clear of 1e-12 of the sizes of its terms.
+is halved. All are ranges that hold the exact numbers whatever the rounding
+(:mod:`surpyval.utils.enclosures`), from the ages as they are stored.
 """
 
 from __future__ import annotations
@@ -73,153 +74,148 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import digamma, gammaln
+from scipy.special import digamma
 
+from surpyval.utils.enclosures import (
+    _HALF_LOG_2PI,
+    Iv,
+    _digamma_at,
+    _log1p_ratio_at,
+)
+from surpyval.utils.enclosures import gammaln as lgamma
+from surpyval.utils.enclosures import iv_log, monotone, trusted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .concave import family_of, kinds_of_data
 
 _Array = npt.NDArray
-_Range = tuple[_Array, _Array]
 
-_ROUNDING = 1e-12
 #: The most times that the cells are halved
 _HALVED = 24
 #: The most cells times ages worked through
 _WORK = 3_000_000
 
-
-def _q(t: _Array) -> "tuple[_Array, _Array]":
-    """``(t - log(1 + t)) / t^2`` and its slope: the means over ``r`` in
-    ``(0, 1)`` of ``(1 - r) / (1 + r t)^2`` and of ``-2 r (1 - r) / (1 + r
-    t)^3``."""
-    small = np.abs(t) < 0.02
-    u = np.where(small, 1.0, t)
-    first = (u - np.log1p(u)) / u**2
-    second = 1.0 / (u * (1.0 + u)) - 2.0 * first / u
-    if np.any(small):
-        k = np.arange(9)
-        powers = (-t[small][:, None]) ** k
-        first[small] = powers @ (1.0 / (k + 2.0))
-        second[small] = powers @ (-(k + 1.0) / (k + 3.0))
-    return first, second
+_ratio_1 = _log1p_ratio_at(1)
+_ratio_2 = _log1p_ratio_at(2)
 
 
-def _shape_gap(t: _Array) -> _Array:
-    """``L(t) = (log k - psi(k)) k`` at ``k = 1 / t``."""
-    small = t < 0.02
-    k = 1.0 / np.where(small, 1.0, t)
-    series = 0.5 + t / 12.0 - t**3 / 120.0 + t**5 / 252.0
-    return np.where(small, series, k * (np.log(k) - digamma(k)))
+def _pick(where: _Array, a: Iv, b: Iv) -> Iv:
+    return Iv(np.where(where, a.lo, b.lo), np.where(where, a.hi, b.hi))
 
 
-def _mul(a: _Range, b: _Range) -> _Range:
-    all_ = np.stack([x * y for x in a for y in b])
-    return all_.min(axis=0), all_.max(axis=0)
-
-
-def _add(*parts: _Range) -> _Range:
+def _q(t: Iv, w: Iv) -> "tuple[Iv, Iv]":
+    """``(t - log w) / t^2`` for ``w = 1 + t`` and its slope: the means over
+    ``r`` in ``(0, 1)`` of ``(1 - r) / (1 + r t)^2`` and of ``-2 r (1 - r) /
+    (1 + r t)^3``. With ``R = log(1 + t) / t`` they are ``1 / w + R'`` and
+    ``R'' - 1 / w^2``, of which nothing is lost for a small ``t``."""
+    far = t.lo < -0.5
+    s, v = _pick(far, t, Iv(-1.0)), _pick(far, w, Iv(1.0))
+    one = (s - iv_log(v)) / s.square()
+    two = (1.0 - v.inverse()) / s.square() - 2.0 * one / s
+    t = _pick(far, Iv(0.0), t)
+    over = _pick(far, Iv(1.0), w).inverse()
     return (
-        np.sum([p[0] for p in parts], axis=0),
-        np.sum([p[1] for p in parts], axis=0),
+        _pick(far, one, over + monotone(_ratio_1, t)),
+        _pick(far, two, monotone(_ratio_2, t, False) - over.square()),
     )
 
 
-def _less(a: _Range) -> _Range:
-    return -a[1], -a[0]
+def _shape_gap_at(k: _Array) -> Iv:
+    """``(log k - psi(k)) k`` at single numbers."""
+    at = Iv(k)
+    t = at.inverse()
+    odd = t * t.square()
+    # (its asymptotic series is alternately above and below it)
+    left = (odd.square() * t * t.square() / 132.0).hi
+    series = 0.5 + t / 12.0 - odd / 120.0
+    series = series + odd * t.square() / 252.0 - odd * odd * t / 240.0
+    series = series + Iv(0.0 * left, left)
+    near = Iv(np.minimum(k, 30.0))
+    return _pick(k > 20.0, series, near * (iv_log(near) - _digamma_at(near)))
+
+
+def _shape_gap(t: Iv) -> Iv:
+    """``L(t) = (log k - psi(k)) k`` at ``k = 1 / t``, which rises with
+    ``t``; for ``0 <= t < 1``."""
+    k = Iv(np.maximum(t.lo, 1e-300), np.maximum(t.hi, 1e-300)).inverse()
+    return Iv(_shape_gap_at(k.hi).lo, _shape_gap_at(np.maximum(k.lo, 1.0)).hi)
 
 
 class _Ages(NamedTuple):
-    #: From the mean, in units of the distance from it to the first
-    d: _Array
-    #: The share of the units at each
-    share: _Array
-    #: That at the first age
-    first: float
+    """The ages, as ranges that hold the exact numbers."""
 
-    def sums(self, s: _Array, logs: bool = True) -> "tuple[_Array, ...]":
+    #: From the first, in units of the mean of that
+    g: Iv
+    #: The same less 1: from the mean
+    d: Iv
+    #: The share of the units at each
+    share: Iv
+    #: That at the first age
+    first: Iv
+
+    def sums(self, s: _Array, logs: bool = True) -> "tuple[Iv, ...]":
         """At each ``s``, the terms of ``C``, ``C'``, ``C''`` and, for
         ``logs``, of ``D / s^2`` and its slope."""
-        t = s[:, None] * self.d
-        d = self.d / (1.0 + t)
-        first = self.share * self.d * d
+        s = s[:, None]
+        # (1 + s d, of which two terms above 0 lose no digits)
+        w = (1.0 - Iv(s)) + s * self.g
+        d = self.d / w
+        some = self.share * self.d.square()
+        first = some / w
         second = -first * d
-        third = -2.0 * second * d
+        third = 2.0 * first * d.square()
         if not logs:
             return first, second, third
-        q, q1 = _q(t)
-        some = self.share * self.d**2
+        q, q1 = _q(s * self.d, w)
         return first, second, third, some * q, some * self.d * q1
 
 
 class _Slope(NamedTuple):
-    """A function whose sign is that of the profile's slope: at points, with
-    the sizes of its terms, and its own slope's range on cells."""
+    """A function whose sign is that of the profile's slope, at points, and
+    its own slope on cells."""
 
     ages: _Ages
     gamma: bool
 
-    def sums(self, s: _Array) -> "tuple[_Array, ...]":
+    def sums(self, s: _Array) -> "tuple[Iv, ...]":
         return self.ages.sums(s, self.gamma)
 
-    def at(
-        self, s: _Array, sums: "tuple[_Array, ...] | None" = None
-    ) -> "tuple[_Array, _Array]":
+    def at(self, s: _Array, sums: "tuple[Iv, ...] | None" = None) -> Iv:
         sums = self.sums(s) if sums is None else sums
-        C, C1 = np.sum(sums[0], axis=1), np.sum(sums[1], axis=1)
+        C, s_ = sums[0].sum(), Iv(s)
         if self.gamma:
-            A = np.sum(sums[3], axis=1)
-            B = C / (1.0 + s * s * C)
-            part = _shape_gap(s * s * B) * B
-            return A - part, A + part
-        size = np.sum(np.abs(sums[1]), axis=1)
-        return (
-            1.5 * s * C - 0.5 * C1 / C,
-            1.5 * s * C + 0.5 * size / C,
-        )
+            whole = 1.0 + s_.square() * C
+            t = (1.0 - whole.inverse()).clip(0.0)
+            return sums[3].sum() - _shape_gap(t) * (C / whole)
+        return 1.5 * s_ * C - 0.5 * sums[1].sum() / C
 
     def bend(
         self, low: _Array, high: _Array, ends: "tuple | None" = None
-    ) -> _Range:
+    ) -> Iv:
         ends = ends or (self.sums(low), self.sums(high))
-        ranges = [
-            (
-                np.sum(np.minimum(a, b), axis=1),
-                np.sum(np.maximum(a, b), axis=1),
-            )
-            for a, b in zip(*ends)
-        ]
-        C, C1, C2 = ranges[:3]
-        over = 1.0 / C[1], 1.0 / C[0]
+        C, C1, C2, *rest = (_hull(a, b).sum() for a, b in zip(*ends))
+        s = Iv(low, high)
         if not self.gamma:
-            ratio = _mul(C1, over)
-            square = _mul(ratio, ratio)
-            both = (ratio[0] < 0) & (ratio[1] > 0)
-            square = np.where(both, 0.0, square[0]), square[1]
-            half = 0.5 * np.ones_like(low)
-            return _add(
-                _mul((1.5 * C[0], 1.5 * C[1]), (half * 2.0, half * 2.0)),
-                _mul((1.5 * low, 1.5 * high), C1),
-                _less(_mul(_mul(C2, over), (half, half))),
-                _mul(square, (half, half)),
-            )
-        A1 = ranges[4]
-        s2 = low**2, high**2
-        whole = 1.0 + s2[0] * C[0], 1.0 + s2[1] * C[1]
+            ratio = C1 / C
+            return 1.5 * C + 1.5 * s * C1 - 0.5 * C2 / C + 0.5 * ratio.square()
+        whole = 1.0 + s.square() * C
         # (B rises with C and falls with s; t = s^2 B rises with both)
-        B = C[0] / (1.0 + s2[1] * C[0]), C[1] / (1.0 + s2[0] * C[1])
-        t = 1.0 - 1.0 / whole[0], 1.0 - 1.0 / whole[1]
-        gap = _shape_gap(t[0]), _shape_gap(t[1])
-        slope = 1.0 / 12.0 - t[1] ** 2 / 40.0, 1.0 / 12.0 + 0.0 * t[1]
-        B1 = _mul(
-            _add(
-                C1,
-                _less(_mul((2.0 * low, 2.0 * high), (C[0] ** 2, C[1] ** 2))),
-            ),
-            (1.0 / whole[1] ** 2, 1.0 / whole[0] ** 2),
+        B = Iv(
+            (Iv(C.lo) / (1.0 + Iv(high).square() * C.lo)).lo,
+            (Iv(C.hi) / (1.0 + Iv(low).square() * C.hi)).hi,
         )
-        t1 = _add(_mul((2.0 * low, 2.0 * high), B), _mul(s2, B1))
-        return _add(A1, _less(_mul(_mul(slope, t1), B)), _less(_mul(gap, B1)))
+        t = (1.0 - whole.inverse()).clip(0.0)
+        slope = Iv(
+            (Iv(1.0) / 12.0 - Iv(t.hi).square() / 40.0).lo,
+            (Iv(1.0) / 12.0).hi + 0.0 * t.hi,
+        )
+        B1 = (C1 - 2.0 * s * C.square()) / whole.square()
+        t1 = 2.0 * s * B + s.square() * B1
+        return rest[1] - slope * t1 * B - _shape_gap(t) * B1
+
+
+def _hull(a: Iv, b: Iv) -> Iv:
+    return Iv(np.minimum(a.lo, b.lo), np.maximum(a.hi, b.hi))
 
 
 class _Turns(NamedTuple):
@@ -229,9 +225,9 @@ class _Turns(NamedTuple):
     starts: int
 
 
-def _signs(f: _Slope, s: _Array, sums: Any = None) -> _Array:
-    value, size = f.at(s, sums)
-    return np.where(np.abs(value) > _ROUNDING * size, np.sign(value), 0.0)
+def _signs(value: Iv) -> _Array:
+    """The sign, where it is known; else 0."""
+    return np.where(value.lo > 0, 1.0, np.where(value.hi < 0, -1.0, 0.0))
 
 
 def _turns(f: _Slope, end: float) -> "_Turns | None":
@@ -241,26 +237,27 @@ def _turns(f: _Slope, end: float) -> "_Turns | None":
     done = []
     work = 0
     for _ in range(_HALVED):
-        work += low.size * max(f.ages.d.size, 100)
+        work += low.size * max(f.ages.d.lo.size, 100)
         if work > _WORK:
             return None
-        middle, half = 0.5 * (low + high), 0.5 * (high - low)
-        value, size = f.at(middle)
+        middle = 0.5 * (low + high)
+        half = np.maximum((Iv(high) - middle).hi, (Iv(middle) - low).hi)
+        value = f.at(middle)
         sums = f.sums(low), f.sums(high)
         bend = f.bend(low, high, sums)
-        room = np.abs(value) - _ROUNDING * size
-        clear = room > half * np.maximum(np.abs(bend[0]), np.abs(bend[1]))
-        # (the slope's own rounding)
-        least = 1e-9 * (np.abs(bend[0]) + np.abs(bend[1]))
-        one_way = (bend[0] > least) | (bend[1] < -least)
-        ends = np.stack([_signs(f, low, sums[0]), _signs(f, high, sums[1])])
+        room = np.maximum(value.lo, -value.hi)
+        clear = room > (Iv(half) * bend.size).hi
+        one_way = _signs(bend) != 0
+        ends = np.stack(
+            [_signs(f.at(low, sums[0])), _signs(f.at(high, sums[1]))]
+        )
         if f.gamma:
             # J is 0 at s = 0, and has the sign of its slope beside it
             at_0 = low == 0
-            beside = np.where(bend[0] > 0, 1.0, -1.0)
-            ends[:, at_0 & one_way] = beside[at_0 & one_way]
+            ends[0] = np.where(at_0, _signs(bend), ends[0])
+            ends[1] = np.where(at_0, _signs(bend), ends[1])
             clear &= ~at_0
-        ends = np.where(clear, np.sign(value), ends)
+        ends = np.where(clear, _signs(value), ends)
         ok = clear | (one_way & np.all(ends != 0, axis=0))
         done.append(np.stack([low, high, *ends])[:, ok])
         low, high, middle = low[~ok], high[~ok], middle[~ok]
@@ -284,24 +281,23 @@ def _turns(f: _Slope, end: float) -> "_Turns | None":
 def _falls_to_the_first(ages: _Ages, e: float) -> bool:
     """Whether the InverseGaussian's profile falls all the way from ``s = 1 -
     e`` to the first age."""
-    f = ages.first
-    rest = ages.d > -1.0
-    others = ages._replace(d=ages.d[rest], share=ages.share[rest])
+    f, rest = ages.first, ages.g.lo > 0
+    others = ages._replace(
+        g=ages.g[rest], d=ages.d[rest], share=ages.share[rest]
+    )
     ends = (
         others.sums(np.array([1.0 - e]), False),
         others.sums(np.array([1.0]), False),
     )
-    c, c1 = (
-        (float(np.sum(np.minimum(a, b))), float(np.sum(np.maximum(a, b))))
-        for a, b in list(zip(*ends))[:2]
-    )
-    most = 1.5 * (f + e * c[1])
-    top = f + min(e * e * c1[0], 0.0)
-    return bool(top > 0 and most - 0.5 * top / (f + e * c[1]) < -1e-9)
+    c, c1 = (_hull(a, b).sum() for a, b in list(zip(*ends))[:2])
+    whole = f + e * Iv(c.hi)
+    top = f + Iv(np.minimum((Iv(e).square() * c1).lo, 0.0))
+    fall = 1.5 * whole - 0.5 * Iv(top.lo) / whole
+    return bool(np.all(top.lo > 0) and np.all(fall.hi < 0))
 
 
-def _ages_of(dist: Any, data: Any) -> "tuple[_Ages, float, float] | None":
-    """The ages, their mean and its distance from the first."""
+def _ages_of(dist: Any, data: Any) -> "tuple[_Ages, float, Iv] | None":
+    """The ages, the first, and their mean distance from it."""
     if family_of(dist) not in ("Gamma_", "InverseGaussian_"):
         return None
     if kinds_of_data(data, (-np.inf, np.inf)) != {"exact"}:
@@ -309,17 +305,16 @@ def _ages_of(dist: Any, data: Any) -> "tuple[_Ages, float, float] | None":
     x = np.asarray(data.x_o, dtype=float)
     n = np.asarray(data.n_o, dtype=float)
     first = float(np.min(x))
-    # (from the first, for the digits of dates)
-    mean = float(np.average(x - first, weights=n))
-    if not mean > 0:
+    if not np.max(x) > first:
         return None
-    share = n / np.sum(n)
-    d = (x - first - mean) / mean
+    share = Iv(n) / Iv(n).sum()
+    after = Iv(x) - first
     at_first = x == first
-    d[at_first] = -1.0
-    # (what rounding left of their mean)
-    d[~at_first] -= float(share @ d) / float(np.sum(share[~at_first]))
-    return _Ages(d, share, float(np.sum(share[at_first]))), first + mean, mean
+    after = _pick(at_first, Iv(0.0), after)
+    mean = (share * after).sum()
+    g = _pick(at_first, Iv(0.0), after / mean)
+    d = _pick(at_first, Iv(-1.0), g - 1.0)
+    return _Ages(g, d, share, share[at_first].sum()), first, mean
 
 
 class Found(NamedTuple):
@@ -334,6 +329,12 @@ class Found(NamedTuple):
     highest: "bool | None"
     gamma: "float | None" = None
     params: "npt.NDArray | None" = None
+    #: The most that the log-likelihood is at any peak, which is anywhere for
+    #: an InverseGaussian with a highest point
+    ceiling: "float | None" = None
+    #: Offsets about the highest peak from which the likelihood only rises to
+    #: it
+    about: "tuple[float, float] | None" = None
 
 
 def formula_peak(dist: Any, data: Any) -> "Found | None":
@@ -357,35 +358,54 @@ def formula_peak(dist: Any, data: Any) -> "Found | None":
     >>> formula_peak(Gamma, SurpyvalData([1, 14, 17, 18, 19, 20])).peaks
     0
     """
-    read = _ages_of(dist, data)
+    read = _ages_of(dist, data) if trusted() else None
     if read is None:
         return None
-    ages, mean, unit = read
+    ages, first, unit = read
     f = _Slope(ages, family_of(dist) == "Gamma_")
+    ceiling = None
     with np.errstate(all="ignore"):
         end = _end(ages, f.gamma)
         turns = None if end is None else _turns(f, end)
         if turns is None:
             return None
-        tops = [_top(f, low, high) for low, high, peak in turns.found if peak]
-        if not tops:
+        peaks = [(low, high) for low, high, peak in turns.found if peak]
+        if not peaks:
             return Found(0, turns.starts > 0, False)
-        heights = np.array([_height(ages, s, f.gamma) for s in tops])
-        s = tops[int(np.argmax(heights))]
+        tops = [_top(f, low, high) for low, high in peaks]
+        heights = [_height_at(ages, s, f.gamma) for s in tops]
+        k = int(np.argmax([h.lo[0] for h in heights]))
+        s, (low, high) = tops[k], peaks[k]
+        above = max(
+            _above(f, one, *cell, float(h.hi[0]))
+            for h, one, cell in zip(heights, tops, peaks)
+        )
         highest: "bool | None" = False
         if not f.gamma:
-            highest = turns.starts > 0
-            if not highest:
-                limit = _height(ages, 0.0, False)
-                apart = float(np.max(heights)) - limit
-                clear = abs(apart) > 1e-11 * (1.0 + abs(limit))
-                highest = apart > 0 if clear else None
+            limit = _height_at(ages, 0.0, False)
+            if turns.starts > 0 or max(h.lo[0] for h in heights) > limit.hi[0]:
+                highest = True
+            elif not above < limit.lo[0]:
+                highest = None
+        N = Iv(np.asarray(data.n_o, dtype=float)).sum()
+        per = Iv(above) - iv_log(unit)
+        if not f.gamma:
+            per = per - _HALF_LOG_2PI - 0.5
+        ceiling = float(np.max((N * per).hi))
+        params = _best(ages, s, float(unit.mid), f.gamma)
+
+    # (the mean age is ``1 / s`` from it, and the first ``1 / s - 1``)
+    def offset(s: float) -> float:
+        return first - float(unit.mid) * (1.0 - s) / s if s else -np.inf
+
     return Found(
         len(tops),
         turns.starts > 0,
         highest,
-        mean - unit / s,
-        _best(ages, s, unit, f.gamma),
+        offset(s),
+        params,
+        ceiling if np.isfinite(ceiling) else None,
+        (offset(low), offset(high)),
     )
 
 
@@ -394,33 +414,33 @@ def _end(ages: _Ages, gamma: bool) -> "float | None":
     rises in the end and turns to that once at most, and an InverseGaussian's
     falls."""
     if not gamma:
-        if not 3.0 * ages.first < 1.0 - 1e-9:
+        if not np.all((3.0 * ages.first).hi < 1.0):
             return None
         for k in range(2, 45):
             if _falls_to_the_first(ages, 0.5**k):
                 return 1.0 - 0.5**k
         return None
 
+    share = float(np.min((0.25 * ages.first).lo))
     for k in range(2, 45):
         e = 0.5**k
-        C = np.sum(ages.sums(np.array([1.0 - e]), False)[0])
-        if e <= 0.25 * ages.first and 1.0 / (1.0 + (1.0 - e) ** 2 * C) <= (
-            0.25 * ages.first
-        ):
+        C = ages.sums(np.array([1.0 - e]), False)[0].sum()
+        whole = 1.0 + Iv(1.0 - e).square() * C
+        if e <= share and np.all(whole.inverse().hi <= share):
             return 1.0 - e
     return None
 
 
 def _top(f: _Slope, low: float, high: float) -> float:
     """Where the slope passes 0 between ``low`` and ``high``."""
-    for _ in range(80):
-        middle = 0.5 * (low + high)
-        if not low < middle < high:
+    for _ in range(18):
+        at = np.linspace(low, high, 12)
+        above = f.at(at[1:-1]).mid > 0
+        # (it only falls)
+        k = int(np.sum(above))
+        if not low < at[k] + 0.5 * (at[k + 1] - at[k]) < high:
             break
-        if f.at(np.array([middle]))[0][0] > 0:
-            low = middle
-        else:
-            high = middle
+        low, high = float(at[k]), float(at[k + 1])
     return 0.5 * (low + high)
 
 
@@ -430,7 +450,10 @@ def _shape(D: float) -> float:
     low, high = 0.5 / D, 1.0 / D
     for _ in range(80):
         middle = 0.5 * (low + high)
-        gap = float(_shape_gap(np.array([1.0 / middle]))[0]) / middle
+        t = 1.0 / middle
+        gap = t * (0.5 + t / 12.0 - t**3 / 120.0 + t**5 / 252.0)
+        if middle < 50.0:
+            gap = float(np.log(middle) - digamma(middle))
         if gap > D:
             low = middle
         else:
@@ -438,25 +461,100 @@ def _shape(D: float) -> float:
     return 0.5 * (low + high)
 
 
-def _height(ages: _Ages, s: float, gamma: bool) -> float:
+def _above(
+    f: _Slope, s: float, low: float, high: float, height: float
+) -> float:
+    """The most that the profile is, for a unit, at the peak between ``low``
+    and ``high``, from its ``height`` at the point ``s`` next to it."""
+    for wide in (1e-13, 1e-11, 1e-9, 1e-7, 1e-5, 1.0):
+        # (its slope is above 0 before the peak and below 0 after it)
+        a, b = max(low, s * (1.0 - wide)), min(high, s * (1.0 + wide))
+        signs = _signs(f.at(np.array([a, b])))
+        if (a == low or signs[0] > 0) and (b == high or signs[1] < 0):
+            break
+    ends = f.sums(np.array([a])), f.sums(np.array([b]))
+    C, C1 = (_hull(p, q).sum() for p, q in list(zip(*ends))[:2])
+    at = Iv(a, b)
+    if f.gamma:
+        # That of ``log s - (k - 1) D`` at the best ``k``, ``D' = s C``
+        D = at.square() * _hull(ends[0][3], ends[1][3]).sum()
+        k = Iv(_shapes(Iv(D.hi)).lo, _shapes(Iv(D.lo)).hi)
+        slope = 1.0 / at - (k - 1.0) * at * C
+    else:
+        slope = 1.5 * at * C - 0.5 * C1 / C
+    return float((Iv(height) + Iv(slope.size) * (Iv(b) - a)).hi[0])
+
+
+def _shapes(D: Iv) -> Iv:
+    """A range that holds the shape ``k`` with ``log k - psi(k) = D``, which
+    falls with ``k``."""
+    k = _shape(float(np.max(D.mid)))
+    for wide in (1e-13, 1e-11, 1e-9, 1e-7, 1e-5, 1e-3):
+        ends = np.array([k * (1.0 - wide), k * (1.0 + wide)])
+        gap = _shape_gap_at(ends) / Iv(ends)
+        if gap.lo[0] > np.max(D.hi) and gap.hi[1] < np.min(D.lo):
+            return Iv(ends[:1], ends[1:])
+    return Iv((0.5 / D).lo, (1.0 / D).hi)
+
+
+def _height_at(ages: _Ages, s: float, gamma: bool) -> Iv:
     """The log-likelihood of a unit at its best, but for a constant."""
-    C, _, _, A, _ = (float(np.sum(v)) for v in ages.sums(np.array([s])))
-    D = s * s * A
+    sums = ages.sums(np.array([s]))
+    D = Iv(s).square() * sums[3].sum()
     if not gamma:
-        return 1.5 * D - 0.5 * float(np.log(C))
-    k = _shape(D)
-    # (k log k - k - log Gamma(k) - (k - 1) D, the mean age from it 1 / s)
-    ends = k * np.log(k) - k - gammaln(k) - (k - 1.0) * D
-    return float(ends + np.log(s))
+        return 1.5 * D - 0.5 * iv_log(sums[0].sum())
+    # (k log k - k - log Gamma(k) - (k - 1) D, the mean age from it 1 / s: it
+    # is highest at the best k, and falls short of that at another by no more
+    # than its slope there times the way)
+    k = _shapes(D)
+    at = Iv(k.mid)
+    value = at * iv_log(at) - at - lgamma(at) - (at - 1.0) * D + iv_log(Iv(s))
+    slope = _shape_gap_at(k.mid) / at - D
+    way = np.maximum((Iv(k.hi) - at).hi, (at - Iv(k.lo)).hi)
+    return Iv(value.lo, (value + Iv(slope.size) * way).hi)
 
 
 def _best(ages: _Ages, s: float, unit: float, gamma: bool) -> _Array:
     """The other two parameters at their best, in the data's unit."""
-    C, _, _, A, _ = (float(np.sum(v)) for v in ages.sums(np.array([s])))
+    sums = [float(v.sum().mid[0]) for v in ages.sums(np.array([s]))]
     if gamma:
-        k = _shape(s * s * A)
+        k = _shape(s * s * sums[3])
         return np.array([k, k * s / unit])
-    return np.array([unit / s, unit / (s**3 * C)])
+    return np.array([unit / s, unit / (s**3 * sums[0])])
+
+
+def _least(data: Any, gamma: float, params: _Array, of_gamma: bool) -> float:
+    """The least that the log-likelihood at the offset and parameters given
+    can be, whatever the rounding."""
+    one, two = (Iv(float(v)) for v in params)
+    w = Iv(np.asarray(data.x_o, dtype=float)) - float(gamma)
+    if not (np.all(w.lo > 0) and one.lo > 0 and two.lo > 0):
+        return -np.inf
+    if of_gamma:
+        each = one * iv_log(two) - lgamma(one)
+        each = each + (one - 1.0) * iv_log(w) - two * w
+    else:
+        off = two * (w - one).square() / (2.0 * one.square() * w)
+        each = 0.5 * iv_log(two) - _HALF_LOG_2PI - 1.5 * iv_log(w) - off
+    return float((Iv(np.asarray(data.n_o, dtype=float)) * each).sum().lo)
+
+
+def short_of_the_peak(
+    dist: Any, data: Any, gamma: float, params: npt.ArrayLike
+) -> "float | None":
+    """The most that the log-likelihood of ``dist`` at the offset and
+    parameters given is below its highest peak, where the offset is one from
+    which the likelihood only rises to that; else ``None``."""
+    found = formula_peak(dist, data)
+    if found is None or found.about is None or found.ceiling is None:
+        return None
+    if not found.about[0] <= gamma <= found.about[1]:
+        return None
+    given = np.asarray(params, dtype=float)
+    with np.errstate(all="ignore"):
+        least = _least(data, gamma, given, family_of(dist) == "Gamma_")
+    short = found.ceiling - least
+    return max(short * (1.0 + 1e-15), 0.0) if np.isfinite(short) else None
 
 
 def prove_formula(
@@ -471,21 +569,15 @@ def prove_formula(
     found = formula_peak(dist, data)
     if found is None or not found.highest or found.params is None:
         return None
-    given = np.asarray(params, dtype=float)
-
-    def value(gamma: float, params: _Array) -> float:
-        with np.errstate(all="ignore"):
-            return -float(dist._neg_ll_func(data, *params, gamma, 0.0, 1.0))
-
-    top = value(float(found.gamma or 0.0), found.params)
-    at = value(gamma, given)
-    # What the rounding of the two can hide
-    lost = _ROUNDING * (float(np.sum(data.n_o)) + abs(top))
-    if not (np.isfinite(top) and lost <= 0.5 * PROVEN_WITHIN):
+    if found.ceiling is None or found.gamma is None:
         return None
-    if top - at + lost <= PROVEN_WITHIN:
-        return gamma, given, max(top - at, 0.0) + lost
-    return float(found.gamma or 0.0), found.params, lost
+    given = np.asarray(params, dtype=float)
+    with np.errstate(all="ignore"):
+        for at, those in ((gamma, given), (found.gamma, found.params)):
+            short = found.ceiling - _least(data, at, those, False)
+            if short <= PROVEN_WITHIN * (1.0 - 1e-15):
+                return at, those, max(short, 0.0)
+    return None
 
 
 def higher_by_formula(
@@ -504,7 +596,8 @@ def higher_by_formula(
         at = float(
             dist._neg_ll_func(data, *found.params, found.gamma, 0.0, 1.0)
         )
-    lost = _ROUNDING * (float(np.sum(data.n_o)) + abs(at))
+    # (what the rounding of the two can hide)
+    lost = 1e-12 * (float(np.sum(data.n_o)) + abs(at))
     if np.isfinite(neg_ll) and not at < neg_ll - max(lost, 1e-9):
         return None
     return (found.gamma, found.params) if np.isfinite(at) else None
