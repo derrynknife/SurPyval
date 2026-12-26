@@ -1,0 +1,112 @@
+"""Which written theorem a claim about a fit that is not by maximum likelihood
+rests on: those of the page ``docs/proofs/other_measures.rst``, by number.
+
+A theorem is named only for the families, data and options that its statement
+covers. ``""`` stands for none: the claim is then argued, in the module that
+makes it, and not written out.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+from .parametric.fitters.concave import family_of
+from .parametric.fitters.spacings_proof import _windowed
+
+_PAGE = "proofs/other_measures"
+
+#: A location and a scale, of the age or of its log
+_SEVEN = frozenset(
+    {
+        "Weibull_",
+        "LogNormal_",
+        "LogLogistic_",
+        "Normal_",
+        "Logistic_",
+        "Gumbel_",
+        "GumbelLEV_",
+    }
+)
+#: Those that take an offset
+_LOGS = frozenset({"Weibull_", "LogNormal_", "LogLogistic_"})
+_ONE = frozenset({"Exponential_", "Rayleigh_"})
+_BY_MOMENTS = _SEVEN | {
+    "Uniform_",
+    "Gamma_",
+    "InverseGaussian_",
+    "Beta_",
+    "BirnbaumSaunders_",
+}
+
+
+def named(*numbers: int) -> str:
+    """The name of some theorems, with their page.
+
+    Examples
+    --------
+    >>> from surpyval.univariate._other_theorems import named
+    >>> named(3)
+    'proofs/other_measures: Theorem 3'
+    >>> named(6, 7)
+    'proofs/other_measures: Theorems 6 and 7'
+    """
+    if len(numbers) == 1:
+        return f"{_PAGE}: Theorem {numbers[0]}"
+    *first, last = map(str, numbers)
+    return f"{_PAGE}: Theorems {', '.join(first)} and {last}"
+
+
+def of_spacings(
+    dist: Any,
+    rows: Any,
+    offset: bool,
+    held: bool,
+    window: "tuple[float, float]",
+) -> "tuple[str, str]":
+    """That there is a best product of spacings, or none; and that a fit is
+    it."""
+    family = family_of(dist)
+    failed = bool(rows.ages.size)
+    if _windowed(dist, *window, offset):
+        one = family in _ONE and failed and not (held or offset)
+        return (named(25), named(25)) if one else ("", "")
+    if offset:
+        if held:
+            return "", ""
+        if family in _ONE:
+            two = rows.ages.size > 1
+            return (named(10), named(10)) if two else ("", "")
+        if family not in _LOGS:
+            return "", ""
+        tied = rows.ties[0] > 1 and np.all(rows.left >= rows.ages[0])
+        return named(11 if tied else 12), named(13)
+    if family == "Uniform_":
+        return ("", "") if held else (named(9), named(9))
+    if family in _ONE:
+        return ("", "") if held else (named(8), named(8))
+    if family not in _SEVEN:
+        return "", ""
+    # (with no exact failure there are no made up rows to speak of)
+    return (named(7) if failed and not held else ""), named(6)
+
+
+def of_squares(dist: Any) -> "tuple[str, str]":
+    """That there is a least sum of squares, or none; and that a fit has
+    it."""
+    family = family_of(dist)
+    if family in _ONE:
+        return named(26), named(18)
+    if family in _SEVEN:
+        return named(16), named(18)
+    return (named(17) if family == "Gamma_" else ""), ""
+
+
+def of_moments(dist: Any, offset: bool) -> str:
+    """That the equations of the moments have a solution, or none."""
+    family = family_of(dist)
+    if offset:
+        takes = _LOGS | _ONE | {"Gamma_"}
+        return named(5) if family in takes else ""
+    return named(4) if family in _BY_MOMENTS | _ONE else ""

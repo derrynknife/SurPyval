@@ -4052,91 +4052,643 @@ existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: 
 
 [[row]]
 section = "Other measures"
-models = "Every family with ``how=\"MPS\"``"
-data = "Any that it takes"
+models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MPS\"``"
+data = "Failures at two different ages or more, and any censored units, with no window"
+measure = "MPS"
+exists = "always"
+needs = "Failures at two different ages. Or failures at one age alone, with a unit found failed before that age or still running after it. Where that is a single failure, or there is no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)"
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MPS\")",
+    "sp.Weibull.fit(X, c=C, how=\"MPS\")",
+    "sp.Normal.fit(X, how=\"MPS\")",
+    "sp.GumbelLEV.fit(X, how=\"MPS\")",
+    "sp.Weibull.fit(X, how=\"MPS\", fixed={\"beta\": 2.0})",
+]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MPS\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 5], c=[0, -1], how=\"MPS\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 6",
+    "proofs/other_measures: Theorem 7",
+    "Proofs That a Fit Has a Solution: Theorem 2",
+    "Proofs That a Fit Has a Solution: Theorem 3",
+]
+peaks = [
+    "proofs/other_measures: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 1",
+]
+fit = [
+    "proofs/other_measures: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "BirnbaumSaunders, with ``how=\"MPS\"``"
+data = "Failures alone, or with censored units, with no window"
+measure = "MPS"
+exists = "when proven"
+needs = "No single age can explain every row, and the measure rises from both of the laws that the family tends to: one with half of the units never failing, and one with half failing at once. The slope from each is worked out from the data."
+needs_is = "exact"
+proven = "some"
+on = "Where there is a best answer"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.BirnbaumSaunders.fit(X, how=\"MPS\")",
+]
+just_enough = [
+    "sp.BirnbaumSaunders.fit([4, 5], how=\"MPS\")",
+]
+just_short = [
+    "sp.BirnbaumSaunders.fit([4, 5], c=[0, -1], how=\"MPS\")",
+]
+
+[[row]]
+section = "Other measures"
+models = "Exponential, Rayleigh, with ``how=\"MPS\"``"
+data = "Any with no window"
+measure = "MPS"
+exists = "always"
+needs = "Some unit is known to have failed, and some to have lasted past age 0. One exact failure does both."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Exponential.fit(X, c=C, how=\"MPS\")",
+    "sp.Rayleigh.fit(X, how=\"MPS\")",
+]
+just_enough = [
+    "sp.Exponential.fit([4], how=\"MPS\")",
+]
+just_short = [
+    "sp.Exponential.fit([4, 5], c=[1, 1], how=\"MPS\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 8",
+]
+peaks = [
+    "proofs/other_measures: Theorem 8",
+]
+fit = [
+    "proofs/other_measures: Theorem 6",
+    "proofs/other_measures: Theorem 8",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "Exponential, Rayleigh, with ``how=\"MPS\"`` and an offset"
+data = "Failures at two different ages or more, and any running units"
+measure = "MPS"
+exists = "always"
+needs = "Failures at two different ages."
+needs_is = "enough"
+proven = "yes"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Exponential.fit(X, how=\"MPS\", offset=True)",
+    "sp.Rayleigh.fit(X, how=\"MPS\", offset=True)",
+]
+just_enough = [
+    "sp.Exponential.fit([4, 5], how=\"MPS\", offset=True)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 10",
+]
+peaks = [
+    "proofs/other_measures: Theorem 10",
+]
+fit = [
+    "proofs/other_measures: Theorem 10",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "Uniform, with ``how=\"MPS\"``"
+data = "Failures alone"
+measure = "MPS"
+exists = "always"
+needs = "Failures at two different ages."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Uniform.fit(X, how=\"MPS\")",
+]
+just_enough = [
+    "sp.Uniform.fit([4, 5], how=\"MPS\")",
+]
+just_short = [
+    "sp.Uniform.fit([4, 4], how=\"MPS\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 9",
+]
+peaks = [
+    "proofs/other_measures: Theorem 9",
+]
+fit = [
+    "proofs/other_measures: Theorem 9",
+]
+
+[[row]]
+section = "Other measures"
+models = "Gamma, Gompertz, with ``how=\"MPS\"``"
+data = "Failures at two different ages or more, and any censored units, with no window"
+measure = "MPS"
+exists = "always"
+needs = "Failures at two different ages."
+needs_is = "enough"
+proven = "no"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Gamma.fit(X, how=\"MPS\")",
+    "sp.Gompertz.fit(X, c=C, how=\"MPS\")",
+]
+just_enough = [
+    "sp.Gamma.fit([4, 5], how=\"MPS\")",
+]
+
+[[row]]
+section = "Other measures"
+models = "Weibull, LogNormal, LogLogistic, with ``how=\"MPS\"`` and an offset"
+data = "Three different ages or more, with no window"
+measure = "MPS"
+exists = "when proven"
+needs = "The first failure is not tied, or a unit was found failed before it; and some member spaces the data better than the best law that the family tends to as the offset falls without bound (a Gumbel, Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law."
+needs_is = "exact"
+proven = "some"
+on = "On request, where there is a best answer (``maximum_check()``, about a second)"
+where = ["univariate/parametric/fitters/offset_spacings.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MPS\", offset=True)",
+]
+just_enough = [
+    "sp.Weibull.fit([10, 11, 13, 17, 27.5, 48], how=\"MPS\", offset=True)",
+]
+just_short = [
+    "sp.Weibull.fit([4, 4, 7, 9, 12, 15], how=\"MPS\", offset=True)",
+]
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 11",
+    "proofs/other_measures: Theorem 12",
+]
+fit = [
+    "proofs/other_measures: Theorem 13",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "The other fits with ``how=\"MPS\"``"
+data = "Other families, windows and options"
 measure = "MPS"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MPS\")",
-    "sp.Gamma.fit(X, how=\"MPS\")",
-    "sp.Weibull.fit(X, how=\"MPS\", offset=True)",
+    "sp.Weibull.fit(X, how=\"MPS\", tl=2)",
+    "sp.ExpoWeibull.fit(X, how=\"MPS\")",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MPS")']
 
 [[row]]
 section = "Other measures"
-models = "Every family with ``how=\"MSE\"``"
+models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MSE\"``"
+data = "The first age is that of a failure, and there are failures at two different ages or more"
+measure = "MSE"
+exists = "always"
+needs = "The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's."
+needs_is = "enough"
+none_where = "The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal, LogLogistic and Weibull. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure."
+proven = "yes"
+on = "up to 500 plotted ages as it is fitted; more on request"
+where = ["univariate/parametric/fitters/squares_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MSE\")",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\")",
+    "sp.Normal.fit(X, how=\"MSE\")",
+    "sp.GumbelLEV.fit(X, how=\"MSE\")",
+]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MSE\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 5], c=[-1, 1], how=\"MSE\")",
+]
+peaks = "more than one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 16",
+]
+none = [
+    "proofs/other_measures: Theorem 16",
+]
+fit = [
+    "proofs/other_measures: Theorem 18",
+]
+
+[[row]]
+section = "Other measures"
+models = "Exponential, Rayleigh, with ``how=\"MSE\"``"
 data = "Any that it takes"
+measure = "MSE"
+exists = "always"
+needs = "Some unit is known to have failed."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/squares_proof.py"]
+examples = [
+    "sp.Exponential.fit(X, c=C, how=\"MSE\")",
+    "sp.Rayleigh.fit(X, how=\"MSE\")",
+]
+just_enough = [
+    "sp.Exponential.fit([4], how=\"MSE\")",
+]
+just_short = [
+    "sp.Exponential.fit([4, 5], c=[1, 1], how=\"MSE\")",
+]
+peaks = "more than one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 26",
+]
+fit = [
+    "proofs/other_measures: Theorem 18",
+    "proofs/other_measures: Theorem 26",
+]
+
+[[row]]
+section = "Other measures"
+models = "Gamma, with ``how=\"MSE\"``"
+data = "The first age is that of a failure, and there are failures at two different ages or more"
+measure = "MSE"
+exists = "always"
+needs = "As for the Weibull."
+needs_is = "enough"
+proven = "no"
+where = ["univariate/parametric/fitters/squares_proof.py"]
+examples = [
+    "sp.Gamma.fit(X, how=\"MSE\")",
+]
+just_enough = [
+    "sp.Gamma.fit([4, 5], how=\"MSE\")",
+]
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 17",
+]
+
+[[row]]
+section = "Other measures"
+models = "The other fits with ``how=\"MSE\"``"
+data = "Other families, an offset, and a fixed parameter"
 measure = "MSE"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MSE\")",
-    "sp.Gamma.fit(X, how=\"MSE\")",
+    "sp.Weibull.fit(X, how=\"MSE\", offset=True)",
+    "sp.ExpoWeibull.fit(X, how=\"MSE\")",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MSE")']
 
 [[row]]
 section = "Other measures"
-models = "Every family with ``how=\"MOM\"``"
+models = "Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how=\"MOM\"``"
 data = "Failures"
+measure = "MOM"
+exists = "always"
+needs = "Two different ages; one for the Exponential and the Rayleigh."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/moments_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MOM\")",
+    "sp.Gamma.fit(X, how=\"MOM\")",
+    "sp.LogLogistic.fit(X, how=\"MOM\")",
+    "sp.Exponential.fit(X, how=\"MOM\")",
+]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MOM\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 4], how=\"MOM\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 4",
+]
+peaks = [
+    "proofs/other_measures: Theorem 4",
+]
+
+[[row]]
+section = "Other measures"
+models = "BirnbaumSaunders, with ``how=\"MOM\"``"
+data = "Failures"
+measure = "MOM"
+exists = "when proven"
+needs = "The variance of the ages is above 0 and less than 5 times the square of their mean."
+needs_is = "exact"
+proven = "some"
+on = "Where the moments have a member"
+where = ["univariate/parametric/fitters/moments_proof.py"]
+examples = [
+    "sp.BirnbaumSaunders.fit(X, how=\"MOM\")",
+]
+just_enough = [
+    "sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 70], how=\"MOM\")",
+]
+just_short = [
+    "sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 1, 1, 1000], how=\"MOM\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 4",
+]
+peaks = [
+    "proofs/other_measures: Theorem 4",
+]
+
+[[row]]
+section = "Other measures"
+models = "Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how=\"MOM\"`` and an offset"
+data = "Failures"
+measure = "MOM"
+exists = "when proven"
+needs = "The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure."
+needs_is = "exact"
+proven = "some"
+on = "Where the moments have a member"
+where = ["univariate/parametric/fitters/moments_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MOM\", offset=True)",
+]
+just_enough = [
+    "sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how=\"MOM\", offset=True)",
+]
+just_short = [
+    "sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how=\"MOM\", offset=True)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 5",
+]
+peaks = [
+    "proofs/other_measures: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "The other fits with ``how=\"MOM\"``"
+data = "Other families, and a fixed parameter"
 measure = "MOM"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MOM\")",
-    "sp.Gamma.fit(X, how=\"MOM\")",
+    "sp.ExpoWeibull.fit(X, how=\"MOM\")",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MOM")']
 
 [[row]]
 section = "Other measures"
-models = "Every family with ``how=\"MPP\"``"
+models = "Every family with ``how=\"MPP\"``, without an offset"
 data = "Any that it takes"
 measure = "MPP"
-exists = "not known"
-proven = "no"
-where = []
+exists = "tested"
+needs = "Two of the plotted failures are at different ages; one age for the Exponential and the Rayleigh, whose line passes through 0."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/plot_proof.py"]
 cases = [
     "Weibull[MPP]",
     "LogNormal[MPP]",
 ]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MPP\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 4], how=\"MPP\")",
+]
+peaks = "one"
 
-[[row]]
-section = "Other measures"
-models = "``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``"
-data = "Any that they take"
-measure = "estimating equations"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "AdditiveHazards",
-    "AalenAdditive",
-    "CoxAalen",
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 1",
+]
+peaks = [
+    "proofs/other_measures: Theorem 1",
+]
+fit = [
+    "proofs/other_measures: Theorem 1",
 ]
 
 [[row]]
 section = "Other measures"
-models = "``BuckleyJames``, ``RankAFT``, ``QuantileRegression``"
-data = "Any that they take"
+models = "Weibull, LogNormal, LogLogistic, with ``how=\"MPP\"`` and an offset"
+data = "Any that it takes"
+measure = "MPP"
+exists = "when proven"
+needs = "Failures at three different ages, and an offset whose plot is straighter than that of the ages themselves (the paper of a Gumbel, Normal or Logistic), as it is where that one bends downwards."
+needs_is = "exact"
+proven = "some"
+on = "where there is a best offset, but for a plot whose best is past the age of a unit found failed earlier"
+where = ["univariate/parametric/fitters/plot_proof.py"]
+examples = [
+    "sp.Weibull.fit([10, 11, 13, 17, 27.5, 48], how=\"MPP\", offset=True)",
+]
+just_enough = [
+    "sp.LogNormal.fit([10, 11, 13, 17, 27.5, 48], how=\"MPP\", offset=True)",
+]
+just_short = [
+    "sp.Weibull.fit([10, 14, 16, 17, 17.5, 18], how=\"MPP\", offset=True)",
+]
+peaks = "more than one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 2",
+]
+fit = [
+    "proofs/other_measures: Theorem 3",
+]
+
+[[row]]
+section = "Other measures"
+models = "``AdditiveHazards``"
+data = "Any that it takes, without a penalty"
+measure = "estimating equations"
+exists = "always"
+needs = "At least one event. The root is the only one for the covariates that vary, beyond a combination of the others, among the units at risk; a coefficient of any other is not estimated."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/regression/_measure_proof.py"]
+cases = [
+    "AdditiveHazards",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 19",
+]
+peaks = [
+    "proofs/other_measures: Theorem 19",
+]
+fit = [
+    "proofs/other_measures: Theorem 19",
+]
+
+[[row]]
+section = "Other measures"
+models = "``AalenAdditive``"
+data = "Any that it takes, without a penalty"
+measure = "estimating equations"
+exists = "always"
+needs = "At least one event. The root is the only one for the covariates that vary, beyond a combination of the others, among the units at risk; a coefficient of any other is not estimated."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/regression/_measure_proof.py"]
+cases = [
+    "AalenAdditive",
+]
+
+[[row]]
+section = "Other measures"
+models = "``RankAFT`` with Gehan weights"
+data = "Any that it takes"
+measure = "estimating equations"
+exists = "tested"
+needs = "No covariate, and no combination of them, has its lowest value among all the units at every failure, with some unit above it: as it has where nothing failed in one of two groups. The fit refuses such data."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/regression/_measure_proof.py", "univariate/regression/rank_aft/rank_aft.py"]
+cases = [
+    "RankAFT",
+]
+just_enough = [
+    "sp.RankAFT.fit([1, 2, 3, 4], [[0], [1], [0], [1]], c=[0, 0, 0, 1])",
+]
+just_short = [
+    "sp.RankAFT.fit([1, 2, 3, 4], [[0], [1], [0], [1]], c=[0, 1, 0, 1])",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 20",
+]
+peaks = [
+    "proofs/other_measures: Theorem 20",
+]
+fit = [
+    "proofs/other_measures: Theorem 21",
+]
+
+[[row]]
+section = "Other measures"
+models = "``QuantileRegression``"
+data = "Any that it takes"
+measure = "estimating equations"
+exists = "always"
+proven = "yes"
+on = "at each level that the fit has, given the levels below it"
+where = ["univariate/regression/_measure_proof.py"]
+cases = [
+    "QuantileRegression",
+    "QuantileRegression[portnoy]",
+]
+
+[row.proofs]
+fit = [
+    "proofs/other_measures: Theorem 23",
+]
+
+[[row]]
+section = "Other measures"
+models = "``BuckleyJames``"
+data = "Any that it takes"
+measure = "estimating equations"
+exists = "when proven"
+proven = "some"
+on = "where the fit is at a root, which it says. The equations can have none, or several; no condition on the data is known"
+where = ["univariate/regression/_measure_proof.py"]
+cases = [
+    "BuckleyJames",
+]
+
+[[row]]
+section = "Other measures"
+models = "``CoxAalen``"
+data = "With no additive covariates, or ones that only name groups"
+measure = "estimating equations"
+exists = "always"
+needs = "No multiplicative covariate, or combination of them, has at every failure the highest value among the units at risk in its group, and a higher one than some unit at one. The fit refuses such data."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/regression/_measure_proof.py", "univariate/regression/cox_aalen/cox_aalen.py"]
+examples = [
+    "sp.CoxAalen.fit([1, 2, 3, 4, 5], [[0], [1], [0], [1], [0]], additive=[])",
+]
+just_enough = [
+    "sp.CoxAalen.fit([1, 2, 3, 4], [[1], [0], [1], [0]], additive=[])",
+]
+just_short = [
+    "sp.CoxAalen.fit([1, 2, 3, 4], [[1], [1], [0], [0]], additive=[], c=[0, 0, 1, 1])",
+]
+peaks = "one"
+
+[row.proofs]
+peaks = [
+    "proofs/other_measures: Theorem 22",
+]
+
+[[row]]
+section = "Other measures"
+models = "``CoxAalen``, and ``RankAFT`` with log-rank weights"
+data = "Other additive covariates; any that it takes"
 measure = "estimating equations"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "BuckleyJames",
-    "RankAFT",
+    "CoxAalen",
     "RankAFT[logrank]",
-    "QuantileRegression",
-    "QuantileRegression[portnoy]",
 ]
 
 [[row]]

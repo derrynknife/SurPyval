@@ -168,9 +168,20 @@ def test_a_start_with_room_is_kept():
 
 
 def test_no_start_with_room_is_still_said():
-    # A Normal of sigma 0.01 has no room for a failure 60 of them away
+    # A Gamma of so little spread has no room for the last failure
     with pytest.warns(UserWarning, match="MPS FAILED"):
-        sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+        sp.Gamma.fit([1, 2, 5, 90], how="MPS", fixed={"beta": 100.0})
+
+
+def test_a_best_answer_past_the_doubles_is_reached():
+    # A Normal of sigma 0.01 has no room for a failure 60 of them away, and
+    # the search failed. The log of the product is still a number: next to
+    # -((mu - 1)^2 + (mu - 2)^2 + (mu - 5)^2 + (90 - mu)^2) / (2 sigma^2),
+    # which is highest at the mean of the ages
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+    assert model.params == pytest.approx([24.5, 0.01], abs=1e-5)
 
 
 # -- every parameter fixed ----------------------------------------------------
@@ -194,3 +205,55 @@ def test_every_parameter_fixed(how, offset):
     )
     likelihood = sp.Weibull.fit([3, 8, 9], offset=offset, fixed=fixed)
     assert likelihood.optimizer == model.optimizer
+
+
+@pytest.mark.parametrize(
+    "x, n",
+    [
+        ([16.0, 16.68, 23.95, 36.631], [1, 8, 58, 1]),
+        ([13.77, 15.13, 19.28, 21.143], [1, 1, 54, 1]),
+    ],
+)
+@pytest.mark.parametrize("name", ["LogNormal", "Weibull"])
+def test_an_offset_is_said_to_run_off_only_where_it_does(name, x, n):
+    # Of the first, the search stopped on the ridge at an offset of -510 and
+    # said that there was no finite maximum. A member at -771 is above the
+    # limit law
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = getattr(sp, name).fit(x, n=n, how="MPS", offset=True)
+    found = model.maximum_check()
+    said = any("No finite maximum" in str(w.message) for w in caught)
+    assert found.status == ("none" if said else "proven")
+    if (name, x[0]) == ("LogNormal", 16.0):
+        assert not caught
+        # (the member at -771 in 40 digits, ``test_spacings_proof``)
+        data = [np.array(v) for v in (x, np.zeros(4, int), n)]
+        value = sp.LogNormal.neg_mean_D(
+            data[0] - model.gamma, *data[1:], -np.inf, np.inf, *model.params
+        )
+        assert -value * sum(n) >= -171.10742929564 - 1e-8
+
+
+def test_the_unit_of_the_ages_does_not_decide_the_answer():
+    x, options = np.array([6.0, 5.0, 3.0]), dict(c=[1, 0, 1], n=[2, 3, 3])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        near = sp.Gompertz.fit(x, how="MPS", **options)
+        far = sp.Gompertz.fit(1e4 * x, how="MPS", **options)
+    assert far.sf(1e4 * x) == pytest.approx(near.sf(x), abs=1e-5)
+
+
+def test_an_offset_that_is_not_settled_is_not_said_to_run_off(monkeypatch):
+    from surpyval.univariate.parametric.fitters.offset_spacings import Verdict
+
+    def warned():
+        with pytest.warns(UserWarning) as caught:
+            sp.LogLogistic.fit(
+                [10, 14, 16, 17, 17.5, 18], how="MPS", offset=True
+            )
+        return str(caught[0].message)
+
+    assert "No finite maximum" in warned()
+    monkeypatch.setattr(mps, "best_offset", lambda *a: Verdict(None))
+    assert "No finite maximum" not in warned()

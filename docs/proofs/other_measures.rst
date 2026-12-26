@@ -1,0 +1,1361 @@
+:orphan:
+
+Proofs for the Measures Other Than the Likelihood
+=================================================
+
+This page is about the best answer of a fit by ``how="MPP"``, ``"MOM"``,
+``"MPS"`` or ``"MSE"``, and of the regressions that solve estimating equations.
+For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
+when there is a best answer, how many peaks the measure can have, whether a
+climb gets there, and what proves the fit in hand. A step that is not proven is
+marked **Not proven**, in its place. The last section lists them. Theorems 25
+and 26 were written after the others, and stand where they belong.
+
+"The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
+and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
+the distribution function of a family's standard law, :math:`\varphi` its
+density and :math:`h = \log \varphi`, strictly concave; and :math:`y` is the age
+or its log. *The seven families* are the Weibull, LogNormal, LogLogistic,
+Normal, Logistic, Gumbel and GumbelLEV.
+
+One fact is used again and again.
+
+**Lemma A.** *Let* :math:`w_i > 0`, *and let* :math:`(X_i, Y_i)` *be points of
+which none has a larger* :math:`X` *and a smaller* :math:`Y` *than another. If
+some two points differ in both, then*
+:math:`\sum w_i (X_i - \bar X)(Y_i - \bar Y) > 0`, *with the weighted means.*
+
+*Proof.* With :math:`w = \sum w_i` the sum is :math:`\frac{1}{2 w} \sum_i \sum_j
+w_i w_j (X_i - X_j)(Y_i - Y_j)`, as multiplying out shows. No term is below 0,
+and one is above. :math:`\blacksquare`
+
+If :math:`Y` never falls as :math:`X` rises, and neither is constant, the first
+and the last point differ in both.
+
+
+Probability plots (``MPP``)
+---------------------------
+
+The plotted points are :math:`(X_i, Y_i)`: the age, or its log, and the plotting
+position on the family's scale, :math:`i = 1, \dots, n`. The positions rise
+strictly from one age of failure to the next.
+
+Without an offset
+~~~~~~~~~~~~~~~~~
+
+The line :math:`Y = s X + c` is fitted by
+:math:`S(s, c) = \sum_i (Y_i - s X_i - c)^2`. (With ``rr="x"`` change the names
+of :math:`X` and :math:`Y`.)
+
+**Theorem 1.** *Let there be failures at two different ages.* :math:`S` *has one
+lowest point, no other point with a slope of zero, and there* :math:`s > 0`, *so
+that the line is a member of the family. This holds too if the ages of units
+still running are plotted with the position of the failure before them*
+(``on_d_is_0=True``; *one still running before the first failure has a chance of
+failure of 0, which is at minus infinity on the scale of a family with two
+numbers, and is not plotted*). *For any* :math:`(s, c)` *with residuals*
+:math:`e_i = Y_i - s X_i - c`
+
+.. math::
+
+    S(s, c) - \min S = n \bar e^{\,2}
+    + \frac{\left\{ \sum_i (X_i - \bar X) \, e_i \right\}^2}
+    {\sum_i (X_i - \bar X)^2} .
+
+*With failures at one age no single member is best. For the Exponential and the
+Rayleigh, whose line goes through the origin,* :math:`Y = s X`, *failures at one
+age above 0 are enough for all of this, with*
+:math:`S(s) - \min S = (\sum X_i e_i)^2 / \sum X_i^2`.
+
+*Proof.* *Two ages.* Changing :math:`(s, c)` changes :math:`e` by a mix of the
+vectors :math:`(1, \dots, 1)` and :math:`(X_i - \bar X)_i`. These are at right
+angles, and neither is 0 with two different ages. The least of :math:`|e|^2`
+over such changes is reached once, by taking away the parts of :math:`e` along
+the two. The squares of those parts are the right side. The best :math:`s` is
+:math:`\sum (X_i - \bar X)(Y_i - \bar Y) / \sum (X_i - \bar X)^2`, above 0 by
+Lemma A.
+
+*One age.* If only the failures are plotted, the second vector is 0, and every
+line through one point of the plot is as good. If units still running are
+plotted beside them all positions are the same: the best line has :math:`s = 0`,
+which is no member, or with ``rr="x"`` every line through the mean point is as
+good. The fit is refused.
+
+*Through the origin.* :math:`S` is a parabola in :math:`s`, with one lowest
+point at :math:`s = \sum X_i Y_i / \sum X_i^2`. The positions of these families
+are minus the log of a chance of survival, or its root. That of a failure is
+above 0, and that of a unit still running is 0 (before the first failure) or
+above. The :math:`X_i` are above 0. So :math:`\sum X_i Y_i > 0` and
+:math:`s > 0`. The difference is completing the square. :math:`\blacksquare`
+
+*An offset of the Exponential and the Rayleigh.* The line is that of Theorem 1
+against the age, and the offset is where it crosses 0, :math:`\gamma = -c / s`.
+If that is not below :math:`E`, the earliest age by which some unit is known to
+have failed, there is no best offset. For the lines with :math:`s E + c > 0` are
+a half plane without its edge, the only point with a slope of zero is outside,
+and so the best point of the closed half plane is on the edge.
+
+There is nothing to climb: the line is a formula. The equation is also the
+ceiling for the fit in hand, exact but for rounding.
+
+With an offset
+~~~~~~~~~~~~~~
+
+For a Weibull, LogNormal or LogLogistic :math:`X_i = \log(x_i - \gamma)`. The
+fit takes the offset :math:`\gamma` at which the correlation :math:`r(\gamma)`
+of :math:`X` and :math:`Y` is highest, and then the line of Theorem 1. The
+offset has to be below :math:`E`, the earliest age by which some unit is known
+to have failed. So :math:`E = x_1`, the first plotted age, or is less.
+
+Let :math:`m > E` be one of the ages, :math:`d_i = x_i - m` and
+:math:`s = 1 / (m - \gamma)`. Then
+:math:`(\log(x_i - \gamma) - \log(m - \gamma)) / s` is
+
+.. math::
+
+    y_s(d_i) = \frac{\log(1 + s d_i)}{s} = \int_0^{d_i} \frac{dv}{1 + s v} ,
+    \qquad y_0(d) = d .
+
+A correlation does not see a shift or a stretch. So :math:`r(\gamma)` is that of
+:math:`u(s) = (y_s(d_i))_i` and :math:`Y`, and it is continuous in :math:`s`
+from 0 to :math:`1 / (m - E)`. At :math:`s = 0`, where :math:`\gamma = -\infty`,
+it is :math:`r_0`, the correlation of :math:`Y` with the ages themselves.
+
+**Theorem 2.** *Let there be plotted failures at three different ages or more.*
+
+1. *If* :math:`E = x_1` *there is a best offset if and only if some offset has*
+   :math:`r(\gamma) \ge r_0`.
+2. *If* :math:`E < x_1` *there is one if and only if some offset has*
+   :math:`r(\gamma) \ge \max(r_0, r(E))`.
+3. *Enough for 1: the least-squares parabola* :math:`Y \approx A + B x + C x^2`
+   *through the plot against the ages themselves has* :math:`C < 0`. *The plot
+   bends down.*
+
+*In each case the best line has a slope above 0.*
+
+*Proof.* The offsets are the :math:`s` in :math:`(0, 1/(m - E))`, and :math:`r`
+is continuous there. So its least upper bound is reached, or is the limit at one
+of the two ends. At :math:`s = 0` the limit is :math:`r_0`. If :math:`E < x_1`
+the limit at the other end is :math:`r(E)`. That proves 2. (If the bound is a
+limit's, and some offset is as good, that offset is best.)
+
+*The other end for* :math:`E = x_1`. Put
+:math:`\varepsilon = 1 / |\log(x_1 - \gamma)|`, which goes to 0. Let :math:`I_i`
+be 1 at the first age and 0 at the later ones, whose set is :math:`B`. Then
+:math:`\varepsilon X = -I + \varepsilon w`, where :math:`w` is 0 at the first
+age and :math:`\log(x_i - x_1)` in :math:`B`, but for an error of the order of
+:math:`e^{-1/\varepsilon}`. Let :math:`v` be :math:`Y` about its mean and
+:math:`u_0` be :math:`-I` about its mean. The slope of the cosine of the angle
+of :math:`u_0 + \varepsilon w` and :math:`v` at :math:`\varepsilon = 0` is
+:math:`\langle w', v \rangle / (|u_0| \, |v|)`, with :math:`w'` what is left of
+:math:`w` when its parts along the constant vector and along :math:`I` are taken
+away. These two span the vectors that are constant at the first age and constant
+on :math:`B`. So :math:`w'` is 0 at the first age and :math:`w` less its mean
+over :math:`B` on :math:`B`, and
+
+.. math::
+
+    \langle w', v \rangle = \sum_{i \in B} \left( \log(x_i - x_1) - \text{mean}
+    \right) \left( Y_i - \bar Y_B \right) > 0
+
+by Lemma A, as :math:`B` has two different ages. So :math:`r` rises as the
+offset leaves the first failure, and its least upper bound is not the limit
+there. That leaves :math:`s = 0`, which proves 1.
+
+*3.* The slope of :math:`y_s(d)` in :math:`s` at 0 is :math:`-d^2 / 2`. As
+above, the slope of :math:`r` at 0 has the sign of
+:math:`-\langle (d^2)', v \rangle`, with :math:`(d^2)'` what is left of
+:math:`d^2` when its parts along the constant vector and :math:`d` are taken
+away, not 0 with three ages. The coefficient of the parabola is
+:math:`C = \langle (d^2)', v \rangle / |(d^2)'|^2`, the same as against
+:math:`x`. If it is below 0, :math:`r` rises from :math:`r_0`, and some offset
+is above it.
+
+*The slope.* :math:`r_0 > 0` by Lemma A, so the best :math:`r` is above 0.
+:math:`\blacksquare`
+
+With two different ages :math:`X` takes two values, whatever the offset, and
+another offset only shifts and stretches it. So the correlation is the same for
+all, and all are equally good.
+
+**How many peaks.** *More than one; the most is not known.* Failures at 0.4,
+0.5, 9.5, 209.4, 351.4 and 837.2 on a LogLogistic plot, with the positions
+:math:`(i - 0.3)/(n + 0.4)`, give a correlation with three peaks: 0.93343 at an
+offset of -67.1, 0.94243 at -0.436 and 0.94699 at 0.392, with 0.93322 and
+0.94204 at the lowest points between them. **Convergence** is therefore false: a
+climb can stop at a lower peak.
+
+**Theorem 3.** (The fit in hand.) *Take a piece* :math:`[s_0, s_1]` *of the*
+:math:`s`, *of length* :math:`T`. *Let* :math:`A` *be* :math:`u(s_0)` *and*
+:math:`B` *be* :math:`u(s_1) - u(s_0)`, *each about its mean. Let* :math:`R`
+*have the elements* :math:`\frac{T}{4} | y'_{s_1}(d_i) - y'_{s_0}(d_i) |`, *as
+they are: no mean is taken from* :math:`R`, *and* :math:`|R|` *is its plain
+length. Let* :math:`\theta` *be the least angle between* :math:`Y`, *about its
+mean, and* :math:`A + k B`, :math:`0 \le k \le 1`, *and* :math:`\ell` *the least
+length of* :math:`A + k B`. *If* :math:`|R| < \ell`, *then on the whole piece*
+
+.. math::
+
+    r \le \cos \max \left( 0, \; \theta - \arcsin \frac{|R|}{\ell} \right) .
+
+*Proof.* :math:`1 / (1 + s v)` is convex in :math:`s` for each :math:`v`. So
+:math:`y_s(d)` is convex in :math:`s` for :math:`d > 0`, and concave for
+:math:`d < 0`, where the integral runs backwards. A convex function :math:`g` on
+:math:`[0, T]` is above its tangents at both ends, so its chord is above it by
+at most
+
+.. math::
+
+    \left( 1 - \frac{t}{T} \right) \left( -g'(0) \, t \right) + \frac{t}{T} \,
+    g'(T) (T - t) = \frac{t (T - t)}{T} \left( g'(T) - g'(0) \right) \le
+    \frac{T}{4} \left( g'(T) - g'(0) \right) .
+
+So :math:`u(s)` is within :math:`R`, element by element, of :math:`A + k B` with
+:math:`k = (s - s_0)/T`, and taking its mean away does not lengthen that
+difference, so it is at most :math:`|R|` long. (About its mean :math:`R` would
+be shorter, and would not do.) A vector of length :math:`\ell` or more that is
+moved by at most :math:`|R|` turns by at most :math:`\arcsin(|R| / \ell)`.
+Angles add up. :math:`\blacksquare`
+
+The angle :math:`\theta` has a formula. With :math:`p, b` the products of
+:math:`A, B` with :math:`Y / |Y|`, and :math:`q, \rho, t` those of :math:`A`
+with :math:`A`, :math:`A` with :math:`B` and :math:`B` with :math:`B`, the slope
+of the cosine in :math:`k` has the sign of
+:math:`(b q - p \rho) + k (b \rho - p t)`, which is 0 at one :math:`k` only. The
+highest cosine is there or at an end.
+
+*The last piece, up to* :math:`E = x_1`. Every :math:`y_s(d)` falls as :math:`s`
+rises, since its slope is :math:`-\int_0^d v / (1 + s v)^2 dv`. So here the
+element of the first age is that at :math:`s_0` less some :math:`k \ge 0`, and
+every other one moves by at most :math:`|u(s_1) - u(s_0)|`. The same argument
+holds with :math:`B` the direction :math:`-I`, all :math:`k \ge 0`, and
+:math:`R` those moves, again as they are.
+
+*What the code does.* The pieces cover all :math:`s` from 0 to the end. A piece
+whose ceiling is above the best offset met by more than :math:`5 \cdot 10^{-8}`
+is halved. When none is left, no offset has a correlation higher than the best
+one met by more than that, and the fit's is within :math:`1.5 \cdot 10^{-7}`. If
+the best one met is also above both ends, Theorem 2 gives existence.
+
+*That there is none.* The slope of :math:`r` in :math:`s` has the sign of
+:math:`N(s) = \langle u', v \rangle |u|^2 - \langle u, v \rangle \langle u, u'
+\rangle`, with :math:`|v| = 1`. On a first piece :math:`[0, s_1]` each element
+of :math:`u` and of :math:`u'` goes one way, so :math:`u` moves by at most
+:math:`d_1 = |u(s_1) - u(0)|` and :math:`u'` by at most
+:math:`d_2 = |u'(s_1) - u'(0)|`, both plain lengths, with no mean taken away.
+With :math:`U = |u(0)| + d_1` and :math:`V = |u'(0)| + d_2` the first product
+changes by at most :math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
+:math:`N(0) + 2 d_2 U^2 + 4 d_1 U V < 0`, :math:`r` falls all over the piece and
+is below :math:`r_0` there. With every other piece's ceiling below :math:`r_0`,
+no offset is best.
+
+**Not proven:** how far rounding can move these ceilings. They are worked out
+from sums of numbers with some 15 correct digits, so that it is of the order of
+:math:`10^{-15}`. The code says that there is none only where they are below
+:math:`r_0` by more than :math:`10^{-11}`.
+
+
+Moments (``MOM``)
+-----------------
+
+The sample has no censored units. :math:`m`, :math:`v` and :math:`g` are its
+mean, variance and skewness, with :math:`v > 0`. The equations ask for a member
+with the same moments, as many as there are free parameters.
+
+Without an offset
+~~~~~~~~~~~~~~~~~
+
+**Theorem 4.** *If the ages are not all the same, the equations of the mean and
+the variance have exactly one solution for*
+
+1. *the Normal, Logistic, Gumbel, GumbelLEV and Uniform;*
+2. *the Gamma and InverseGaussian on ages above 0, the LogNormal (whose
+   equations are of the log of the age), and the Beta on ages inside (0, 1);*
+3. *the Weibull and the LogLogistic on ages above 0.*
+
+*For the BirnbaumSaunders, on ages above 0 that are not all the same, they have
+one if* :math:`v < 5 m^2`, *and none otherwise. With six units or fewer it is
+always so. For the Exponential and the Rayleigh the equation of the mean has
+exactly one solution on any ages above 0, also if they are all the same.*
+
+*Proof.* *1.* The mean is :math:`\mu + \sigma e` and the variance
+:math:`\sigma^2 V`, with fixed :math:`e` and :math:`V > 0`. The second gives
+:math:`\sigma`, the first then :math:`\mu`. (A Uniform's are
+:math:`m \mp \sqrt{3 v}`.)
+
+*2.* The Gamma has :math:`\alpha = m^2 / v`, the InverseGaussian
+:math:`\lambda = m^3 / v`. A Beta with the mean :math:`m` has the variance
+:math:`m (1 - m) / (a + b + 1)`, so that :math:`a + b = m (1 - m) / v - 1`. This
+is above 0, as :math:`v + m^2`, the mean of the :math:`x_i^2`, is below the mean
+of the :math:`x_i`. The LogNormal's equations are those of a Normal.
+
+*3.* *Weibull.* With :math:`u = 1 / \beta`,
+
+.. math::
+
+    1 + \frac{v}{m^2} = \frac{\Gamma(1 + 2 u)}{\Gamma(1 + u)^2} .
+
+The slope of its log is :math:`2 \{ \psi(1 + 2u) - \psi(1 + u) \} > 0`, as
+:math:`\psi` rises. It is 1 at :math:`u = 0`. It is also :math:`1 / \{ (2u + 1)
+\int_0^1 (t (1 - t))^u dt \} \ge 4^u / (2 u + 1)`, which has no limit. So each
+value above 1 is taken once. The mean then gives the scale.
+
+*LogLogistic.* :math:`E X^k = \alpha^k \, k w / \sin(k w)` with
+:math:`w = \pi / \beta`, for :math:`k w < \pi`. So
+:math:`1 + v / m^2 = \tan(w) / w` for :math:`w` in :math:`(0, \pi / 2)`. Its
+slope has the sign of :math:`w - \sin w \cos w > 0`, and it goes from 1 to
+infinity.
+
+*BirnbaumSaunders.* With :math:`a = \alpha^2` the mean is
+:math:`\beta (1 + a / 2)` and the variance :math:`\beta^2 a (1 + 5 a / 4)`. The
+slope of :math:`v / m^2 = a (1 + 5a/4) / (1 + a/2)^2` has the sign of :math:`(1
++ 5a/2)(1 + a/2) - a (1 + 5a/4) = 1 + 2a > 0`. It goes from 0 to
+:math:`(5/4) / (1/4) = 5` and does not reach it. For :math:`n` ages above 0
+:math:`\sum x_i^2 < (\sum x_i)^2`, so that :math:`v + m^2 < n m^2`: with
+:math:`n \le 6`, :math:`v < 5 m^2`.
+
+*One parameter.* The mean is :math:`1 / \lambda` (Exponential) or
+:math:`\sigma \sqrt{\pi / 2}` (Rayleigh), which takes each value above 0 once.
+:math:`\blacksquare`
+
+The solution of a Uniform need not reach over all the ages. The equations do not
+ask for it.
+
+With an offset
+~~~~~~~~~~~~~~
+
+**Lemma B (van Zwet).** *Let* :math:`X` *have a density above 0 on an interval
+and none outside it, and a finite third moment, and let* :math:`k` *be
+increasing and convex on the interval and not a straight line, with*
+:math:`k(X)` *of finite third moment. Then* :math:`k(X)` *is more skewed than*
+:math:`X`.
+
+*Proof.* Shifting and stretching change nothing, so let :math:`X` and
+:math:`k(X)` both have mean 0 and variance 1. The function
+:math:`\delta(x) = k(x) - x` is convex, not 0 throughout, with
+:math:`E \delta(X) = 0`, so it changes sign. Suppose it did so only once, at
+:math:`c`. As :math:`k(x) + x` increases,
+:math:`\delta(x) \{ k(x) + x - k(c) - c \}` would have one sign, and
+
+.. math::
+
+    0 = E \left[ k(X)^2 - X^2 \right] = E \left[ \delta(X) \{ k(X) + X \} \right]
+    = E \left[ \delta(X) \{ k(X) + X - k(c) - c \} \right] \ne 0 .
+
+So it changes sign twice, at some :math:`c_1 < c_2`, and is above 0 outside them
+and below 0 between, as it is convex. Let :math:`F` and :math:`H` be the
+distribution functions of :math:`X` and :math:`k(X)`. As :math:`H(k(y)) = F(y)`
+and :math:`k(c_i) = c_i`, :math:`F - H` is at least 0 outside :math:`[c_1, c_2]`
+and at most 0 between. Integrating by parts, equal means and variances say that
+:math:`\int (F - H) dx = \int x (F - H) dx = 0`, so
+
+.. math::
+
+    E \left[ k(X)^3 \right] - E \left[ X^3 \right] = 3 \int x^2 (F - H) \, dx
+    = 3 \int (x - c_1)(x - c_2)(F - H) \, dx > 0 . \qquad \blacksquare
+
+**Theorem 5.** *Let the ages not all be the same, and let* :math:`g_0` *be 0 for
+the LogNormal, LogLogistic and Gamma, and the skewness of the Gumbel of smallest
+values,* :math:`-12 \sqrt 6 \, \zeta(3) / \pi^3 = -1.1395`, *for the Weibull.
+The equations of the mean, the variance and the skewness have exactly one
+solution with an offset if* :math:`g > g_0`, *and none otherwise. For the
+Exponential and the Rayleigh those of the mean and the variance always have
+exactly one: it starts at* :math:`m - \sqrt v` *and at*
+:math:`m - \sqrt{v \pi / (4 - \pi)}`.
+
+*So there is a member with the sample's moments that starts before the first
+failure if and only if there is a solution and its offset, a formula of*
+:math:`m`, :math:`v` *and* :math:`g`, *is below the first age.*
+
+*Proof.* The offset moves the mean alone, and the scale does not change the
+skewness. So the skewness has to give the shape, the variance then the scale and
+the mean the offset.
+
+*The skewness rises strictly.* The laws of scale 1 are :math:`W^u` with
+:math:`W` a unit Exponential and :math:`u = 1/\beta` (Weibull),
+:math:`e^{\sigma N}` with :math:`N` a unit Normal, and :math:`e^{u L}` with
+:math:`L` a unit Logistic and :math:`u = 1 / \beta < 1/3`, which the third
+moment needs. That of a larger :math:`u` is a power above 1 of that of a smaller
+one: increasing, convex and not a line. Lemma B applies. A Gamma's skewness is
+:math:`2 / \sqrt \alpha`.
+
+*It starts from* :math:`g_0`. Let :math:`T` be the law for :math:`u = 1`. As
+:math:`u \to 0`, :math:`(T^u - 1) / u \to \log T`, and it is at most
+:math:`|\log T| (1 + T^u)` in size, whose third moment stays bounded. So the
+skewness tends to that of :math:`\log T`: a Gumbel of smallest values, a Normal
+or a Logistic, the last two symmetrical.
+
+*It has no upper limit.* A LogNormal's is
+:math:`(e^{\sigma^2} + 2) \sqrt{e^{\sigma^2} - 1}`. A LogLogistic's third moment
+grows without limit as :math:`u \to 1/3`, and its first two do not. For the
+Weibull write :math:`M_k = \Gamma(1 + k u)`.
+:math:`M_1^2 / M_2 \le (2 u + 1) / 4^u \to 0`, as in Theorem 4. By Stirling's
+formula :math:`M_3 / M_2^{3/2}` grows like :math:`(3/2)^{3u} u^{-1/4}`. The
+skewness is :math:`(M_3 - 3 M_1 M_2 + 2 M_1^3) / (M_2 - M_1^2)^{3/2}`, and grows
+with it.
+
+It is continuous in :math:`u`, so each value above :math:`g_0` is taken once,
+and no other. The Exponential's mean and standard deviation above its offset are
+equal; a Rayleigh's are in the ratio :math:`\sqrt{\pi / (4 - \pi)}`.
+:math:`\blacksquare`
+
+Failures at 2, 4 and 4 have :math:`m - \sqrt v = 2.391`: the only Exponential
+with their mean and variance starts after the first of them. Failures at 1 and 3
+have :math:`m - \sqrt v = 1`, the first failure itself. That Exponential does
+give them both a density. Whether the offset is below, at or above the first age
+cannot be told there after rounding, and the code says "not known".
+
+**How many peaks.** The equations have one solution at most. What the search
+lowers is the sum of the squared differences of the moments. **Not proven:**
+that this has no other low point, so that a search gets to the solution
+(**convergence**).
+
+**The fit in hand.** The mismatch of the moments is worked out at the fit, and
+the fit is called proven where a solution exists and the sum of the squared
+differences is at most :math:`10^{-6}`, in standard deviations and their powers.
+**Not proven:** how far the parameters can then be from those of the solution.
+
+
+Spacings (``MPS``)
+------------------
+
+Let the exact failures be at the ages :math:`x_1 < \dots < x_k`, :math:`n_j` of
+them at :math:`x_j`. The measure is the sum of
+
+- :math:`\log F(x_1)`, :math:`\log \{ F(x_{j+1}) - F(x_j) \}` for :math:`j < k`,
+  and :math:`\log \{ 1 - F(x_k) \}`;
+- :math:`(n_j - 1) \log f(x_j)`;
+- :math:`\log \{ 1 - F \}` for each unit still running and :math:`\log F` for
+  each found failed.
+
+**Theorem 6.** *This is the log-likelihood of made-up rows: one unit found
+failed at* :math:`x_1`, *one that failed between each two neighbours, one still
+running at* :math:`x_k`, :math:`n_j - 1` *exact failures at* :math:`x_j`, *and
+the censored units as they are.*
+
+*Proof.* Term by term. :math:`\blacksquare`
+
+So whatever is proven of the likelihood of every data set holds of the spacings.
+
+Without an offset
+~~~~~~~~~~~~~~~~~
+
+**Theorem 7.** *For the seven families, with some exact failure:*
+
+1. *With failures at two different ages there is exactly one best answer.*
+2. *With two or more failures, all at one age* :math:`x`, *there is one if some
+   unit was found failed before* :math:`x` *or was still running after it.
+   Otherwise there is none.*
+3. *With one failure, at* :math:`x`, *let* :math:`\bar u` *be the mean*
+   :math:`y` *of the failure and the units found failed, and* :math:`\bar v`
+   *that of the failure and the units still running. There is exactly one best
+   answer if some unit was found failed before* :math:`x` *or still running
+   after it, and also* :math:`\bar u > \bar v`. *There is a whole line of them
+   if every unit is at* :math:`x`. *Otherwise there is none.*
+
+*Proof.* *1.* The made-up rows have a range with two finite ends. A time that
+explains every row is at most :math:`x_1`, for the unit found failed there, and
+at least :math:`x_k`, for the one still running. There is none, and Theorem 2 of
+the likelihood page applies. *2.* The rows have an exact failure at :math:`x`,
+so :math:`x` is the only time that could explain them all. It does unless some
+unit was found failed before it or was still running after it. Theorem 2 again.
+*3.* Every row is found failed or still running, with one of each at :math:`x`.
+A time that explains them can only be :math:`x`, and Theorem 3 of the likelihood
+page applies: if :math:`x` does not explain every row the condition is on the
+means. If it does, no point is the highest, unless every end is :math:`x`: the
+measure then depends on :math:`F(x)` alone, and is highest wherever that is the
+share of the rows that were found failed. :math:`\blacksquare`
+
+**One peak and convergence.** By Theorem 1 of the likelihood page the measure is
+strictly concave unless every row ends at one age. So there is one peak at most,
+and a climb reaches it from any start in cases 1 and 2, and in case 3 from any
+start better than every flat law (Theorem 4 there). **The fit in hand** is
+proven by Theorems 5 and 6 there, on the made-up rows.
+
+**Theorem 8.** *For the Exponential and the Rayleigh there is a best answer if
+and only if some unit is known to have failed (exactly or by some age) and some
+unit to have lasted past an age above 0, as one exact failure at an age above 0
+shows of both. There is then exactly one, the only peak. (A unit known to have
+failed by age 0 is refused.)*
+
+*Proof.* Let :math:`y` be the age, or half its square, and :math:`\lambda > 0`
+with :math:`1 - F = e^{-\lambda y}`. Among the made-up rows of Theorem 6 a unit
+found failed adds :math:`\log(1 - e^{-\lambda y})`, one still running
+:math:`-\lambda y`, a range from :math:`p` to :math:`q`
+:math:`-\lambda p + \log(1 - e^{-\lambda (q - p)})`, and an exact failure
+:math:`\log \lambda - \lambda y` and a constant. All are concave in
+:math:`\lambda`. An exact failure gives a row found failed and one still
+running, both at its age.
+
+*If both are there.* The row found failed is strictly concave, and goes to
+:math:`-\infty` as :math:`\lambda \to 0`, while no other term grows. As
+:math:`\lambda \to \infty` the row still running past :math:`y > 0` adds
+:math:`-\lambda y`, and nothing else grows faster than :math:`\log \lambda`. So
+there is a highest point, and only one.
+
+*If not,* there is no exact failure. If no unit is known to have failed, the
+measure is :math:`-\lambda` times a sum of ages: it rises as
+:math:`\lambda \to 0`, or is 0 throughout. If none is known to have lasted past
+an age above 0, every row that says anything is one found failed, and rises with
+:math:`\lambda`. :math:`\blacksquare`
+
+**Theorem 9.** *For a Uniform on* :math:`N` *failures alone, with the range*
+:math:`r > 0`, *there is exactly one best answer: it reaches*
+:math:`r / (N - 1)` *beyond the first and the last age.*
+
+*Proof.* With :math:`p` and :math:`q` the room before the first and after the
+last, the measure is a constant and
+:math:`\log p + \log q - (N + 1) \log(r + p + q)`: each of the spacings and tied
+densities has the width once in its denominator, and there are :math:`N + 1` of
+them. For a given :math:`t = p + q`, :math:`p q` is highest where :math:`p = q`.
+The slope in :math:`t` of :math:`2 \log(t / 2) - (N + 1) \log(r + t)` is
+:math:`2 / t - (N + 1) / (r + t)`, above 0 below :math:`t = 2 r / (N - 1)` and
+below 0 above it. :math:`\blacksquare`
+
+That formula also gives the exact distance of any fit from the best, where no
+window was given. With all the failures at one age there is no best Uniform if
+:math:`N > 1`, as the measure is :math:`(1 - N) \log t` along :math:`p = q`, and
+a whole line of them if :math:`N = 1`.
+
+**Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be
+seen only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age,
+or half its square, and* :math:`y_l < y_r \le \infty` *its values at the two
+ends, and let there be some exact failure inside. The measure has one peak at
+most. If* :math:`y_r = \infty` *there is exactly one best answer. If not, there
+is exactly one if the mean, over the made-up rows, of the middle of the range
+of* :math:`y` *that each row allows is below* :math:`(y_l + y_r) / 2`, *and none
+otherwise.*
+
+*Proof.* With :math:`W = y_r - y_l` and :math:`k(w) = \log(1 - e^{-\lambda w})`,
+a range from :math:`p` to :math:`q` inside the window adds
+:math:`-\lambda (p - y_l) + k(q - p) - k(W)`, and an exact failure
+:math:`\log \lambda - \lambda (y - y_l) - k(W)`. The second derivative of
+:math:`k(w)` in :math:`\lambda` is
+
+.. math::
+
+    - \frac{1}{\lambda^2} \, m(\lambda w) , \qquad m(x) = \left( \frac{x / 2}{\sinh(x / 2)} \right)^2 ,
+
+and :math:`m` falls from 1 to 0. So that of a range is :math:`-\{ m(\lambda (q -
+p)) - m(\lambda W) \} / \lambda^2 < 0` for :math:`q < \infty`, as
+:math:`q - p < W`. (For :math:`q = y_r = \infty` it is 0.) That of an exact
+failure :math:`-\{ 1 - m(\lambda W) \} / \lambda^2 < 0`. The row of the first
+failure is a range with finite ends, so the sum is strictly concave.
+
+As :math:`\lambda \to \infty` it goes to :math:`-\infty`: a range adds
+:math:`-\lambda (p - y_l)` or less but for something that goes to 0, and the
+made-up row still running at the last failure has :math:`p > y_l`; the exact
+failures add no more than multiples of :math:`\log \lambda`. As
+:math:`\lambda \to 0` with :math:`y_r = \infty`, a range with two finite ends
+has a chance that goes to 0, and the row of the first failure is one; nothing
+grows. So there is a highest point. With :math:`y_r` finite, :math:`k(w) =
+\log(\lambda w) - \lambda w / 2 + O(\lambda^2)`, and each row's slope at
+:math:`\lambda = 0` is :math:`-(p - y_l) - (q - p) / 2 + W / 2`: the middle of
+the window less the middle of the row. The measure is concave down to 0. If the
+sum of those slopes is above 0 it rises from there, and has a highest point; if
+not it falls all the way. :math:`\blacksquare`
+
+The code does not use that condition. It proves the fit in hand, by the planes,
+and then there is a best answer.
+
+*A parameter held at a value.* The members left are those on a line of the
+:math:`(a, b)` for each family above but the Uniform, or a part of one: a held
+:math:`\beta` or :math:`\sigma` fixes :math:`b`, and a held :math:`\mu` or
+:math:`\log \alpha` gives :math:`a = \mu b`. A concave function on a line is
+concave, so Theorems 5 and 6 of the likelihood page prove the fit on that line.
+When there is a best answer with a parameter held is not proven on this page.
+
+For the BirnbaumSaunders, Gamma, Beta and Gompertz, Theorem 6 hands the question
+to the likelihood of the made-up rows. This page adds nothing for them.
+
+An Exponential or a Rayleigh with an offset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Theorem 10.** *With failures at two different ages there is exactly one best
+answer, the only peak.*
+
+*Proof.* Write :math:`z = b (x - \gamma) = b x - a` with :math:`b > 0`. The law
+of :math:`z` has the density :math:`e^{-z}`, or :math:`z e^{-z^2 / 2}`, on
+:math:`z > 0`, and both have a concave log there. The parameters have
+:math:`z > 0` at the first age :math:`t_0` by which some unit is known to have
+failed. That is a convex set of :math:`(a, b)`. On it every row is concave, by
+the first part of the proof of Lemma 1 of the likelihood page, and so is a unit
+still running, which adds :math:`-\max(z, 0)`, or minus half its square.
+
+*There is a highest point.* Take a sequence that leaves every closed and bounded
+set of these parameters. Let :math:`z_1` and :math:`z_k` belong to the first and
+the last failure. If :math:`b \to \infty` on a part of it, then
+:math:`z_k \ge b (x_k - x_1)`, and the last row adds :math:`-z_k` or less. The
+tied failures add at most multiples of :math:`\log b`, so the sum goes to
+:math:`-\infty`. If :math:`b \to 0`, a range between two failures has a chance
+of at most a constant times :math:`b`, whose log goes to :math:`-\infty`, and
+nothing grows. If :math:`b` stays between two numbers above 0 and
+:math:`\gamma \to -\infty`, then :math:`z_k \to \infty`, and the last row goes
+to :math:`-\infty`. If :math:`\gamma \to t_0`, the chance of failure by
+:math:`t_0` goes to 0, and it bounds some row's.
+
+*Only one.* Suppose that halfway between two points the measure is the mean of
+its values there. Then so is each row. For the Rayleigh the log of the density
+is strictly concave, and Lemma 1 gives the same :math:`z` at two ages. For the
+Exponential the first row, :math:`\log(1 - e^{-z_1})`, gives the same
+:math:`z_1`, and the next, :math:`-z_1 + \log(1 - e^{-b (x_2 - x_1)})`, the same
+:math:`b`. :math:`\blacksquare`
+
+A climb reaches it from any start, by the proof of Theorem 4 of the likelihood
+page, if it is at a point where the measure is smooth. An Exponential's best
+offset can be the age of a unit still running, where there is a kink. **The fit
+in hand** there: for any :math:`0 \le \lambda \le 1`,
+:math:`-\max(z, 0) \le -\lambda z`, and the two are equal at :math:`z = 0`. With
+:math:`-\lambda z` in its place the measure is no lower anywhere, smooth and
+concave. For the :math:`\lambda` that makes its slope 0 at the fit, the fit is
+its highest point, and so the measure's.
+
+A Weibull, LogNormal or LogLogistic with an offset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Now :math:`z = \alpha + \beta \log(x - \gamma)`, where :math:`\beta > 0` is the
+slope. Let :math:`t_0` be the earliest age by which some unit is known to have
+failed, so that :math:`\gamma < t_0 \le x_1`.
+
+**Theorem 11.** *If two or more units failed at the first age* :math:`x_1` *and
+none was found failed before it, the measure has no upper limit, and there is no
+best answer.*
+
+*Proof.* Let :math:`x_1 - \gamma = \varepsilon \to 0` with
+:math:`L = |\log \varepsilon|`, :math:`\beta = 1 / L` and :math:`\alpha = 0`.
+Then :math:`z` is -1 at :math:`x_1` and tends to 0 at every later age. The
+chance of failure by :math:`x_1` is fixed, and that between :math:`x_1` and
+:math:`x_2` and that of lasting past :math:`x_k` tend to numbers above 0. The
+other spacings, and the densities at later ties, are at least a constant over
+:math:`L`. So the measure is at least :math:`-C \log L - C`, with a constant
+:math:`C`, and the ties at :math:`x_1`. Each of these adds :math:`\log \{
+\varphi(-1) \beta / \varepsilon \} = L - \log L + \log \varphi(-1)`. :math:`L`
+beats its logarithm. (If :math:`x_1` is the only age of failure the same holds,
+with fewer terms.) :math:`\blacksquare`
+
+As in the section on plots put :math:`s = 1 / (m - \gamma)` and
+:math:`z = a + b \, y_s(x - m)`, so that :math:`\beta = b / s`. At
+:math:`s = 0`, :math:`z = a + b (x - m)`: a Gumbel, a Normal or a Logistic, the
+*limit laws*. By Theorem 7 the best of them exists if there are failures at two
+ages. Let :math:`M_0` be its measure.
+
+**Theorem 12.** *Let there be failures at two different ages or more, and three
+different ages among those of the failures and* :math:`t_0`. *Let the case of
+Theorem 11 not hold. Then there is a best answer if and only if some member's
+measure is at least* :math:`M_0`.
+
+*Proof.* Take members whose measure tends to its least upper bound over the
+members, which is at least :math:`M_0`, as members come as near to the best
+limit law as we like. All constants below, :math:`C` and :math:`\delta > 0`, are
+for the whole sequence.
+
+*(i) Every row's chance, and every tied density, stays bounded away from 0, and
+the tied densities are bounded.* Let a tied failure be at :math:`x_j`, and
+:math:`t'` the age before it in the list of the failures' ages and :math:`t_0`.
+There is one, as the case of Theorem 11 does not hold. With :math:`h = x_j - t'`
+and :math:`\Delta = z(x_j) - z(t')`,
+
+.. math::
+
+    \Delta = \beta \log \left( 1 + \frac{h}{t' - \gamma} \right) \ge
+    \frac{\beta h}{x_j - \gamma} , \qquad \text{so that} \qquad
+    f(x_j) = \varphi(z(x_j)) \, \frac{\beta}{x_j - \gamma} \le
+    \varphi(z(x_j)) \, \frac{\Delta}{h} .
+
+Let :math:`\Delta` be the largest of these for the ties, and suppose that it
+grew without limit on a part of the sequence. The ties add at most
+:math:`C + C \log \Delta`. Either :math:`z(x_j) \ge \Delta / 2`, and the chance
+of lasting past :math:`x_k` is at most :math:`C e^{-B \Delta / 2}` by Lemma 2.
+Or :math:`z(t') \le -\Delta / 2`, and so is the chance of failure by :math:`t'`,
+which bounds that of the first row, or of the unit found failed at :math:`t_0`.
+A line beats a logarithm, and the measure would go to :math:`-\infty`. So the
+tied densities are bounded, every term is bounded above, and as the sum is
+bounded below so is each term.
+
+*(ii)* So :math:`-C \le z(t_0) < z(x_1) < \dots < z(x_k) \le C` (without the
+first where :math:`t_0 = x_1`), and the :math:`z` of two neighbouring failures
+are at least :math:`\delta` apart, as :math:`\varphi` is bounded.
+
+*(iii) The offset stays away from* :math:`t_0`. Otherwise
+:math:`\log(t_0 - \gamma) \to -\infty` on a part of the sequence, while
+:math:`\beta \{ \log(x_k - \gamma) - \log(t_0 - \gamma) \} \le 2 C`. So
+:math:`\beta \to 0`. There are two failures at different ages later than
+:math:`t_0`, and their :math:`z` would come together, against (ii).
+
+*(iv)* Go to a part of the sequence on which :math:`\gamma` tends to some
+:math:`\gamma^* < t_0`, or to :math:`-\infty`. In both, :math:`s` has a limit,
+:math:`b = \{ z(x_k) - z(x_1) \} / \{ y_s(x_k - m) - y_s(x_1 - m) \}` is between
+two numbers above 0, and :math:`a` is bounded. So on a part of it
+:math:`(a, b, s)` tends to a member, or to a limit law, and the measure is
+continuous there (a unit still running at or before the offset adds 0, and near
+it next to 0). So the least upper bound is some member's measure, or a limit
+law's, which is at most :math:`M_0`.
+
+If it is a member's, that member is the best, and is at least :math:`M_0`. If it
+is not, it is :math:`M_0`, and no member is as good. :math:`\blacksquare`
+
+A condition that can be worked out from the best limit law alone, and is
+*enough*: the slope of the measure in :math:`s` at that law is above 0. For then
+some member is above it.
+
+With fewer than three such ages the question is left open here.
+
+**How many peaks.** For a given :math:`s` the measure is strictly concave in
+:math:`(a, b)`, by Theorem 1 of the likelihood page, so every peak lies on the
+path of the best :math:`(a, b)` for each :math:`s`. **Not proven:** how many
+there can be on it. One can be there though the measure falls as the offset
+leaves :math:`-\infty`. LogNormal: one failure at 3.5, one at 8.7, 30 at 10.5
+and 31 at 30.6. The measure is -230.871 for the best Normal, falls to -230.910
+at an offset of -113, and rises to -230.513 at -4.84. So **convergence** is
+false: a climb from an offset below -113 runs off, though there is a best
+answer.
+
+**Theorem 13.** (The fit in hand.) *Take a piece* :math:`[l, h]` *of the*
+:math:`s` *and write* :math:`t = b (s - l) / (h - l)`. *There is a function*
+:math:`U(a, b, t)`, *concave where* :math:`b > 0` *and* :math:`t \ge 0`, *that
+is at least the measure at every member with* :math:`s` *in the piece. At*
+:math:`t = 0` *it is the measure at* :math:`s = l`, *if no offset of the piece
+is at or past the age of a unit still running.*
+
+*Proof.* On the piece :math:`0 \le t \le b`. (Where a linear function below that
+bounds a width or a slope is not above 0, :math:`U` is :math:`-\infty`. The
+points where it is above 0 are a convex set, and every member is in it.) *The
+place of a row.* :math:`y_s(d)` is convex or concave in :math:`s` (Theorem 3),
+so it lies between its tangent at :math:`l` and its chord. Times :math:`b` these
+are
+
+.. math::
+
+    b \, y_l(d) + t \, (h - l) \, y'_l(d) \qquad \text{and} \qquad
+    b \, y_l(d) + t \, \{ y_h(d) - y_l(d) \} ,
+
+linear in :math:`(a, b, t)`. So each :math:`z` lies between two linear
+functions, which are equal at :math:`t = 0` and in the same order for all
+:math:`t \ge 0`.
+
+*The width of a range.* :math:`y_s(d') - y_s(d) = \int_d^{d'} dv / (1 + s v)` is
+convex in :math:`s`, and so is :math:`1 / (1 + s d)`. So the width of a range on
+the scale of :math:`z`, and the slope :math:`b / (1 + s d)` of :math:`z` at a
+tied failure, are at most their chords, linear in :math:`(b, t)`.
+
+*The rows.* :math:`\log \{ \Phi(p + w) - \Phi(p) \}` is concave in
+:math:`(p, w)`, by Lemma 1, and rises with :math:`w`. Put the linear width in
+the place of :math:`w`, and take the highest value over :math:`p` between the
+two linear functions. The highest value of a jointly concave function over a
+convex set of one of its variables, given the others, is concave in the others.
+For a tie do the same with :math:`h(z)`, and add the log of the linear slope. A
+unit found failed is bounded by the upper function, a unit still running by the
+lower one, and one that some offset of the piece reaches by 0, on the whole
+piece. Each is concave and at least the row. Where the bounds meet, at
+:math:`t = 0`, each is equal to its row, but for those counted as 0, which are
+above theirs. :math:`\blacksquare`
+
+*The last piece*, up to :math:`s = 1 / (m - t_0)`, has no chord for an age at
+:math:`t_0`. If :math:`t_0 = x_1`, the first two spacings are bounded by the
+chances of failure by :math:`x_1` and by :math:`x_2`, for which upper functions
+are at hand. (The one of :math:`x_1` is its tangent, as :math:`x_1 < m`.)
+
+*The number.* Inside the piece :math:`0 \le t \le b`. So :math:`\kappa_0 t +
+\kappa_1 (b - t) + \kappa_2 t (b - t) / b`, with the :math:`\kappa \ge 0`, is
+not below 0 there, and it is concave. Added to :math:`U` it gives a concave
+function that is still a ceiling. Theorem 5 of the likelihood page, with four
+points that have :math:`b > 0` and :math:`t \ge 0`, bounds it by one number. The
+pieces cover all :math:`s` from 0 to the end. Those with a ceiling above the
+best member met by more than :math:`5 \cdot 10^{-7}` are halved. When none is
+left, no member is better than the best one met by more than that, and if that
+one is above :math:`M_0` Theorem 12 gives existence.
+
+**Theorem 14.** (That there is none.) *Let no offset of the first piece, from*
+:math:`s = 0`, *be at or past the age of a unit still running, and let*
+:math:`(a_0, b_0)` *be the best limit law. If the slope of* :math:`U` *in*
+:math:`t` *at* :math:`(a_0, b_0, 0)` *is below 0, every member with* :math:`s`
+*in the piece has a measure below* :math:`M_0`. *With every other piece's
+ceiling below* :math:`M_0` *there is no best answer.*
+
+*Proof.* At :math:`t = 0`, :math:`U` is the limit laws' measure, whose slope in
+:math:`(a, b)` is 0 at the best. In a direction with :math:`t` rising, a row
+whose value rises with its place moves with the upper linear function, and one
+whose value falls with the lower one. So the slope of :math:`U` in the direction
+:math:`(\dot a, \dot b, \dot t)`, :math:`\dot t \ge 0`, is linear in it, and is
+:math:`g \, \dot t` with :math:`g < 0`. A concave function rises from a point no
+faster than its slope there: :math:`U \le M_0 + g t`, and members have
+:math:`t > 0`. Then Theorem 12. :math:`\blacksquare`
+
+The best limit law is known only to some digits, and the slope is wanted at the
+very best. The next theorem bounds it from slopes taken near by.
+
+**Theorem 15.** *Let* :math:`\theta^* = (a_0, b_0)` *be the best limit law and*
+:math:`g` *the slope of Theorem 14.*
+
+1. *Let* :math:`p_1, p_2, p_3` *be three points* :math:`(a, b)` *at which the
+   slopes* :math:`g_j` *of the limit laws' measure have 0 inside their triangle.
+   Then* :math:`\theta^*` *is in the triangle* :math:`K` *of all* :math:`\theta`
+   *with* :math:`g_j^{\mathsf T} (\theta - p_j) \ge 0` *for each* :math:`j`.
+2. *Put each range and each tied failure on one of its two linear functions: the
+   upper one if its value rises with its place at* :math:`\theta^*`, *the lower
+   one if it falls. Let* :math:`V` *be the sum so made. Then for any* :math:`q`
+   *and any* :math:`\tau > 0` *for which* :math:`V` *is finite at*
+   :math:`(q, -\tau)`
+
+   .. math::
+
+       g \le V_t(q, -\tau) + \frac{1}{\tau} \max_{\theta \in K}
+       V_{ab}(q, -\tau)^{\mathsf T} (\theta - q) ,
+
+   *with* :math:`V_{ab}` *and* :math:`V_t` *its slopes in* :math:`(a, b)` *and
+   in* :math:`t`. *The highest value is at a corner of* :math:`K`.
+
+*Proof.* For a concave function :math:`f` and two points :math:`x, y` the
+tangent planes at both give :math:`(\nabla f(x) - \nabla f(y))^{\mathsf T} (x -
+y) \le 0`.
+
+*1.* Take the limit laws' measure, :math:`x = p_j` and :math:`y = \theta^*`,
+where the slope is 0. As 0 is inside the triangle of the :math:`g_j`, no
+direction has :math:`g_j^{\mathsf T} u \ge 0` for all three, so :math:`K` is
+bounded, and it is a triangle.
+
+*2.* Each row of :math:`V` is a concave function of linear functions, for
+:math:`t` below 0 as well. At :math:`t = 0` the two linear functions of a row
+are equal, so there :math:`V` is the limit laws' measure, and its slope in
+:math:`(a, b)` at :math:`\theta^*` is 0. By the proof of Theorem 14 its slope in
+:math:`t` there is :math:`g`. With :math:`x = (q, -\tau)` and
+:math:`y = (\theta^*, 0)`
+
+.. math::
+
+    V_{ab}(x)^{\mathsf T} (q - \theta^*) - \tau \left( V_t(x) - g \right) \le 0 ,
+
+which is the claim, as :math:`\theta^*` is in :math:`K`. :math:`\blacksquare`
+
+The code takes :math:`q` near the best for :math:`t = -\tau`, where
+:math:`V_{ab}` is next to 0, so that little is lost. Whether the value of a row
+rises with its place depends on whether the place is below its best one, and
+both are found at the corners of :math:`K`, between which they are linear or go
+one way. Where :math:`K` leaves it open, both linear functions are tried, and
+the higher bound is kept: at :math:`\theta^*` one of them is the right one.
+
+*Rounding.* :math:`b_0 g` does not depend on the unit of age. It is a sum over
+the rows of terms with some 15 correct digits, so its rounding is of the order
+of :math:`10^{-15}` for each unit in the data. "None" is said only where the
+bound on it is below :math:`-10^{-9}` for each unit, a million times more, and
+where every other piece's ceiling is below :math:`M_0` by as much. Closer than
+that the answer is "not known". A first piece whose offsets reach a unit still
+running is halved until they do not. **Not proven:** the size of the rounding,
+which is an estimate and no enclosure.
+
+
+Least squares (``MSE``)
+-----------------------
+
+The measure is :math:`S = \sum_i w_i \{ F(x_i) - p_i \}^2`, to be made small.
+The ages are different, :math:`y_1 < \dots < y_k` with :math:`k \ge 2`, and the
+plotted chances have :math:`0 \le p_1 \le \dots \le p_k < 1`. (Points at one age
+share one :math:`F`. They count as one at their mean, with their number for the
+weight; the rest of their squares is a constant.) For the seven families
+:math:`F(x) = \Phi(b y - a)`.
+
+When there is a best answer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A *flat law* has the same chance :math:`c` of failure at every age,
+:math:`0 \le c \le 1`. A *step at* :math:`y_j` has the chance 0 before it, any
+:math:`q` at it and 1 after it.
+
+**Lemma C.** *There is a best answer if and only if some member is no worse than
+every flat law and every step.*
+
+*Proof.* Take members whose :math:`S` tends to the bound. On a part of the
+sequence each :math:`z_i = b y_i - a` tends to a limit, finite or not, and these
+do not fall with :math:`i`. If two of them are finite, :math:`b` and :math:`a`
+have limits. If :math:`b \to b^* > 0`, the members tend to a member, which has
+the lowest :math:`S`; if :math:`b \to 0`, to a flat law. If one or none is
+finite, they tend to a step, or to the same chance, 0 or 1, at every age. So the
+bound is reached by a member, or is the :math:`S` of a flat law or a step, and
+then a member that is no worse has it.
+
+The other way round, every flat law and every step is a limit of members, so a
+best answer is no worse than any. :math:`\blacksquare`
+
+**Theorem 16.** *For the seven families:*
+
+1. *If all the* :math:`p_i` *are the same there is no best answer.*
+2. *If they are not, and* :math:`p_1 > 0`, *there is one.*
+3. *If* :math:`p_1 = \dots = p_{k-1} = 0 < p_k` *there is none.*
+4. *Otherwise* :math:`p_1 = \dots = p_{j-1} = 0 < p_j` *with*
+   :math:`2 \le j < k`. *There is a best answer if and only if some member has*
+   :math:`S \le S_j = \sum_{i > j} w_i (1 - p_i)^2`. *That is so for every
+   GumbelLEV; for a LogLogistic or Logistic if*
+   :math:`y_{j+1} - y_j < 2 \, (y_j - y_{j-1})`; *and for a LogNormal or Normal
+   if* :math:`y_{j+1} - y_j < \sqrt 2 \, (y_j - y_{j-1})`.
+
+*The first plotted chance is above 0 where the first age in the data is that of
+a failure.*
+
+*Proof.* *1.* The flat law with that chance has :math:`S = 0` (if it is 0, the
+law with no chance of failure). A member gives different chances to different
+ages, between 0 and 1. So none has :math:`S = 0`, and Lemma C applies.
+
+*2, the flat laws.* The best has :math:`c = \bar p`, the weighted mean, in (0,
+1). Let :math:`\Phi(z_c) = c`. The member with :math:`z = z_c + b (y - \bar y)`
+tends to it as :math:`b \to 0`, and there
+
+.. math::
+
+    \frac{dS}{db} = - 2 \varphi(z_c) \sum_i w_i (y_i - \bar y)(p_i - \bar p) < 0
+
+by Lemma A. So some member is better than every flat law. This holds in 3 and 4
+as well.
+
+*2, the steps.* The best step at :math:`y_j` has :math:`q = p_j`. A step between
+two ages is one of these with :math:`q` 0 or 1, and no better. Take the member
+with :math:`F(y_j) = p_j`, which is above 0, and let :math:`b \to \infty`. Let
+:math:`\delta_i` be :math:`F(y_i)` for :math:`i < j` and :math:`1 - F(y_i)` for
+:math:`i > j`. They are above 0 and go to 0. Compared with the step :math:`S`
+changes by
+
+.. math::
+
+    \sum_{i < j} w_i (\delta_i^2 - 2 p_i \delta_i)
+    + \sum_{i > j} w_i \left( \delta_i^2 - 2 (1 - p_i) \delta_i \right) ,
+
+in which every term is below 0 once :math:`\delta_i < 2 p_i`, or
+:math:`2 (1 - p_i)`. So some member is better than every step.
+
+*3.* The step at :math:`y_k` with :math:`q = p_k` has :math:`S = 0`, and every
+member has :math:`F(y_1) > 0`, so :math:`S > 0`.
+
+*4.* A step before :math:`y_j`, at :math:`y_i` with :math:`p_i = 0`, has
+:math:`S \ge w_j (1 - p_j)^2 + S_j > S_j`. For a step at :math:`y_i` with
+:math:`i > j` take the member with :math:`F(y_i) = p_i` as before. The terms of
+the ages at 0 are :math:`w \delta^2` with a :math:`\delta` of at most
+:math:`\delta_j`. The one of :math:`y_j` is
+:math:`-2 w_j p_j \delta_j + w_j \delta_j^2`, and beats them when
+:math:`\delta_j` is small. So only the step at :math:`y_j` is left, with
+:math:`S_j`, and Lemma C gives the condition.
+
+Against that step take the member with :math:`F(y_j) = p_j`,
+:math:`z(y_j) = z_j`, and :math:`b \to \infty`. The change of :math:`S` is at
+most :math:`C \, \delta_{j-1}^2 - 2 w_{j+1} (1 - p_{j+1}) \delta_{j+1} + w_{j+1}
+\delta_{j+1}^2` and other terms below 0. It is below 0 in the end if
+:math:`\delta_{j-1}^2 / \delta_{j+1} \to 0`. With :math:`A = y_{j+1} - y_j` and
+:math:`B = y_j - y_{j-1}`:
+
+- *GumbelLEV,* :math:`\Phi(z) = \exp(-e^{-z})`: :math:`\delta_{j+1}` is of the
+  order of :math:`e^{-b A}`, and :math:`\delta_{j-1} = \exp(-e^{b B - z_j})`,
+  which is smaller than any power of it.
+- *Logistic:* :math:`\delta_{j+1}` is of the order of :math:`e^{-b A}` and
+  :math:`\delta_{j-1}^2` of :math:`e^{-2 b B}`.
+- *Normal:* :math:`-\log \delta_{j+1}` grows like :math:`b^2 A^2 / 2` and
+  :math:`-\log \delta_{j-1}^2` like :math:`b^2 B^2`.
+
+*The last sentence.* With no unit withdrawn before the first failure, the
+estimate of the chance of failure at that age is above 0. :math:`\blacksquare`
+
+In case 4 with the other distances, and for a Weibull or Gumbel, whose
+:math:`\delta_{j+1} = \exp(-e^{z_j + b A})` is the smaller one, whether some
+member beats the step depends on the ages and has to be shown by the fit. **Not
+proven:** a condition read from the data for these.
+
+**Theorem 17.** *For a Gamma, cases 1, 2 and 3 of Theorem 16 hold, and in case 4
+there is a best answer if and only if some member has* :math:`S \le S_j`.
+
+*Proof.* Let :math:`F(x)` be the chance that a unit Gamma of shape
+:math:`\alpha` is below :math:`\lambda x`. Take members whose :math:`S` tends to
+its bound, and a part of the sequence on which :math:`\alpha` has a limit.
+
+*Inside* :math:`(0, \infty)`: :math:`\lambda` has a limit too. If it is inside
+:math:`(0, \infty)` the members tend to a member; if not, to the chance 0 or 1
+at every age. *Infinity*: the variance of the log of the age is
+:math:`\psi'(\alpha) \to 0`, so the law gathers at one place on the scale of the
+log: a step. *0*: for :math:`x < x'`
+
+.. math::
+
+    F(x') - F(x) = \int_{\lambda x}^{\lambda x'} \frac{t^{\alpha} e^{-t}}{\Gamma(\alpha)} \frac{dt}{t}
+    \le \log \frac{x'}{x} \; \frac{\alpha}{\Gamma(1 + \alpha)} \left( \frac{\alpha}{e} \right)^{\alpha} \to 0 ,
+
+so the limit is flat. Lemma C holds therefore, but for whether every limit is
+one of members, which its use below shows where it is needed.
+
+*From the best flat law* :math:`S` *falls.* Let :math:`\bar\ell` be the weighted
+mean of :math:`\log x_i` and choose :math:`\lambda` with :math:`\lambda^\alpha
+e^{\alpha \bar \ell} = \bar p \, \Gamma(1 + \alpha)`. As :math:`\alpha \to 0`,
+:math:`\lambda` goes to 0 faster than any power of :math:`\alpha`, and
+:math:`F(x) = (\lambda x)^\alpha (1 + O(\lambda)) / \Gamma(1 + \alpha) = \bar p
+\{ 1 + \alpha (\log x - \bar \ell) \} + O(\alpha^2)`. So :math:`S` changes by
+:math:`-2 \alpha \bar p \sum w_i (\log x_i - \bar \ell)(p_i - \bar p) +
+O(\alpha^2)`, below 0 in the end by Lemma A.
+
+*The steps.* For each :math:`\alpha` there is a :math:`\lambda` with
+:math:`F(x_j) = p_j > 0`, and as :math:`\alpha \to \infty` these members tend to
+the step at :math:`x_j`. The proof of cases 2, 3 and 4 uses nothing else, and in
+case 1 the flat law has :math:`S = 0` and no member has. :math:`\blacksquare`
+
+**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age or
+more, there is a best answer if and only if some* :math:`p_i` *at an age above 0
+is above 0.*
+
+*Proof.* Let :math:`y` be the age, or half its square, and
+:math:`F = 1 - e^{-\lambda y}`. At an age of 0 every member has :math:`F = 0`,
+so such a point adds a constant and is left out: all :math:`y_i > 0`. :math:`S`
+is continuous in :math:`\lambda` on :math:`(0, \infty)`. As
+:math:`\lambda \to 0` it goes to :math:`\sum w_i p_i^2`, with a slope there of
+:math:`-2 \sum w_i p_i y_i`. If some :math:`p_i > 0` that is below 0, and some
+member is better than this limit. As :math:`\lambda \to \infty`, :math:`S` goes
+to :math:`\sum w_i (1 - p_i)^2`, and with :math:`\delta_i = e^{-\lambda y_i}` it
+differs from that by :math:`\sum w_i \{ \delta_i^2 - 2 (1 - p_i) \delta_i \}`,
+below 0 once the :math:`\delta_i` are small. So neither limit is the greatest
+lower bound, and a member has it. If all :math:`p_i = 0`, :math:`S` goes to 0 as
+:math:`\lambda \to 0` and no member has :math:`S = 0`. :math:`\blacksquare`
+
+These too can have more than one valley. An Exponential on the ages 1 and 100
+with the chances 0.4 and 0.41 has one with :math:`S = 0.348` at a rate of 0.51
+and a lower one with :math:`S = 0.156` at 0.0054. The ceiling for the fit in
+hand is Theorem 18 with one number, :math:`\log \lambda`, in the place of
+:math:`(u, v)`: every :math:`z_i` is that number and a constant.
+
+**How many valleys.** *More than one; the most is not known.* A Gumbel on
+failures at 3, 4, 5 and 19, with the chances 0.2212, 0.4420, 0.6615 and 0.8755,
+has a valley with :math:`S = 0.0729` at :math:`\mu = 9.71, \sigma = 10.35`, and
+a lower one with :math:`S = 0.0162` at :math:`\mu = 4.85, \sigma = 1.42`. So
+**convergence** is false: from the first a search that only goes down does not
+leave.
+
+The fit in hand
+~~~~~~~~~~~~~~~
+
+*Two ages.* If :math:`0 < p_1 < p_2 < 1` one member passes through both points:
+:math:`b (y_2 - y_1) = \Phi^{-1}(p_2) - \Phi^{-1}(p_1)`. It has :math:`S = 0`
+and is the only best answer, and the fit's :math:`S` is itself the distance from
+it.
+
+*More.* Let :math:`(u, v)` be the :math:`z` of the first and the last age. The
+members are the :math:`u < v`, and :math:`z_i = (1 - \rho_i) u + \rho_i v` with
+fixed :math:`0 \le \rho_i \le 1`.
+
+**Theorem 18.** *Let* :math:`K` *be a rectangle of* :math:`(u, v)`.
+
+1. *For ranges* :math:`[\underline z_i, \overline z_i]` *that hold the*
+   :math:`z_i` *of every member in* :math:`K`,
+
+   .. math::
+
+       S \ge \sum_i w_i \left[ \max \left( 0, \; \Phi(\underline z_i) - p_i, \; p_i -
+       \Phi(\overline z_i) \right) \right]^2 \quad \text{on } K .
+
+2. *Let* :math:`c` *be the middle of* :math:`K`,
+   :math:`J_i = (1 - \rho_i, \rho_i)`, :math:`D_i` *the most that* :math:`z_i`
+   *moves from its value at* :math:`c`, *and* :math:`Q_i` *at least*
+   :math:`3 |\varphi \varphi'| + |\varphi''|` *over that range. With*
+
+   .. math::
+
+       H = 2 \sum_i w_i \left\{ \varphi^2 + (\Phi - p_i) \varphi' - D_i Q_i \right\} J_i J_i^{\mathsf T} ,
+
+   *taken at* :math:`c`, :math:`S(\theta) \ge S(c) + \nabla S(c)^{\mathsf T}
+   (\theta - c) + \frac 12 (\theta - c)^{\mathsf T} H (\theta - c)` *on*
+   :math:`K`.
+3. *If* :math:`H` *is positive definite,* :math:`S \ge S(c) - \frac 12 \nabla
+   S(c)^{\mathsf T} H^{-1} \nabla S(c)` *on* :math:`K`.
+
+*Proof.* *1.* :math:`F(x_i)` lies between :math:`\Phi(\underline z_i)` and
+:math:`\Phi(\overline z_i)`. *2.* The second derivative of :math:`S` is :math:`2
+\sum w_i \{ \varphi^2 + (\Phi - p_i) \varphi' \} J_i J_i^{\mathsf T}`. The slope
+of the braces in :math:`z` is
+:math:`3 \varphi \varphi' + (\Phi - p_i) \varphi''`, at most :math:`Q_i` in
+size, as :math:`|\Phi - p_i| \le 1`. So on :math:`K` the braces are at least
+those in :math:`H`, and the second derivative less :math:`H` is a mix of the
+:math:`J_i J_i^{\mathsf T}` with weights of at least 0. Taylor's formula with
+the remainder in the second derivative gives the rest. *3.* That is the least
+value of the parabola. :math:`\blacksquare`
+
+*The cover.* The plane of :math:`(u, v)` is cut into rectangles, some without
+end. All but the corner where :math:`u < u_1 \le -1` and :math:`v > v_1 \ge 1`
+are bounded by 1, and the small ones by 2 as well. In that corner :math:`z` is 0
+between the first and the last age, and :math:`b \ge (v_1 - u_1) / (y_k - y_1)`.
+It is covered by rectangles of the age :math:`m` with :math:`z = 0`, between
+:math:`y_1` and :math:`y_k`, and of :math:`b` from that number to infinity, and
+bounded by 1. Around the fit 3 is used. A rectangle whose bound is within a
+millionth of :math:`S` at the best member met (or :math:`10^{-12}`) is done, and
+the others are halved. When none is left, no member is lower than the best one
+met by more than that. Whether there is a best answer is a question for Theorem
+16.
+
+*This is a proof by computation.* **Not proven:** a bound on its rounding. The
+numbers :math:`Q_i` are at most the highest value of
+:math:`3 |\varphi \varphi'| + |\varphi''|` over the line, taken as 0.61
+(Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
+numerically and rounded up, not enclosed.
+
+
+Regressions by estimating equations
+-----------------------------------
+
+AdditiveHazards and AalenAdditive
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Lin and Ying's equations are :math:`A \beta = b`, with
+
+.. math::
+
+    A = \int \sum_{\text{at risk}} (Z_i - \bar Z(t)) (Z_i - \bar Z(t))^{\mathsf T} dt , \qquad
+    b = \sum_{\text{events}} (Z_i - \bar Z(t_i)) .
+
+**Theorem 19.** *They always have a solution. It is the only one if and only if*
+:math:`A` *has full rank. The solutions are the lowest points of the parabola*
+:math:`P(\beta) = \frac 12 \beta^{\mathsf T} A \beta - b^{\mathsf T} \beta`.
+*With* :math:`A` *of full rank and* :math:`r = A \beta - b`, :math:`P(\beta) -
+\min P = \frac 12 r^{\mathsf T} A^{-1} r`.
+
+*Proof.* Let :math:`A d = 0`. Then :math:`d^{\mathsf T} A d = 0`, so at almost
+every time all units at risk have the same :math:`d^{\mathsf T} Z`. A unit with
+an event at :math:`t_i`, and all those at risk with it, were at risk for some
+time just before. So :math:`d^{\mathsf T} (Z_i - \bar Z(t_i)) = 0` for each
+event, and :math:`d^{\mathsf T} b = 0`. As :math:`A` is symmetric, a :math:`b`
+at right angles to everything that :math:`A` takes to 0 is some :math:`A \beta`.
+The rest is completing the square. :math:`\blacksquare`
+
+The fit is the solution of a linear system, so there is nothing to climb, and
+the last formula is the ceiling.
+
+An AalenAdditive fit is, at each event time, the least-squares fit of the events
+on the covariates of the units at risk: one answer if these have full rank, by
+the same argument as Theorem 1. It stops before the first event time at which
+they do not. It is a formula, and no more is checked of a fit.
+
+RankAFT
+~~~~~~~
+
+Let :math:`e_i = Y_i - \gamma^{\mathsf T} Z_i` be the residuals,
+:math:`d_{ij} = e_j - e_i`, :math:`r_{ij}^2 = (Z_i - Z_j)^{\mathsf T} \Gamma
+(Z_i - Z_j)` with :math:`\Gamma` a fixed positive definite matrix, and
+:math:`\Phi`, :math:`\varphi` those of a Normal. With Gehan weights the smoothed
+loss is a sum, over each failure :math:`i` and each unit :math:`j`, with weights
+above 0, of
+
+.. math::
+
+    \eta(d; r) = d \, \Phi(d / r) + r \, \varphi(d / r) = E \left[ (d + r N)^+ \right] .
+
+No covariate, and no mix of them, is constant (the fit leaves such ones out).
+
+**Theorem 20.** *The loss has a lowest point if and only if there is no
+direction* :math:`c` *in which every failure has the lowest value of*
+:math:`c^{\mathsf T} Z` *among all units, and some unit a higher one. There is
+then exactly one, and no other point with a slope of zero.*
+
+*Proof.* :math:`\eta` is increasing and convex in :math:`d`, goes to 0 as
+:math:`d \to -\infty`, and is at least :math:`d`. (A pair with the same
+covariates does not depend on :math:`\gamma` and is left out.) Along
+:math:`\gamma + \lambda c`, :math:`d_{ij}` is linear in :math:`\lambda` with the
+slope :math:`c^{\mathsf T} (Z_i - Z_j)`. *If there is such a* :math:`c`, no
+slope is above 0 and one is below, so from every point the loss falls along
+:math:`c`: none is the lowest. *If there is none*, take any :math:`c \ne 0`.
+Some pair has a slope above 0. Otherwise every failure would have the lowest
+value, and as no unit has a higher one :math:`c^{\mathsf T} Z` would be
+constant. So the loss, a convex function, goes to infinity along every line from
+a point. Then the points at which it is at most some number are a closed and
+bounded set, and it has a lowest point.
+
+*Only one.* The second derivative is the sum of :math:`(Z_i - Z_j)(Z_i -
+Z_j)^{\mathsf T} \varphi(d_{ij} / r_{ij}) / r_{ij}` with weights above 0, over a
+failure :math:`i` and all :math:`j`. A :math:`c` that it takes to 0 has
+:math:`c^{\mathsf T} Z_j = c^{\mathsf T} Z_i` for every :math:`j`, so
+:math:`c = 0`. It is positive definite, and the loss strictly convex.
+:math:`\blacksquare`
+
+By the proof of Theorem 4 of the likelihood page a climb (downhill) reaches it
+from any start.
+
+**Theorem 21.** (The fit in hand.) *Let* :math:`U` *be the slope and* :math:`H`
+*the second derivative of the loss at a point,* :math:`k = -H^{-1} U` *and*
+:math:`\kappa^2 = k^{\mathsf T} \Gamma^{-1} k`. *If*
+:math:`\kappa \le 2.5 \cdot 10^{-5}` *and no pair has*
+:math:`|d_{ij}| / r_{ij} > 1 / (1000 \kappa)`, *the loss is nowhere lower than
+at the point by more than* :math:`0.51 \, U^{\mathsf T} H^{-1} U`.
+
+*Proof.* The function :math:`\eta` lies above each of its tangents. As
+:math:`\eta' = \Phi(d / r)` takes every value :math:`\lambda` in (0, 1), there
+is one with each such slope. Give the pair :math:`i, j` the slope
+
+.. math::
+
+    \lambda = \Phi(q) + \varphi(q) \, \frac{x^{\mathsf T} k}{r} , \qquad q = \frac dr , \quad x = Z_i - Z_j .
+
+The sum of :math:`\lambda x` with the weights is :math:`U + H k = 0`. So the sum
+of these tangents does not depend on :math:`\gamma`: it is one number, and the
+loss is nowhere below it. At the point a tangent of slope :math:`\lambda` is
+below :math:`\eta` by
+
+.. math::
+
+    \int_{q'}^{q} \{ \Phi(\tau) - \lambda \} \, r \, d\tau \le \frac{r \, (\lambda - \Phi(q))^2}{2 \, \varphi_{\min}} , \qquad \Phi(q') = \lambda ,
+
+with :math:`\varphi_{\min}` the least density between :math:`q` and :math:`q'`.
+By the inequality of Cauchy and Schwarz
+:math:`|x^{\mathsf T} k| / r \le \kappa`. While :math:`|q'' - q| \le 2 \kappa`
+the log of :math:`\varphi` changes by at most :math:`2 \kappa (|q| + 2 \kappa)
+\le 1 / 500 + 4 \kappa^2 < 1/490`. So over that length :math:`\Phi` changes by
+more than :math:`\kappa \varphi(q)`: :math:`\lambda` is reached within it, is
+inside (0, 1), and :math:`\varphi_{\min} \ge \varphi(q) (1 - 1/490)`. Added up,
+the loss at the point is above the number by at most
+
+.. math::
+
+    \frac{1}{2 (1 - 1/490)} \sum \frac{\varphi(q)}{r} (x^{\mathsf T} k)^2 < 0.51 \, k^{\mathsf T} H k = 0.51 \, U^{\mathsf T} H^{-1} U . \qquad \blacksquare
+
+**Not proven:** the case of a pair further out. It has :math:`|q| > 40` and
+:math:`\varphi(q) < 10^{-347}`, which the code takes as 0. Nor is a bound on the
+rounding of :math:`U` and :math:`H`.
+
+*Log-rank weights.* The same direction :math:`c` as in Theorem 20 leaves the
+smoothed equations without a root: the product of their function with :math:`c`
+is a sum of terms :math:`c^{\mathsf T} (Z_i - Z_j) \le 0` with weights above 0,
+and one below 0. **Not proven:** that there is a root otherwise, how many there
+are, and that the iteration reaches one. The function is not known to be the
+slope of a loss.
+
+CoxAalen
+~~~~~~~~
+
+**Theorem 22.** *Let the additive covariates only divide the units into groups:
+together with a constant they span every function of the group. (One covariate
+with the values 0, 1 and 2 does not.) Then the equations for* :math:`\beta` *are
+the slope of the log partial likelihood of a Cox model stratified by the groups,
+with Breslow's rule for ties.*
+
+*Proof.* At an event time let :math:`W` hold the
+:math:`n_i e^{\beta^{\mathsf T} Z_i}` of the units at risk. The equations sum
+:math:`Z_i - \tilde Z_i` over the events, where :math:`\tilde Z` is the
+least-squares fit of :math:`Z` on the additive covariates and the constant, with
+the weights :math:`W`. These span the vectors that are constant in each group.
+So :math:`\tilde Z_i` is the mean of :math:`Z` with the weights :math:`W` over
+the units at risk in the group of :math:`i`. That is the term of the stratified
+score. :math:`\blacksquare`
+
+So what is proven of a stratified Cox model holds: one peak at most, and the
+ceiling of ``CoxPH``. When a Cox model has a best answer is not proven on this
+page.
+
+*With other additive covariates* there can be several roots. Ages 0.253, 0.42,
+1.453, 2.703, 2.886 and 14.371, the first and the third still running, with the
+additive covariate -1.6, -0.2, -1, 1.6, -0.4 and 2.1 and the multiplicative one
+3.3, 0.5, 5.1, -0.4, 0.4 and -1.4, have roots at -0.310 and -2.981, among
+others. So **convergence** to one answer is false. **Not proven:** when there is
+a root, and how many there can be.
+
+QuantileRegression
+~~~~~~~~~~~~~~~~~~
+
+At each level the coefficients minimise
+
+.. math::
+
+    G(\beta) = \sum_i a_i (y_i - x_i^{\mathsf T} \beta)^+ + c_i (y_i - x_i^{\mathsf T} \beta)^- + g^{\mathsf T} \beta ,
+
+with :math:`a_i, c_i \ge 0` and :math:`g` from the levels before.
+
+**Theorem 23.** *A level has a best answer if and only if there are* :math:`l_i`
+*with* :math:`-c_i \le l_i \le a_i` *and* :math:`\sum l_i x_i = g`. *For any
+such* :math:`l`, :math:`G \ge \sum l_i y_i` *everywhere, and for the best one*
+:math:`\min G = \sum l_i y_i`. *The best answer is the only one if the*
+:math:`x_i` *with* :math:`-c_i < l_i < a_i`, *for that best* :math:`l`, *have
+full rank.*
+
+*Proof.* Each term is at least :math:`l_i (y_i - x_i^{\mathsf T} \beta)`, as
+this is a line through 0 with a slope between the two of the term. Added up, the
+terms in :math:`\beta` cancel. So :math:`G` is bounded below if such an
+:math:`l` exists. :math:`G` is the least value of a linear programme for each
+:math:`\beta`, and a linear programme that is bounded below has a best answer.
+If no such :math:`l` exists, the dual programme has no feasible point, and as
+the first one has, it is unbounded. The equality is the duality of linear
+programmes. At a best :math:`\beta` every term is equal to its line, which for
+:math:`l_i` strictly between the two slopes needs
+:math:`y_i = x_i^{\mathsf T} \beta`. With full rank these equations have one
+solution. :math:`\blacksquare`
+
+The difference :math:`G(\beta) - \sum l_i y_i` is the ceiling for a level of the
+fit in hand. Where a level has no best answer the process stops.
+
+*It is a proof level by level.* Several answers can be equally good: the median
+of 1, 2, 3 and 4 is any number from 2 to 3. The levels after start from the one
+chosen, and there is no one measure of which the whole process is the best.
+
+BuckleyJames
+~~~~~~~~~~~~
+
+One round takes slopes :math:`\gamma`, puts in the place of each censored log
+age its mean beyond that age under the Kaplan-Meier estimate of the residuals,
+and fits a line, whose slopes are :math:`\gamma'`. A solution has
+:math:`\gamma' = \gamma`.
+
+**Theorem 24.** *While no two residuals change places* :math:`\gamma'` *is a
+linear function of* :math:`\gamma`, *with a constant. So on such a piece the
+solutions are those of one linear system that lie in the piece.*
+
+*Proof.* The weights of the Kaplan-Meier estimate depend on the order of the
+residuals alone. So the imputed values are mixes, with fixed weights, of
+residuals, which are linear in :math:`\gamma` with a constant, and least squares
+is linear in the values. :math:`\blacksquare`
+
+Between pieces :math:`\gamma'` can jump, over :math:`\gamma` too. So the
+equations can have no solution, or several.
+
+- *None:* log ages of the times 5.96, 0.13, 0.92, 2.81, 3.92 and 1.97 with a
+  covariate of 2, 1, 0, 2, 0 and 3, the first and the last two still running.
+  The iteration goes round a cycle, and the fit reports its middle.
+- *Two:* times 1.4, 0.81, 0.46, 0.68, 0.42, 1.11, 3.87 and 0.66 with a covariate
+  of 2, 0, 1, 3, 1, 1, 1 and 2, the last still running, have the solutions
+  :math:`\gamma` = 0.0169 and 0.0363. (SurPyval's coefficients are
+  :math:`-\gamma`.)
+
+With one covariate there are finitely many pieces, and either is checked by
+solving one linear equation on each. So there is neither existence, nor one
+answer, nor **convergence**. **Not proven:** a condition on the data under which
+there is a solution. For the fit in hand the linear system of its own piece is
+solved, and the distance between its solution and the fit is given.
+
+
+What each theorem allows
+------------------------
+
+The fit names a theorem only where what was fitted is what the theorem speaks
+of. Any other fit says "argued", or "not known".
+
+- *Counts* :math:`n`: all of the theorems. A row with a count is that many
+  units.
+- *Weights* that are not counts: none. These methods and regressions refuse
+  them.
+- *A window* (``t``, ``tl``, ``tr``): Theorem 25 for the Exponential and the
+  Rayleigh, and none for a Uniform or any other family by spacings; and the
+  plots of Theorems 1 to 3, which take the plotted positions as they are given.
+  Moments and least squares refuse it.
+- *An offset*: Theorems 2, 3, 5 and 10 to 15.
+- *A parameter held at a value*: only that a fit by spacings is the best on what
+  is left (Theorem 6 and the paragraph on it). That there is a best answer is
+  then not claimed by a theorem.
+- *Units withdrawn before the first failure*: Theorem 16 says when.
+- *A penalty* on an AdditiveHazards fit: none.
+- *Ties*: all. Theorem 22 is with Breslow's rule, which is the one that it uses.
+
+
+What is not proven here
+-----------------------
+
+- *Plots:* the most peaks over the offsets; a bound on rounding in the ceilings.
+- *Moments:* that the search has no other low point; how far the parameters are
+  from the solution when the moments nearly match; a fixed parameter; the
+  families with three parameters or more.
+- *Spacings:* the most peaks over the offsets; data with fewer than three ages
+  and an offset; a bound on rounding in the ceilings; any family in a window but
+  the Exponential and the Rayleigh; when there is a best answer with a parameter
+  held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
+  left to their likelihood; the families with three parameters or more.
+- *Least squares:* the most valleys; case 4 of Theorem 16 for the Weibull and
+  the Gumbel, and for the others at the distances left open; rounding, and the
+  numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
+  families not named.
+- *Regressions:* log-rank weights, a CoxAalen with additive covariates that are
+  more than groups, and BuckleyJames: when there is a root, how many, and
+  whether the iteration gets to one; the data for which a stratified Cox model
+  has a best answer.
