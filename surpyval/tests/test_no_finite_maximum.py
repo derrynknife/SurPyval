@@ -228,10 +228,16 @@ _NOISY = np.hstack([np.r_[0.0, np.cumsum(s)] for s in _STEPS])
 
 
 def test_a_noise_free_gamma_process_warns():
-    # y = t / 2 exactly: alpha, beta = 1e6, 2e6, the end of the search
-    model, caught = _caught(GammaProcess.fit, _T, 0.5 * _T, _UNIT, 100.0)
-    _one_no_maximum(caught, "alpha", "noise-free", "0.5 per unit time")
+    # y = 0.7 t but for the last digit of some readings
+    model, caught = _caught(GammaProcess.fit, _T, 0.7 * _T, _UNIT, 100.0)
+    _one_no_maximum(caught, "alpha", "noise-free", "0.7 per unit time")
     assert np.isfinite([model.alpha, model.beta]).all()
+
+
+@pytest.mark.parametrize("Z", [None, _Z])
+def test_exactly_noise_free_readings_of_a_gamma_process_are_refused(Z):
+    with pytest.raises(NoFiniteMaximumError, match="noise-free"):
+        GammaProcess.fit(_T, 0.5 * _T, _UNIT, 100.0, Z=Z)
 
 
 def test_a_noise_free_gamma_process_with_stress_warns():
@@ -242,7 +248,7 @@ def test_a_noise_free_gamma_process_with_stress_warns():
 
 
 def test_a_gamma_process_from_a_data_frame_warns_at_the_caller():
-    df = pd.DataFrame({"x": _T, "y": 0.5 * _T, "i": _UNIT})
+    df = pd.DataFrame({"x": _T, "y": 0.7 * _T, "i": _UNIT})
     _, caught = _caught(GammaProcess.fit_from_df, df, threshold=100.0)
     _one_no_maximum(caught, "alpha")
 

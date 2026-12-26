@@ -520,11 +520,15 @@ def test_564_every_process_fit_records_a_verified_maximum():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             model = fit()
-        # (without stresses the Wiener process has an exact answer)
-        state = "verified" if name == "wiener" else "not proven"
+        # (the two gamma likelihoods with a stress, or with increments of 0,
+        # are proven on request alone, or not at all)
+        proven = ("wiener", "wiener Z", "gamma")
+        state = "verified" if name in proven else "not proven"
         assert model.maximum == state, name
         restored = type(model).from_dict(model.to_dict())
         assert restored.maximum == state, name
+        assert restored.maximum_gap == model.maximum_gap
+        assert (model.maximum_gap is not None) == (state == "verified")
     built = GammaProcessModel(2.0, 4.0, 10.0)
     assert built.maximum == "not applicable"
     assert GammaProcessModel.from_dict(built.to_dict()).maximum == (
@@ -538,12 +542,16 @@ def test_564_every_process_fit_records_a_verified_maximum():
 def test_564_noise_free_gamma_has_no_finite_maximum():
     x = np.tile(np.arange(0, 11.0), 3)
     i = np.repeat(np.arange(3), 11)
+    # 0.3 * 3 is 0.8999999999999999: noise-free but for the last digit, which
+    # is no proof. (Readings that are so exactly are refused:
+    # test_process_maximum.py.)
+    y = 0.3 * x
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
-        model = GammaProcess.fit(x, 0.5 * x, i, threshold=10.0)
+        model = GammaProcess.fit(x, y, i, threshold=10.0)
     assert model.maximum == "no finite maximum" and len(caught) == 1
     Z = np.where(i == 0, 0.0, 1.0)
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
-        stressed = GammaProcess.fit(x, 0.5 * x, i, threshold=10.0, Z=Z)
+        stressed = GammaProcess.fit(x, y, i, threshold=10.0, Z=Z)
     assert stressed.maximum == "no finite maximum" and len(caught) == 1
 
 
