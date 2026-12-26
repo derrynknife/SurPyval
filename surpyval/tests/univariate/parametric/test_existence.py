@@ -73,7 +73,7 @@ def test_there_is_none(dist, data):
     "dist, data",
     [
         # a family with no such test
-        (sp.ExpoWeibull, dict(x=X)),
+        (sp.GeneralizedF, dict(x=X)),
         # two options at once
         (sp.Weibull, dict(x=X, offset=True, fixed={"beta": 2.0})),
         # windows with an option that the rows do not settle
@@ -84,6 +84,18 @@ def test_there_is_none(dist, data):
 )
 def test_it_is_not_known(dist, data):
     assert one_sample_exists(_fit(dist, **data)).exists is None
+
+
+def test_an_expo_weibull_on_failures_alone():
+    """Was not known: these five have none, and three more ages one, each by
+    a theorem."""
+    page = "proofs/larger_families: Theorem"
+    with fit_anyway():
+        model = _fit(sp.ExpoWeibull, X)
+    none = one_sample_exists(model)
+    assert none.exists is False and none.theorem == f"{page} 12"
+    some = one_sample_exists(_fit(sp.ExpoWeibull, [*X, 21, 40, 70]))
+    assert some.exists is True and some.theorem == f"{page} 1"
 
 
 def test_a_whole_curve_of_best_answers_is_not_called_none():

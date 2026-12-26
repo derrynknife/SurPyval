@@ -7,6 +7,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 
 from __future__ import annotations
 
+import contextlib
 import warnings
 from collections.abc import Callable, Sequence
 from numbers import Number
@@ -22,6 +23,7 @@ from surpyval.utils.no_maximum import (
     forget_no_maximum,
     maximum_warnings_quiet,
     no_maximum_said,
+    none_only_if,
     reached,
     warn_local_maximum,
     warn_nearly_level,
@@ -38,6 +40,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._maximum_exists import read_data
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
@@ -48,7 +51,7 @@ from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
-from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.no_ceiling import offset_has_no_ceiling, support_has_no_ceiling
 from .fitters.windowed_check import share_cancels
 from .parametric import Parametric
 
@@ -207,6 +210,44 @@ def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
     width = float(np.max(seen) - np.min(seen))
     distance = float(np.min(seen)) - float(gamma)
     return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
+
+
+#: The families whose fits can end at a limit of theirs, no better than it,
+#: with a maximum elsewhere.
+_ASKED_FOR_A_PROOF = ("GeneralizedGamma_", "GeneralizedF_", "ExpoWeibull_")
+
+
+def _shown_to_have_none(
+    dist: Any, surv_data: SurpyvalData, options: tuple, hr: float
+) -> bool:
+    """Whether a fit with ``options`` (an offset, a limited share, zeros and
+    the parameters held) is proven to have no maximum."""
+    offset, lfp, zi, fixed = options
+    if offset and offset_has_no_ceiling(dist, surv_data, fixed, zi):
+        return True
+    answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
+    if answer is None and not any(options) and hr == 1:
+        # (not worked out before a fit that is made whatever the answer)
+        from ._maximum_on_request import has_one
+
+        return has_one(dist, surv_data) is False
+    return bool(answer and answer.refusal and not answer.level)
+
+
+#: The same, of a search that ran off where there is a maximum.
+_STOPPED_SHORT = (
+    "These data are proven to have a maximum, and the search stopped short of "
+    "it, where the likelihood is nearly level towards a limit of the family"
+)
+
+
+def _ran_off_all_the_same(results: dict) -> bool:
+    """Whether the search says that a parameter ran off, which is then taken
+    out of its ``results``."""
+    names = ("_runaway", "_falling_to_0", "_placed", "_runaway_limits")
+    found = any([bool(results.pop(name, False)) for name in names])
+    results.pop("_runaway_by_limit", None)
+    return found
 
 
 def _running_off(
@@ -1030,6 +1071,9 @@ turnbull_estimator, hr
                 results = self._searched_again(
                     model, results, fixed, from_start
                 )
+                results = self._from_a_better_member(
+                    model, results, from_start, (offset, zi, lfp, fixed)
+                )
             else:
                 model.fitting_info = fitting_info
 
@@ -1074,14 +1118,28 @@ turnbull_estimator, hr
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
         unproven = results.pop("_unproven", False)
+        plain = seeks and not (offset or zi or lfp or fixed)
+        none_above = self._refuse_without_a_peak(
+            surv_data, results, maximum, plain and hr == 1
+        )
+        # (a search that ran off on data proven to have a maximum did not
+        # find that there is none: it stopped short of it)
+        has_one = self._proven_to_have_one(surv_data, plain and hr == 1)
+        short = has_one and _ran_off_all_the_same(results)
+        warning, unverified, reason = (
+            (None, True, _STOPPED_SHORT)
+            if short
+            else (warning, unverified, reason)
+        )
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
             seeks
+            and not has_one
             and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
-            and self._warn_if_at_limit(
+            and self._said_at_limit(
                 surv_data,
                 {**results, "hr": hr, "offset": offset, "fixed": fixed or {}},
                 zi,
@@ -1148,7 +1206,8 @@ turnbull_estimator, hr
             )
             told = {**results, "falling": bool(falling), "limit_fits": fits}
             told["without_share"] = bool(lfp) and results["lfp_p"] == 1
-            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
+            told["hr"], told["fixed"] = hr, fixed or {}
+            self._say_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
             maximum = "no finite maximum"
@@ -1161,6 +1220,7 @@ turnbull_estimator, hr
             and (
                 self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
                 or self._warn_if_below_offset_limit(model, results)
+                or self._warn_of_a_proven_limit(none_above)
             )
         ):
             maximum = "local maximum"
@@ -1181,19 +1241,25 @@ turnbull_estimator, hr
         maximum, reason = (
             ("unverified", _UNPROVEN) if denied else (maximum, reason)
         )
-        # With an offset the likelihood can have no highest point, whatever
-        # the data: the peak found is the estimate, and a local maximum
+        # With an offset, or a support that is estimated, the likelihood can
+        # have no highest point, whatever the data: the peak found is the
+        # estimate, and a local maximum
+        passed = maximum in PASSED_CHECKS
         model._no_highest_point = (
             how == "MLE"
-            and bool(offset)
-            and maximum in PASSED_CHECKS
-            and offset_has_no_ceiling(self, surv_data, fixed, zi)
+            and passed
+            and (
+                offset_has_no_ceiling(self, surv_data, fixed, zi)
+                if offset
+                else plain
+                and hr == 1
+                and support_has_no_ceiling(self, surv_data)
+            )
         )
         maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
-        plain = seeks and not (offset or zi or lfp or fixed)
-        if unverified or (plain and maximum in PASSED_CHECKS and not warning):
+        if unverified or (plain and passed and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         self._warn_if_share_cancels(surv_data, results, how, lfp, zi, fixed)
         # Only maximum likelihood seeks a maximum of the likelihood
@@ -1356,6 +1422,85 @@ turnbull_estimator, hr
             out.append(vector)
         return out
 
+    def _from_a_better_member(
+        self,
+        model: Parametric,
+        results: dict,
+        from_start: Callable[[Any], tuple[dict, dict]],
+        options: tuple,
+    ) -> dict:
+        """``results`` of a maximum-likelihood fit without ``options``, or
+        those of one more search from a member that is more likely than they
+        are: the likelihood of a family with a shape beside its place and
+        spread can have more than one peak. (Not in a bootstrap's refits,
+        which start from the fit.)"""
+        from ._maximum_on_request import better_start
+
+        reached = float(results.get("_neg_ll", np.inf))
+        plain = model.method == "MLE" and model.hr == 1 and not any(options)
+        if (
+            not plain
+            or results.get("_proven")
+            or estimates_only_active()
+            or not np.isfinite(reached)
+        ):
+            return results
+        start = better_start(self, model.surv_data, -reached)
+        if start is None:
+            return results
+        with ignoring_warnings():
+            found, info = from_start(start)
+        if not float(found.get("_neg_ll", np.inf)) < reached:
+            return results
+        return self._better_fit(model, results, found, info)
+
+    def _said_at_limit(
+        self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
+    ) -> bool:
+        """:meth:`_warn_if_at_limit`, saying no more than is shown."""
+        options = (bool(results["offset"]), lfp, zi, results["fixed"])
+        with self._none_only_if_shown(surv_data, options, results["hr"]):
+            return self._warn_if_at_limit(surv_data, results, zi, lfp)
+
+    def _say_runaway(
+        self,
+        surv_data: SurpyvalData,
+        runaway: list[str],
+        told: dict,
+        offset: bool,
+        by_limit: bool,
+    ) -> None:
+        """:meth:`_warn_runaway`, saying no more than is shown."""
+        shares = told["lfp_p"] != 1 or told["without_share"], told["f0"] != 0
+        options = (bool(offset), *shares, told["fixed"])
+        with self._none_only_if_shown(surv_data, options, told["hr"]):
+            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
+
+    def _none_only_if_shown(
+        self, surv_data: SurpyvalData, options: tuple, hr: float
+    ) -> Any:
+        """The block in which a fit's warning claims that there is no maximum
+        only on a proof, for the families that ``_shown_to_have_none`` asks
+        about."""
+        # (or a ``Discretize`` of one)
+        base = getattr(self, "dist", self)
+        if type(base).__name__ not in _ASKED_FOR_A_PROOF:
+            return contextlib.nullcontext()
+        return none_only_if(
+            lambda: _shown_to_have_none(self, surv_data, options, hr)
+        )
+
+    def _proven_to_have_one(
+        self, surv_data: SurpyvalData, plain: bool
+    ) -> bool:
+        """Whether data are proven to have a maximum, for a ``plain`` fit, with
+        every parameter free (not worked out for a bootstrap's refits)."""
+        from ._maximum_on_request import has_one
+
+        if not plain or estimates_only_active():
+            return False
+        return has_one(self, surv_data) is True
+
     @staticmethod
     def _better_fit(
         model: Parametric, results: dict, alt: dict, alt_info: dict
@@ -1418,6 +1563,9 @@ turnbull_estimator, hr
         maximum that the rows are known to have, which only a ``plain`` fit
         is asked for (``_truncated_maximum.far_out``)."""
         search = "The maximum-likelihood search"
+        if unverified and reason == _STOPPED_SHORT:
+            warn_unverified(search, known=reason)
+            return
         if unverified:
             known = far_out(self, surv_data) if plain else {}
             warn_unverified(search, reason, **known)

@@ -23,13 +23,16 @@ from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
+    NOT_KNOWN,
     NoFiniteMaximumError,
     fit_anyway,
     fitted_anyway,
     maximum_warnings_quiet,
     no_maximum_refusal,
+    none_only_if,
     quiet_maximum_warnings,
     reached,
+    said_of_none,
     warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -587,7 +590,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             (
                 str(w.message)
                 for w in caught
-                if str(w.message).startswith("No finite maximum: ")
+                if said_of_none(str(w.message)) is not None
             ),
             "",
         )
@@ -696,7 +699,8 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         """Say that ``model``'s fit has no finite maximum: as proven before
         the search (``_known_maximum``), or with its life running off
         (``_judge_maximum``), in the life's own words ``said`` where it gave
-        them."""
+        them; or that none was found, where the life's fit does not know
+        whether there is one."""
         consequence = (
             "The reported parameters are where the search stopped, and "
             "their standard errors and bounds are meaningless"
@@ -710,7 +714,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             )
             return
         life = model.model.dist.name
-        detail = said[len("No finite maximum: ") :].rstrip(".")
+        detail = (said_of_none(said) or ("", ""))[1]
+        shown = NOT_KNOWN not in detail
+        detail = detail.replace(NOT_KNOWN, "").rstrip(".")
         what, _, advice = detail.partition(". " + consequence + "; ")
         if not advice:
             what = f"the {life} fitted to them has no finite maximum"
@@ -723,21 +729,22 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 what,
             )
         name = model._restoration_param_name
-        warn_no_maximum(
-            "the {} likelihood keeps increasing as its {} life runs off: "
-            "with {} held at the fitted {:.4g}, it is the {} likelihood of "
-            "the times that {} gives, and there {}".format(
-                model.kind,
-                life,
-                name,
-                float(model.restoration),
-                getattr(model, "_life_kind", life),
-                name,
-                what,
-            ),
-            consequence,
-            advice,
-        )
+        with none_only_if(lambda: shown):
+            warn_no_maximum(
+                "the {} likelihood keeps increasing as its {} life runs off: "
+                "with {} held at the fitted {:.4g}, it is the {} likelihood "
+                "of the times that {} gives, and there {}".format(
+                    model.kind,
+                    life,
+                    name,
+                    float(model.restoration),
+                    getattr(model, "_life_kind", life),
+                    name,
+                    what,
+                ),
+                consequence,
+                advice,
+            )
 
     @staticmethod
     def _bounds_transform(

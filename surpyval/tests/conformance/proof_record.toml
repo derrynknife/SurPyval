@@ -325,7 +325,7 @@ just_short = [
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "GeneralizedGamma"
-data = "Failures, without weights"
+data = "Failures, with or without weights"
 measure = "likelihood"
 exists = "tested"
 proven = "some"
@@ -343,18 +343,37 @@ just_short = [
     "sp.GeneralizedGamma.fit([1, 2, 3])",
     "sp.GeneralizedGamma.fit([4, 5, 6, 7])",
 ]
+peaks = "more than one"
+climb = "no"
+proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}
 
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "GeneralizedGamma"
 data = "Any other"
 measure = "likelihood"
-exists = "not known"
+exists = "tested"
+exists_on = "not known where the best law that the family tends to is cut off between two ages or at the end of an interval, and no member is found above it"
 proven = "no"
-where = []
+where = [
+    "univariate/parametric/_generalized_gamma_censored.py",
+    "univariate/parametric/_power_law_limit.py",
+    "univariate/parametric/_shape_profile.py",
+]
 cases = ["GeneralizedGamma"]
-counted = "all"
-counted_fits = ["sp.GeneralizedGamma.fit(X, c=C)"]
+needs = "Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Pareto law from one, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest over every parameter value. Two different failures can be enough."
+needs_is = "exact"
+just_enough = [
+    "sp.GeneralizedGamma.fit([[2, 3], [5, 5], [3, 3], [8, 8]], c=[2, 0, 1, 1], n=[2, 3, 1, 1])",
+]
+just_short = [
+    "sp.GeneralizedGamma.fit([3, 5, 4, 4.5], c=[0, 0, 1, 1])",
+    "sp.GeneralizedGamma.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])",
+]
+on_request = "Wherever there is a best answer, but near a tie, in about the time of the fit"
+peaks = "more than one"
+climb = "no"
+proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2", "proofs/larger_families: Theorem 3"], fit = ["proofs/larger_families: Theorem 4", "proofs/larger_families: Theorem 5", "proofs/larger_families: Theorem 6"]}
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -426,24 +445,73 @@ just_short = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "ExpoWeibull, GeneralizedF, Beta4, a CustomDistribution, a PromotionTime"
+models = "ExpoWeibull"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "not known where no member is found above a Frechet law, or above a power law that is cut off between two ages or at the end of an interval"
+proven = "no"
+where = [
+    "univariate/parametric/_expo_weibull_maximum.py",
+    "univariate/parametric/_power_law_limit.py",
+    "univariate/parametric/_shape_profile.py",
+]
+cases = ["ExpoWeibull"]
+needs = "Some member of the family is more likely than every law that it tends to: the best power law that stops at an age, the best Frechet law, and, where every row is left or right censored, the same chance of failure at every age. So no single age may explain every row, and on left and right censored rows alone the units found failed must have the higher mean log age. The fit works out the rest. Two different failures can be enough."
+needs_is = "exact"
+just_enough = [
+    "sp.ExpoWeibull.fit([[2, 8], [1, 2], [5, 5], [3, 3], [8, 8]], c=[2, 2, 1, 1, 1], n=[3, 1, 1, 1, 1])",
+]
+just_short = [
+    "sp.ExpoWeibull.fit([3, 5, 9])",
+    "sp.ExpoWeibull.fit([1, 2, 3, 4, 5, 6], c=[-1, -1, 1, -1, 1, 1])",
+]
+on_request = "Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit"
+peaks = "more than one"
+climb = "no"
+proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2", "proofs/larger_families: Theorem 3"], fit = ["proofs/larger_families: Theorem 8", "proofs/larger_families: Theorem 9", "proofs/larger_families: Theorem 10", "proofs/larger_families: Theorem 11"]}
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "GeneralizedF"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "not known"
+exists_on = "model.maximum_check() proves on most data with one that there is a best answer; data are refused where every row is left or right censored and the units found failed do not have the higher mean log age"
+proven = "no"
+where = ["univariate/parametric/_generalized_f_maximum.py"]
+cases = ["GeneralizedF"]
+counted = "all"
+counted_fits = ["sp.GeneralizedF.fit(X)"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Beta4"
+data = "Without windows: failures, with or without right censored rows"
+measure = "likelihood"
+exists = "no"
+exists_on = "the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1. A fit with both ends away from the data is at a peak of its own, a local maximum, and at best the highest of a part of the family"
+proven = "no"
+peak = "no"
+where = ["univariate/parametric/_beta4_maximum.py"]
+cases = ["Beta4", "Beta4[interior]"]
+none_where = "Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age."
+counted = "all"
+counted_fits = ["sp.Beta4.fit(X)"]
+climb = "no"
+proofs = {none = ["proofs/larger_families: Theorem 14"]}
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "a CustomDistribution, a PromotionTime"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "ExpoWeibull",
-    "GeneralizedF",
-    "Beta4",
-    "Beta4[interior]",
     "ConformanceGompertz",
     "PromotionTime(Weibull)",
-]
-counted = "ExpoWeibull, GeneralizedF, Beta4"
-counted_fits = [
-    "sp.ExpoWeibull.fit(X)",
-    "sp.GeneralizedF.fit(X)",
 ]
 
 [[row]]
@@ -2886,7 +2954,7 @@ silent = true
 #             "written, not read", with links; else say "argued"
 #
 # A state is what the fits do, and says nothing of the grounds: "tested, proven", "tested", "mostly tested, proven", "mostly
-# tested", "proven", "open" or "not taken". The page says what each means.
+# tested", "proven", "none" (there is no solution), "open" or "not taken". The page says what each means.
 
 [[line]]
 table = "without"
@@ -2929,7 +2997,23 @@ table = "without"
 models = "GeneralizedGamma"
 families = ["GeneralizedGamma"]
 notes = {failures = "but for near ties with a limit, and with weights"}
-cells.none = {failures = "tested, proven", running = "open", mixed = "open", inspected = "open"}
+cells.none = {failures = "tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "open"}
+proofs.none = {running = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, mixed = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}}
+
+[[line]]
+table = "without"
+models = "ExpoWeibull"
+families = ["ExpoWeibull"]
+cells.none = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "open"}
+proofs.none = {failures = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, running = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}, mixed = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}}
+
+[[line]]
+table = "without"
+models = "Beta4"
+families = ["Beta4"]
+notes = {mixed = "but where a unit is known to have failed before the first exact failure and one to have lasted past the last"}
+cells.none = {failures = "none", running = "none", mixed = "none", inspected = "open"}
+proofs.none = {failures = {existence = ["proofs/larger_families: Theorem 14"]}, running = {existence = ["proofs/larger_families: Theorem 14"]}, mixed = {existence = ["proofs/larger_families: Theorem 14"]}}
 
 [[line]]
 table = "without"
@@ -2965,8 +3049,8 @@ cells.none = {failures = "tested, proven", running = "not taken", mixed = "not t
 
 [[line]]
 table = "without"
-models = "ExpoWeibull, GeneralizedF, Beta4, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``"
-families = ["ExpoWeibull", "GeneralizedF", "Beta4"]
+models = "GeneralizedF, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``"
+families = ["GeneralizedF"]
 cells.none = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 
 [[line]]

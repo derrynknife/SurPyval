@@ -1856,7 +1856,8 @@ class LikelihoodRatioMixin:
         except (ValueError, ArithmeticError):
             return None
         same = np.allclose(rest.params, self.params, rtol=1e-3)
-        return rest if rest.maximum in PASSED_CHECKS and same else None
+        passed = state_of_checks(rest) in PASSED_CHECKS
+        return rest if passed and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
