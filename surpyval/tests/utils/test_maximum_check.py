@@ -880,7 +880,7 @@ def test_the_list_of_those_read_is_spelled_out():
         assert f"{page}: Theorem {name}" in theorems.READ
     assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
     assert "proofs/semiparametric: Lemma C" in theorems.READ
-    assert "proofs/multistate: Theorem 20" not in theorems.READ
+    assert "proofs/multistate: Theorem 25" not in theorems.READ
     assert theorems.QUOTING <= theorems.READ
 
 
