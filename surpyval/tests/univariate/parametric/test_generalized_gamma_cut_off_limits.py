@@ -170,11 +170,11 @@ def test_a_verified_fit_is_above_both():
         try:
             model, said = fitted(sp.GeneralizedGamma, t, c=c)
         except NoFiniteMaximumError:
-            # (proven before the fit, on failures alone: the fit made all
-            # the same is below the better law)
-            assert not c.any()
+            # (proven to have no maximum, by failures alone before the fit
+            # and with running units after one that ended at no peak: the
+            # fit made all the same is below the better law)
             with quiet_maximum_warnings():
-                model = sp.GeneralizedGamma.fit(t)
+                model = sp.GeneralizedGamma.fit(t, c=c)
             assert model.maximum == "no finite maximum"
             assert -model.neg_ll() <= best
             seen["refused"] = seen.get("refused", 0) + 1

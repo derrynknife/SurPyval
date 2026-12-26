@@ -24,6 +24,7 @@ from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.parametric import _bound_check, _function_check
 from surpyval.univariate.regression._likelihood import model_log_window
+from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -868,7 +869,9 @@ BY_THE_POWER_LAW = [
 
 
 def _expo_weibull(x):
-    with warnings.catch_warnings():
+    # (some of these samples are proven to have no maximum and refused: this
+    # is the fit that a bootstrap makes of them, by the power law)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return surv.ExpoWeibull.fit(x)
 

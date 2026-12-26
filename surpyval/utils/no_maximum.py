@@ -28,7 +28,7 @@ import contextlib
 import contextvars
 import math
 import warnings
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from surpyval.utils.warnings import caller_stacklevel
@@ -627,6 +627,59 @@ def no_maximum_said() -> "str | None":
     return _SAID.get()
 
 
+#: Whether it is shown that the data have no maximum, asked where a warning
+#: says so; ``None`` where the one that warns has seen to it.
+_SHOWN: contextvars.ContextVar["Callable[[], bool] | None"] = (
+    contextvars.ContextVar("surpyval_no_maximum_shown", default=None)
+)
+#: What a warning says besides, where it is not
+NOT_KNOWN = (
+    " The fit is no better than that limit, and whether these data have a "
+    "maximum is not known."
+)
+
+
+def said_of_none(text: str) -> "tuple[str, str] | None":
+    """What a warning by :func:`warn_no_maximum` begins with and goes on to
+    say, for a model that gives it as its own; ``None`` for another text.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import said_of_none
+    >>> said_of_none("No finite maximum found: theta runs away.")
+    ('No finite maximum found: ', 'theta runs away.')
+    >>> said_of_none("Something else.")
+    """
+    for start in ("No finite maximum: ", "No finite maximum found: "):
+        if text.startswith(start):
+            return start, text[len(start) :]
+    return None
+
+
+@contextlib.contextmanager
+def none_only_if(shown: "Callable[[], bool]") -> Iterator[None]:
+    """Inside the block :func:`warn_no_maximum` says that there is no maximum
+    only where ``shown()``; else that none was found, that the fit is no better
+    than its limit, and that whether there is one is not known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import none_only_if, warn_no_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     with none_only_if(lambda: False):
+    ...         warn_no_maximum("theta runs away", "It means nothing", "stop")
+    >>> str(caught[0].message)[:42]
+    'No finite maximum found: theta runs away. '
+    """
+    token = _SHOWN.set(shown)
+    try:
+        yield
+    finally:
+        _SHOWN.reset(token)
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -661,8 +714,12 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     _SAID.set(advice)
     if _QUIET.get():
         return
+    shown = _SHOWN.get()
+    found, but = (
+        ("", "") if shown is None or shown() else (" found", NOT_KNOWN)
+    )
     warnings.warn(
-        f"No finite maximum: {what}. {consequence}; {advice}.",
+        f"No finite maximum{found}: {what}.{but} {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
