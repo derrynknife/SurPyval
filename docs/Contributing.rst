@@ -542,6 +542,39 @@ After a study is added or changed, or the registry declares a new bound:
 Read what ``exempt`` prints as new: each is a bound users are offered whose
 coverage nobody has measured. Say so in the pull request, or write the study.
 
+The proof record
+----------------
+
+:doc:`Proof Record` says of each model and measure whether a best answer
+exists, how many peaks there can be, whether a climb reaches the best and
+whether the fit in hand is it. A claim is called *proven* only where the row
+names a written theorem (``proofs``, checked to be on its page with its proof);
+without one it is *argued*. What only samples support is *open*. It is
+made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
+a row holds, and ``conformance/test_proof_record.py`` holds each row to what
+the registered fits say of themselves: a proof that is added, or lost, fails
+there until its row says so. A new registered case goes in a row too.
+
+To add a proof that a model has a best answer, or a slower proof that the fit
+is it, write a function of the fitted model and add a line to ``PROOFS`` in
+``surpyval/utils/maximum_check.py``, whose documentation says what the function
+returns. ``model.maximum_exists`` and ``model.maximum_check()`` read that
+table. Then change the row, and write the page again:
+
+.. code-block:: bash
+
+    python scripts/proof_record.py
+
+``PROOFS`` and the record are in the same groups, one for each kind of model.
+Add at the end of a group, so that branches merge. The page itself is never
+merged by hand: after a merge, run the script again.
+
+The same file has the tables of :file:`docs/When a Fit Has a Solution.rst`, at
+its end, a ``[[line]]`` for each line. The script writes them to
+``docs/solution_tables``, and the page, whose text is by hand, includes them. The
+state of each kind of row and truncation, for one sample, is held to a fit to
+standard data; ``checking`` lists what is with a reader.
+
 Mutation testing
 ----------------
 

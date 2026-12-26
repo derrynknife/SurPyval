@@ -307,6 +307,18 @@ Keys any model writes when they apply
        hazard is 0: the time of the observation that holds it there. Its
        standard errors are approximate. SurPyval 0.35 and earlier ignore
        it.
+   * - ``maximum_exists``
+     - A fit that is not proven to be the maximum, where it is proven that
+       there is one (``true``) or that there is none (``false``):
+       ``model.maximum_exists``. Not written where another key says it
+       (``maximum``, ``no_highest_point``). SurPyval 0.35 and earlier ignore
+       it.
+   * - ``maximum_exists_why``
+     - With ``maximum_exists``, the reason in words.
+   * - ``maximum_check``
+     - A fit by another measure than a likelihood that was proven when it was
+       made: what ``model.maximum_check()`` returns, as a dictionary, without
+       the measure.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because

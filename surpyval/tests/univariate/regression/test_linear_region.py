@@ -745,7 +745,6 @@ def test_the_survival_and_its_log_have_one_band():
 
 
 def test_a_time_has_one_bound_whatever_else_is_asked():
-    # The times share what the looks have seen of the region, but not a bound
     data = _narrow_windows(11002)
     z, times = data["Z"][0], np.quantile(data["x"], [0.1, 0.3, 0.5, 0.7, 0.9])
     model = sp.WeibullPO.fit(**data)
@@ -753,6 +752,28 @@ def test_a_time_has_one_bound_whatever_else_is_asked():
     for t, both in zip(times, band):
         alone = _survival(sp.WeibullPO, data, z, t, 0.05, "two-sided")
         assert alone.tolist() == both.tolist()
+
+
+def test_a_bound_is_not_past_a_gap_that_another_question_showed():
+    # The levels up to about -1.3 are rejected (the least deviance is 1.833
+    # there, the critical value 1.642), and those past about 0 are not, to no
+    # end. The walk that started from what the first question had seen came
+    # out in the second range: 0.0 for 0.965338, with no warning
+    data = dict(
+        x=[5.57, 6.074, 20.392, 5.394, 1.899, 2.27, 8.548, 3.517, 10.125],
+        Z=np.c_[[0.03, -0.67, 1.61, 0.06, 0.89, -0.56, -1.01, -0.52, -0.33]],
+        tl=[2.621, 2.427, 17.609, 4.267, 1.508, 0.839, 3.409, 2.384, 8.855],
+        tr=[9.452, 7.562, 38.919, 7.325, 3.438, 3.718, 8.735, 3.925, 11.419],
+    )
+    data = {name: np.array(value) for name, value in data.items()}
+    model = sp.GumbelPO.fit(**data)
+    kinds = dict(alpha_ci=0.1, method="lr")
+    first = model.cb(2.737, [[-0.77]], on="sf", bound="upper", **kinds)
+    assert first == pytest.approx(1.0)
+    after = model.cb(5.853, [[0.89]], on="sf", bound="lower", **kinds)
+    alone = _survival(sp.GumbelPO, data, np.array([0.89]), 5.853, 0.1, "lower")
+    assert after.tolist() == alone.tolist()
+    assert after == pytest.approx(0.965338, rel=1e-6)
 
 
 def test_a_survival_that_was_right_is_the_same_to_the_last_bit(monkeypatch):

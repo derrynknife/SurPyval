@@ -1,0 +1,41 @@
+.. This table is written by scripts/proof_record.py from
+   surpyval/tests/conformance/proof_record.toml; do not edit it.
+
+.. list-table:: With an option, by maximum likelihood, without truncation
+   :header-rows: 1
+   :class: wrap-cells
+   :widths: 24 46 30
+
+   * - Option
+     - What the data need
+     - In the package
+   * - A limited share, ``lfp=True``
+     - With an exact failure: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted past age 0.) Without an exact failure, some member has to beat the best law whose units fail at one age or never.
+     - Condition checked, fit argued: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Condition checked with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta argued on failures and running units, as an InverseGaussian is. Others open.
+   * - Zeros, ``zi=True``
+     - Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros.
+     - Condition checked as said; argued for each family on the data that it is argued on without zeros.
+   * - An ``offset``: Exponential, Rayleigh, Gompertz
+     - Exponential and Rayleigh: some unit lasted beyond the first failure. Gompertz: failures at two different ages.
+     - Condition checked, on failures and running units.
+   * - A limited share with zeros, ``lfp=True, zi=True``
+     - The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.
+     - Condition checked where only the zeros can be zeros; argued as a limited share is.
+   * - An ``offset``: InverseGaussian
+     - More than three failures for each one at the first age, and ages skewed to the right, are *enough*. Fewer than three for each: none.
+     - Condition mostly checked, on failures.
+   * - An ``offset``: Weibull, LogNormal, LogLogistic, Gamma, BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF
+     - There is *no* solution where the first failure is at a known age and no unit is known to have failed by then: the likelihood rises without limit as the offset closes on it. The fit returns a lower peak.
+     - Known, and said (``"local maximum"``, or ``"no finite maximum"`` where the search found no lower peak).
+   * - The spread ``fixed`` (``beta``, ``sigma``)
+     - Some unit is known to have failed, and some to have been running at some age.
+     - Condition checked, fit argued: the seven families from Weibull to GumbelLEV.
+   * - The position ``fixed`` (``alpha``, ``mu``)
+     - A failure at the fixed value does not explain every row; and, with no exact failure and no interval, the chance of failure rises with age about it (units all looked at once, at that age, leave a whole curve).
+     - The same.
+   * - A parameter of another family ``fixed``
+     - No condition is worked out in advance
+     - Fit argued on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
+   * - ``MixtureModel``
+     - *No* solution where a component can shrink onto one exact failure; those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
+     - Known, and said (``"local maximum"``).
