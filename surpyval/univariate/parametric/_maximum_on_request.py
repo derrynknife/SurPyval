@@ -48,6 +48,7 @@ def shown(
     (True, True)
     """
     from . import (
+        _beta4_maximum,
         _expo_weibull_maximum,
         _generalized_f_maximum,
         _generalized_gamma_censored,
@@ -55,6 +56,8 @@ def shown(
     from ._maximum_exists import chance_rises, failure_ranges, meeting_time
     from ._shape_profile import scaled
 
+    if type(dist).__name__ == "Beta4_":
+        return _of_a_beta4(_beta4_maximum.unbounded, dist, surv_data)
     proof: Any = {
         "GeneralizedGamma_": _generalized_gamma_censored,
         "GeneralizedF_": _generalized_f_maximum,
@@ -82,3 +85,27 @@ def shown(
         )
     said = proof.exists(data, params)
     return Shown(said.exists, None, said.reason)
+
+
+def _of_a_beta4(unbounded: Any, dist: Any, surv_data: Any) -> Shown | None:
+    from ._maximum_exists import failure_ranges
+
+    if np.any(np.isfinite(np.asarray(surv_data.t))):
+        return None
+    rows = failure_ranges(dist, surv_data)
+    end = unbounded(rows.start, rows.end)
+    if end is None:
+        return Shown(
+            None,
+            None,
+            "the likelihood has an upper limit; whether it is reached is "
+            "not known",
+        )
+    which, shape = {"a": ("first", "alpha"), "b": ("last", "beta")}[end]
+    return Shown(
+        False,
+        None,
+        f"the likelihood has no upper limit: it grows without end as {end} "
+        f"nears the {which} failure at a known age with {shape} below 1. A "
+        "fit with both ends away from the data is a local maximum",
+    )

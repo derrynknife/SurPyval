@@ -189,6 +189,11 @@ OWN_RULE: dict[tuple[str, str], str] = {
     ("CrowAMSAA[bayes]", "t"): _NARROW,
     ("CauseSpecificNHPP[bayes]", "tl"): _NARROW,
     ("ARI[bayes]", "tl"): _NARROW,
+    **{
+        (name, form): "these few rows are proven to have no maximum"
+        for name in ("ExpoWeibull", "GeneralizedGamma")
+        for form in ("c=1", "c=-1")
+    },
     ("LandmarkCox", "i"): "a unit's rows out of order, of a SurpyvalData",
     ("LandmarkCox", "a"): "a unit whose only event did not end its life",
     ("ExactEventTime", "c=1"): "a check of 'not yet' after an 'already'",

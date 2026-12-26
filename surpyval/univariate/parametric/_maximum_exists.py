@@ -1152,6 +1152,12 @@ def _no_rise(dist: Any, rows: Ranges) -> Answer:
     return Answer(refusal=why, limit=limit)
 
 
+def _known_ages(rows: Ranges) -> bool:
+    """Whether there are rows, and every failure at a known age has a finite
+    one (another is refused by name afterwards)."""
+    return bool(len(rows.start) and not np.any(np.isposinf(rows.start)))
+
+
 def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     """How a GeneralizedGamma's data are read, where the proof settles it:
     ``_generalized_gamma_maximum`` for failures at known ages,
@@ -1159,7 +1165,7 @@ def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     from ._generalized_gamma_maximum import decide
 
     rows = failure_ranges(dist, surv_data)
-    if not len(rows.start):
+    if not _known_ages(rows):
         return None
     gathers = _one_time(dist, rows, _GENERALIZED_GAMMA)
     if gathers is not None:
@@ -1241,7 +1247,7 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     from .distributions._cut_off_laws import best_cut_off_law
 
     rows = failure_ranges(dist, surv_data)
-    if not len(rows.start) or meeting_time(rows) is not None:
+    if not _known_ages(rows) or meeting_time(rows) is not None:
         return None
     if rows.one_sided and not chance_rises("log", rows):
         return _no_rise
