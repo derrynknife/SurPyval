@@ -689,10 +689,13 @@ def test_a_side_that_is_shown_is_kept_where_the_other_is_not(monkeypatch):
 
 
 def _survival(fitter, data, z, t, alpha, bound, on="sf"):
-    """The bound on the survival at ``t``, where any warning is an error."""
+    """The bound on the survival at ``t``, where any warning is an error but
+    that the likelihood is higher elsewhere (of several covariates)."""
     model = fitter.fit(**data)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        if np.shape(z)[0] > 2:
+            warnings.filterwarnings("ignore", "A local maximum: ")
         out = model.cb(
             t, z[None], on=on, alpha_ci=alpha, bound=bound, method="lr"
         )
@@ -960,6 +963,140 @@ def test_a_valley_that_several_rows_hold(fitter, i, on, alpha, bound, right):
     data, z, t = _many_covariates([2043, 86, i, 5])
     found = _survival(fitter, data, z, t, alpha, bound, on)
     assert np.ravel(found) == pytest.approx(right, rel=5e-6)
+
+
+_TWO_PEAKS = {
+    "x": [
+        3.2761,
+        0.8647,
+        9.0901,
+        2.3682,
+        27.3298,
+        5.2309,
+        5.9402,
+        6.949,
+        12.1022,
+        3.5566,
+        13.755,
+        23.1095,
+        20.688,
+        12.797,
+        23.2529,
+        13.9603,
+        6.2423,
+        3.7382,
+        12.8655,
+        17.7398,
+        13.8042,
+        25.2628,
+        22.4564,
+        13.066,
+        33.8807,
+    ],
+    "Z": np.array(
+        [
+            [-0.677, -1.117, -0.875, -0.115, -0.022],
+            [3.616, -1.298, -0.713, -0.691, -0.628],
+            [1.02, 1.238, 1.049, -1.396, -1.175],
+            [0.905, -1.2, -1.499, 0.185, 0.719],
+            [-1.119, 1.462, 0.267, -0.222, -0.635],
+            [-0.915, -1.075, -0.007, 0.329, 1.572],
+            [-0.494, -0.965, 0.155, -1.031, 0.012],
+            [0.89, 0.183, 0.447, -0.928, -0.025],
+            [0.285, 0.333, 0.071, 0.423, -1.787],
+            [1.361, -2.114, 0.537, 0.098, 1.115],
+            [-0.943, -0.012, 0.7, -0.62, 1.569],
+            [0.266, 1.619, -0.626, -0.784, 0.074],
+            [-2.974, 0.316, 0.127, -2.117, -0.305],
+            [0.736, 0.756, -0.746, -0.851, 1.465],
+            [0.507, 1.719, -0.235, -0.17, 0.611],
+            [-0.432, 0.193, -0.12, -0.297, 0.211],
+            [0.077, -1.19, 1.569, 0.689, 0.183],
+            [1.599, -0.592, -1.762, -2.398, -0.129],
+            [0.549, 0.857, -0.421, 0.505, -0.928],
+            [-0.893, 0.356, 1.458, -1.495, -2.339],
+            [-0.266, 0.513, -0.081, 0.412, -1.157],
+            [-0.884, 0.911, 0.429, -0.409, -0.299],
+            [-0.934, 0.992, -0.41, 0.146, -0.456],
+            [-3.197, 0.787, -0.965, -0.191, 2.607],
+            [-1.682, 1.533, 0.731, -0.745, -1.013],
+        ]
+    ),
+    "tl": [
+        2.634,
+        0.82,
+        6.055,
+        1.516,
+        20.821,
+        3.984,
+        3.946,
+        6.286,
+        8.091,
+        2.989,
+        9.144,
+        20.165,
+        12.497,
+        10.246,
+        18.651,
+        8.623,
+        5.274,
+        2.58,
+        9.699,
+        12.836,
+        10.796,
+        23.873,
+        21.034,
+        9.726,
+        24.048,
+    ],
+    "tr": np.array(
+        [
+            3.697,
+            np.inf,
+            11.657,
+            np.inf,
+            33.699,
+            5.404,
+            6.136,
+            8.143,
+            14.61,
+            4.423,
+            17.54,
+            np.inf,
+            22.187,
+            np.inf,
+            28.317,
+            15.337,
+            7.294,
+            4.656,
+            14.242,
+            19.068,
+            17.261,
+            np.inf,
+            27.319,
+            np.inf,
+            35.222,
+        ]
+    ),
+}
+
+
+def test_a_higher_peak_is_told_of():
+    # The fit is of a lower peak of a rough likelihood: the valley followed is
+    # lost at every other step, and the bound was 1.066e-05 with no warning. In
+    # the region at 1.0 the deviance is 1.5918686 (of 1.6423744), in 60 digits.
+    late = np.isinf(_TWO_PEAKS["tr"])
+    model = sp.GumbelPO.fit(**_TWO_PEAKS, c=late.astype(int))
+    z = _TWO_PEAKS["Z"][11:12]
+    with pytest.warns(RuntimeWarning) as told:
+        found = model.cb(
+            6.036, z, on="ff", alpha_ci=0.1, bound="upper", method="lr"
+        )
+    told = [str(w.message) for w in told]
+    assert any(t.startswith("A local maximum: ") for t in told)
+    # (where it is not followed to its end, that is said as well)
+    whole = np.ravel(found)[0] > 1 - 1e-6
+    assert whole or any("not confirmed" in t for t in told)
 
 
 def test_a_bound_is_the_same_in_any_units():

@@ -333,6 +333,17 @@ class _Baseline(NamedTuple):
     shape: int | None
     power: float = -1.0
 
+    def params(self, mu: float, inverse: float) -> list[float]:
+        """The parameters with ``of(*params) == (mu, inverse)``."""
+        first = mu
+        if self.law != "normal" and self.logged:
+            # (a scale, or a rate, that goes as one)
+            unit = self.of(1.0, 1.0)[0] if self.shape else self.of(1.0)[0]
+            way = self.of(2.0, 1.0)[0] if self.shape else self.of(2.0)[0]
+            first = np.exp((mu - unit) * np.sign(way - unit))
+        shape = inverse if self.power > 0 else 1.0 / inverse
+        return [float(first)] if self.shape is None else [float(first), shape]
+
 
 _BASELINES: dict[type, _Baseline] = {
     Weibull_: _Baseline("sev", True, lambda a, b: (np.log(a), b), 1, 1.0),
@@ -614,6 +625,17 @@ class LinearLikelihood:
             g = g * inverse
         return float(mu), float(np.log(inverse)), g
 
+    def params(
+        self, s0: float, L0: float, lam: float, g: Array, z0: Array
+    ) -> Array:
+        """The parameters at a point of ``neg_ll``."""
+        inverse = np.exp(lam)
+        mu = s0 - self.scale.back(np.array([L0 - g @ z0]))[0] / inverse
+        beta = self.sign * g / self.unit
+        if self.kind == ACCELERATED_FAILURE_TIME:
+            beta = beta / inverse
+        return np.r_[self.base.params(mu, inverse), beta]
+
     def at_params(self, theta: Array) -> float:
         mu, lam, g = self.split(theta)
         # (the baseline's level at its own location)
@@ -793,6 +815,8 @@ _AT_TOP, _DOWN_TO_0, _AS_GOOD_AS_0 = 1e-12, 50.0, float(np.log(1e-9))
 #: How often a look at a rate works out the likelihood of a row at the most
 #: (some ten seconds' work; twice the most of 1,600 looks at random fits)
 _MOST_SPENT = 100_000_000
+#: (so many times that with more than two free coefficients)
+_FOR_MANY = 5
 #: The logits of a survival that is 1 to the last double, of one that is short
 #: of it by the least double with all its digits, and of one that is 0
 _SURE, _SURER, _NEVER = 37.5, 708.0, -745.2
@@ -902,6 +926,9 @@ class LinearRegion:
         self.spent = 0
         #: Whether the look under way is a thorough one
         self.thorough = False
+        #: The deviance and the parameters of valleys that a look has come to
+        #: in which the likelihood is higher than at the estimate
+        self.higher: list[tuple[float, Array]] = []
 
     @classmethod
     def of(cls, search: Any) -> LinearRegion | None:
@@ -1089,9 +1116,16 @@ class LinearRegion:
         starts from more rows, and from more points."""
         self.thorough = thorough
         try:
-            return self._by_chart(held, v, known)
+            found = self._by_chart(held, v, known)
         finally:
             self.thorough = False
+        for low in found:
+            if low.d < -1e-3:
+                chart = held.charts[low.chart]
+                s0, L0, lam, g = chart.place(v, low.x[None, :])
+                at = self.f.params(s0[0], L0[0], lam[0], g[0], chart.z0)
+                self.higher.append((low.d, at))
+        return found
 
     def _by_chart(
         self, held: _Held, v: float, known: Sequence[_Valley]
@@ -2611,7 +2645,10 @@ class _Line:
         #: to follow, that one included
         self.rough = 0
         self.looks = 0
-        self.last = held.region.spent + held.most
+        #: Whether the valleys are so many that a look can miss some
+        self.many = held.region.free.size > 2
+        most = held.most * (_FOR_MANY if self.many else 1)
+        self.last = held.region.spent + most
 
     @staticmethod
     def near(apart: float) -> float:
@@ -2640,6 +2677,8 @@ class _Line:
         track.add(start, valleys)
         least = 1e-6 * step
         looked = abs(start - origin)
+        #: (at how many values one was taken for where the valley was lost)
+        tried = 0
         for _ in range(_MOST_STEPS):
             if self.rough > _ROUGH_LOOKS or self.looks > _MOST_LOOKS:
                 break
@@ -2652,6 +2691,12 @@ class _Line:
                 new, step = limit, abs(limit - track.at[-1])
             valleys = track.ahead(new)
             followed = _least(valleys)
+            lost = self.many and followed > self.crit
+            if lost and tried < len(track.at):
+                # (with many valleys the one followed is soon lost: another
+                # goes on, or the step is a shorter one)
+                tried = len(track.at)
+                valleys = self.look(new, valleys)
             # (one with a threshold is easily lost on the way)
             steep = self.held.region.f.steep
             again = steep and (new == limit or _least(valleys) > self.crit)
@@ -2662,6 +2707,15 @@ class _Line:
             # little, so that a rise above the critical value is not missed: by
             # the valley followed, if a look finds one that is lower)
             change = min(abs(low - before), abs(followed - before))
+            if self.many and low < max(before, 0.5 * self.crit):
+                # (another valley, well inside: it goes on there, if it is
+                # not across values that are outside)
+                if lost or change > 0.3 * self.crit:
+                    if step > least and not self._joined(track.at[-1], new):
+                        step *= 0.4
+                        continue
+                    looked = abs(new - origin)
+                change = 0.0
             if (
                 change > 0.3 * self.crit
                 and max(low, before) > -self.crit
@@ -2689,12 +2743,13 @@ class _Line:
                 step *= 2.5 if level else 1.4
                 continue
             if not np.isfinite(low):
-                break  # (the digits are lost there: nothing is seen)
+                # (the digits are lost there: nothing is seen)
+                return End(track.at[-1], False)
             stop = track.crossing(new, valleys)
             at_stop = track.least[-1]
             # (just past it, once more from many starts, and with many
             # valleys from others, a little further)
-            for n in range(1, 3 if self.held.region.free.size > 2 else 2):
+            for n in range(1, 3 if self.many else 2):
                 past = stop + way * n * self.near(stop - origin)
                 valleys = self.look(past, track.ahead(past), thorough=True)
                 low = _least(valleys)
@@ -2709,7 +2764,13 @@ class _Line:
                 return End(stop, seen and not rough)
             track.add(past, valleys)
             step = max(0.02 * abs(past - origin), step)
-        return End(track.at[-1], False)
+        return End(track.at[-1], False, left=self.many)
+
+    def _joined(self, a: float, b: float) -> bool:
+        """Whether looks at values between ``a`` and ``b`` find each inside the
+        region."""
+        between = (a + share * (b - a) for share in (1 / 3, 2 / 3))
+        return all(_least(self.look(s, ())) <= self.crit for s in between)
 
     def _jumps(self, stop: float, least: float, track: _Track) -> bool:
         """Whether the least deviance at ``stop``, ``least``, is so far below
@@ -2747,7 +2808,7 @@ class _Line:
         high += 0.05 * self.crit
         at = 0.5 * (track.at[-1] + new)
         valleys = track.ahead(at) or self.look(at, ())
-        if _least(valleys) > high and self.held.region.f.steep:
+        if _least(valleys) > high and (self.held.region.f.steep or self.many):
             # (the valley at ``new`` can be there as well)
             valleys = self.look(at, valleys)
         return _least(valleys) > high

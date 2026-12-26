@@ -65,6 +65,7 @@ from ._closed_form_qf import (
 from ._far_end import WALK, FarEnd
 from ._linear_region import End, LinearRegion
 from ._prediction import _baseline_kind
+from ._second_peak import HIGHER
 
 if TYPE_CHECKING:
     from ._linear_region import _Held
@@ -106,6 +107,11 @@ LR_NAMES = ("lr", "likelihood", "likelihood-ratio", "profile")
 #: What a call's searches keep (``check.note``) where one stopped at
 #: parameters with no likelihood (``_stopped_on_nan``).
 _STOPPED = "stopped"
+#: And where a look at the region came to a likelihood that is higher than at
+#: the estimate (``_warn_higher``).
+_ELSEWHERE = "higher elsewhere"
+#: How many of the points are tried for one that a fit can start from.
+_TRIED = 200
 
 
 def _stopped_on_nan(err: ValueError) -> bool:
@@ -966,6 +972,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 shown[i, side] = read(found[0])
                 if found[1]:
                     self._warn_second_range()
+        self._warn_higher(region)
         failed, unsettled = self._other_sides(
             (lower, upper),
             shown,
@@ -1057,6 +1064,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             shown[i, side] = read(found[0])
             if found[1]:
                 self._warn_second_range()
+        self._warn_higher(region)
 
         def level_at(value: float) -> float:
             H = {
@@ -1810,7 +1818,42 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 out[i, side] = found[0]
                 if found[1]:
                     self._warn_second_range()
+        self._warn_higher(region)
         return out
+
+    def _warn_higher(self, region: LinearRegion) -> None:
+        """Warn, once a call, that the looks at the ``region`` came to a
+        likelihood that is higher than at the estimate, which is then of a
+        lower peak: with three or more free coefficients, of which the fit's
+        own second look (``higher_peak``) sees less."""
+        higher = sorted(region.higher, key=lambda point: point[0])
+        if not higher or region.free.size < 3:
+            return
+        gain = -0.5 * higher[0][0]
+        if gain < HIGHER or _ELSEWHERE in found_so_far():
+            return
+        note(_ELSEWHERE)
+        advice = "Fit it again from other starts (init=)"
+        if self.center is None or not np.any(self.center):
+            # (the highest that the model's own likelihood is defined at)
+            here = self._lr_raw_neg_ll(self.params)
+            for _, at in higher[:_TRIED]:
+                with np.errstate(all="ignore"):
+                    more = here - self._lr_raw_neg_ll(at)
+                if more >= HIGHER:
+                    init, gain = ", ".join(f"{v:.6g}" for v in at), more
+                    advice = f"Fit it again with init=[{init}]"
+                    break
+        warnings.warn(
+            "A local maximum: the likelihood of these truncated data rises "
+            "to more than one place, and the look for the likelihood-ratio "
+            f"bound found it to be higher elsewhere (by {gain:.3g} in "
+            "log-likelihood, and may be more). The estimates and their "
+            f"bounds, this one too, are of the lower peak. {advice} and "
+            "compare the two, or fit a model with fewer parameters.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _straight_side(
         self,
