@@ -55,6 +55,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
+    in_age_units,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
@@ -3768,8 +3769,13 @@ def fit_log_linear(
     # Each coefficient searched and judged in its own covariate's units
     # (#577); a custom ``phi``'s parameters need not be one per column.
     floor = (
-        coefficient_floor(len(init_t), coefs, data.Z) if log_linear else 1.0
+        coefficient_floor(len(init_t), coefs, data.Z)
+        if log_linear
+        else np.ones(len(init_t))
     )
+    # (and a Gompertz's shape in the ages', #2373)
+    free = free_parameters(fitter, fixed, pmap)
+    floor = in_age_units(floor, fitter.dist, free, data.x)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)

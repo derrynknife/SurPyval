@@ -55,7 +55,11 @@ from surpyval.utils import (
     finite_covariate_mask,
     xcnt_handler,
 )
-from surpyval.utils.covariates import coefficient_floor, coefficient_names
+from surpyval.utils.covariates import (
+    coefficient_floor,
+    coefficient_names,
+    in_age_units,
+)
 from surpyval.utils.dataframe import (
     as_pandas,
     check_columns,
@@ -1062,6 +1066,8 @@ class FrailtyFitter(FitterRepr):
         floor = coefficient_floor(
             u0.size, [(self.k_dist + i, i) for i in range(n_beta)], Zc
         )
+        # (and a Gompertz's shape in the ages', #2373)
+        floor = in_age_units(floor, self.dist, range(u0.size), rows.x)
         res = None
         with np.errstate(all="ignore"):
             # The gradient ladder first, on the likelihood's exact gradient,

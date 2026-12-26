@@ -265,6 +265,44 @@ def coefficient_floor(
     return floor
 
 
+def in_age_units(
+    floor: npt.NDArray, dist: Any, at: "Iterable[int]", x: npt.ArrayLike
+) -> npt.NDArray:
+    """``floor`` (:func:`coefficient_floor`) with the unit of each parameter
+    of the baseline ``dist`` that is a rate of age with no bound, as the
+    Gompertz's shape is: it is the coefficient of the age ``x``, counted from
+    0, and gets the unit of one (1 where the greatest age is from 1 to 100).
+    ``at`` gives each search component's index among the model's parameters,
+    of which ``dist``'s are the first.
+
+    With a floor of 1 a frailty fit to ages of 10,000, whose shape is near
+    1e-5, stopped where it began (#2373).
+
+    Examples
+    --------
+    A Gompertz's shape and rate, and a coefficient:
+
+    >>> import numpy as np
+    >>> from surpyval import Gompertz
+    >>> from surpyval.utils.covariates import in_age_units
+    >>> in_age_units(np.ones(3), Gompertz, range(3), [500.0, 20000.0])
+    array([5.e-05, 1.e+00, 1.e+00])
+    """
+    roles = getattr(dist, "_time_roles", None) or ()
+    rates = [
+        (pos, 0)
+        for pos, i in enumerate(at)
+        if i < len(roles)
+        and roles[i] == "rate"
+        and tuple(dist.bounds[i]) == (None, None)
+    ]
+    if not rates:
+        return floor
+    ages = np.asarray(x, dtype=float).ravel()
+    ages = np.r_[0.0, ages[np.isfinite(ages)]]
+    return floor * coefficient_floor(len(floor), rates, ages)
+
+
 def coefficient_names(
     n: int,
     columns: Sequence[Any] | None = None,
