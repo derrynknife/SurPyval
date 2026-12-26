@@ -176,8 +176,8 @@ def test_what_it_is_not_known_for():
 
 @pytest.mark.parametrize("name", ["LogNormal", "LogLogistic"])
 def test_the_ceiling_of_a_piece_by_its_formula(name):
-    # cos(angle - arcsin(|R| / l)), with |R| a plain length: about its mean R is
-    # shorter, and the ceiling would be too low
+    # cos(angle - arcsin(|R| / l)), with |R| a plain length: about its mean R
+    # is shorter, and the ceiling would be too low
     x = np.array([2.3, 3.8, 9.0, 38.5, 74.7])
     y = getattr(sp, name).mpp_y_transform((np.arange(1, 6) - 0.3) / 5.4)
     paper = plot_proof._Paper(x, y, np.inf)
