@@ -108,7 +108,7 @@ def region(model: ExcessHazard) -> Any:
         cov = scale[:, None] * cov[: scale.size, : scale.size] * scale
         for k in np.flatnonzero(at_0):
             cov[k] = cov[:, k] = 0.0
-            cov[k, k] = _room(problem, k, model) ** 2
+            cov[k, k] = _room(problem, int(k), model) ** 2
     names = [model._names[j] for j in range(K)] + [
         model._names[K + j] for j in kept
     ]

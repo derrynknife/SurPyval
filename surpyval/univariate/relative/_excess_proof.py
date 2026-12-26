@@ -347,7 +347,7 @@ def _highest(
 
     For any ``c > 0``, ``log(p + u a) <= log c + (p + u a) / c - 1``. With
     ``c`` of ``p + u a`` at some ``u``, times ``s >= 1`` where that is what
-    makes ``sum n a / c <= T``, the bound falls in ``u``, and is what it is at 0.
+    makes ``sum n a / c <= T``, the bound falls in ``u``: it is highest at 0.
     """
     events = float(n.sum())
     if not events:
@@ -537,15 +537,15 @@ def one_covariate(problem: Any, level: float, at: float) -> Verdict:
     limits = [f.limit(way) for way in (-1.0, 1.0)]
     far = max(limit.top for limit in limits)
     if far < level:
-        ends = [f.end(way, level, 2.0 * abs(at)) for way in (-1.0, 1.0)]
-        if None in ends:
+        low, high = (f.end(way, level, 2.0 * abs(at)) for way in (-1.0, 1.0))
+        if low is None or high is None:
             return Verdict(True, None, _FAR)
-        if _covered(f, level + PROVEN_WITHIN, *ends):
+        if _covered(f, level + PROVEN_WITHIN, low, high):
             return Verdict(True, PROVEN_WITHIN, "")
         return Verdict(True, None, _MORE)
     # Is it lower than the higher limit everywhere?
     least = max(limit.least for limit in limits)
-    ends = []
+    ends: "list[float | None]" = []
     for way, limit in zip((-1.0, 1.0), limits):
         if limit.end is not None:
             ends.append(way * (limit.end + 1.0))
@@ -553,7 +553,8 @@ def one_covariate(problem: Any, level: float, at: float) -> Verdict:
             ends.append(f.end(way, least, 2.0 * abs(at)))
         else:
             ends.append(None)
-    if None not in ends and _covered(f, least, *ends):
+    low, high = ends
+    if low is not None and high is not None and _covered(f, least, low, high):
         return Verdict(False, None, _LIMIT)
     return Verdict(None, None, _LIMIT)
 
