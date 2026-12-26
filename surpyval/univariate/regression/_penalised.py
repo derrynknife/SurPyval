@@ -61,6 +61,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.serialisation import Hooks
+from surpyval.utils.linalg import curves_up
 
 
 class Penalty(NamedTuple):
@@ -441,7 +442,7 @@ def curves_at_a_peak(
     False
     """
     H = 0.5 * (H + H.T)
-    if not (np.all(np.isfinite(H)) and np.all(np.linalg.eigvalsh(H) > 0)):
+    if not curves_up(H):
         return False
     at = np.flatnonzero(coefficients)
     if not at.size:

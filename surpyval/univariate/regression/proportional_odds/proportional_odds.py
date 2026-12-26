@@ -1978,11 +1978,14 @@ class ProportionalOdds_(FitterRepr):
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
 
+        baseline: list[dict[str, Any]] = []
+
         def build(scale: npt.NDArray, N: float) -> PenalisedObjective:
             # The profile likelihood of the covariates divided by their
             # scale, over N; each baseline solved from the last one.
             lik = _POLikelihood(x, c, n, tl, Zc / scale)
             last: dict[str, Any] = {"u": lik.start(x, n, tl), "b": None}
+            baseline.append(last)
 
             def solved(b: npt.NDArray) -> dict:
                 b = np.asarray(b, dtype=float)
@@ -2021,6 +2024,12 @@ class ProportionalOdds_(FitterRepr):
         lik = _POLikelihood(x, c, n, tl, Zc)
         with np.errstate(all="ignore"):
             u, der = _inner(lik, -beta, lik.start(x, n, tl), inner_tol)
+            # Far out the usual start can end short of the baseline that the
+            # search had, one coefficient step at a time
+            near = _inner(lik, -beta, baseline[-1]["u"], inner_tol)
+            value = float(np.nan_to_num(der["value"], nan=-np.inf))
+            if near[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
+                u, der = near
         times, g0, d, model_center = _placed_baseline(
             x, lik, u, -beta, mean, Z, center
         )
