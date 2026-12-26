@@ -1643,11 +1643,16 @@ TWO_PEAKS = {
 
 @pytest.mark.parametrize("case", TWO_PEAKS)
 def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
-    """Each was verified on the lower one."""
+    """Each was verified on the lower one. That one is as near as the data
+    can tell, and is kept and told of (#2390)."""
     name, data, low, high = TWO_PEAKS[case]
     dist = getattr(sp, name)
     model, said = fitted(name, **data)
-    assert passed(model) and not said
+    assert passed(model)
+    assert len(said) == 1 and "nearly as well" in said[0]
+    (other,) = model.other_peaks
+    np.testing.assert_allclose(other.params, low[0], atol=2e-4)
+    assert other.below == pytest.approx(high[1] - low[1], abs=1e-5)
     assert -model.neg_ll() == pytest.approx(high[1], abs=1e-5)
     np.testing.assert_allclose(model.params, high[0], atol=2e-4)
     # Both are peaks: the likelihood is lower all round each
