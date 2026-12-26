@@ -570,3 +570,15 @@ def test_a_checked_fit_names_its_theorem(fitter, by):
     assert (
         f"degradation_joint: Theorem{'s' * (by == '5')} {by}" in check.theorem
     )
+
+
+@pytest.mark.parametrize("fitter", [GammaProcess, WienerProcess])
+def test_a_process_of_the_users_own_is_not_judged(fitter):
+    class Mine(fitter):
+        """One of the package's, of which nothing else is known."""
+
+    x, y, i = [0, 1, 2] * 2, [0, 1, 3, 0, 4, 6], [1, 1, 1, 2, 2, 2]
+    model = Mine.fit(x, y, i, 20, Z=[0, 0, 0, 1, 1, 1])
+    own = "a process of the user's own"
+    assert model._maximum_exists() == (None, own)
+    assert model._maximum_check().why == own

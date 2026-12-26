@@ -14,7 +14,7 @@ from surpyval.degradation import (
     QuadraticPath,
     SplinePath,
 )
-from surpyval.univariate.joint._exists import exists, marker_held
+from surpyval.univariate.joint._exists import _powers, exists, marker_held
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
@@ -217,3 +217,24 @@ def test_what_is_known_of_a_fit():
         x=x, c=c, markers=noisy, tl=np.full(len(x), 0.1)
     )
     assert marker_held(model) == (False, "late entry or right truncation")
+
+
+def test_two_stages_go_by_moments_which_need_no_noise():
+    a, b, x, c = _items()
+    markers = _read(x, lambda i, t: a[i] + b[i] * t)
+    model = WeibullJointPH.fit(x=x, c=c, markers=markers, how="two-stage")
+    assert model.maximum == "not applicable"
+    assert np.all(np.isfinite(model.params))
+
+
+def test_a_path_of_the_users_own_is_not_judged():
+    class Mine(type(LinearPath)):
+        """One of the package's, of which nothing else is known."""
+
+    a, b, x, c = _items(30)
+    rng = np.random.default_rng(1)
+    noisy = _read(x, lambda i, t: a[i] + b[i] * t + rng.normal(0, 0.1))
+    fitter = JointPH(Weibull, path_model=Mine())
+    held, why = marker_held(fitter.fit(x=x, c=c, markers=noisy))
+    assert not held and "not a polynomial" in why
+    assert _powers(Mine()) is None

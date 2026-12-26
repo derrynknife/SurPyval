@@ -106,6 +106,12 @@ _ULP = 64.0 * float(np.finfo(float).eps)
 _CELLS = 400_000
 
 
+def _ours(model: Any) -> bool:
+    """Whether ``model`` is one of the package's paths: one of the user's
+    own, made from one of them or not, can be of any shape."""
+    return type(model).__module__ == PathModel.__module__
+
+
 class Answer(NamedTuple):
     """What is known of one unit's path."""
 
@@ -293,6 +299,8 @@ def path_answer(
     """
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     params = np.asarray(params, dtype=float)
+    if not _ours(model):
+        return Answer(None, "a path of the user's own")
     if getattr(model, "linear_in_parameters", False):
         design = model.jacobian(x, *params)
         scale = np.linalg.norm(design, axis=0)
@@ -337,6 +345,8 @@ def population_exists(model: Any) -> "tuple[bool | None, str]":
     point: ``(True, "")`` or ``(None, why)``."""
     if model.population_method != "reml":
         return None, "the population is estimated by moments"
+    if not _ours(model.path_model):
+        return None, "a path of the user's own"
     if not model.path_model.linear_in_parameters or model.links is not None:
         return None, "the likelihood is that of a linearisation"
     if model.acceleration == "clock":

@@ -186,3 +186,26 @@ def test_a_path_that_falls_can_be_as_good_as_one_that_rises():
 def test_readings_on_a_limit_of_the_path_are_on_no_path(path, y, exists):
     x, y = np.arange(1.0, len(y) + 1), np.array(y)
     assert path_answer(path, x, y, path.fit(x, y)).exists is exists
+
+
+def test_a_path_of_the_users_own_is_not_judged():
+    class Mine(type(dg.LinearPath)):
+        """One of the package's, of which nothing else is known."""
+
+    x, y = np.array([1.0, 2.0, 3.0, 4.0]), np.array([1.0, 2.1, 2.9, 4.2])
+    own = "a path of the user's own"
+    found = path_answer(Mine(), x, y, Mine().fit(x, y))
+    assert (found.exists, found.why) == (None, own)
+    rng = np.random.default_rng(1)
+    slopes = np.repeat(rng.normal(1.0, 0.2, 6), 4)
+    readings = slopes * np.tile(x, 6) + rng.normal(0, 0.1, 24)
+    model = dg.DegradationAnalysis.fit(
+        np.tile(x, 6),
+        readings,
+        np.repeat(range(6), 4),
+        threshold=20.0,
+        path=Mine(),
+        population_method="reml",
+    )
+    assert population_exists(model) == (None, own)
+    assert model.maximum_exists is None

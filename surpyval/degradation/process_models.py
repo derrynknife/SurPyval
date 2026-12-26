@@ -2290,6 +2290,8 @@ class FirstPassageProcessModel(
         if call is None:
             return None, "not fitted, or restored without its data"
         fitter, given = call
+        if fitter not in (GammaProcess, WienerProcess):
+            return None, "a process of the user's own"
         if given.get("gauge") is not None:
             return None, "readings off a gauge"
         x, y, i = given["x"], given["y"], given["i"]
@@ -2315,6 +2317,8 @@ class FirstPassageProcessModel(
         if call is None:
             return known("not fitted, or restored without its data")
         fitter, given = call
+        if fitter not in (GammaProcess, WienerProcess):
+            return known("a process of the user's own")
         if given.get("gauge") is not None:
             return known("no ceiling is known for readings off a gauge")
         if self.maximum not in PASSED_CHECKS:

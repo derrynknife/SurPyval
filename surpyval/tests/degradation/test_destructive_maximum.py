@@ -284,3 +284,18 @@ def test_survivors_at_one_time_are_refused_in_the_words_of_a_path():
 
     x, y, c = np.full(4, 10.0), np.full(4, 45.0), np.ones(4, dtype=int)
     assert exists(Normal, "linear", x, x, y, c) == (False, "path")
+
+
+def test_a_response_of_the_users_own_is_not_judged():
+    from surpyval import Normal
+    from surpyval.degradation._destructive_proof import exists
+
+    class Mine(type(Normal)):
+        """The package's, of which nothing else is known."""
+
+    mine = Mine.__new__(Mine)
+    mine.__dict__.update(vars(Normal))
+    x, y = np.array([1.0, 2.0, 3.0]), np.array([5.0, 4.0, 3.0])
+    c = np.zeros(3, dtype=int)
+    assert exists(Normal, "linear", x, x, y, c) == (False, "law")
+    assert exists(mine, "linear", x, x, y, c)[0] is None

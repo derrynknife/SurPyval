@@ -2413,7 +2413,7 @@ def _fit(
         n_markers=len(markers) if several else 1,
     )
     if refusal_wanted():
-        refuse_noise_free(arrays, Z, layout, path_model)
+        refuse_noise_free(arrays, Z, layout, path_model, how)
         _refuse(arrays, Z, layout, kept_names, cause_names, shared)
     path: Any
     if several:

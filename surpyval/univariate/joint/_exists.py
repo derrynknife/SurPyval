@@ -120,13 +120,14 @@ _NEAR = 1e-9
 
 def _powers(model: PathModel) -> "list[Callable] | None":
     """The columns of the path in exact arithmetic (of a spline the straight
-    ones: its bends at 0), or ``None``."""
+    ones: its bends at 0), or ``None``, as for a path of the user's own,
+    made from one of these or not."""
     one: Callable = lambda t: Fraction(1)
-    if isinstance(model, (LinearPath_, SplinePath)):
+    if type(model) in (LinearPath_, SplinePath):
         return [one, lambda t: t]
-    if isinstance(model, QuadraticPath_):
+    if type(model) is QuadraticPath_:
         return [one, lambda t: t, lambda t: t * t]
-    if isinstance(model, LloydLipowPath_):
+    if type(model) is LloydLipowPath_:
         # a - b / t
         return [one, lambda t: -1 / t if t else None]
     return None
@@ -212,10 +213,17 @@ def _markers_of(path_model: Any, layout: Layout) -> list:
 
 
 def refuse_noise_free(
-    arrays: JointArrays, Z: Array, layout: Layout, path_model: Any
+    arrays: JointArrays,
+    Z: Array,
+    layout: Layout,
+    path_model: Any,
+    how: str = "MLE",
 ) -> None:
     """Refuse items whose readings of a marker all lie on paths of the model
-    (the module's docstring, 2), ``Z`` their covariates as given."""
+    (the module's docstring, 2), ``Z`` their covariates as given. Not of a
+    two-stage fit (``how``), whose moments need no noise."""
+    if how != "MLE":
+        return
     for k, (name, model, place) in enumerate(_markers_of(path_model, layout)):
         if not getattr(model, "linear_in_parameters", False):
             continue
@@ -277,9 +285,7 @@ def marker_held(model: Any) -> "tuple[bool, str]":
         return bool(np.sum(arrays.w * more) > np.sum(arrays.w * fewer))
 
     for k, (_, own_model, place) in enumerate(markers):
-        if not isinstance(
-            own_model, (LinearPath_, QuadraticPath_, SplinePath)
-        ):
+        if type(own_model) not in (LinearPath_, QuadraticPath_, SplinePath):
             return False, "a path that is not a polynomial or a spline"
         inside = [j for j in layout.varying if place.start <= j < place.stop]
         columns = arrays.columns(k) if layout.n_markers > 1 else slice(None)
