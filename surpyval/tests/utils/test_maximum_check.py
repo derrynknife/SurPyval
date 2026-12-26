@@ -1019,9 +1019,7 @@ USERS_FITS = {
     "DiscreteTimeRegression": lambda f: f.fit(
         [1, 2, 3, 1, 2, 3, 1, 2, 3, 2], Z=ONE[:, None], c=T_C
     ),
-    "BivariateTurnbull": lambda f: f.fit(
-        [[1, 2], [2, 1], [3, 4], [4, 3], [2, 5]]
-    ),
+    "BivariateTurnbull": lambda f: f.fit([[1, 2, 3, 4, 2], [2, 1, 4, 3, 5]]),
     "ParametricCompetingRisks": lambda f: f.fit(
         [1, 2, 3, 4, 6, 8, 9, 11], list("abababab"), dist=sp.Weibull
     ),
