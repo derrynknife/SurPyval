@@ -30,6 +30,7 @@ CASES = [
     (sp.Exponential, "inverse_gaussian"),
     (sp.Weibull, "gamma"),
     (sp.Weibull, "lognormal"),
+    (sp.Gompertz, "gamma"),
     (sp.LogNormal, "gamma"),
     (sp.LogNormal, "inverse_gaussian"),
 ]
@@ -143,7 +144,7 @@ def test_on_each_side_of_what_it_asks():
     assert _asked(above, -0.5e-6)
     assert not _asked(above, -2e-6)
     # nor is a baseline whose hazards it is not known how to raise
-    assert not _asked(above, 1.0, baseline=sp.Gompertz)
+    assert not _asked(above, 1.0, baseline=sp.Gumbel)
 
 
 @pytest.mark.parametrize("family", ["inverse_gaussian", "gamma"])

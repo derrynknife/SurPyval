@@ -933,9 +933,12 @@ class FrailtyFitter(FitterRepr):
           population. Each group's likelihood is divided by the probability
           that all its rows were at risk at entry. Used for data of the
           other kind, it puts the baseline hazard too high and ``theta``
-          too low. Where every group entered late, the likelihood can be
-          highest as the hazards grow without end; a fit whose hazards grew
-          so, and that is no better than that end, says so with a warning.
+          too low. A fit where every group entered late can run off to
+          hazards without end. One that did, and that is no better than that
+          end, warns and is labelled ``"no finite maximum"``; its Wald bounds
+          are ``nan`` and its bootstrap bounds are refused. That is asked with
+          an Exponential, Weibull, Rayleigh, ExpoWeibull, Gompertz, Gamma,
+          LogNormal or LogLogistic baseline.
         - ``"units"``: the groups are in the data however many of their
           units had failed (every hospital of a region), and each row is
           a unit picked among those alive at its ``tl``. The groups'

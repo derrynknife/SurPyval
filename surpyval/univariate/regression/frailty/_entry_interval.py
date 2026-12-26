@@ -67,6 +67,7 @@ _TO_THE_END = {
     "Weibull": (0, -1.0),
     "Rayleigh": (0, -0.5),
     "ExpoWeibull": (0, -1.0),
+    "Gompertz": (1, 1.0),
     "Gamma": (1, 1.0),
     "LogNormal": (1, -0.5),
     "LogLogistic": (1, 1.0),
