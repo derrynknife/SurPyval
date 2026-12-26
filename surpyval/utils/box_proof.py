@@ -280,6 +280,8 @@ def _raised(total: Array, sizes: Array) -> Array:
 #: Half the width of the peak's box tried, in standard errors
 _ROOMS = (3.0, 2.0, 1.4, 1.0, 0.7, 0.5, 0.35, 0.25, 0.15, 0.1, 0.05, 0.02)
 _SMALL_ROOMS = (0.01, 3e-3, 1e-3, 1e-4)
+#: Those tried where any box will do
+_FEW = (0.1, 0.02)
 
 
 def _information(terms: Terms, at: Array) -> "tuple[Array, Array]":
@@ -323,14 +325,14 @@ def peak(
     wide: bool = False,
     within: float = PROVEN_WITHIN,
 ) -> "Peak | None":
-    """The largest box tried round ``at`` in which it is proven that nothing
-    is more than ``within`` higher; ``None`` where there is none.
+    """A box round ``at`` in which it is proven that nothing is more than
+    ``within`` higher; ``None`` where there is none.
 
     ``lower`` and ``upper`` are the ends of the parameter space, part of it.
     A parameter that is at one is taken to have its maximum there, and it is
     checked that the likelihood falls off it. The box never leaves them.
 
-    ``wide`` looks for a larger box still, by cutting it into parts and taking
+    ``wide`` looks for the largest, last by cutting it into parts and taking
     the worst of their second derivatives: for a search of the rest, which a
     small box leaves the flat top of the peak to.
     """
@@ -380,7 +382,7 @@ def peak(
 
     # The boxes from the largest down, a few at a time
     best, reached = None, 0.0
-    for rooms in (_ROOMS, _SMALL_ROOMS):
+    for rooms in (_ROOMS, _SMALL_ROOMS) if wide else (_FEW, _SMALL_ROOMS):
         lo, hi = boxed(np.asarray(rooms))
         out = _in_parts(terms, lo, hi, 2, S)
         assert out.slope is not None and out.bend is not None
