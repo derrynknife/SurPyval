@@ -182,21 +182,36 @@ def inspected(ages, failed, running):
     return tuple(np.array(column) for column in zip(*rows))
 
 
-def test_a_peak_below_the_limit_is_kept_as_a_local_maximum():
-    """There is a peak without a share, at -47.72, and a law with one step
-    that is more likely, at -44.74: no search that runs to it is given."""
-    ages, failed = [3, 4, 5, 8, 19], [0, 1, 6, 2, 7]
-    x, c, n = inspected(ages, failed, [12, 51, 29, 16, 26])
-    with pytest.warns(UserWarning, match="A local maximum: .* all come at 4"):
+@pytest.mark.parametrize(
+    "ages, failed, running, peak, share",
+    [
+        ([3, 4, 5, 8, 19], [0, 1, 6, 2, 7], [12, 51, 29, 16, 26], 47.724, 1),
+        ([1, 2, 7, 21], [5, 58, 19, 47], [26, 7, 28, 15], 130.479, 1),
+        (
+            [4, 6, 14, 15, 20],
+            [2, 12, 31, 32, 55],
+            [38, 1, 51, 53, 46],
+            209.738,
+            0.9028,
+        ),
+    ],
+)
+def test_a_peak_below_the_limit_is_kept_as_a_local_maximum(
+    ages, failed, running, peak, share
+):
+    """A law that no Gompertz reaches is more likely, by 3 to 12: the peak is
+    kept, and no search that runs to that law is given."""
+    x, c, n = inspected(ages, failed, running)
+    with pytest.warns(UserWarning, match="A local maximum: .* which no Gomp"):
         model = sp.Gompertz.fit(x, c, n, lfp=True)
     assert model.maximum == "local maximum"
-    assert model.lfp_p == 1
-    assert model.neg_ll() == pytest.approx(47.7235, abs=1e-3)
+    assert model.lfp_p == pytest.approx(share, abs=1e-3)
+    assert model.neg_ll() == pytest.approx(peak, abs=1e-3)
     # Nothing near it is more likely
     data = model.surv_data
     for shape in model.params[0] + np.linspace(-0.05, 0.05, 11):
         for rate in model.params[1] * np.exp(np.linspace(-0.5, 0.5, 11)):
-            for p in (1, 0.999, 0.99, 0.9):
+            for p in model.lfp_p * np.array([1, 0.999, 0.99, 0.9]):
                 near = sp.Gompertz._neg_ll_func(data, shape, rate, 0, 0, p)
                 assert near > model.neg_ll() - 1e-9
 
