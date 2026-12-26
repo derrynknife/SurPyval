@@ -202,6 +202,49 @@ lemma watch_nonneg {row : Row} (hl : 0 ≤ row.l) (h : row.l ≤ row.last) {beta
 lemma watch_pos {row : Row} (hl : 0 ≤ row.l) (h : row.l < row.last) {beta : ℝ} (hb : 0 < beta) :
     0 < row.watch beta := by rw [watch_eq_exp hl h hb]; exact exp_pos _
 
+/-- Measured in an age `t` that is not before the end, the watch falls as the shape grows. -/
+lemma watch_gather {row : Row} (hl : 0 ≤ row.l) (hlt : row.l < row.last) {t : ℝ} (hxt : row.last ≤ t)
+    {b b' : ℝ} (hb : 0 < b) (hbb : b < b') :
+    row.watch b' * exp (-(b' * log t)) < row.watch b * exp (-(b * log t)) := by
+  have hb' : 0 < b' := hb.trans hbb
+  have hx : 0 < row.last := lt_of_le_of_lt hl hlt
+  have hxt : log row.last ≤ log t := log_le_log hx hxt
+  have hd' := Row.span_pos hl hlt
+  have key : StrictMonoOn (fun r => row.watchLog r + r * log t) (Ioi 0) := by
+    have der : ∀ r : ℝ, 0 < r → HasDerivAt (fun r => row.watchLog r + r * log t)
+        (r⁻¹ + (-log row.last - massSlope row.span r) + log t) r := by
+      intro r hr
+      have h0 : HasDerivAt (fun r : ℝ => -log row.last * r) (-log row.last) r := by
+        simpa using (hasDerivAt_id r).const_mul (-log row.last)
+      have h1 : HasDerivAt (fun r : ℝ => r * log t) (log t) r := by
+        simpa using (hasDerivAt_id r).mul_const (log t)
+      exact (((hasDerivAt_log hr.ne').add_const 0).add
+        (h0.sub (hasDeriv_mass hd' hr).1)).add h1
+    apply strictMonoOn_of_deriv_pos (convex_Ioi 0)
+    · exact fun r hr => (der r hr).continuousAt.continuousWithinAt
+    · intro r hr
+      rw [interior_Ioi] at hr
+      have hr : 0 < r := hr
+      rw [(der r hr).deriv]
+      have : massSlope row.span r < r⁻¹ := by
+        revert hd'
+        generalize row.span = d
+        intro hd'
+        induction d with
+        | top => show (0:ℝ) < r⁻¹; positivity
+        | coe d =>
+          have hd0 : 0 < d := WithTop.coe_pos.mp hd'
+          have h2 := add_one_lt_exp (mul_pos hd0 hr).ne'
+          show d / (exp (d * r) - 1) < r⁻¹
+          rw [inv_eq_one_div, div_lt_div_iff₀ (by nlinarith [mul_pos hd0 hr]) hr]
+          linarith
+      linarith
+  have k := key hb hb' hbb
+  simp only at k
+  rw [watch_eq_exp hl hlt hb, watch_eq_exp hl hlt hb', ← exp_add, ← exp_add]
+  refine exp_lt_exp.mpr ?_
+  linarith
+
 lemma row_followed_mean {row : Row} (h : row.Legal) (hf : row.Followed) {s0 g0 s1 g1 a b : ℝ}
     (h0 : 0 < s0) (h1 : 0 < s1) (hne : (s0, g0) ≠ (s1, g1)) (ha : 0 < a) (hb : 0 < b)
     (hab : a + b = 1) :
@@ -448,44 +491,8 @@ lemma none_if_explained (he : OneAgeExplains rows) : ¬∃ a b, IsBest rows a b 
       intro row hrow hs
       obtain ⟨hn, hl, hlx, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
       have hlt := hs'.mp hs
-      have hx : 0 < row.last := lt_of_le_of_lt hl hlt
-      have hxt : log row.last ≤ log t := log_le_log hx (to_t row hrow hs)
-      have hd' := Row.span_pos hl hlt
-      have key : StrictMonoOn (fun r => row.watchLog r + r * log t) (Ioi 0) := by
-        have der : ∀ r : ℝ, 0 < r → HasDerivAt (fun r => row.watchLog r + r * log t)
-            (r⁻¹ + (-log row.last - massSlope row.span r) + log t) r := by
-          intro r hr
-          have h0 : HasDerivAt (fun r : ℝ => -log row.last * r) (-log row.last) r := by
-            simpa using (hasDerivAt_id r).const_mul (-log row.last)
-          have h1 : HasDerivAt (fun r : ℝ => r * log t) (log t) r := by
-            simpa using (hasDerivAt_id r).mul_const (log t)
-          exact (((hasDerivAt_log hr.ne').add_const 0).add
-            (h0.sub (hasDeriv_mass hd' hr).1)).add h1
-        apply strictMonoOn_of_deriv_pos (convex_Ioi 0)
-        · exact fun r hr => (der r hr).continuousAt.continuousWithinAt
-        · intro r hr
-          rw [interior_Ioi] at hr
-          have hr : 0 < r := hr
-          rw [(der r hr).deriv]
-          have : massSlope row.span r < r⁻¹ := by
-            revert hd'
-            generalize row.span = d
-            intro hd'
-            induction d with
-            | top => show (0:ℝ) < r⁻¹; positivity
-            | coe d =>
-              have hd0 : 0 < d := WithTop.coe_pos.mp hd'
-              have h2 := add_one_lt_exp (mul_pos hd0 hr).ne'
-              show d / (exp (d * r) - 1) < r⁻¹
-              rw [inv_eq_one_div, div_lt_div_iff₀ (by nlinarith [mul_pos hd0 hr]) hr]
-              linarith
-          linarith
-      have k := key hb hb' hbb
-      simp only at k
-      rw [watch_eq_exp hl hlt hb, watch_eq_exp hl hlt hb', mul_assoc, mul_assoc, ← exp_add,
-        ← exp_add]
-      refine mul_lt_mul_of_pos_left (exp_lt_exp.mpr ?_) hn
-      linarith
+      rw [mul_assoc, mul_assoc]
+      exact mul_lt_mul_of_pos_left (watch_gather hl hlt (to_t row hrow hs) hb hbb) hn
     unfold scaled total
     rw [← List.sum_map_mul_right, ← List.sum_map_mul_right]
     obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd

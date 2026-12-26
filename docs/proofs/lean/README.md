@@ -67,10 +67,14 @@ theorem says what it should: its statement and the definitions in it.
   some failure has a known age or some range starts after the age 0. There is a best answer exactly if no rule, an age for each unit
   whose log is linear in its covariates, explains every row, and no mix of the covariates pushes every unit the way its row
   allows (`ph_best_iff_no_windows`). There is only one (`ph_one_best_no_windows`).
+- `SurpyvalProofs/LateEntryPH.lean`: when a Weibull regression on failures and running units with late entry has a best answer. The
+  covariates have full rank. If some unit was watched from the start, the two conditions of `ExistencePH.lean` decide
+  (`ph_best_iff_from_start`). If every unit came late, the likelihood also has to rise from the best law whose hazard is constant in
+  the log of the age (`ph_best_iff_late`). Those laws are the limit as the shape goes to 0 (`edge_is_limit`, `edgeSlope_is_slope`).
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
-`Existence.lean` and 387 with one covariate for `ExistencePH.lean`.
+`Existence.lean`, and with one covariate 387 for `ExistencePH.lean` and 393 for `LateEntryPH.lean`.
 
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
