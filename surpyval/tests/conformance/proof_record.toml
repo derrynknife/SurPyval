@@ -2261,8 +2261,8 @@ models = "``DestructiveDegradation``"
 data = "A Weibull or LogLogistic response"
 measure = "likelihood"
 exists = "tested"
-exists_on = "not known with exact readings at fewer than two times, or a reading known only to be below a level at a time outside theirs"
-needs = "Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs."
+exists_on = "not known with no exact reading, nor on some data where every reading at the first or last time is known only to be below a level"
+needs = "Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and, at the first time and at the last, one that is not known only to be below a level."
 needs_is = "enough"
 just_enough = [
     "sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')",
@@ -2270,7 +2270,7 @@ just_enough = [
 just_short = [
     "sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')",
 ]
-none_where = "Every exact reading lies on one path, and no censored one speaks against it."
+none_where = "Every exact reading lies on one path, and no censored one speaks against it; the exact readings are at one time, and the others let the path turn about its value there; or, with readings at three times, those at the first or last are all known only to be below a level, and the best path of the others is at 0 there or below."
 proven = "some"
 on = "readings at just two times"
 peaks = "one"
@@ -2283,7 +2283,7 @@ examples = [
 ]
 
 [row.proofs]
-existence = ["proofs/degradation_joint: Theorem 12"]
+existence = ["proofs/degradation_joint: Theorem 12", "proofs/degradation_joint: Theorem 26"]
 peaks = ["proofs/degradation_joint: Theorem 12"]
 fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
@@ -3007,7 +3007,7 @@ state = "Condition checked ([[proofs/degradation_joint: Theorem 1; proofs/degrad
 table = "others"
 models = "``DestructiveDegradation``"
 needs = "Three exact readings at two times or more, not all on one path; or censored ones that hold the path"
-state = "Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked ([[proofs/degradation_joint: Theorem 11]]). Weibull, LogLogistic: a condition that is enough, fit checked at two times ([[proofs/degradation_joint: Theorem 12]]). Other responses: open"
+state = "Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked ([[proofs/degradation_joint: Theorem 11]]). Weibull, LogLogistic: a condition that is enough, fit checked at two times ([[proofs/degradation_joint: Theorem 12]], [[proofs/degradation_joint: Theorem 26]]). Other responses: open"
 
 [[line]]
 table = "others"

@@ -1408,7 +1408,7 @@ Degradation and joint models
    * - ``DestructiveDegradation``
      - A Weibull or LogLogistic response
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
+     - Enough, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`, :doc:`Theorem 26 </proofs/degradation_joint>`
      - One, for readings at just two times, *proven*: :doc:`Theorem 12 </proofs/degradation_joint>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (readings at just two times)
@@ -1471,8 +1471,8 @@ Degradation and joint models
 
 - **DestructiveDegradation** (A Weibull or LogLogistic response)
 
-  - *Enough:* (*proven*: :doc:`Theorem 12 </proofs/degradation_joint>`) Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and no reading known only to be below a level at a time outside theirs.
-  - *There is none where:* (*argued*) Every exact reading lies on one path, and no censored one speaks against it.
+  - *Enough:* (*proven*: :doc:`Theorem 12 </proofs/degradation_joint>`, :doc:`Theorem 26 </proofs/degradation_joint>`) Three units or more with exact readings, measured at two times or more, that do not all lie on one path; and, at the first time and at the last, one that is not known only to be below a level.
+  - *There is none where:* (*argued*) Every exact reading lies on one path, and no censored one speaks against it; the exact readings are at one time, and the others let the path turn about its value there; or, with readings at three times, those at the first or last are all known only to be below a level, and the best path of the others is at 0 there or below.
   - *Just enough:* ``sp.degradation.DestructiveDegradation.fit([1, 1, 2], [9, 7, 8], 2, distribution='Weibull')``
   - *Just short:* ``sp.degradation.DestructiveDegradation.fit([1, 2, 3], [9, 8, 7], 2, distribution='Weibull')``
 
