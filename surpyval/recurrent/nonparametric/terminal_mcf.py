@@ -660,7 +660,7 @@ class TerminalMCF(SerialisableMixin):
         -----
         The Wald bounds take the variance of the units' influence
         functions with the normal quantile, and are too narrow with few
-        units. In a simulation of the coordinating review (events at rate
+        units. In a simulation (events at rate
         0.8, a terminal event at hazard 0.08, ends uniform over (5, 12),
         ages 3 and 8), the 95% bounds held 0.761 and 0.728 of the time with
         3 units, 0.850 and 0.849 with 5, 0.911 and 0.906 with 10 and 0.937
