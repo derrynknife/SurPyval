@@ -10,6 +10,7 @@ family supplies only its optimiser strategy and covariate-link object
 separate: its life-model parameter juggling does not fit this shape.
 """
 
+import contextlib
 import copy
 import functools
 import warnings
@@ -1290,17 +1291,26 @@ def prepare_regression_fit(
     check_fixed_and_init(fixed, init, param_map)
     answer, refuse = Answer(), refusal_wanted()
     if refuse:
-        answer = refuse_no_maximum(
+        asked = functools.partial(
+            refuse_no_maximum,
             fitter,
             kind,
             raw,
             Z_data,
             fixed,
             pmap,
-            # (what runs off along a coefficient has no limit to stop at)
-            per_column and nothing_bounded(phi_bounds, Z_data),
+            per_column,
             covariate_center(Z_data, raw.n) if center else None,
         )
+        if nothing_bounded(phi_bounds, Z_data):
+            answer = asked()
+        else:
+            # (what runs off along a coefficient has no limit to stop at, so
+            # no refusal. That there is a maximum without limits does not
+            # prove one between them, but then a search that seems to run off
+            # is not believed, and the fit is "unverified")
+            with contextlib.suppress(NoFiniteMaximumError):
+                answer = Answer(exists=asked().exists)
     data._answer = answer
 
     user_init = init is not None and len(np.atleast_1d(init)) > 0

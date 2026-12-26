@@ -467,3 +467,60 @@ def test_a_start_on_a_limit():
         return fitter.fit(X, Z=np.tile([0.0, 1.0], 4)[:, None])
 
     np.testing.assert_allclose(fit(-1.0).params, fit(0.1).params, rtol=1e-4)
+
+
+@pytest.mark.parametrize("units", [1e4, 1e7, 1e8, 1e10])
+def test_the_tail_of_many_units_is_no_peak(units):
+    """An Exponential, and a group in which nobody failed: the likelihood
+    rises all the way to the limit. At 1e7 units and more what is left to gain
+    is too little beside its size to stop the steps by."""
+
+    def neg_ll(rate, beta):
+        exposed = units * (1.0 + anp.exp(beta))
+        return -0.5 * units * anp.log(rate) + rate * exposed
+
+    for beta in (0.0, -10.0, -16.0, -25.0):
+        found = best_within(
+            neg_ll,
+            np.array([0.4, beta]),
+            ((0, None), (-1e8, 1e8)),
+            1,
+            (
+                lambda p: np.r_[np.log(p[0]), p[1]],
+                lambda u: anp.array([anp.exp(u[0]), u[1]]),
+            ),
+            (),
+            np.array([[0.0], [1.0]]),
+        )
+        assert found is None
+
+
+def test_data_known_to_have_a_best_answer_do_not_run_off():
+    """The covariate in thousands and a start of 0.1: the search begins at a
+    log-likelihood of -1e65 or so and seemed to run off. What the data say
+    before it is asked with limits too."""
+    rng = np.random.default_rng([145, 95])
+    rng.integers(0, 4)
+    m, size = int(rng.integers(8, 60)), 10.0 ** rng.integers(-3, 4)
+    p = int(rng.integers(1, 3))
+    if rng.random() < 0.5:
+        z = (rng.random((m, p)) < 0.5) * 1.0
+    else:
+        z = np.round(rng.normal(size=(m, p)), 1)
+    x = np.round(10 * rng.weibull(1.5, m) * np.exp(-0.5 * z.sum(1)), 2) + 0.1
+    c = (rng.random(m) < 0.25) * 1
+    limit = 10.0 ** rng.integers(2, 9) * size / 2
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Exponential,
+        LogLinearPhi.phi,
+        "mine",
+        phi_bounds=lambda Z: ((-limit, limit),) * Z.shape[1],
+        phi_param_map=lambda Z: {f"beta_{i}": i for i in range(Z.shape[1])},
+        phi_init=lambda Z: np.full(Z.shape[1], 0.1),
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fitter.fit(x, Z=z / size, c=c)
+    assert model.maximum == "unverified"
+    assert not any("No finite maximum" in str(w.message) for w in caught)
