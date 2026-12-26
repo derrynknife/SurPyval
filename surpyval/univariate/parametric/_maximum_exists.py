@@ -1049,9 +1049,8 @@ def _position_fixed(
     terms = terms * rows.weight * (y - at)
     size = ROUNDING * np.sum(np.abs(terms))
     size += rounding * np.sum(rows.weight) * abs(at)
-    total: float | None = float(np.sum(terms))
-    if abs(total) <= size:
-        total = _exact_about(family, age, rows)
+    slope = float(np.sum(terms))
+    total = slope if abs(slope) > size else _exact_about(family, age, rows)
     if total is not None and total > 0:
         return Answer()
     law = f"the same chance of failure, {family.chance:.3g}, at every age"
