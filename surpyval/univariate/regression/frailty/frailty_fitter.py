@@ -103,6 +103,7 @@ from ._entry_interval import (
 )
 from ._variance_proof import (
     NOT_COMPARED,
+    OTHER_BASELINE,
     OTHER_KIND,
     Cause,
     Ceiling,
@@ -1045,6 +1046,34 @@ class FrailtyFitter(FitterRepr):
         x = watched(rows.x[:, 0], rows.tl, [proven_name(self.dist)])
         return None if x is None else (x, rows.c == 0)
 
+    def _prove_inspected(
+        self, nat: npt.NDArray, data: Mapping[str, Any]
+    ) -> Ceiling:
+        """:meth:`_prove` for rows with units inspected, without late entry
+        (``_inspected_variance_proof``)."""
+        rows, name = data["rows"], proven_name(self.dist)
+        if np.any(np.isfinite(rows.tl) & (rows.tl > 0)):
+            return Ceiling(None, reason=OTHER_KIND)
+        if not name:
+            return Ceiling(None, reason=OTHER_BASELINE)
+        from ._inspected_variance_proof import prove_inspected
+
+        k, Z = self.k_dist, np.asarray(data["Z"], dtype=float)
+        beta, theta = nat[k:-1], float(nat[-1])
+        return prove_inspected(
+            rows.x,
+            rows.c,
+            rows.w,
+            Z,
+            rows.inv,
+            name == "Weibull",
+            nat[:k],
+            beta,
+            self.family,
+            theta,
+            float(self._neg_ll_of(nat, data, beta.size)),
+        )
+
     def _prove(
         self,
         nat: npt.NDArray,
@@ -1057,6 +1086,8 @@ class FrailtyFitter(FitterRepr):
         0 where it is ``held``. ``in_fit`` gives up on a proof that would
         take more than about a fifth of the fit's time."""
         read = self._exact_rows(data)
+        if read is None and not in_fit:
+            return self._prove_inspected(nat, data)
         if read is None:
             return Ceiling(None, reason=OTHER_KIND)
         x, failed = read

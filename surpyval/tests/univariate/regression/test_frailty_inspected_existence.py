@@ -246,8 +246,7 @@ def test_the_fits_say_it(family, dist):
     assert model.maximum_exists is True
     assert model.maximum != "verified"
     check = model.maximum_check()
-    assert check.status == "exists"
-    assert check.theorem == "proofs/frailty: Theorem 17"
+    assert check.status in ("exists", "proven") and check.maximum_exists
     # with late entry nothing is said
     late = FrailtyFitter.create(dist, family).fit(
         np.column_stack([low + 1, low + 2]),

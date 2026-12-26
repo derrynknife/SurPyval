@@ -48,9 +48,9 @@ The models of the conformance suite, on the data that each is registered with. T
      - 227
    * - Is the fit in hand it?
      - 131
-     - 0
+     - 1
      - 102
-     - 67
+     - 66
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1589,8 +1589,8 @@ Frailty
      - Enough, *proven*: :doc:`Theorem 17 </proofs/frailty>`
      - Open
      - Open
-     - Open
-     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_on_request.py``
+     - At the fit, *written, not read*: :doc:`Theorem 9a </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>`, :doc:`Theorem 15 </proofs/frailty>`, :doc:`Theorem 17 </proofs/frailty>`, :doc:`Theorem 19a </proofs/frailty>` (by model.maximum_check() alone)
+     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_inspected_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
    * - Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline
      - Some units inspected: left or interval censored rows
      - Likelihood

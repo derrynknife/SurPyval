@@ -63,7 +63,9 @@ def test_the_claims_are_made_of_the_theorems_own():
         assert model.maximum_check().theorem == f"{page}: Theorem {number}"
     model = sp.WeibullFrailty.fit(**INSPECTED)
     assert model.maximum_exists is True and model.maximum != "verified"
-    assert model.maximum_check().theorem == f"{page}: Theorem 17"
+    check = model.maximum_check()
+    assert check.exists_theorem == f"{page}: Theorem 17"
+    assert check.theorem == read(f"{page}: Theorems 9a, 10, 15, 17 and 19a")
     with pytest.raises(NoFiniteMaximumError, match="last age"):
         sp.WeibullFrailty.fit(**TIED)
 

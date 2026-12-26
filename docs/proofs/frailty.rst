@@ -1071,7 +1071,8 @@ without end as :math:`\nu \to 0`, where Theorem 10 (a) takes over from the rule.
 
 **Units inspected: next to a variance of 0, and the integral.** What follows is
 for a Weibull or an Exponential baseline with one cause, some of the units inspected
-(Theorems 15 to 18). No code rests on it yet. Let
+(Theorems 15 to 18). ``maximum_check()`` rests on it for the gamma and the lognormal.
+Let
 :math:`\mathcal{L}(u)` be a group's likelihood given its frailty at some
 :math:`\phi`, a product with a factor :math:`u H_f e^{-u H_f}` for each failure (times
 :math:`b / x_f`, left out), :math:`e^{-u H}` for each running unit and
@@ -1108,6 +1109,77 @@ z^{k+1}) e^{-z}`, and :math:`z^k e^{-z} \le (k / e)^k`: numbers that do not depe
 :math:`\phi`, twice those of a running unit for a unit inspected with :math:`j \ge 1`,
 and 1 for :math:`j = 0`.
 
+These :math:`M` take the worst of every frailty at once, and leave only a very
+small range of :math:`\theta`. Near 1 much less will do:
+
+**Theorem 19a.** *(The same, with the fourth derivative near 1 only.)* *Let* :math:`t`
+*be* :math:`u - 1` *for the gamma and* :math:`w` *for the lognormal,*
+:math:`\mathcal{L}` *a function of it, and* :math:`0 < r < 1`. *Let* :math:`M_r` *be at
+least* :math:`|\mathcal{L}^{(4)}|` *for* :math:`|t| \le r`, :math:`\mathcal{L} \le e^{-D}`
+*everywhere* (:math:`D` *the failures of the group*), :math:`\mu_8 = \theta^4 (105 +
+2380 \, \theta + 7308 \, \theta^2 + 5040 \, \theta^3)` *for the gamma and* :math:`105
+\, \theta^4` *for the lognormal, and* :math:`P = 2 e^{-r^2 / (2 \theta (1 + r))}`
+*for the gamma and* :math:`2 e^{-r^2 / 2 \theta}` *for the lognormal. Then*
+:math:`E[\mathcal{L}]` *differs from*
+
+.. math::
+
+    \mathcal{L}(0) + \frac{\theta}{2} \mathcal{L}''(0) + \frac{\mu_3}{6}
+    \mathcal{L}^{(3)}(0)
+
+*(the derivatives in* :math:`t`) *by at most*
+
+.. math::
+
+    \frac{\mu_4}{24} M_r + P e^{-D} + \sqrt{\mu_8 P} \left( \frac{\mathcal{L}(0)}{r^4}
+    + \frac{|\mathcal{L}'(0)|}{r^3} + \frac{|\mathcal{L}''(0)|}{2 r^2} +
+    \frac{|\mathcal{L}^{(3)}(0)|}{6 r} \right) .
+
+*Proof.* Let :math:`T(t)` be Taylor's polynomial of the third order. Where
+:math:`|t| \le r`, :math:`|\mathcal{L} - T| \le M_r t^4 / 24`. Where :math:`|t| > r`,
+:math:`0 \le \mathcal{L} \le e^{-D}`, as :math:`z e^{-z} \le e^{-1}` for a failure and
+the other factors are at most 1; and :math:`|t|^j \le t^4 / r^{4 - j}` for
+:math:`j \le 3`, with :math:`E[t^4 ; |t| > r] \le \sqrt{\mu_8 \, \Pr(|t| > r)}`.
+So it remains that :math:`\Pr(|t| > r) \le P` and that :math:`\mu_8` is the eighth
+central moment. The first: Chernoff's bound for the gamma is :math:`e^{-\nu (r -
+\log(1 + r))}` above and :math:`e^{-\nu (-r - \log(1 - r))}` below, with :math:`r -
+\log(1 + r) \ge r^2 / 2 (1 + r)` and :math:`-r - \log(1 - r) \ge r^2 / 2`; for the
+normal it is :math:`e^{-r^2 / 2 \theta}` on each side. The second: the cumulants of the
+gamma are :math:`\kappa_k = (k - 1)! \, \theta^{k - 1}`, and
+
+.. math::
+
+    \mu_8 = 105 \kappa_2^4 + 210 \kappa_4 \kappa_2^2 + 280 \kappa_3^2 \kappa_2 +
+    56 \kappa_5 \kappa_3 + 28 \kappa_6 \kappa_2 + 35 \kappa_4^2 + \kappa_8 .
+    \quad \blacksquare
+
+*The numbers* :math:`M_r`. With :math:`\ell_k` at least the size of the derivative
+of order :math:`k` of :math:`\log \mathcal{L}` for :math:`|t| \le r`,
+
+.. math::
+
+    M_r = \mathcal{L}(0) \, e^{r \ell_1} \left( \ell_1^4 + 6 \ell_1^2 \ell_2 + 3
+    \ell_2^2 + 4 \ell_1 \ell_3 + \ell_4 \right) .
+
+They add up over the rows. In :math:`u` a failure has :math:`1 / u - H`, :math:`-u^{-2}`,
+:math:`2 u^{-3}`, :math:`-6 u^{-4}`, and a running unit :math:`-H` and three times 0. A
+unit inspected has the same numbers as a failure but for :math:`H`, and adds
+:math:`-\kappa_1, \kappa_2, -\kappa_3, \kappa_4`: the cumulants of a variable
+:math:`\tau` between :math:`A = H_L` and :math:`B = H_R` with a density in proportion to
+:math:`e^{-u \tau}`, as :math:`e^{-u A} - e^{-u B} = u \int_A^B e^{-u \tau} d \tau`. With
+:math:`\Delta = B - A`: :math:`A \le \kappa_1 \le \min(B, A + 1 / u)`,
+:math:`\kappa_2 \le \min(u^{-2}, \Delta^2 / 4)`, and with :math:`Y = \tau - A`, whose
+moments are at most those of an exponential variable, :math:`|\kappa_3| \le
+E|\tau - E \tau|^3 \le \min(\Delta \kappa_2, 4 E[Y^3] + 4 E[Y]^3) \le \min(\Delta
+\kappa_2, 28 u^{-3})`, and :math:`|\kappa_4| \le E(\tau - E \tau)^4 + 3 \kappa_2^2`, the
+first at most :math:`\min(\Delta^2 \kappa_2, 3 E[Y^4]) \le \min(\Delta^2 \kappa_2, 72
+u^{-4})`. (:math:`E(Y - \mu)^4 \le E Y^4 - 4 \mu E Y^3 + 6 \mu^2 E Y^2`, and
+:math:`E Y^3 \ge \mu E Y^2`, so it is at most :math:`E Y^4 + 2 \mu^2 E Y^2 \le 3 E
+Y^4`.) In :math:`w`, with :math:`k_j = u^j \kappa_j`, the four are :math:`1 - k_1`,
+:math:`-k_1 + k_2`, :math:`-k_1 + 3 k_2 - k_3` and :math:`-k_1 + 7 k_2 - 6 k_3 + k_4`; a
+failure has :math:`1 - u H` and three times :math:`-u H`, a running unit
+:math:`-u H` four times.
+
 *The slope at 0.* Given :math:`u = 1`, let :math:`\tau_i` be an exponential variable of
 mean 1 known to lie between the :math:`H_L` and the :math:`H_R` of the unit
 :math:`i` inspected. As :math:`e^{-u A} - e^{-u B} = u \int_A^B e^{-u t} dt`, the log of
@@ -1126,7 +1198,7 @@ inspected these are the slopes of Theorem 10 (b).
 
 *How it is used.* Let :math:`B` be a simplex about a point :math:`\phi_0`, on which
 the shape stays above 0. (Next to a shape of 0 a unit inspected has
-:math:`\mathcal{L}(1) \to 0`, and there is no bound.) Theorem 19 says that
+:math:`\mathcal{L}(1) \to 0`, and there is no bound.) Theorem 19 or 19a says that
 :math:`E[\mathcal{L}] \le \mathcal{L}(1) (1 + \theta x_g(\phi, \theta))` and
 :math:`\ge \mathcal{L}(1) (1 + \theta y_g(\phi, \theta))`. Let :math:`F` be at least
 :math:`\sum_g x_g` on :math:`B` for all :math:`\theta \le \theta_1`, and
@@ -1440,9 +1512,9 @@ What is not proven here
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
   variances can be had. Theorems 16 to 18 say on which data there is a best answer;
-  with a gathering direction it is not known. Theorem 19 is what a bound next to a
-  variance of 0 needs, and Lemma 5 bounds the integrals' error for the gamma and the
-  lognormal. No code rests on them yet: no fit is said to be the best.
+  with a gathering direction it is not known. A fit in hand is shown to be the best
+  for the gamma and the lognormal, by ``maximum_check()``. For the inverse Gaussian
+  the error of the integrals is not written out.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of

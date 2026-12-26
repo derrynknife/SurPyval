@@ -100,18 +100,7 @@ def prove(model: Any) -> Ceiling:
 
         return prove_cox(model)
     if kind == _CAUSES:
-        from surpyval.univariate.competing_risks.regression.shared_frailty import (  # noqa: E501
-            _prove,
-        )
-
-        if model._lik is None:
-            return Ceiling(None, reason="the model has no data")
-        found = {
-            "maximum": model.maximum,
-            "at": _free_params(model),
-            "neg_ll": model._neg_ll,
-        }
-        return _prove(model._lik, found, in_fit=False)
+        return model._proof_of(_free_params(model))
     data = getattr(model, "_fit_data", None)
     if data is None:
         return Ceiling(None, reason="the model has no data")
@@ -326,6 +315,8 @@ def theorem_of_fit(model: Any) -> str:
     :func:`check`, is the best."""
     if type(model).__name__ == _COX:
         return _read(f"{PAGE}: Theorems 9, 11 and 12")
+    if _inspected(model) is not None:
+        return _read(f"{PAGE}: Theorems 9a, 10, 15, 17 and 19a")
     return _read(f"{PAGE}: Theorems 9 and 10")
 
 

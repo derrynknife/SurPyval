@@ -121,8 +121,12 @@ that from a variance of about 3. 60 nodes keep within 1e-6 up to about 10,
   plus known over `nu` (9a). Whether there is a best answer: Theorems 16 to 18, in
   `_inspected_existence.py`. A gathering direction is one that separates the held
   groups with a level for each, so `utils.no_maximum_proof.prove` answers both. Left:
-  - *That a fit is it.* Theorem 19 (next to 0) and Lemma 5 (the integrals) are on
-    the page, with no code. The inverse Gaussian's integral is not covered.
+  - *That a fit is it*: `_inspected_variance_proof.py`, on request, gamma and
+    lognormal: 58 of 60 random fits (3 to 8 groups of 2 to 5) proven, mostly in
+    about a second; in the other two a variance without end was not ruled out. The
+    first form of the bound next to 0 (Theorem 19) left a range of 1e-7; 19a, with
+    the fourth derivative near 1 only, cures that. The inverse Gaussian's
+    integral is not covered.
   - *Not known*: a gathering direction; a Weibull whose units were all looked at
     once; an inverse Gaussian with a group found failed as a whole.
   - Theorem 17a is sharper where every held group has a failure. Not coded.
