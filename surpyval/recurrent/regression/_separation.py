@@ -57,10 +57,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.recurrent.parametric._no_best_fit import (
-    one_watch,
-    run_offs_are_kept,
-)
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.univariate.regression._no_maximum import (
     PENALISE_IT,
     refusal_wanted,
@@ -112,7 +109,27 @@ def watched_of(data: Any) -> Watched | None:
             [Z[s["mask_o"]], Z[s["mask_left"]][left], Z[s["mask_i"]][inside]]
         ),
         not (left.any() or inside.any()),
-    )._replace(same=s if one_watch(s) else None)
+    )._replace(same=s if _watched_alike(data, parts) else None)
+
+
+def _watched_alike(data: Any, parts: list) -> bool:
+    """Whether every item was watched over the same stretch, without a gap:
+    ``parts`` are the starts, the ends and the rows of the pieces that the
+    data split into. (That all the time watched adds up to one stretch is not
+    enough: one item can have been watched after another.)"""
+    start = np.concatenate([p[0] for p in parts]).astype(float)
+    end = np.concatenate([p[1] for p in parts]).astype(float)
+    item = np.concatenate([np.asarray(data.i)[p[2]] for p in parts])
+    ends = set()
+    for each in np.unique(item):
+        own = np.flatnonzero((item == each) & (end > start))
+        if not own.size:
+            return False
+        own = own[np.argsort(start[own], kind="stable")]
+        if np.any(start[own][1:] != end[own][:-1]):
+            return False
+        ends.add((start[own[0]], end[own[-1]]))
+    return len(ends) == 1
 
 
 def watched_of_rows(rows: dict) -> Watched:

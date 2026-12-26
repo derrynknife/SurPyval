@@ -308,6 +308,44 @@ def test_a_tie_is_not_decided_and_is_compared_with_the_limit():
     assert model.maximum == "no finite maximum"
 
 
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto"])
+@pytest.mark.parametrize("filled", [False, True])
+def test_items_watched_one_after_another_are_not_watched_alike(name, filled):
+    # The time watched adds up to 0 to 10, and the pooled failures come late,
+    # but those of the second item slow down as it is watched
+    first = [0.5, 1, 5]
+    second = [5.1, 5.2, 5.3, 5.5, 5.4, 5.6, 5.8, 6, 6.2, 6.5, 7, 7.5, 10]
+    x, i, tl = [*first, *second], [1] * 3 + [2] * 13, [0] * 3 + [5] * 13
+    c = [0, 0, 1] + [0] * 12 + [1]
+    if filled:
+        # (a third that was watched all the time)
+        x, i, tl = [*x, 1, 2, 3, 10], [*i, 3, 3, 3, 3], [*tl, 0, 0, 0, 0]
+        c = [*c, 0, 0, 0, 1]
+    rows = dict(x=x, Z=np.equal(i, 2).astype(float), i=i, c=c, tl=tl)
+    data = handle_xicn(**rows, as_recurrent_data=True)
+    assert watched_of(data).same is None
+    baseline = getattr(rc, name)
+    assert settled(baseline, watched_of(data)) != "limit"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        model = ProportionalIntensityNHPP.fit(**rows, baseline=baseline)
+    assert model.maximum != "no finite maximum"
+
+
+def test_the_reviewed_sample_is_fitted_as_before():
+    second = [5.1, 5.2, 5.3, 5.5, 5.4, 5.6, 5.8, 6, 6.2, 6.5, 7, 7.5, 10]
+    model = ProportionalIntensityNHPP.fit(
+        [0.5, 1, 5, *second],
+        [0] * 3 + [1] * 13,
+        [1] * 3 + [2] * 13,
+        [0, 0, 1] + [0] * 12 + [1],
+        tl=[0] * 3 + [5] * 13,
+        baseline=rc.GoelOkumoto,
+    )
+    np.testing.assert_allclose(model.params, [2.01, 1.08], rtol=5e-3)
+    np.testing.assert_allclose(model.coeffs, 7.21, rtol=1e-3)
+
+
 def test_no_tie_in_tenths_is_called_decided():
     rng = np.random.default_rng(20270209)
     ties = 0
