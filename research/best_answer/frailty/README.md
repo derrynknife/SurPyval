@@ -48,6 +48,14 @@ question is the one without a frailty, plus `theta` at its end.
 | Weibull, failures at the end of every group, two together in one | **no maximum**: grows as b^(failures - groups with one). Refused |
 | Weibull, one failure to each group, at its end | finite limit, a Pareto law for the gamma, a LogNormal for the lognormal. Not settled |
 
+One group alone: no frailty is always best, whatever the law and the baseline
+(`E[z^D exp(-z)] <= D^D exp(-D)`, with the level of the hazard free). It was
+refused as "not identifiable"; it is fitted now.
+
+With several causes the early failure has to be from each Weibull cause
+itself: a cause that fails only at the end of its groups can run off although
+another fails early.
+
 ## Two peaks
 
 All small samples; the seeds are those of the tests.
