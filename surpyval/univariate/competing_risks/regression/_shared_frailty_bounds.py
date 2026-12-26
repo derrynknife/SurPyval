@@ -28,7 +28,7 @@ from surpyval.univariate.competing_risks.parametric._life_bounds import (
 from surpyval.univariate.regression._closed_form_qf import baseline_inverse
 from surpyval.univariate.regression._prediction import paired_probabilities
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import validate_cif_event
+from surpyval.utils.validation import check_alpha_ci, validate_cif_event
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -115,6 +115,7 @@ class SharedFrailtyLifeBoundsMixin:
         >>> bool(lower < model.qf(0.1) < upper)
         True
         """
+        check_alpha_ci(alpha_ci)
         method = check_call(self, "quantile_cb", alpha_ci, bound, method)
         self._refuse_group_bound("quantile_cb", "quantile", group)
         self._mix(None, frailty)
@@ -208,6 +209,7 @@ class SharedFrailtyLifeBoundsMixin:
         >>> bool(lower < model.iif(8, event="wear") < upper)
         True
         """
+        check_alpha_ci(alpha_ci)
         method = check_call(self, "iif_cb", alpha_ci, bound, method)
         validate_cif_event(event)
         self._cause(event)
