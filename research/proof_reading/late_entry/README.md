@@ -18,3 +18,5 @@ The fit that looks at other shapes and `maximum_check()`, at cea21c437:
 - `user.py`, `cent.py`: a user's class, the example of #2369 and its variants
   (a covariate twice, one held at 0, centred), times on larger samples.
 - `worst.py`: one failure among many running, the time of `maximum_check()`.
+- `held.py OUT.json FROM`: parameters held, on two trees; `start.py`,
+  `start2.py`: where the start of a Weibull is refused (at 0d23cb541).
