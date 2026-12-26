@@ -686,6 +686,9 @@ def changed(model: Any) -> bool:
 
 
 def _same(one: Any, other: Any) -> bool:
+    """Whether the parameters ``other`` are those of the copy ``one``. (One
+    that is ``nan`` now is a coefficient that the data cannot tell, and is
+    written so once the fit is judged: the fit is the same.)"""
     if isinstance(one, dict) or isinstance(other, dict):
         return bool(
             isinstance(one, dict)
@@ -697,7 +700,9 @@ def _same(one: Any, other: Any) -> bool:
         one, other = np.asarray(one, float), np.asarray(other, float)
     except (TypeError, ValueError):
         return True  # (not numbers: nothing to compare)
-    return np.array_equal(one, other, equal_nan=True)
+    if one.shape != other.shape:
+        return False
+    return bool(np.all((one == other) | np.isnan(other)))
 
 
 def _without_data(model: Any) -> bool:

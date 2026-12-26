@@ -2129,9 +2129,15 @@ class SerialisableMixin:
         own = self.__dict__
         if all(own.get(proof) is None for proof in _PROOFS):
             return
+        from surpyval.utils.maximum_check import _same
+
         kept = {} if anew else dict(own.get("_proven_params") or {})
         for name in names or PARAMETER_ATTRIBUTES:
-            if own.get(name) is not None and name not in kept:
+            if own.get(name) is None:
+                continue
+            # (a coefficient that the data cannot tell is written as nan
+            # later, by the same fit, and is nan from then on)
+            if name not in kept or _same(kept[name], own[name]):
                 kept[name] = copy.deepcopy(own[name])
         own["_proven_params"] = kept
 

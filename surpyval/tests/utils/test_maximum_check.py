@@ -1,9 +1,11 @@
 """``maximum_exists`` and ``maximum_check()``: what the table of proofs
 (``utils.maximum_check.PROOFS``) makes of a proof that is plugged in."""
 
+import copy
 import dataclasses
 import inspect
 import json
+import pickle
 
 import autograd.numpy as anp
 import numpy as np
@@ -999,3 +1001,72 @@ def test_a_process_of_the_users_own_is_not_known_by_its_name(name, change):
     assert known[0][0] == set()
     assert known[0][1] is not None or change
     assert known[1] == ({"distribution"}, None)
+
+
+# Ten units with a covariate, and one beside it that the data cannot tell
+T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
+T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+T_E = ["a", "b", None, "a", "b", None, "a", "b", "a", None]
+ONE = np.array([0, 1, 0, 1, 0, 1, 1, 0, 1, 0.0])
+BESIDE = {"twice": ONE, "constant": np.ones(10), "zero": np.zeros(10)}
+# Four items, two events each and then watched to 10
+R_X = [1, 4, 10, 2, 5, 10, 3, 4, 10, 2, 7, 10]
+R_C = [0, 0, 1] * 4
+R_I = np.repeat([1, 2, 3, 4], 3)
+R_ONE = np.repeat([0.0, 1.0, 1.0, 0.0], 3)
+R_BESIDE = {"twice": R_ONE, "constant": np.ones(12), "zero": np.zeros(12)}
+ALIASED = {
+    "CoxPH": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C),
+    "CoxPH strata": lambda Z: sp.CoxPH.fit(T, Z=Z, c=T_C, strata=[0, 1] * 5),
+    "WeibullPH": lambda Z: sp.WeibullPH.fit(T, Z=Z, c=T_C),
+    "WeibullAFT": lambda Z: sp.WeibullAFT.fit(T, Z=Z, c=T_C),
+    "PO": lambda Z: sp.PO(sp.LogLogistic).fit(T, Z=Z, c=T_C),
+    "ExponentialAH": lambda Z: sp.ExponentialAH.fit(T, Z=Z, c=T_C),
+    "Distributional": lambda Z: sp.WeibullDistributional.fit(T, Z=Z, c=T_C),
+    "FineGray": lambda Z: sp.FineGray.fit(T, Z=Z, e=T_E, event="a"),
+    "causes": lambda Z: sp.CompetingRisksProportionalHazards.fit(
+        T, Z=Z, e=T_E
+    ),
+    "DiscreteTime": lambda Z: sp.DiscreteTimeRegression.fit(
+        [1, 2, 3, 1, 2, 3, 1, 2, 3, 2], Z=Z, c=T_C
+    ),
+}
+ALIASED_EVENTS = {
+    "AndersenGill": lambda Z: sp.AndersenGill.fit(R_X, Z=Z, i=R_I, c=R_C),
+    "PWP": lambda Z: sp.PrenticeWilliamsPeterson.fit(R_X, Z=Z, i=R_I, c=R_C),
+    "HPP": lambda Z: sp.ProportionalIntensityHPP.fit(R_X, Z=Z, i=R_I, c=R_C),
+}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("name", [*ALIASED, *ALIASED_EVENTS])
+def test_a_coefficient_that_cannot_be_told_changes_no_answer(name, beside):
+    """It is written as nan once the fit is judged, which is the same fit."""
+    if name in ALIASED:
+        model = ALIASED[name](np.c_[ONE, BESIDE[beside]])
+    else:
+        model = ALIASED_EVENTS[name](np.c_[R_ONE, R_BESIDE[beside]])
+    assert not mc.changed(model)
+    if model.maximum == "verified":
+        assert model.maximum_check().status == "proven"
+    saved = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    copied = pickle.loads(pickle.dumps(model))
+    for each in (saved, copied, copy.deepcopy(model)):
+        assert each.maximum == model.maximum
+        assert each.maximum_gap == model.maximum_gap
+        assert each.maximum_exists is model.maximum_exists
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_coefficient_that_the_user_changes_is_seen():
+    # (0 in place of nan is where the fit was judged: the proof is of that)
+    for at, value in ((0, 0.3), (0, 0.0), (1, 0.5)):
+        for in_place in (False, True):
+            model = sp.CoxPH.fit(T, Z=np.c_[ONE, np.ones(10)], c=T_C)
+            assert np.isnan(model.beta[1]) and not mc.changed(model)
+            beta = model.beta if in_place else model.beta.copy()
+            beta[at] = value
+            if not in_place:
+                model.beta = beta
+            assert mc.changed(model), (at, value, in_place)
