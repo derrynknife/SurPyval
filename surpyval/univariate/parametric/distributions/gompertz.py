@@ -6,7 +6,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
-from autograd.tracer import getval
+from autograd.tracer import getval, isbox
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
@@ -288,6 +288,78 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             x_l = np.where(over, 0.0, x_l)
             direct = np.where(over, np.inf, rate / a_l * np.expm1(a_l * x_l))
         return np.where(small, rate * x * series, direct)
+
+    def _log_likelihood(
+        self, data: SurpyvalData, *params: Any, hr: float = 1.0
+    ) -> Any:
+        """The log-likelihood (``ParametricFitter._log_likelihood``), with
+        the units that entered late read from their entry on
+        (:meth:`_since_entry`). A row and its window each have a term
+        ``-n H(entry)``, and their difference loses what is smaller than its
+        last place: at a steep shape all of it (at 5e17 two neighbouring
+        doubles are 64 apart, #2361), and digits where a falling hazard has
+        flattened out. With a limited share a unit is alive at its entry with
+        at least the share that never fails, and nothing is lost."""
+        shape, rate, gamma, f0, p = params
+        late = data.t[:, 0] - getval(gamma) > 0
+        if getval(f0) != 0:
+            # (the zeros are still ahead of a unit that entered before 0)
+            late = late & (data.t[:, 0] > 0)
+        if isbox(p) or p != 1 or not onp.any(late):
+            return super()._log_likelihood(data, *params, hr=hr)
+        ll = self._since_entry(data, late, shape, rate * hr, gamma)
+        if onp.all(late):
+            return ll
+        rest = data[~late]
+        # (its weights are scaled to its own units, not to those of the data)
+        scale = onp.sum(data._likelihood_counts()[~late])
+        scale = scale / onp.sum(rest._likelihood_counts())
+        return ll + scale * super()._log_likelihood(rest, *params, hr=hr)
+
+    def _since_entry(
+        self,
+        data: SurpyvalData,
+        late: npt.NDArray,
+        shape: Any,
+        rate: Any,
+        gamma: Any,
+    ) -> Any:
+        r"""The log-likelihood of the rows ``late``, which entered at ages
+        :math:`l > 0`. A unit alive at :math:`l` has a Gompertz life from
+        there on, of the same shape and the rate :math:`b e^{a l}`, as
+        :math:`H(x) - H(l) = b e^{a l} (e^{a (x - l)} - 1) / a`. (A mass of
+        zeros is behind it.)"""
+        x, c = data.x[late], data.c[late]
+        n = data._likelihood_counts()[late]
+        entry, closes = data.t[late].T
+        low, high = (x, x) if x.ndim == 1 else x.T
+        exact, ends = c == 0, onp.isfinite(closes)
+        running = (c == 1) & ~ends
+        # A unit found failed did so since its entry; one in a range lived to
+        # where that opens, and has a Gompertz life from there on again. (One
+        # still running in a window that ends is to fail by that end)
+        opens = onp.where(c > 0, onp.maximum(low, entry), entry)
+        high = onp.where(c == 1, closes, high)
+        ranges = ~exact & ~running
+        later = ranges & (opens > entry)
+
+        def of(rows: npt.NDArray, ages: Any, since: Any = entry) -> tuple:
+            log_rate = np.log(rate) + shape * (since[rows] - gamma)
+            # (beyond e^700 the log-likelihood is some -1e304, not nan)
+            own = np.exp(np.minimum(log_rate, 700.0))
+            return (ages - since)[rows], shape, own
+
+        ll: Any = 0.0
+        for rows, term in (
+            (exact, lambda: self.log_df(*of(exact, low))),
+            (running, lambda: self.log_sf(*of(running, low))),
+            (later, lambda: self.log_sf(*of(later, opens))),
+            (ranges, lambda: self.log_ff(*of(ranges, high, opens))),
+            (ends, lambda: -self.log_ff(*of(ends, closes))),
+        ):
+            if onp.any(rows):
+                ll = ll + np.sum(n[rows] * term())
+        return ll
 
     def Hf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""
