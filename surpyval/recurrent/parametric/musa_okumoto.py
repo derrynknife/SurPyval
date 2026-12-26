@@ -82,10 +82,13 @@ class MusaOkumoto(GrowthNHPPFitter):
     ) -> list[tuple[str, npt.NDArray]]:
         # (the scale is the rate at 0 of one, and of the other 1 / theta)
         rate = float(self.cif(end, *params)) / end
+        if not 0 < rate * end < np.inf:
+            # (at covariates of 0, far from the data's, no number is left)
+            return []
         level = np.array([rate, 1e-9 / (rate * end)])
         limits = [(self._limit_name, level)]
-        if start > 0:
-            seen = float(self.cif(end, *params) - self.cif(start, *params))
+        seen = float(self.cif(end, *params) - self.cif(start, *params))
+        if start > 0 and seen > 0:
             theta = np.log(end / start) / seen
             steep = np.array([1e9 / (theta * start), theta])
             limits.append(("a rate falling as 1 / t", steep))

@@ -489,3 +489,28 @@ def test_a_law_of_the_users_own_is_not_the_familys():
         assert model.log_likelihood > level.log_likelihood + 1
         data = handle_xicn(**WORSE, as_recurrent_data=True)
         assert settled(baseline, watched_of(data)) is None
+
+
+@pytest.mark.parametrize("name", [*DECIDED, "MusaOkumoto", "InflectionS"])
+def test_the_limits_beside_a_rate_of_almost_nothing(name):
+    # With covariates far from 0: at a covariate of 0 the baseline expects 1e-300 events, whose rate had
+    # no limit to compare with: a ZeroDivisionError for MusaOkumoto
+    baseline = getattr(rc, name)
+    empty = np.full(len(baseline.parameter_names), 1e-292)
+    with np.errstate(all="ignore"):
+        assert isinstance(baseline._near_limits(empty, 0.0, 30.0), list)
+        assert isinstance(baseline._near_limits(empty, 1.0, 30.0), list)
+
+
+def test_a_covariate_far_from_0_does_not_stop_the_fit():
+    x = [0.2, 5.25, 19.07, 21.32, 22.34, 23.58, 25.07, 30.0]
+    x += [0.2, 4.74, 10.7, 13.22, 25.11, 27.06, 30.0]
+    x += [9.6, 15.58, 22.6, 23.73, 26.49, 30.0]
+    i = [0] * 8 + [1] * 7 + [2] * 6
+    c = [0] * 7 + [1] + [0] * 6 + [1] + [0] * 5 + [1]
+    Z = [[300.0]] * 8 + [[301.0]] * 7 + [[300.0]] * 6
+    with pytest.warns(UserWarning):
+        model = ProportionalIntensityNHPP.fit(
+            x, Z, i=i, c=c, baseline=rc.MusaOkumoto
+        )
+    assert model.maximum in ("unverified", "no finite maximum")
