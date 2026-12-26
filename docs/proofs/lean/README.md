@@ -6,6 +6,9 @@ theorem says what it should: its statement and the definitions in it.
 - `SurpyvalProofs/Row.lean`, `row_concave`: one unit whose age is known to be in a range, seen only because it is in a
   window. The log of that chance is concave in the rate. With `u = x^beta` and the rate `alpha^(-beta)` this is a Weibull at a
   held shape.
+- `SurpyvalProofs/Ridge.lean`: Theorem 1 (a) and (b) of `counting_peaks.rst`, for any function of two numbers. Where the
+  second number has at most one best value at each value of the first, the peaks are one to one with those of the curve of
+  the best values (`isPeak_iff`, `peaks_bijOn`; `isTop_iff` for tops).
 
 With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
