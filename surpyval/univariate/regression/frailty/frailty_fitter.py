@@ -1545,8 +1545,8 @@ class FrailtyFitter(FitterRepr):
             )
         if Z is None:
             raise ValueError(
-                "fit_penalised penalises the coefficients of Z, and no Z was "
-                "given; fit a frailty model without covariates with fit."
+                "The penalty is on the coefficients of Z, and no Z was given: "
+                "leave penalizer out of a fit without covariates."
             )
         return fit_frailty_penalised(
             self,
