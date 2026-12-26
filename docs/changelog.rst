@@ -40,6 +40,8 @@ described below.
     not used;
   - a proportional hazards or proportional odds regression with a covariate far from 0,
     such as a calendar year, on a baseline that the entry names;
+  - a regression with the baseline's scale or location held (``fixed=``) and an indicator
+    for every group;
   - an additive hazards fit to intervals from 0, or one that warned that it ended on the
     boundary of its support;
   - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
@@ -735,6 +737,11 @@ described below.
   Royston-Parmar regressions do. An age counted once however many events were at it, or
   however large its ``n``. **Fits to data with tied ages change a little**; without ties
   nothing does.
+- **A regression with the baseline's level held** (``fixed={"alpha": 12}``) **and an
+  indicator for every group estimates them all.** The last was dropped as a combination of
+  the others, its coefficient ``nan``, though with the level held it is not one: in one
+  sample of three groups the log-likelihood was 10.6 below the highest. **Fit again** if you
+  used such a fit; this covers ``PH``, ``AFT``, ``PO`` and the distributional regressions.
 - **Fit again if you used either of these:** weights ``w`` in an accelerated-life fit
   with ``GeneralLinear`` or ``GeneralLogLinear``, or ``tr_col`` and ``reached`` in
   ``ParametricMultiStateRegression.fit_from_df``. Both were read and then not used,
@@ -1342,6 +1349,12 @@ described below.
   and up to eight warnings. A hazard is now kept from below 0 where a unit was seen,
   as in a single additive hazards model. Predictions where the model is not a
   distribution are ``nan`` with one warning; they were refused.
+- **Fits of** ``ParametricPanelMultiState`` **and** ``ParametricPanelMultiStateRegression``
+  **end.** Where units go back and forth between two states faster than they are visited,
+  the visits do not tell how fast, and a fit could go on for many minutes: one of 14
+  subjects had not ended after 9, and now takes seconds. A search that does not settle is
+  stopped, and the fit is "unverified", with a warning that says why. Other fits do not
+  change.
 - The log-likelihood of a multi-state model with interval-censored moves could leave
   out the units of a state whose moves were all timed, where one of its transitions
   had not been verified on its own.
@@ -1455,11 +1468,10 @@ described below.
 - **Joint models with failure modes: if you have used** ``cif(x, mode)`` **of a running
   item, compute it again.** In 0.30 to 0.35 the chance of failing by each mode could be
   badly wrong, in most cases without a warning, where one mode's shape is above about 5 and
-  another's is lower: with shapes of 50 and 1.5 a mode was given 0.001 for 0.374. The fits,
-  the survival and the chance of failing at all were right. The chances are now right to
-  about 1e-4 for ordinary fits; where the marker acts very strongly on the hazard (by 3 or
-  more on its log for one standard deviation between items) they can still be off by up to
-  0.03 at late ages. With a mode's shape above 5 and a marker that rises steeply, ``cif``
+  another's is lower: with shapes of 50 and 1.5 a mode was given 0.001 for 0.374. The fits
+  were right, and the survival and the chance of failing at all to within about 0.002: they
+  were that far out where the marker acts strongly on one mode and hardly on another. All
+  are now right to about 1e-5 where checked, late ages and strong effects included. With a mode's shape above 5 and a marker that rises steeply, ``cif``
   at many ages takes about three times as long.
 - **Joint models with failure modes:** ``cif`` was ``nan`` at ages before any failure where
   every mode's shape is large.
