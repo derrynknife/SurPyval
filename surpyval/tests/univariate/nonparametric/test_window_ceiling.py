@@ -1,11 +1,14 @@
 """The slower ceiling for censored units with windows closed on both sides
 (``Turnbull`` with the Kaplan-Meier option, ``model.maximum_check()``)."""
 
+from importlib import import_module
+
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.univariate.nonparametric import _npmle_proof as proof
+from surpyval.univariate.nonparametric import _window_ceiling as ceiling
 from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
 from surpyval.univariate.nonparametric._window_ceiling import (
     MOST_WINDOWS,
@@ -14,6 +17,7 @@ from surpyval.univariate.nonparametric._window_ceiling import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
+turnbull = import_module("surpyval.univariate.nonparametric.turnbull")
 KM = {"turnbull_estimator": "Kaplan-Meier"}
 
 
@@ -52,6 +56,15 @@ def test_no_masses_in_a_box_are_above_its_ceiling():
             assert problem.value(p) <= most + 1e-12
 
 
+def test_where_every_window_can_be_empty_the_rows_add_nothing():
+    """Theorem 29 with every row let go: each at its own best, or 0."""
+    problem = Windows(PEAKS)
+    d, K = len(problem.N), problem.K
+    at = np.full(K, 1 / K)
+    most, _ = problem.ceiling(np.zeros(d), np.ones(d), at, -np.inf)
+    assert problem.value(HIGHER) <= most <= 1e-9
+
+
 def test_near_the_fit_nothing_is_above_the_second_order():
     """Theorem 30, against masses drawn in the box."""
     rng = np.random.default_rng(91)
@@ -84,7 +97,7 @@ def test_no_masses_are_above_the_ceiling():
     for _ in range(15):
         rows = _block(rng)
         problem = Windows(rows)
-        answer = window_ceiling(rows, np.full(rows.K, 1 / rows.K), 120)
+        answer = window_ceiling(rows, np.full(rows.K, 1 / rows.K), 2e6)
         if npmle_existence(*rows)[0] == "does not exist":
             assert not answer.exists
         if answer.top is None:
@@ -185,3 +198,186 @@ def test_the_gap_is_in_the_units_of_the_weights(size):
     assert plain.status == weighted.status == "proven"
     # (the search may end at other boxes: within the limit, times the weights)
     assert 1e-3 < weighted.gap / (size * plain.gap) < 1e3
+
+
+#: Theorem 16's rows, and its lower and higher peak
+PEAKS = proof.Rows(
+    np.array([3, 2, 1, 0]),
+    np.array([3, 3, 2, 1]),
+    np.array([1, 1, 0, 0]),
+    np.array([3, 3, 3, 2]),
+    np.array([6.0, 7, 4, 2]),
+    4,
+)
+LOWER = np.array([0.25, 0, 0.25, 0.5])
+HIGHER = np.array([0, 8, 1, 27]) / 36
+
+
+def test_the_least_masses_of_the_windows_are():
+    """Theorem 31 (iii): of masses that are likely enough."""
+    rng = np.random.default_rng(93)
+    asked = 0
+    for _ in range(40):
+        problem = Windows(_block(rng))
+        start = rng.dirichlet(np.ones(problem.K))
+        best = problem.climb(start, 5000)
+        floor = problem.value(best) - 1.0
+        least = problem.smallest(floor)
+        for _ in range(60):
+            other = rng.dirichlet(np.full(problem.K, 0.5))
+            p = best + rng.random() * (other - best)
+            if problem.value(p) >= floor:
+                asked += 1
+                assert np.all(problem.V @ p >= least)
+    assert asked > 500
+
+
+def test_with_boxes_left_over_there_is_no_ceiling():
+    """A search that is stopped soon has shown little, and says so."""
+    rng = np.random.default_rng(94)
+    stopped = 0
+    for _ in range(30):
+        rows = _block(rng)
+        problem = Windows(rows)
+        start = np.full(rows.K, 1 / rows.K)
+        first = window_ceiling(rows, start, 1.01 * problem.for_one_box())
+        if first.top is None:
+            assert first.stopped == "limit"
+            stopped += 1
+    assert stopped >= 15
+
+
+def test_where_there_is_no_best_answer_none_is_said_to_be():
+    rng = np.random.default_rng(95)
+    met = 0
+    while met < 8:
+        rows = _block(rng)
+        if npmle_existence(*rows)[0] != "does not exist":
+            continue
+        met += 1
+        start = np.full(rows.K, 1 / rows.K)
+        assert not window_ceiling(rows, start, 2_000_000).exists
+
+
+def test_between_two_peaks_the_second_order_does_not_forget_the_other():
+    """Theorem 30 in boxes about the lower peak that reach out to the higher
+    one: they are not settled, or by as much as it is higher."""
+    problem = Windows(PEAKS)
+    low, high = problem.V @ LOWER, problem.V @ HIGHER
+    floor = problem.value(LOWER)
+    for share in np.linspace(0, 1, 41):
+        p = LOWER + share * (HIGHER - LOWER)
+        w = problem.V @ p
+        l = np.minimum(low, w) * (1 - 1e-9)
+        u = np.minimum(np.maximum(low, w) * (1 + 1e-9), 1.0)
+        rise = problem.rise(l, u, LOWER, floor)
+        assert rise is None or problem.value(p) <= floor + rise + 1e-10
+    l, u = np.minimum(low, high) * 0.99, np.minimum(1, 1.01 * high)
+    assert problem.rise(l, np.maximum(u, low), LOWER, floor) is None
+
+
+@pytest.mark.parametrize("ends", [2, 5, 7])
+@pytest.mark.parametrize("cut", [1, 2])
+def test_a_piece_left_without_the_mass_it_needs_is_not_forgotten(ends, cut):
+    """Theorem 30 about masses that are no peak: the slope of a piece without
+    mass is above 0, and counts."""
+    # Units in the first piece (of which ``cut`` truncated at the end of the
+    # second), in the last, in the first two and in the last two
+    problem = Windows(
+        proof.Rows(
+            np.array([0, 0, 2, 0, 1]),
+            np.array([0, 0, 2, 1, 2]),
+            np.zeros(5, dtype=int),
+            np.array([1, 2, 2, 2, 2]),
+            np.array([cut, ends, ends, 10.0, 10.0]),
+            3,
+        )
+    )
+    best = problem.settled(problem.climb(np.full(3, 1 / 3), 20000))
+    # The best without the middle piece, where the others have slope 0
+    shares = np.linspace(0.3, 0.7, 4001)
+    p = max((np.array([q, 0.0, 1.0 - q]) for q in shares), key=problem.value)
+    a, b = problem.V @ p, problem.V @ best
+    l, u = np.minimum(a, b) * 0.999, np.maximum(a, b) * 1.001
+    floor = problem.value(p)
+    rise = problem.rise(l, np.minimum(u, 1.0), p, floor)
+    assert problem.value(best) > floor + 0.01
+    assert rise is not None
+    assert problem.value(best) <= floor + rise + 1e-10
+
+
+def _searched(rows):
+    n = np.asarray(rows.n, dtype=float)
+    start = np.full(rows.K, 1 / rows.K)
+    return proof.search(rows.lo, rows.hi, rows.wl, rows.wh, n, start)
+
+
+def _beside(first, second):
+    """The rows of both, the second on pieces after those of the first."""
+    K = first.K
+    return proof.Rows(
+        *(np.concatenate([a, b + K]) for a, b in zip(first[:4], second[:4])),
+        np.concatenate([first.n, second.n]),
+        K + second.K,
+    )
+
+
+def test_what_the_other_rows_need_is_asked_for():
+    """That there is a best answer holds of all the rows, not only of those
+    that the ceiling is of."""
+    assert _searched(PEAKS).exists
+    # Beside rows of failures that have none (Theorem 11)
+    at, end = np.array([0, 1]), np.array([1, 1])
+    none = proof.Rows(at, at, at, end, np.ones(2), 2)
+    assert npmle_existence(*none)[0] == "does not exist"
+    assert not _searched(_beside(PEAKS, none)).exists
+    # With a row left out that a best answer of the others leaves no mass
+    # (Theorem 12): it is of the piece that the higher peak leaves empty
+    alone = proof.Rows(
+        *(np.append(a, 0) for a in PEAKS[:4]), np.append(PEAKS.n, 1.0), 4
+    )
+    assert not _searched(alone).exists
+
+
+def test_the_masses_of_a_fit_are_all_of_them():
+    """Some of it lies after the last time of the ladder, where a unit still
+    ran."""
+    model = _curve([1, 2, 3, 4, 5], [0, 0, 0, 1, 1], [0, 0, 1, 1, 2])
+    *rows, n, p = turnbull.fitted_masses(model.data, model.x, model.R)
+    assert model.R[-1] > 0.1
+    assert p.sum() == pytest.approx(1.0, abs=1e-12)
+    given = proof.Rows(*rows, n, len(p))
+    short = proof.prove(*rows, n, p, move=False).gap
+    assert np.isfinite(proof.log_likelihood(given, p)[0])
+    assert short == pytest.approx(0.0, abs=1e-6)
+
+
+def _curve(x, c, tl):
+    return sp.Turnbull.fit(x, c=c, tl=tl, **KM)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_check_that_cannot_tell_says_why(monkeypatch):
+    args = ([3, 2, 1, 0], [4, 4, 3, 2], [1, 1, 0, 0], [4, 4, 9, 3])
+    model = _fitted(*args, [3, 7, 4, 2])
+    for name, value, said in (
+        ("MOST_WINDOWS", 1, "more than 1 are not tried"),
+        ("MOST_WORK", 1, "too many different intervals"),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(ceiling, name, value)
+            check = model.maximum_check()
+        assert check.status in ("not known", "exists")
+        assert said in check.why
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_beaten_says_whether_by_another_peak():
+    args = ([3, 2, 1, 0], [4, 4, 3, 2], [1, 1, -np.inf, -np.inf])
+    model = _fitted(*args, [4, 4, np.inf, 3], [6, 7, 4, 2])
+    assert "another peak" in model.maximum_check().why
+    # A fit that is stopped early
+    x = {"xl": [0, 1, 0, 3], "xr": [1, 3, 1, 4], "n": [1, 1, 30, 4]}
+    window = {"tl": [0, 0, 0, 2], "tr": [4, 4, 2, 4]}
+    early = sp.Turnbull.fit(**x, c=[2] * 4, **window, max_iter=3, **KM)
+    assert "stopped short of its peak" in early.maximum_check().why

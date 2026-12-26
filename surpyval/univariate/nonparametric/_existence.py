@@ -107,6 +107,7 @@ def curve_check(model: Any) -> MaximumCheck:
     windows closed on both sides, for a few different windows."""
     if model.model != "Turnbull" or model.maximum == "no finite maximum":
         return MaximumCheck.not_known("the fit's own proof is all there is")
+    from . import _window_ceiling
     from ._npmle_proof import search
     from .turnbull import fitted_masses
 
@@ -121,8 +122,13 @@ def curve_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.beaten(
             np.clip(curve, 0.0, 1.0),
             found.by * unit,
-            "the likelihood has more than one peak, or the search stopped "
-            "short: params is the survival at model.x of a better curve",
+            (
+                "the fit stopped short of its peak (try a smaller tol and a "
+                "larger max_iter)"
+                if found.short
+                else "the likelihood has another peak, higher than the fit's"
+            )
+            + ": params is the survival at model.x of the better curve",
             exists=True if found.exists else None,
         )
         # (that it is better is seen by working out the two likelihoods)
@@ -136,9 +142,17 @@ def curve_check(model: Any) -> MaximumCheck:
         )
         return replace(answer, theorem=by)
     return MaximumCheck.not_known(
-        "the ceilings of the windows' probabilities did not come down to the "
-        "fit: there are too many different windows, or the fit is not at a "
-        "single peak"
+        {
+            "windows": f"the units have {found.windows} different observation "
+            f"windows, and more than {_window_ceiling.MOST_WINDOWS} are not "
+            "tried: with fewer "
+            "(entry and end times on a coarser grid) it can be told",
+            "size": "the sample has too many different intervals for the "
+            "search: ages on a coarser grid make them fewer",
+            "limit": "the search reached its limit of work before the "
+            "ceilings came down to the fit: ages on a coarser grid, or fewer "
+            "different windows, make it quicker",
+        }.get(found.stopped, "the fit is not at the maximum, by its proof")
     )
 
 

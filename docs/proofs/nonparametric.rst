@@ -890,7 +890,10 @@ the set are above :math:`\hat p`. *(iii)* The rows with no such window add at mo
 :math:`B(R)`. :math:`\blacksquare`
 
 *What the code does.* This is too slow for every fit: ``model.maximum_check()``
-does it, for up to six windows and a limited number of boxes. The first box has the
+does it, for up to six windows and a fixed amount of work, which is counted and not
+timed, so that the answer is the same on any computer. With two or three windows
+and up to 100 units it mostly takes seconds, at times 20; it stops after about half
+a minute and says that the search reached its limit. The first box has the
 :math:`l_j` that (iii) gives: it says :math:`p(S_i) \ge \rho_i p(V_j)` with a
 number :math:`\rho_i`, and the least :math:`p(V_j)` under such conditions has a
 bound as in Theorem 29. One box about the fit is settled by Theorem 30. There

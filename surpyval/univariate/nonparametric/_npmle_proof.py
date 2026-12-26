@@ -1221,6 +1221,13 @@ class Search(NamedTuple):
     by: float
     #: The boxes that were looked at
     boxes: int
+    #: Why there is no gap (``_window_ceiling.Ceiling.stopped``), and the
+    #: most different windows that a block has
+    stopped: str
+    windows: int
+    #: Whether the EM goes from the masses given to the better ones: the
+    #: search stopped short of its own peak
+    short: bool
 
 
 def search(
@@ -1233,7 +1240,7 @@ def search(
 ) -> Search:
     """As :func:`prove`, but for blocks of censored rows with windows closed
     on both sides too, by the slower ceiling of ``_window_ceiling``."""
-    from ._window_ceiling import window_ceiling
+    from ._window_ceiling import Windows, window_ceiling
 
     p = np.asarray(p, dtype=float)
     given = Rows(lo, hi, wl, wh, np.asarray(n, dtype=float), len(p))
@@ -1243,12 +1250,20 @@ def search(
     less, among = simplify(whole)
     pieces = atoms[among]
     q, exists, boxes = p[pieces].copy(), [], []
+    near, stopped, windows = q.copy(), [], [0]
 
     def ceiling(b: Blocks, k: int) -> "float | None":
         at = slice(b.start[k], b.end[k] + 1)
         share = q[at].sum()
-        found = window_ceiling(_block_rows(less, b, k), q[at] + 1e-12 * share)
+        rows = _block_rows(less, b, k)
+        found = window_ceiling(rows, q[at] + 1e-12 * share)
+        problem = Windows(rows)
+        climbed = problem.climb(q[at] + 1e-12 * share, 20000)
+        if problem.value(climbed) >= problem.value(found.p) - 1e-7:
+            near[at] = found.p * share
         q[at] = found.p * share
+        stopped.append(found.stopped)
+        windows.append(len(problem.N))
         exists.append(found.exists)
         boxes.append(found.boxes)
         return found.top
@@ -1266,6 +1281,9 @@ def search(
         better if by > PROVEN_WITHIN else None,
         max(by, 0.0),
         sum(boxes),
+        next(filter(None, stopped), ""),
+        max(windows),
+        bool(np.array_equal(near, q)),
     )
 
 

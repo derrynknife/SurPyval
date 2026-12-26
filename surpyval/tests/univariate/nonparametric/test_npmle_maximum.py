@@ -629,13 +629,19 @@ def test_a_restored_model_can_still_be_asked(name):
     model = sp.Turnbull.fit(**SAVED[name], **KM)
     check = model.maximum_check()
     again = pickle.loads(pickle.dumps(model))
-    assert again.maximum_check() == check
+    assert str(again.maximum_check()) == str(check)
     for with_data in (True, False):
         saved = model.to_dict(with_data=with_data)
         restored = type(model).from_dict(saved)
         assert restored.maximum == model.maximum
         assert restored.maximum_exists is model.maximum_exists
         found = restored.maximum_check()
+        if check.gap is None or name == "undetermined":
+            # (worked out by the check, and not when it was fitted)
+            if not with_data:
+                assert found.gap is None and found.params is None
+                assert "fit it again" in str(found)
+                continue
         assert (found.status, found.maximum_exists, found.gap) == (
             check.status,
             check.maximum_exists,
