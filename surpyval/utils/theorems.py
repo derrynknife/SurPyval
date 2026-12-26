@@ -37,7 +37,7 @@ _READ = {
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
     "proofs/other_measures": "1-26; Lemma A, B, C",
-    "proofs/recurrent_frailty": "1-18; Lemma 1-8",
+    "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7",
     "proofs/repair": "1-18; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
@@ -70,7 +70,9 @@ READ = frozenset(
 
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source
-QUOTING = frozenset({"proofs/copulas: Theorem 3"})
+QUOTING = frozenset(
+    {"proofs/copulas: Theorem 3", "proofs/recurrent_frailty: Theorem 27"}
+)
 
 
 #: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
