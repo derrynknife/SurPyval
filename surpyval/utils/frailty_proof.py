@@ -1003,6 +1003,10 @@ class Gamma(Family):
         fine = [t for t in grid if end.beyond(t) < start]
         return float(fine[0]) if fine else None
 
+    def runs_to(self) -> float:
+        end = at_the_end(self.h)
+        return np.inf if end is None else end.limit
+
 
 def own_rates_ceiling(h: Histories, phi: NDArray) -> "float | None":
     """A ceiling on ``S phi - sum n log A(phi)``, the likelihood with a rate
