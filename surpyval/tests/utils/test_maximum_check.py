@@ -959,3 +959,43 @@ def test_bounds_silence_a_claim_from_the_data(monkeypatch):
     for bounds, exists in ((((0, 5),), None), (((None, None),), True)):
         model = _bounded_ph(bounds).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0)
         assert mc.asked(model).exists is exists
+
+
+def _users(base):
+    """A law, or a process of events, of the user's own that kept the name
+    of SurPyval's class, and what it inherits."""
+    kind = type(base)
+    own = type(kind.__name__, (kind,), {"__module__": "users"})
+    law = own.__new__(own)
+    law.__dict__.update(base.__dict__)
+    return law
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "name",
+    ["LogNormal", "Normal", "InverseGaussian", "Exponential", "Weibull"],
+)
+def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
+    for law, ours in ((_users(getattr(sp, name)), False), (None, True)):
+        model = (law or getattr(sp, name)).fit(X)
+        assert (model.maximum == "verified") == ours
+        assert (model.maximum_gap is not None) == ours
+        assert model.maximum_exists is (True if ours else None)
+        assert ("proven" in repr(model.maximum_check())) <= ours
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", ["HPP", "CrowAMSAA", "Duane"])
+@pytest.mark.parametrize("change", [False, True])
+def test_a_process_of_the_users_own_is_not_known_by_its_name(name, change):
+    x = [2, 5, 9, 13, 14, 15, 15.5, 16, 16.4, 17, 18, 20]
+    ours = getattr(sp.recurrent, name)
+    known = []
+    for process in (ours, _users(ours)):
+        fitter = sp.recurrent.ChangePoint(process) if change else process
+        model = fitter.fit(x)
+        known.append((mc.options_of(model), model.maximum_exists))
+    assert known[0][0] == set()
+    assert known[0][1] is not None or change
+    assert known[1] == ({"distribution"}, None)

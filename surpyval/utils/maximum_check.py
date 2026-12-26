@@ -586,8 +586,9 @@ def _is_bounded(model: Any) -> bool:
 
 
 def _laws(model: Any) -> Iterator[Any]:
-    """The distributions that ``model`` keeps, under whatever name, itself
-    or on a fit or a fitter of SurPyval's within it."""
+    """The distributions, and the processes of events, that ``model`` keeps,
+    under whatever name, itself or on a fit or a fitter of SurPyval's within
+    it."""
     seen, within = {id(model)}, [(model, 0)]
     while within:
         holder, depth = within.pop()
@@ -603,9 +604,12 @@ def _laws(model: Any) -> Iterator[Any]:
             if id(value) in seen or isinstance(value, type):
                 continue
             seen.add(id(value))
-            if hasattr(value, "canonical_name") and hasattr(value, "log_df"):
+            if any(
+                all(hasattr(value, name) for name in names)
+                for names in (("canonical_name", "log_df"), ("cif", "iif"))
+            ):
                 yield value
-            elif (
+            if (
                 depth < 3
                 and kind.__module__.startswith("surpyval.")
                 and hasattr(value, "__dict__")
@@ -716,7 +720,7 @@ def _no_highest_point(model: Any) -> bool:
     because of the label."""
     names = {cls.__name__ for cls in type(model).__mro__}
     return bool(getattr(model, "_no_highest_point", False)) and not (
-        names & _NOT_CONFIRMED
+        names & _NOT_CONFIRMED or not _is_ours(model)
     )
 
 
