@@ -227,6 +227,10 @@ class Rows(NamedTuple):
         """The most that any other ``c`` adds to it (:func:`_could_add`)."""
         return _could_add(self, at)
 
+    def within(self, k: _Array, c: _Array) -> _Array:
+        """``c`` kept to the values it can have: any."""
+        return c
+
     def longest(self, k: _Array) -> _Array:
         """The longest step in ``c``: at a small shape the log of an age is
         spread by 1 over the shape."""
@@ -512,7 +516,8 @@ def best_at(rows: Any, k: _Array, c: _Array, fit: float) -> Best:
     log-likelihood, concave in ``c`` at each shape: :class:`Rows`, or another
     family's."""
     size, d = c.shape
-    c, best = c.copy(), c.copy()
+    c = rows.within(k, c.copy())
+    best = c.copy()
     least = np.full(size, -np.inf)
     most = np.full(size, np.inf)
     care = np.zeros(size)
@@ -550,7 +555,7 @@ def best_at(rows: Any, k: _Array, c: _Array, fit: float) -> Best:
         todo = todo[keep]
         if not todo.size:
             break
-        c[todo] = to[keep]
+        c[todo] = rows.within(k[todo], to[keep])
     # (two bounds that cross are both wrong)
     most = np.where(most >= least, most, np.inf)
     return Best(k, best, least, most, looks)

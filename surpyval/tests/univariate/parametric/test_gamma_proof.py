@@ -14,9 +14,9 @@ import surpyval as sp
 from surpyval.univariate.parametric.fitters.concave import coordinates
 from surpyval.univariate.parametric.fitters.gamma_proof import (
     Rows,
-    best_at,
     _evaluate,
     above_the_fit,
+    best_at,
     gap,
     known_part,
     rows_of,

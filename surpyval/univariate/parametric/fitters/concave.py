@@ -46,7 +46,9 @@ parameter at a value is, where it is a linear equation in them.
   linear in ``u`` and ``v``, and so is its slope in ``x``.
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
   path with drift ``nu`` that has stayed below ``h``, a convex set of paths,
-  drifts and levels.
+  drifts and levels. A range of ages is not concave in the two, but in the
+  drift alone, with ``lam`` held; with both free it is proven by a ceiling
+  over one number (``fitters.inverse_gaussian_proof``).
 - *Poisson, any censoring*: at least ``k`` events is the ``k``-th arrival
   in time, and the logs of two arrival times have a log-concave density.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
@@ -338,6 +340,9 @@ def coordinates(
     if family_of(dist) == "Gompertz_" and set(fixed) == {0}:
         # (at one shape the summed hazard is linear in the rate)
         known += (_GOMPERTZ_HAZARD._replace(data=_ANY | _ENTRY),)
+    if family_of(dist) == "InverseGaussian_" and set(fixed) == {1}:
+        # (the chance of a range is log-concave in the drift alone)
+        known += (known[0]._replace(data=_ANY),)
     if family_of(dist) == "Beta_" and len(fixed) == 1:
         known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)

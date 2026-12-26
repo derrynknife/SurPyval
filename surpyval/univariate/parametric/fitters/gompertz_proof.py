@@ -196,6 +196,10 @@ class Rows(NamedTuple):
             rise, moved = 0.5 * slope**2 / own, 2.0 * slope / own
         return np.where((own > 0) & (moved <= 0.5), rise, np.inf)
 
+    def within(self, s: _Array, c: _Array) -> _Array:
+        """``c`` kept to the values it can have: any."""
+        return c
+
     def longest(self, s: _Array) -> _Array:
         """The longest step in ``c``: at a shape far from 0 the hazards at
         two ages differ by as many e-folds."""
