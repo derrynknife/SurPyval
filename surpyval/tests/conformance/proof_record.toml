@@ -527,6 +527,36 @@ fit = ["proofs/counts: Theorem 15b"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
+models = "BetaGeometric"
+data = "With right truncation, with or without left; any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the data do not settle it, the fit has to beat the best law found at each edge"
+proven = "yes"
+on = "with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``)"
+where = [
+    "proofs/counts",
+    "univariate/parametric/_beta_geometric_windows.py",
+    "univariate/parametric/_maximum_exists.py",
+]
+cases = []
+examples = [
+    "sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)",
+    "sp.BetaGeometric.fit([1, 1, 2, 3, 5, 8, 2, 1, 4], tr=10)",
+]
+needs = "Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never."
+needs_is = "exact"
+none_where = "Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial."
+just_enough = ["sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)"]
+just_short = ["sp.BetaGeometric.fit([1, 1, 5, 9], c=[0, 0, 1, 1], tr=[4, 5, np.inf, np.inf])"]
+
+[row.proofs]
+existence = ["proofs/counts: Theorem 27"]
+none = ["proofs/counts: Theorem 26"]
+fit = ["proofs/counts: Theorem 28", "proofs/counts: Theorem 29"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
 models = "Hypoexponential, two stages"
 data = "Without windows, any censoring"
 measure = "likelihood"

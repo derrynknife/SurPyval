@@ -7,7 +7,7 @@ This page is about the Poisson, the Geometric, the BetaGeometric, the
 NegativeBinomial, the Hypoexponential and ``Discretize`` of a continuous family,
 fitted by maximum likelihood without windows (no late entry and no right
 truncation; the BetaGeometric with late entry too, where it says so), and about
-the NegativeBinomial in windows of any kind and ``PromotionTime``, each in a section of its own. For each it
+the NegativeBinomial and the BetaGeometric in windows of any kind and ``PromotionTime``, each in a section of its own. For each it
 gives what is proven of four statements: when there is a best answer, how many
 peaks there can be, whether a climb gets to the best one, and the ceiling that
 proves a fit in hand. A step that is not proven says so where it stands.
@@ -1249,14 +1249,162 @@ Weibull. :math:`\blacksquare`
 The code says so for failures in ranges too, where one is at a known age that all the ranges hold; that is not proven here. The Rayleigh is
 not in the theorem: with one failure age Theorem 22 decides.
 
+The BetaGeometric in windows
+----------------------------
+
+The rows and windows are those of the section on the NegativeBinomial in windows: :math:`y \in A_i = [s_i, b_i]`, seen only if
+:math:`y \in [e_i, d_i]`. A row that is all of its window is left out, and some row is left. A window with :math:`d_i = \infty` is
+*open*, and else *shut*; a row in a shut window ends. The parameters are here :math:`\alpha, \beta > 0` (the ``a`` and ``b`` of the
+code), and
+
+.. math::
+
+    \rho_j = \frac{\beta + j}{\alpha + \beta + j} , \qquad R(s, t) = \prod_{j = s}^{t} \rho_j , \qquad
+    P(y \in [s, t] \mid y \ge s) = 1 - R(s, t) ,
+
+with :math:`R(s, \infty) = 0`, as :math:`\sum_j (1 - \rho_j) = \infty`. So a row adds :math:`n_i` times
+
+.. math::
+
+    \sum_{j = e_i}^{s_i - 1} \log \rho_j + [b_i < \infty] \log(1 - R(s_i, b_i)) - [d_i < \infty] \log(1 - R(e_i, d_i)) .
+
+**Theorem 26. No best answer.** *(a) If every row has* :math:`s_i = e_i`, *or (b) if every row in an open window has* :math:`b_i =
+\infty` *and every row in a shut one* :math:`e_i = s_i = 0`, *there is no best BetaGeometric.*
+
+*Proof.* Every member gives each number of a window a chance above 0, and each row leaves one out, so :math:`\ell < 0`.
+(a) Let :math:`\alpha \to \infty` with :math:`\beta` held. Then :math:`\rho_j \to 0`, all mass goes to :math:`e_i`, and :math:`\ell \to 0`.
+(b) Let :math:`\beta \to 0` and :math:`\alpha = \beta^2`. Then :math:`\rho_j \to 1` for every :math:`j`, so a unit in an open window passes any given
+trials with a chance that goes to 1. In a shut window from 0 the mass at :math:`y \ge 1` is that at 0 times :math:`\rho_0 \cdots \rho_{y - 1}
+(\alpha + \beta) / (\alpha + \beta + y) \to 0`. So :math:`\ell \to 0`. :math:`\blacksquare`
+
+**Theorem 27. Existence.** *In all other cases there is a best BetaGeometric if and only if some member is at least as likely, in the
+same windows, as every one of these edge laws under which the data have a chance above 0:*
+
+*(a) for a* :math:`0 < q \le 1`, :math:`\rho_j = q` *for all* :math:`j`: *a Geometric, or for* :math:`q = 1` *equal masses in a shut window and no failure
+in an open one;*
+
+*(b) for a* :math:`0 < \beta < \infty`, :math:`\alpha = 0`: *in a shut window masses in proportion to* :math:`1 / (\beta + y)`, *and no failure in an
+open one;*
+
+*(c) for a* :math:`0 < \alpha < \infty`, :math:`\beta = 0`: *a unit seen from the start fails on its first trial, and one that entered later has*
+:math:`\rho_j = j / (\alpha + j)`;
+
+*(d) for a* :math:`0 \le w \le 1`: *a unit seen from the start in an open window fails on its first trial with the chance* :math:`1 - w`, *or never; one
+seen from the start in a shut window fails on the first; one that entered later has masses in proportion to* :math:`1 / y` *in a shut window, and
+never fails in an open one.*
+
+*Proof.* Take a sequence of members, and a part of it along which :math:`\alpha`, :math:`\beta` and :math:`q = \beta / (\alpha + \beta)` have limits, those of the
+first two in :math:`[0, \infty]`. In a shut window from :math:`e` the masses are in proportion to
+
+.. math::
+
+    \mu(y) = \frac{1}{\alpha + \beta + y} \prod_{j = e}^{y - 1} \rho_j .
+
+- *Both limits are finite and above 0:* the members tend to a member.
+- :math:`\alpha + \beta \to \infty`: every :math:`\rho_j` tends to the limit of :math:`q`, and :math:`(\alpha + \beta) \mu(y) \to q^{y - e}`. With a limit above 0 that
+  is (a); for :math:`q \to 1` a failure by any given trial in an open window has a chance that goes to 0. If :math:`q \to 0` all mass goes to :math:`e`, and
+  as some row has :math:`s_i > e_i`, :math:`\ell \to -\infty`.
+- :math:`\alpha \to 0` *and* :math:`\beta` *has a limit above 0:* :math:`\rho_j \to 1` and :math:`\mu(y) \to 1 / (\beta + y)`. That is (b).
+- :math:`\beta \to 0` *and* :math:`\alpha` *has a limit above 0:* :math:`\rho_0 \to 0` and :math:`\rho_j \to j / (\alpha + j)`. That is (c).
+- *Both go to 0:* :math:`\rho_0 = q`, which has a limit :math:`w`, and :math:`\rho_j \to 1` for :math:`j \ge 1`. In a shut window from 0,
+  :math:`\mu(y) / \mu(0) \le (\alpha + \beta) / y \to 0` for :math:`y \ge 1`. In one from :math:`e \ge 1`, :math:`\mu(y) \to 1 / y`. That is (d).
+
+In each case the chance of a row tends to its chance under the law named, :math:`\ell` to its value there, :math:`-\infty` included, and every law named is such
+a limit. Lemma 1 applies. :math:`\blacksquare`
+
+This covers data without windows too, and late entry with every early unit gone: the case that Theorem 6 leaves out.
+
+**Three squares.** Divide :math:`\alpha`, :math:`\beta` and 1 by the largest of the three, and call the results :math:`A`, :math:`B` and :math:`T`. One of
+them is 1 and the other two are between 0 and 1. So all members, and the edges with them, lie in three squares, one for each of the three that can be
+the largest. Let :math:`(u, v)` be the logs of the two that are not. With :math:`g_j = B + j T` and :math:`h_j = A + B + j T`,
+
+.. math::
+
+    \rho_j = \frac{g_j}{h_j} , \qquad
+    1 - R(s, t) = \frac{A \, M(s, t)}{h_s \cdots h_t} , \qquad
+    M(s, t) = \sum_{y = s}^{t} g_s \cdots g_{y - 1} \, h_{y + 1} \cdots h_t .
+
+(The term :math:`y` is the chance to pass the trials before :math:`y` and fail on it, over the common denominator.)
+
+**Theorem 28. Two convex functions.** *On each square:*
+
+*(a)* :math:`\log A`, :math:`\log g_j`, :math:`\log h_j` *and* :math:`\log M(s, t)` *are convex in* :math:`(u, v)` *together, and none falls in* :math:`u` *or in*
+:math:`v`.
+
+*(b) On a box in which* :math:`A / h_j \le k_j \le 1` *so is* :math:`\Psi_j = \log h_j - (1 - k_j) \log g_j`.
+
+*(c) On a box in which also* :math:`R / (1 - R) \le K`, *with* :math:`R = R(s, t)`, *so is* :math:`G = -\log(1 - R) + K \sum_{j = s}^{t} \Psi_j`.
+
+*(d)* :math:`R(s, t)` *rises with* :math:`\beta` *and falls with* :math:`\alpha`. *In the square where* :math:`\alpha` *is the largest it rises with both numbers; in the other
+two it falls with* :math:`A` *and rises with the other. The chance* :math:`A / h_j` *does the opposite. So the highest value of each on a box is at a corner.*
+
+*Proof.* (a) Each is 1, or a polynomial in :math:`e^u` and :math:`e^v` with no coefficient below 0. The log of a sum of exponentials of linear functions is convex.
+
+Both (b) and (c) follow from this. Let :math:`F(r)` have :math:`0 \le F' \le K` and :math:`F'' \ge 0`, and let :math:`r = P - S` with :math:`P` and :math:`S` convex and
+not falling. Then :math:`F(P - S) + K S` is convex and does not fall: along a line its second derivative is :math:`F'' (P' - S')^2 + F' P'' + (K - F') S'' \ge 0`, and its slope
+in :math:`u` or :math:`v` is :math:`F' P' + (K - F') S' \ge 0`.
+
+(b) :math:`-\log \rho_j = \log(1 + A / g_j)`. Take :math:`F(r) = \log(1 + e^r)`, :math:`P = \log A` and :math:`S = \log g_j`: :math:`F' = A / h_j \le k_j`. And
+:math:`-\log \rho_j + k_j \log g_j = \Psi_j`. (c) Take :math:`F(r) = -\log(1 - e^r)`, :math:`P = \sum k_j \log g_j` and :math:`S = \sum \Psi_j`: :math:`P - S = \log R` and
+:math:`F' = R / (1 - R) \le K`.
+
+(d) :math:`\rho_j = 1 - A / h_j`. With :math:`A = 1` it is :math:`1 - 1 / (1 + B + j T)`; with :math:`B` or :math:`T` equal to
+1, :math:`A / (A + g_j)` rises with :math:`A` and falls with the other number. :math:`\blacksquare`
+
+So :math:`\ell = C - W` with both convex and neither falling, in more than one way. Add up the weights of the rows with a given set :math:`(s, t)` that ends, and take off those of the windows with
+that set: let :math:`m_{st}` be the result. Then :math:`\ell = \sum p_j \log \rho_j + \sum m_{st} \log(1 - R(s, t))`, with :math:`p_j` the weight of the rows known to
+have passed the trial :math:`j`. Each :math:`\log(1 - R)` is written either as :math:`\log A + \log M - \sum \log h_j`, *the first way*, or as :math:`-G + K \sum \Psi_j`, *the second*.
+Each :math:`\log \rho_j` is :math:`\log g_j - \log h_j` or :math:`-\Psi_j + k_j \log g_j`, the one as far as what the first way leaves of :math:`\log h_j` cancels, and else the other. The :math:`\log M` and
+:math:`G` go to :math:`C` or to :math:`W` by their signs, the :math:`\log g_j` to :math:`C`, and the :math:`\log h_j`, :math:`\Psi_j` and :math:`\log A` by the signs of the sums of their weights. The second way is for
+a window that nearly every unit is sure to be seen in, or a unit that lived long: :math:`K` and :math:`k_j` are then small, and little that cancels is left on both sides.
+
+**Theorem 29. The ceilings and the cover.** *Take a box* :math:`u_0 \le u \le u_1 \le 0`, :math:`v_0 \le v \le v_1 \le 0` *in a square, with* :math:`u_0` *or* :math:`v_0` *or both* :math:`-\infty` *where it
+touches an edge. Let the first way be used for every set on a box that has* :math:`A = 0` *in it.*
+
+*(a)* :math:`\ell \le \max_k [C(\kappa_k) - \Lambda(\kappa_k)]` *over the corners, with* :math:`\Lambda` *a tangent plane of* :math:`W`. *On an edge the corners are those of the far side, and* :math:`\Lambda`
+*is tangent to* :math:`W` *on the edge and level across it. This is so where* :math:`W` *is finite on the edge, which it is but at* :math:`A = B = 0` *with some unit seen from the start in an open
+window.*
+
+*(b)* :math:`\ell \le C(u_1, v_1) - W(u_0, v_0)`, *under the same condition.*
+
+*(c) On the box with* :math:`A = B = 0` *in it let* :math:`E` *and* :math:`L` *be the weights of the rows with* :math:`e_i = 0` *in an open window that have* :math:`s_i = 0` *and* :math:`s_i \ge 1`, :math:`b` *the largest*
+:math:`b_i` *of the first, and* :math:`\delta = 1 - \prod_{j = 1}^{b} j / (e^{u_1} + j)`. *Then*
+
+.. math::
+
+    \ell \le \max_{0 \le w \le 1} [E \log(1 + \delta - w) + L \log w] + \ell' ,
+
+*with* :math:`\ell'` *the ceiling (a) or (b) for the other rows and for those with* :math:`s_i \ge 1` *entered at 1 in place of 0.*
+
+*(d) Leave out the data of Theorem 26. Let finitely many boxes cover the three squares, and let a member have the log-likelihood* :math:`\ell_0`. *If one of the ceilings is at most* :math:`\ell_0`
+*on each box that touches an edge, and at most* :math:`\ell_0 + \delta'` *on each other box, there is a best answer, and none is above* :math:`\ell_0 + \delta'`.
+
+*Proof.* (a), (b) As in Theorem 19: :math:`C - \Lambda` is convex, so highest at a corner; both functions do not fall, so on an edge :math:`W` is at least its value at the edge and
+:math:`C` at most that at the far side. Where :math:`A = 0` is in the box the sum of the weights of :math:`\log A` is that of the rows that end in open windows, as each row in a shut window ends and has its window
+taken off. It is not below 0, so :math:`\log A` is in :math:`C`. The rest of :math:`W` is made of :math:`\log M`, finite at the edges as the term :math:`y = s` of :math:`M` is a product of
+:math:`h_j` with :math:`j \ge 1`; of :math:`G`, finite where :math:`A > 0`; of :math:`\Psi_j`, finite where :math:`g_j > 0`, and equal to :math:`\log h_0` where :math:`g_0 = B = 0`, as :math:`k_0`
+is 1 there; and of :math:`\log h_j`, finite but for :math:`h_0 = A + B` at :math:`A = B = 0`. There the first way is used, and the weight of
+:math:`\log h_0` is minus that of the rows with :math:`e_i = 0` in open windows, as those in shut ones cancel.
+
+(c) Let :math:`w = \rho_0`. A row with :math:`s_i \ge 1` has the chance :math:`w` times that of the same row entered at 1. One with :math:`s_i = 0` has :math:`1 - w R(1, b_i) \le 1 - w + [1 - R(1, b)]`, and
+:math:`\rho_j \ge j / (\alpha + j)`.
+
+(d) Every member is in a box. An edge law is a limit of members, and as finitely many boxes cover the squares, of members in one box, which touches the edge. So it is at most
+:math:`\ell_0`. Theorem 27 gives the rest. :math:`\blacksquare`
+
+**The fit in hand.** The code starts with 25 boxes in each square and halves them until each ceiling is low enough, with the fit's log-likelihood for :math:`\ell_0` and :math:`\delta' = 9
+\cdot 10^{-7}`. It uses the second way for a set where :math:`R \le 1 / 3` on the box. The rounding is allowed for as below, and :math:`-\infty` stands at :math:`-200`: a number of :math:`e^{-200}` changes no
+sum with a term of its usual size, and a :math:`\log A` or :math:`\log B` at the edge is taken in no :math:`W`. Of the fit itself it is ruled out that an edge law found by a search is as likely, which only saves a proof
+that cannot succeed.
+
+**How many peaks,** and so whether a climb gets to the best one, is not known.
+
 What is not proven here
 -----------------------
 
 - How many peaks a NegativeBinomial with censored rows or a BetaGeometric can have, and so that a climb reaches the best
   one. How many two stages of a Hypoexponential can have at most. The theorem cited for the NegativeBinomial on the
   counts seen exactly that Theorem 5a leaves out has not been checked.
-- A BetaGeometric for which every unit that passed its first trial entered late, and some row ends. Then :math:`\pi = 1`, that is
-  :math:`b = 0`, is one more edge to reach, which Theorem 6 leaves out.
 - That there is *no* best answer where the fit runs to an edge law on data that Theorems 1 to 4 and 14 do not settle. The
   ceilings say only that nothing is more than :math:`10^{-6}` above the edge law.
 - Whether a member can be exactly as likely as the best edge law and no more. In the "if and only if" theorems above such a
@@ -1265,7 +1413,8 @@ What is not proven here
   to have been found.
 - The number of peaks of a NegativeBinomial in windows. That it has *no* best answer where the fit runs to an edge and Theorem 16
   does not say so.
-- Windows for the Hypoexponential, and right truncation for the BetaGeometric. One parameter held at a value. Zeros and limited shares.
+- The number of peaks of a BetaGeometric in windows, and that it has *no* best answer where the fit runs to an edge and Theorem 26 does not say so.
+- Windows for the Hypoexponential. One parameter held at a value. Zeros and limited shares.
 - ``PromotionTime`` of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull with failures at two ages or more. With
   rows found failed or failed in a range. When there is a best answer with late entry, and the fit in hand of a Weibull with late entry. The
   number of peaks of a Weibull over all shapes.
