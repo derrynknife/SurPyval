@@ -113,7 +113,7 @@ lemma curve_rateLik {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
   rw [← ridgeSet_rateLik h hs] at hbeta
   have hr := ridge_spec hbeta.2
   have h2 : bestLik rows beta =
-      logLik rows (scaleAt beta (ridge (rateLik rows) (Ioi 0) beta)) beta := by
+      logLik rows (scaleAt beta (bestAt (rateLik rows) (Ioi 0) beta)) beta := by
     refine bestLik_eq (scaleAt_pos hr.1) fun a ha => ?_
     have h1 := hr.le (a' := a ^ (-beta)) (rpow_pos_of_pos ha _)
     unfold rateLik at h1 ⊢
@@ -173,7 +173,7 @@ theorem peaks_of_curve {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
     have ha : 0 < a := hp.1
     have ha' : 0 < a' := hp'.1
     have hb : 0 < b := hp.2.1
-    have hr : ∀ x, 0 < x → IsPeak rows x b → x ^ (-b) = ridge (rateLik rows) (Ioi 0) b :=
+    have hr : ∀ x, 0 < x → IsPeak rows x b → x ^ (-b) = bestAt (rateLik rows) (Ioi 0) b :=
       fun x hx hpx => ((isPeak_iff isOpen_Ioi isOpen_Ioi (continuousOn_rateLik h)
         (hasRidge_rateLik h hs)).mp ((isPeak_iff_rate hx hb).mp hpx)).2.1
     have e : a ^ (-b) = a' ^ (-b) := (hr a ha hp).trans (hr a' ha' hp').symm

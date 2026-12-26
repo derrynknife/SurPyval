@@ -90,7 +90,7 @@ lemma continuousOn (h : Concave2 ℓ) :
     ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ)) :=
   fun q hq => (h.analytic q.1 q.2 hq.1 hq.2).continuousAt.continuousWithinAt
 
-lemma ridge_pos (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) : 0 < ridge ℓ (Ioi 0) b :=
+lemma ridge_pos (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) : 0 < bestAt ℓ (Ioi 0) b :=
   (ridge_spec (h.risesFalls hb)).1
 
 lemma le_curve (h : Concave2 ℓ) {b a : ℝ} (hb : 0 < b) (ha : 0 < a) :
@@ -115,11 +115,11 @@ lemma analyticAt_slope (h : Concave2 ℓ) {b a : ℝ} (hb : 0 < b) (ha : 0 < a) 
 
 /-- The best second number is analytic in the first. -/
 lemma analyticAt_ridge (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) :
-    AnalyticAt ℝ (ridge ℓ (Ioi 0)) b := by
+    AnalyticAt ℝ (bestAt ℓ (Ioi 0)) b := by
   have ha := h.ridge_pos hb
-  set u : ℝ × ℝ := (b, ridge ℓ (Ioi 0) b) with hu
+  set u : ℝ × ℝ := (b, bestAt ℓ (Ioi 0) b) with hu
   have hs := h.analyticAt_slope hb ha
-  have zero : ∀ b' : ℝ, 0 < b' → slope ℓ (b', ridge ℓ (Ioi 0) b') = 0 := by
+  have zero : ∀ b' : ℝ, 0 < b' → slope ℓ (b', bestAt ℓ (Ioi 0) b') = 0 := by
     intro b' hb'
     rw [h.slope_eq hb' (h.ridge_pos hb')]
     refine IsLocalMax.deriv_eq_zero ?_
@@ -128,10 +128,10 @@ lemma analyticAt_ridge (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) :
   have hc : ContDiffAt ℝ ω (slope ℓ) u := hs.contDiffAt
   have hval : (fderiv ℝ (slope ℓ) u ∘L .inr ℝ ℝ ℝ) 1 < 0 := by
     have h1 := hs.differentiableAt.hasFDerivAt
-    have h2 : HasDerivAt (fun a : ℝ => (b, a)) (0, 1) (ridge ℓ (Ioi 0) b) :=
+    have h2 : HasDerivAt (fun a : ℝ => (b, a)) (0, 1) (bestAt ℓ (Ioi 0) b) :=
       (hasDerivAt_const _ b).prodMk (hasDerivAt_id _)
     have h3 := HasFDerivAt.comp_hasDerivAt (l := slope ℓ) _ h1 h2
-    have h4 : (slope ℓ ∘ fun a : ℝ => (b, a)) =ᶠ[𝓝 (ridge ℓ (Ioi 0) b)] deriv (ℓ b) := by
+    have h4 : (slope ℓ ∘ fun a : ℝ => (b, a)) =ᶠ[𝓝 (bestAt ℓ (Ioi 0) b)] deriv (ℓ b) := by
       filter_upwards [Ioi_mem_nhds ha] with a' ha'
       exact h.slope_eq hb ha'
     have h5 := h4.deriv_eq
@@ -153,10 +153,10 @@ lemma analyticAt_ridge (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) :
 
 lemma analyticAt_curve (h : Concave2 ℓ) {b : ℝ} (hb : 0 < b) :
     AnalyticAt ℝ (curve ℓ (Ioi 0)) b := by
-  have h1 : AnalyticAt ℝ (fun b' : ℝ => (b', ridge ℓ (Ioi 0) b')) b :=
+  have h1 : AnalyticAt ℝ (fun b' : ℝ => (b', bestAt ℓ (Ioi 0) b')) b :=
     analyticAt_id.prod (h.analyticAt_ridge hb)
   exact AnalyticAt.comp (g := fun q : ℝ × ℝ => ℓ q.1 q.2)
-    (f := fun b' : ℝ => (b', ridge ℓ (Ioi 0) b')) (x := b) (h.analytic b _ hb (h.ridge_pos hb)) h1
+    (f := fun b' : ℝ => (b', bestAt ℓ (Ioi 0) b')) (x := b) (h.analytic b _ hb (h.ridge_pos hb)) h1
 
 /-- **The step.** A point `(b, a)` is higher than all of the lines at `e₀` and `e₁`, and between
 them. Then there is a peak between them. -/
@@ -177,7 +177,7 @@ theorem exists_peak (h : Concave2 ℓ) {e₀ e₁ b a : ℝ} (h₀ : 0 < e₀) (
     · rintro rfl; exact lt_irrefl _ low₀
     · rintro rfl; exact lt_irrefl _ low₁
   have hmp : 0 < m := h₀.trans hm'.1
-  refine ⟨m, hm', ridge ℓ (Ioi 0) m, h.ridge_pos hmp, ?_⟩
+  refine ⟨m, hm', bestAt ℓ (Ioi 0) m, h.ridge_pos hmp, ?_⟩
   rw [isPeak_iff isOpen_Ioi isOpen_Ioi h.continuousOn h.hasRidge, h.ridgeSet_eq]
   refine ⟨hmp, rfl, hmp, ?_⟩
   rcases (h.analyticAt_curve hmp).eventually_eq_or_eventually_ne

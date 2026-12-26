@@ -7,3 +7,5 @@ import SurpyvalProofs.Between
 import SurpyvalProofs.OneCurve
 import SurpyvalProofs.ManyPeaks
 import SurpyvalProofs.ThreePeaks
+import SurpyvalProofs.NoWindows
+import SurpyvalProofs.LateEntry

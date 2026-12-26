@@ -6,7 +6,8 @@ import Mathlib
 The data, the Weibull and its log-likelihood, as in SurPyval. Every theorem on the Weibull in this
 folder uses these definitions, so they are the part to compare with the package:
 
-* a row is one line of `Weibull.fit(x, c, n, tl, tr)`, with the censoring codes `c = 0, 1, -1, 2`;
+* a row is one line of `Weibull.fit(x, c, n, tl, tr)`, with the censoring codes `c = 0, 1, -1, 2` (there `n` is
+  whole, and a weight is `w`; `x` is two ages where `c = 2`, and one without a second is `running` here);
 * `alpha` is the scale and `beta` the shape, `S(x) = exp(-(x / alpha) ^ beta)`;
 * `logLik` is `model.log_likelihood_at([alpha, beta])`.
 
@@ -60,7 +61,8 @@ structure Row where
   n : ℝ
 
 /-- The rows that make sense: a weight above `0`, and ages in the window. A failure at a known age comes
-after the start of its window, and may be at its end. -/
+after the start of its window, and may be at its end. A legal row may say nothing: a unit still running at the
+age it came in, or a range that is the whole window, adds `0`. -/
 def Row.Legal (row : Row) : Prop :=
   0 < row.n ∧ 0 ≤ row.l ∧
     match row.seen with
@@ -111,7 +113,8 @@ def IsBest (rows : List Row) (alpha beta : ℝ) : Prop :=
     ∀ a b : ℝ, 0 < a → 0 < b → logLik rows a b ≤ logLik rows alpha beta
 
 /-- One age `t` *explains* a row: what is known starts by `t` if it starts later than its window, and
-ends at `t` or later if it ends sooner than its window. -/
+ends at `t` or later if it ends sooner than its window. (So a failure at the end of its own window is explained
+by every later `t`: with all failures at `t`, those that its window lets through are at its end.) -/
 def Row.ExplainedBy (t : ℝ) (row : Row) : Prop :=
   match row.seen with
   | .failedAt x => x ≤ t ∧ ((x : WithTop ℝ) < row.r → t ≤ x)

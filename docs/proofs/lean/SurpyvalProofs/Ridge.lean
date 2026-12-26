@@ -36,11 +36,11 @@ def ridgeSet (ℓ : ℝ → ℝ → ℝ) (I J : Set ℝ) : Set ℝ :=
 
 open Classical in
 /-- `a(b)`: the best `a` at `b` (and 0 where there is none). -/
-noncomputable def ridge (ℓ : ℝ → ℝ → ℝ) (J : Set ℝ) (b : ℝ) : ℝ :=
+noncomputable def bestAt (ℓ : ℝ → ℝ → ℝ) (J : Set ℝ) (b : ℝ) : ℝ :=
   if h : ∃ a, RisesFalls (ℓ b) J a then h.choose else 0
 
 /-- `ℓ*(b)`: the highest value at `b`. -/
-noncomputable def curve (ℓ : ℝ → ℝ → ℝ) (J : Set ℝ) (b : ℝ) : ℝ := ℓ b (ridge ℓ J b)
+noncomputable def curve (ℓ : ℝ → ℝ → ℝ) (J : Set ℝ) (b : ℝ) : ℝ := ℓ b (bestAt ℓ J b)
 
 variable {ℓ : ℝ → ℝ → ℝ} {I J : Set ℝ}
 
@@ -63,17 +63,17 @@ lemma RisesFalls.unique {f : ℝ → ℝ} {a a' : ℝ} (h : RisesFalls f J a) (h
   exact lt_asymm (h.lt h'.1 (Ne.symm hne)) (h'.lt h.1 hne)
 
 lemma ridge_spec {b : ℝ} (h : ∃ a, RisesFalls (ℓ b) J a) :
-    RisesFalls (ℓ b) J (ridge ℓ J b) := by
-  unfold ridge; rw [dite_eq_left h]; exact h.choose_spec
+    RisesFalls (ℓ b) J (bestAt ℓ J b) := by
+  unfold bestAt; rw [dite_eq_left h]; exact h.choose_spec
 
 /-- Near a `b₀` with a best `a₀` every `b` has a best `a`, and it is near `a₀`. -/
 lemma ridge_near (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J)
     {b₀ : ℝ} (hb₀ : b₀ ∈ ridgeSet ℓ I J) {ε : ℝ} (hε : 0 < ε) :
-    ∀ᶠ b in 𝓝 b₀, b ∈ ridgeSet ℓ I J ∧ |ridge ℓ J b - ridge ℓ J b₀| < ε := by
+    ∀ᶠ b in 𝓝 b₀, b ∈ ridgeSet ℓ I J ∧ |bestAt ℓ J b - bestAt ℓ J b₀| < ε := by
   obtain ⟨hbI, hex⟩ := hb₀
   have h₀ := ridge_spec hex
-  set a₀ := ridge ℓ J b₀ with ha₀
+  set a₀ := bestAt ℓ J b₀ with ha₀
   obtain ⟨r, hr, hball⟩ := Metric.isOpen_iff.mp hJ a₀ h₀.1
   obtain ⟨δ, hδ, hδr, hδε⟩ : ∃ δ : ℝ, 0 < δ ∧ δ < r ∧ δ < ε := by
     obtain ⟨δ, h1, h2⟩ := exists_between (lt_min hr hε)
@@ -100,20 +100,20 @@ lemma ridge_near (hI : IsOpen I) (hJ : IsOpen J)
   rw [abs_lt]
   constructor
   · by_contra hcon
-    have hle : ridge ℓ J b ≤ a₀ - δ := by linarith [not_lt.mp hcon]
+    have hle : bestAt ℓ J b ≤ a₀ - δ := by linarith [not_lt.mp hcon]
     exact absurd (hs.2.2 ⟨hdown, hle⟩ ⟨h₀.1, by simp only [mem_Ici]; linarith⟩ (by linarith))
       (not_lt.mpr h2.le)
   · by_contra hcon
-    have hle : a₀ + δ ≤ ridge ℓ J b := by linarith [not_lt.mp hcon]
+    have hle : a₀ + δ ≤ bestAt ℓ J b := by linarith [not_lt.mp hcon]
     exact absurd (hs.2.1 ⟨h₀.1, by simp only [mem_Iic]; linarith⟩ ⟨hup, hle⟩ (by linarith))
       (not_lt.mpr h1.le)
 
 /-- **Theorem 1 (a).** `R` is open, and `a(b)` and `ℓ*` are continuous on it. -/
 theorem ridge_continuous (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) :
-    IsOpen (ridgeSet ℓ I J) ∧ ContinuousOn (ridge ℓ J) (ridgeSet ℓ I J) ∧
+    IsOpen (ridgeSet ℓ I J) ∧ ContinuousOn (bestAt ℓ J) (ridgeSet ℓ I J) ∧
       ContinuousOn (curve ℓ J) (ridgeSet ℓ I J) := by
-  have cr : ∀ b ∈ ridgeSet ℓ I J, ContinuousAt (ridge ℓ J) b := by
+  have cr : ∀ b ∈ ridgeSet ℓ I J, ContinuousAt (bestAt ℓ J) b := by
     intro b hb
     rw [Metric.continuousAt_iff']
     intro ε hε
@@ -122,15 +122,15 @@ theorem ridge_continuous (hI : IsOpen I) (hJ : IsOpen J)
   refine ⟨isOpen_iff_mem_nhds.mpr fun b hb => ?_,
     fun b hb => (cr b hb).continuousWithinAt, fun b hb => ContinuousAt.continuousWithinAt ?_⟩
   · filter_upwards [ridge_near hI hJ hc H hb one_pos] with b' h using h.1
-  · have h1 : ContinuousAt (fun q : ℝ × ℝ => ℓ q.1 q.2) (b, ridge ℓ J b) :=
+  · have h1 : ContinuousAt (fun q : ℝ × ℝ => ℓ q.1 q.2) (b, bestAt ℓ J b) :=
       hc.continuousAt ((hI.prod hJ).mem_nhds ⟨hb.1, (ridge_spec hb.2).1⟩)
-    exact ContinuousAt.comp (f := fun b : ℝ => (b, ridge ℓ J b)) h1
+    exact ContinuousAt.comp (f := fun b : ℝ => (b, bestAt ℓ J b)) h1
       (continuousAt_id.prodMk (cr b hb))
 
 /-- A top is on the ridge. -/
 lemma IsTopOf.on_ridge (hJ : IsOpen J) (H : HasRidge ℓ I J) {b a : ℝ}
     (h : IsTopOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a)) :
-    b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b := by
+    b ∈ ridgeSet ℓ I J ∧ a = bestAt ℓ J b := by
   obtain ⟨⟨hb, ha⟩, hev⟩ := h
   simp only at hb ha
   have hs : ∀ᶠ a' in 𝓝 a, a' ∈ J ∧ ℓ b a' ≤ ℓ b a := by
@@ -149,7 +149,7 @@ lemma IsTopOf.on_ridge (hJ : IsOpen J) (H : HasRidge ℓ I J) {b a : ℝ}
     · exact absurd (h hdJ ha hda) (not_lt.mpr hd)
   have hr := ridge_spec hex
   refine ⟨⟨hb, hex⟩, ?_⟩
-  rcases lt_trichotomy a (ridge ℓ J b) with hlt | heq | hgt
+  rcases lt_trichotomy a (bestAt ℓ J b) with hlt | heq | hgt
   · exfalso
     obtain ⟨u, ⟨⟨huJ, hu⟩, hur⟩, hau⟩ :=
       (((hs.and (Iio_mem_nhds hlt)).filter_mono nhdsWithin_le_nhds).and
@@ -174,7 +174,7 @@ lemma IsPeakOf.isTop {X : Type*} [TopologicalSpace X] {f : X → ℝ} {S : Set X
 lemma tendsto_ridge (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J)
     {b : ℝ} (hb : b ∈ ridgeSet ℓ I J) :
-    Tendsto (fun b' => (b', ridge ℓ J b')) (𝓝 b) (𝓝 (b, ridge ℓ J b)) := by
+    Tendsto (fun b' => (b', bestAt ℓ J b')) (𝓝 b) (𝓝 (b, bestAt ℓ J b)) := by
   obtain ⟨ho, hr, -⟩ := ridge_continuous hI hJ hc H
   exact continuousAt_id.prodMk (hr.continuousAt (ho.mem_nhds hb))
 
@@ -182,7 +182,7 @@ lemma tendsto_ridge (hI : IsOpen I) (hJ : IsOpen J)
 theorem isTop_iff (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) {b a : ℝ} :
     IsTopOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
-      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsTopOf (curve ℓ J) (ridgeSet ℓ I J) b := by
+      b ∈ ridgeSet ℓ I J ∧ a = bestAt ℓ J b ∧ IsTopOf (curve ℓ J) (ridgeSet ℓ I J) b := by
   constructor
   · intro h
     obtain ⟨hb, rfl⟩ := h.on_ridge hJ H
@@ -192,7 +192,7 @@ theorem isTop_iff (hI : IsOpen I) (hJ : IsOpen J)
   · rintro ⟨hb, rfl, -, hev⟩
     refine ⟨⟨hb.1, (ridge_spec hb.2).1⟩, ?_⟩
     have ho := (ridge_continuous hI hJ hc H).1
-    have h1 : Tendsto (Prod.fst : ℝ × ℝ → ℝ) (𝓝 (b, ridge ℓ J b)) (𝓝 b) :=
+    have h1 : Tendsto (Prod.fst : ℝ × ℝ → ℝ) (𝓝 (b, bestAt ℓ J b)) (𝓝 b) :=
       continuous_fst.tendsto _
     filter_upwards [h1.eventually hev, h1.eventually (ho.mem_nhds hb)] with q hq hqR hqS
     exact ((ridge_spec hqR.2).le hqS.2).trans (hq hqR)
@@ -202,7 +202,7 @@ peak of `ℓ*`. -/
 theorem isPeak_iff (hI : IsOpen I) (hJ : IsOpen J)
     (hc : ContinuousOn (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J)) (H : HasRidge ℓ I J) {b a : ℝ} :
     IsPeakOf (fun q : ℝ × ℝ => ℓ q.1 q.2) (I ×ˢ J) (b, a) ↔
-      b ∈ ridgeSet ℓ I J ∧ a = ridge ℓ J b ∧ IsPeakOf (curve ℓ J) (ridgeSet ℓ I J) b := by
+      b ∈ ridgeSet ℓ I J ∧ a = bestAt ℓ J b ∧ IsPeakOf (curve ℓ J) (ridgeSet ℓ I J) b := by
   constructor
   · intro h
     obtain ⟨hb, rfl⟩ := h.isTop.on_ridge hJ H
@@ -212,7 +212,7 @@ theorem isPeak_iff (hI : IsOpen I) (hJ : IsOpen J)
   · rintro ⟨hb, rfl, -, hev⟩
     refine ⟨⟨hb.1, (ridge_spec hb.2).1⟩, ?_⟩
     have ho := (ridge_continuous hI hJ hc H).1
-    have h1 : Tendsto (Prod.fst : ℝ × ℝ → ℝ) (𝓝 (b, ridge ℓ J b)) (𝓝 b) :=
+    have h1 : Tendsto (Prod.fst : ℝ × ℝ → ℝ) (𝓝 (b, bestAt ℓ J b)) (𝓝 b) :=
       continuous_fst.tendsto _
     filter_upwards [h1.eventually hev, h1.eventually (ho.mem_nhds hb)] with q hq hqR hqS hne
     obtain ⟨b', a'⟩ := q
@@ -232,7 +232,7 @@ theorem peaks_bijOn (hI : IsOpen I) (hJ : IsOpen J)
   · rintro ⟨b, a⟩ h ⟨b', a'⟩ h' (rfl : b = b')
     rw [((isPeak_iff hI hJ hc H).mp h).2.1, ((isPeak_iff hI hJ hc H).mp h').2.1]
   · intro b h
-    exact ⟨(b, ridge ℓ J b), (isPeak_iff hI hJ hc H).mpr ⟨h.1, rfl, h⟩, rfl⟩
+    exact ⟨(b, bestAt ℓ J b), (isPeak_iff hI hJ hc H).mpr ⟨h.1, rfl, h⟩, rfl⟩
 
 /-- So there are as many of the one as of the other (`⊤` if there is no end of them). -/
 theorem peaks_encard (hI : IsOpen I) (hJ : IsOpen J)
