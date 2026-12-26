@@ -5043,10 +5043,13 @@ of its integrated likelihood in ``theta``.
     :hide-code:
     :hide-output:
 
-    assert no_frailty.theta < 1e-6
+    import warnings
+    assert no_frailty.theta == 0
     assert np.isclose(no_frailty.neg_ll(), ph_ff.neg_ll())
     assert np.isclose(no_frailty.aic() - ph_ff.aic(), 2)
-    assert np.array_equal(no_frailty.param_cb('theta'), [0, np.inf])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert np.all(np.isnan(no_frailty.param_cb('theta')))
     _lo, _hi = no_frailty.param_cb('theta', method='lr')
     assert _lo == 0 and 0 < _hi < np.inf
 

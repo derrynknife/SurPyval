@@ -2082,9 +2082,11 @@ frailty, the AIC of each baseline and the marginal Cox-Snell residuals:
     fig = d.plot()
 
 With the disease type as well the frailty vanishes: the Cox frailty
-model's variance is 0, and the report advises the model without it.
+model's variance is 0, which the fit says in a warning, and the report
+advises the model without it.
 
 .. jupyter-execute::
+    :stderr:
 
     kidney['pkd'] = (kidney['disease'] == 'PKD').astype(float)
     cox = surv.CoxFrailty.fit_from_df(

@@ -223,8 +223,9 @@ likelihood-ratio bound is the end of it.
      - The fit ran off without settling: the data do not determine this model.
        (Data proven to do so are refused with an error that begins the same
        way, and there is no model.)
-       ``model.maximum`` says so. Some of its bounds are refused.
-     - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
+       ``model.maximum`` says so. Its Wald bounds are ``nan``, but for those
+       that do not depend on what ran off, and some others are refused.
+     - Do not use a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
        fit a simpler model: hold a parameter (``fixed=``), drop the offset or
        the covariate that ran off, or use the family the warning names.
