@@ -707,7 +707,8 @@ the same.) The bounds :math:`F` add up over the groups:
       Q(s) = \sum_{k < D} C_k s^k , \quad
       C_k = \frac{(D - 1 + k)!}{k! \, (D - 1 - k)!} .
 
-  The first term has the slope :math:`2 H^2 / (\rho (1 + \rho)^2) \le H^2 / 2`,
+  (For :math:`D = 0` the sum is empty, and :math:`Q` is 1.) The first term has the
+  slope :math:`2 H^2 / (\rho (1 + \rho)^2) \le H^2 / 2`,
   the second :math:`-D H / (1 + 2 \theta H)`. As :math:`(k + 1) C_{k+1} = C_k
   (D (D - 1) - k (k + 1))`, the log of :math:`Q` rises by at most
   :math:`D (D - 1)` for each unit of :math:`s`, and :math:`s` by at most
@@ -817,6 +818,21 @@ maximises the *integrated* likelihood of Therneau, Grambsch and Pankratz (2003),
 which with Breslow's ties is the likelihood above with the best jumps put in. Let
 :math:`PL(\beta, \omega)` be the log partial likelihood with the linear
 predictor :math:`z \cdot \beta + \omega_g`.
+
+*With Breslow's ties the two are the same* but for a constant, for the gamma. The
+function :math:`(D + \nu) \omega - (\nu + H) e^\omega` is highest at
+:math:`e^\omega = (D + \nu) / (\nu + H)`, so
+
+.. math::
+
+    -(D + \nu) \log(\nu + H) = \max_\omega \left[ (D + \nu) \omega - (\nu + H)
+    e^\omega \right] + D + \nu - (D + \nu) \log(D + \nu) .
+
+Put this in the log-likelihood for every group. At given :math:`\beta` and
+:math:`\omega` the best jumps are the failures at each time, :math:`d_k`, over the
+sum of :math:`e^{z \cdot \beta + \omega_g}` over those at risk. With them the failures'
+hazards less the cumulative ones are :math:`PL(\beta, \omega) - N + \sum_k d_k
+\log d_k`, and what is left is the :math:`C` and the penalty of the next theorem.
 
 **Theorem 11.** *The criterion at* :math:`\theta = 1 / \nu` *is*
 :math:`C(\nu) + P(\nu)` *with*
