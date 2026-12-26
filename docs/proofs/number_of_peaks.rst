@@ -430,10 +430,14 @@ Sources
 - A. J. Wilkie (1996), "Model completeness results for expansions of the ordered field of real numbers by restricted Pfaffian functions and
   the exponential function", *Journal of the American Mathematical Society* 9, 1051-1094.
 
-*How they were checked.* (K3) and (K4) were compared with the abstracts of the papers, and say what those say. (K1) and
-(K2) were compared with summaries and with later papers that quote them. Of the number in (K6) only the first factor, the
-term :math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest, and (K5), are as they are commonly stated.
-**Not yet done:** to compare all six with the originals.
+*How they were checked.* Against summaries that a search gives of papers, not against the texts. (K3) and (K4) were compared with the
+abstracts of the papers, and say what those say. The number of points in (K1), for finite :math:`A_D`, is stated so in later papers, which
+give it as Theorem 3.2.13 of van den Dries 1998, and in S. Starchenko's lecture notes *Notes on o-minimality* (Theorem 2.2, "Uniform
+Finiteness"). (K2) and (K5) are quoted in later papers with the same authors. Of the number in (K6) only the first factor, the term
+:math:`\min(n, r) \, \alpha` and the section were seen quoted; the rest is as it is commonly stated. Two open papers that state
+the theorem, whose texts were not seen, are A. Zell, *Quantitative study of semi-Pfaffian sets* (arXiv math/0401079), and, with a proof, *Khovanskii's Bezout-type Theorem for
+Pfaffian Functions: A Self-Contained Proof, and Applications* (arXiv 2607.29267).
+**Not yet done:** to compare all six with the originals, and (K6) with those two.
 
 *What rests on them.* Theorem 1 rests on (K1), and with Theorem 2 on (K2) to (K4); Theorem 3 on (K1) and (K5). Theorem 4 rests on none of
 them. Nothing on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
