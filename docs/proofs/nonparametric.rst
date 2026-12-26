@@ -10,7 +10,7 @@ It proves on which data there is a best answer, when it is the only one, and how
 far a fit in hand can be from it.
 
 **Nothing here rests on an algorithm converging.** The theorems on the fit in
-hand (3, 11, 13, 19 and 23) hold for *any* masses or mean function, however they
+hand (3, 14, 15, 19 and 25) hold for *any* masses or mean function, however they
 were found. Theorems 4 and 17 say which of the package's searches are proven to
 converge, and `What is not proven`_ which are not.
 
@@ -532,8 +532,8 @@ the mass before the support for that after it. Blocks of both kinds are added.
 
 *The masses may still be free.* As :math:`f` is strictly concave the best answers
 are the distributions that share :math:`s_i` for every row and :math:`\sum_k c_k
-u_k`. There is only one exactly when no other distribution does. No simpler
-condition on the data is known, but for Theorem 5 and the gaps of Theorem 10.
+u_k`. There is only one exactly when no other distribution does: Theorem 26 says
+when that is.
 
 **Theorem 15.** (Exact failures, any windows.) *Every peak is a best answer. In one
 block let* :math:`p` *have every mass above 0,* :math:`q_{ik} = p_k / p(W_i)`
@@ -663,6 +663,101 @@ inside a support. (With late entry, exact failures and running units alone it
 starts on the innermost pieces only, where Theorem 6's answer lies; the theorem
 then applies to those pieces, where the condition holds for them.) It stops when no mass moves by more than ``tol``,
 which proves nothing about the distance to the highest value.
+
+**Theorem 26.** (Windows open on one side: when there is only one.) *Let every
+window run to the last piece, let there be a best answer, and let each piece lie
+in some support, no two of them in the same supports and windows. With* :math:`a^*`
+*the last* :math:`a_i`, *number the ends* :math:`1, \dots, a^*` *of the pieces, end*
+:math:`k` *being where piece* :math:`k` *begins. Take the slopes* :math:`D_k`
+*at one best answer* :math:`p`, *and draw arrows between the ends:*
+
+*(a) both ways between* :math:`a_i` *and* :math:`b_i + 1`, *for each row with*
+:math:`b_i < a^*`;
+
+*(b) both ways between* :math:`k` *and* :math:`k + 1`, *for each* :math:`k < a^*`
+*with* :math:`D_k < 0`;
+
+*(c) from* :math:`k` *to* :math:`k + 1`, *for each* :math:`k < a^*` *with*
+:math:`p_k = 0` *and* :math:`D_k = 0`.
+
+*(i) It is the only best answer exactly when the arrows lead from every end to
+every other. (ii) Leave out the rows whose support is their window. A piece*
+:math:`k` *that lies in a window of the rest and in no support of theirs has*
+:math:`D_k < 0`; *and so has one for which there is a piece* :math:`j`, *in every support that
+holds* :math:`k` *and in one more, such that every window that holds* :math:`j`
+*holds* :math:`k`. *(iii) No condition on the supports and windows alone is exact:
+take the supports 1 to 2 and 2 to 3 in the window 1 to 3, once and* :math:`v`
+*times, and the support 3 in the window 2 to 3, once. With* :math:`v = 2` *there
+is only one best answer, with* :math:`v = 1` *there are many.*
+
+*Proof.* *Where the mass is.* A support that holds a piece :math:`k > a^*` holds
+:math:`a^*`, and so does every window. As the two pieces differ, some row holds
+:math:`a^*` in its support and not :math:`k`. So a best answer has no mass in
+:math:`k`: at :math:`a^*` it would raise that row's chance and lower none. The row
+with the support from :math:`a^*` has a chance above 0, so there is mass in
+:math:`a^*`, and it is the last piece with mass, the :math:`m` of Theorem 14, for
+every best answer. So the best answers are given by their steps :math:`u_k`,
+:math:`0 \le u_k < \infty`, for :math:`k < a^*`, any such steps are allowed masses,
+and :math:`u_k = 0` exactly where :math:`p_k = 0`. The rows with :math:`b_i \ge
+a^*` have :math:`s_i = \infty`, and
+
+.. math::
+
+    \ell = \sum_{i : b_i < a^*} n_i f(s_i) - \sum_{k < a^*} c_k u_k .
+
+*Which steps are best.* Let :math:`u` be those of :math:`p`, and :math:`u + v`
+those of another best answer. As :math:`\ell` is concave it is level between the
+two, and as :math:`f` is strictly concave, no :math:`s_i` changes: :math:`\sum_{k
+\in S_i} v_k = 0` for the rows with :math:`b_i < a^*`. So :math:`\sum_k c_k v_k =
+0` too. The slope in :math:`u_k` is :math:`D^u_k = \sum_{i : k \in S_i} n_i y_i -
+c_k`, with :math:`y_i = 0` where :math:`b_i \ge a^*`, and it has the sign of
+:math:`D_k` (Theorem 14). Adding, :math:`\sum_k D^u_k v_k = 0`. No term is above
+0: where :math:`p_k > 0` the slope is 0, and where :math:`p_k = 0` it is at most 0
+and :math:`v_k \ge 0`. So every term is 0, and :math:`v_k = 0` where :math:`D_k <
+0`.
+
+The other way round, let :math:`v \ne 0` have :math:`\sum_{k \in S_i} v_k = 0` for
+the rows with :math:`b_i < a^*`, :math:`v_k = 0` where :math:`D_k < 0`, and
+:math:`v_k \ge 0` where :math:`p_k = 0`. Then :math:`\sum_k c_k v_k = - \sum_k
+D^u_k v_k = 0`, and for a small :math:`\epsilon > 0` the steps :math:`u +
+\epsilon v` are 0 or more, with the same :math:`\ell`: another best answer.
+
+*(i)* Give end 1 the number 0 and end :math:`k + 1` the number :math:`t_{k + 1} =
+t_k + v_k`. The :math:`v` just described are the :math:`t`, not all the same, with
+:math:`t_{a_i} = t_{b_i + 1}` for (a), :math:`t_k = t_{k + 1}` for (b) and
+:math:`t_k \le t_{k + 1}` for (c): numbers that do not fall along any arrow. If
+the arrows lead from every end to every other, all the numbers are the same, and
+there is no such :math:`t`. If they do not lead from some end :math:`e` to every
+other, take 1 at the ends that they lead to from :math:`e`, and at :math:`e`, and
+0 at the others: no arrow goes from a 1 to a 0. Less its value at end 1 that is
+such a :math:`t`.
+
+*(ii)* A row whose support is its window adds 0 to every :math:`D_k`. In the first
+case only the windows are left in :math:`D_k`, and there is one. In the second,
+:math:`D_j - D_k` is the sum of :math:`n_i / p(S_i)` over the supports with
+:math:`j` and not :math:`k`, of which there is one, and of :math:`n_i / p(W_i)`
+over the windows with :math:`k` and not :math:`j`. So :math:`D_k < D_j \le 0`.
+
+*(iii)* As :math:`p_1 + p_2 = 1 - p_3`,
+
+.. math::
+
+    \ell = \log (1 - p_3) + \log p_3 + (v - 1) \log (p_2 + p_3) .
+
+With :math:`v = 1` the best answers are all those with :math:`p_3 = \frac12`. With
+:math:`v = 2` mass in 1 is better in 2, so :math:`p_1 = 0`, the last term is 0,
+and :math:`p_2 = p_3 = \frac12` is the only one. :math:`\blacksquare`
+
+In plain words: *the units known to have failed before the latest time that some
+unit is known to have reached each tie the start of their interval to its end, and
+the times at which failures would only lower the likelihood tie their own two ends.
+There is one best answer if this ties all the ends together.* By (ii) much of that
+is seen from the data alone, before any fit; by (iii) not all of it can be. The
+three units of (iii) with :math:`v = 1` are one found failed at 2, one last seen
+running at 1, and one first watched at 1 and still running at 2. The chance of the
+three is :math:`[1 - S(2)] \, S(1) \, S(2) / S(1)`: it is highest where the
+survival :math:`S(2)` is a half, whatever :math:`S(1)` is from a half to 1. With
+units watched only up to a time read time backwards.
 
 Panel counts: the mean function
 -------------------------------
@@ -962,4 +1057,5 @@ What is not proven
 - **Theorem 17 where Theorem 9's condition fails** and there is a best answer all
   the same (gaps, or several blocks).
 - **Panel counts with very many events**, where the error of the slopes is larger
-  than what separates them and the hypothesis of Theorem 25 fails.
+  than what separates them and the hypothesis of Theorem 25 fails: from about
+  :math:`10^5` events on.

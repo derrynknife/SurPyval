@@ -143,8 +143,10 @@ Where the maximum is not unique
   to one before it, and so on down to the end at 0: every :math:`F_k` is fixed.
 - *Between pieces, with truncation*: where a gap leaves it free (``npmle`` is
   ``"not unique"``), and it can be elsewhere (section 4 of
-  ``_turnbull_npmle``). In the coordinates of sections 1 and 2 the maxima are a
-  convex set, so there is one height, and no second peak.
+  ``_turnbull_npmle``), where the counts too can decide it. With windows open
+  on one side the exact condition is Theorem 26 of
+  ``docs/proofs/nonparametric.rst``. In the coordinates of sections 1 and 2
+  the maxima are a convex set, so there is one height, and no second peak.
 
 What stays open
 ---------------
