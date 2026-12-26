@@ -12,6 +12,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
 from surpyval.utils.maximum_check import (
@@ -399,6 +400,13 @@ def test_parts_and_their_measures(plugged):
     assert "different measures" in mixed.maximum_check().why
 
 
+#: The registered fits with an option, and what it is
+HELD = {
+    "ConformanceGompertz": {"distribution"},
+    "WeibullServiceAgeing[power]": {"fixed"},
+}
+
+
 @pytest.mark.parametrize(
     "case", [pytest.param(case, id=case.name) for case in CASES]
 )
@@ -429,6 +437,7 @@ def test_no_two_answers_about_a_registered_fit_disagree(case):
         assert check.status == "proven"
     # a proof of the model's own likelihood is not about a fit with an option
     options = mc.options_of(model)
+    assert options == HELD.get(case.name, set()), "an option nobody gave"
     if not any(options <= set(e.allows) for e in mc._entries(model, measure)):
         by = (check.theorem, check.exists_theorem or "")
         assert not options or not any(by), (options, by)
@@ -706,7 +715,7 @@ def names_one(model):
     return "a: Theorem 1"
 
 
-class Halved(type(sp.Weibull)):
+class Halved(Weibull_):
     """A law of the user's own that is still called a Weibull: a mixture
     that never gathers at one time."""
 
@@ -770,3 +779,91 @@ def test_a_label_alone_does_not_say_that_there_is_none():
     # an offset's comes from comparing the ages
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     assert sp.Weibull.fit(x, offset=True).maximum_exists is False
+
+
+FIRST = "Proofs That a Fit Has a Solution"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{FIRST}: Theorem 1; proofs/x: Lemma C",
+        f"{FIRST}: Theorems 1 to 9",
+        f"{FIRST}: Theorem 5, proofs/unwritten",
+        f"{FIRST}: Theorem 5 and more",
+        f"{FIRST}: Theorems 5 and 60",
+        f"see {FIRST}: Theorem 5",
+        f"{FIRST}: Theorem 5; ",
+        f"{FIRST}: Theorem 5; and more",
+        "",
+    ],
+)
+def test_a_text_taken_up_in_part_is_not_read(text):
+    assert not theorems.is_read(text)
+
+
+def test_what_is_read_is_named_whole():
+    for text in (f"{FIRST}: Theorem 5", f"{FIRST}: Theorems 1, 2 and 3"):
+        assert theorems.is_read(text)
+        for name in ("a", ("healthy", "ill (1)"), "a; b, c", "it's", 3):
+            assert theorems.is_read(f"of {name!r}, {text}; of 'b', {text}")
+    for name in theorems.READ:
+        assert theorems.theorems_in(name) == {name}
+
+
+Y, S = [9, 7, 8, 5, 6, 3], [1, 1, 2, 2, 3, 3]
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "fit, options",
+    [
+        # the model holds its life parameter itself
+        (lambda al: al.fit(Y, Z=S), set()),
+        (lambda al: al.fit(Y, Z=S, fixed={"beta": 2.0}), {"fixed"}),
+        # no penalty
+        (lambda _: sp.CoxPH.fit(X + [20], Z=Z, penalizer=0), set()),
+        (lambda _: sp.WeibullPH.fit(X + [20], Z=Z, penalizer=0), set()),
+        (lambda _: sp.AalenAdditive.fit(X + [20], Z=Z), set()),
+        (
+            lambda _: sp.AalenAdditive.fit(X + [20], Z=Z, penalizer=0.1),
+            {"penalty"},
+        ),
+    ],
+)
+def test_an_option_is_one_that_the_user_gave(fit, options):
+    model = fit(sp.AcceleratedLife(sp.Weibull, sp.life_models.Power))
+    assert mc.options_of(model) == options
+
+
+AROUND_0 = [[-1], [1], [-1], [1], [1], [-1]]
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda law: sp.GeneralizedRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.GeneralizedOneRenewal.fit([1, 3, 4, 8, 9], dist=law),
+        lambda law: sp.ProportionalIntensityRenewal.fit(
+            [1, 3, 4, 8, 9, 2, 3, 7, 8, 10],
+            Z=[[-1]] * 5 + [[1]] * 5,
+            i=[1] * 5 + [2] * 5,
+            dist=law,
+        ),
+        lambda law: sp.PH(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.AFT(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.PO(law).fit([9, 4, 12, 7, 5, 15], Z=AROUND_0),
+        lambda law: sp.DegradationAnalysis.fit(
+            np.tile([1.0, 2.0, 3.0], 5),
+            np.outer([0.5, 0.7, 0.9, 1.2, 1.4], [1, 2, 3]).ravel(),
+            np.repeat(np.arange(5), 3),
+            threshold=10,
+            distribution=law,
+        ),
+        lambda law: sp.MixtureModel.fit([*X, 30, 33, 40], dist=law, m=2),
+    ],
+)
+def test_the_law_of_a_model_is_found_wherever_it_is_kept(fit):
+    assert mc.options_of(fit(Halved("Weibull"))) == {"distribution"}
+    assert mc.options_of(fit(sp.Weibull)) == set()

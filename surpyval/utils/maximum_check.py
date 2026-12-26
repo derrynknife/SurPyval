@@ -534,10 +534,17 @@ def options_of(model: Any) -> "set[str]":
     from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 
     found = set()
-    if getattr(model, "penalty", None) is not None:
+    # (a penalty of 0 is none; AalenAdditive keeps the number alone)
+    penalty = getattr(model, "penalty", None)
+    size = getattr(penalty or model, "penalizer", None)
+    if size is not None and np.any(np.asarray(size, dtype=float) != 0):
         found.add("penalty")
     held = getattr(model, "_user_fixed_idx", None)
-    if getattr(model, "fixed", None) or (held is not None and held()):
+    # (an accelerated life model holds its life parameter itself)
+    own = {getattr(model, "life_parameter", None)}
+    if set(getattr(model, "fixed", None) or ()) - own or (
+        held is not None and held()
+    ):
         found.add("fixed")
     link = getattr(model, "reg_model", None)
     if isinstance(link, CovariateLink) and link.phi not in (
@@ -545,13 +552,21 @@ def options_of(model: Any) -> "set[str]":
         LogLinearPhi.phi,
     ):
         found.add("link")
-    laws = (
-        getattr(model, name, None)
-        for name in ("dist", "distribution", "baseline")
-    )
-    if not all(is_own(law) for law in laws if hasattr(law, "canonical_name")):
+    if not all(is_own(law) for law in _laws(model)):
         found.add("distribution")
     return found
+
+
+def _laws(model: Any) -> Iterator[Any]:
+    """The distributions that ``model`` keeps, under whatever name, itself
+    or on the model of a life within it."""
+    within = [getattr(model, name, None) for name in ("model", "life_model")]
+    for holder in (model, *within):
+        kept = [*getattr(holder, "__dict__", {}).values()]
+        kept += [getattr(holder, name, None) for name in ("dist", "baseline")]
+        for law in kept:
+            if hasattr(law, "canonical_name") and hasattr(law, "log_df"):
+                yield law
 
 
 def _entries(model: Any, measure: str) -> Iterator[ProofEntry]:
