@@ -77,6 +77,7 @@ from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
@@ -867,12 +868,11 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
         # (refuses a fit whose life is not a distribution)
         hat = np.ravel(np.asarray(function(self), dtype=float))
-        known = hat[np.isfinite(hat) & (hat > 0)]
         return bounds_of.bounds(
             self,
             lambda model: bounds_of.life(model, function, hat.size),
             hat.size,
-            time_scale(method, float(np.median(known)) if known.size else 1.0),
+            time_scale(method, hat),
             method,
             alpha_ci,
             bound,
@@ -1079,6 +1079,11 @@ class DestructiveDegradation_(FitterRepr):
         return fit_from_columns(self, locals())
 
     @takes_unit
+    @refuses_surpyval_data_with(
+        "DestructiveDegradation.fit takes arrays, not a SurpyvalData: x the "
+        "age of each specimen, y its reading, and c the reading's own "
+        "censoring."
+    )
     def fit(
         self,
         x: npt.ArrayLike,
@@ -1183,7 +1188,11 @@ class DestructiveDegradation_(FitterRepr):
                 "the trend and scale"
             )
         if not np.isin(c, (-1, 0, 1)).all():
-            raise ValueError("c must be 0 (observed), 1 (right) or -1 (left)")
+            raise ValueError(
+                "c must be 0 (observed), 1 (right) or -1 (left): it flags "
+                "the reading y, and no degradation model takes a reading "
+                "known only to lie in a range (2)."
+            )
         if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
             threshold = threshold.item()
         if not isinstance(threshold, Number) or not np.isfinite(threshold):

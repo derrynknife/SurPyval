@@ -30,6 +30,13 @@ case bootstraps, 100 of the cluster bootstraps.
 
 The seeds, replicates, sizes and tolerances (the suite's) were fixed before
 any run of this file.
+
+The additive model's Wald bounds are checked on their default scale and, on
+the same samples, on the log-log one, which was the default when the study was
+written. The default since, ``"mixed"``, covers more than it says at the two
+early points (``WIDE``): it takes each end from the scale that falls short
+there least, and is the wider for it
+(``scripts/studies/additive_band_scale_3.py``).
 """
 
 import warnings
@@ -88,6 +95,15 @@ REPS_CLUSTER = smoke_reps(100, smoke=4)
 SEED = 160209
 P = np.array([0.1, 0.5])
 AT = ("early", "at its median", "late", "B10", "median life")
+#: The lines known to cover more than the rule allows (``check_lines``).
+WIDE = {
+    f"AdditiveHazards Wald, {at}": (
+        coverage,
+        "The default scale's bounds are cautious where few have failed; "
+        "bound_type='log-log' holds the level here",
+    )
+    for at, coverage in (("early", 0.9675), ("B10", 0.965))
+}
 
 # The survival of each model's asked-for unit, and a late time
 _U, _WEIGHT = np.polynomial.hermite.hermgauss(60)
@@ -210,7 +226,13 @@ def _curve(model, z, target, **how):
 def _wald(r):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return _curve(_additive(3, r), 0.0, ADDITIVE)
+        model = _additive(3, r)
+        return np.vstack(
+            [
+                _curve(model, 0.0, ADDITIVE),
+                _curve(model, 0.0, ADDITIVE, bound_type="log-log"),
+            ]
+        )
 
 
 def _case(r):
@@ -243,7 +265,8 @@ def _cluster(r):
 def test_additive_hazards():
     out = replicates(_wald, list(range(REPS)))
     labels = [f"AdditiveHazards Wald, {at}" for at in AT]
-    check_lines(with_truth(out, ADDITIVE[1]), labels, 0.9)
+    labels += [f"AdditiveHazards Wald log-log, {at}" for at in AT]
+    check_lines(with_truth(out, ADDITIVE[1] * 2), labels, 0.9, WIDE)
 
 
 def test_case_bootstrap():

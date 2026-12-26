@@ -291,7 +291,7 @@ def _aliased(data: _Data) -> tuple[npt.NDArray, npt.NDArray]:
     Z, n = data.Z, data.n
     Zc = Z - covariate_center(Z, n)
     gram = (Zc * n[:, None]).T @ Zc
-    aliased = aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(gram, Z, constant_columns(Z))
     informative = float(np.sum(n[data.c != 1]))
     with np.errstate(invalid="ignore", divide="ignore"):
         scale = informative * np.diag(gram) / float(np.sum(n))

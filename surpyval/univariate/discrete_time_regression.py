@@ -99,7 +99,10 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -767,6 +770,7 @@ def _undetermined(
     combination of the others) among the units at risk on each count whose
     hazard is estimated."""
     from surpyval.univariate.regression._aliasing import (
+        Rows,
         aliased_columns,
         constant_columns,
     )
@@ -781,7 +785,7 @@ def _undetermined(
         rows = Z[idx] if idx.size else Z
         centred = rows - rows.mean(axis=0)
         return aliased_columns(
-            centred.T @ centred, rows.shape[0], constant_columns(rows)
+            centred.T @ centred, rows, constant_columns(rows)
         )
     rows, B = design.Zr, design.B(design.k)
     groups = design.k if baseline == "free" else None
@@ -797,7 +801,10 @@ def _undetermined(
         centred = centred - B @ np.linalg.lstsq(B, centred, rcond=None)[0]
     spread = np.sum((rows - rows.mean(axis=0)) ** 2, axis=0)
     return aliased_columns(
-        centred.T @ centred, rows.shape[0], flat, spread=spread
+        centred.T @ centred,
+        Rows(rows, groups, beside=B[:, 1:] if baseline == "log" else None),
+        flat,
+        spread=spread,
     )
 
 
@@ -2505,12 +2512,16 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
 
     name = "DiscreteTimeRegression"
 
+    #: ``w`` is an argument of the fits only to be refused
+    _refuses_weights = True
+
     def __repr__(self) -> str:
         return (
             "DiscreteTimeRegression: lives in whole counts with covariates "
             "on the hazard per count"
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     @accepts_surpyval_data
     def fit(
@@ -2700,6 +2711,7 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
             x_, c_, n_, tl_, Z_, link, baseline, fit_columns(), ident
         )
 
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: pd.DataFrame,
@@ -2735,25 +2747,21 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
         from surpyval.univariate.regression.regression_data import (
             FrameDesign,
         )
-        from surpyval.utils.dataframe import require_frame
+        from surpyval.utils.dataframe import check_columns, require_frame
 
         if w_col is not None:
             from surpyval.utils.weights import refuse_unsupported_weights
 
-            raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
+            raise refuse_unsupported_weights(self, "fit", "w_col")
         df = require_frame(df)
-        for name, col in (
-            ("x_col", x_col),
-            ("c_col", c_col),
-            ("n_col", n_col),
-            ("tl_col", tl_col),
-            ("tr_col", tr_col),
-        ):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    f"{name} names the column {col!r}, which df does not "
-                    f"have; its columns are {list(df.columns)}."
-                )
+        check_columns(
+            df,
+            x_col=x_col,
+            c_col=c_col,
+            n_col=n_col,
+            tl_col=tl_col,
+            tr_col=tr_col,
+        )
         if Z_cols is None and formula is None:
             frame = None
             rows = df

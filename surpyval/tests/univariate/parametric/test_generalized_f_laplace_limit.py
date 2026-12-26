@@ -7,6 +7,8 @@ detection limit, the peak found was up to 0.75 below the highest. The
 likelihood-ratio bounds are measured from the best the family comes to.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -350,6 +352,128 @@ def test_the_edge_at_p_of_0_is_followed_far_from_its_best_law(
     assert found == pytest.approx(ends, abs=1e-4)
     for end in found:
         assert 2 * (least(end) - best) == pytest.approx(CRIT, abs=2e-3)
+
+
+#: Lives, of which the first so many are below a detection limit, whose
+#: symmetric Laplace law is inside the region of 95%
+EVERY_Q = {
+    8: [13.98] * 5
+    + [15.15, 15.56, 17.33, 17.92, 18.18, 18.78, 19.03, 19.77, 20.36]
+    + [20.83, 20.97, 21.97, 25.13, 25.27, 25.72, 25.87, 29.48, 31.1]
+    + [31.29, 36.35, 39.69, 43.47],
+    13: [2.85] * 4
+    + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54, 5.01]
+    + [5.23, 5.75, 5.91, 6.04, 6.66, 8.98],
+    18: ON_TWO_SIDES,
+    23: [4.35] * 5 + [4.74, 5.29, 5.8, 5.97, 6.7, 7.05, 8.91],
+    25: [6.36] * 6
+    + [7.36, 7.75, 9.12, 10.24, 12.02, 12.03, 14.55, 20.68, 22.23]
+    + [24.64, 34.43],
+}
+#: And some whose is outside: its deviance is 4.08
+NOT_EVERY_Q = [6.03] * 4 + [6.05, 7.13, 8.2, 8.42, 8.7, 8.84, 9.17, 9.9]
+NOT_EVERY_Q += [13.18, 13.2, 13.53, 14.48, 15.01, 18.2, 19.0]
+
+
+@pytest.mark.parametrize(
+    "lives, below, every",
+    [
+        (EVERY_Q[8], 5, True),
+        (EVERY_Q[13], 4, True),
+        (EVERY_Q[18], 12, True),
+        (EVERY_Q[23], 5, True),
+        (EVERY_Q[25], 6, True),
+        (NOT_EVERY_Q, 4, False),
+    ],
+)
+def test_q_has_no_end_where_the_symmetric_law_is_allowed(lives, below, every):
+    """An end of Q was given on the first five, such as -2.37 on the fifth,
+    with no word said. On the last it has one."""
+    x, c = np.array(lives), np.repeat([-1, 0], [below, len(lives) - below])
+    data = SurpyvalData(x, c)
+    neg_ll, y = _own_likelihood(data), np.log(x)
+    limits = GeneralizedF._ridge_limits(neg_ll, MIDDLE, data)
+    best = min(GeneralizedF._gg_fit(data)._neg_ll, limits["best"][0])
+
+    def symmetric(u):
+        """The Laplace law's: density a e^(-a |y - mu|) / 2 of the log."""
+        off, a = np.exp(u[1]) * (y - u[0]), np.exp(u[1])
+        failed = np.log(a / 2) - np.abs(off) - y
+        chance = np.where(off < 0, np.exp(off) / 2, 1 - np.exp(-off) / 2)
+        return -np.sum(np.where(c == -1, np.log(chance), failed))
+
+    found = min(
+        (
+            minimize(symmetric, (mu, a), method="Nelder-Mead")
+            for mu in np.linspace(1.2, 3.2, 11)
+            for a in (0.0, 1.0)
+        ),
+        key=lambda res: res.fun,
+    )
+    assert (2 * (found.fun - best) < CRIT) == every
+    ends = GeneralizedF._lr_endless(neg_ll, best + CRIT / 2, MIDDLE, data)
+    assert ends == ((2,) if every else ())
+    # Members at any Q come to it, with the same slope a on either side
+    mu, a = found.x[0], np.exp(found.x[1])
+    for Q in (-50.0, -3.0, 50.0):
+        member = (mu, np.sqrt(2 / 1e14) / a, Q, 1e14)
+        assert neg_ll(member) == pytest.approx(found.fun, abs=1e-3)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "lives, below, lower",
+    [(EVERY_Q[25], 6, -INF), (NOT_EVERY_Q, 4, -0.5564)],
+)
+def test_the_bound_on_q_there(lives, below, lower):
+    x, c = np.array(lives), np.repeat([-1, 0], [below, len(lives) - below])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x, c=c)
+        ends = model.param_cb("Q", method="lr")
+    assert ends == pytest.approx([lower, INF], abs=1e-3)
+
+
+#: 16 lives, 6 of them below a detection limit
+WIDE_ON_THE_EDGE = [0.68] * 6 + [0.72, 2.89, 4.49, 4.73, 5.87, 6.31, 7.48]
+WIDE_ON_THE_EDGE += [8.93, 10.46, 10.86]
+
+
+def test_the_largest_sigma_is_a_generalised_gammas():
+    """The bound on sigma ended at 0.305, where the least deviance is 1.04."""
+    x, c = np.array(WIDE_ON_THE_EDGE), np.repeat([-1, 0], [6, 10])
+    data = SurpyvalData(x, c)
+    neg_ll = _own_likelihood(data)
+    gamma = GeneralizedF._gg_fit(data)
+    best = min(
+        gamma._neg_ll,
+        GeneralizedF._ridge_limits(neg_ll, MIDDLE, data)["best"][0],
+    )
+    edge = GammaEdge(neg_ll, gamma.params, best + CRIT / 2)
+    upper = max(r[1] for r in edge.ranges(lambda theta: float(theta[1])))
+    assert upper == pytest.approx(0.89028, abs=1e-3)
+
+    def held(u):
+        value = _gamma_neg_ll(x, c, u[0], upper, u[1])
+        return value if 1e-3 < abs(u[1]) < 50 and np.isfinite(value) else 1e9
+
+    with np.errstate(all="ignore"):
+        least = min(
+            minimize(held, (mu, Q), method="Nelder-Mead").fun
+            for mu in (1.0, 1.5, 2.0, 2.5)
+            for Q in (-2.0, -0.5, 0.5, 1.0, 2.0, 5.0)
+        )
+    assert 2 * (least - best) == pytest.approx(CRIT, abs=5e-3)
+
+
+@pytest.mark.slow
+def test_the_bound_on_sigma_there():
+    x, c = np.array(WIDE_ON_THE_EDGE), np.repeat([-1, 0], [6, 10])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x, c=c)
+        ends = model.param_cb("sigma", method="lr")
+    assert ends == pytest.approx([0.0, 0.89028], abs=1e-3)
 
 
 def test_a_law_more_likely_than_the_best_is_not_in_the_region():

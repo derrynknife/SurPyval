@@ -1073,7 +1073,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         centred = Zi - mean
         constant = np.ptp(Zi, axis=0) == 0 if p else np.zeros(0, bool)
         aliased = (
-            aliased_columns(centred.T @ centred, rows.size, constant)
+            aliased_columns(centred.T @ centred, Zi, constant)
             if p
             else np.zeros(0, dtype=int)
         )
@@ -3208,8 +3208,8 @@ class PanelMultiState(_PanelMultiStateBase):
         bound_type : ('log-log', 'plain'), str, optional
             ``'log-log'`` (the default) works on the log(-log) scale and
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
-            and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
-            until v0.30, still accepted with a warning.)
+            and minus ``z`` standard errors. (The names ``'exp'`` and
+            ``'normal'`` were removed in v0.31.)
         method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives

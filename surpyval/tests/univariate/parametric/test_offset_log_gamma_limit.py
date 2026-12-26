@@ -117,10 +117,10 @@ def sample(k):
     return np.round(x, 2)
 
 
-@pytest.mark.parametrize("k", [32, 8, 13, 56])
+@pytest.mark.parametrize("k", [32, 8, 13])
 def test_an_offset_that_runs_off_to_the_law_says_so(k):
     """Verified (the first) or unverified, short of the law, at offsets of
-    25, -50, -74 and -71: further out the likelihood is higher."""
+    25, -50 and -74: further out the likelihood is higher."""
     x = sample(k)
     model, said = fitted(sp.GeneralizedGamma, x, offset=True)
     assert model.maximum == "no finite maximum"
@@ -130,6 +130,19 @@ def test_an_offset_that_runs_off_to_the_law_says_so(k):
     out = [far_member(model.surv_data, limit.params, g) for g in (1e4, 1e5)]
     assert -model.neg_ll() < out[0] - 1e-4
     assert out[1] == pytest.approx(-limit.neg_ll(), abs=2e-4)
+
+
+def test_a_member_better_than_the_law_is_not_passed_over():
+    """Sample 56 stopped at an offset of -91, worse than the law, and was
+    said to run off to it. At -819 there is a member better than the law by
+    0.0007, and further out the law's likelihood is approached from above:
+    there is a maximum."""
+    x = sample(56)
+    model, said = fitted(sp.GeneralizedGamma, x, offset=True)
+    limit = _LogGamma.fit(x).neg_ll()
+    assert model.neg_ll() < limit - 5e-4
+    assert model.maximum != "no finite maximum"
+    assert not any(text.startswith("No finite maximum") for text in said)
 
 
 @pytest.mark.parametrize("runaway", [["gamma"], ["Q"], ["gamma", "Q"]])

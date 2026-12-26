@@ -707,7 +707,8 @@ R's ``frailtypack`` (``frailtyPenal`` with ``terminal()``) fits the same
 model; SurPyval's agrees with its log-normal fits to three or four figures.
 With the gamma frailty the two integrate the frailty differently (a fixed
 Gauss-Laguerre rule there; here a rule checked against scipy's adaptive
-quadrature to 1e-10), so their estimates agree to a few per cent. Not built: spline (penalised) baselines, covariates that
+quadrature to 1e-10), so their estimates agree to a few per cent. Not built: a spline baseline of the terminal event
+(the recurrences take ``baseline=SplineNHPP(knots)``), covariates that
 change over time, several terminal events, and frailties shared by
 groups of items (a fleet, a hospital).
 

@@ -116,7 +116,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 _NAME = "CauseSpecificProportionalIntensity"
 
@@ -483,7 +483,8 @@ class CauseSpecificProportionalIntensity(
         if unsupported:
             raise ValueError(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
-                f"rows (c=1) only; c has the code(s) {unsupported}."
+                f"rows (c=1) only; c has the code(s) {unsupported}. "
+                + who_takes("inspected", "recurrent-causes-regression")
             )
         refuse_no_cause(data, baseline)
         windows = {
