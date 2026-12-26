@@ -16,6 +16,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
+from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.renewal_model import (
@@ -395,6 +396,16 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
         neg_ll = self.create_negll_func(
             data.interarrival_times, data.i, data.c, data.n, dist
         )
+        self._known_maximum(
+            neg_ll,
+            lambda: G1Problem(
+                data.interarrival_times,
+                event_positions(data.i),
+                np.asarray(data.c) == 0,
+                dist,
+            ),
+            type(self).__name__,
+        )
 
         bounds = [(-1, None), *dist.bounds]
         n_obs = max(float(bic_sample_size(data)), 1.0)
@@ -463,6 +474,7 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
         params, res.maximum, res.run_off = self._judge_maximum(
             data, dist, neg_ll, params, bounds, n_obs
         )
+        res.maximum_gap = getattr(neg_ll, "maximum_gap", None)
 
         underlying_model = dist.from_params(list(params[1:]))
         q = params[0]

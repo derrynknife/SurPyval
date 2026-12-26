@@ -38,8 +38,9 @@ the likelihood as ``q`` grows.
 + q)**-j`` of the density included). So the model *is* the proportional
 hazards regression of the gaps with ``j`` as one more covariate, of
 coefficient ``-k log(1 + q)``, and all that is proven of that regression is
-proven of it: which data have no maximum, and, with a Weibull or Exponential
-baseline, that a fit is the maximum. With another life only this is used: if
+proven of it: which data have no maximum, and that a fit is the maximum
+(:mod:`~surpyval.recurrent.renewal._g1_proof`). With another life
+only this is used: if
 no item failed twice, and some ran on after a failure, their likelihood rises
 as ``q`` grows, and nothing else moves.
 
@@ -65,7 +66,6 @@ from surpyval.utils.no_maximum_proof import (
     raising_direction,
     rows_of,
 )
-from surpyval.utils.warnings import ignoring_warnings
 
 #: The shape of the baselines with which G1 is a proportional hazards
 #: regression with the gap's place as a covariate; ``None`` for a free one.
@@ -324,39 +324,3 @@ def _tightens(moved: list[str]) -> RunOff:
         "or Rayleigh)",
         moved,
     )
-
-
-def g1_shortfall(
-    data: Any, dist: Any, Z: npt.NDArray, log_likelihood: float
-) -> tuple[npt.NDArray, float] | None:
-    """The parameters ``[q, *life, *coefficients]`` proven to maximise the
-    G1 likelihood with the baseline ``dist`` and the covariates ``Z``, and
-    the most that ``log_likelihood`` can be below its maximum; ``None``
-    where there is no proof. They are those of the proportional hazards
-    regression of the gaps with each gap's place as one more covariate (this
-    module's docstring), whose fit comes with a proof."""
-    from surpyval.univariate.regression import PH
-
-    life = canonical_name(dist) or ""
-    if life not in POWER_LIVES:
-        return None
-    gap, _, position = _gaps(data)
-    try:
-        with ignoring_warnings(), np.errstate(all="ignore"):
-            fit = PH(dist).fit(
-                gap,
-                np.column_stack([Z, position]),
-                np.asarray(data.c),
-                np.asarray(data.n),
-            )
-    except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-        return None
-    if fit.maximum != "verified" or fit.maximum_gap is None:
-        return None
-    k = len(dist.parameter_names)
-    params = np.asarray(fit.params, dtype=float)
-    power = POWER_LIVES[life]
-    shape = params[1] if power is None else power
-    q = np.expm1(-params[-1] / shape)
-    short = float(fit.log_likelihood) - log_likelihood + fit.maximum_gap
-    return np.r_[q, params[:k], params[k:-1]], max(short, 0.0)

@@ -21,6 +21,7 @@ from surpyval.utils.removed_names import RemovedName
 if TYPE_CHECKING:
     from surpyval.recurrent.renewal.renewal_model import RenewalModel
 
+from surpyval.recurrent.renewal._ari_proof import ARIProblem
 from surpyval.recurrent.renewal._bayes_fit import RenewalBayesMixin
 from surpyval.recurrent.renewal._derivatives import (
     intensity_derivatives,
@@ -771,6 +772,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, baseline, m)
+        self._known_maximum(
+            neg_ll, lambda: ARIProblem(data, baseline), type(self).__name__
+        )
         base_params0 = self._default_start(
             lambda: self._initial_baseline_params(data, baseline), init
         )

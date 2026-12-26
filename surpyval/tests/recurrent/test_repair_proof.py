@@ -1,0 +1,616 @@
+"""What is proven of the imperfect-repair models: which data have no maximum,
+and that a fit is the maximum.
+
+The likelihoods here are written out again, row by row, and looked over on a
+grid that knows nothing of the package's cells. A grid can show that a proof is
+wrong; it proves nothing. Seeds and sizes were set before the results were
+seen.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+
+from surpyval import (
+    Exponential,
+    Gamma,
+    LogLogistic,
+    LogNormal,
+    Rayleigh,
+    Weibull,
+    WeibullPH,
+)
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    CoxLewis,
+    CrowAMSAA,
+    Duane,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+    ProportionalIntensityARA,
+    ProportionalIntensityARI,
+    ProportionalIntensityRenewal,
+)
+from surpyval.recurrent.renewal._ari_proof import check_fit as check_ari
+from surpyval.recurrent.renewal._repair_ceiling import (
+    History,
+    Profile,
+    ceiling,
+    limit_law,
+    tail_ceiling,
+    tail_way,
+)
+from surpyval.recurrent.renewal._repair_proof import check_fit
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
+
+MODELS = {
+    "kijima i": (GeneralizedRenewal, {"kijima": "i"}),
+    "kijima ii": (GeneralizedRenewal, {"kijima": "ii"}),
+    "ara 1": (ARA, {"m": 1}),
+    "ara 2": (ARA, {"m": 2}),
+    "ara all": (ARA, {"m": np.inf}),
+}
+
+
+#: The shapes of the grid
+B = np.geomspace(0.02, 300, 700)
+
+
+def small_history(rng):
+    """One to four items of up to six gaps, a third of the time of whole
+    numbers: ``(gap, failed, item)``."""
+    whole = rng.random() < 0.3
+    gap, failed, item = [], [], []
+    for k in range(rng.integers(1, 5)):
+        rows = rng.integers(1, 7)
+        x = 3 * rng.weibull(rng.uniform(0.6, 3), rows)
+        gap += (np.ceil(x) if whole else x).tolist()
+        failed += [True] * (rows - 1) + [bool(rng.random() < 0.4)]
+        item += [k] * rows
+    return np.array(gap), np.array(failed), np.array(item)
+
+
+def ages(name, gap, item, q):
+    """The age at the start of each gap, from the definitions."""
+    out = np.zeros(gap.size)
+    for k in np.unique(item):
+        rows = np.flatnonzero(item == k)
+        x = gap[rows]
+        T = np.cumsum(x)
+        for p in range(1, rows.size):
+            if name == "kijima i":
+                out[rows[p]] = q * T[p - 1]
+            elif name == "kijima ii":
+                out[rows[p]] = q * (out[rows[p - 1]] + x[p - 1])
+            else:
+                m = {"ara 1": 1, "ara 2": 2}.get(name, p)
+                rho = 1 - q
+                out[rows[p]] = T[p - 1] - rho * sum(
+                    (1 - rho) ** j * T[p - 1 - j] for j in range(min(m, p))
+                )
+    return out
+
+
+def highest(name, gap, failed, item, shapes=None):
+    """The greatest log-likelihood on a grid of repairs and shapes, the scale
+    at its best, and the greatest with ``q`` up to 100."""
+    b = B if shapes is None else shapes
+    b = np.atleast_1d(b)[:, None]
+    if name.startswith("ara"):
+        q = np.linspace(0, 1, 401)
+    else:
+        q = np.r_[0, np.geomspace(1e-5, 1e12, 700)]
+    N, value = failed.sum(), []
+    for each in q:
+        v = ages(name, gap, item, each)
+        end = v + gap
+        top = end.max()
+        with np.errstate(all="ignore"):
+            ratio = np.log1p(gap / v)
+            # (in this form, as a difference of powers has no digits left
+            # where the age is far longer than the gap)
+            grown = (end / top) ** b * -np.expm1(-b * ratio)
+            row = (
+                N * np.log(b[:, 0] * N / grown.sum(axis=1))
+                + (b[:, 0] - 1) * np.log(end[failed] / top).sum()
+                - N * np.log(top)
+                - N
+            )
+        value.append(np.nanmax(row))
+    value = np.array(value)
+    return value.max(), value[q <= 100].max()
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("name", MODELS)
+def test_fits_and_refusals_against_a_grid(name, seed):
+    fitter, options = MODELS[name]
+    rng = np.random.default_rng([91, seed])
+    met = {"verified": 0, "refused": 0}
+    for _ in range(8):
+        gap, failed, item = small_history(rng)
+        if failed.sum() < 2 or np.unique(gap[failed]).size < 2:
+            continue
+        if np.bincount(item).max() == 1:
+            continue
+        x = np.concatenate([np.cumsum(gap[item == k]) for k in set(item)])
+        best, near = highest(name, gap, failed, item)
+        try:
+            model = fitter.fit(x, item, (~failed).astype(int), **options)
+        except NoFiniteMaximumError as error:
+            met["refused"] += 1
+            if "same age" in str(error):
+                # the likeliest shape is the grid's last
+                less = highest(name, gap, failed, item, B[B < 100])[0]
+                assert best > less
+                continue
+            # what runs off beats every ordinary repair
+            assert best >= near - 1e-9
+            assert not name.startswith("ara")
+            continue
+        assert model.maximum in ("verified", "not proven")
+        if model.maximum == "verified":
+            met["verified"] += 1
+            assert 0 <= model.maximum_gap <= 1e-6
+            assert best <= model.log_likelihood + 1e-6, (gap, failed, item)
+    assert met["verified"] >= 3
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("kind", ["i", "ii"])
+def test_the_tail_of_a_large_repair(kind, seed):
+    """Past the q that a tail is bounded from, nothing on a fine grid is
+    above the bound, and the best likelihood moves the way it is said to."""
+    rng = np.random.default_rng([92, seed])
+    ways = 0
+    for _ in range(40):
+        gap, failed, item = small_history(rng)
+        if failed.sum() < 2:
+            continue
+        h = History(gap, failed, item, kind)
+        law = limit_law(h)
+        if law is None:
+            continue
+        p = Profile(h)
+        for top in (5.0, 25.0, 150.0):
+            value, _, _ = p.best_at(np.linspace(top, 4 * top, 9))
+            assert value.max() <= tail_ceiling(h, law, top)
+            way = tail_way(h, law, top)
+            if way is not None:
+                ways += 1
+                step = np.diff(value) * (1 if way == "up" else -1)
+                assert np.all(step > -1e-10)
+                # (nearing the limit's value from below, or from above)
+                side = (law.value - value) * (1 if way == "up" else -1)
+                assert np.all(side > -1e-10)
+    assert ways > 5
+
+
+def test_the_limit_law_is_that_of_two_constant_rates():
+    gap, item = np.array([2.0, 1, 4, 3, 5, 1]), np.array([0, 0, 0, 1, 1, 1])
+    failed = np.array([1, 1, 0, 1, 1, 1], dtype=bool)
+    h = History(gap, failed, item, "i")
+    # two first gaps in 5, and three later failures in 11
+    want = 2 * np.log(2 / 5) + 3 * np.log(3 / 11) - 5
+    assert limit_law(h).value - h.shift == pytest.approx(want, rel=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["i", "ii", "ara"])
+def test_a_ceiling_holds_whatever_it_is_asked(kind):
+    """With no value to beat, the ceiling is the highest point of a grid."""
+    rng = np.random.default_rng(93)
+    name = {"i": "kijima i", "ii": "kijima ii", "ara": "ara 2"}[kind]
+    for _ in range(6):
+        gap, failed, item = small_history(rng)
+        if failed.sum() < 2 or np.unique(gap[failed]).size < 2:
+            continue
+        h = History(gap, failed, item, kind, 2)
+        with np.errstate(all="ignore"):
+            found = ceiling(Profile(h), 0.0, -np.inf)
+        b = np.geomspace(0.05, 200, 500)[:, None]
+        for q in np.linspace(0, 1, 51):
+            v = ages(name, gap, item, q)
+            with np.errstate(all="ignore"):
+                end, ratio = v + gap, np.log1p(gap / v)
+                grown = (end / end.max()) ** b * -np.expm1(-b * ratio)
+                N = failed.sum()
+                value = (
+                    N * np.log(b[:, 0] * N / grown.sum(axis=1))
+                    + (b[:, 0] - 1) * np.log(end[failed] / end.max()).sum()
+                    - N * np.log(end.max())
+                    - N
+                )
+            assert np.nanmax(value) + h.shift <= found.top + 1e-12
+        assert found.best <= found.top <= found.best + 1e-6
+
+
+def test_two_peaks_and_the_higher_is_taken():
+    """Renewal data with a second peak far out: the search used to settle on
+    whichever its starts led to."""
+    rng = np.random.default_rng(94)
+    two = 0
+    for _ in range(12):
+        gap = rng.weibull(1.5, 5)
+        x = np.cumsum(gap)
+        failed, item = np.ones(5, dtype=bool), np.zeros(5, dtype=int)
+        h = History(gap, failed, item, "ara", 2)
+        q = np.linspace(-6, 0, 200)
+        value = Profile(h).best_at(q)[0]
+        inner = value[1:-1]
+        ends = [value[0] > value[1], value[-1] > value[-2]]
+        peaks = np.sum((inner > value[:-2]) & (inner > value[2:]))
+        two += peaks + sum(ends) > 1
+        model = ARA.fit(x, m=2)
+        assert model.maximum == "verified"
+        assert value.max() - h.shift <= model.log_likelihood + 1e-6
+    assert two
+
+
+def refusal(fitter, *args, **options):
+    with pytest.raises(NoFiniteMaximumError) as caught:
+        fitter.fit(*args, **options)
+    return str(caught.value)
+
+
+def test_one_age_for_every_failure():
+    # Gaps of 0.3 and 0.2: with q = 1/3 the second failure is at age 0.3 too
+    # (decimals, which no binary number is)
+    for fitter, options in MODELS.values():
+        said = refusal(fitter, [0.3, 0.5], **options)
+        assert "every failure is at the same age" in said
+    assert "q = 0.3333" in refusal(GeneralizedRenewal, [0.3, 0.5])
+    assert "rho = 0.6667" in refusal(ARA, [0.3, 0.5])
+    # an item watched to a higher age, and there is a maximum
+    model = ARA.fit([0.3, 0.5, 0.7], i=[1, 1, 2], c=[0, 0, 1])
+    assert model.maximum == "verified"
+    # a Rayleigh's shape is known
+    assert ARA.fit([0.3, 0.5], dist=Rayleigh).maximum == "verified"
+
+
+def test_no_failure_after_a_repair():
+    x, item, c = [3, 9, 5, 9, 1, 9], [1, 1, 2, 2, 3, 3], [0, 1] * 3
+    # Three first gaps with a falling hazard, or a rising one that the
+    # quiet time after the repairs contradicts
+    said = refusal(GeneralizedRenewal, x, item, c)
+    assert "no item failed again after a repair" in said
+    model = ARA.fit(x, item, c)
+    assert model.maximum == "verified"
+    # They ran on for a moment only: the renewal process of a rising hazard
+    x = [3, 3.1, 5, 5.1, 4, 4.1]
+    for kijima in ("i", "ii"):
+        model = GeneralizedRenewal.fit(x, item, c, kijima=kijima)
+        assert model.maximum == "verified"
+        # (q as near to its end as a likelihood within 1e-6 has it)
+        assert model.q < 1e-6
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_a_failure_at_the_same_instant_leaves_no_highest_point(name):
+    fitter, options = MODELS[name]
+    x, item, c = [5, 5, 7, 9, 12, 14], [1, 1, 1, 2, 3, 2], [0, 0, 0, 0, 1, 0]
+    model = fitter.fit(x, item, c, **options)
+    assert model.maximum == "local maximum"
+    assert "Maximum: local." in repr(model)
+    again = type(model).from_dict(model.to_dict())
+    assert again.maximum == "local maximum" and again._no_highest_point
+    # A falling hazard, and a repair ever nearer to perfect
+    perfect = [1 - 10.0**-k for k in (3, 6, 9, 12)]
+    values = [
+        -model._neg_ll([rho if "ara" in name else 1 - rho, 10.0, 0.5])
+        for rho in perfect
+    ]
+    assert np.all(np.diff(values) > 3)
+    assert (
+        fitter.fit(x, item, c, dist=Rayleigh, **options).maximum == "verified"
+    )
+
+
+def test_a_fit_made_all_the_same_says_so():
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = GeneralizedRenewal.fit(
+            [3, 9, 5, 9, 1, 9], [1, 1, 2, 2, 3, 3], [0, 1] * 3
+        )
+    assert model.maximum == "no finite maximum" and model.maximum_gap is None
+
+
+def test_larger_data_are_proven_on_request():
+    rng = np.random.default_rng(95)
+    gap = 5 * rng.weibull(1.8, (12, 6))
+    x, item = gap.cumsum(axis=1).ravel(), np.repeat(np.arange(12), 6)
+    c = np.tile([0, 0, 0, 0, 0, 1], 12)
+    for fitter, options in MODELS.values():
+        model = fitter.fit(x, item, c, **options)
+        assert model.maximum == "not proven"
+        answer, gap_, point = check_fit(model)
+        assert answer.exists and gap_ <= 1e-6 and point is None
+    # A point that is not the maximum: a better one is given
+    near = GeneralizedRenewal.fit(x, item, c)
+    near._mle = np.array([2.0, 5.0, 1.0])
+    problem = check_fit(near)[1:]
+    assert problem[0] is None or problem[0] <= 1e-6
+
+
+# -- G1 ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dist",
+    [Weibull, Exponential, Rayleigh, LogNormal, LogLogistic],
+    ids=lambda d: d.name,
+)
+def test_g1_is_a_regression_on_the_place(dist):
+    rng = np.random.default_rng(96)
+    place = np.tile(np.arange(4.0), 6)
+    gap = 5 * 0.9**place * rng.weibull(1.6, 24)
+    x, item = gap.reshape(6, 4).cumsum(axis=1).ravel(), np.repeat(range(6), 4)
+    c = np.tile([0, 0, 0, 1], 6)
+    model = GeneralizedOneRenewal.fit(x, item, c, dist=dist)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    again = type(model).from_dict(model.to_dict())
+    assert again.maximum_gap == model.maximum_gap
+    # Nothing near it, nor far from it, is higher
+    for scale in (0.01, 0.3, 2.0):
+        for _ in range(100):
+            step = np.exp(scale * rng.normal(size=1 + model.model.params.size))
+            at = np.r_[1 + model.q, model.model.params] * step
+            if dist is LogNormal:
+                at[1] = model.model.params[0] + scale * rng.normal()
+            at[0] -= 1
+            assert -model._neg_ll(at) <= model.log_likelihood + 1e-6
+
+
+@pytest.mark.parametrize(
+    "dist",
+    [Weibull, Exponential, Rayleigh, LogNormal, LogLogistic, Gamma],
+    ids=lambda d: d.name,
+)
+def test_g1_with_no_maximum(dist):
+    # Every item fails once and runs on
+    x, item, c = [3, 10, 5, 10, 9, 10], [1, 1, 2, 2, 3, 3], [0, 1] * 3
+    assert "q runs off" in refusal(
+        GeneralizedOneRenewal, x, item, c, dist=dist
+    )
+    # Gaps of 4, 2 and 1: one life, halved at every repair
+    x = [4, 6, 7, 4, 6]
+    item = [1, 1, 1, 2, 2]
+    if dist in (Exponential, Rayleigh):
+        model = GeneralizedOneRenewal.fit(x, item, dist=dist)
+        assert model.maximum == "verified"
+        return
+    assert "concentrates on one time" in refusal(
+        GeneralizedOneRenewal, x, item, dist=dist
+    )
+
+
+def test_no_warning_and_no_proof_in_a_bootstrap():
+    """A bootstrap's refits need the estimates alone."""
+    x, item = [3, 5, 9, 4, 6, 11, 2, 7, 12], [1] * 3 + [2] * 3 + [3] * 3
+    model = GeneralizedOneRenewal.fit(x, item)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        low, high = model.param_cb(
+            "q", method="bootstrap", n_boot=20, random_state=1
+        )
+    assert low < model.q < high
+
+
+# -- with covariates --------------------------------------------------------
+
+
+def two_groups(rng, items=6, rows=4):
+    gap = 5 * rng.weibull(1.7, (items, rows))
+    z = np.repeat(np.arange(items) % 2, rows)
+    gap[1::2] *= 0.7
+    c = np.tile([0] * (rows - 1) + [1], items)
+    return gap.cumsum(axis=1).ravel(), z, np.repeat(range(items), rows), c
+
+
+@pytest.mark.parametrize(
+    "fitter, options, name",
+    [
+        (ProportionalIntensityRenewal, {"kijima": "i"}, "kijima i"),
+        (ProportionalIntensityRenewal, {"kijima": "ii"}, "kijima ii"),
+        (ProportionalIntensityARA, {"m": 2}, "ara 2"),
+    ],
+    ids=["kijima i", "kijima ii", "ara 2"],
+)
+def test_groups_each_with_a_scale(fitter, options, name):
+    """A covariate that names two groups gives each a scale of its own, and
+    the ceiling is over the sum of the two."""
+    rng = np.random.default_rng(97)
+    for _ in range(3):
+        x, z, item, c = two_groups(rng, 4)
+        model = fitter.fit(x, z, item, c, **options)
+        assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+        # The groups' likelihoods at a common repair and shape, from the grid
+        gap = np.concatenate(
+            [np.diff(x[item == k], prepend=0) for k in range(4)]
+        )
+        top = -np.inf
+        b = np.geomspace(0.2, 40, 400)[:, None]
+        q = np.linspace(0, 1, 201)
+        if "kijima" in name:
+            q = np.r_[q, np.geomspace(1, 1e6, 200)]
+        for each in q:
+            v, total = ages(name, gap, item, each), 0.0
+            for k in (0, 1):
+                own = z == k
+                end, start = (v + gap)[own], v[own]
+                failed, T = c[own] == 0, end.max()
+                with np.errstate(all="ignore"):
+                    ratio = np.log1p(gap[own] / start)
+                    grown = (end / T) ** b * -np.expm1(-b * ratio)
+                    N = failed.sum()
+                    total = total + (
+                        N * np.log(b[:, 0] * N / grown.sum(axis=1))
+                        + (b[:, 0] - 1) * np.log(end[failed] / T).sum()
+                        - N * np.log(T)
+                        - N
+                    )
+            top = max(top, np.nanmax(total))
+        assert top <= model.log_likelihood + 1e-6
+        again = type(model).from_dict(model.to_dict())
+        assert again.maximum_gap == model.maximum_gap
+
+
+def test_covariates_that_do_more_than_name_groups():
+    rng = np.random.default_rng(98)
+    x, _, item, c = two_groups(rng)
+    z = np.repeat(rng.normal(size=6), 4)
+    model = ProportionalIntensityARA.fit(x, z, item, c)
+    assert model.maximum == "not proven" and model.maximum_gap is None
+
+
+# -- ARI --------------------------------------------------------------------
+
+
+def ari_grid(x, item, c, m, power, ratio=1.0):
+    """The greatest ARI log-likelihood on a grid of ``rho`` and shapes, the
+    scale at its best and each item's intensity times ``ratio``, from the
+    definition: the intensity is 0 from where nothing is left of it."""
+    ratio = np.broadcast_to(ratio, x.size)
+    shapes = np.geomspace(0.1, 15, 120) if power else np.linspace(-1, 1, 121)
+    top = -np.inf
+    for rho in np.linspace(0, 1, 81):
+        for b in shapes:
+            if power:
+                rate, total = lambda t: b * t ** (b - 1), lambda t: t**b
+            else:
+                rate = lambda t: np.exp(b * t)  # noqa: E731
+                total = lambda t: np.expm1(b * t) / b if b else t  # noqa
+            logs, grown, N = 0.0, 0.0, np.sum(c == 0)
+            for k in np.unique(item):
+                start, past = 0.0, []
+                for r in np.flatnonzero(item == k):
+                    n = int(min(m, len(past)))
+                    R = rho * sum(
+                        (1 - rho) ** j * past[-1 - j] for j in range(n)
+                    )
+                    end = x[r]
+                    if c[r] == 0:
+                        left = rate(end) - R
+                        logs += np.log(left) if left > 0 else -np.inf
+                        logs += np.log(ratio[r])
+                    elif rate(end) < R:
+                        at = R / b if power else R
+                        zero = at ** (1 / (b - 1)) if power else np.log(at) / b
+                        end = min(max(zero, start), end)
+                    grown += ratio[r] * (
+                        total(end) - total(start) - R * (end - start)
+                    )
+                    start = x[r]
+                    past.append(rate(x[r]))
+                if logs == -np.inf:
+                    break
+            if np.isfinite(logs):
+                top = max(top, logs + N * np.log(N / grown) - N)
+    return top
+
+
+@pytest.mark.parametrize(
+    "baseline, m",
+    [(CrowAMSAA, 1), (Duane, 2), (CrowAMSAA, np.inf), (CoxLewis, 1)],
+    ids=["crow 1", "duane 2", "crow all", "cox-lewis"],
+)
+def test_ari_is_proven_on_request(baseline, m):
+    rng = np.random.default_rng([99, int(min(m, 3))])
+    x = 2 * rng.weibull(0.8, (3, 4)).cumsum(axis=1).ravel()
+    item, c = np.repeat(range(3), 4), np.tile([0, 0, 0, 1], 3)
+    model = ARI.fit(x, item, c, baseline=baseline, m=m)
+    assert model.maximum == "not proven"
+    answer, gap, point = check_ari(model)
+    assert answer.exists and gap <= 1e-6 and point is None
+    top = ari_grid(x, item, c, m, baseline is not CoxLewis)
+    assert model.log_likelihood - 1 < top <= model.log_likelihood + 1e-6
+
+
+@pytest.mark.parametrize("groups", [True, False], ids=["groups", "a number"])
+def test_ari_with_a_covariate_is_proven_on_request(groups):
+    rng = np.random.default_rng(100)
+    x = 2 * rng.weibull(0.8, (4, 4)).cumsum(axis=1).ravel()
+    item, c = np.repeat(range(4), 4), np.tile([0, 0, 0, 1], 4)
+    z = (
+        (item % 2).astype(float)
+        if groups
+        else np.repeat(rng.normal(size=4), 4)
+    )
+    model = ProportionalIntensityARI.fit(x, z, item, c)
+    answer, gap, _ = check_ari(model)
+    assert answer.exists and gap <= 1e-6
+    ratio = np.exp(z * model.coeffs[0])
+    top = ari_grid(x, item, c, 1, True, ratio)
+    assert model.log_likelihood - 1 < top <= model.log_likelihood + 1e-6
+
+
+@pytest.mark.parametrize("baseline", [CrowAMSAA, Duane, CoxLewis])
+def test_ari_has_no_maximum_with_every_failure_at_the_end(baseline):
+    x, item, c = [9, 9, 9, 7], [1, 1, 2, 3], [0, 0, 0, 1]
+    said = refusal(ARI, x, item, c, baseline=baseline)
+    assert "every failure is at the last age" in said
+    # one failure before it is enough
+    model = ARI.fit(
+        [9, 9, 8, 9], [1, 1, 2, 2], [0, 0, 0, 1], baseline=baseline
+    )
+    assert model.maximum in PASSED_CHECKS
+
+
+# -- a covariate that does more than name groups ----------------------------
+
+
+@pytest.mark.parametrize(
+    "fitter, options, name",
+    [
+        (ProportionalIntensityRenewal, {"kijima": "i"}, "kijima i"),
+        (ProportionalIntensityARA, {"m": 2}, "ara 2"),
+    ],
+    ids=["kijima i", "ara 2"],
+)
+def test_a_covariate_that_is_a_number_is_proven_on_request(
+    fitter, options, name
+):
+    rng = np.random.default_rng(101)
+    gap = 5 * rng.weibull(1.8, (5, 5))
+    x, item = gap.cumsum(axis=1).ravel(), np.repeat(range(5), 5)
+    c = np.tile([0, 0, 0, 0, 1], 5)
+    z = np.repeat(rng.normal(size=5), 5)
+    model = fitter.fit(x, z, item, c, **options)
+    assert model.maximum == "not proven"
+    answer, short, _ = check_fit(model)
+    assert answer.exists and 0 <= short <= 1e-6
+    # The model's likelihood, written out, anywhere near or far
+    for scale in (0.01, 0.1, 1.0):
+        for _ in range(200):
+            q, b, g = [
+                min(abs(model.params[0] + scale * rng.normal()), 1),
+                model.params[2] * np.exp(scale * rng.normal()),
+                model.params[3] + scale * rng.normal(),
+            ]
+            v = ages(name, gap.ravel(), item, q if "kij" in name else 1 - q)
+            end, failed = v + gap.ravel(), c == 0
+            N = failed.sum()
+            grown = np.exp(g * z) @ (end**b - v**b)
+            value = N * np.log(b * N / grown) - N + g * z[failed].sum()
+            value += (b - 1) * np.log(end[failed]).sum()
+            assert value <= model.log_likelihood + 1e-6
+
+
+def test_the_higher_of_two_peaks_with_a_covariate():
+    """A fit is held against the best law at each end of the repair: one was
+    at a peak 0.003 below the renewal process (``rho = 1``)."""
+    rng = np.random.default_rng(102)
+    lower = 0
+    for _ in range(12):
+        gap = 3 * rng.weibull(1.5, (6, 4))
+        x, item = gap.cumsum(axis=1).ravel(), np.repeat(range(6), 4)
+        z = np.repeat(rng.normal(size=6), 4)
+        model = ProportionalIntensityARA.fit(x, z, item, m=2)
+        renewal = WeibullPH.fit(gap.ravel(), z)
+        assert model.log_likelihood >= renewal.log_likelihood - 1e-6
+        lower += model.params[0] < 1 - 1e-6
+    assert lower
