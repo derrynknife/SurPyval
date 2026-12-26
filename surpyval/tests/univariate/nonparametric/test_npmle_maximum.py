@@ -4,8 +4,8 @@ random small samples whose seeds were fixed before the results were seen."""
 
 import pickle
 import warnings
-from importlib import import_module
 from fractions import Fraction
+from importlib import import_module
 
 import numpy as np
 import pytest

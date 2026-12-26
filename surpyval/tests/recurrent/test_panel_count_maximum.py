@@ -2,8 +2,11 @@
 ``_panel_proof`` against working likelihoods written from the rows, on random
 samples (seeds fixed before the results were seen)."""
 
+import math
 import warnings
+from decimal import Decimal, localcontext
 from fractions import Fraction
+from itertools import accumulate
 
 import numpy as np
 import pytest
@@ -366,3 +369,80 @@ def test_a_panel_model_pickled_before_there_was_a_maximum():
         old.__dict__.update(model.__dict__)
         del old.__dict__["maximum"], old.__dict__["maximum_gap"]
         assert (old.maximum, old.maximum_gap) == ("unknown", None)
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_the_ceiling_is_never_below_its_formula(how):
+    """The shortfall of a mean function, against the same in 50 digits, where
+    it is next to nothing and rounding is all there is."""
+    rng = np.random.default_rng(79)
+    for _ in range(60):
+        x, n, i, _ = _panel(rng, 12, 1)
+        n = n * 10 ** int(rng.integers(0, 6))
+        model = PanelCountMCF.fit(x, n, i=i, how=how)
+        counts = proof.counts_of(model._panel, how)
+        at = model._panel.rel if how == "MLE" else np.arange(counts.L)
+        delta = np.diff(np.r_[0.0, model.mcf_hat[at]])
+        w = np.ones(len(counts.last))
+        found = proof.mean_shortfall(counts, w, delta)
+        with localcontext() as context:
+            context.prec = 50
+            steps = [Decimal(float(d)) for d in delta]
+            before = list(accumulate(steps, initial=Decimal(0)))
+            G = [Decimal(0)] * counts.L
+            for a, b, m in zip(counts.lo, counts.hi, counts.n):
+                share = Decimal(float(m)) / (before[b + 1] - before[a])
+                for k in range(a, b + 1):
+                    G[k] += share
+            R = [int(np.sum(counts.last >= k)) for k in range(counts.L)]
+            events = Decimal(float(np.sum(counts.n)))
+            left = sum((r * d for r, d in zip(R, steps)), Decimal(0))
+            most = max(g / r for g, r in zip(G, R))
+            true = events * most.ln() + left - events
+        assert Decimal(found) >= true
+        assert found <= float(true) + 1e-13 * float(events) + 1e-15
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_coefficients_a_little_off_are_below_the_best_by_the_gap_at_most(how):
+    """The ceiling at coefficients some 0.0003 standard errors from the best
+    holds the best, which is higher by about half the square of that."""
+    rng = np.random.default_rng(83)
+    x, n, i, Z = _panel(rng, 60, 2)
+    model = PanelCountRegression.fit(x, Z, n, i=i, how=how)
+    panel = model._panel
+    counts = proof.counts_of(panel, how)
+    by_unit = (panel.Z - panel.Z.mean(axis=0)) / panel.Z.std(axis=0)
+    mle = how == "MLE"
+    of, total = (
+        (by_unit, panel.total)
+        if mle
+        else (
+            by_unit[panel.unit],
+            panel.N,
+        )
+    )
+
+    def at(b, near, curved):
+        return proof._profile(counts, of, total, b, how, near, curved)
+
+    def height(b, p):
+        mean = counts.sharp_runs.sums(p.delta)[0]
+        return math.fsum(
+            [*(counts.n * np.log(mean)), *(total * (of @ b)), *-p.mean]
+        )
+
+    b = model.params * panel.Z.std(axis=0)
+    cells = panel.rel if mle else np.arange(counts.L)
+    base = np.exp(panel.Z.mean(axis=0) @ model.params)
+    near = np.diff(np.r_[0.0, model.baseline_hat[cells] * base])
+    p = at(b, near, True)
+    for _ in range(30):
+        b = b + np.linalg.solve(p.bend, p.slope)
+        p = at(b, p.delta, True)
+    off = b + 3e-4 * proof.inverse_root(p.bend) @ np.array([0.6, 0.8])
+    q = at(off, p.delta, True)
+    gap = proof._ceiling(at, off, q, of, total)
+    short = height(b, p) - height(off, q)
+    assert short == pytest.approx(0.5 * 3e-4**2, rel=0.1)
+    assert short <= gap <= PROVEN_WITHIN
