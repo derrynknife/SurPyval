@@ -965,6 +965,7 @@ So with the Logistic and the GumbelLEV a tie :math:`D = 0` cannot come from ages
 decimals and whole weights. The logs of the LogLogistic are not fractions, and (a) says nothing of
 them. If :math:`C = 0` as well a later term would be needed: **not proven**, but for the Logistic and
 the LogLogistic with one age of entry, where Theorem 7a settles :math:`D = 0`: there is none.
+(So :math:`C > 0` cannot occur there with :math:`D = 0`.)
 
 Failures through any windows, for the Normal
 --------------------------------------------
