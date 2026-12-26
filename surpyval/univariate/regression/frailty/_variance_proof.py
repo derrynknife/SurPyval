@@ -526,6 +526,13 @@ def _near_zero(
     return None
 
 
+#: Why a fit is of a kind that has no proof here, and is not compared with
+#: the best without a frailty either
+OTHER_KIND = "not a proven kind of fit"
+OTHER_BASELINE = "a baseline that is not log-linear"
+NOT_COMPARED = (OTHER_KIND, OTHER_BASELINE)
+
+
 class Ceiling(NamedTuple):
     """What :func:`ceiling` found."""
 
@@ -886,7 +893,7 @@ def prove_gamma(
     cause's parameters and coefficients. A proof that would take more than
     about a fifth of the fit's time is not made ``in_fit``."""
     if any(one.name not in LINEAR_BASELINES for one in causes):
-        return Ceiling(None, reason="the baseline is not log-linear")
+        return Ceiling(None, reason=OTHER_BASELINE)
     if in_fit and x.size * len(causes) > MOST_ROWS_IN_A_FIT:
         return Ceiling(None, reason="too many rows for a fit")
     # A unit watched for no time says nothing
@@ -919,6 +926,21 @@ def prove_gamma(
     return found._replace(gap=not_below_rounding(gap, neg_ll))
 
 
+def watched(
+    x: npt.NDArray, tl: "npt.NDArray | None", names: "list[str]"
+) -> "npt.NDArray | None":
+    """The ages in whose place the time that each unit was watched does,
+    where every row is divided by its own survival to entry given the frailty
+    (``entry_selects="units"``): under constant hazards, ``names`` all
+    Exponential, the likelihood holds no more of an age than that. ``None``
+    where it is not so."""
+    if tl is None:
+        return x
+    if any(name != "Exponential" for name in names):
+        return None
+    return x - np.maximum(tl, 0.0)
+
+
 def without_is_higher(
     x: npt.NDArray,
     failed: npt.NDArray,
@@ -934,7 +956,7 @@ def without_is_higher(
     beside the one that a search finds.)"""
     seen = (n > 0) & ((x > 0) | failed)
     if cause.name not in LINEAR_BASELINES or not np.all(x[seen] > 0):
-        return Ceiling(None, reason="not a proven kind of fit")
+        return Ceiling(None, reason=OTHER_BASELINE)
     x, failed, n, Z, inv = (a[seen] for a in (x, failed, n, Z, inv))
     inv = np.unique(inv, return_inverse=True)[1]
     layout = Layout(x, np.where(failed, 0, -1), n, Z, inv, [cause])

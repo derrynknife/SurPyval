@@ -331,3 +331,53 @@ def test_late_entry_is_not_proven():
         warnings.simplefilter("ignore")
         model = CompetingRisksFrailty.fit(x, Z, e, groups=g, tl=x * 0.1)
     assert model.maximum != "verified" and model.maximum_gap is None
+
+
+# -- late entry ---------------------------------------------------------------
+
+
+def entered(seed):
+    """A few groups with one failure a unit, first watched late."""
+    rng = np.random.default_rng([41, seed])
+    G, m = int(rng.integers(2, 6)), int(rng.integers(1, 4))
+    g = np.repeat(np.arange(G), m)
+    x = rng.exponential(10, G * m) * np.exp(rng.normal(0, 1.2, G))[g]
+    x = np.round(x, 2) + 0.01
+    tl = np.round(x * rng.random(G * m) ** rng.choice([0.2, 1]), 2)
+    return x, tl, g
+
+
+def test_constant_hazards_with_entry_by_units():
+    """The likelihood holds nothing but the times watched, and the proof is
+    that of those."""
+    x, tl, g = entered(172)
+    model = ExponentialFrailty.fit(x, groups=g, tl=tl, entry_selects="units")
+    plain = ExponentialFrailty.fit(x - tl, groups=g)
+    assert model.maximum == plain.maximum == "verified"
+    np.testing.assert_allclose(model.theta, plain.theta, atol=1e-6)
+    np.testing.assert_allclose(model._neg_ll, plain._neg_ll, atol=1e-9)
+    # A Weibull's holds the ages too, and is not proven
+    model = WeibullFrailty.fit(x, groups=g, tl=tl, entry_selects="units")
+    assert model.maximum == "not proven"
+
+
+def test_two_peaks_with_entry_by_groups():
+    """The log-likelihood has a peak at a variance of 0.638, where the search
+    stops, and one 0.411 higher without a frailty."""
+    x, tl, g = entered(40)
+    model = ExponentialFrailty.fit(x, groups=g, tl=tl, entry_selects="groups")
+    assert model.theta == 0 and model.maximum == "not proven"
+    np.testing.assert_allclose(model._neg_ll, 15.707385, atol=1e-5)
+    data = model._fit_data
+
+    def at(theta):
+        """The best over the rate, from a scan of it."""
+        rates = np.geomspace(1e-4, 1e3, 4000)
+        return max(
+            -ExponentialFrailty._neg_ll_of(np.array([r, theta]), data, 0)
+            for r in rates
+        )
+
+    dip, peak, past = at(0.3), at(0.638), at(1.5)
+    assert dip < peak - 1e-3 and past < peak - 1e-3
+    np.testing.assert_allclose(-model._neg_ll - peak, 0.411, atol=1e-3)

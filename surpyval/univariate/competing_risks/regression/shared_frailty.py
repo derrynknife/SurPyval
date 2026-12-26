@@ -101,6 +101,7 @@ from surpyval.univariate.regression.frailty._variance_proof import (
     Ceiling,
     prove_gamma,
     refuse_tied,
+    watched,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     AUTOGRAD_OPS,
@@ -2066,11 +2067,14 @@ def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
     (``regression.frailty._variance_proof``)."""
     if found["maximum"] not in PASSED_CHECKS or estimates_only_active():
         return Ceiling(None)
-    if lik.tl is not None:
+    x = None
+    if lik.tl is None or lik.by_unit:
+        x = watched(lik.x, lik.tl, [part.dist.name for part in lik.parts])
+    if x is None:
         return Ceiling(None, reason="late entry")
     at = found["at"]
     return prove_gamma(
-        lik.x,
+        x,
         lik.cause,
         lik.n,
         lik.Z,
