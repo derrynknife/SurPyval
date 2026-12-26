@@ -1419,10 +1419,9 @@ interval (Prékopa 1973), unless the interval is the whole line. A strictly conc
 z \ne 0`. :math:`\blacksquare`
 
 **Theorem 31. More than one peak.** *Take four units with* :math:`z` *2.9, 2.7, 2.1 and 2.3: found failed by 4, failed on 7, still running at 3, and found failed by 7. The log-likelihood
-in* :math:`(a, b, \beta)` *has a local maximum within* :math:`10^{-9}` *of each of*
-
-- :math:`(-6.455723645,\ 3.724201223,\ 0.1422151957)`, *with a log-likelihood of -3.315089 to six places, and*
-- :math:`(-16.39652249,\ 5.13916332,\ 3.222911915)`, *with -3.394107.*
+in* :math:`(a, b, \beta)` *has a local maximum within* :math:`10^{-7}` *of each of*
+:math:`(-6.455723645,\ 3.724201223,\ 0.1422151957)`, *with a log-likelihood of -3.315089 to six places, and*
+:math:`(-16.39652249,\ 5.13916332,\ 3.222911915)`, *with -3.394107.*
 
 *Proof.* This is a computation in interval arithmetic with 40 digits (``research/best_answer/counts/po_two_peaks_enclosed.py``). Around a point next to each, a cube with sides of :math:`2 \cdot
 10^{-10}` is taken, and the second derivatives are enclosed over all of it. The leading minors of :math:`-\ell'' - m I`, with :math:`m = 10^{-4}`, are above 0 throughout, so :math:`\ell` bends
