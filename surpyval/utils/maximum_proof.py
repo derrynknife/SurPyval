@@ -501,4 +501,4 @@ def log_sum_exp_shortfall(
 
 
 #: For the proofs that other packages make of their own models
-corners_of, root_of = _corners, _root
+corners_of, root_of = simplex_corners, _root

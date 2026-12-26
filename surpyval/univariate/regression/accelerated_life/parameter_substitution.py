@@ -37,7 +37,6 @@ from surpyval.utils.covariates import (
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     estimates_only_active,
-    maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
 )
