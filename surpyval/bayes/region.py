@@ -255,8 +255,9 @@ class RegionTarget(Target):
             return
         # (a region that takes a parameter to the edge, where the fit
         # stopped just short of it, is a little below the fit)
-        if np.isfinite(fitted) and abs(value - fitted) > 1e-4 * max(
-            abs(fitted), 1.0
+        # (and one that is not a number there agrees with nothing)
+        if np.isfinite(fitted) and not (
+            abs(value - fitted) <= 1e-4 * max(abs(fitted), 1.0)
         ):
             raise ValueError(
                 "The likelihood region's negative log-likelihood at the "
