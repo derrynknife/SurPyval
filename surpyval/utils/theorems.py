@@ -72,7 +72,9 @@ READ = frozenset(
 
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source
-QUOTING = frozenset({"proofs/copulas: Theorem 3"})
+QUOTING = frozenset(
+    {"proofs/copulas: Theorem 3", "proofs/truncated: Theorem 7d"}
+)
 
 
 #: One page with its theorems, as in "proofs/gamma: Theorems 5 and 6"
