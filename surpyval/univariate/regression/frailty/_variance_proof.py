@@ -882,11 +882,16 @@ LINEAR_BASELINES = ("Weibull", "Exponential")
 
 def proven_name(dist: Any) -> str:
     """The name of a baseline that the proofs are about, and ``""`` for any
-    other: a law of the user's own can bear the name of one of them."""
+    other: a law of the user's own can bear the name of one of them. (A model
+    that was pickled has a copy of the baseline.)"""
     import surpyval
+    from surpyval.utils.aliases import is_own
 
     for name in LINEAR_BASELINES:
-        if dist is getattr(surpyval, name):
+        own = getattr(surpyval, name)
+        if dist is own or (
+            type(dist) is type(own) and dist.name == name and is_own(dist)
+        ):
             return name
     return ""
 
