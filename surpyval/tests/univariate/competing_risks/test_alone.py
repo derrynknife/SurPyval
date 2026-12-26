@@ -86,7 +86,7 @@ def test_gathering_later_than_the_window_opens_proves_nothing(rows, causes, c):
         model = _fit(rows, causes, c)
     except ValueError as err:
         # (the search came to no peak, and nothing is claimed of the data)
-        assert not isinstance(err, NoFiniteMaximumError)
+        assert type(err) is NoFiniteMaximumError
         assert "whether there is one is not known" in str(err)
     else:
         assert model.maximum == "not proven"
@@ -121,9 +121,9 @@ def test_few_ages_of_a_family_with_more_parameters():
     not prove that there is no best answer; and the search finds none."""
     rows = [[1, 2], [3, 4], [5, 6], [8, 8]]
     args = rows, ["a", "a", "b", None], [2, 2, 2, 1], surv.ExpoWeibull
-    with pytest.raises(ValueError, match="is not known.*cause 'b'") as err:
+    with pytest.raises(NoFiniteMaximumError, match="is not known.*cause 'b'") as err:
         _fit(*args)
-    assert not isinstance(err.value, NoFiniteMaximumError)
+    assert type(err.value) is NoFiniteMaximumError
 
 
 def test_moves_that_a_law_cannot_be_spread_by_do_not_refuse_the_data():
@@ -284,7 +284,7 @@ def test_a_search_on_its_way_to_a_limit_is_refused():
     for other in ([1, 4], [1, np.inf]):
         rows_ = np.vstack([x[:3], other])
         assert not _alone.at_a_limit(rows_, c, n, e, since, 0.0, 0.0)
-    with pytest.raises(ValueError, match="whether there is one is not known"):
+    with pytest.raises(NoFiniteMaximumError, match="whether there is one is not known"):
         # (of three causes, for which nothing is proven)
         _fit([*rows, [1, 5]], list("abbdd"), None, L)
 
@@ -397,9 +397,9 @@ def test_a_law_that_shrinks_inside_a_window_is_no_peak():
     windows = [[0, 1], [0, 1], [1, 2], [1, 2], [1, 2]]
     causes, n = ["a", None, "a", "b", None], [4, 1, 5, 6, 1]
     x = np.array(windows, dtype=float)
-    with pytest.raises(ValueError, match="is not known") as err:
+    with pytest.raises(NoFiniteMaximumError, match="is not known") as err:
         ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
-    assert not isinstance(err.value, NoFiniteMaximumError)
+    assert type(err.value) is NoFiniteMaximumError
 
 
 def test_the_theorems_are_asked_before_every_search():
@@ -413,3 +413,14 @@ def test_the_theorems_are_asked_before_every_search():
             ParametricCompetingRisks.fit(x, causes, c=c, dist=L)
     else:
         raise AssertionError("the example is no longer one")
+
+
+def test_a_failure_in_an_earlier_window_too_is_not_covered():
+    """The cause has failures in the last window, and one before it."""
+    x = np.array([[1, 2], [5, 7], [5, 7], [3, 3]], dtype=float)
+    data = x, np.array([2, 2, 2, 0]), np.ones(4)
+    e = np.array(["b", "b", "a", "a"], dtype=object)
+    args = [W, W], ["a", "b"], *data
+    assert _alone.in_the_last_window(*args, e, None) is None
+    e[0] = "a"
+    assert _alone.in_the_last_window(*args, e, None) == "b"

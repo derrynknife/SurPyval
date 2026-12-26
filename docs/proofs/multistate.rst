@@ -791,7 +791,7 @@ not be alone. And it stays away from :math:`b_k = 0`, where the density at a kno
 :math:`\ell_k` is bounded above, so that the points with :math:`\ell \ge v` are in a product of such sets, closed and bounded, and :math:`\ell` is continuous.
 :math:`\blacksquare`
 
-With a given slope it holds for units that entered late as well: each chance is divided by that of reaching the entry, which is again a product over the causes, and :math:`\ell_k` still goes to :math:`-\infty` at both ends if some unit was known
+For an Exponential or a Rayleigh it holds for units that entered late as well: each chance is divided by that of reaching the entry, which is again a product over the causes, and :math:`\ell_k` still goes to :math:`-\infty` at both ends if some unit was known
 to run on for a while after its entry. With a slope of its own a late entry is not covered.
 
 It holds for any number of causes. It is *not* needed: a cause can fail it, and the causes together have a best answer, where its law, to gather, would have to do so in
@@ -824,6 +824,10 @@ another cause's window. SurPyval says that there is none only by
    the log-likelihood without :math:`k`. No law of :math:`k` reaches it, by that bound on :math:`k`'s factor alone. So there is no best law of :math:`k`.
 
 For the last: as the rate grows without end each row's chance tends to 1. :math:`\blacksquare`
+
+*Late entries.* Parts 1 and 2, and the last line, hold for units that entered late too, at :math:`\tau_0` or before in part 2 and at :math:`\tau` or before in part 1. Each chance is then divided by
+:math:`S_k(a) \prod_{j \ne k} S_j(a)`, with :math:`a` the entry. As :math:`S_k(\tau_0) / S_k(a) \le 1`, no law of :math:`k` gives a row more than the limit does, and at the limit :math:`S_k(a) = 1`. An Exponential or a
+Rayleigh is taken from each unit's own entry: a failure in a window that opens there has a chance that tends to 1. Part 3 is not used with a late entry.
 
 **Theorem 25.** (All the laws at once.) *Let no failure be at a known age, no unit have entered after the start, and every cause have failures of its own.*
 
