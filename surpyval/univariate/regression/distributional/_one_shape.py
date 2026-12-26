@@ -671,7 +671,7 @@ def no_maximum(problem: Problem) -> "npt.NDArray | None":
     """The lives (``True`` for each) likelier with no cured share than with
     any at every shape where the likelihood can be at its highest: there is
     then no maximum. ``None`` where that is not proven."""
-    best = _highest(problem)
+    best = highest(problem)
     if best is None:
         return None
     b, ll = best
@@ -688,7 +688,7 @@ def tied(problem: Problem) -> bool:
     """Whether, at the best shape, some life is as likely with no cured share
     as with a small one, to rounding, and none clearly likelier: whether there
     is a maximum is then a matter of the last digits."""
-    best = _highest(problem)
+    best = highest(problem)
     if best is None:
         return False
     b = np.array([best[0]])
@@ -719,7 +719,7 @@ def _never_with(
     return True
 
 
-def _highest(problem: Problem) -> "tuple[float, float] | None":
+def highest(problem: Problem) -> "tuple[float, float] | None":
     """The shape with the highest ``P``, near enough, and ``P`` there."""
     b = np.geomspace(0.02, 50.0, 60)
     for _ in range(9):
