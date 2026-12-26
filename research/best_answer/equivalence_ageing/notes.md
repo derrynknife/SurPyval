@@ -64,6 +64,11 @@ exponentials of `p log(g/theta) - log(p+1)`.
 3. *`k` to infinity, or `theta` to 0*: every value below the limit. Next to it the ceiling from the
    limit's own fit is convex in the share, equal at 1 and lower at `t`, so lower between.
 
+4. *Every failure seen at 0 on one clock*, and every unit running and interval's start too, with some row
+   found failed that is not (no late entry): at that clock's end the latter becomes certain. Drop it: the
+   rest have ages that `k` only scales, so their best is the same at each `k`, and every `k` is below it.
+   Where something running has a reading on that clock its survival goes to 0 instead.
+
 **A new case for the exponential rate, not coded.** `b` to minus infinity with every failure having the
 same number of gaps and the same last gap `s`, the shortest of its gaps, and units running having no
 more gaps than that. Then `y_i = log K - log|b| - c_i e^(-|b| s)/K + ...`: the shape can grow like
@@ -90,7 +95,6 @@ else; what the fits there say has not been looked at.*
 | Late entry, LogNormal, LogLogistic, Gamma; left and interval rows; covariates; the exponential rate with a Weibull | `-log S` at entry bends the wrong way |
 | Intervals, exponential rate, `b` very negative | an interval whose ends have the same number of gaps closes, and bounds on each end lose too much. It should be bounded as a failure with a known factor, its width |
 | `theta` held, `p` running off | a proof that no effect is better at every `p`; the fit warns instead |
-| No failure with a reading on one clock | that clock's end, unless the ceilings settle it |
 
 **Fits that pass every check and are not the maximum.** Two peaks in `b`, 0.23 apart:
 `test_a_fit_leaves_a_lower_peak`. A flat stretch with no maximum: `theta` = 60, longer than any gap; the
