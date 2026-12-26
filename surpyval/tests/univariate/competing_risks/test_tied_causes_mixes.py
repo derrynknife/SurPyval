@@ -240,6 +240,31 @@ def test_a_restored_model_keeps_the_terms_between_causes():
         np.testing.assert_allclose(other.covariance(), model.covariance())
 
 
+def test_separate_studies_of_one_size_are_independent():
+    rng = np.random.default_rng(1)
+    fits = {}
+    for k, share in (("a", 0.3), ("b", 0.4)):
+        x = np.where(
+            rng.uniform(size=100) < share, 0.0, 10 * rng.weibull(2, 100)
+        )
+        fits[k] = Weibull.fit(x, zi=True)
+    model = ParametricCompetingRisks.from_fitted(fits)
+    cov = model.covariance()
+    assert np.all(cov[:3, 3:] == 0)
+
+
+def test_a_term_that_cannot_be_formed_is_said():
+    rng = np.random.default_rng(1)
+    a, b = rng.geometric(0.3, (2, 200)).astype(float)
+    x = np.minimum(a, b)
+    model = two_causes(x, np.where(a <= b, "a", "b"), Geometric)
+    stored = model.to_dict()
+    del stored["at_risk"]
+    with pytest.warns(UserWarning, match="cannot be formed"):
+        cov = ParametricCompetingRisks.from_dict(stored).covariance()
+    assert cov[0, 1] == 0
+
+
 def test_lr_is_refused_where_causes_share_a_count():
     x = np.array([1.0, 2, 1, 3, 2, 4] * 20)
     e = np.array(["a", "b"] * 60)

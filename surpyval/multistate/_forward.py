@@ -225,10 +225,13 @@ def _halves(
     return two, diff
 
 
-def _product(steps: npt.NDArray, P: npt.NDArray) -> npt.NDArray:
+def _product(
+    steps: npt.NDArray, k: int, first: npt.NDArray | None = None
+) -> npt.NDArray:
     """``(m, K, K)``: the running products of ``steps`` (``(m - 1, K,
-    K)``), starting from ``P``."""
-    out = np.empty((steps.shape[0] + 1, *P.shape))
+    K)``), starting from ``first`` (the identity)."""
+    P = np.eye(k) if first is None else first
+    out = np.empty((steps.shape[0] + 1, k, k))
     out[0] = P
     out[1:] = P @ _prefixes(steps)
     return out
@@ -428,7 +431,7 @@ def evaluate(
     first, masses = _masses(cumhaz, grid, grid.nodes[:top], k)
     for j, M in masses.items():
         steps[0][j - 1] = steps[0][j - 1] @ M
-    P = _product(steps[0], first)
+    P = _product(steps[0], k, first)
     tails = iter(steps[1:])
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
         out[n] = P[j] if tail is None else P[j] @ _chain(next(tails))

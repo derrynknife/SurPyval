@@ -2665,8 +2665,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
 
             models = self._models()
             out["at_risk"] = [
-                [int(h), at_risk_table(models[h], ties.at)]
-                for columns, _, ties in self._ties()
+                [int(h), at_risk_table(models[h])]
+                for columns, _, _ in self._ties()
                 for h in columns
             ]
         return stamp_schema(out)

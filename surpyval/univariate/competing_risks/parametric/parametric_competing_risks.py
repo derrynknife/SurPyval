@@ -399,7 +399,7 @@ class ParametricCompetingRisks(
         if tied is not None:
             # (for the covariance between causes that share instants)
             out["at_risk"] = [
-                at_risk_table(self.models[k], tied[1].at) for k in self.causes
+                at_risk_table(self.models[k]) for k in self.causes
             ]
         return stamp_schema(out)
 
