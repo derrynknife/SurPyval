@@ -827,6 +827,8 @@ class CoxAalenModel(
     hazard.
     """
 
+    _optimises = "estimating equations"
+
     #: The event times at which ``A`` is estimated.
     x: npt.NDArray
     #: The cumulative regression functions at ``x``, ``(len(x), q)``: those

@@ -793,6 +793,9 @@ class NoFiniteMaximumError(ValueError):
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
 
+    "Proof Record" in the documentation says, for each model, what the data
+    need for there to be a maximum.
+
     Examples
     --------
     >>> import surpyval as sp
