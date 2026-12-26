@@ -65,6 +65,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate.competing_risks import _constant_rates
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -130,6 +131,7 @@ from surpyval.utils.no_maximum import (
     combined_held,
     combined_maximum,
     estimates_only,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
@@ -1734,9 +1736,10 @@ class ParametricCompetingRisksRegression(
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
         if self._joint is not None:
-            return None
+            # (one gap, which every cause's model carries)
+            return getattr(self._first(), "maximum_gap", None)
         return combined_gap(self._parts())
 
     @property
@@ -1983,7 +1986,16 @@ class ParametricCompetingRisksRegression(
         with collect_aliased() as aliased:
             begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
         warn_collected(aliased, "in the fit of each cause")
+        power = _constant_rates.power_of(
+            [cause.model.distribution for cause in begun]
+        )
+        rows = None
+        if power is not None:
+            rows = _constant_rates.rows_of(causes, x, c, n, e, tl, power)
+            _constant_rates.refuse_no_maximum(rows, begun, Z)
         found = joint.fit(begun, x, Z, e, c, n, tl)
+        if rows is not None:
+            cls._prove(found, rows, Z)
         out = cls()
         out.causes = causes
         out.models = found.models
@@ -1995,6 +2007,23 @@ class ParametricCompetingRisksRegression(
         }
         out._joint_likelihood = found.data
         return out
+
+    @staticmethod
+    def _prove(found: Any, rows: Any, Z: npt.NDArray) -> None:
+        """Give each cause's model of the joint fit ``found`` the
+        ``maximum_gap`` of the whole, where the fit is proven to be the
+        maximum: causes that all have a constant hazard
+        (``_constant_rates``), of the data ``rows``."""
+        if any(m.maximum != reached(True) for m in found.models.values()):
+            return
+        data = found.data
+        gap = _constant_rates.regression_gap(
+            rows, data.causes, data.split(data.estimate), Z, found.neg_ll
+        )
+        if gap is not None:
+            for model in found.models.values():
+                model.maximum = reached(True, proven=True)
+                model.maximum_gap = gap
 
     @classmethod
     @takes_unit

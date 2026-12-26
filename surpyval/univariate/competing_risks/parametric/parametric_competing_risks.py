@@ -49,6 +49,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate.competing_risks import _constant_rates
 from surpyval.univariate.competing_risks._assembly import (
     FALL_BETWEEN,
     block_diagonal,
@@ -113,6 +114,7 @@ from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
     combined_gap,
     combined_maximum,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
@@ -2455,7 +2457,10 @@ class ParametricCompetingRisks(
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
+        if self._joint is not None:
+            # (one gap, which every cause's model carries)
+            return getattr(self.models[self.causes[0]], "maximum_gap", None)
         return combined_gap(self.models[k] for k in self.causes)
 
     def neg_ll(self) -> float:
@@ -2919,18 +2924,27 @@ class ParametricCompetingRisks(
         for one in dists:
             require_distribution(one, "ParametricCompetingRisks.fit")
         data = joint.prepare(causes, dists, x, c, n, e, t)
+        power, rows = _constant_rates.power_of(dists), None
+        if power is not None:
+            rows = _constant_rates.rows_of(causes, x, c, n, e, t[:, 0], power)
+            _constant_rates.refuse_no_maximum(rows)
         if init is None:
             init = joint.start(causes, dists, x, c, n, e, t)
         found = joint.fit(data, init)
+        fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
+        state, gap = found.maximum, None
+        if rows is not None and state == reached(True):
+            gap = _constant_rates.gap_of(rows, fitted, found.neg_ll)
+            state = reached(True, proven=gap is not None)
         models = {}
         start = 0
-        for k, d, p in zip(causes, dists, found.params):
+        for k, model, p in zip(causes, fitted, found.params):
             stop = start + p.size
-            model = d.from_params(p)
             # The cause's parameters and its block of the joint covariance:
             # its Wald bounds hold; it has no data of its own.
             model.method = "MLE"
-            model.maximum = found.maximum
+            # (what the joint fit reached, the gap that of all the causes)
+            model.maximum, model.maximum_gap = state, gap
             if found.covariance is not None:
                 block = np.array(found.covariance[start:stop, start:stop])
                 model.hess_inv = block
