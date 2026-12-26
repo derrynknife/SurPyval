@@ -16,3 +16,11 @@ pass, on this branch: copy them from there.
 | offsets-mixtures after the record | `tests/univariate/parametric/test_existence.py::test_a_mixture_that_can_shrink_says_so` | `True` for the mixture of Exponentials | Offsets proves that it has a best answer |
 
 Not in the list: failures of one branch by itself, which its author has.
+
+## What must stay in its place
+
+- counts-2 with the record, `univariate/parametric/_maximum_exists.py`, `covered`:
+  the record's `if not is_own(dist): return None` must stand **above** counts-2's
+  branch for the NegativeBinomial and the BetaGeometric in windows. Below it, a
+  user's own class called `BetaGeometric_` is refused by a theorem that is not
+  about it.
