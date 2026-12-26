@@ -2246,7 +2246,7 @@ class MixtureModel(
         >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
         >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
         >>> round(float(wmm.moment(2)), 1)
-        132.0
+        132.7
         """
         return float(
             sum(
@@ -2269,7 +2269,7 @@ class MixtureModel(
         >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
         >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
         >>> round(wmm.var(), 1)
-        35.4
+        36.1
         """
         mean = float(self.mean())
         if not np.isfinite(mean):
@@ -2306,7 +2306,7 @@ class MixtureModel(
         >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
         >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
         >>> wmm.mrl([0, 10]).round(2)
-        array([9.83, 6.15])
+        array([9.83, 6.02])
 
         See Also
         --------

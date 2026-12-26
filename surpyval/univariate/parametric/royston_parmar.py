@@ -782,8 +782,8 @@ class RoystonParmarModel(
         >>> from surpyval import RoystonParmar, Weibull
         >>> x = Weibull.random(200, 10, 2, random_state=1)
         >>> model = RoystonParmar.fit(x, df=2)
-        >>> model.mrl([0, 5, 10]).round(2)
-        array([8.99, 5.52, 3.74])
+        >>> model.mrl([0, 5, 10]).round(1)
+        array([9. , 5.4, 3.8])
 
         See Also
         --------

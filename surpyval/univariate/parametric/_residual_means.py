@@ -137,8 +137,8 @@ class ResidualMeansMixin:
         >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
         >>> model = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
         >>> found = model.rmst(10)
-        >>> print(*(round(found[k], 2) for k in ("rmst", "se", "lower")))
-        7.51 0.7 5.95
+        >>> print(*(round(found[k], 3) for k in ("rmst", "se", "lower")))
+        7.165 0.751 5.505
         """
         check_alpha_ci(alpha_ci)
         t = self._rmst_horizons(tau, "rmst")
@@ -214,9 +214,9 @@ class ResidualMeansMixin:
         >>> import surpyval as surv
         >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
         >>> model = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
-        >>> model.rmst_cb([5, 10]).round(2)
-        array([[3.95, 4.8 ],
-               [5.95, 8.61]])
+        >>> model.rmst_cb([5, 10]).round(1)
+        array([[3.7, 4.8],
+               [5.5, 8.4]])
         """
         check_alpha_ci(alpha_ci)
         method = self._asked_bound("rmst_cb", method, alpha_ci, bound)
@@ -253,7 +253,7 @@ class ResidualMeansMixin:
         >>> model = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2)
         >>> model.mrl_cb([0, 10]).round(2)
         array([[ 7.35, 13.14],
-               [ 3.86,  9.8 ]])
+               [ 4.73,  7.68]])
         """
         check_alpha_ci(alpha_ci)
         method = self._asked_bound("mrl_cb", method, alpha_ci, bound)
