@@ -466,7 +466,7 @@ def penalty_path(
 
     ``fit_penalised`` is any fit that takes a ``penalizer`` (``CoxPH.fit``,
     ``WeibullAFT.fit``, ``CoxPH.fit_tvc``, ``ProportionalIntensityHPP.fit``,
-    ...; the ``fit_penalised`` methods, deprecated in v0.30, still work);
+    ...; the ``fit_penalised`` methods were removed in v0.31);
     a ``fit_from_df`` with its columns works as well
     (``penalty_groups="terms"`` then groups the columns of each term of its
     ``formula``);

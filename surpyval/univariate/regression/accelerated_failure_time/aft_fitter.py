@@ -238,8 +238,9 @@ class AFTFitter(
             (pseudo) likelihood and ``covariance()``, behind every Wald
             bound, is the robust (sandwich) covariance, as R's
             ``survreg(..., weights = w, robust = TRUE)``; the
-            likelihood-ratio and bootstrap bounds and the information
-            criteria refuse (see :doc:`/Weighted Data`).
+            likelihood-ratio bounds and the information criteria refuse,
+            and the bootstrap bounds resample the units with their
+            weights (see :doc:`/Weighted Data`).
 
         Returns
         -------
