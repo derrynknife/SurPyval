@@ -19,7 +19,7 @@ def catch(lik, th0, *a): kept.update(lik=lik, th0=np.array(th0)); return real(li
 panel._searched = catch
 rows = []; t0 = time.time()
 while time.time() - t0 < secs:
-    units = int(rng.choice([30, 60, 120, 240])); q = rng.uniform(.05, .5, 4)
+    units = int(rng.choice([10, 20, 40])); q = rng.uniform(.05, .5, 4)
     Q = np.array([[-q[0] - q[1], q[0], q[1]], [q[2], -q[2] - q[3], q[3]], [0, 0, 0.]])
     e = rng.uniform(.02, .35, 2); E = np.array([[1 - e[0], e[0], 0], [e[1], 1 - e[1], 0], [0, 0, 1.]])
     pi = {"second": np.array([0, 1., 0]), "first": np.array([1., 0, 0]), "mixed": np.r_[rng.dirichlet([1, 1]), 0]}[regime]
@@ -37,7 +37,7 @@ while time.time() - t0 < secs:
     for j in range(2):
         th = th0.copy(); th[P + j] *= -1; got[f"swap{j}"] = run(th)
     own = np.random.default_rng([seed, len(rows)])
-    rnd = min(run(np.r_[th0[:P] + own.normal(0, 1.5, P), own.normal(0, 2, th0.size - P)])[0] for _ in range(6))
+    rnd = min(run(np.r_[th0[:P] + own.normal(0, 1.5, P), own.normal(0, 2, th0.size - P)])[0] for _ in range(4))
     best = min(rnd, *(v[0] for v in got.values()))
     rows.append([units] + [v[0] - best for v in got.values()] + [v[1] for v in got.values()] + [rnd - best])
 r = np.array(rows); d, a, b = r[:, 1], r[:, 2], r[:, 3]; T = .1
