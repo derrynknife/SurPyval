@@ -1017,7 +1017,7 @@ where = ["univariate/parametric/_mixture_proof.py"]
 cases = []
 examples = ["sp.MixtureModel.fit([1, 1.2, 1.9, 2.5, 3, 40, 55, 90, 160], dist=sp.Exponential, m=2)"]
 peaks = "no limit"
-peaks_on = "for the Exponential and the Rayleigh"
+peaks_on = "for the Exponential, the Rayleigh and the Geometric"
 climb = "no"
 rounding = "enclosed"
 

@@ -42,8 +42,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 0
      - 280
    * - Does a climb with halved steps reach it?
-     - 11
-     - 3
+     - 14
+     - 0
      - 0
      - 282
    * - Is the fit in hand it?
@@ -465,7 +465,7 @@ One sample, with an option
      - Likelihood
      - None on some data, *argued*
      - No limit, *written, not read*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
-     - No, *written, not read*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, :doc:`Parametric Estimation`
    * - With an offset: Gamma
@@ -473,7 +473,7 @@ One sample, with an option
      - Likelihood
      - None on some data, *argued*
      - Open
-     - No, *written, not read*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_formula.py``
    * - With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
@@ -495,10 +495,10 @@ One sample, with an option
    * - With an offset: InverseGaussian
      - Failures
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 3 </proofs/offsets_mixtures>`
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`
      - Open
      - Open
-     - At the fit, *written, not read*: :doc:`Theorem 3 </proofs/offsets_mixtures>`, :doc:`Theorem 4 </proofs/offsets_mixtures>` (more than three failures for each one at the first age)
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`, :doc:`Theorem 4 </proofs/offsets_mixtures>` (more than three failures for each one at the first age)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_formula.py``
    * - With the position or the spread ``fixed``: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV
      - Without windows, any censoring
@@ -528,9 +528,9 @@ One sample, with an option
      - Any censoring (of a Poisson, failures alone)
      - Likelihood
      - Open
-     - No limit, for the Exponential and the Rayleigh, *written, not read*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
-     - No, *written, not read*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
-     - At the fit, *written, not read*: :doc:`Theorem 12 </proofs/offsets_mixtures>` (where no further component would make it more likely, and none can run to a rate of 0 or without end)
+     - No limit, for the Exponential, the Rayleigh and the Geometric, *proven*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
+     - No, *proven*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
+     - At the fit, *proven*: :doc:`Theorem 12 </proofs/offsets_mixtures>` (where no further component would make it more likely, and none can run to a rate of 0 or without end)
      - ``univariate/parametric/_mixture_proof.py``
    * - RoystonParmar
      - Any censoring
@@ -617,14 +617,14 @@ One sample, with an option
 
 - **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
 
-  - *There is none where:* (*written, not read*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. For a Weibull, failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. For a Weibull, failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those whose peaks are not settled
   - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
 
 - **With an offset: Gamma** (Without windows, any censoring)
 
-  - *There is none where:* (*written, not read*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures that are shown to leave none are refused before the search.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures that are shown to leave none are refused before the search.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those with units not seen to fail
 
@@ -641,7 +641,7 @@ One sample, with an option
 
 - **With an offset: InverseGaussian** (Failures)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 3 </proofs/offsets_mixtures>`) More than three failures for each one at the first age, and ages that are skewed to the right.
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`) More than three failures for each one at the first age, and ages that are skewed to the right.
   - *There is none where:* (*argued*) Fewer than three failures for each one at the first age: two in all, say. Or more than three, not skewed to the right, and no member, at any offset, as likely as the Normal of the same mean and variance.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5, 6, 9], offset=True)``
@@ -659,7 +659,7 @@ One sample, with an option
 
 - **MixtureModel** (Any)
 
-  - *There is none where:* (*written, not read*: :doc:`Theorem 14 </proofs/offsets_mixtures>`) A component can shrink onto one failure at a known age. Those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
+  - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/offsets_mixtures>`) A component can shrink onto one failure at a known age. Those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
   - *Just short:* ``sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.Weibull, m=2)``
 
 - **MixtureModel of an Exponential, Rayleigh, Geometric or Poisson** (Any censoring (of a Poisson, failures alone))

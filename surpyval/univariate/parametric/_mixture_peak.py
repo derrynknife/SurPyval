@@ -404,7 +404,10 @@ def check_mixture(model: Any) -> MaximumCheck:
             "units still running and units found failed by an age, without "
             "windows, and for parts that the data tell apart"
         )
-    why = "bounds on how fast the slope can change show one beside the fit"
+    why = (
+        "bounds on how fast the slope can change show one beside the fit "
+        "(rounding is allowed for by an estimate)"
+    )
     if better_than_one_law(dist, data, float(model.neg_ll())):
         why += f", which is more likely than any single {dist.name}"
     found = MaximumCheck.peak(peak.within + _moved(model, peak), why)

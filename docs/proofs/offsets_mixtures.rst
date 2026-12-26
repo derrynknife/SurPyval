@@ -35,7 +35,7 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - proven
    * - Mixture of a one-parameter family
      - enough (Theorem 12)
-     - no limit (Theorem 13)
+     - no limit (Theorem 13); a Poisson: not known
      - proven where no further part is a gain
    * - Mixture of a family with a place and a scale, with an exact failure
      - never (Theorem 14)
@@ -80,6 +80,11 @@ whose log has the slope :math:`w / (1 - e^{-w}) - 1` in :math:`z`; this rises wi
 which falls with :math:`z` (Theorem 16, step 1, by symmetry). The slope of the log
 hazard is :math:`\varphi / S - z = m(z)`, which falls. :math:`\blacksquare`
 
+For a BirnbaumSaunders, whose :math:`z` is normal, the same argument gives that it is concave in the
+coordinates in which it is without a ratio. An
+InverseGaussian on failures and running units with a ratio of 1 or more has the terms :math:`\log f + (r
+- 1) \log S` and :math:`r \log S`: sums with weights above 0 of terms that are concave without a ratio.
+
 So the other three statements are those of the family without the option, on the
 shifted ages or with the law :math:`\varphi_r`, which is above 0 everywhere, as
 P.Theorems 2 to 6 ask. (P.Theorem 3 puts the numbers :math:`\varphi_r` and its
@@ -96,7 +101,9 @@ highest point exactly where some unit was seen beyond* :math:`x_1`. *It is the o
 peak.*
 
 *(b) An Exponential on rows that are exact, still running, or ranges that start at*
-:math:`x_1` *or later, any of them truncated, and a Gompertz on exact failures and
+:math:`x_1` *or later, any of them truncated (where a unit still running at* :math:`x`
+*in a window that ends at* :math:`u` *is the range from* :math:`x` *to* :math:`u`,
+*which has to start at* :math:`x_1` *or later), and a Gompertz on exact failures and
 running units, with any late entry: whatever the other parameters are, no offset is
 better than* :math:`x_1`. *So the four statements are those of the family without
 an offset on the ages less* :math:`x_1`.
@@ -506,8 +513,8 @@ function theorem :math:`P'(s) = M_s(e^*, s)` and :math:`P'' = M_{ss} + M_{se}
 So :math:`P'` is known all over the cell to within its value at the middle and
 :math:`h` times the bound on :math:`P''`. The numbers :math:`m, k, B_1, B_2` come from
 the rows. For :math:`|e| \le r` and :math:`s` on the cell each row's :math:`z` is in
-a range: :math:`y` and its first two derivatives are monotone in :math:`s` (the second,
-in the near chart, is :math:`\rho (1 - \rho)` for :math:`\rho = v / (d + v)`, highest at
+a range: in the far and near charts :math:`y` and its first two derivatives are monotone in
+:math:`s` (the second, in the near chart, is :math:`\rho (1 - \rho)` for :math:`\rho = v / (d + v)`, highest at
 a half), and :math:`z` moves along the line by at most :math:`h \max|z_s|` and across it
 by :math:`r \max |S^{\mathsf T} (1, y)|`. The first derivative of a row's log chance in
 :math:`z` falls, and the second is monotone, or a product of two monotone factors. In
@@ -532,8 +539,12 @@ c_{\min} \log(W / w)`, and :math:`H(z) \le H(Z) (w / W)^p`. Now :math:`x^p \le 1
 1` for :math:`p \ge 1`. The term is :math:`\log \bar G(z)`, :math:`z` falls with
 :math:`w`, and it is 0 at :math:`w = 0`. :math:`\blacksquare`
 
-Such units are left out of the sums of Theorem 8, where they only add to :math:`m`, and
-their slopes in :math:`t` and :math:`s` are added to the errors.
+(:math:`W \le 1` holds in both charts, as such a unit has :math:`d < 0`.) Such units are left out
+of the sums of Theorem 8, where they only add to :math:`m`, and their slopes in :math:`t` and
+:math:`s` are added to the errors. On a cell with one, :math:`L` is not smooth where it is passed.
+There only a sign of :math:`P'` is claimed, never one of :math:`P''`: it holds at every offset but
+the passing itself, where :math:`P` is continuous, so :math:`P` still rises or falls all over the
+cell.
 
 **Theorem 10.** (The corner.) *Let* :math:`n_1` *be the count of the failures at*
 :math:`x_1`, *and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
@@ -550,7 +561,8 @@ below 0 for every :math:`e \le e_1` if it is for :math:`e_1`. And :math:`e` fall
 the offset comes to the first failure. :math:`\blacksquare`
 
 :math:`A` is Theorem 8's bound on one cell :math:`[0, e_1]`. There :math:`y = -1` for the
-first failures; for a later age :math:`y' = \log w + v / (e w)` and :math:`0 \le y'' \le
+first failures. For a later age :math:`y` is convex in :math:`e`, so highest at an end, and it is at
+least :math:`\min(0, e_1 \log d)`, as :math:`d + v \ge d`; :math:`y' = \log w + v / (e w)` and :math:`0 \le y'' \le
 v / (e^3 w)`, bounds that rise with :math:`e` while :math:`1 / e > 3 / (1 - v / w)`,
 which :math:`1 / e \ge 4` and :math:`v / w \le 10^{-3}` make sure of.
 
@@ -597,8 +609,9 @@ let :math:`q = -\log v`, :math:`v` the distance to it. :math:`D` rises with :mat
 :math:`v (1 / H - 1 / A) \ge f - v / A`. :math:`1 - \tau = H / A` changes by a share of
 itself of at most :math:`1 + v / A`, and :math:`l(1 / \tau)` changes with :math:`\tau` by
 :math:`k^2 (\psi'(k) - 1 / k) < \tfrac12 + 1 / (6 k) \le 2/3`, from :math:`\psi'(k) < 1 /
-k + 1 / (2 k^2) + 1 / (6 k^3)`. So where :math:`v / A` and :math:`H / A` are at most
-:math:`f / 4`, :math:`D - l(1 / \tau)` rises with :math:`q` by :math:`f - f / 4 - \tfrac23
+k + 1 / (2 k^2) + 1 / (6 k^3)`. So where :math:`v / A` and :math:`H / A` are at most :math:`f / 4`, as they are from there on (:math:`v / A` rises with :math:`v`, and :math:`H / A`
+has the slope :math:`(H / A) (H E[w^{-2}] - 1 / A) \ge 0` in :math:`v`, as :math:`E[w^{-2}] \ge
+H^{-2}`), :math:`D - l(1 / \tau)` rises with :math:`q` by :math:`f - f / 4 - \tfrac23
 \cdot \tfrac54 \cdot \tfrac f4 > \tfrac f4`. It passes 0 once at most, from below, so
 there is no peak there. With the cells before it, all peaks are known.
 
@@ -632,7 +645,8 @@ log-likelihood.*
     M_i^2} < 0 ,
 
 *then for each number* :math:`m` *of parts, from that of* :math:`M` *on, a most likely
-mixture of at most* :math:`m` *members exists.*
+mixture of at most* :math:`m` *members exists; and one of exactly* :math:`m`, *as a part can be split
+into two equal ones.*
 
 *Proof.* (a) For a mixture with the row likelihoods :math:`G_i`, :math:`\log x \le x - 1`
 gives :math:`\sum n_i \log(G_i / M_i) \le \sum n_i (G_i / M_i - 1)`, which is the mean of
@@ -693,7 +707,11 @@ everywhere else. By (B) there is a local maximum near it. For different :math:`i
 boxes are apart once :math:`\Omega` is large. Rayleighs are Exponentials in the squared
 age. :math:`\blacksquare`
 
-**Convergence** is false: a climb can stop at any of these peaks.
+For Geometrics too: take the counts :math:`\lceil B x_j \rceil` and the rates over :math:`B`. As
+:math:`B \to \infty` the log-likelihood, plus :math:`K \log B`, tends uniformly on the box to that of the
+Exponentials, and (B) gives the same peaks. For the Poisson the most is **not known**.
+
+**Convergence** is false for these three: a climb can stop at any of these peaks.
 
 Mixtures of a family with a place and a scale
 ---------------------------------------------
@@ -706,7 +724,7 @@ limit.*
 
 *Proof.* Give one part the weight :math:`\tfrac12`, a fixed :math:`z_1` for the failure at
 :math:`y_1` (:math:`a = z_1 - b y_1`), and :math:`b \to \infty`; share the rest among the
-others, held still. The rows at :math:`y_1` have a density of at least :math:`\tfrac12 b
+others, held still. The failures at :math:`y_1` have a density of at least :math:`\tfrac12 b
 \varphi(z_1) \to \infty`. Every other row has at least the chance or density that the parts
 held still give it, which is above 0 as :math:`\varphi` is above 0 everywhere.
 :math:`\blacksquare`
@@ -744,8 +762,10 @@ at most* :math:`K` *in size for* :math:`|x| \le r`, *and* :math:`g + K r^2 / 2 <
 *it is a peak, and the fit is below it by at most* :math:`g^2 / (2 (1 - K r))`.
 
 *Proof.* On :math:`|x| = r`, :math:`x \cdot \ell'(x) \le r g - r^2 + K r^3 / 2 < 0`: the
-slope points inwards. By Brouwer's theorem it is zero somewhere inside. For :math:`|x| \le
-r`, :math:`\ell''(x) \le -(1 - K r) I`, so :math:`\ell` is strictly concave there: that point
+slope points inwards. By Brouwer's theorem it is zero somewhere inside. The third derivative is a
+symmetric form in three directions, and such a form is nowhere larger than along one direction
+taken three times (Banach 1938). So :math:`\ell''` changes by at most :math:`K |x|` in any direction.
+For :math:`|x| \le r`, :math:`\ell''(x) \le -(1 - K r) I`, so :math:`\ell` is strictly concave there: that point
 is the only one, a peak, and the bound is that for a function that curves down by :math:`1 -
 K r`. :math:`\blacksquare`
 
@@ -939,8 +959,8 @@ What is not proven here
   truncation, intervals or units found failed; a Gamma or InverseGaussian with an offset and
   censored rows; intervals and truncation with an offset for the other three; a mixture with
   truncation, and intervals in Theorem 16.
-- The most peaks that a Gamma or InverseGaussian with an offset can have, and a model with a cured
-  share.
+- The most peaks that a Gamma or InverseGaussian with an offset can have, a mixture of Poissons, and
+  a model with a cured share.
 - That the number of peaks on given data is finite, for a mixture, a cured share, and an offset that
   passes the age of a running unit.
 - A cured share with covariates on it as well as on the life, or with a covariate that is a number;

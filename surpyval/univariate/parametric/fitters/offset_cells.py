@@ -387,8 +387,13 @@ class _Corner:
 
         a, b = at(low), at(high)
         most = (b[1] + b[2]).hi
+        # (y is convex in e, so highest at an end, and as the time to an age
+        # is ``d`` or more it is at least ``e log d``)
+        y = _hull(a[0], b[0])
+        under = (Iv(high[:, None]) * iv_log(others)).lo
+        y = Iv(np.where(at_0, y.lo, np.minimum(y.lo, under)), y.hi)
         return _Ages(
-            _hull(a[0], b[0]),
+            y,
             Iv(np.broadcast_to(a[1].lo, most.shape), most),
             Iv(np.zeros(b[3].shape), b[3].hi),
         )

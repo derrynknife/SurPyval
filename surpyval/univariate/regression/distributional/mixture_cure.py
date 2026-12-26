@@ -549,14 +549,15 @@ class MixtureCureFitter(DistributionalFitter):
                     least <= float(fun(inside)) + slack and least <= f + slack
                 )
 
-            at = _best_beside(
+            beside = _best_beside(
                 fun,
                 at,
                 place,
                 float(_links.link(self.links[k], 1.0 - 2.0**-52)),
             )
-            if at is None or not none_better(at):
+            if beside is None or not none_better(beside):
                 return None
+            at = beside
             proof = None
             if not estimates_only_active():
                 free = onp.array(space.free, dtype=int)

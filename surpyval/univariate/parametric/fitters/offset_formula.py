@@ -458,8 +458,11 @@ def _sighted(
     if read is None:
         return None
     s = np.r_[np.linspace(0.02, 0.9, 23), 1.0 - 0.05 * 0.5 ** np.arange(12)]
+    f, none = _Slope(read[0], True), np.zeros(1)
     with np.errstate(all="ignore"):
-        signs = _signs(_Slope(read[0], True).at(s))
+        # (``J`` is 0 at ``s = 0``, and beside it has the sign of its slope)
+        signs = np.r_[_signs(f.bend(none, none)), _signs(f.at(s))]
+    s = np.r_[0.0, s]
     known = np.flatnonzero(signs)
     turns = [
         (float(s[i]), float(s[j]))
@@ -514,6 +517,11 @@ def _top(f: _Slope, low: float, high: float) -> float:
             gap = k * float(np.log(k) - digamma(k))
         return float(np.sum(share * d * d * q)) - gap * B
 
+    for _ in range(40 if f.gamma and low == 0 else 0):
+        # (it is 0 there)
+        low = 0.5 * (low or high)
+        if slope(low) > 0:
+            break
     if not slope(low) > 0 > slope(high):
         return 0.5 * (low + high)
     return float(brentq(slope, low, high, xtol=1e-15, rtol=1e-14))
@@ -674,7 +682,9 @@ def higher_by_formula(
     with np.errstate(all="ignore"):
         at = float(dist._neg_ll_func(data, *seen[1], seen[0], 0.0, 1.0))
     # (what the rounding of the two can hide)
-    lost = 1e-12 * (float(np.sum(data.n_o)) + abs(at))
+    N, k = float(np.sum(data.n_o)), float(seen[1][0])
+    # (far out each unit's is a difference of terms of the size k log k)
+    lost = 1e-12 * (N + abs(at)) + 1e-15 * N * k * float(np.log1p(k))
     if np.isfinite(neg_ll) and not at < neg_ll - max(lost, 1e-9):
         return None
     return seen if np.isfinite(at) else None

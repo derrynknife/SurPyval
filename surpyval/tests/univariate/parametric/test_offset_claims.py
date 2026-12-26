@@ -9,6 +9,7 @@ import pytest
 
 import surpyval as surv
 from surpyval.univariate.parametric._mixture_proof import prove_mixture
+from surpyval.univariate.parametric.fitters.offset_cells import _Corner
 from surpyval.univariate.parametric.fitters.offset_formula import (
     formula_peak,
     peak_in_sight,
@@ -17,6 +18,7 @@ from surpyval.univariate.parametric.fitters.offset_proof import prove_offset
 from surpyval.univariate.parametric.fitters.offset_verdict import (
     offset_verdict,
 )
+from surpyval.utils.enclosures import Iv
 from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array([12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 35.0])
@@ -133,3 +135,27 @@ def test_a_peak_in_sight_is_the_formulas():
             assert quick[0] == pytest.approx(whole.gamma, abs=1e-6)
             np.testing.assert_allclose(quick[1], whole.params, rtol=1e-6)
     assert seen > 10
+
+
+@pytest.mark.parametrize(
+    "name, last", [("InverseGaussian", 7.000000001), ("Gamma", 7.000001)]
+)
+def test_a_search_that_ran_off_does_not_speak_against_the_data(name, last):
+    """The ages are skewed to the right, so there is a peak, far out."""
+    x = [1, 2, 3, 4, 5, 6, last]
+    with pytest.warns(UserWarning, match="stopped short of a peak") as said:
+        model = getattr(surv, name).fit(x, offset=True)
+    assert "keeps increasing" not in str(said[0].message)
+    assert model.maximum == "no finite maximum"
+
+
+def test_the_corners_range_of_an_age_just_below_the_last():
+    """``e log(d + exp(-1 / e))`` is convex in ``e``: for a ``d`` a little
+    below 1 it dips below its two ends."""
+    d = np.array([0.0, 0.3, 0.99, 0.999366, 0.9999, 1.0])
+    for last in (0.05, 0.12943, 1.0 / 7.0, 0.25):
+        ages = _Corner.ages(Iv(d), np.array([0.0]), np.array([last]))
+        for e in np.linspace(1e-3, last, 60):
+            y = e * np.log(d[1:] + np.exp(-1.0 / e))
+            assert np.all(ages.y.lo[0, 1:] <= y + 1e-16)
+            assert np.all(y <= ages.y.hi[0, 1:] + 1e-16)
