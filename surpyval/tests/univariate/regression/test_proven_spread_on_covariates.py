@@ -445,15 +445,33 @@ def test_a_higher_peak_with_no_spread_is_told_and_not_taken():
     assert higher + model.neg_ll() == pytest.approx(found.by, abs=1e-6)
 
 
-def _spiked():
-    rng = np.random.default_rng([77, 1, 68])
+@pytest.mark.filterwarnings("ignore")
+def test_the_climb_to_a_spread_next_to_nothing_ends(monkeypatch):
+    # (the spread is 1e13 times as large at some failures as at others, and
+    # what rounding does there is more than a search's tolerance)
+    x, Z, c = _spiked(2, 27)
+    model = sp.NormalDistributional.fit(x, Z, c=c)
+    looks, level = [], _spread_lines.Form.level
+    monkeypatch.setattr(
+        _spread_lines.Form,
+        "level",
+        lambda form, at: looks.append(1) or level(form, at),
+    )
+    found = model.maximum_check()
+    assert found.status == "beaten" and found.by > 10
+    assert len(looks) < 5 * _spread_lines._CLIMB
+
+
+def _spiked(part=1, seed=68):
+    rng = np.random.default_rng([77, part, seed])
     n = int(rng.integers(6, 14))
     x = np.round(5 * rng.weibull(1.2, n) + 0.05, 2)
     Z = rng.normal(size=(n, 1)).round(1)
     c = (rng.random(n) < 0.25).astype(int)
     c[0] = 0
-    c = np.where(rng.random(n) < 0.2, -1, c)
-    c[0] = 0
+    if seed % 4 == 0:
+        c = np.where(rng.random(n) < 0.2, -1, c)
+        c[0] = 0
     return x, Z, c
 
 

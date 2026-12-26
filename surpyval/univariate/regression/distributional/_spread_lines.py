@@ -846,6 +846,12 @@ def maximum_check(model: Any) -> MaximumCheck:
     return MaximumCheck.not_known(found.reason)
 
 
+#: The most looks at the likelihood of a climb to a higher peak, for each
+#: coefficient of the spread: where that is next to 0 at some failures the
+#: rounding is more than any tolerance, and a search would not end.
+_CLIMB = 100
+
+
 def _on_up(
     form: Form, slopes: npt.NDArray
 ) -> "tuple[npt.NDArray, float | None]":
@@ -864,7 +870,11 @@ def _on_up(
             lambda u: -level(u * size),
             slopes / size,
             method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-11, "maxiter": 4000},
+            options={
+                "xatol": 1e-8,
+                "fatol": 1e-9,
+                "maxfev": _CLIMB * slopes.size,
+            },
         )
         slopes = found.x * size
         seen = form.check(form.data, slopes, level(slopes))
