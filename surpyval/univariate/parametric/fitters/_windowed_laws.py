@@ -71,6 +71,11 @@ class Law:
     def drop(self, z: Array, d: Array) -> Array:
         raise NotImplementedError
 
+    def rise(self, z: Array, d: Array) -> Array:
+        """How much the log density is higher at ``z - d``, at or above 0,
+        than at ``z``."""
+        return self.log_density(z - d) - self.log_density(z)
+
     # Bounds over ``low <= z <= high``, for the ceilings
     def curvature(self, low: Array, high: Array) -> Array:
         """The most that minus the second derivative of the log density is."""
@@ -121,6 +126,9 @@ class Normal(Law):
         out = end * (z + end / 2.0)
         out = out - np.log(erfcx((z + end) / _ROOT2) / erfcx(z / _ROOT2))
         return np.where(np.isinf(d), np.inf, np.maximum(out, 0.0))
+
+    def rise(self, z: Array, d: Array) -> Array:
+        return d * (z - d / 2.0)
 
     def curvature(self, low: Array, high: Array) -> Array:
         return np.ones_like(low)
@@ -212,6 +220,9 @@ class Smallest(Law):
         return np.where(
             d == 0, 0.0, self._w(z) * np.expm1(np.minimum(d, _FAR))
         )
+
+    def rise(self, z: Array, d: Array) -> Array:
+        return self._w(z) * -np.expm1(-d) - d
 
     def curvature(self, low: Array, high: Array) -> Array:
         return np.exp(high)

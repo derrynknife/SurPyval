@@ -47,11 +47,24 @@ class _Problem:
 
 class _Bounds(NamedTuple):
     """For boxes, a line each: the ceiling, whether to halve the first side,
-    and the log-likelihood at the centre."""
+    the log-likelihood at the centre, and whether the box begins at an edge
+    of the half-plane and the log-likelihood in it is below its value there
+    (:func:`_down`)."""
 
     top: Array
     first: Array
     centre: Array
+    down: "Array | None" = None
+
+
+def _down(
+    p: _Problem, keep: "Array | None", slope: Array, off: Array
+) -> Array:
+    """The most of a slope of the log-likelihood over boxes, from the most of
+    each row's and what that can be off by; infinite where a row has none."""
+    n = p.units.n if keep is None else p.units.n[keep]
+    most = slope @ n + _ROUNDING * ((off + np.abs(slope)) @ n)
+    return np.where(np.isnan(most), np.inf, most)
 
 
 def _box(boxes: Array) -> "tuple[Array, ...]":
@@ -185,7 +198,31 @@ def _plane(p: _Problem, boxes: Array, c: float) -> _Bounds:
 
     in_a = s.in_a - c * s.in_b
     values = s.value, in_a, s.in_b, s.off, 2.0 * s.slope_off, s.slope_off
-    return _put_together(p, None, values, cost, (ra, rb))
+    bounds = _put_together(p, None, values, cost, (ra, rb))
+    ranges = p.found | p.running
+    if c != 0.0 or not (p.closed | ranges).all():
+        return bounds
+    # The slope in a, down from the flat laws
+    far = np.maximum(*(v * ra + rb for v in from_c))
+    more = window * far * (k1 * a2 + k) + window * k * ra
+    more = (
+        more + window**2 * (k * a2 + slope) * (k * a2 * far + slope * ra) / 2
+    )
+    other = np.zeros_like(more)
+    always = np.ones(u.p.size, bool)
+    for v, starts in (
+        (u.p, p.running),
+        (u.q, ~always),
+        (u.l, always),
+        (u.r, ~always),
+    ):
+        ends = np.where(np.isfinite(v), v, 0.0)
+        by = law.bend_below(b1 + 0.0 * ends)
+        by = np.where(starts, law.bend_above(b2 + a2 * ends), by)
+        other = other + ends * (ends * ra + rb) * by
+    most = s.in_a + np.where(p.closed, more, other)
+    down = _down(p, None, most, s.slope_off) < 0
+    return bounds._replace(down=down & (boxes[:, 0] == 0))
 
 
 def _tail_by_slope(p: _Problem, boxes: Array) -> _Bounds:
@@ -243,7 +280,43 @@ def _tail_by_slope(p: _Problem, boxes: Array) -> _Bounds:
         s.slope_off,
         s.slope_off / e,
     )
-    return _put_together(p, None, values, cost, (ra, re))
+    bounds = _put_together(p, None, values, cost, (ra, re))
+    # The slopes down from the exponential laws (in e) and the flat (in a)
+    d = u0 * (re + e2 * y2 * ra)
+    slope = ra + a2 * c1 * d
+    if big:
+        more_e = window * u0 * (1.0 + a2 * y2) * ra
+        more_a = window * (d * (1.0 + a2 * y2) + y2 * x0 * ra)
+    else:
+        more_e = 4.0 * a2 * u0 * (x0 + 1.0) * d
+        more_e = more_e + 2.0 * u0 * ra * (x0 + a2 * x0 * y2 + 1.0 + a2 * y2)
+        more_e = window * more_e
+        more_a = 2.0 * d * (1.0 + a2 * y2) + 2.0 * y2 * x0 * ra
+        more_a = window * (more_a + 4.0 * a2 * y2 * x0 * d)
+    more_e = more_e + window**2 * a2 * u0 * c1 * slope / 2.0
+    more_a = more_a + window**2 * (1.0 + c1 * a2 * y2 * x0) * slope / 2.0
+
+    def ends_e(k1: Array, k2: Array) -> Array:
+        return u0 * (k2 * d + k1 * y2 * ra)
+
+    def ends_a(k1: Array, k2: Array) -> Array:
+        return y2 * (k2 * x0 + k1) * d
+
+    open_e = ends_e(k1, k2) + ends_e(end1, end2)
+    held = u0 * (c0 * d + c1 * y2 * ra)
+    held = held + across**2 * a2 * u0 * c1 * slope / 4.0
+    open_e = open_e + inside * held
+    open_a = ends_a(k1, k2) + ends_a(end1, end2)
+    down = np.zeros(len(boxes), bool)
+    if not (~from_start & ~p.found).any():
+        most = -s.in_b / e + np.where(p.closed, more_e, open_e)
+        down |= (_down(p, None, most, s.slope_off / e) < 0) & (
+            boxes[:, 2] == 0
+        )
+    if not (inside & ~p.closed).any():
+        most = s.in_a + np.where(p.closed, more_a, open_a)
+        down |= (_down(p, None, most, s.slope_off) < 0) & (boxes[:, 0] == 0)
+    return bounds._replace(down=down)
 
 
 def _tail_by_rate(p: _Problem, boxes: Array) -> _Bounds:
@@ -289,8 +362,32 @@ def _tail_by_rate(p: _Problem, boxes: Array) -> _Bounds:
         s.slope_off * (1.0 + 1.0 / a),
     )
     bounds = _put_together(p, keep, values, cost, (rh, ra), added)
-    # (not the log-likelihood there, but for the rows that were bounded)
-    return bounds if keep.all() else bounds._replace(centre=added * 0 - np.inf)
+    if not keep.all():
+        # (not the log-likelihood there, but for the rows that were bounded)
+        bounds = bounds._replace(centre=added * 0 - np.inf)
+    if (~keep & ~p.found).any():
+        return bounds
+    # The slope down from the exponential laws (in a), and in h, for the
+    # corner that is the flat laws
+    f = ra * slope + grown * rh
+    in_a = values[2] + reach * (y * grown * rh + h2 * y**2 * grown * ra)
+    in_a = in_a + np.where(
+        to_end,
+        reach**2 * slope * f / 2.0,
+        across**2 * slope * f / 4.0,
+    )
+    lost = h1 * late * (v.p + v.l) / 2.0
+    in_a = np.where(running, -lost, in_a)
+    off = np.where(running, 0.0, values[5])
+    fall = _down(p, keep, in_a, off)
+    down = (fall < 0) & (boxes[:, 2] == 0)
+    if (running | to_end).all():
+        in_h = values[1] + reach * y * grown * ra + reach**2 * grown * f / 2.0
+        in_h = np.where(running, -late, in_h)
+        along = _down(p, keep, in_h, np.where(running, 0.0, values[4]))
+        along = along + np.maximum(fall, 0.0) * float(np.exp(-p.up)) * _MORE
+        down |= (along < 0) & (boxes[:, 0] == 0) & (boxes[:, 2] == 0)
+    return bounds._replace(down=down)
 
 
 def _tail_of_normal(p: _Problem, boxes: Array) -> _Bounds:
@@ -353,13 +450,58 @@ def _tail_of_normal(p: _Problem, boxes: Array) -> _Bounds:
         return np.where(line, 0.0, curve(dh, dk))
 
     bounds = _put_together(p, keep, values, cost, (rh, rk), added)
-    exact = keep.all()
-    centre = value @ v.n if exact else added * 0 - np.inf
-    return bounds._replace(centre=centre - _ROUNDING * (off @ v.n))
+    centre = value @ v.n if keep.all() else added * 0 - np.inf
+    bounds = bounds._replace(centre=centre - _ROUNDING * (off @ v.n))
+    if (~keep & ~p.found).any():
+        return bounds
+    # The slope down from the exponential laws (in k), and in h, for the
+    # corner that is the flat laws. A change of either is a difference of two
+    # covariances of one sign, each at most the product of the two spreads
+    to_end = np.isfinite(v.r)
+    window = np.where(to_end, v.window, 0.0)
+    squares = window * (v.l + np.where(to_end, v.r, 0.0)) / 2.0
+
+    def spreads(y: Array) -> "tuple[Array, Array]":
+        """Of ``y`` and of half its square, beyond ``y`` without an end."""
+        at = h1 + k1 * y
+        fall = np.where(at > 0, at, 1.0)
+        second = 2.0 * (y / fall) ** 2 + 6.0 * y / fall**3 + 6.0 / fall**4
+        first = np.where(at > 0, np.sqrt(2.0) / fall, np.inf)
+        return first, np.where(at > 0, np.sqrt(second), np.inf)
+
+    def apart(y: Array) -> Array:
+        first, second = spreads(y)
+        return second * (first * rh + second * rk)
+
+    ended = of_squares * (across * rh + of_squares * rk) / 4.0
+    more = np.maximum(apart(v.l), np.where(running, apart(v.p), ended))
+    more = np.where(to_end, squares * (window * rh + squares * rk) / 4.0, more)
+    most = in_k + more
+    every = _down(p, keep, most, off_k)
+    some = _down(
+        p, keep, np.where(running, 0.0, most), np.where(running, 0.0, off_k)
+    )
+    fall = np.minimum(every, some)
+    down = (fall < 0) & (boxes[:, 2] == 0)
+    if (running | to_end).all():
+        in_h_ = in_h + window * (window * rh + squares * rk) / 4.0
+        along = _down(
+            p,
+            keep,
+            np.where(running, -late, in_h_),
+            np.where(running, 0.0, s.slope_off / a),
+        )
+        along = along + np.maximum(some, 0.0) * boxes[:, 1] / Z**2 * _MORE
+        down |= (along < 0) & (boxes[:, 0] == 0) & (boxes[:, 2] == 0)
+    return bounds._replace(down=down)
 
 
 # Steep members, by the place of their mode
 # -----------------------------------------
+
+
+#: A loss that settles any stretch: a larger one counts as this.
+_ENOUGH = 1e12
 
 
 class _Side(NamedTuple):
@@ -395,12 +537,9 @@ def _above_the_mode(
     some = beyond & (D > 0)
     D_ = np.where(some, D, 1.0)
     start = A * np.maximum(np.where(np.isfinite(u.l), u.l - near, 0.0), 0.0)
-    loss = law.drop(start, A * D_)
+    loss = np.minimum(law.drop(start, A * D_), _ENOUGH)
     at = start + A * D_
-    if law is NORMAL:
-        rise = A * D_ / 2.0 * (at - A * D_ / 4.0)
-    else:
-        rise = law.log_density(at - A * D_ / 2.0) - law.log_density(at)
+    rise = np.minimum(law.rise(at, A * D_ / 2.0), _ENOUGH)
     # (a density twice as high half-way; the range's own loss)
     sure = np.where(exact, np.log(2.0 / D_) - rise, -loss)
     sinks = np.where(exact, rise, loss)
@@ -413,7 +552,7 @@ def _above_the_mode(
         log1mexp(law.drop(at, A * range_))
         - log1mexp(law.drop(start, A * (D_ + range_))),
     )
-    kept = np.where(np.isnan(kept), np.inf, kept)
+    kept = np.where(np.isnan(kept), np.inf, np.maximum(kept, -_ENOUGH))
     # Within 1 of the mode, or down towards it by 1 / a
     room = np.where(u.late > 0, u.late, 1.0)
     level = np.log(law.within_one) + np.log(np.maximum(top, 1.0 / room))
@@ -527,8 +666,8 @@ def _open_cells(
         cells = cells[(cells[:, 1] <= x) | (cells[:, 0] >= y)]
     kept: "list[Array]" = []
     each = max(_AT_ONCE // max(p.units.p.size, 1), 1)
-    least = 1e-7 if whole else 0.25 / A
-    far = 1e4 if whole else 100.0
+    least = 0.02 / A if whole else 0.25 / A
+    far = 1e4
     count = 0
     while len(cells):
         count += len(cells)
@@ -689,10 +828,14 @@ class NotBelow(Exception):
 
 
 class _Cover:
-    """Boxes that are halved until each has a ceiling under ``below``."""
+    """Boxes that are halved until each has a ceiling under ``below``, or,
+    with ``edges``, is below the laws at the edge that it begins at."""
 
-    def __init__(self, p: _Problem, below: float, budget: int) -> None:
+    def __init__(
+        self, p: _Problem, below: float, budget: int, edges: bool
+    ) -> None:
         self.p, self.below, self.budget = p, below, budget
+        self.edges = edges
         self.count = 0
 
     def run(
@@ -720,8 +863,14 @@ class _Cover:
                     middle = (some[j, ::2] + some[j, 1::2]) / 2.0
                     a, b = back(middle[0], middle[1])
                     raise NotBelow("higher", (float(a), float(b)))
-                stays = ~(found.top < self.below)
-                left.append(_halved(some[stays], found.first[stays]))
+                stays, first = ~(found.top < self.below), found.first
+                if self.edges and found.down is not None:
+                    stays &= ~found.down
+                    # (beside an edge the slope is to settle, not the ceiling)
+                    x1, x2, y1, y2 = some.T
+                    beside = (x1 == 0) | (y1 == 0)
+                    first = np.where(beside, x2 - x1 >= y2 - y1, first)
+                left.append(_halved(some[stays], first[stays]))
             todo = np.concatenate(left) if left else todo
 
 
@@ -768,7 +917,8 @@ def below_everywhere(
     below: float,
     mode: float,
     touching: "_Touching | None",
-    budget: int = 60_000,
+    budget: int = 200_000,
+    edges: bool = False,
 ) -> int:
     """Show that the log-likelihood of ``units`` is under ``below`` at every
     member of the law, and say how many boxes that took; else raise
@@ -782,7 +932,7 @@ def below_everywhere(
         up = low = 2.0
     p = _Problem(law, units, up)
     m = _Problem(p.mirror, units.mirrored(), low)
-    cover = _Cover(p, below, budget)
+    cover = _Cover(p, below, budget, edges)
     c = min(1.0, max(0.0, mode))
     without = None
     cuts = _CUTS
@@ -791,20 +941,18 @@ def below_everywhere(
         half = touching.near / 2.0
         without = (c - half, c + half)
 
-    def settled(A: float, octave: bool) -> bool:
+    def settled(A: float) -> bool:
         if touching is not None and not touching.beyond(p, A) < below:
             return False
-        cells = _open_cells(p, A, below, octave, cuts, without, True)
+        cells = _open_cells(p, A, below, False, cuts, without, True)
         return cells is not None
 
     # Beyond a = A
     A = 8.0
-    while not settled(A, False):
+    while not settled(A):
         A *= 2.0
         if A > 1e6:
             raise NotBelow("steep members")
-    while A > 8.0 and settled(A / 2.0, True):
-        A /= 2.0
 
     # Members next to the ages
     def out(c: float) -> "Callable[[Array], Array]":
@@ -828,7 +976,9 @@ def below_everywhere(
     )
     a = first
     while a < A:
-        open_ = _open_cells(p, a, below, True, cuts, without, False)
+        # (a mode farther off is that of a member in a tail)
+        near = np.linspace(-up / a - 1e-9, 1.0 + low / a + 1e-9, 17)
+        open_ = _open_cells(p, a, below, True, near, without, False)
         if without is not None:
             open_ = np.vstack([open_, without])
         outside = out(c)
@@ -976,7 +1126,7 @@ def _touching(units: Units) -> "_Touching | None":
 
 
 def check(
-    behind: str, rows: Rows, place: float, spread: float, budget: int = 60_000
+    behind: str, rows: Rows, place: float, spread: float, budget: int = 200_000
 ) -> Checked:
     """Whether the member at ``place`` and ``spread`` of the family ``behind``
     (a key of ``_truncated_maximum._FAMILIES``; on the logs of the ages for
@@ -1020,3 +1170,27 @@ def check(
             place = scaled.middle - scaled.wide / 2.0 - b * spread
             return Checked(None, (place, spread), short.why)
     return Checked(WITHIN, boxes=boxes)
+
+
+def none_reaches(behind: str, rows: Rows, budget: int = 200_000) -> bool:
+    """Whether it is proven that no member of the family ``behind`` is as
+    likely on ``rows`` as the best of the laws that the family tends to, so
+    that the likelihood has no maximum. ``False`` says nothing."""
+    name, logs = _FAMILIES[behind][:2]
+    with np.errstate(all="ignore"):
+        limit = number_to_beat(rows, logs)
+        scaled = _scaled(rows, logs)
+        if not (scaled.wide > 0 and np.isfinite(limit.log_likelihood)):
+            return False
+        units, law = _units(scaled), LAWS[name]
+        if name == "largest":
+            units, law = units.mirrored(), SMALLEST
+        below = limit.log_likelihood - scaled.density
+        below -= _ROUNDING * float(np.sum(rows.n)) * (1.0 + abs(below))
+        try:
+            below_everywhere(
+                law, units, below, 0.5, _touching(units), budget, True
+            )
+        except NotBelow:
+            return False
+    return True
