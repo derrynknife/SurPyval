@@ -194,6 +194,29 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         exists="surpyval.univariate.relative._excess_proof:maximum_exists",
         check="surpyval.univariate.relative._excess_proof:maximum_check",
     ),
+    ProofEntry(
+        "IntervalCoxPHModel",
+        exists="surpyval.univariate.regression._baseline_exists:"
+        "interval_cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxNPMLEModel",
+        exists="surpyval.univariate.regression._baseline_exists:cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "ProportionalOddsModel",
+        exists="surpyval.univariate.regression._baseline_exists:odds_exists",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
 )
 
 # -- frailty, of lives and of recurrent events
