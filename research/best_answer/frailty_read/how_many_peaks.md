@@ -16,6 +16,8 @@ as `D (w + l) - T e^(w+l)` is highest at `w + l = log(D / T)`; the `o(1)` is `D 
 a_j` for `j = 1..K`. For a small `e` take, for each `j`, two groups with `T = 1 / (e a_j)`
 and with `D` the whole numbers nearest to `T exp(t_j sqrt e)` and `T exp(-t_j sqrt e)`.
 (Rounding moves `log(D / T)` by the order `e`.)
+`T` is a real number here. For whole numbers take `R` whole and `e = 1 / (M R^K)` with `M`
+whole, so that `T = M R^(K - j)`; a small `e` is then a large `M`.
 
 *Step 2, the limit.* Put `theta = e s`, `l = sqrt(e) m`, `w = sqrt(e) x`. As `e` tends to 0:
 
@@ -42,6 +44,10 @@ converge too, uniformly for `s` in a closed range above 0, to
 
 So `F` has a local maximum between `a_i` and `a_i sqrt R`, for each `i = 1..K`, higher than at
 both. For a small `e` so has the best log-likelihood at `theta`. QED
+
+These are peaks of the whole likelihood too. At each `theta` it is concave in `l`, and the
+best `l` is unique and moves continuously with `theta`; so a peak of the best over `l`, with
+its `l`, is a local maximum in `(l, theta)`.
 
 An arithmetic check, not evidence: gamma, `K = 3`, `R = 1e5`, `B = 14`, `e = 1e-18`, in 60
 digits: peaks near `theta` = 1e-12, 6e-8 and 0.003 (`peaks.py`).
