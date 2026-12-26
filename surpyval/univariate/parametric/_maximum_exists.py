@@ -89,14 +89,16 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   cut off at the last failure, or a Pareto law from the first, and to
   nothing else that isn't a member. There
   is a maximum exactly when a member is above the better of the two, which a
-  ceiling over every parameter value settles, but near a tie. Data on which
-  it proves that there is none are refused, and the refusal names the best
-  of the Weibull, LogNormal and Gamma to fit in its place. Where it can't
-  tell, the fit is made as before.
+  ceiling over every parameter value settles, but near a tie. Failures alone
+  on which it proves that there is none are refused, and the refusal names
+  the best of the Weibull, LogNormal and Gamma to fit in its place. With other
+  rows they are refused after the search, and only where it did not end at an
+  ordinary peak: a peak is kept, as a local maximum (``Answer.peak_stays``).
+  Where it can't tell, the fit is made as before.
 - ExpoWeibull (``_expo_weibull_maximum``, with the proof): it tends to a
   power law cut off above and to a Frechet law. Data on which every member is
   proven to be below the power law, and that above the Frechet law, are
-  refused.
+  refused in the same way: only where the search ended at no ordinary peak.
 - GeneralizedGamma, GeneralizedF and ExpoWeibull on left and right censored
   rows only: test 2, where there is no rise. Their densities are log-concave
   on the log age (for the ExpoWeibull with ``v = (x / alpha)^beta`` the
@@ -260,6 +262,10 @@ class Answer(NamedTuple):
     #: Whether the data are refused though there is a best value, as a whole
     #: curve of parameters has it and the data cannot choose among them
     level: bool = False
+    #: Whether the data are proven to have no maximum, but a fit that ends at
+    #: an ordinary peak keeps it, as a local maximum: only another is refused,
+    #: after the search
+    peak_stays: bool = False
 
 
 class Ranges(NamedTuple):
@@ -1298,6 +1304,8 @@ def _generalized_gamma_refusal(
     return Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
         limit=LimitLaw(float(law.log_likelihood), what, advice),
+        # (failures alone are refused before the search, as they were)
+        peak_stays=of == "units",
     )
 
 
@@ -1361,6 +1369,7 @@ def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
     answer = Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
         limit=LimitLaw(float(law.log_likelihood), what, advice),
+        peak_stays=True,
     )
     return lambda dist, rows: answer
 
@@ -1541,8 +1550,9 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if answer is None or answer.level:
+    if answer is None or answer.level or answer.peak_stays:
         # (of a level likelihood the best value is reached, and any refit
-        # made all the same is at it)
+        # made all the same is at it; a peak that stays is compared with its
+        # limit by its own family)
         return None
     return answer.limit

@@ -2,10 +2,10 @@
 to as ``Q`` runs off: a Pareto law from an age on, and a power law up to one.
 A search could verify a maximum below them and say nothing.
 
-Whether a member is above them is proven before the fit
-(``_generalized_gamma_maximum``, ``_generalized_gamma_censored``), and data
-without a maximum are refused. A fit made all the same (``fit_anyway``, a
-bootstrap's) is compared with them afterwards, as here."""
+On failures at known ages alone, whether a member is above them is proven
+before the fit (``_generalized_gamma_maximum``), and data without a maximum
+are refused. With a unit still running the fit is made and compared with
+them afterwards, as here."""
 
 import warnings
 
@@ -21,7 +21,6 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only,
-    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -30,7 +29,8 @@ LIVES = np.array(
     + [115.125, 106.609, 93.127, 88.683, 98.603]
 )
 AGES = np.exp((LIVES - LIVES.mean()) / LIVES.std())
-#: The same failures and one unit still running just after the first
+#: The same failures and one unit still running just after the first: the
+#: fit is made (the proof before it is for failures alone)
 WITH_ONE_RUNNING = (np.r_[AGES, 0.2473], np.r_[np.zeros(12, int), 1])
 
 
@@ -99,10 +99,7 @@ def test_failures_alone_without_a_maximum_are_refused():
 
 def test_a_verified_fit_below_a_pareto_law_says_so():
     x, c = WITH_ONE_RUNNING
-    with pytest.raises(NoFiniteMaximumError, match="with 13 units"):
-        sp.GeneralizedGamma.fit(x, c=c)
-    with fit_anyway():
-        model, said = fitted(sp.GeneralizedGamma, x, c=c)
+    model, said = fitted(sp.GeneralizedGamma, x, c=c)
     assert model.maximum == "local maximum"
     # (the estimates are what they were)
     assert -model.neg_ll() == pytest.approx(-17.03019, abs=1e-5)
@@ -127,9 +124,7 @@ def test_the_mirror_image_is_a_power_law():
         sp.GeneralizedGamma.fit(1 / AGES)
     assert "a power law that stops at the last failure" in str(refused.value)
     x, c = WITH_ONE_RUNNING
-    x = np.r_[1 / AGES, 1 / 4.6466]
-    with fit_anyway():
-        model, said = fitted(sp.GeneralizedGamma, x, c=c)
+    model, said = fitted(sp.GeneralizedGamma, np.r_[1 / AGES, 1 / 4.6466], c=c)
     assert model.maximum == "local maximum"
     assert "Q runs to inf, sigma * Q held, a power law up to" in said[0]
     assert "a family with an upper limit" in said[0]
@@ -175,8 +170,9 @@ def test_a_verified_fit_is_above_both():
         try:
             model, said = fitted(sp.GeneralizedGamma, t, c=c)
         except NoFiniteMaximumError:
-            # (proven before the fit: the fit made all the same is below the
-            # better law)
+            # (proven to have no maximum, by failures alone before the fit
+            # and with running units after one that ended at no peak: the
+            # fit made all the same is below the better law)
             with quiet_maximum_warnings():
                 model = sp.GeneralizedGamma.fit(t, c=c)
             assert model.maximum == "no finite maximum"
@@ -275,7 +271,7 @@ def test_what_is_left_out():
     check = sp.GeneralizedGamma._warn_if_below_a_limit
     for more in ({"lfp_p": 0.9}, {"f0": 0.1}, {"hr": 2.0}):
         assert not check(whole, {**plain, **more})
-    with estimates_only(), fit_anyway():
+    with estimates_only():
         x, c = WITH_ONE_RUNNING
         model, said = fitted(sp.GeneralizedGamma, x, c=c)
     assert model.maximum in PASSED_CHECKS and said == []

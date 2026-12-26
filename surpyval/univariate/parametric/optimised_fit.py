@@ -1073,6 +1073,10 @@ turnbull_estimator, hr
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
         unproven = results.pop("_unproven", False)
+        plain = seeks and not (offset or zi or lfp or fixed)
+        none_above = self._refuse_without_a_peak(
+            surv_data, results, maximum, plain and hr == 1
+        )
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
@@ -1154,6 +1158,7 @@ turnbull_estimator, hr
             and (
                 self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
                 or self._warn_if_below_offset_limit(model, results)
+                or self._warn_of_a_proven_limit(none_above)
             )
         ):
             maximum = "local maximum"
@@ -1175,7 +1180,6 @@ turnbull_estimator, hr
         maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
-        plain = seeks and not (offset or zi or lfp or fixed)
         if unverified or (plain and maximum in PASSED_CHECKS and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood

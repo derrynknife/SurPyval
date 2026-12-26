@@ -20,16 +20,6 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval.utils.no_maximum import fit_anyway
 
-
-@pytest.fixture(autouse=True)
-def made_anyway():
-    """Many of these data are proven to have no maximum and a plain fit
-    refuses them (``test_expo_weibull_maximum.py``): what is looked at here is
-    the fit that a bootstrap, say, makes all the same."""
-    with fit_anyway():
-        yield
-
-
 #: 16 failures among 20 units: verified, with a ``beta`` of 157
 NEXT_TO_IT = dict(
     x=[2.44, 2.45, 3.16, 3.37, 3.43, 3.82, 4.4, 4.42, 4.45, 5.54, 5.82, 6.38]
@@ -55,7 +45,9 @@ CASES = {
 
 
 def _fit(data):
-    with warnings.catch_warnings():
+    # (the two that run off are proven to have no maximum and refused: this
+    # is the fit that a bootstrap, say, makes all the same)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return sp.ExpoWeibull.fit(**data)
 

@@ -39,16 +39,6 @@ from surpyval.univariate.parametric._function_check import (
 )
 from surpyval.utils.no_maximum import estimates_only, fit_anyway
 
-
-@pytest.fixture(autouse=True)
-def made_anyway():
-    """Many of these data are proven to have no maximum and a plain fit
-    refuses them (``test_expo_weibull_maximum.py``): what is looked at here is
-    the fit that a bootstrap, say, makes all the same."""
-    with fit_anyway():
-        yield
-
-
 #: 23 units, 7 of them censored: the limit is 0.4167 better
 X = [6.53, 8.09, 11.62, 12.42, 4.04, 3.22, 6.46, 7.04, 15.44, 5.13, 9.69]
 X += [10.66, 5.91, 20.42, 14.32, 20.62, 1.88, 2.96, 2.08, 7.42, 15.41]
@@ -123,7 +113,9 @@ def _fit(*args, **kwargs):
 
 
 def _quietly(*args, **kwargs):
-    with warnings.catch_warnings():
+    # (data whose fit runs off are proven to have no maximum and refused:
+    # this is the fit that a bootstrap, say, makes all the same)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return sp.ExpoWeibull.fit(*args, **kwargs)
 
