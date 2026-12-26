@@ -10,7 +10,6 @@ changes nothing of the law keeps them, and so does one that brings its own.
 """
 
 import inspect
-import types
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
@@ -213,20 +212,44 @@ def _same(one: Any, other: Any) -> bool:
     return isinstance(one, str) and one == other
 
 
+@lru_cache(maxsize=None)
+def _takes_more(family: type) -> bool:
+    """Whether the class ``family`` is made with more than a name: with how
+    many parameters it has, or of what."""
+    made_with = inspect.signature(family).parameters
+    return bool(set(made_with) - {"name"})
+
+
+@lru_cache(maxsize=None)
+def _of_as_many(family: type, k: int) -> Any:
+    """An object of ``family`` with ``k`` parameters, or ``None``."""
+    try:
+        return family("law", k)
+    except Exception:  # (made of something else)
+        return None
+
+
 def ranges_changed(obj: Any) -> bool:
-    """Whether ``obj`` has another support, or range of a parameter, than the
-    family of the package it is of gives it. (Not told of one whose
-    parameters are others: a family can be made with more of them.)"""
+    """Whether ``obj`` has another support, other parameters or another range
+    of one than the family of the package it is of gives it. (Not told of one
+    of a family that is made of something, where the parameters are others:
+    the knots of a spline.)"""
     family = family_of(obj)
     held = getattr(obj, "__dict__", {})
     if family is None or "bounds" not in held:
         return False
     given = getattr(_as_made(family), "__dict__", {})
-    if not _same(held.get("parameter_names"), given.get("parameter_names")):
+    names, k = held.get("parameter_names"), held.get("k")
+    if _takes_more(family) and not _same(names, given.get("parameter_names")):
+        if not isinstance(k, int):
+            return False
+        given = getattr(_of_as_many(family, k), "__dict__", {})
+    if not given:
         return False
+    parts = ("k", "parameter_names", "bounds", "support")
     return not all(
         _same(held.get(name), given.get(name))
-        for name in ("bounds", "support", "support_param_index")
+        for name in (*parts, "support_param_index")
     )
 
 
@@ -269,14 +292,12 @@ def law_unchanged(obj: Any) -> bool:
     held = getattr(obj, "__dict__", {})
     given = getattr(made, "__dict__", {})
     if kind is family:
-        # (one of the package's, which can hold what it was made with: only
-        # what was put in the place of something of its class)
-        put = (types.FunctionType, types.MethodType, types.BuiltinMethodType)
+        # (one of the package's, which can hold what it was made with, but
+        # no function, and nothing in the place of what its class has)
+        put = held.keys() - given.keys() - _PARTS
         if any(
-            isinstance(value, put)
-            and name not in given
-            and hasattr(kind, name)
-            for name, value in held.items()
+            callable(held[name]) or (made is not None and hasattr(kind, name))
+            for name in put
         ):
             return False
         return not ranges_changed(obj)

@@ -92,7 +92,9 @@ def is_own(dist: Any) -> bool:
             return False
     elif family_of(dist) is not type(dist):
         return False
-    within = (getattr(dist, "dist", None), getattr(dist, "latency", None))
+    within = [getattr(dist, "dist", None), getattr(dist, "latency", None)]
+    if is_a_law(dist):  # (a process in two pieces, or on another clock)
+        within.append(getattr(dist, "base", None))
     return not is_custom_distribution(dist) and all(
         is_own(inner) for inner in within if inner is not None
     )

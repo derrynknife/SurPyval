@@ -7,6 +7,7 @@ Each reference here is a separate maximisation of the law written out in
 numpy and scipy, or its own closed form."""
 
 import copy
+import functools
 import importlib
 import inspect
 import pickle
@@ -838,3 +839,57 @@ def test_a_start_of_the_family_is_moved_into_the_range():
     )
     ranges = ((0, 2), (0, 4), (0, None), (None, 5))
     assert _within([1, 9, -1, 7], ranges).tolist() == [1, 2, 1, 4]
+
+
+class _Called:
+    def __init__(self, law):
+        self.law = law
+
+    def __call__(self, *args):
+        return self.law(*args)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize(
+    "put", [functools.partial, _Called, onp.vectorize, lambda f: f]
+)
+def test_whatever_is_put_on_a_copy_of_ours_is_a_change(put):
+    law = copy.copy(sp.Exponential)
+    assert is_own(law) and law is not sp.Exponential
+    changed = on_a_background("Exponential")
+    for name in parametric_fitter._LAW:
+        function = put(getattr(changed, name, changed.hf))
+        only = copy.copy(sp.Exponential)
+        for on_it in (law, only):
+            setattr(on_it, name, function)
+            assert not is_own(on_it)
+    # (and what is no function)
+    other = copy.copy(sp.Exponential)
+    other.discrete = True
+    assert not is_own(other)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_range_of_ones_own_under_another_name_is_kept_to():
+    law = copy.copy(sp.Exponential)
+    law.parameter_names, law.param_map = ["lam"], {"lam": 0}
+    law.bounds = ((0, 0.05),)
+    assert not is_own(law)
+    model = law.fit(DATA["failures"]["x"])
+    assert model.params[0] == pytest.approx(0.05, rel=1e-4)
+    assert model.maximum != "verified" and model.maximum_exists is None
+
+
+def test_a_family_made_with_more_parameters_is_ours():
+    three = type(sp.Hypoexponential)("Hypoexponential", 3)
+    assert is_own(three)
+    three.bounds = ((0, 1),) * 3
+    assert not is_own(three)
+    assert is_own(sp.recurrent.SplineNHPP(knots=4))
+
+
+def test_a_process_made_of_a_changed_one_is_not_ours():
+    assert is_own(ChangePoint(CrowAMSAA))
+    changed = type("Changed", (PowerLaw,), {"cif": lambda self, x, *p: x})()
+    assert not is_own(ChangePoint(changed))
+    assert is_own(ChangePoint(_same_law(CrowAMSAA)()))
