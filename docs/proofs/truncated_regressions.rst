@@ -16,7 +16,7 @@ What is proven, in short
 ------------------------
 
 - Where some units are in the data whatever their age, failed at known ages (or between two), and are enough to tell the covariates' effects apart, there
-  is a best answer exactly when *no straight line through the (log) ages agrees with every row* (Corollary 1). Three weaker things are enough in general
+  is a best answer exactly when *no straight line through the (log) ages agrees with every row* (Corollary 1; with ranges alone, and no failure at a known age, this is enough and not known to be needed). Three weaker things are enough in general
   (Theorem 7), and two kinds of data have none (Theorem 6).
 - There is one peak at most for a Weibull or a Gumbel on failures and running units with late entry, and for a LogNormal or a Normal on failures in any
   windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 12).
@@ -438,8 +438,9 @@ any :math:`0 < \epsilon < 1`,
 
 *Proof.* Only the last needs one. For a stretch of length :math:`w` and :math:`y = b w / 2` the
 variance is :math:`w^2 (1/(4 y^2) - 1 / (4 \sinh^2 y))`. Its slope in :math:`y` has the sign of
-:math:`\cosh y / \sinh^3 y - 1 / y^3`, which is not above 0, as :math:`(\sinh y / y)^3 \ge
-\cosh y` (Lazarević's inequality). :math:`\blacksquare`
+:math:`\cosh y / \sinh^3 y - 1 / y^3`. That is not above 0 if :math:`\sinh y \, (\cosh y)^{-1/3} \ge y`. Both sides are 0 at 0, and with :math:`c = \cosh y`
+the slope of the left one is :math:`c^{2/3} - (c^2 - 1) c^{-4/3} / 3 = \frac23 c^{2/3} + \frac13 c^{-4/3}`, which is at least :math:`(c^{2/3})^{2/3} (c^{-4/3})^{1/3} = 1`, a weighted mean being no less than the
+geometric one. (The inequality is Lazarević's.) :math:`\blacksquare`
 
 **Lemma 15.** (*smallest value*). *With* :math:`\Delta(v) = R |S'(x_i, v)|`:
 
@@ -715,16 +716,17 @@ How many peaks
 
 *(b) the law is the normal, and each row is an exact failure, in any window; or*
 
-*(c) no unit has a window.*
+*(c) no unit has a window, and either some row is an exact failure, or no* :math:`(\kappa, \beta) \ne 0` *has* :math:`x_i' \kappa + \beta v = 0` *at every finite end* :math:`v` *of a row.*
+
+(Without the last there can be a whole line of highest points: two units looked at once at the same age, one found failed and one still running.)
 
 *Proof.* (a) In the coordinates of Lemma 6 a row is linear, :math:`\mu + b s` or 0, less :math:`H_{ls}`. The second derivative of :math:`H_{ls}` along
 :math:`(\kappa, \beta)` is :math:`\int_l^s e^{\mu + b v} (x_i' \kappa + \beta v)^2 dv`, with :math:`s > l`. If that is 0 for every row, :math:`\beta = 0` and :math:`x_i'
 \kappa = 0` for each, so :math:`\kappa = 0`: :math:`\ell` is strictly concave. (b) In those of Lemma 10 a row is linear less :math:`I_{lr}`, whose second derivative is the
 variance of :math:`x_i' \kappa v + \beta v^2 / 2` in the window. It is 0 for each row only if :math:`\kappa = 0` and :math:`\beta = 0`. (c) In :math:`(k, b)` each row is
-concave, by the first page's Lemma 1; for exact failures :math:`\log b` is strictly so in :math:`b`, and :math:`\log \varphi` in :math:`x_i' k + b s`. Where no row
-is exact, or the exact ones are of lower rank, the finite ends stand in, as in that page's Theorem 1: two points at the same height with a level line between them give each finite end the
-same :math:`z`. They are the same point if the ends' :math:`(x_i, v)` have full rank; if not, some :math:`(\kappa, \beta)` leaves :math:`\ell` as it is all along, and there is
-no single highest point. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
+concave, by the first page's Lemma 1. Suppose that at the point halfway between two points, which differ by :math:`(\kappa, \beta)`, the value is the mean of the two. Then it is so for each row, and by that lemma :math:`x_i' \kappa + \beta v = 0` at each finite end of a
+range. An exact failure gives :math:`\beta = 0` from :math:`\log b`, and then :math:`x_i' \kappa = 0` from :math:`\log \varphi`. So either way the equation holds at every finite end, and with an exact failure :math:`\beta = 0`. Every row has a finite end, as it says something, so then :math:`x_i' \kappa = 0` for each, and
+:math:`\kappa = 0` by the full rank. Without one, the hypothesis gives :math:`(\kappa, \beta) = 0`. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
 
 **Theorem 11.** (*exact both ways for these kinds, where every unit entered late too*). *Let the data be of the kind (a) or (b) of Theorem 10, with covariates of full rank. In the coordinates
 used there, let* :math:`\ell` *be continued to* :math:`b = 0`, *or* :math:`q = 0`, *by its limit: the laws there are those with a hazard that is constant in* :math:`v` *for (a), and with a
@@ -753,7 +755,7 @@ in its window. For :math:`\beta > 0`, :math:`c_i` is lowest at :math:`t_i = -x_i
 :math:`x_i' \kappa < 0` and :math:`s_i = r_i`, which is Theorem 6 (b).
 
 So :math:`\ell` has a highest value on the closed half-space, at one point only, by the strict concavity. (On the edge itself it is strictly concave in :math:`\mu` as well.) If every law at the edge adds :math:`-\infty`, that point is inside. If not, the laws at the edge have a best one, by the same argument, and :math:`\ell` has a slope there, 0
-along the edge. A concave function that has at a point of the edge a slope of 0 along it and not above 0 inwards is highest there, so no point inside is as high, by strictness. If the slope inwards is above 0, points inside are higher than every one of the edge.
+along the edge. (Under the normal law with a window open above, :math:`\ell` does not go on past the edge. But near its best point there :math:`\mu > 0` for each such row, so all means of :math:`v^m e^{-\mu v}` are finite, and the slope inwards exists and is linear in the direction.) A concave function that has at a point of the edge a slope of 0 along it and not above 0 inwards is highest there, so no point inside is as high, by strictness. If the slope inwards is above 0, points inside are higher than every one of the edge.
 
 For an Exponential :math:`\ell` is concave in :math:`k` on the whole space, and :math:`\beta = 0`. :math:`\blacksquare`
 
