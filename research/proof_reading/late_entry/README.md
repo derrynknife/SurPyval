@@ -20,3 +20,6 @@ The fit that looks at other shapes and `maximum_check()`, at cea21c437:
 - `worst.py`: one failure among many running, the time of `maximum_check()`.
 - `held.py OUT.json FROM`: parameters held, on two trees; `start.py`,
   `start2.py`: where the start of a Weibull is refused (at 0d23cb541).
+- `own_class.py new.json all LAW...` (`ours` for another tree),
+  `own_class_sum.py`, `own_class_time.py`: data that a theorem about ours
+  refuses, by our classes and by a user's (at f9f9ffb0a).
