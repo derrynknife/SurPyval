@@ -248,7 +248,8 @@ def test_a_ceiling_holds_between_its_points():
     rng = np.random.default_rng(20277)
     for _ in range(200):
         # (a quadratic and a convex part: it bends down by K at most)
-        K, a, b, c = rng.uniform(0, 3), *rng.normal(size=3)
+        K = rng.uniform(0, 3)
+        a, b, c = rng.normal(size=3)
         lo, hi = np.sort(rng.uniform(-2, 2, 2))
         x = np.linspace(lo, hi, 101)
         f = -0.5 * K * x**2 + a * x + abs(b) * np.exp(c * x)
