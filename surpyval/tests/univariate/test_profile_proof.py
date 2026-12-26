@@ -591,7 +591,9 @@ def test_whether_there_is_a_maximum_is_known_without_a_fit():
             else:
                 assert found.reason
             if found.exists is False:
-                assert state in ("refused", "no finite maximum")
+                # (or a peak short of the limit that does better)
+                short = ("refused", "no finite maximum", "local maximum")
+                assert state in short
     assert said[True] >= 35 and said[False] >= 3
 
 
