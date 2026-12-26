@@ -2644,7 +2644,7 @@ state = "Fit argued for most data: any censoring, with or without left truncatio
 table = "covariates"
 models = "The other parametric additive hazards models"
 needs = "*None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure ([[proofs/additive_distributional: Theorem A1; proofs/additive_distributional: Theorem A11]]). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) ([[proofs/additive_distributional: Theorem A3]])"
-state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is ([[proofs/additive_weibull: Theorem 6; proofs/additive_weibull: Theorem 10]]). Else open"
+state = "Known, and said (``\"local maximum\"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is ([[proofs/additive_weibull: Theorem 6; proofs/additive_weibull: Theorem 10]]), with late entry too ([[proofs/additive_weibull: Theorem 17]]). Else open"
 
 [[line]]
 table = "covariates"

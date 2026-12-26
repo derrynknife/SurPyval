@@ -259,3 +259,28 @@ def test_what_is_a_peak():
     for shape in (1.9, 2.1):
         level, there = _other_shapes.value(rows, shape)
         assert not _other_shapes.is_peak(rows, there, level)
+
+
+@pytest.mark.parametrize("law", [sp.Weibull, sp.Gompertz])
+def test_the_work_of_a_check_is_bounded(law):
+    # One failure among many running: no number of ranges tried so far has
+    # settled these (20,000 took minutes)
+    x = [5.913, 6.771, 6.163, 8.268, 4.644, 4.59, 6.019]
+    e = [4.0108, 5.8265, 1.7768, 7.2329, 2.5362, 3.0399, 3.0252]
+    Z = np.array([0.25, 1.01, 1.07, 0.27, -0.05, 0.93, 0.41])[:, None]
+    model = _fit(x, Z, [1] * 6 + [0], e, law=law)
+    found = _shape_ceiling.check_shapes(model)
+    assert found.gap is None and found.ranges < _shape_ceiling.RANGES + 65
+    answer = model.maximum_check()
+    assert answer.status in ("not known", "exists")
+    assert "the work ran out" in answer.why
+
+
+def test_many_units_are_given_fewer_ranges():
+    def most(n):
+        ones = np.ones(n)
+        return _shape_ceiling._most(
+            _shape_ceiling.Rows(ones, ones > 0, ones, ones[:, None])
+        )
+
+    assert _shape_ceiling.RANGES > most(10) > most(1000) > most(10_000) > 150

@@ -44,7 +44,7 @@ Array = npt.NDArray
 #: What the multipliers of the limits cost, in all, in log-likelihood
 _COST = 1e-7
 #: Ranges of shapes looked at before giving up
-RANGES = 20_000
+RANGES = 2_000
 _AT_ONCE = 64
 #: Added to ``e^{s y}`` in the limits at large shapes (:func:`_slopes`)
 _FLOOR = 1e-8
@@ -1160,10 +1160,18 @@ def ceiling(
     return Ceiling(max(gap, 0.0), "", None, looked, far)
 
 
+def _most(rows: Rows) -> int:
+    """How many ranges are looked at before giving up: fewer with many units,
+    where each is more work. (A proof takes some 80 to 700. All of these take
+    some 10 to 30 seconds.)"""
+    return int(RANGES / np.sqrt(1.0 + rows.x.size / 100.0))
+
+
 def _cover(search: _Search, K: float, looked: int) -> Ceiling:
     """The highest ceiling of a law's shapes (as ``gap``), each at most
     ``K``, or why not."""
     rows, grid, deep, best = search
+    most = _most(rows)
     S = float(grid[-1])
     waiting = [
         (a, b, _FLOOR if a > deep else 0.0)
@@ -1173,8 +1181,12 @@ def _cover(search: _Search, K: float, looked: int) -> Ceiling:
         now, waiting = waiting[-_AT_ONCE:], waiting[:-_AT_ONCE]
         lo, hi, floor = (np.array([w[j] for w in now]) for j in range(3))
         looked += lo.size
-        if looked > RANGES:
-            return Ceiling(None, "out of steps", float(lo[0]), looked, S)
+        if looked > most:
+            why = (
+                f"the work ran out, after {most} ranges of shapes: a higher "
+                "fit at another shape could not be ruled out"
+            )
+            return Ceiling(None, why, float(lo[0]), looked, S)
         on_h = np.ones((lo.size, rows.x.size))
         on_H = np.ones((lo.size, rows.x.size))
         known = np.zeros(lo.size, dtype=bool)
