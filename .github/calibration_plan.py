@@ -667,7 +667,8 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=9000,
         job_timeout=155,
     ),
-    # 2 minutes, 2, 1, and 5 on four loaded cores.
+    # 46 minutes on four local cores, the nested frailties' coverage 45 of
+    # them beside the others (26 Dec 2026), so twice that.
     Group(
         "growth-frailty",
         (
@@ -679,6 +680,8 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
         ),
+        test_timeout=5400,
+        job_timeout=100,
     ),
     # Two tests, 61 minutes in all on one worker of a busy machine.
     Group(
@@ -1195,8 +1198,9 @@ BY_HAND: tuple[str, ...] = (
 )
 
 
-#: Every study not named above (14 minutes on the 0.31 release run), with
-#: the files above that are split by test.
+#: Every study not named above, with the files above that are split by
+#: test: 59 minutes on four local cores (26 Dec 2026), and stopped at 50
+#: on the weekly run of 19 Dec 2026, so twice that.
 REST = Group(
     "rest",
     (
@@ -1211,7 +1215,7 @@ REST = Group(
             and f not in BY_HAND
         ),
     ),
-    job_timeout=70,
+    job_timeout=120,
     # (the Laplace families' tests of one scenario share its fits)
     shares_fits=True,
 )

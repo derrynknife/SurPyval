@@ -489,9 +489,12 @@ What is not here yet
   their time limits, so they printed no result.
 - **Studies run by hand**, in no hosted run
   (``.github/calibration_plan.py``'s ``BY_HAND``):
-  ``test_coverage_multistate_panel_cycles`` and the equal precision
-  (Nair) lower band of ``test_coverage_nonparametric`` (its recorded
-  result is in the table above).
+  ``test_coverage_multistate_panel_cycles`` and, since v0.36,
+  ``test_coverage_joint_marker_causes``, whose 200 fits had not finished
+  when the weekly run stopped them at 345 minutes (GitHub allows a job
+  six hours). The equal precision (Nair) lower band of
+  ``test_coverage_nonparametric`` was run by hand too (its recorded
+  result is in the table above); from v0.36 it runs weekly.
 - **Studies that print their results in another form**, which the
   script does not read yet: the simulation-based calibration of the
   Bayesian fits (``test_sbc_*``), the Laplace-approximation studies
