@@ -14,3 +14,4 @@ truncated on both sides. They want `PYTHONPATH` set to the checkout to look at.
 - `t.py`: time, with the pieces, rows and boxes.
 - Second look: `many.py` (a window for each unit), `why.py` (where a search
   ended), `peak.py` (is it another peak?), `part.py`, `sum2.py` (the answers).
+- Third look: `mut3.py` breaks what was new in it.
