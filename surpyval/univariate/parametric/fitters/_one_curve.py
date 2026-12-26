@@ -19,8 +19,8 @@ failed between ``p`` and ``q``, in the data because it failed between ``l`` and
     - e^{-v}) ,
 
 ``phi`` being 0 for an end at infinity, and an exact failure :math:`\log k + b
-y` in the place of the second. The ``E`` are kept as logs, as a ``k`` on the way
-to an edge is.
+y` in the place of the second. The ``E`` are kept as logs, as a ``k`` on its
+way to an edge is.
 
 *No best* ``k``. Where every unit that failed did so in a window that is shut
 the likelihood can rise all the way to ``k = 0``, a power law in the windows.
@@ -56,8 +56,9 @@ _A_DECADE = 12
 _ROUNDS, _ACROSS = 11, 9
 #: Members times rows held at once
 _AT_ONCE = 400_000
-#: Steps for the best ``k``, at most
-_STEPS = 60
+#: Steps for the best ``k``, at most, and how close to it (Newton's last step
+#: squares that)
+_STEPS, _CLOSE = 60, 1e-7
 #: What is no dip between two peaks: a share of the log-likelihood's size
 _LEVEL = 1e-10
 
@@ -280,45 +281,52 @@ def _best(curve: Curve, sizes: tuple) -> Array:
     # (every range starts with its window)
     up = ~np.any(before > -np.inf, axis=1)
 
-    def slope(c: Array) -> "tuple[Array, Array]":
-        """What has the sign of the slope, and how that changes."""
+    A, B, W = before, np.where(ranged, across, 0), np.where(shut, window, 0)
+
+    def slope(c: Array, i: Array) -> "tuple[Array, Array]":
+        """What has the sign of the slope at the members ``i``, and how that
+        changes: the log of the gains over the losses, which far up is a
+        line."""
         at = c[:, None]
-        r1, r2 = _slopes(at + np.where(ranged, across, 0.0))
-        w1, w2 = _slopes(at + np.where(shut, window, 0.0))
-        gone = np.exp(np.minimum(at + before, 600.0))
-        gain = np.sum(n * (exact + ranged * r1), axis=1)
-        loss = np.sum(n * (shut * w1 + gone), axis=1)
-        # (of the log of their ratio, which far up is a line)
-        bend = np.sum(n * ranged * r2, axis=1) / gain
-        bend -= np.sum(n * (shut * w2 + gone), axis=1) / loss
-        return np.log(gain) - np.log(loss), bend
+        gone = np.exp(np.minimum(at + A[i], 600.0))
+        gain, more = np.sum(n * exact) * np.ones(len(c)), np.zeros(len(c))
+        loss = lost = np.sum(n * gone, axis=1)
+        if ranged.any():
+            r1, r2 = _slopes(at + B[i])
+            gain = gain + np.sum(n * ranged[i] * r1, axis=1)
+            more = np.sum(n * ranged[i] * r2, axis=1)
+        if shut.any():
+            w1, w2 = _slopes(at + W[i])
+            loss = loss + np.sum(n * shut[i] * w1, axis=1)
+            lost = lost + np.sum(n * shut[i] * w2, axis=1)
+        return np.log(gain) - np.log(loss), more / gain - lost / loss
 
     # From where the largest of the parts is 1, out until the sign changes
-    c = np.zeros(len(before))
-    low, high = np.full(len(c), -np.inf), np.full(len(c), np.inf)
-    step = np.full(len(c), 2.0)
-    done = down | up
+    out = np.where(up, np.inf, np.where(down, -np.inf, 0.0))
+    left = np.flatnonzero(out == 0)
+    c, step = np.zeros(len(left)), np.full(len(left), 2.0)
+    low, high = np.full(len(left), -np.inf), np.full(len(left), np.inf)
     for i in range(_STEPS):
-        g, h = slope(c)
-        low = np.where(g > 0, c, low)
-        high = np.where(g > 0, high, c)
+        if not len(left):
+            break
+        g, h = slope(c, left)
+        low, high = np.where(g > 0, c, low), np.where(g > 0, high, c)
+        held = np.isfinite(low) & np.isfinite(high)
         newton = c - g / np.where(h < 0, h, -1.0)
         inside = (h < 0) & (newton > low) & (newton < high)
-        held = np.isfinite(low) & np.isfinite(high)
         # (where the steps do not close in, halve)
         inside &= held | (np.abs(newton - c) <= 50.0)
         inside &= ~held | (i % 3 < 2) | (high - low < 1e-3)
-        out = np.where(g > 0, c + step, c - step)
+        new = np.where(held, 0.5 * low + 0.5 * high, c + np.sign(g) * step)
+        new = np.where(inside, newton, new)
         step = np.where(held | inside, step, 2.0 * step)
-        middle = np.where(held, 0.5 * low + 0.5 * high, out)
-        new = np.where(inside, newton, middle)
-        done |= (np.abs(new - c) <= 1e-12 * (1.0 + np.abs(c))) | (g == 0)
-        done |= held & (high - low <= 1e-12 * (1.0 + np.abs(c)))
-        c = np.where(done, c, new)
-        if done.all():
-            break
-    c = np.where(up, np.inf, c)
-    return np.where(down, -np.inf, c)
+        near = _CLOSE * (1.0 + np.abs(c))
+        done = (np.abs(new - c) <= near) | (held & (high - low <= near))
+        done |= g == 0
+        out[left] = np.where(g == 0, c, new)
+        left, c, step = left[~done], new[~done], step[~done]
+        low, high = low[~done], high[~done]
+    return out
 
 
 def _grid(curve: Curve) -> Array:
@@ -371,29 +379,33 @@ def params_at(curve: Curve, b: float, log_k: float) -> Array:
 
 
 def every_peak(curve: Curve) -> "list[Top]":
-    """The peaks that are found, the highest first."""
+    """The peaks that are found, the highest first. One alone is given as the
+    grid has it, near its top: a search from there, or the one that a fit has
+    made already, does the rest. (Not one beside a ``b`` without a best
+    ``k``: its top can be over there, and is no peak then.)"""
     b = _grid(curve)
     along = follow(curve, b)
     known = np.isfinite(along.log_k)
     at = _humps(along.value, known)
     if not at:
         return []
-    low, high = b[[i - 1 for i in at]], b[[i + 1 for i in at]]
-    top = np.zeros(len(at), dtype=int)
-    for _ in range(_ROUNDS):
-        part = np.linspace(0.0, 1.0, _ACROSS)
-        fine = low[:, None] + (high - low)[:, None] * part
-        found = follow(curve, fine.ravel())
-        value = found.value.reshape(fine.shape)
-        log_k = found.log_k.reshape(fine.shape)
-        top = np.clip(np.argmax(value, axis=1), 1, _ACROSS - 2)
-        each = np.arange(len(at))
-        low, high = fine[each, top - 1], fine[each, top + 1]
+    tops, log_k, value = b[at], along.log_k[at], along.value[at]
+    if len(at) > 1 or not (known[at[0] - 1] and known[at[0] + 1]):
+        low, high = b[[i - 1 for i in at]], b[[i + 1 for i in at]]
+        each, part = np.arange(len(at)), np.linspace(0.0, 1.0, _ACROSS)
+        for _ in range(_ROUNDS):
+            fine = low[:, None] + (high - low)[:, None] * part
+            found = follow(curve, fine.ravel())
+            values = found.value.reshape(fine.shape)
+            top = np.clip(np.argmax(values, axis=1), 1, _ACROSS - 2)
+            low, high = fine[each, top - 1], fine[each, top + 1]
+        tops, value = fine[each, top], values[each, top]
+        log_k = found.log_k.reshape(fine.shape)[each, top]
     out = []
-    for j, i in enumerate(top):
-        params = params_at(curve, float(fine[j, i]), float(log_k[j, i]))
-        if np.isfinite(log_k[j, i]) and np.all(np.isfinite(params)):
-            out.append(Top(params, float(value[j, i])))
+    for one, c, v in zip(tops, log_k, value):
+        params = params_at(curve, float(one), float(c))
+        if np.isfinite(c) and np.all(np.isfinite(params)):
+            out.append(Top(params, float(v)))
     return sorted(out, key=lambda one: -one.log_likelihood)
 
 

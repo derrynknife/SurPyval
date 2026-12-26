@@ -1,0 +1,282 @@
+"""Every peak of a likelihood with one best second parameter at each value of
+the first (``fitters/_one_curve``, ``Parametric.other_peaks``, #2390)."""
+
+import json
+import warnings
+
+import mpmath as mp
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import _one_curve as oc
+
+inf = np.inf
+
+#: Three peaks (``docs/proofs/counting_peaks.rst``, Theorem 7)
+THREE = {
+    "x": [[5, 5], [10, 10], [10, 10], [150, 150], [5, 250], [5, 250]]
+    + [[5, 5], [10, 10]],
+    "c": [-1, -1, -1, -1, 2, 2, 1, 1],
+    "n": [2, 20, 4, 60, 12, 7, 65, 30],
+    "tl": [0, 0, 0, 0, 0, 2, 2, 2],
+    "tr": [600, 30, 600, 600, 600, inf, inf, inf],
+}
+PEAKS = [
+    ((36.23, 0.906), -41.7386),
+    ((679.5, 0.1289), -42.4289),
+    ((11.236, 4.578), -46.5590),
+]
+
+
+def _built(K, R, N):
+    """``K`` peaks (Theorem 8): a chance of 0.9 by the age 100, and windows
+    about it, each narrower by ``R``."""
+    data = {"x": [100, 100], "c": [-1, 1], "tl": [0, 0], "tr": [inf, inf]}
+    data["n"] = [round(0.9 * N), N - round(0.9 * N)]
+    for j in range(1, K + 1):
+        s = float(R) ** -j
+        for c in (-1, 1):
+            row = (100, c, 10, 100 * np.exp(-s), 100 * np.exp(9 * s))
+            for name, v in zip(("x", "c", "n", "tl", "tr"), row):
+                data[name].append(v)
+    return data
+
+
+def _quietly(fit, *args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fit(*args, **kwargs)
+
+
+def test_three_peaks_are_found_and_told():
+    with pytest.warns(UserWarning, match="nearly as well") as said:
+        model = sp.Weibull.fit(**THREE)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert "alpha = 36.23, beta = 0.9058" in text
+    assert "alpha = 679.5, beta = 0.1289" in text and "0.69 lower" in text
+    # (the third is 4.8 lower, outside the region)
+    assert "more" not in text.split("lower")[1].split(".")[0]
+    found = [(model.params, -model.neg_ll())]
+    found += [(p.params, found[0][1] - p.below) for p in model.other_peaks]
+    assert len(found) == 3
+    for (params, value), (known, height) in zip(found, PEAKS):
+        np.testing.assert_allclose(params, known, rtol=5e-4)
+        assert value == pytest.approx(height, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "K, R, N, best",
+    [(3, 40, 2000, -711.5062), (5, 40, 5000, -1734.4780)]
+    + [(7, 20, 9000, -3082.0494)],
+)
+def test_as_many_peaks_as_were_built(K, R, N, best):
+    model = _quietly(sp.Weibull.fit, **_built(K, R, N))
+    assert -model.neg_ll() == pytest.approx(best, abs=1e-4)
+    assert len(model.other_peaks) == K - 1
+    below = [p.below for p in model.other_peaks]
+    assert below == sorted(below) and below[0] > 0
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel"])
+def test_two_peaks_near_and_far(name):
+    # The same data on the log of the age
+    data = dict(THREE)
+    if name == "Gumbel":
+        with np.errstate(divide="ignore"):
+            for k in ("x", "tl", "tr"):
+                data[k] = np.log(np.asarray(data[k], dtype=float))
+    model = _quietly(getattr(sp, name).fit, **data)
+    below = [p.below for p in model.other_peaks]
+    np.testing.assert_allclose(below, [0.69035, 4.82048], atol=1e-4)
+
+
+def test_the_mirror_image():
+    # A GumbelLEV on -y is a Gumbel on y
+    y = {k: np.asarray(THREE[k], dtype=float) for k in ("x", "tl", "tr")}
+    with np.errstate(divide="ignore"):
+        y = {k: np.log(v) for k, v in y.items()}
+    c = np.array(THREE["c"])
+    one = _quietly(sp.Gumbel.fit, **y, c=c, n=THREE["n"])
+    other = _quietly(
+        sp.GumbelLEV.fit,
+        x=-y["x"][:, ::-1],
+        c=np.where(np.abs(c) == 1, -c, c),
+        n=THREE["n"],
+        tl=-y["tr"],
+        tr=-y["tl"],
+    )
+    np.testing.assert_allclose(other.params, one.params * [-1, 1], rtol=1e-4)
+    assert len(other.other_peaks) == len(one.other_peaks) == 2
+    for a, b in zip(one.other_peaks, other.other_peaks):
+        np.testing.assert_allclose(b.params, a.params * [-1, 1], rtol=1e-4)
+        assert a.below == pytest.approx(b.below, abs=1e-6)
+
+
+def test_a_gompertz_with_two_peaks():
+    # counting_peaks.rst: at the growths -0.05151 and 0.00067
+    x = [1, 2, 2, 6, 19, 21, 28, 50]
+    model = _quietly(sp.Gompertz.fit, x, tr=200)
+    at = [model.params[0], *(p.params[0] for p in model.other_peaks)]
+    np.testing.assert_allclose(sorted(at), [-0.05151, 0.00067], atol=1e-5)
+
+
+@pytest.mark.parametrize("name", list(oc.FAMILIES))
+@pytest.mark.parametrize("kind", ["exact", "mixed", "looked at once"])
+def test_the_likelihood_is_the_package_s(name, kind):
+    rng = np.random.default_rng([2390, list(oc.FAMILIES).index(name)])
+    x = np.sort(rng.uniform(1.0, 9.0, 12))
+    c = {"exact": [0], "mixed": [0, 1, 2, -1], "looked at once": [-1, 1]}
+    c = np.resize(c[kind], 12)
+    X = np.c_[x, np.where(c == 2, x + 0.7, x)]
+    data = sp.SurpyvalData(
+        x=X,
+        c=c,
+        tl=np.resize([-inf, x[0] / 2], 12),
+        tr=np.resize([11, inf], 12),
+    )
+    dist = getattr(sp, name[:-1])
+    curve = oc.curve_of(dist, data)
+    assert curve is not None
+    slopes = [0.3, 2.0, 9.0] + [-3.0, 0.0] * (name == "Gompertz_")
+    for b in slopes:
+        best = oc.follow(curve, b)
+        for off in (0.0, -1.0, 0.8):
+            log_k = best.log_k + off if np.isfinite(best.log_k[0]) else [off]
+            value = oc.likelihood(curve, b, log_k)[0]
+            params = oc.params_at(curve, b, float(log_k[0]))
+            own = -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
+            assert value == pytest.approx(own, rel=1e-9, abs=1e-9)
+            assert value <= best.value[0] + 1e-9
+
+
+def test_far_out_against_60_digits():
+    # The one curve at slopes at which the terms are e^1000 and more
+    data = _built(3, 40, 2000)
+    curve = oc.curve_of(sp.Weibull, sp.SurpyvalData(**data))
+    b = np.array([1e-4, 3.0, 2e3, 1e5])
+    along = oc.follow(curve, b)
+    with mp.workdps(60):
+        for slope, log_k, value in zip(b, along.log_k, along.value):
+            s, c = mp.mpf(float(slope)), mp.mpf(float(log_k))
+
+            def E(low, high, span):
+                if span == 0:
+                    return mp.mpf(0)
+                if high == inf:
+                    return mp.inf
+                v = s * mp.mpf(float(span))
+                share = mp.mpf(1) if low == -inf else -mp.expm1(-v)
+                return mp.exp(c + s * mp.mpf(float(high))) * share / s
+
+            def phi(v):
+                return mp.mpf(0) if v == mp.inf else mp.log(-mp.expm1(-v))
+
+            total = mp.mpf(curve.density)
+            for i in range(len(curve.n)):
+                l, p, q, r = (float(v[i]) for v in curve[:4])
+                before, across, window = (float(v[i]) for v in curve[4:7])
+                total += float(curve.n[i]) * (
+                    phi(E(p, q, across))
+                    - phi(E(l, r, window))
+                    - E(l, p, before)
+                )
+            assert float(total) == pytest.approx(value, abs=1e-6)
+
+
+def test_no_best_value_is_no_peak():
+    # The power law in the windows is the best: k falls to 0
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    tr = np.full(6, 6.5)
+    curve = oc.curve_of(sp.Weibull, sp.SurpyvalData(x=x, tr=tr))
+    along = oc.follow(curve, np.logspace(-3, 1, 60))
+    edge = np.isneginf(along.log_k)
+    assert edge.any() and np.isfinite(along.value[edge]).all()
+    for top in oc.every_peak(curve):
+        assert np.all(np.isfinite(top.params))
+
+
+def test_lr_bounds_that_leave_a_piece_out():
+    model = _quietly(sp.Weibull.fit, **THREE)
+    with pytest.warns(UserWarning, match="leaves out") as said:
+        bound = model.cb(100, method="lr")
+    np.testing.assert_allclose(bound, [0.0138, 0.1783], atol=1e-4)
+    assert "0.95 likelihood-ratio bound on sf" in str(said[0].message)
+    # At 100 the other peak has a sf of 0.458
+    assert "0.4578" in str(said[0].message)
+    # one-sided on the side where the other peak is, and on the other
+    with pytest.warns(UserWarning, match="leaves out"):
+        model.cb(100, method="lr", bound="upper")
+    with pytest.warns(UserWarning, match="leaves out"):
+        model.param_cb("beta", method="lr")
+    with pytest.warns(UserWarning, match="leaves out"):
+        model.quantile_cb(0.1, method="lr")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.cb(100, method="lr", bound="lower")
+        # (a test of a level at which that peak is rejected)
+        model.cb(100, method="lr", alpha_ci=0.4)
+        model.cb(100, method="wald")
+
+
+def test_a_saved_model_and_another_unit():
+    model = _quietly(sp.Weibull.fit, **THREE)
+    back = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    slower = model.rescale_time(10)
+    assert len(back.other_peaks) == len(slower.other_peaks) == 2
+    for a, b, c in zip(
+        model.other_peaks, back.other_peaks, slower.other_peaks
+    ):
+        assert a.params.tolist() == b.params.tolist() and a.below == b.below
+        np.testing.assert_allclose(c.params, a.params / [10, 1])
+        assert c.below == a.below
+
+
+@pytest.mark.parametrize("w", [0.5, 4.0])
+def test_weights(w):
+    model = _quietly(sp.Weibull.fit, **THREE)
+    weighted = _quietly(sp.Weibull.fit, **THREE, w=np.full(8, w))
+    for a, b in zip(model.other_peaks, weighted.other_peaks):
+        assert b.below == pytest.approx(w * a.below, rel=1e-6)
+
+
+def test_who_is_not_asked(monkeypatch):
+    def never(*args):
+        raise AssertionError("asked")
+
+    monkeypatch.setattr(oc, "curve_of", never)
+    # One peak is proven already
+    assert sp.Weibull.fit([1, 2, 3, 4], c=[0, 1, 0, 1]).other_peaks == []
+    assert sp.Weibull.fit([2, 3, 4, 5], tl=1).other_peaks == []
+    # Not covered
+    x, tr = [1.0, 2, 3, 4, 6], 9
+    for fit in (
+        lambda: sp.Weibull.fit(x, tr=tr, fixed={"beta": 1.2}),
+        lambda: sp.Weibull.fit(x, tr=tr, lfp=True),
+        lambda: sp.Weibull.fit(x, tr=tr, offset=True),
+        lambda: sp.Weibull.fit(x, tr=tr, hr=2.0),
+    ):
+        assert _quietly(fit).other_peaks == []
+
+
+def test_a_search_that_fails_leaves_the_fit(monkeypatch):
+    x, tr = [1.0, 2, 3, 4, 6], 30
+    model = sp.Weibull.fit(x, tr=tr)
+
+    def fails(curve):
+        raise FloatingPointError("no")
+
+    monkeypatch.setattr(oc, "every_peak", fails)
+    again = sp.Weibull.fit(x, tr=tr)
+    assert again.params.tolist() == model.params.tolist()
+
+
+def test_refits_take_the_highest_peak_and_say_nothing():
+    model = _quietly(sp.Weibull.fit, **THREE)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*nearly as well.*")
+        low, high = model.cb(
+            100, method="bootstrap", n_boot=40, random_state=1
+        )
+    assert low < model.sf(100) < high
