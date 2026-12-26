@@ -27,7 +27,7 @@
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Gompertz
-     - Fit shown to be the best (argued)
+     - Fit shown to be the best (written, not read: :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`)
      - Open
      - Open
    * - Uniform (failures only)

@@ -2430,26 +2430,68 @@ cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "
 table = "without"
 models = "InverseGaussian"
 families = ["InverseGaussian"]
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.none.failures]
+existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
+
+[line.proofs.none.running]
+existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
+
+[line.proofs.none.mixed]
+existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
+
+[line.proofs.none.inspected]
+existence = ["proofs/gamma_beta_gompertz: Theorem 4"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 14"]
 
 [[line]]
 table = "without"
 models = "Gamma, Beta"
 families = ["Gamma", "Beta"]
 notes = {inspected = "but for a Beta without failures at two different ages"}
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[line.proofs.none.failures]
+existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
+
+[line.proofs.none.running]
+existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
+
+[line.proofs.none.mixed]
+existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
+
+[line.proofs.none.inspected]
+existence = ["proofs/gamma_beta_gompertz: Theorem 2"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 15"]
 
 [[line]]
 table = "without"
 models = "Gompertz"
 families = ["Gompertz"]
-proofs.existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.none.failures]
+existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.none.running]
+existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.none.mixed]
+existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.none.inspected]
+existence = ["proofs/gamma_beta_gompertz: Theorem 3"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12"]
 
 [[line]]
 table = "without"
@@ -2532,10 +2574,21 @@ cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mo
 table = "with"
 models = "Gompertz"
 families = ["Gompertz"]
-proofs.fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
 cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
 cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
 cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+
+[line.proofs.left.failures]
+fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.left.running]
+fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.left.mixed]
+fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
+
+[line.proofs.left.inspected]
+fit = ["proofs/gamma_beta_gompertz: Theorem 12"]
 
 [[line]]
 table = "with"

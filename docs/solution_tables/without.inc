@@ -22,20 +22,20 @@
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
    * - InverseGaussian
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
+     - Condition checked (written, not read: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 14 </proofs/gamma_beta_gompertz>`)
    * - Gamma, Beta
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued) (but for a Beta without failures at two different ages)
+     - Condition checked (written, not read: :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 15 </proofs/gamma_beta_gompertz>`) (but for a Beta without failures at two different ages)
    * - Gompertz
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition checked (argued); fit shown to be the best (argued)
-     - Condition mostly checked (argued); fit shown to be the best (argued)
+     - Condition checked (written, not read: :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`)
+     - Condition checked (written, not read: :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`)
+     - Condition mostly checked (written, not read: :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (written, not read: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`)
    * - GeneralizedGamma
      - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
      - Open
