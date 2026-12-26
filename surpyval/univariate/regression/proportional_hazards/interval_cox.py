@@ -194,6 +194,11 @@ if TYPE_CHECKING:
 #: The profile likelihood's second differences step ``PROFILE_STEP /
 #: sqrt(N)`` standard deviations of each covariate.
 PROFILE_STEP = 1.0
+#: The Newton decrement those points are solved to, as in ``CoxPH``'s full
+#: likelihood: next to nothing beside differences of about 0.5 at that step.
+#: (Where a last hazard is best infinite a search gains less and less, and
+#: 1e-12 took hundreds of steps.)
+PROFILE_TOL = 1e-9
 #: The covariance methods.
 COVARIANCE_METHODS = ("profile", "bootstrap")
 
@@ -350,7 +355,9 @@ class _Fit:
 
     def profile_value(self, beta: npt.NDArray) -> float:
         with np.errstate(all="ignore"):
-            return profile(self.lik, beta, self.solution.d).value
+            return profile(
+                self.lik, beta, self.solution.d, tol=PROFILE_TOL
+            ).value
 
     def schur(self) -> npt.NDArray:
         """The information of the coefficients with the baseline's
