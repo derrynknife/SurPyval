@@ -225,9 +225,7 @@ P(w \le -l)`, and :math:`l / b` is bounded, so it is bounded below.
 The sum grows as :math:`\sum_{n_g \ge 1} (n_g - 1) \log b`.
 :math:`\blacksquare`
 
-Between Theorems 2 and 3, without a direction, are the data where every event is
-at the end of its window, and no cluster has two or more with all of them at its
-last :math:`v`. They are open.
+Theorems 19 to 22 are on the data between Theorems 2 and 3.
 
 **Theorem 4** (inverse Gaussian, exact). *Let something be watched from age 0 if
 the process is a power law. There is a best answer if and only if there is no
@@ -868,12 +866,337 @@ integral over :math:`y` is of the exponential of a function concave in
 shared gamma frailty, and Theorem 7 shows two peaks in that part of its range;
 whether the whole likelihood keeps both as peaks is not proven.
 
+Every event at an end
+---------------------
+
+Theorems 2 and 3 leave out the data in which every event is at the very end of
+its window. Here the covariates are the same all through a cluster. Let
+:math:`v_g` be the last :math:`v` watched in cluster :math:`g`, :math:`I_g` the
+number of its windows that end there, :math:`\ell` the shortest of all those
+windows (infinite where they are from age 0 on a power law), and
+:math:`x_g = (1, z_g)`. Let :math:`E` be the clusters with an event.
+
+**Theorem 19** (enough, gamma and log-normal). *Let there be no direction, let
+some event be before* :math:`v_g` *in its cluster, and for a power law let
+something be watched from age 0. Then there is a best answer, with a finite
+variance.*
+
+*Proof.* It is enough that Lemma 5 holds, for then the proof of Theorem 2 does.
+For :math:`b < 0`, and at bounded :math:`b`, the terms are bounded as there. For
+:math:`b \ge 0` compare an event at :math:`v_e` with a window of its cluster that
+ends at :math:`v_g`, of length :math:`\ell_g`; as the covariates are the same, its
+term is at most :math:`-b (v_g - v_e) - \log \int_0^{\ell_g} e^{-b s} ds \le
+-b (v_g - v_e) + \log^+ b + C`. One of the :math:`v_g - v_e` is above 0.
+:math:`\blacksquare`
+
+What is left is every event at the :math:`v_g` of its cluster. With two or more
+in one cluster there is no best answer (Theorem 3). So let each cluster have one
+event at most, :math:`m` in all.
+
+**Theorem 20** (gamma, exact). *Let there be no direction, let every event be at
+the* :math:`v_g` *of its cluster, with one at most to a cluster, and for a power
+law let something be watched from age 0. Let*
+
+.. math::
+
+    T = \min_\eta \Big\{ \sum_g (v_g + x_g \cdot \eta)_+ \; : \;
+    v_e + x_e \cdot \eta \ge 0 \text{ for } e \in E \Big\} , \qquad
+    B = -m \log \frac Tm - m - \sum_{e \in E} \log I_e .
+
+*There is a best answer if and only if* :math:`L \ge B` *at some point. If every
+window is from age 0 on a power law and every* :math:`I_g = 1`, *then*
+:math:`L < B` *wherever* :math:`\theta \ge 2 G`.
+
+Without covariates :math:`T` is the sum of :math:`(v_g - v_0)_+` over all the
+clusters, with :math:`v_0` the lowest end of a cluster with an event.
+
+*Proof.* *T is above 0.* It is the value of a linear programme that is bounded
+below, so it is reached. Were it 0, the direction :math:`b = 1` with the reached
+:math:`\eta` would have :math:`w \cdot d = 0` at every event and at most 0
+everywhere watched.
+
+*A ceiling.* Let :math:`b > 0`, :math:`\delta = 1 - e^{-b \ell}` and
+:math:`y_g = \log(\theta I_g \delta / b) + w_g \cdot \phi`, with :math:`w_g` at
+the end :math:`v_g`. Then :math:`\theta A_g \ge e^{y_g}`. As
+:math:`\psi(1, A, \theta) = -(1 + 1/\theta) \log(1 + \theta A)` and
+:math:`\psi(0, A, \theta) = -\log(1 + \theta A) / \theta`,
+
+.. math::
+
+    L \le -m \log \frac{\theta \delta}{b} - \sum_E \log I_e
+    - \sum_E \log(1 + e^{-y_e}) - \frac 1\theta \sum_g (y_g)_+ .
+
+Let :math:`\eta_0` be the lowest :math:`y_e` over :math:`E`, and :math:`T_b` the
+:math:`T` of the ends :math:`v_g + \log I_g / b`. The :math:`(y_g - \eta_0) / b`
+are such ends plus an :math:`x_g \cdot \eta`, and not below 0 on :math:`E`. So
+:math:`\sum_g (y_g - \eta_0)_+ \ge b T_b`.
+
+- :math:`\eta_0 \ge 0`: :math:`\sum (y_g)_+ \ge b T_b + m \eta_0`. The last two
+  sums take off at least :math:`b T_b / \theta + \log(1 + e^{-\eta_0}) + m \eta_0
+  / \theta`. For :math:`\theta \ge 2 m` the last two terms are least at
+  :math:`\eta_0 = \log(\theta / m - 1)`, where they are
+  :math:`H(m / \theta)`, with :math:`H(p) = -p \log p - (1 - p) \log(1 - p)`.
+- :math:`\eta_0 < 0`: :math:`\sum (y_g)_+ \ge b T_b - G |\eta_0|`, and
+  :math:`\log(1 + e^r) - G r / \theta`, whose slope in :math:`r \ge 0` is at least
+  :math:`\frac12 - G / \theta`, is at least :math:`\log 2 \ge H(m / \theta)`
+  for :math:`\theta \ge 2 G`.
+
+So for :math:`\theta \ge 2 G` and :math:`b > 0`
+
+.. math::
+
+    L \le -m \log \frac{\theta \delta}{b} - \frac{b T_b}{\theta}
+    - \sum_E \log I_e - H(m / \theta) .
+    \qquad (*)
+
+As :math:`-m \log t - b T_b / \theta` with :math:`t = \theta / b` is at most
+:math:`-m \log(T_b / m) - m`, this is at most
+:math:`B + m \log(T / T_b) - m \log \delta - H(m / \theta)`. With
+:math:`\delta = 1` and :math:`I_g = 1`, :math:`T_b = T`: the last statement.
+
+*Nothing is above B but at bounded points.* Let :math:`(\phi_k, \theta_k)` be a
+sequence with no bounded part. Where :math:`\theta_k` is bounded,
+:math:`L \to -\infty` by Lemma 4. Where :math:`\theta_k \to \infty` and
+:math:`b_k` is bounded above, the bracket of Lemma 5 is bounded (its proof), and
+:math:`L \to -\infty` as in Theorem 2. Where both tend to infinity,
+:math:`\delta \to 1`, and :math:`T_b \to T`: the value of the programme is a
+convex and finite function of the ends (raise the first coordinate of
+:math:`\eta` to meet any), so continuous. By :math:`(*)`,
+:math:`\limsup L \le B`.
+
+*B is approached.* Take an :math:`\eta` with :math:`v_e + x_e \cdot \eta > 0` on
+:math:`E` and a sum as near to :math:`T` as we like, :math:`\phi = b (\eta, 1)`
+(the slope last) and :math:`\theta = b T / m`. With :math:`s_g = v_g + x_g \cdot
+\eta`, as :math:`b \to \infty` :math:`A_g = (I_g + o(1)) e^{b s_g} / b`. So an
+event adds :math:`-\log(T / m) - \log I_g - m s_g / T + o(1)` and a cluster
+without one :math:`-m (s_g)_+ / T + o(1)`.
+
+So the supremum of :math:`L` is at least :math:`B`. If some point reaches
+:math:`B`, then either the supremum is above :math:`B`, and points near it are
+bounded and :math:`L` reaches it, or it is :math:`B`, and is reached. If none
+does, the supremum is :math:`B` and is not reached. :math:`\blacksquare`
+
+*In the fit.* The best answer exists if the log-likelihood in hand is above
+:math:`B`. It does not if the ceilings of Theorem 9 are below :math:`B` up to some
+:math:`\Theta \ge 2 G`, and :math:`(*)` is from there on. For the second let
+:math:`I` be the largest :math:`I_g`. A shift by :math:`\log I / b` gives
+:math:`b T_b \ge b T - G \log I`. Let :math:`R(\theta)` be the supremum over
+:math:`b > 0` of :math:`-m \log(\theta \delta / b) - b T / \theta`, which is
+concave in :math:`b`, less :math:`-m \log(T / m) - m`; let it be reached at
+:math:`\hat b`. If at :math:`\Theta` both :math:`\hat b \ell \ge \log 2` and
+
+.. math:: R(\Theta) + G \log I / \Theta < H(m / \Theta) ,
+
+then the same holds at every :math:`\theta > \Theta`: :math:`\theta H(m /
+\theta)` rises, as :math:`H` is concave with :math:`H(0) = 0`; and
+:math:`\theta R(\theta)` falls. To see that, write
+:math:`t = \theta / b`: :math:`R` is the supremum over :math:`t` of a number that
+is at most 0 and does not depend on :math:`\theta`, less
+:math:`m \log(1 - e^{-\ell \theta / t})`. At :math:`\hat t = \theta / \hat b`,
+:math:`\hat t - \ell \theta / (e^{\ell \theta / \hat t} - 1) = T / m`; the left
+side rises with :math:`\hat t` and with :math:`\theta`, so :math:`\hat t` falls,
+and :math:`\hat b \ell \ge \log 2` stays. And :math:`-x \log(1 - e^{-x})` falls
+for :math:`x \ge \log 2`. At :math:`b \le 0` (``CoxLewis``) the first bound holds
+with :math:`\delta / b` replaced by :math:`\ell` and without its last sums, so
+that :math:`L \le -m \log(\theta \ell) - \sum_E \log I_e`; that this is below
+:math:`B` at :math:`\Theta` is checked too.
+
+**Theorem 21** (log-normal, exact). *Let the data be as in Theorem 20. Let*
+:math:`B` *be the supremum, over* :math:`\eta` *and* :math:`\rho > 0`, *of the
+log-likelihood of a Normal regression of the ends,*
+
+.. math::
+
+    \sum_{g \in E} \Big[ \log \frac{\varphi(s_g / \rho)}{\rho} - \log I_g \Big] +
+    \sum_{g \notin E} \log \Phi(-s_g / \rho) , \qquad
+    s_g = v_g + x_g \cdot \eta .
+
+*There is a best answer if and only if* :math:`L \ge B` *at some point.*
+
+*Proof.* Let :math:`q = 1 / b`, :math:`\rho = \sqrt \theta / b`, and
+:math:`\eta` be the rest of :math:`\phi` times :math:`q`, with :math:`q \log q`
+added to its first coordinate. If one window of a cluster is from
+:math:`-\infty`, :math:`A_g = e^{s_g / q}`, and the cluster adds the log density
+(with an event) or the log of the chance to be above 0 (without) of
+:math:`-s_g - \rho z + q \epsilon`, taken at 0, with :math:`z` Normal and
+:math:`e^\epsilon` exponential. In general :math:`A_g = e^{(s_g + r_g) / q}` with
+:math:`r_g / q \to \log I_g` as :math:`q \to 0`: the same with :math:`s_g + r_g`,
+and an event's term less :math:`\log I_g + o(1)`.
+
+As in Theorem 20, only sequences with :math:`q \to 0` are left. Let
+:math:`\varepsilon = \max(q, \rho)`. The density is at most
+:math:`C / \varepsilon`. The two parts in units of :math:`\varepsilon` have
+exponential moments up to an order of a half at least, and one of them is of size
+1. So the density at 0 is at most
+:math:`(C / \varepsilon) e^{-|s_g| / C \varepsilon}`, and the chance at most
+:math:`C e^{-(s_g)_+ / C \varepsilon}`.
+
+- :math:`\varepsilon \to \infty`: :math:`L \to -\infty`, as there is an event.
+- :math:`\varepsilon \to 0`: the largest of the :math:`|s_e|` on :math:`E` and the
+  :math:`(s_g)_+` has a least value over :math:`\eta`, above 0, or there would be
+  a direction with :math:`b = 1`. So :math:`L \to -\infty`.
+- :math:`\varepsilon` between two bounds, :math:`|\eta| \to \infty`, and
+  :math:`\eta / |\eta| \to d`. If :math:`x_e \cdot d \ne 0` for an event or
+  :math:`x_g \cdot d > 0` for a cluster without one, :math:`L \to -\infty`.
+  Otherwise :math:`d` with :math:`b = 0` is a direction.
+- All bounded: along a part :math:`\rho` has a limit above 0, and :math:`L` tends
+  to the regression's value there, at most :math:`B`.
+
+Each value of the regression is a limit of :math:`L` in the same way. The end of
+the proof is that of Theorem 20. :math:`\blacksquare`
+
+**Theorem 22** (enough, log-normal). *In Theorem 21 let there be no covariates,
+let every cluster have an event, one window, and be watched from age 0 on a power
+law, and let the ends* :math:`v_g` *not be all the same. If*
+:math:`\sum_g (v_g - \bar v)^3 < 0`, *there is a best answer.*
+
+*Proof.* :math:`B` is reached at the mean :math:`\bar v` and the variance
+:math:`s^2` of the ends. For a small :math:`q` take the point at which
+:math:`-\rho z + q \epsilon` plus its centre has the same mean and variance. Its
+third central moment is :math:`q^3 \mu_3`, with :math:`\mu_3 = -2 \zeta(3) < 0`
+that of :math:`\epsilon`. So its density at :math:`v` is the Normal one times
+:math:`1 + q^3 \mu_3 (\zeta^3 - 3 \zeta) / 6 s^3 + O(q^4)`, with
+:math:`\zeta = (v - \bar v) / s`. As :math:`\sum \zeta_g = 0`,
+
+.. math:: L - B = \frac{q^3 \mu_3}{6 s^6} \sum_g (v_g - \bar v)^3 + O(q^4) ,
+
+which is above 0 for a small :math:`q`. Theorem 21 does the rest.
+:math:`\blacksquare`
+
+``JointFrailty``
+----------------
+
+A unit's recurrent events have the intensity of a power law times :math:`e^w`,
+and its terminal event at the age :math:`t` the hazard of a Weibull law of the
+shape :math:`k` times :math:`e^{\alpha w}`. :math:`w` is Normal with mean 0 and
+variance :math:`\theta`. There are no covariates, every unit is watched from age
+0, and *every unit's terminal event is seen*. Let :math:`y_g` be the log of its
+age. Write :math:`w = \sigma z`, :math:`q = 1 / k` and
+:math:`\rho = \alpha \sigma / k`, with :math:`\sigma` of either sign.
+
+Let :math:`P_0` be the best log-likelihood of the recurrent events alone as a
+power law without a frailty, and :math:`P_1` that with the covariate
+:math:`y_g`. Let :math:`N` be the best log-likelihood of the terminal ages as
+log-normal ones, and :math:`\Lambda` the supremum of that with a log-normal
+frailty of their own, over :math:`\rho`, :math:`q > 0` and the scale.
+
+**Theorem 23** (exact). *Let some recurrent event be before the end of its unit,
+let the recurrent events with the covariate* :math:`y_g` *have no direction, and
+let the* :math:`y_g` *not be all the same. There is a best answer if and only if
+some point reaches the larger of* :math:`B = P_1 + N` *and* :math:`B' = P_0 +
+\Lambda`.
+
+*Proof.* Per unit of log age, with the terminal scale's log :math:`c`, a unit adds
+
+.. math::
+
+    \log \int \varphi(z) R_g(\sigma z) \frac 1q
+    f\Big( \frac{y_g - c + \rho z}{q} \Big) dz , \qquad
+    R_g(w) = e^{S_g \cdot \phi + n_g w - A_g(\phi) e^w} , \quad
+    f(e) = e^{e - e^e} .
+
+:math:`f \le 1/e` is the density of :math:`\epsilon` above. Where
+:math:`n_g \ge 1`, both :math:`\sup_w R_g` and :math:`\int R_g \, dw` are a
+constant times :math:`e^{S_g \cdot \phi} A_g^{-n_g}`, and :math:`R_g \le 1` where
+:math:`n_g = 0`. By Lemma 5 the products of these over the units are bounded in
+:math:`\phi`. Take a sequence along which :math:`L` is bounded below.
+
+*The terminal part.* So :math:`L \le C + \sum_g \log` of the density of
+:math:`c - \rho z + q \epsilon` at :math:`y_g`. With
+:math:`\varepsilon = \max(q, |\rho|)` it is bounded as in Theorem 21. As the
+:math:`y_g` differ, :math:`\varepsilon` lies between two bounds above 0 and
+:math:`c` is bounded.
+
+*The recurrent part,* :math:`|\sigma| q \to \infty`. In a unit with an event use
+:math:`f / q \le 1 / e q` and :math:`\int R_g(\sigma z) dz = \int R_g / |\sigma|`.
+It adds :math:`-\log |\sigma| q` to a bounded sum: :math:`L \to -\infty`.
+
+*The same with* :math:`\sigma q` *bounded and* :math:`(\phi, \sigma)` *not.* As
+:math:`x^m e^{-x} \le C`, :math:`R_g(\sigma z) \le C e^{S_g \cdot \phi - m \log
+A_g + (n_g - m) \sigma z}` for :math:`m \ge 0`. If :math:`\sigma` is bounded,
+the integral of :math:`e^{(n_g - m) \sigma z}` is too: against
+:math:`f / q \le 1 / e q` if :math:`q` is bounded below, and otherwise in the
+variable :math:`\epsilon`, with :math:`dz = q \, d\epsilon / |\rho|`. If
+:math:`\sigma` is not, :math:`q \to 0`, :math:`|\rho|` is bounded below, and with
+:math:`z = z_g + q \epsilon / \rho`, :math:`z_g = (c - y_g) / \rho`, the integral
+is at most :math:`C e^{(n_g - m) \sigma z_g} \Gamma(1 + (n_g - m) \sigma q /
+\rho)`. The last is bounded if :math:`m \le n_g + c'` with a small
+:math:`c' > 0`. In both cases what is left is the bound in the proof of Lemma 4
+for the recurrent events with the covariate :math:`z_g` and its coefficient
+:math:`\sigma` (which is bounded in the first case, so that the direction there
+has none). A direction with :math:`z_g` is one with :math:`y_g`. There is none,
+so :math:`L \to -\infty`.
+
+*What is left* is bounded. Take a part that converges. The recurrent shape does
+not tend to 0, as in Theorem 2. If :math:`q \to 0`, then :math:`\rho` tends to a
+number other than 0, :math:`z` to :math:`z_g`, and :math:`L` to
+
+.. math:: \sum_g \log \frac{\varphi(z_g)}{|\rho|} + \sum_g \log R_g(\sigma z_g) ,
+
+the log-likelihood of a Normal law of the :math:`y_g` plus that of the recurrent
+events with a covariate linear in :math:`y_g`: at most :math:`B`, and
+:math:`B` is its highest value, as the two share no parameter that is not free in
+each. If :math:`q` and :math:`\rho` stay off 0 and :math:`\sigma \to 0`,
+:math:`L` tends to the log-likelihood of the recurrent events without a frailty
+plus that of the terminal ages with one: at most :math:`B'`. Otherwise the limit
+is a point of the model, where :math:`L` is continuous. Both suprema are limits of
+:math:`L` at points of the model. The end is that of Theorem 20.
+:math:`\blacksquare`
+
+**Theorem 24** (enough). *Let* :math:`\mu_g` *be the expected counts of the best
+fit of the recurrent events with the covariate* :math:`y_g`, *whose coefficient is
+not 0. If*
+
+.. math:: \sum_g (n_g - \mu_g)^2 > \sum_g \mu_g ,
+
+*some point is above* :math:`B`. *There is then a best answer, but for the case
+that* :math:`\Lambda` *is reached at a* :math:`\rho \ne 0` *with*
+:math:`\sum_g (n_g - A_g) E[z \mid y_g] = 0`, :math:`A_g` *being the expected
+counts of the best fit without the covariate.*
+
+*Proof.* *Next to B.* Let :math:`h_g(z) = \varphi(z) R_g(\sigma z)` at the best
+point of :math:`B`. For a small :math:`q` keep that point but for the scale, which
+moves to take off the mean of :math:`q \epsilon`. The variance of
+:math:`\epsilon` is :math:`\pi^2 / 6`, so
+
+.. math::
+
+    L - B = \frac{\pi^2 q^2}{12 \rho^2} \sum_g \frac{h_g''(z_g)}{h_g(z_g)}
+    + O(q^3) .
+
+:math:`h'' / h = (\log h)'^2 + (\log h)''`, with :math:`(\log h_g)' = -z_g +
+\sigma (n_g - \mu_g)` and :math:`(\log h_g)'' = -1 - \sigma^2 \mu_g`. At the best
+point :math:`\sum z_g^2 = G`, and :math:`\sum z_g (n_g - \mu_g) = 0`, the score of
+the covariate. So the sum is :math:`\sigma^2 \sum_g [(n_g - \mu_g)^2 - \mu_g] >
+0`.
+
+*Next to B'.* If :math:`\Lambda` is not reached, it is a limit with
+:math:`q \to 0` (the terminal part above), so :math:`\Lambda = N` and
+:math:`B' = P_0 + N \le B`. If it is reached at :math:`\rho = 0`, :math:`B'` is
+reached at a variance of 0. If at a :math:`\rho \ne 0`, the slope of :math:`L` in
+:math:`\sigma` there is :math:`\sum_g (n_g - A_g) E[z \mid y_g]`. Where it is not
+0 a small :math:`\sigma` of its sign is a point of the model above :math:`B'`. In
+each case Theorem 23 gives a best answer. :math:`\blacksquare`
+
+In words: with every unit followed to its terminal event, there is a best answer
+where the counts differ more than Poisson counts would from what the units'
+terminal ages lead one to expect. The converse is not proven: where they differ
+less, :math:`L` is below :math:`B` next to it, and may be above it elsewhere.
+
+:math:`E[z \mid y]` is monotone in :math:`y`, as :math:`f` has a log-concave
+density. So by summation by parts the slope is not 0 where the partial sums of
+:math:`n_g - A_g`, in the order of the :math:`y_g`, are never of both signs; they
+end at 0. The package asks for that.
+
 What is not proven
 ------------------
 
-- *Gamma and log-normal*: data where every event is at the end of its window, and
-  Theorem 3 does not apply. ``CauseSpecificFrailty`` and nested frailty: the
-  converses of Theorems 14 and 18.
+- *Gamma and log-normal*: data where every event is at the end of its window and
+  the covariates change within a cluster; for the gamma and the log-normal, a
+  condition for Theorems 20 and 21 in the ages alone (it is decided for each
+  sample, by the ceilings, for the gamma, and not for the log-normal but where
+  Theorem 22 does). ``CauseSpecificFrailty`` and nested frailty: the converses of
+  Theorems 14 and 18.
 - *A power law with everything watched late*: a condition in the ages alone for
   Theorem 5. It is decided for each sample, by the ceilings.
 - *Peaks*: the most there can be, for any of these models; whether there can be
@@ -885,10 +1208,10 @@ What is not proven
   Lemma 2 does not hold as it stands.
 - ``JointFrailty``: at given :math:`\theta` and :math:`\alpha` the log-likelihood
   is concave in the rest, by the proof of Lemma 2, as
-  :math:`e^{\alpha w + l}` is convex in :math:`(w, l)`. No condition on the data
-  is proven, nor any ceiling over :math:`\theta` and :math:`\alpha`. Without a
-  bound on the terminal shape there may be no best answer: as it runs off with
-  :math:`\alpha`, the terminal ages tend to a log-normal law.
+  :math:`e^{\alpha w + l}` is convex in :math:`(w, l)`. Not proven: any condition
+  where some terminal events are not seen, with covariates, with late entry or
+  with a gamma frailty; that data have no best answer, for any sample; and a
+  ceiling over :math:`\theta` and :math:`\alpha`.
 - ``SplineNHPP`` *with late entry, or covariates that change*: the start of a
   window gives back :math:`e^{s}`, which is convex.
 - *Rounding*: the allowances above are estimates.
