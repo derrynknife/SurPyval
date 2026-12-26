@@ -7,7 +7,7 @@ import warnings
 
 import numpy as np
 import pytest
-from autograd import grad
+from autograd import grad, hessian
 
 import surpyval as sp
 from surpyval.univariate.parametric import _since_entry
@@ -185,3 +185,48 @@ def test_a_late_unit_does_not_ruin_a_fit(entry):
         model = sp.Gumbel.fit(x, c=c, tl=[*before, entry])
     assert model.params == pytest.approx([5.63609, 0.79238], abs=1e-3)
     assert model.neg_ll() == pytest.approx(5.341178, abs=1e-5)
+
+
+@pytest.mark.parametrize("kind", ["", "PH", "AFT", "PO"])
+@pytest.mark.parametrize(
+    "name, own",
+    [
+        ("Gumbel", (5.0, 2.04)),
+        ("Weibull", (4.0, 4.9)),
+        ("Gompertz", (0.52, 1e-3)),
+    ],
+)
+def test_both_forms_agree_where_one_takes_over(name, own, kind, monkeypatch):
+    """The sum of the windows is some 1e5 here. Its value, slope and second
+    derivatives are of the one form, whichever, and are those of the other."""
+    data, dist = data_of(ROWS + MORE), getattr(sp, name)
+    if kind:
+        fitter, own = getattr(sp, kind)(dist), (*own, 0.03)
+        fun = lambda v: -fitter.neg_ll(data, *v)  # noqa: E731
+    else:
+        fun = lambda v: -dist._neg_ll_func(data, *v, 0, 0, 1)  # noqa: E731
+    forms = []
+    # (never read from the entry on, always, and as it is)
+    for huge, steep in ((np.inf, -1e4), (0.0, -1e4), (1e5, -1e4)):
+        monkeypatch.setattr(_since_entry, "HUGE", huge)
+        monkeypatch.setattr(_since_entry, "STEEP", steep)
+        at = np.array(own)
+        forms.append([f(at) for f in (fun, grad(fun), hessian(fun))])
+    for before, after, used in zip(*forms):
+        size = max(1.0, np.max(np.abs(before)))
+        assert after == pytest.approx(before, abs=1e-8 * size)
+        assert np.all(used == before) or np.all(used == after)
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "Gompertz"])
+def test_a_late_unit_does_not_ruin_the_likelihood_ratio_bounds(name):
+    """They have the likelihood's terms added up by themselves. At an entry
+    of 60 a Gumbel's bounds on the survival were 0 and 1."""
+    dist = getattr(sp, name)
+    x, c = [4.0, 5.0, 5.5, 6.0], [0, 0, 0, 1]
+    late = dist.fit([*x, 60.5], c=[*c, -1], tl=[*[-np.inf] * 4, 60.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ours = late.cb([5.0], on="sf", method="likelihood-ratio")
+    alone = dist.fit(x, c=c).cb([5.0], on="sf", method="likelihood-ratio")
+    assert ours == pytest.approx(alone, abs=1e-4)

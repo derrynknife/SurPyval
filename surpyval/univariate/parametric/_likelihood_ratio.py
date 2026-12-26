@@ -46,6 +46,7 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
+from ._since_entry import is_huge
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -145,7 +146,7 @@ def _lean_neg_ll(dist: Any, lean: tuple, theta: npt.NDArray) -> float:
 def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
     """The log-likelihood of ``_lean_neg_ll``, in a form autograd can
     follow (``_lean_ll_gradient``)."""
-    observed, right, left, interval, truncated, extra = lean
+    observed, right, left, interval, truncated, extra, data = lean
     params = tuple(theta)
     ll: Any = 0
     if observed is not None:
@@ -167,7 +168,12 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
         ll = ll + dist._window_log_likelihood(windows, n, params, extra, fns)
     if truncated is not None:
         windows, n = truncated
-        ll = ll - dist._window_log_likelihood(windows, n, params, extra, fns)
+        inside = dist._window_log_likelihood(windows, n, params, extra, fns)
+        if is_huge(inside):
+            late = dist._steep_entries(data, (*params, *extra), 1.0)
+            if late is not None:
+                return dist._ll_from_entry(data, late, (*params, *extra), 1.0)
+        ll = ll - inside
     return ll
 
 
@@ -485,7 +491,7 @@ class ParametricProblem(LikelihoodProblem):
                 )
                 windows.append((inputs, n))
             if plain:
-                lean = (*terms, *windows, (m.gamma, m.f0, m.lfp_p))
+                lean = (*terms, *windows, (m.gamma, m.f0, m.lfp_p), data)
         self._lean = (data, lean)
         return lean
 
