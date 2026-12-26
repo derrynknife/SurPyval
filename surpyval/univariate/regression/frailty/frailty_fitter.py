@@ -56,7 +56,11 @@ from surpyval.utils import (
     finite_covariate_mask,
     xcnt_handler,
 )
-from surpyval.utils.covariates import coefficient_floor, coefficient_names
+from surpyval.utils.covariates import (
+    coefficient_floor,
+    coefficient_names,
+    in_age_units,
+)
 from surpyval.utils.dataframe import (
     as_pandas,
     check_columns,
@@ -864,6 +868,11 @@ class _Search:
             fitter.k_dist + n_beta + 1,
             [(fitter.k_dist + i, i) for i in range(n_beta)],
             Z,
+        )
+        # (and a Gompertz's shape in the ages', #2373)
+        ages = data["rows"].x if "rows" in data else data["x"]
+        self.floor = in_age_units(
+            self.floor, fitter.dist, range(self.floor.size), ages
         )
 
     def plain(self, u: npt.NDArray) -> float:
