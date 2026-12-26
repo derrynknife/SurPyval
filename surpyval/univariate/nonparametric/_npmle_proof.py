@@ -76,16 +76,27 @@ few sums.
 3. Fewer pieces and rows
 ------------------------
 Before either, a block with windows closed on both sides is made simpler,
-without changing the least upper bound of its likelihood, or whether it is
-reached (:func:`simplify`):
+without changing the least upper bound of its likelihood (:func:`simplify`):
 
 - a row whose support is its whole window says nothing (its ratio is 1), nor
   is mass needed on a piece that only such rows held;
 - mass in piece ``a`` may be moved to ``b`` where every support that holds
   ``a`` holds ``b`` and every window that holds ``b`` holds ``a``: no numerator
-  falls and no denominator rises. ``a`` is left out. A maximum of what is left
-  is one of the whole, and a maximum of the whole becomes, with its mass moved,
-  one of what is left.
+  falls and no denominator rises. ``a`` is left out.
+
+So a ceiling for what is left is one for the whole. *Whether the bound is
+reached* needs more care (:func:`settle`). A maximum of the whole, with its
+mass moved, is one of what is left, so where that has none the whole has none.
+The other way a maximum of what is left is one of the whole only if every row
+left out still has mass in its support, as it has where that holds the support
+of a row that is left, or a piece that no window of a row with something to say
+holds, whose mass is free. And there is none where a row left out has its
+whole support on pieces that no row with something to say has in its support,
+and each has in some window: whatever mass a maximum had there could be taken
+away, which the others would gain from, and the bound is theirs. (A unit that
+can only have failed in the first period, and one that failed in the second and
+could have failed in the first, are such a sample.) Otherwise nothing is
+concluded.
 
 What is left can have only exact rows, or windows open on one side.
 
@@ -593,15 +604,23 @@ def _polish_exact(rows: Rows, p: npt.NDArray) -> npt.NDArray:
     def value(theta: npt.NDArray) -> float:
         return float(d @ theta - rows.n @ np.log(windows.sums(np.exp(theta))))
 
-    # The EM is often nearly there already
+    # Each mass at what the windows of the others give it: quick where it
+    # settles, which it need not
+    start = p
     for _ in range(50):
         new = d / windows.cover(rows.n / windows.sums(p))
         change = float(np.abs(new / p - 1.0).max())
         p = new
         if change < 1e-13:
             return p / p.sum()
-    theta = np.log(p / p.max())
-    best = value(theta)
+        if not np.isfinite(change):
+            break
+    theta, best = np.zeros(K), -np.inf
+    for near in (start, p):
+        here = np.log(near / near.max())
+        there = value(here)
+        if np.isfinite(there) and there > best:
+            theta, best = here, there
     for _ in range(50):
         q = np.exp(theta)
         W = windows.sums(q)
@@ -631,7 +650,7 @@ def _polish_exact(rows: Rows, p: npt.NDArray) -> npt.NDArray:
         for _ in range(40):
             new = theta + size * step
             there = value(new)
-            if there >= best - level:
+            if np.isfinite(there) and there >= best - level:
                 break
             size *= 0.5
         else:
@@ -731,7 +750,7 @@ def _polish_left(rows: Rows, p: npt.NDArray, steps: int = 100) -> npt.NDArray:
         since = since + 1 if gain >= best[0] else 0
         if gain < best[0]:
             best = gain, u, z
-        if since == 5 or gain < 1e-11:
+        if since == (5 if best[0] < 1e-4 else 30) or gain < 1e-11:
             break
         target = 0.1 * float(u[free] @ z[free]) / max(int(free.sum()), 1)
         # (H + z / u) du = target / u - g
@@ -799,12 +818,44 @@ def settle(
     K: int,
 ) -> str:
     """``_turnbull_npmle.npmle_existence``'s verdict on the rows and pieces
-    that are left by :func:`simplify`, which have a maximum exactly where the
-    data have one: for data on which its own is "undetermined"."""
-    less, _ = simplify(_reduced(lo, hi, wl, wh, n, K)[0])
-    if not len(less.lo):
-        return EXISTS
-    return npmle_existence(*less)[0]
+    that are left by :func:`simplify`, where it is one on the data too: for
+    data on which its own is "undetermined"."""
+    rows, _ = _reduced(lo, hi, wl, wh, n, K)
+    less, pieces = simplify(rows)
+    verdict = npmle_existence(*less)[0] if len(less.lo) else EXISTS
+    if verdict == DOES_NOT_EXIST or _needs_what_costs(rows):
+        return DOES_NOT_EXIST
+    if verdict == UNDETERMINED:
+        return verdict
+    # Has every row some mass, at a maximum of those that are left?
+    mass = _free_pieces(rows)
+    some = Runs(rows.lo, rows.hi, rows.K).sums(mass) > 0
+    a, b = pieces[less.lo], pieces[less.hi]
+    for i in np.flatnonzero(~some):
+        some[i] = np.any((rows.lo[i] <= a) & (b <= rows.hi[i]))
+    return verdict if some.all() else UNDETERMINED
+
+
+def _needs_what_costs(rows: Rows) -> bool:
+    """Whether some row whose support is its window needs mass where every
+    piece only costs (section 3 of the module docstring)."""
+    says = (rows.lo > rows.wl) | (rows.hi < rows.wh)
+    if says.all() or not says.any():
+        return False
+    others = rows.take(says)
+    helps = Runs(others.lo, others.hi, rows.K).cover(others.n) > 0
+    costs = Runs(others.wl, others.wh, rows.K).cover(others.n) > 0
+    only = (costs & ~helps).astype(float)
+    rest = rows.take(~says)
+    return bool(np.any(Runs(rest.lo, rest.hi, rows.K).least(only) > 0))
+
+
+def _free_pieces(rows: Rows) -> npt.NDArray:
+    """1 at the pieces inside no window of a row whose support is less than
+    its window: their mass costs nothing. 0 at the others."""
+    says = (rows.lo > rows.wl) | (rows.hi < rows.wh)
+    windows = Runs(rows.wl[says], rows.wh[says], rows.K)
+    return (windows.cover(rows.n[says]) == 0).astype(float)
 
 
 def has_maximum(
@@ -1055,7 +1106,14 @@ def prove(
         with np.errstate(all="ignore"):
             q = _moved(less, q)
     better = np.zeros(len(p))
-    better[pieces] = q / q.sum()
+    if q.sum() > 0:
+        better[pieces] = q / q.sum()
+    # What the rows left out need: mass where it is free, or next to none
+    free = atoms[_free_pieces(whole) > 0]
+    better[free] = np.maximum(better[free], 1.0 / len(p))
+    bare = Runs(given.lo, given.hi, given.K).sums(better) <= 0
+    better[given.lo[bare]] = 1e-12
+    better /= better.sum()
     new = _gap(given, less, better, better[pieces])
     if (
         new is None

@@ -802,9 +802,12 @@ def _at_the_maximum(
     identifiable: npt.NDArray[np.bool_],
     any_truncated: "bool | np.bool_",
     move: bool,
+    exists: bool,
 ) -> _Reached:
     """The proof (``_npmle_proof``) that the search's answer is the most
-    likely distribution, for data whose likelihood has a maximum. The masses
+    likely distribution, for data whose likelihood is known to have a maximum
+    (``exists``; it is then only as high as any, to within the gap, if not,
+    and not said to be proven). The masses
     it is of are those reported, each piece's share of the expected events.
     With ``move`` an answer that stops short is taken on to the maximum."""
     total = float(em.d.sum())
@@ -817,12 +820,13 @@ def _at_the_maximum(
         d = _expected_events(p, ranges, identifiable, any_truncated)
         em = em._replace(p=p, r=d.sum() - d.cumsum() + d, d=d)
         answer = prove(*rows, d / d.sum(), move=False)
-    if answer.gap is not None and answer.gap <= PROVEN_WITHIN:
+    near = answer.gap is not None and answer.gap <= PROVEN_WITHIN
+    if near and exists:
         return _Reached(
             em._replace(converged=True), reached(True, True), answer.gap
         )
     passed = (
-        answer.gap is None
+        (near or answer.gap is None)
         and em.converged
         and stationary(*rows, em.d / em.d.sum())
     )
@@ -1310,6 +1314,7 @@ def _turnbull(
             any_truncated,
             # (the EM is run as asked on data that it need not be used for)
             move=bool(any_truncated) or algorithm == "EMICM",
+            exists=npmle in (EXISTS, NOT_UNIQUE),
         )
 
     if algorithm == "EMICM":

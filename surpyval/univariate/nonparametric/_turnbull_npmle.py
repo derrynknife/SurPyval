@@ -126,9 +126,9 @@ support (mass at ``a`` raises every ratio it enters and lowers none), inside
 the support of an observation whose window minus support contains some
 other observation's whole support (so that ratio is below 1 at every
 admissible ``p``); adding mass at ``a`` then always helps. The fit then leaves
-out the rows and pieces that decide nothing, which often leaves one of the
-cases above (``_npmle_proof.simplify`` and ``settle``: about four in five
-random small structures that got here). What remains is reported as
+out the rows and pieces that decide nothing, which can leave one of the cases
+above (``_npmle_proof.simplify`` and ``settle``: about a quarter of the random
+small structures that got here). What remains is reported as
 "undetermined".
 
 What is not claimed: "exists" rules out a free relative scale between

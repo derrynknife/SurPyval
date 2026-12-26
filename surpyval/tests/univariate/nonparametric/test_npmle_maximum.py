@@ -145,14 +145,16 @@ def test_what_is_left_out_changes_no_maximum(seed):
         settled += verdict != "undetermined"
         P, high = _search(rows, rng, 4, 1000)
         answer = proof.prove(*data, P[0])
+        if answer.gap is None or answer.gap > PROVEN_WITHIN:
+            continue
+        top = _direct(*data, answer.p[None])[0] + answer.gap
+        assert high.max() <= top + 1e-9
+        seen = [answer.p[a : b + 1].sum() for a, b in zip(*data[2:4])]
+        if verdict in ("exists", "not unique") and answer.gap < 1e-9:
+            # nothing is gained by taking the mass out of a window
+            assert min(seen) > 1e-4
         if verdict == "does not exist":
-            # the search drifts to where some window holds nothing
-            seen = [P[:, a : b + 1].sum(1) for a, b in zip(*data[2:4])]
-            assert np.min(seen) < 1e-2
-        elif answer.gap is not None and answer.gap <= PROVEN_WITHIN:
-            assert verdict in ("exists", "not unique")
-            top = _direct(*data, answer.p[None])[0] + answer.gap
-            assert high.max() <= top + 1e-9
+            assert min(seen) < 1e-4
     assert settled
 
 
@@ -310,6 +312,21 @@ def test_truncated_fits_are_proven(kind, N):
         assert not any("did not converge" in m for m in said)
 
 
+def test_without_truncation_the_masses_are_the_same_at_every_maximum():
+    # The rows' probabilities, which every maximum shares, fix the masses of
+    # the innermost intervals: their columns are independent
+    from surpyval.univariate.nonparametric.turnbull import _Cliques
+
+    rng = np.random.default_rng(500)
+    for _ in range(300):
+        lo, hi, _, _, n, K = _structure(rng, "none")
+        cliques = _Cliques(lo, hi, n, K)
+        at = np.arange(cliques.K)
+        held = (cliques.lo[:, None] <= at) & (at <= cliques.hi[:, None])
+        total = np.vstack([held, np.ones(cliques.K)])
+        assert np.linalg.matrix_rank(total) == cliques.K
+
+
 def test_with_weights_the_gap_is_that_of_the_weights_given():
     x, c = np.array([[1, 5], [2, 3], [3, 6], [1, 8], [9, 10]]), [2] * 5
     w = np.array([1.0, 2.0, 0.5, 1.5, 1.0])
@@ -330,3 +347,17 @@ def test_an_em_asked_for_by_name_is_left_where_it_stops():
         short = sp.Turnbull.fit(**data, **options, turnbull_algorithm="EM")
     assert (short.maximum, short.maximum_gap) == ("unverified", None)
     assert not short.converged
+
+
+def test_a_unit_that_says_nothing_can_leave_no_maximum():
+    # Seen only if it failed by 1, as it did: its likelihood is 1 as long as
+    # there is a chance of that at all, which the second would have at 0
+    data = {"xl": [0, 1], "xr": [1, 2], "c": [2, 2], "tr": [1, 2]}
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Turnbull.fit(**data, turnbull_estimator="Kaplan-Meier")
+    assert model.npmle == "does not exist"
+    # The same with a window closed on both sides beside it
+    lo, hi = np.array([0, 1, 1, 2]), np.array([0, 1, 2, 2])
+    wl, wh = np.array([0, 0, 0, 1]), np.array([0, 1, 2, 3])
+    rows = (lo, hi, wl, wh, np.ones(4), 4)
+    assert proof.settle(*rows) == "does not exist"

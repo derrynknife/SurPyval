@@ -123,7 +123,6 @@ from scipy.optimize import isotonic_regression
 from surpyval.univariate.nonparametric._npmle_proof import Runs, network_step
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
-    _corners,
     inverse_root,
     not_below_rounding,
 )
@@ -340,6 +339,13 @@ def _profile(
     )
 
 
+def _spread(d: int) -> npt.NDArray:
+    """``d + 1`` directions in ``d`` dimensions, evenly spread, each of
+    length 1: the corners of a regular simplex."""
+    across = np.linalg.svd(np.ones((1, d + 1)))[2][1:].T
+    return across / np.linalg.norm(across[0])
+
+
 def _slope_error(p: _Profile, X: npt.NDArray, total: npt.NDArray) -> float:
     """``eta`` of section 2 at a point, ``X`` the covariates in standard
     errors, with the rounding of the slope."""
@@ -365,7 +371,7 @@ def _ceiling(
         return None
     X = Z @ S
     eta = _slope_error(here, X, total)
-    points = _corners(len(b))
+    points = _spread(len(b))
     slopes = []
     for c in points:
         there = at(b + _RADIUS * (S @ c), here.delta, False)
