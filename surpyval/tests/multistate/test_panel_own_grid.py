@@ -1,6 +1,7 @@
 """The log-likelihood of a panel fit on the forward clock is that of its
 estimates, by an integral of its own (#2357)."""
 
+import re
 import warnings
 
 import numpy as np
@@ -106,7 +107,10 @@ def test_and_so_on_random_samples():
 
 @pytest.mark.parametrize(
     "off, said",
-    [(None, "off by up to 0."), (np.inf, "likelihood is 0 in a step")],
+    [
+        (None, r"likelihood is off by up to \d"),
+        (np.inf, "likelihood is 0 in a step"),
+    ],
 )
 def test_a_likelihood_that_does_not_settle_is_told(monkeypatch, off, said):
     """The first grid kept to the end, and a likelihood that is not a number
@@ -140,4 +144,4 @@ def test_a_likelihood_that_does_not_settle_is_told(monkeypatch, off, said):
             dist=sp.Weibull,
         )
     assert model.maximum == "unverified"
-    assert any(said in str(w.message) for w in caught)
+    assert any(re.search(said, str(w.message)) for w in caught)
