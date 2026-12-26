@@ -508,12 +508,14 @@ class InferenceMixin:
     def _parameter_bounds(self) -> list:
         """``(lower, upper)`` for every entry of ``params``: the
         distribution's support bounds, then the life model's parameter
-        bounds for an accelerated-life model (the other families'
-        coefficients are unbounded)."""
+        bounds for an accelerated-life model and the limits of a proportional
+        hazards fitter of the user's own (the other families' coefficients
+        are unbounded)."""
         n_phi = len(self.params) - self.k_dist
         phi_bounds: Any = ((None, None),) * n_phi
-        if self._is_accelerated_life():
-            declared = getattr(self.reg_model, "phi_bounds", phi_bounds)
+        whose = self.reg_model if self._is_accelerated_life() else self.model
+        declared = getattr(whose, "phi_bounds", None)
+        if declared is not None:
             if callable(declared):
                 Z = getattr(getattr(self, "data", None), "Z", None)
                 # A model restored without its data: unbounded.

@@ -94,6 +94,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
+from ._covered import best_start, nothing_bounded, rises_without_limit
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -104,6 +105,7 @@ from ._far_start import (
     law_of,
     without_windows,
 )
+from ._grouped_ages import grouped_coordinates, lost_quietly
 from ._likelihood import tail_is_known
 from ._no_maximum import (
     COVARIATES,
@@ -118,6 +120,7 @@ from ._no_maximum import (
 from ._ran_off import names_of
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
+from ._user_bounds import on_its_bounds, warn_on_its_bounds
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -870,9 +873,13 @@ class Centring:
                 for i, (value, (lower, upper)) in enumerate(
                     zip(params_0, bounds)
                 )
+                # (a coefficient can be at a limit that was given)
                 if not np.isfinite(value)
-                or (lower is not None and not value > lower)
-                or (upper is not None and not value < upper)
+                or (i < k or value not in (lower, upper))
+                and (
+                    (lower is not None and not value > lower)
+                    or (upper is not None and not value < upper)
+                )
             ]
             if out:
                 reason = (
@@ -1281,7 +1288,8 @@ def prepare_regression_fit(
             Z_data,
             fixed,
             pmap,
-            per_column,
+            # (what runs off along a coefficient has no limit to stop at)
+            per_column and nothing_bounded(phi_bounds, Z_data),
             covariate_center(Z_data, raw.n) if center else None,
         )
     data._answer = answer
@@ -2302,9 +2310,11 @@ def _log_linear_coordinates(
     dist = fitter.dist
     if type(dist) is SplineBaseline:
         return spline_coordinates(dist.knots, dist.scale, data, params, held)
-    return regression_coordinates(
-        kind, dist, data, params.size - fitter.k_dist, held
-    )
+    k_coef = params.size - fitter.k_dist
+    known = regression_coordinates(kind, dist, data, k_coef, held)
+    if known is None:
+        known = grouped_coordinates(kind, dist, data, k_coef, held)
+    return known
 
 
 #: What is said of an answer at which a row's probability is not known.
@@ -2358,6 +2368,7 @@ def prove_verdict(
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
     lives_of: "Callable[[npt.NDArray, dict], Lives | None] | None" = None,
+    quiet: bool = False,
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
     likelihood, over every parameter value there is, where the likelihood of
@@ -2376,9 +2387,10 @@ def prove_verdict(
     regression's lives at its parameters and those held, for the proof of a
     fit with too few failures for a concave likelihood
     (``parametric.fitters.gamma_proof``), which leaves the answer where it
-    is. Where a row is so far down the lower
-    tail that its probability is not known, nothing is proven, and the
-    answer has passed no check worth the name: ``"unverified"``."""
+    is. With ``quiet`` one that passed the checks stays what they say where
+    the proof is lost. Where a row is so far down the lower tail that its
+    probability is not known, nothing is proven, and the answer has passed
+    no check worth the name: ``"unverified"``."""
     if verdict.reason == _LEVEL:
         # (one of many with the highest likelihood there is)
         return verdict
@@ -2424,7 +2436,8 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum not in PASSED_CHECKS or known.quiet:
+        silent = quiet or known.quiet
+        if verdict.maximum not in PASSED_CHECKS or silent:
             return verdict
         return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
@@ -3241,6 +3254,7 @@ def keep_information(
     const: Callable,
     t: npt.ArrayLike,
     centring: "Centring | None",
+    on_bounds: bool = False,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3252,8 +3266,9 @@ def keep_information(
     of the fit. Not for a fit whose likelihood has no maximum
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
-    at."""
-    if no_maximum or derivatives is None:
+    at. A fit that ends ``on_bounds`` of its coefficients has none that says
+    anything of a spread: ``nan``."""
+    if (no_maximum or derivatives is None) and not on_bounds:
         return
     names = model.parameter_names
     held = model._held()
@@ -3262,6 +3277,11 @@ def keep_information(
         p_hat = model._fit_centring[0]
     else:
         p_hat = model._eval_params()
+    center = None if centring is None else centring.center
+    if on_bounds:
+        none = np.full((free.size, free.size), np.nan)
+        model._information = (model._covariance_point(p_hat, center), none)
+        return
     with np.errstate(all="ignore"):
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
@@ -3271,7 +3291,6 @@ def keep_information(
     )
     if H_p is None:
         return
-    center = None if centring is None else centring.center
     model._information = (model._covariance_point(p_hat, center), H_p)
 
 
@@ -3923,10 +3942,29 @@ def fit_log_linear(
                     init_t,
                     law_of(kind, fitter.dist)[1],
                 )
+            before = float(verdict.res.fun)
+            verdict, init_t = _from_another(
+                searched,
+                transform,
+                (
+                    best_start(kind, fitter.dist, data)
+                    if nothing_bounded(phi_bounds, data.Z)
+                    else None
+                ),
+                verdict,
+                init_t,
+            )
+            if better is not None:
+                # (what is left of it)
+                better -= before - float(verdict.res.fun)
+                better = better if better > _MISSED else None
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
-        if log_linear:
+        # (its steps know of no limits on the coefficients: with some, only
+        # from a peak inside them, which is then the only one)
+        free = nothing_bounded(phi_bounds, data.Z)
+        if log_linear and (free or verdict.maximum in PASSED_CHECKS):
             verdict = prove_verdict(
                 fun,
                 verdict,
@@ -3938,6 +3976,7 @@ def fit_log_linear(
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
                 _gamma_lives(kind, fitter, data),
+                quiet=lost_quietly(kind, fitter.dist),
             )
         if (
             ridge
@@ -3956,6 +3995,31 @@ def fit_log_linear(
         res = verdict.res
 
     params = inv_trans(const(res.x))
+    # A coefficient at a limit that the user gave has not run off (#2352)
+    on_bounds: list[str] = []
+    neg_ll = None
+    if verdict.no_maximum and not free:
+        with np.errstate(all="ignore"):
+            on_bounds, params = on_its_bounds(
+                fitter,
+                data,
+                verdict,
+                (
+                    make_objective(fitter, data, inv_trans, const),
+                    float(np.sum(data.n)),
+                    floor,
+                    one_sided_positions(
+                        bounds, free_parameters(fitter, fixed, pmap)
+                    ),
+                ),
+                np.asarray(params, dtype=float),
+                bounds,
+                fixed,
+                pmap,
+            )
+    if on_bounds:
+        verdict = verdict._replace(maximum=reached(True), runaway=[], gap=None)
+        neg_ll = float(fitter.neg_ll(data, *params))
 
     model = assemble_regression_model(
         fitter,
@@ -3967,6 +4031,7 @@ def fit_log_linear(
         bounds,
         pmap,
         fixed,
+        neg_ll=neg_ll,
         centring=centring,
         runaway=verdict.runaway,
         baseline=verdict.baseline,
@@ -3989,6 +4054,13 @@ def fit_log_linear(
     # After the model is built (which may refuse the data), one
     # warning for what the search found (#392).
     forget_no_maximum()
+    if on_bounds:
+        warn_on_its_bounds(
+            on_bounds,
+            "The proportional hazards fit",
+            f"{getattr(fitter, 'phi_name', 'covariate')} link",
+            "link",
+        )
     say_verdict(
         verdict,
         dist=getattr(fitter.dist, "name", ""),
@@ -4018,6 +4090,10 @@ def fit_log_linear(
         centring,
         elsewhere,
     )
+    if model.maximum in (*PASSED_CHECKS, "unverified") and (
+        not estimates_only_active() and rises_without_limit(model)
+    ):
+        model.maximum, model._no_highest_point = "local maximum", True
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
     model._runaway = verdict_limits(
@@ -4036,5 +4112,6 @@ def fit_log_linear(
         const,
         res.x,
         centring,
+        bool(on_bounds),
     )
     return model
