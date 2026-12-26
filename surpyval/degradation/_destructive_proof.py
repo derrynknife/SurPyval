@@ -277,13 +277,14 @@ def _on_no_path(phi: Array, y: Array, c: Array) -> bool:
         high = np.min(slope[~least], initial=np.inf)
         return bool(low - high > _NEAR * np.max(np.abs(slope)))
     centre = float(np.mean(at))
-    design = np.column_stack([np.ones(at.size), at - centre])
+    # (over the span: beside times of 1e16 a column of ones is rounding)
+    design = np.column_stack([np.ones(at.size), (at - centre) / span])
     line = finite_lstsq(design, values, rcond=None)[0]
     size = np.max(np.abs(values))
     if np.max(np.abs(values - design @ line)) > _NEAR * size:
         return True
     far = size * (1.0 + span / np.ptp(at))
-    short = sign * (bound - line[0] - line[1] * (where - centre))
+    short = sign * (bound - line[0] - line[1] * (where - centre) / span)
     return bool(np.max(short) > _NEAR * far)
 
 

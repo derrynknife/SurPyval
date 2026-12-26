@@ -206,7 +206,14 @@ def _refusal(
         return None
     path = f"beta0 + beta1*{_TRANSFORMS[transform][1]}"
     wrong = "has no maximum"
-    if why == "law":
+    if why == "law" and np.sum(c == 0) == 1:
+        said = (
+            f"a path, {path}, goes through the one exact measurement and has "
+            "every censored one on its side, so the likelihood keeps rising "
+            "as the scale sigma tends to its limit"
+        )
+        advice = "Provide more exact measurements (c = 0)"
+    elif why == "law":
         said = (
             f"every exact measurement lies on one path, {path} (noise-free "
             "readings), and no censored one speaks against it, so the "

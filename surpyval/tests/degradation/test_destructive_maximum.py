@@ -541,3 +541,20 @@ def test_a_shape_next_to_1_is_not_known():
     y = middle * np.exp(low * np.array([-1, 1, -1, 1, 0]))
     _, b, slope = _lifted(_LAWS["LogLogistic_"], x, y, c, 3.0)
     assert slope > 1e-3 and 1 < b < 1 + 1e-5
+
+
+@pytest.mark.parametrize("units", [1.0, 1e16, 1e-16])
+def test_a_path_is_seen_at_times_of_any_size(units):
+    # (at 1e16 the line's own level was lost to rounding, and "there is a
+    # best answer" said of readings on a line)
+    x = units * np.array([1.0, 2, 3, 4])
+    for name in _ALPHA:
+        assert _of_alpha(name, x, [9, 8, 7, 6], [0] * 4) == (False, "law")
+        assert _of_alpha(name, x, [9, 8, 7, 5], [0] * 4) == (True, "")
+
+
+def test_one_exact_reading_is_not_called_noise_free():
+    x, y, c = [1, 2, 3], [9, 5, 9], [0, 1, 1]
+    with pytest.raises(NoFiniteMaximumError, match="the one exact") as err:
+        DestructiveDegradation.fit(x, y, 2, c=c, distribution="Weibull")
+    assert "noise-free" not in str(err.value)
