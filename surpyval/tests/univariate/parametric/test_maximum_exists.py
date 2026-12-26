@@ -341,12 +341,46 @@ def test_the_answer_does_not_depend_on_where_the_ages_lie(dist):
 
 @pytest.mark.parametrize("sign", [1, -1])
 @pytest.mark.parametrize("dist", [sp.Normal, sp.Gumbel])
-def test_a_tie_of_large_decimal_ages_is_a_tie(dist, sign):
+def test_a_tie_of_large_decimal_ages_is_not_known_to_rise(dist, sign):
     # 100002.6 + 100005.8 is twice 100004.2, but not in floating point:
-    # the means differ by 1.5e-11
+    # the means differ by 1.5e-11. As numbers in the computer they rise with
+    # one sign and fall with the other. Only the second is refused; the first
+    # is held to the flat law, and does not beat it.
     x = sign * np.array([100002.6, 100005.8, 100004.2])
-    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
-        dist.fit(x, c=[-1, -1, 1])
+    c = [-1, -1, 1]
+    a, b, running = (Fraction(float(v)) for v in x)
+    if a + b <= 2 * running:
+        with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+            dist.fit(x, c=c)
+        return
+    answer = read_data(dist, sp.SurpyvalData(x, c))
+    assert answer.refusal is None and answer.limit is not None
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        assert dist.fit(x, c=c).maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize(
+    "family, x, scale",
+    [
+        ("Weibull", [1.0, 16.0, 2.0, 8.0], "log"),
+        ("Normal", [1.0, 4.0, 2.0, 3.0], "age"),
+        ("Gamma", [1.0, 16.0, 2.0, 8.0], "log"),
+        ("Beta", [0.2, 0.8, 0.4, 0.6], "logit"),
+    ],
+)
+def test_next_to_a_tie_only_what_is_exact_is_refused(family, x, scale):
+    """The means of the failed and of the running are equal; one unit in the
+    last digits more is a maximum far out, and is not refused."""
+    dist, c = getattr(sp, family), [-1, -1, 1, 1]
+    for step, refused in ((-1, True), (0, True), (1, False)):
+        near = list(x)
+        near[1] *= 1 + step * 2.0**-42
+        answer = read_data(dist, sp.SurpyvalData(near, c))
+        if scale == "logit" and step == 0:
+            # (0.8 is not a fraction with a power of 2 below it)
+            refused = answer.refusal is not None
+        assert (answer.refusal is not None) == refused, (step, answer)
+        assert refused or answer.limit is not None
 
 
 @pytest.mark.parametrize(
