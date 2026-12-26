@@ -465,3 +465,61 @@ def test_a_hessian_that_overflows_does_not_hang():
     maximum, neg_ll = out.stdout.split()
     assert maximum == "unverified"
     assert float(neg_ll) == pytest.approx(-3.42902, abs=1e-4)
+
+
+#: Life, whether still running, the level (nobody at 4.61 failed) and the
+#: entry time of each unit
+GOMPERTZ = """
+0.712,0,3.61,0.346 5.592,1,3.61,-inf 1.882,1,4.61,0.931 3.026,1,4.61,1.503
+3.179,0,3.61,1.5795 9.512,1,3.61,4.746 2.669,1,4.61,-inf
+22.043,0,3.61,11.0115 1.38,1,4.61,-inf 0.659,1,3.61,0.3195
+0.719,1,3.61,0.3495 3.316,0,3.61,1.648 1.361,1,4.61,-inf 0.559,1,4.61,-inf
+1.61,1,3.61,0.795 5.203,1,4.61,-inf 10.732,1,4.61,5.356 8.284,0,3.61,-inf
+4.668,1,3.61,-inf 22.274,0,3.61,-inf 0.021,1,4.61,0.0005 1.091,1,4.61,-inf
+1.384,1,4.61,0.682 6.201,0,3.61,3.0905 9.256,0,3.61,-inf 0.711,1,3.61,-inf
+1.22,1,4.61,0.6 3.082,0,3.61,-inf 11.516,1,3.61,5.748 6.589,1,4.61,-inf
+1.208,1,4.61,-inf 5.689,1,4.61,-inf 19.059,0,3.61,9.5195 1.967,0,3.61,0.9735
+6.449,1,3.61,-inf 5.435,1,4.61,2.7075 3.124,1,3.61,-inf 11.071,1,3.61,5.5255
+1.5,0,3.61,-inf 4.679,1,4.61,-inf 6.692,1,4.61,-inf 5.107,1,4.61,2.5435
+3.153,0,3.61,-inf 10.527,1,4.61,-inf 0.502,1,3.61,-inf 2.91,1,4.61,-inf
+1.965,1,4.61,0.9725
+"""
+#: One unit at 0, still running, and 119 at 1: the lives, and which are still
+#: running
+FATIGUE = """
+11.031 8.661 9.884 15.318 8.83 2.475 7.416 10.563 7.776 9.312 13.385
+8.229 9.255 4.221 4.056 9.353 6.226 6.9 11.861 9.087 6.045 10.001
+6.165 10.362 8.395 4.594 5.18 8.709 5.61 11.781 6.578 5.249 2.13
+12.461 14.412 2.913 7.937 12.192 14.118 3.28 7.863 13.588 7.075 1.357
+6.885 12.207 6.76 3.812 2.592 9.291 7.462 12.689 12.833 3.295 3.798
+4.163 3.809 15.142 7.694 6.731 12.055 10.947 13.262 4.636 11.209 7.684
+5.674 4.589 7.509 10.734 3.281 6.093 8.313 12.267 8.965 8.807 14.507
+8.475 12.219 5.543 3.671 3.811 2.764 5.349 10.454 12.189 14.465 4.22
+3.18 3.196 8.911 6.491 7.601 9.42 3.726 9.664 4.299 11.069 11.602
+3.941 18.288 7.936 8.755 12.662 16.031 6.741 9.434 11.306 8.465 12.596
+10.853 3.734 5.286 4.939 2.871 11.199 6.138 5.655 5.543 9.203
+"""
+RUNNING = """
+0 25 31 35 39 41 43 46 56 59 62 64 67 70 72 81 87 96 99 102 114 117
+"""
+
+
+def test_a_law_that_the_family_never_nears_says_nothing_of_it():
+    # Both were "no finite maximum", as the law runs off on these data
+    x, c, z, tl = np.array(
+        [unit.split(",") for unit in GOMPERTZ.split()], dtype=float
+    ).T
+    model, said = _told(sp.PO(sp.Gompertz), x, z, c=c, tl=tl)
+    assert model.maximum == "not proven"
+    assert said == ""
+    assert model.neg_ll() == pytest.approx(45.959957557, abs=1e-6)
+    assert model.params[-1] == pytest.approx(0.37397729, abs=1e-3)
+    x = np.array(FATIGUE.split(), dtype=float)
+    unit = np.arange(x.size)
+    c = np.isin(unit, np.array(RUNNING.split(), dtype=int)).astype(int)
+    fitter = sp.PH(sp.BirnbaumSaunders)
+    model, said = _told(fitter, x, (unit > 0).astype(float), c=c)
+    assert model.maximum == "not proven"
+    assert said == ""
+    assert model.neg_ll() == pytest.approx(275.363272870, abs=1e-6)
+    assert model.params[-1] == pytest.approx(1.57604742, abs=1e-2)
