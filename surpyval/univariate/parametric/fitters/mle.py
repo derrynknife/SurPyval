@@ -1423,7 +1423,7 @@ def _search(
             break
         limit, value = judge._laws_at(best_result.x)
         below = limit is not None and not limit.beaten_by(value)
-        below = below or _below_the_law_of_a_share(model, best_result.fun)
+        below = below or _crawls_with_a_share(model, best_result)
 
     if best_result is not None and not (verified or runaway or by_limit):
         best_result, best_method, verified = _where_none_verified(
@@ -2397,16 +2397,19 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
 
 
-def _below_the_law_of_a_share(model: "Parametric", neg_ll: float) -> bool:
-    """Whether a search for a limited share is no better than the law that
-    the rows say it has to beat (``Answer.peak_stays``)."""
+def _crawls_with_a_share(model: "Parametric", best: OptimizeResult) -> bool:
+    """Whether Newton's method would crawl from ``best``, of a limited share
+    whose rows name the law that the fit has to beat (``Answer.peak_stays``):
+    where it is no better than that law, or its share is so near to 1 that
+    the likelihood is level in it."""
     if not model.lfp or model.fitting_info["fixed_idx"]:
         return False
     options = bool(model.offset), True, bool(model.zi), None, model.hr
     answer = read_data(model.dist, model.surv_data, *options)
     if answer is None or answer.limit is None or not answer.peak_stays:
         return False
-    return not answer.limit.beaten_by(-float(neg_ll))
+    at_1 = not model.zi and float(best.x[-1]) > 30.0
+    return at_1 or not answer.limit.beaten_by(-float(best.fun))
 
 
 def _over_the_valley(model: "Parametric") -> npt.NDArray | None:
