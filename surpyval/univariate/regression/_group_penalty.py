@@ -54,6 +54,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from surpyval.utils.linalg import curves_up
+
 _EPS = float(np.finfo(float).eps)
 
 #: The fits that take ``penalty_groups``, for a refusal's advice.
@@ -521,10 +523,7 @@ def solve_grouped(
         at = np.ix_(active, active)
         H = np.array(hess(theta), dtype=float)[at]
         A = H + P[at]
-        minimum = not active.size or bool(
-            np.all(np.isfinite(A))
-            and np.all(np.linalg.eigvalsh(0.5 * (A + A.T)) > 0)
-        )
+        minimum = not active.size or curves_up(A)
         try:
             df = float(np.trace(np.linalg.solve(A, H)))
         except np.linalg.LinAlgError:
