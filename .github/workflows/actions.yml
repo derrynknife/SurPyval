@@ -467,6 +467,8 @@ jobs:
   # Since the GeneralizedGamma joined the likelihood tests (v0.30) the job
   # takes over 30 minutes on a runner: its graph takes about a minute to
   # compile, once for each of its 30-odd row and truncation cases.
+  # test_mixture_cure_bayes.py holds six tests of the mixture-cure
+  # likelihood in PyMC, which every other job skips.
   pymc:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -490,7 +492,9 @@ jobs:
           python -c "import pymc, pytensor, arviz; print('pymc', pymc.__version__)"
 
       - name: pytest (PyMC helpers)
-        run: python -m pytest -rs surpyval/tests/pymc
+        run: >-
+          python -m pytest -rs surpyval/tests/pymc
+          surpyval/tests/bayes/test_mixture_cure_bayes.py
 
       - name: doctests (PyMC helpers)
         run: python -m pytest -rs --doctest-modules surpyval/pymc
