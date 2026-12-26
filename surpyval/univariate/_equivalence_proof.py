@@ -42,14 +42,19 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate._profile_proof import (
+    NO_PATH,
     SLACK,
+    Existence,
     Nodes,
     Path,
     Rows,
     Verdict,
+    as_it_is,
     ceilings,
+    climbed,
+    concave_verdict,
     cover,
-    fit_nodes,
+    fitted,
     from_z,
     lowest,
     rows_of,
@@ -89,26 +94,39 @@ class TwoClocks(Path):
     ) -> None:
         self.rows, self.h, self.s, self.best = rows, h, s, best
         self.w, self.n = w, rows.n[: rows.exact]
+        self._last: Any = None
         #: Points that count for nothing at an age of 0
         self.light = np.zeros(h.size, dtype=bool)
         self.light[rows.exact : rows.exact + rows.right] = True
         self.light[rows.low] = True
+        #: Whether a point is at an age of 0 whatever k is
+        self.at_zero = bool(np.any((h == 0) & (s == 0)))
         #: Whether the life can be fitted at each end
         self.at_low = bool(np.all((h > 0) | self.light))
         self.at_high = bool(np.all((s > 0) | self.light))
 
     def ages(self, q: _Array) -> tuple[_Array, _Array | None, _Array]:
-        k = q[:, None]
-        end = np.isinf(k)
-        share = np.where(end, 1.0, k / (1.0 + np.where(end, 1.0, k)))
-        T = self.h * np.where(end, 0.0, 1.0 / (1.0 + k)) + self.s * share
-        gone = T == 0
-        y = np.log(np.where(gone, 1.0, T))
-        y = np.where(gone & ~self.light, -np.inf, y)
+        # (the ranges on either side of a value ask for its ages in turn)
+        key = q.tobytes()
+        if self._last is not None and self._last[0] == key:
+            return self._last[1]
+        far = np.isinf(q)
+        k = np.where(far, 1.0, q)
+        T = k[:, None] * self.s
+        T[~far] += self.h
+        gone = None
+        if self.at_zero or np.any(far) or np.any(q == 0):
+            gone = T == 0
+            T[gone] = 1.0
+        y = np.log(T) - np.where(far, 0.0, np.log1p(k))[:, None]
+        if gone is not None:
+            y[gone] = np.where(self.light, 0.0, -np.inf)[np.nonzero(gone)[1]]
+            gone = gone if gone.any() else None
         c = np.zeros(q.size)
         if self.w is not None:
             c = (np.log(self._rate(q)) - y[:, : self.rows.exact]) @ self.n
-        return y, (gone if gone.any() else None), c
+        self._last = (key, (y, gone, c))
+        return y, gone, c
 
     def _rate(self, q: _Array) -> _Array:
         """Each failure's ``(1 + k w) / (1 + k)``."""
@@ -136,7 +154,7 @@ class TwoClocks(Path):
             ),
         )
         tangent = (self.s - self.h) * np.exp(-y) * step[:, None]
-        S, size = lowest(nodes.pull, y, tangent, y_to - y, False)
+        S, size = lowest(nodes.pull, y, tangent, y_to - y)
         move = np.zeros(q.size)
         if self.w is not None:
             e = self.rows.exact
@@ -152,7 +170,7 @@ class TwoClocks(Path):
         return np.where(self.s == 0, 0.0, np.where(k == 0, 0.0, part))
 
     def half(self, nodes: Nodes, y: _Array, q: _Array, to: _Array) -> _Array:
-        S, size = lowest(nodes.pull, y, 0.0 * y, 0.0 * y, True)
+        S, size = as_it_is(nodes.pull, y)
         first = ceilings(self.rows, nodes, S, np.zeros(q.size), size)
         out = self.in_share(nodes, y, q, to)
         both = (q > 0) & (to > 0) & np.isfinite(q) & np.isfinite(to)
@@ -170,7 +188,7 @@ class TwoClocks(Path):
         y_to = self.ages(to)[0]
         chord = y_to - y + (np.log1p(to) - np.log1p(q))[:, None]
         tangent = self._late(q) * np.log(to / q)[:, None]
-        S, size = lowest(nodes.pull, y, tangent, chord, True)
+        S, size = lowest(nodes.pull, y, tangent, chord)
         move = np.zeros(q.size)
         if self.w is not None:
             rise = np.log1p(to[:, None] * self.w)
@@ -188,9 +206,13 @@ class TwoClocks(Path):
         if not up:
             here, limit = -here, np.where(self.h > 0, 0.0, -1.0)
         pull = nodes.pull
-        rise = np.sum(np.where(pull > 0, pull * here, pull * limit), axis=1)
-        steady = rise > 1e-9 * np.sum(np.abs(pull), axis=1)
-        S, size = lowest(pull, y, 0.0 * y, 0.0 * y, True)
+        if pull.ndim == 3:
+            here, limit = here[:, None, :], limit[None, None, :]
+        rise = np.sum(np.where(pull > 0, pull * here, pull * limit), axis=-1)
+        steady = rise > 1e-9 * np.sum(np.abs(pull), axis=-1)
+        if pull.ndim == 3:
+            steady = np.all(steady, axis=1)
+        S, size = as_it_is(pull, y)
         top = ceilings(self.rows, nodes, S, np.zeros(1), size)
         return np.where(steady, top, np.inf)
 
@@ -240,8 +262,10 @@ class TwoClocks(Path):
         if self.w is not None:
             bend += 0.25 * float(np.sum(self.n))
         first = min(np.sqrt(SLACK / max(bend, 1e-300)), 0.1)
-        far = first * 1.7 ** np.arange(
-            1 + int(np.ceil(np.log(14.0 / first) / np.log(1.7)))
+        if not first > 0:
+            first = 0.01
+        far = first * 2.7 ** np.arange(
+            1 + int(np.ceil(np.log(14.0 / first) / np.log(2.7)))
         )
         at = self.best * np.exp(np.concatenate([-far, [0.0], far]))
         return np.unique(np.concatenate([ends, at]))
@@ -301,29 +325,126 @@ def path_of(dist: Any, d: Any, k: float) -> tuple[TwoClocks, Units] | None:
     return path, units
 
 
+def _exponential(d: Any, rate: float, k: float) -> Verdict:
+    """The proof for an Exponential life, any censoring and late entry.
+
+    Its cumulative hazard at ``(h, s)`` is ``u h + v s``, ``u`` the rate and
+    ``v = k u``. A failure adds the log of that (and its negative), a unit
+    running its negative, a late entry the thing itself; one found failed adds
+    ``log(1 - exp(-(u h + v s)))`` and an interval that of its width and the
+    negative of its start. All are concave in ``(u, v)``, over ``u > 0`` and
+    ``v >= 0``. Where the fit is at ``v = 0`` with a slope below 0 in ``v``,
+    the tangent planes there fall with ``v``, and those of ``u`` alone are
+    left."""
+    unit_h, unit_s = float(np.max(d.h)), float(np.max(d.s))
+    if not (unit_h > 0 and unit_s > 0):
+        return Verdict()
+    clocks = np.column_stack([d.h / unit_h, d.s / unit_s])
+    low = np.column_stack([d.h_lo / unit_h, d.s_lo / unit_s])
+    entry = np.column_stack([d.hl / unit_h, d.sl / unit_s])
+    n = d.n
+    exact, left, wide = d.i_obs, d.i_left, d.i_int
+    alone = n @ entry
+    for rows, at in ((d.i_right, clocks), (exact, clocks), (wide, low)):
+        alone = alone - n[rows] @ at[rows]
+    A = clocks[exact]
+    B = np.concatenate([clocks[left], (clocks - low)[wide]])
+    nA, nB = n[exact], np.concatenate([n[left], n[wide]])
+
+    def fun(t: _Array) -> tuple[float, _Array]:
+        a, b = A @ t, B @ t
+        value = alone @ t + nA @ np.log(a) + nB @ np.log(-np.expm1(-b))
+        return float(value), alone + (nA / a) @ A + (nB / np.expm1(b)) @ B
+
+    def information(t: _Array) -> _Array:
+        a, b = A @ t, B @ t
+        bend = nB / (-np.expm1(-b) * np.expm1(b))
+        return (A.T * (nA / a**2)) @ A + (B.T * bend) @ B
+
+    at = np.array([rate * unit_h, rate * k * unit_s])
+    to_rate = np.array([unit_h, unit_s])
+
+    def back(t: _Array) -> _Array:
+        u, v = np.append(t, 0.0)[:2] / to_rate
+        return np.array([u, v / u])
+
+    if k > 0:
+        return concave_verdict(
+            fun, information, at, lambda t: bool(np.all(t > 0)), back
+        )
+
+    def fun_u(t: _Array) -> tuple[float, _Array]:
+        value, slope = fun(np.array([t[0], 0.0]))
+        # (no proof from a plane that rises with v)
+        return value, slope[:1] if slope[1] <= 0 else np.array([np.nan])
+
+    return concave_verdict(
+        fun_u,
+        lambda t: information(np.array([t[0], 0.0]))[:1, :1],
+        at[:1],
+        lambda t: bool(t[0] > 0),
+        back,
+    )
+
+
 def judge(
     name: str, dist: Any, d: Any, own: _Array, k: float, beta: _Array
 ) -> Verdict:
     """What is proven of the fit with the distribution's parameters ``own``,
     ``k`` and the coefficients ``beta``."""
+    family = canonical_name(dist)
+    if family == "Exponential" and not d.names:
+        concave = _exponential(d, float(own[0]), k)
+        if concave.gap is not None or concave.better is not None:
+            return concave
     made = path_of(dist, d, k)
     if made is None:
         return Verdict()
     path, units = made
-    family = canonical_name(dist)
     q = units.inner(k)
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, beta, path.rows, units.shift(q))
         found = settle(path, q, theta, s)
-        if found.at_end or (found.gap is None and found.better is None):
+        if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
                 return Verdict(refusal=_one_clock(name, d))
-            return Verdict()
+            if found.at_end or found.better is None:
+                return Verdict()
         if found.better is None:
             return Verdict(gap=found.gap)
         q, theta, s = found.better
         own, beta = from_z(family, theta, s, path.rows, units.shift(q))
     return Verdict(better=np.concatenate([own, [units.outer(q)], beta]))
+
+
+def maximum_exists(name: str, dist: Any, d: Any) -> Existence:
+    """Whether the log-likelihood of ``dist`` on the two clocks of ``d`` has
+    a highest value, with no fit made first."""
+    try:
+        refuse_one_age(name, dist, d)
+    except NoFiniteMaximumError as refused:
+        return Existence(False, str(refused))
+    if canonical_name(dist) == "Exponential" and not d.names:
+        age = float(d.n @ d.h) / float(np.sum(d.n[d.c != 1]))
+        if age > 0:
+            concave = _exponential(d, 1.0 / age, d.k_ref())
+            if concave.gap is not None or concave.better is not None:
+                return Existence(True)
+    made = path_of(dist, d, d.k_ref())
+    if made is None:
+        return Existence(None, NO_PATH)
+    path, _ = made
+    done = climbed(path)
+    if done is None:
+        return Existence(None, "the life could be fitted at no k")
+    found_at, q = done
+    if found_at.gap is not None:
+        return Existence(True)
+    if rises_to_infinity(path, found_at.value - PROVEN_WITHIN):
+        return Existence(False, _one_clock(name, d))
+    if np.isinf(q):
+        return Existence(None, "k at infinity does best, but not provably")
+    return Existence(None, "the ceilings did not settle every k")
 
 
 def _one_clock(name: str, d: Any) -> str:
@@ -355,7 +476,7 @@ def rises_to_infinity(path: TwoClocks, least: float) -> bool:
         return False
     end = np.array([np.inf])
     y, gone, c = path.ages(end)
-    limit = fit_nodes(path.rows, y, None, gone)
+    limit = fitted(path.rows, y, -np.inf, None, gone)
     if not limit.found[0]:
         return False
     value = float(limit.value[0] + c[0])

@@ -447,3 +447,147 @@ def test_a_range_of_a_power_rate_is_nowhere_above_its_ceiling(p):
                     assert np.all(there <= top + c[0] + 1e-9)
                     looked += there.size
     assert looked > 500
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Exponential"])
+def test_inspections_with_no_failure_seen(name):
+    """Units looked at now and then: every failure between two inspections,
+    some of them between the start and the first."""
+    rng = np.random.default_rng(6)
+    rate = rng.choice([0.1, 0.5, 2.0], 60)
+    hours = 20 * rng.weibull(2.0, 60) / (1 + 2 * rate)
+    seen = rng.uniform(3, 40, 60) / (1 + 2 * rate)
+    last = 4 * np.ceil(hours / 4)
+    c = np.where(last <= seen, 2, 1)
+    x = np.where((c == 2)[:, None], np.c_[last - 4, last], np.c_[seen, seen])
+    assert np.any(x[:, 0] == 0) and not np.any(c == 0)
+    model = getattr(sp, name + "Equivalence").fit(x, x * rate[:, None], c=c)
+    assert model.maximum == "verified"
+    kind = c.astype(int)
+    k = model.k
+
+    def value(v):
+        return _clock_value(
+            name,
+            x,
+            x * rate[:, None],
+            kind,
+            np.ones(60),
+            [*own(v), np.exp(v[-1])],
+        )
+
+    def own(v):
+        first = v[0] if name == "LogNormal" else np.exp(v[0])
+        return [first] if name == "Exponential" else [first, np.exp(v[1])]
+
+    start = np.array(model.params[:-1], dtype=float)
+    start[1:] = np.log(start[1:])
+    if name != "LogNormal":
+        start[0] = np.log(start[0])
+    best = _climbed(
+        value,
+        [
+            np.r_[start, np.log(k)],
+            np.r_[start, np.log(k) + 2],
+            np.r_[start, np.log(k) - 2],
+        ],
+    )
+    assert best <= -model.neg_ll() + model.maximum_gap + 1e-9
+
+
+def test_an_exponential_with_late_entry():
+    """Two clocks with any censoring, and a rate of ageing with failures and
+    units running, both with items first seen late: proven, and no search
+    does better."""
+    rng = np.random.default_rng(8)
+    rate = rng.choice([0.1, 0.5, 2.0], 80)
+    pace = 1 + 2 * rate
+    since = rng.uniform(0, 6, 80)
+    hours = since / pace + rng.exponential(10, 80) / pace
+    seen = since / pace + rng.uniform(2, 25, 80) / pace
+    c = np.where(hours <= seen, 0, 1)
+    h = np.minimum(hours, seen)
+    x = np.c_[h, h]
+    found = np.flatnonzero(c == 1)[:5]
+    c[found] = 2
+    x[found, 0] = 0.8 * h[found] + 0.2 * since[found] / pace[found]
+    entry = since / pace
+    x2 = sp.SecondaryClock(x * rate[:, None], tl=entry * rate)
+    model = sp.ExponentialEquivalence.fit(x, x2, c=c, tl=entry)
+    assert model.maximum == "verified"
+
+    def value(v):
+        lam, k = np.exp(v)
+        low = lam * x[:, 0] * (1 + k * rate)
+        high = lam * x[:, 1] * (1 + k * rate)
+        rows = np.where(c == 1, -high, np.log(lam * (1 + k * rate)) - high)
+        rows[found] = np.log(np.exp(-low[found]) - np.exp(-high[found]))
+        return float(np.sum(rows + lam * entry * (1 + k * rate)))
+
+    best = _climbed(value, [np.array([-2.0, u]) for u in (-2.0, 0.0, 2.0)])
+    assert best == pytest.approx(-model.neg_ll(), abs=1e-6)
+
+    gaps = rng.choice([2.0, 5.0, 9.0], 80)
+    life = since + rng.exponential(12, 80)
+    c = np.where(life < 30, 0, 1)
+    life = np.minimum(life, 30.0)
+    services = [np.arange(g, t, g) for g, t in zip(gaps, life)]
+    model = sp.ExponentialServiceAgeing.fit(life, services, c=c, tl=since)
+    assert model.maximum == "verified"
+
+    def aged(v):
+        lam, b = np.exp(v[0]), v[1]
+        out = 0.0
+        for t, q, late, kind in zip(life, services, since, c):
+            v_t, s = _aged(t, q, b)
+            v_l = _aged(late, q, b)[0] if late > 0 else 0.0
+            out += -lam * (v_t - v_l) + (kind == 0) * (np.log(lam) + b * s)
+        return out
+
+    best = _climbed(aged, [np.array([-2.0, u]) for u in (-0.2, 0.0, 0.2)])
+    assert best == pytest.approx(-model.neg_ll(), abs=1e-6)
+
+
+def test_whether_there_is_a_maximum_is_known_without_a_fit():
+    """What the private functions say of a sample agrees with what its fit
+    comes to, and two-clock data without late entry are always decided."""
+    rng = np.random.default_rng(2031)
+    said = {True: 0, False: 0, None: 0}
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        for turn in range(60):
+            name = FAMILIES[turn % 5]
+            if turn % 3 == 0:
+                fitter = getattr(sp, name + "Equivalence")
+                x, x2, kind, n = _clocks(rng, name)
+                try:
+                    d = _Data(x, x2, kind, n)
+                except ValueError:
+                    continue
+                found = two_clocks.maximum_exists(fitter.name, fitter.dist, d)
+                assert found.exists is not None
+                args, shape = (x, x2), {}
+            else:
+                fitter = getattr(sp, name + "ServiceAgeing")
+                x, services, kind, n = _serviced(rng, name)
+                if not any(len(q) for q in services):
+                    continue
+                shape = {"rate": "exponential", "fixed": {}}
+                if turn % 3 == 1:
+                    shape = {"rate": "power", "fixed": {"p": 1.0}}
+                found = service.maximum_exists(
+                    fitter, ServiceData(x, services, kind, n), *shape.values()
+                )
+                args = (x, services)
+            said[found.exists] += 1
+            try:
+                state = fitter.fit(*args, c=kind, n=n, **shape).maximum
+            except NoFiniteMaximumError:
+                state = "refused"
+            if found.exists:
+                assert state == "verified"
+            else:
+                assert found.reason
+            if found.exists is False:
+                assert state in ("refused", "no finite maximum")
+    assert said[True] >= 35 and said[False] >= 3

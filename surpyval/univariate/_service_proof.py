@@ -58,12 +58,17 @@ from surpyval.univariate._equivalence_proof import (
     rises_to_infinity,
 )
 from surpyval.univariate._profile_proof import (
+    NO_PATH,
     SLACK,
+    Existence,
     Nodes,
     Path,
     Rows,
     Verdict,
+    as_it_is,
     ceilings,
+    climbed,
+    concave_verdict,
     from_z,
     lowest,
     rows_of,
@@ -349,10 +354,10 @@ class Exponentially(Path):
         y_to, _ = self._of(to)
         _, slope = self._of(q)
         none = np.zeros(q.size)
-        S, size = lowest(nodes.pull, y, 0.0 * y, 0.0 * y, True)
+        S, size = as_it_is(nodes.pull, y)
         first = ceilings(self.rows, nodes, S, none, size)
         step = to - q
-        S, size = lowest(nodes.pull, y, slope * step[:, None], y_to - y, True)
+        S, size = lowest(nodes.pull, y, slope * step[:, None], y_to - y)
         # (C bends down)
         rise = (self.since - slope[:, : self.rows.exact]) @ self.n * step
         return np.maximum(first, ceilings(self.rows, nodes, S, rise, size))
@@ -366,7 +371,7 @@ class Exponentially(Path):
         if not (q[0] < 0 and -q[0] * (self.since @ self.n) >= self.n.sum()):
             return np.array([np.inf])
         rest = np.log(self.count) - (y + np.log(-q)[:, None])
-        S, size = lowest(nodes.pull, y, 0.0 * y, np.maximum(rest, 0.0), True)
+        S, size = lowest(nodes.pull, y, 0.0 * y, np.maximum(rest, 0.0))
         return ceilings(self.rows, nodes, S, none, size)
 
     def _to_infinity(self, nodes: Nodes, b: float) -> _Array:
@@ -387,13 +392,12 @@ class Exponentially(Path):
         none = np.array([np.inf])
         if not b > 0 or not nodes.found[0]:
             return none
+        if self.rows.shape == "pair":
+            return self._pair_to_infinity(nodes, b)
         rows, pull = self.rows, nodes.pull[0]
         failures = slice(None, rows.exact)
         most = self.longest
-        less = np.exp(b * (self.gap - most[self.which]))
-        high = np.log(np.add.reduceat(self.many * less, self.at))
-        top = np.add.reduceat(self.many * (less == 1.0), self.at)
-        low = np.log(top) + np.log(-np.expm1(-b * most))
+        low, high = self._what_is_left(b)
         # (about one point's gap: the pulls add up to 0, and gaps all alike
         # are then a T of exactly 0)
         apart = most - most[0]
@@ -425,6 +429,32 @@ class Exponentially(Path):
             return np.array([max(here, fixed - R * np.log(T))])
         return np.array([here]) if R * A / (b * S) + D <= 0 else none
 
+    def _what_is_left(self, b: float) -> tuple[_Array, _Array]:
+        """What ``log v - b m + log b`` is between, at any rate above ``b``."""
+        most = self.longest
+        less = np.exp(b * (self.gap - most[self.which]))
+        high = np.log(np.add.reduceat(self.many * less, self.at))
+        alike = self.gap == most[self.which]
+        top = np.add.reduceat(self.many * alike, self.at)
+        return np.log(top) + np.log(-np.expm1(-b * most)), high
+
+    def _pair_to_infinity(self, nodes: Nodes, b: float) -> _Array:
+        """The same with no exact failure: both of a pair's ``S`` are at
+        least ``A + b T``, and the ceiling falls as either rises."""
+        low, high = self._what_is_left(b)
+        pull = nodes.pull[0]
+        T = pull @ (self.longest - self.longest[0])
+        if not np.all(T >= 0):
+            return np.array([np.inf])
+        y = b * (self.longest - self.longest[0])
+        S, size = lowest(
+            nodes.pull,
+            (y + low)[None],
+            np.zeros((1, y.size)),
+            (high - low)[None],
+        )
+        return ceilings(self.rows, nodes, S, np.zeros(1), size)
+
     def between(self, one: _Array, two: _Array) -> _Array:
         a, b = one - self.best, two - self.best
         near, far = np.minimum(np.abs(a), np.abs(b)), np.maximum(
@@ -451,8 +481,8 @@ class Exponentially(Path):
         first = min(np.sqrt(SLACK / max(bend, 1e-300)), 0.1)
         if not first > 0:
             first = 0.01
-        far = first * 1.6 ** np.arange(
-            1 + int(np.ceil(np.log(12.0 / first) / np.log(1.6)))
+        far = first * 2.7 ** np.arange(
+            1 + int(np.ceil(np.log(12.0 / first) / np.log(2.7)))
         )
         return np.unique(self.best + np.concatenate([-far, [0.0], far]))
 
@@ -540,10 +570,11 @@ def judge_power(
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, np.empty(0), path.rows, shift(path.best))
         found = settle(path, path.best, theta, s)
-        if found.at_end or (found.gap is None and found.better is None):
+        if found.gap is None:
             if rises_to_infinity(path, found.value - PROVEN_WITHIN):
                 return Verdict(refusal=_no_ageing_without_gaps(name))
-            return Verdict()
+            if found.at_end or found.better is None:
+                return Verdict()
         if found.better is None:
             return Verdict(gap=found.gap)
         q, theta, s = found.better
@@ -563,6 +594,51 @@ def _no_ageing_without_gaps(name: str) -> str:
     )
 
 
+def _exponential(d: ServiceData, rate: float, b: float) -> Verdict:
+    """The proof for an Exponential life with an exponential rate, of
+    failures and units running, with late entry or without: ``R a + b sum n
+    s_i - exp(a) V(b)``, ``a`` the log of the life's rate and ``V`` the
+    integral of ``exp(b s)`` over the time every item was watched. That bends
+    up in its log, so the last term is minus the exponential of a function
+    that bends up in ``a`` and ``b`` together, and the whole is concave."""
+    if d.i_obs.size == 0:
+        return Verdict()
+    m = d.longest
+    gap, inverse = np.unique(d.gap / m, return_inverse=True)
+    n = np.concatenate([d.n, np.zeros(d.i_int.size), -d.n[d.i_tl]])
+    weight = np.bincount(np.ravel(inverse), n[d.point], gap.size)
+    R = float(np.sum(d.n[d.i_obs]))
+    ages = float(d.n[d.i_obs] @ d.since[d.i_obs]) / m
+    # Nodes over each gap: the integral of a smooth function of s
+    x, w = np.polynomial.legendre.leggauss(12)
+    s = gap[:, None] * 0.5 * (x + 1.0)
+    w = 0.5 * w * gap[:, None] * weight[:, None]
+
+    def moments(t: _Array) -> _Array:
+        by = w * np.exp(t[0] + t[1] * s)
+        return np.array([by.sum(), (by * s).sum(), (by * s * s).sum()])
+
+    def fun(t: _Array) -> tuple[float, _Array]:
+        V = moments(t)
+        value = R * t[0] + t[1] * ages - V[0]
+        return float(value), np.array([R - V[0], ages - V[1]])
+
+    def information(t: _Array) -> _Array:
+        V = moments(t)
+        return np.array([[V[0], V[1]], [V[1], V[2]]])
+
+    if not abs(b * m) < 8.0:
+        # (twelve nodes are exact to 1e-15 up to there)
+        return Verdict()
+    return concave_verdict(
+        fun,
+        information,
+        np.array([np.log(rate * m), b * m]),
+        lambda t: bool(abs(t[1]) < 8.5),
+        lambda t: np.array([np.exp(t[0]) / m, t[1] / m]),
+    )
+
+
 def judge(
     dist: Any,
     d: ServiceData,
@@ -572,10 +648,14 @@ def judge(
 ) -> Verdict:
     """What is proven of a fit with an exponential rate, of the
     distribution's parameters ``own`` and ``b`` (``held`` where it was)."""
+    family = canonical_name(dist)
+    if family == "Exponential" and not (held or d.i_left.size or d.i_int.size):
+        concave = _exponential(d, float(own[0]), b)
+        if concave.gap is not None or concave.better is not None:
+            return concave
     path = path_of(dist, d, b)
     if path is None:
         return Verdict()
-    family = canonical_name(dist)
     shift = float(np.log(d.longest))
     with np.errstate(all="ignore"):
         theta, s = to_z(family, own, np.empty(0), path.rows, shift)
@@ -585,3 +665,41 @@ def judge(
         q, theta, s = found.better
         own, _ = from_z(family, theta, s, path.rows, shift)
     return Verdict(better=np.append(own, q / d.longest))
+
+
+def maximum_exists(
+    fitter: ServiceAgeingFitter,
+    d: ServiceData,
+    shape: str,
+    fixed: dict[str, float],
+) -> Existence:
+    """Whether the log-likelihood of a life that ages since a service has a
+    highest value, with no fit made first."""
+    dist = fitter.dist
+    try:
+        endless = refuse_no_maximum(fitter, d, shape, fixed)
+    except NoFiniteMaximumError as refused:
+        return Existence(False, str(refused))
+    if endless is not None:
+        return Existence(False, endless)
+    path: Path | None = None
+    if shape == "exponential" and not fixed:
+        path = path_of(dist, d, 0.0)
+    elif shape == "power" and list(fixed) == ["p"]:
+        made = power_path_of(dist, d, 1.0, fixed["p"])
+        path = None if made is None else made[0]
+    else:
+        return Existence(None, "only one free number of the rate is covered")
+    if path is None:
+        return Existence(None, NO_PATH)
+    done = climbed(path)
+    if done is None:
+        return Existence(None, "the life could be fitted at no rate")
+    found, _ = done
+    if found.gap is not None:
+        return Existence(True)
+    if isinstance(path, TwoClocks) and rises_to_infinity(
+        path, found.value - PROVEN_WITHIN
+    ):
+        return Existence(False, _no_ageing_without_gaps(fitter.name))
+    return Existence(None, "the ceilings did not settle every rate")

@@ -48,6 +48,15 @@ end of the range. So two numbers settle a range, whatever its width; and as
 the ceiling is short by the square of the width, the ranges shrink in
 proportion to their distance from the fit, and some fifty cover them all.
 
+**With no exact failure** (:func:`fit_pairs`) there is no ``R log s``, and one
+tangent leaves the shape free to run off. Two do not: the best fits at a
+shape a little below the best, and at one a little above, give two lines in
+``s``, ``B_1 - s S_1(q)`` and ``B_2 - s S_2(q)``. The likelihood is below both,
+and so below where they cross. That is ``B_1 + t (B_2 - B_1)``, ``t = -S_1 /
+(S_2 - S_1)``; with straight lines in the place of the ``S`` a ratio of
+straight lines, which goes one way along a range, so that its ends settle it
+again. (Such rows have no ``C``.)
+
 **Rounding.** The slopes at a fit found by Newton's method are not quite 0.
 With what is left of them, ``r``, there are tangents at points next to it
 that are exactly level, and they move the ceiling by no more than ``|a r|``
@@ -67,7 +76,11 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.maximum_proof import (
+    PROVEN_WITHIN,
+    not_below_rounding,
+    prove,
+)
 
 _Array = npt.NDArray
 
@@ -151,7 +164,7 @@ def _log_between(law: Callable, low: _Array, high: _Array) -> _Array:
 
 
 #: Each family's law of ``z``, and what its shape is: ``"free"``, ``"one"``
-#: or a Gamma's.
+#: or a Gamma's. (With no exact failure a free one is a ``"pair"``.)
 LAWS: dict[str, tuple[Callable, str]] = {
     "Weibull": (_smallest, "free"),
     "LogLogistic": (_logistic, "free"),
@@ -229,8 +242,8 @@ def rows_of(
     (positions of the ``"exact"``, ``"right"``, ``"left"`` and
     ``"interval"`` ones), with counts ``n`` and covariates ``Z``; which row
     each point is of, and whether it is an interval's lower end. ``None``
-    where the ceiling above does not serve: no exact failure (but for an
-    Exponential), or a Gamma with any other row."""
+    where the ceiling above does not serve: a Gamma with any row that is not
+    an exact failure."""
     if family not in LAWS:
         return None
     law, shape = LAWS[family]
@@ -240,7 +253,7 @@ def rows_of(
     if shape == "gamma" and right + left + interval:
         return None
     if shape == "free" and not exact:
-        return None
+        shape = "pair"
     row = np.concatenate(
         [kinds[k] for k in ("exact", "right", "left", "interval", "interval")]
     )
@@ -287,6 +300,8 @@ class Nodes(NamedTuple):
     loose: _Array
     #: Whether the fit was found
     found: _Array
+    #: Minus the second derivative in the shape, the coefficients free
+    curve: _Array
 
 
 def _terms(
@@ -363,20 +378,79 @@ def gamma_top(d: _Array) -> tuple[_Array, _Array]:
     return np.where(d > 0, top, np.inf), np.where(d > 0, a, np.inf)
 
 
+def _newton(
+    rows: Rows, state: tuple, u: _Array, s: _Array, free: bool, XX: _Array
+) -> tuple[_Array, _Array, _Array]:
+    """Each row's Newton step in the coefficients (and the shape, where it
+    is ``free``), the slope there and minus the second derivative."""
+    _, _, m, w, cross = state
+    size, p = len(m), rows.X.shape[1]
+    d = p + 1 if free else p
+    n, X, R = rows.n, rows.X, rows.failures
+    H, g = np.zeros((size, d, d)), np.zeros((size, d))
+    nm, nw = n * m, n * w
+    g[:, :p] = nm @ X
+    H[:, :p, :p] = (nw @ XX).reshape(size, p, p)
+    if rows.interval:
+        lo, hi = rows.low, rows.high
+        nc = n[lo] * cross
+        H[:, :p, :p] += 2.0 * (nc @ XX[lo]).reshape(size, p, p)
+    if free:
+        g[:, p] = np.sum(nm * u, axis=1) + R / s
+        wu = nw * u
+        side = wu @ X
+        last = np.sum(wu * u, axis=1) + R / s**2
+        if rows.interval:
+            side = side + (nc * (u[:, lo] + u[:, hi])) @ X[lo]
+            last = last + 2.0 * np.sum(nc * u[:, lo] * u[:, hi], axis=1)
+        H[:, :p, p] = H[:, p, :p] = side
+        H[:, p, p] = last
+    unit = np.sqrt(np.maximum(np.einsum("kii->ki", H), 1e-300))
+    scaled = H / (unit[:, :, None] * unit[:, None, :])
+    scaled = np.where(np.isfinite(scaled), scaled, 0.0)
+    # (a direction that nothing curves in is not moved in, and fails the
+    # check of the slopes)
+    flat = np.einsum("kii->ki", scaled) < 0.5
+    scaled += (1e-14 + flat[:, :, None]) * np.eye(d)
+    rhs = np.where(np.isfinite(g / unit), g / unit, 0.0)
+    try:
+        step = np.linalg.solve(scaled, rhs[:, :, None])[:, :, 0] / unit
+    except np.linalg.LinAlgError:
+        step = (np.linalg.pinv(scaled) @ rhs[:, :, None])[:, :, 0] / unit
+    bad = ~np.all(np.isfinite(g), axis=1)
+    step[bad] = np.inf
+    return step, g, H
+
+
+def _alone(H: _Array) -> _Array:
+    """The last diagonal entry of each ``H`` with the others' share of it
+    taken off."""
+    rest, side, last = H[:, :-1, :-1], H[:, :-1, -1], H[:, -1, -1]
+    try:
+        taken = np.linalg.solve(rest, side[:, :, None])[:, :, 0]
+    except np.linalg.LinAlgError:
+        taken = (np.linalg.pinv(np.nan_to_num(rest)) @ side[:, :, None])[
+            :, :, 0
+        ]
+    return last - np.sum(taken * side, axis=1)
+
+
 def fit_nodes(
     rows: Rows,
     y: _Array,
     start: tuple[_Array, _Array] | None = None,
     gone: _Array | None = None,
+    held: _Array | None = None,
 ) -> Nodes:
     """The life fitted by Newton's method at the log ages ``y``, a row for
     each value of the number and a column for each point. ``start`` holds the
     coefficients and the shape to begin from; ``gone`` marks points at an age
-    of 0 that count for nothing (units running, lower ends)."""
+    of 0 that count for nothing (units running, lower ends). ``held`` holds
+    the shape at a value for each row."""
     size, points = y.shape
     p = rows.X.shape[1]
     n, X, R = rows.n, rows.X, rows.failures
-    free = rows.shape == "free"
+    free = rows.shape in ("free", "pair") and held is None
     if gone is not None:
         y = np.where(gone, 0.0, y)
     here = np.where(gone, 0.0, n) if gone is not None else n[None, :]
@@ -386,112 +460,93 @@ def fit_nodes(
     u = y - middle[:, None]
     XX = (X[:, :, None] * X[:, None, :]).reshape(points, p * p)
 
-    def z_at(theta: _Array, s: _Array) -> _Array:
-        return theta @ X.T + s[:, None] * u
+    def look(theta: _Array, s: _Array, at: Any) -> tuple:
+        z = theta @ X.T + s[:, None] * u[at]
+        terms = _terms(rows, z, None if gone is None else gone[at])
+        total = terms[0] @ n + (R * _log_shape(s) if free and R else 0.0)
+        return np.where(np.isfinite(total), total, -np.inf), *terms
 
-    def look(theta: _Array, s: _Array) -> tuple:
-        value, m, w, cross = _terms(rows, z_at(theta, s), gone)
-        total = value @ n + (R * _log_shape(s) if free else 0.0)
-        return np.where(np.isfinite(total), total, -np.inf), value, m, w, cross
-
+    every = slice(None)
     spread = np.sqrt(np.sum(here * u * u, axis=1) / np.sum(n))
     s = 1.0 / np.maximum(spread, 1e-300) if free else np.ones(size)
+    if held is not None:
+        s = np.array(held, dtype=float)
     theta = np.zeros((size, p))
-    if not free:
+    if not free and held is None:
         theta[:, 0] = -np.max(u, axis=1)
-    state = look(theta, s)
     if start is not None:
         other, other_s = np.array(start[0]), np.array(start[1])
+        if not free:
+            # (a Gamma's own shape is not a slope of z, which is 1)
+            other_s = s
         other[:, 0] += other_s * middle
-        tried = look(other, other_s)
-        better = tried[0] > state[0]
+        better = look(other, other_s, every)[0] > look(theta, s, every)[0]
         theta = np.where(better[:, None], other, theta)
         s = np.where(better, other_s, s)
-        state = look(theta, s)
 
-    d = p + 1 if free else p
-    active = np.ones(size, dtype=bool)
-    H, g = np.zeros((size, d, d)), np.zeros((size, d))
-    step, left = np.zeros((size, d)), np.full(size, np.inf)
-    for turn in range(60):
-        total, value, m, w, cross = state
-        nm, nw = n * m, n * w
-        g[:, :p] = nm @ X
-        H[:, :p, :p] = (nw @ XX).reshape(size, p, p)
-        if rows.interval:
-            lo, hi = rows.low, rows.high
-            nc = n[lo] * cross
-            H[:, :p, :p] += 2.0 * (nc @ XX[lo]).reshape(size, p, p)
+    promised, curve = np.full(size, np.inf), np.ones(size)
+    # Those still on their way: ``on`` are their rows in the whole
+    on = np.arange(size)
+    state, ahead = look(theta, s, every), np.full(size, np.inf)
+    for _ in range(40):
+        step, slope, H = _newton(rows, state, u[on], s[on], free, XX)
+        here_total = state[0]
+        promises = np.einsum("ki,ki->k", step, slope)
+        promises = np.where(np.isfinite(promises), np.abs(promises), np.inf)
+        promised[on] = promises
         if free:
-            g[:, p] = np.sum(nm * u, axis=1) + R / s
-            wu = nw * u
-            side = wu @ X
-            last = np.sum(wu * u, axis=1) + R / s**2
-            if rows.interval:
-                side = side + (nc * (u[:, lo] + u[:, hi])) @ X[lo]
-                last = last + 2.0 * np.sum(nc * u[:, lo] * u[:, hi], axis=1)
-            H[:, :p, p] = H[:, p, :p] = side
-            H[:, p, p] = last
-        unit = np.sqrt(np.maximum(np.einsum("kii->ki", H), 1e-300))
-        scaled = H / (unit[:, :, None] * unit[:, None, :])
-        scaled = np.where(np.isfinite(scaled), scaled, 0.0)
-        # (a direction that nothing curves in is not moved in, and fails the
-        # check of the slopes below)
-        flat = np.einsum("kii->ki", scaled) < 0.5
-        scaled += (1e-14 + flat[:, :, None]) * np.eye(d)
-        rhs = np.where(np.isfinite(g / unit), g / unit, 0.0)
-        try:
-            step = np.linalg.solve(scaled, rhs[:, :, None])[:, :, 0] / unit
-        except np.linalg.LinAlgError:
-            step = (np.linalg.pinv(scaled) @ rhs[:, :, None])[:, :, 0] / unit
-        promised = np.einsum("ki,ki->k", step, g)
-        done = np.abs(promised) <= 1e-26 * np.maximum(1.0, np.abs(total))
-        settled = np.abs(promised) >= 0.25 * left
-        active &= ~(done | (settled & (np.abs(promised) < 1e-16)))
-        left = np.where(active, np.abs(promised), left)
-        if not active.any():
-            break
-        scale = np.where(active, 1.0, 0.0)
-        level = _ROUNDING * np.maximum(1.0, np.abs(total))
-        for _ in range(40):
-            new = theta + scale[:, None] * step[:, :p]
-            new_s = s + scale * step[:, p] if free else s
             with np.errstate(all="ignore"):
-                tried = look(new, np.where(new_s > 0, new_s, np.nan))
-            bad = active & ~(
-                (new_s > 0)
-                & (tried[0] >= total + 1e-4 * scale * promised - level)
+                curve[on] = _alone(H)
+        done = promises <= 1e-22 * np.maximum(1.0, np.abs(here_total))
+        done |= (promises >= 0.25 * ahead) & (promises < 1e-16)
+        done |= ~np.isfinite(promises)
+        ahead = promises
+        go = ~done
+        if not go.any():
+            break
+        on, step, ahead, promises = on[go], step[go], ahead[go], promises[go]
+        total = here_total[go]
+        scale = np.ones(on.size)
+        level = _ROUNDING * np.maximum(1.0, np.abs(total))
+        for _ in range(25):
+            new = theta[on] + scale[:, None] * step[:, :p]
+            new_s = s[on] + scale * step[:, p] if free else s[on]
+            with np.errstate(all="ignore"):
+                state = look(new, np.where(new_s > 0, new_s, np.nan), on)
+            bad = ~(
+                ((new_s > 0) | (not free))
+                & (state[0] >= total + 1e-4 * scale * promises - level)
             )
             if not bad.any():
                 break
             scale = np.where(bad, 0.4 * scale, scale)
         else:
-            active &= ~bad
-            scale = np.where(bad, 0.0, scale)
-            new = theta + scale[:, None] * step[:, :p]
-            new_s = s + scale * step[:, p] if free else s
-            tried = look(new, new_s)
-        theta, s, state = new, new_s, tried
+            # (no way up: these stay where they are)
+            good = ~bad
+            on, new, new_s, ahead = (
+                on[good],
+                new[good],
+                new_s[good],
+                ahead[good],
+            )
+            state = tuple(each[good] for each in state)
+            if not on.size:
+                break
+        theta[on], s[on] = new, new_s
 
-    total, value, m, w, cross = state
+    total, value, m, w, _ = look(theta, s, every)
     nm = n * m
     r = nm @ X
     # (a third of a power of the slopes' scale: a fit that was not found has
     # slopes that no rounding explains)
-    found = (
-        np.isfinite(total)
-        & (np.abs(promised) < 1e-12)
-        & np.all(np.isfinite(step), axis=1)
-    )
-    z = z_at(theta, s)
+    found = np.isfinite(total) & (promised < 1e-12)
+    z = theta @ X.T + s[:, None] * u
     if rows.interval:
         width = z[:, rows.high] - z[:, rows.low]
         if gone is not None:
             width = np.where(gone[:, rows.low], 1.0, width)
         found &= np.min(width, axis=1) > _NARROW
-    left = 4.0 * np.maximum(
-        np.einsum("ki,ki->k", np.abs(step), np.abs(g)), 0.0
-    )
+    left = 4.0 * promised
     sizes = np.abs(nm * z) @ np.ones(points) + np.abs(value) @ n
     slack = (
         _ROUNDING
@@ -508,8 +563,53 @@ def fit_nodes(
         total = R * top
     # The coefficients of y itself
     theta = theta.copy()
-    theta[:, 0] -= s * middle if free or rows.shape == "gamma" else middle
-    return Nodes(total, slack, theta, s, -nm, base, loose, found)
+    theta[:, 0] -= middle if rows.shape in ("one", "gamma") else s * middle
+    return Nodes(total, slack, theta, s, -nm, base, loose, found, curve)
+
+
+def fit_pairs(
+    rows: Rows,
+    y: _Array,
+    value: float,
+    start: tuple[_Array, _Array] | None = None,
+    gone: _Array | None = None,
+) -> Nodes:
+    """:func:`fit_nodes` for rows with no exact failure, each with the
+    tangents at two shapes instead of one: below the best and above it, the
+    further apart the lower the fit is below ``value``. (``pull``, ``base``
+    and ``loose`` then have a second axis for the two.)"""
+    nodes = fit_nodes(rows, y, start, gone)
+    drop = np.maximum(value - nodes.value, 0.0)
+    apart = np.sqrt(
+        (0.5 * drop + 0.4 * SLACK) / np.maximum(nodes.curve, 1e-300)
+    )
+    two = [
+        fit_nodes(rows, y, (nodes.theta, nodes.s), gone, held)
+        for held in (
+            np.maximum(nodes.s - apart, 0.5 * nodes.s),
+            np.minimum(nodes.s + apart, 2.0 * nodes.s),
+        )
+    ]
+    return nodes._replace(
+        slack=np.maximum(two[0].slack, two[1].slack),
+        pull=np.stack([each.pull for each in two], axis=1),
+        base=np.stack([each.base for each in two], axis=1),
+        loose=np.stack([each.loose for each in two], axis=1),
+        found=nodes.found & two[0].found & two[1].found,
+    )
+
+
+def fitted(
+    rows: Rows,
+    y: _Array,
+    value: float,
+    start: tuple[_Array, _Array] | None = None,
+    gone: _Array | None = None,
+) -> Nodes:
+    """The nodes that the ceilings of ``rows`` need."""
+    if rows.shape == "pair":
+        return fit_pairs(rows, y, value, start, gone)
+    return fit_nodes(rows, y, start, gone)
 
 
 def ceilings(
@@ -519,6 +619,9 @@ def ceilings(
     by ``move``; ``size`` is the largest ``|y|`` that went into ``S``."""
     R = rows.failures
     S = S - nodes.loose * size
+    if rows.shape == "pair":
+        top = _crossing(nodes.base, S) + move + nodes.slack
+        return np.where(nodes.found & ~np.isnan(top), top, np.inf)
     with np.errstate(all="ignore"):
         if rows.shape == "gamma":
             top = R * gamma_top((S + nodes.base) / R)[0]
@@ -529,6 +632,20 @@ def ceilings(
             top = np.where(S > 0, top, np.inf)
     out = top + move + nodes.slack
     return np.where(nodes.found & np.isfinite(S) & ~np.isnan(out), out, np.inf)
+
+
+def _crossing(base: _Array, S: _Array) -> _Array:
+    """The most that the lower of ``base - s S`` can be, of each row's two,
+    over the shapes ``s`` above 0. The first is of the smaller shape. Where
+    it rises and the second falls that is where they cross; it is never above
+    the second's value at a shape of 0, nor below the first's."""
+    one, two = base[:, 0], base[:, 1]
+    with np.errstate(all="ignore"):
+        part = np.maximum(-S[:, 0], 0.0) / (
+            np.maximum(-S[:, 0], 0.0) + S[:, 1]
+        )
+        top = np.where(two > one, one + part * (two - one), two)
+    return np.where((S[:, 1] > 0) & np.isfinite(S[:, 0]), top, np.inf)
 
 
 # -- the cover ---------------------------------------------------------------
@@ -589,22 +706,33 @@ class Path:
 
 
 def lowest(
-    pull: _Array, at: _Array, tangent: _Array, chord: _Array, up: bool
+    pull: _Array, at: _Array, tangent: _Array, chord: _Array
 ) -> tuple[_Array, _Array]:
     """The least that ``S`` can be at the end of a range, from ``at`` the
-    log ages at its start and what each moves by there, along its ``tangent``
-    and its ``chord``, where they bend ``up`` (or down); and the largest
-    ``|y|`` in it."""
-    under, over = (tangent, chord) if up else (chord, tangent)
-    y = at + np.where(pull > 0, under, over)
-    # (about their middle: the pulls add up to 0)
-    y = np.where(pull == 0, 0.0, y)
-    with np.errstate(all="ignore"):
-        middle = np.sum(np.abs(pull) * y, axis=1) / np.sum(
-            np.abs(pull), axis=1
+    log ages at its start and what each moves by there along its ``tangent``
+    and its ``chord``, one of them below what it does and the other above;
+    and the largest ``|y|`` in it."""
+    size = np.max(np.abs(at), axis=1)
+    for each in (tangent, chord):
+        most = np.max(np.abs(each), axis=1)
+        # (a point that goes to an age of 0 and counts for nothing)
+        size = size + np.where(np.isfinite(most), most, 0.0)
+    if pull.ndim == 3:
+        at, tangent, chord = (
+            np.asarray(each)[:, None, :] for each in (at, tangent, chord)
         )
-        y = np.where(pull == 0, 0.0, y - middle[:, None])
-        return np.sum(pull * y, axis=1), np.max(np.abs(y), axis=1)
+        size = size[:, None]
+    with np.errstate(all="ignore"):
+        least = np.fmin(pull * tangent, pull * chord)
+        return np.sum(pull * at + least, axis=-1), size
+
+
+def as_it_is(pull: _Array, at: _Array) -> tuple[_Array, _Array]:
+    """``S`` and the largest ``|y|`` at the log ages ``at``."""
+    size = np.max(np.abs(at), axis=1)
+    if pull.ndim == 3:
+        return np.sum(pull * at[:, None, :], axis=-1), size[:, None]
+    return np.sum(pull * at, axis=-1), size
 
 
 def _joined(parts: list[Nodes]) -> Nodes:
@@ -616,7 +744,7 @@ def _picked(nodes: Nodes, which: Any) -> Nodes:
 
 
 #: The most points times nodes that are worked on at once.
-_AT_ONCE = 2_000_000
+_AT_ONCE = 32_000
 
 
 def cover(
@@ -640,7 +768,7 @@ def cover(
     q = np.unique(np.asarray(grid, dtype=float))
     fits = 0
 
-    def fitted(at: _Array, begin: Any) -> tuple[Nodes, _Array, _Array]:
+    def fit_at(at: _Array, begin: Any) -> tuple[Nodes, _Array, _Array]:
         parts, ys, cs = [], [], []
         for i in range(0, at.size, chunk):
             these = slice(i, i + chunk)
@@ -648,10 +776,14 @@ def cover(
             first = None
             if begin is not None:
                 first = (begin[0][these], begin[1][these])
-            parts.append(fit_nodes(rows, y, first, gone))
+            parts.append(fitted(rows, y, value, first, gone))
             ys.append(y if gone is None else np.where(gone, 0.0, y))
             cs.append(c)
         return _joined(parts), np.concatenate(ys), np.concatenate(cs)
+
+    def best_of(k: int) -> tuple[float, float, _Array, float]:
+        value = float(nodes.value[k]) if nodes.found[k] else -np.inf
+        return float(q[k]), value, nodes.theta[k], float(nodes.s[k])
 
     begin = None
     if start is not None:
@@ -660,9 +792,23 @@ def cover(
             np.full(q.size, float(start[1])),
         )
     with np.errstate(all="ignore"):
-        nodes, y, c = fitted(q, begin)
+        nodes, y, c = fit_at(q, begin)
         nodes = nodes._replace(value=nodes.value + c)
         fits += q.size
+        # Those next to one another round the best that were found: the ranges
+        # past them are for the ends' ceilings
+        if not nodes.found.any():
+            return Cover(
+                np.inf, (float(q[0]), -np.inf, nodes.theta[0], 1.0), fits
+            )
+        middle = int(np.argmax(np.where(nodes.found, nodes.value, -np.inf)))
+        lost = np.flatnonzero(~nodes.found)
+        low = lost[lost < middle].max(initial=-1) + 1
+        high = lost[lost > middle].min(initial=q.size)
+        if (low > 0 and not ends[0]) or (high < q.size and not ends[1]):
+            return Cover(np.inf, best_of(middle), fits)
+        kept = slice(low, high)
+        nodes, y, c, q = _picked(nodes, kept), y[kept], c[kept], q[kept]
         beyond = {up: np.inf if ends[up] else -np.inf for up in (False, True)}
         settled = -np.inf
         # Ranges between neighbours still to be settled, by their lower node
@@ -671,7 +817,7 @@ def cover(
         while True:
             values = np.where(nodes.found, nodes.value, -np.inf)
             k = int(np.argmax(values))
-            best = (float(q[k]), float(values[k]), nodes.theta[k], nodes.s[k])
+            best = best_of(k)
             if best[1] > value + PROVEN_WITHIN:
                 return Cover(np.inf, best, fits)
             new: list[float] = []
@@ -747,10 +893,12 @@ def cover(
                 for i, j in again
             ]
             q_new = np.array(new)
-            extra, y_new, c_new = fitted(
+            extra, y_new, c_new = fit_at(
                 q_new, (nodes.theta[near], nodes.s[near])
             )
             extra = extra._replace(value=extra.value + c_new)
+            if not extra.found.all():
+                return Cover(np.inf, best, fits)
             nodes = _joined([nodes, extra])
             q = np.concatenate([q, q_new])
             y, c = np.concatenate([y, y_new]), np.concatenate([c, c_new])
@@ -818,6 +966,8 @@ def settle(
     none = Settled(None, None)
     with np.errstate(all="ignore"):
         y, gone, c = path.ages(np.array([q]))
+        if gone is not None:
+            y = np.where(gone, 0.0, y)
         own, size = evaluate(rows, y[0], theta, s, gone)
         own += float(c[0])
         slope = 1.0 if rows.shape == "gamma" else s
@@ -826,17 +976,20 @@ def settle(
             return none
         peak = float(here.value[0] + c[0])
         if peak > own + PROVEN_WITHIN:
-            return Settled(None, (q, here.theta[0], float(here.s[0])))
+            higher = (q, here.theta[0], float(here.s[0]))
+            return Settled(None, higher, value=peak)
+        if rows.shape == "pair":
+            # At a shape of 0 every unit has one chance of having failed,
+            # whatever its age: the model does not have that
+            flat = fit_nodes(rows, y, None, gone, np.zeros(1))
+            if not flat.value[0] < own:
+                return none
         if held:
             # (the ceiling of the fit's own tangents, at the number itself)
-            pulled = here.pull * np.where(here.pull == 0, 0.0, y)
-            top = ceilings(
-                rows,
-                here,
-                np.sum(pulled, axis=1),
-                c,
-                np.max(np.abs(np.where(here.pull == 0, 0.0, y)), axis=1),
-            )
+            start = (here.theta, here.s if slope != 1.0 else np.ones(1))
+            here = fitted(rows, y, peak, start, gone)
+            S, wide = as_it_is(here.pull, y)
+            top = ceilings(rows, here, S, c, wide)
             gap = max(float(top[0]) - own, 0.0)
             if gap <= PROVEN_WITHIN:
                 return Settled(not_below_rounding(gap, size), None)
@@ -909,3 +1062,89 @@ class Verdict(NamedTuple):
     #: The refusal, where the log-likelihood is proven to rise all the way
     #: as the number goes to infinity
     refusal: str | None = None
+
+
+def concave_verdict(
+    fun: Callable[[_Array], tuple[float, _Array]],
+    information: Callable[[_Array], _Array],
+    at: _Array,
+    inside: Callable[[_Array], bool],
+    back: Callable[[_Array], _Array],
+) -> Verdict:
+    """What tangent planes prove of a fit, where the log-likelihood is
+    concave in all its coordinates (``utils.maximum_proof.prove``). ``back``
+    leads from them to the parameters."""
+    with np.errstate(all="ignore"):
+        proof = prove(fun, information, at, inside)
+        if not proof.holds:
+            return Verdict()
+        if proof.moved and fun(proof.at)[0] > fun(at)[0] + PROVEN_WITHIN:
+            return Verdict(better=back(proof.at))
+        if proof.moved:
+            rise = max(float(fun(proof.at)[0] - fun(at)[0]), 0.0)
+            gap = rise + float(proof.short_by or 0.0)
+            return Verdict(gap=gap if gap <= PROVEN_WITHIN else None)
+    return Verdict(gap=proof.short_by)
+
+
+class Existence(NamedTuple):
+    """Whether a log-likelihood has a highest value in the model."""
+
+    #: ``None`` where it is not known
+    exists: bool | None
+    #: Why not, or what is missing
+    reason: str = ""
+
+
+#: Why no path is known through some data.
+NO_PATH = (
+    "late entry, and a Gamma with rows that are not exact failures, are not "
+    "covered"
+)
+
+
+def _peak_near(path: Path, at: _Array) -> tuple[float, _Array, float] | None:
+    """The best fit among the values ``at`` and, closer and closer, between
+    the best one's neighbours."""
+    best = None
+    for _ in range(14):
+        y, gone, c = path.ages(at)
+        nodes = fit_nodes(path.rows, y, None, gone)
+        values = np.where(nodes.found, nodes.value + c, -np.inf)
+        k = int(np.argmax(values))
+        if not np.isfinite(values[k]):
+            return None
+        best = float(at[k]), nodes.theta[k], float(nodes.s[k])
+        low, high = at[max(k - 1, 0)], at[min(k + 1, at.size - 1)]
+        if np.isinf(best[0]) or not low < high:
+            break
+        if np.isinf(high):
+            high = 2.0 * at[k] + 1.0
+        at = np.unique(np.append(np.linspace(low, high, 14), at[k]))
+    return best
+
+
+def climbed(path: Path) -> tuple[Settled, float] | None:
+    """The proof from the best fit the path itself leads to, with no search
+    before it, and the number there; ``None`` where the life could be fitted
+    at none."""
+    at = np.unique(path.grid(np.zeros(path.rows.X.shape[1]), 1.0))
+    with np.errstate(all="ignore"):
+        for _ in range(8):
+            best = _peak_near(path, at)
+            if best is None:
+                return None
+            q, theta, s = best
+            if np.isinf(q):
+                y, gone, c = path.ages(np.array([q]))
+                value = float(fit_nodes(path.rows, y, None, gone).value[0])
+                return Settled(None, None, True, value + float(c[0])), q
+            path.best = q
+            found = settle(path, q, theta, s)
+            if found.better is None:
+                return found, q
+            path.best = found.better[0]
+            if np.isinf(path.best):
+                return found, path.best
+            at = np.unique(path.grid(found.better[1], found.better[2]))
+    return None

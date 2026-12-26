@@ -294,17 +294,37 @@ def test_failures_all_at_the_longest_gap_are_refused():
 
     gains = np.diff([best(b) for b in (2.0, 4.0, 8.0, 16.0)])
     np.testing.assert_allclose(gains, 4 * np.log(2), rtol=0.05)
-    # Given as what they are, the failures have a maximum.
+    # Given as what they are, the failures say no more of the rate than that
+    # it is all a rise: theta runs to 0, which is told. Items seen at other
+    # times since a service give it a value.
     window = np.column_stack([np.where(np.array(c) == 0, x - 10, x), x])
-    model = quiet(
-        WEIBULL.fit,
-        window,
-        services,
-        [2, 2, 2, 2, 1],
-        rate="power",
-        fixed={"p": 1},
-    )
-    assert np.isfinite(model.log_likelihood)
+    held = {"rate": "power", "fixed": {"p": 1}}
+    with pytest.raises(NoFiniteMaximumError, match="as theta.* goes to 0"):
+        WEIBULL.fit(window, services, [2, 2, 2, 2, 1], **held)
+
+    def age(t, q, kappa):
+        gaps = np.diff(np.concatenate([[0.0], q[q < t], [t]]))
+        return np.sum(gaps + kappa * gaps**2 / 2)
+
+    def highest(kappa):
+        from scipy.optimize import minimize
+
+        low, high = (
+            np.array([age(t, q, kappa) for t, q in zip(side, services)])
+            for side in window.T
+        )
+
+        def fall(u):
+            shape = np.exp(u[1])
+            H = [np.exp(u[0]) * (v / high.max()) ** shape for v in (low, high)]
+            rows = np.log(np.exp(-H[0][:4]) - np.exp(-H[1][:4]))
+            return H[1][4] - rows.sum()
+
+        with np.errstate(all="ignore"):
+            return -minimize(fall, [0.0, 0.7], method="Nelder-Mead").fun
+
+    rising = [highest(kappa) for kappa in (0.01, 0.1, 1.0, 10.0, 1e3)]
+    assert np.all(np.diff(rising) > 0)
 
 
 def test_a_power_rate_with_p_free_is_a_local_maximum_where_it_is_unbounded():
