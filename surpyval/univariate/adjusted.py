@@ -60,11 +60,35 @@ def _fitted_rows(model: Any) -> tuple[Any, Any, Any] | None:
     data = getattr(model, "_fit_data", None)
     if isinstance(data, dict) and data.get("Z") is not None:
         return data["Z"], data.get("n"), data.get("w")
-    data = getattr(model, "data", None)
+    if isinstance(data, tuple):
+        # The additive hazards models': (x, c, n, ..., Z)
+        return data[-1], data[2], getattr(model, "_fit_weights", None)
+    if getattr(data, "Z", None) is None:
+        data = getattr(model, "data", None)
     Z = getattr(data, "Z", None)
-    if Z is None:
-        return None
-    return Z, getattr(data, "n", None), getattr(data, "w", None)
+    if Z is not None:
+        return Z, getattr(data, "n", None), getattr(data, "w", None)
+    data = getattr(model, "_data", None)
+    if isinstance(data, tuple):
+        # The semi-parametric AFT and quantile regressions': (log x, event,
+        # Z, n)
+        return data[2], data[3], None
+    return None
+
+
+def _prepared(model: Any, Z: Any) -> npt.NDArray:
+    """``Z`` as the model's covariate columns, as its own predictions read
+    it."""
+    own = getattr(model, "_prepare_Z", None)
+    if own is not None:
+        return np.asarray(own(Z))
+    from surpyval.univariate.regression.regression_data import prepare_Z
+
+    return prepare_Z(
+        Z,
+        getattr(model, "feature_names", None),
+        getattr(model, "_model_spec", None),
+    )
 
 
 def _layout(model: Any) -> Any:
@@ -96,14 +120,29 @@ def _width(model: Any) -> int:
         fn = getattr(model, name, None)
         if fn is not None:
             return int(fn())
+    if callable(getattr(model, "sf", None)) and (
+        hasattr(model, "_covariate_width")
+        or np.ndim(getattr(model, "beta", 0.0)) == 1
+    ):
+        from surpyval.univariate.regression.life_at import covariate_width
+
+        return covariate_width(model)
     fitted = (
         _fitted_rows(model) if callable(getattr(model, "sf", None)) else None
     )
     if fitted is not None and np.ndim(fitted[0]) == 2:
         return int(np.shape(fitted[0])[1])
-    raise TypeError(
-        "direct_adjustment needs a fitted regression model whose "
-        "predictions take covariates, sf(x, Z); got {}.".format(
+    raise _no_curves(model)
+
+
+def _no_curves(model: Any) -> TypeError:
+    """The refusal of a model that predicts no survival curve from
+    covariates alone."""
+    return TypeError(
+        "direct_adjustment averages a regression's survival curve at each "
+        "unit's covariates, sf(x, Z), and a {} has none. Fit a regression "
+        "that has one with the group among its covariates: WeibullPH or "
+        "another parametric one, or CoxPH, for curves with bounds.".format(
             type(model).__name__
         )
     )
@@ -184,7 +223,7 @@ def _formula_population(
             frame[name] = pd.Series(
                 [level] * len(frame), index=frame.index, dtype=column.dtype
             )
-        rows.append(np.asarray(model._prepare_Z(frame), dtype=float))
+        rows.append(np.asarray(_prepared(model, frame), dtype=float))
     return levels, rows
 
 
@@ -232,8 +271,8 @@ def _population(
             if fitted is None:
                 raise ValueError(
                     "This model does not keep the covariate rows it was "
-                    "fitted to (it was built from parameters, restored "
-                    "from a dict, or fitted to time-varying covariates), "
+                    "fitted to (as one built from parameters, restored from "
+                    "a dict, or fitted to time-varying covariates), "
                     "so direct_adjustment has no population to average "
                     "over: pass Z, one row of covariates per unit."
                 )
@@ -241,7 +280,7 @@ def _population(
             base = np.array(Z, dtype=float)
         else:
             base = np.array(
-                covariate_rows(model._prepare_Z(Z), width), dtype=float
+                covariate_rows(_prepared(model, Z), width), dtype=float
             )
         if base.ndim != 2 or base.shape[1] != width:
             raise ValueError(
@@ -727,12 +766,7 @@ def _engine(
             "none of here; leave them out.".format(type(model).__name__)
         )
     if not callable(getattr(model, "sf", None)):
-        raise TypeError(
-            "direct_adjustment needs a fitted regression model whose "
-            "predictions take covariates, sf(x, Z); got {}.".format(
-                type(model).__name__
-            )
-        )
+        raise _no_curves(model)
     return _PointOnly(model, rows)
 
 
@@ -1359,7 +1393,8 @@ def direct_adjustment(
         A parametric regression (``WeibullPH``, ``LogNormalAFT`` and the
         other PH, AFT, PO, AH and accelerated-life fits) or ``CoxPH``,
         fitted with the group among its covariates. Any other model with
-        ``sf(x, Z)`` gives the curves without bounds.
+        ``sf(x, Z)`` (``IntervalCoxPH``, ``AdditiveHazards``,
+        ``BuckleyJames``, ...) gives the curves without bounds.
     group : int or str
         The covariate that holds the group: its column position in ``Z``
         for a model fitted on arrays, its column name for one fitted

@@ -100,7 +100,7 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         for every kind of censoring and truncation."""
         return regression_neg_ll(self, data, *params)
 
-    def ages_in_range(
+    def _ages_in_range(
         self, x: npt.NDArray, Z: npt.NDArray, *params: float
     ) -> npt.NDArray:
         """Whether the baseline is worked out at each of the ages ``x``,

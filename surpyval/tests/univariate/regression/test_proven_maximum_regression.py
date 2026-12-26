@@ -569,7 +569,7 @@ def test_a_distributional_fit_knows_a_row_far_down_the_tail():
     far = np.zeros(len(m.params))
     far[:2] = 1000.0, 1000.0
     assert below_floats(m.model, m.data, far) is None
-    row = m.model.log_window(
+    row = m.model._log_window(
         np.array([0.5]), np.array([1.0]), np.zeros((1, 1)), *far
     )
     assert row[0] == pytest.approx(-1000 * np.log(1000), rel=1e-12)
