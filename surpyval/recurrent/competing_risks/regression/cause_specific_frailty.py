@@ -345,6 +345,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
     (np.float64(1.83), np.float64(3.61))
     """
 
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
+
     # Populated by the fit; declared for the type checker.
     df: Any
     #: The fitted histories as a SurpyvalData with units i

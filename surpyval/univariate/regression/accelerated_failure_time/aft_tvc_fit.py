@@ -60,6 +60,7 @@ from surpyval.utils.covariates import (
 from surpyval.utils.no_maximum import reached
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
@@ -271,6 +272,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
     accumulated-age likelihood rather than a reshape-and-refit.
     """
 
+    @refuses_other_letters()
     @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,

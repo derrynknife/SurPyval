@@ -468,7 +468,7 @@ with its own ``schema``.
      - --
    * - ``CoxNPMLEModel``
      - ``"model": "CoxNPMLEModel"``
-     - ``estimator``, ``causes``, ``single``, ``betas``, ``se``, ``covariance``, ``p_values``, ``d``, ``left``, ``right``, ``allowed``, ``report_lower``, ``tau``, ``center``, ``_neg_ll``, ``ic_n``, ``n_iter``, ``tol``, ``maximum``
+     - ``estimator``, ``causes``, ``single``, ``betas``, ``se``, ``covariance``, ``p_values``, ``d``, ``left``, ``right``, ``allowed``, ``report_lower``, ``tau``, ``last_age``, ``center``, ``_neg_ll``, ``ic_n``, ``n_iter``, ``tol``, ``maximum``
      - --
    * - ``MixtureModel``
      - ``"model": "MixtureModel"``

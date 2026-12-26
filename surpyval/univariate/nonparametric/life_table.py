@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_arguments
 
 from .nonparametric import NonParametric
 
@@ -44,6 +45,10 @@ COLUMNS = (
 )
 
 
+@refuses_arguments(
+    w="Give identical units as counts n; KaplanMeier.fit(x, c, w=w) is the "
+    "survival estimate with weights."
+)
 def life_table(
     x: Any,
     c: npt.ArrayLike | None = None,

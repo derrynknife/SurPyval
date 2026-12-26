@@ -1679,6 +1679,8 @@ class DiscreteTimeCompetingRisks_:
     _data_kind = "causes-regression"
     #: ``w`` is an argument of the fits only to be refused
     _refuses_weights = True
+    #: ``tr`` too, where it is finite
+    _refuses_right_truncation = True
 
     @refuses_other_letters()
     @dataframe_covariates
@@ -1883,6 +1885,7 @@ class DiscreteTimeCompetingRisks_:
 
         return fit() if frame is None else frame.fit(fit)
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_tvc(
         self,

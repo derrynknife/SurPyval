@@ -220,6 +220,8 @@ class NonParametricCounting(
 
     #: The ``repr`` of the fitter (#614)
     fitter_kind = "non-parametric recurrence fitter"
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     def __repr__(self) -> str:
         # A fitted estimate is an instance of this class too: it is not

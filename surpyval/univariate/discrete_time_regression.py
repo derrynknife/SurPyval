@@ -2514,6 +2514,8 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
 
     #: ``w`` is an argument of the fits only to be refused
     _refuses_weights = True
+    #: ``tr`` too, where it is finite
+    _refuses_right_truncation = True
 
     def __repr__(self) -> str:
         return (
@@ -2626,6 +2628,7 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
         x_, c_, n_, tl_, Zarr = x_[use], c_[use], n_[use], tl_[use], Zarr[use]
         return _fitted(x_, c_, n_, tl_, Zarr, link, baseline, names)
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_tvc(
         self,
