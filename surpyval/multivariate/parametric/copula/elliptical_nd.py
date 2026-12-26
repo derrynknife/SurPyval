@@ -1043,6 +1043,11 @@ class EllipticalCopulaND(Copula):
         self._warn_of_a_perfect_pair(data, i, j, sign)
         return True
 
+    def _perfect_pairs(self) -> list:
+        if self.structure == "exchangeable":
+            return super()._perfect_pairs()
+        return [[(i, j, sign)] for i, j in self.pairs for sign in (1, -1)]
+
     def _warn_if_in_one_order(
         self,
         margin_models: list,

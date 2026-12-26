@@ -27,7 +27,9 @@ the line have to outweigh those that touch it.
 a search. The exact ones put the rows on the line where one series is, in every
 row, the function of the other that their law goes along with
 (:func:`one_from_the_other`: ``x2 = x1 / 2``, say). Rows that are only near the
-line are off it with the margins held, and then there is a maximum.
+line are off it with the margins held, and then there is a maximum. It lies
+next to a perfect dependence and says little (:func:`nearly_on_the_line`): the
+fit warns of it.
 
 **Where the margins are fitted with the copula** they can put the rows on the
 line. :func:`can_be_put_on_the_line` looks for margins of the families that
@@ -109,6 +111,8 @@ def on_the_line(
 #: those that are the same seen from the other end
 _MOVED = {
     "Weibull": True,
+    "ExpoWeibull": True,
+    "GeneralizedGamma": True,
     "LogNormal": True,
     "LogLogistic": True,
     "Normal": False,
@@ -116,6 +120,8 @@ _MOVED = {
     "Gumbel": False,
     "GumbelLEV": False,
 }
+#: Laws that a factor moves, and no power
+_SCALED = ("Exponential", "Gamma", "Rayleigh")
 _EVEN = ("LogNormal", "LogLogistic", "Normal", "Logistic")
 #: How far from it a row may be and count as on the function that takes one
 #: series to the other, as a share of the sizes: the rounding of the data
@@ -155,19 +161,33 @@ def one_from_the_other(
     x, y = onp.r_[a, b], onp.r_[e, f]
     if onp.array_equal(x, y):
         return sign > 0
-    if names[0] not in _MOVED:
+    scaled = names[0] in _SCALED
+    if not (scaled or names[0] in _MOVED):
         return False
-    if _MOVED[names[0]]:
+    if scaled or _MOVED[names[0]]:
         if not ((x > 0).all() and (y > 0).all()):
             return False
         x, y = onp.log(x), onp.log(y)
     least, most = int(onp.argmin(x)), int(onp.argmax(x))
     if not (onp.isfinite(x).all() and x[most] > x[least]):
         return False
-    slope = (y[most] - y[least]) / (x[most] - x[least])
+    slope = 1.0 if scaled else (y[most] - y[least]) / (x[most] - x[least])
     off = onp.abs(y - y[least] - slope * (x - x[least]))
     size = onp.abs(y).max() + abs(slope) * onp.abs(x).max()
     return bool(sign * slope > 0 and (off <= _SAME * size).all())
+
+
+def nearly_on_the_line(
+    pairs: list, dims: list, weights: Any, fitted: list
+) -> bool:
+    """Whether the rows of each of ``pairs`` (two series and the sign) are on
+    the line to the accuracy to which margins are fitted, one of the two at
+    least fitted to these data."""
+    return all(
+        (fitted[i] or fitted[j])
+        and on_the_line(sign, dims[i], dims[j], weights, True)
+        for i, j, sign in pairs
+    )
 
 
 def _contradicted(sign: int, data: Any, i: int, j: int) -> bool:
