@@ -42,6 +42,7 @@ from ._likelihood import (
     JointArrays,
     Layout,
     Model,
+    PathFunction,
     _path_params,
     lifetime_functions,
     modes,
@@ -230,8 +231,18 @@ def settled_marker_start(
     which the means and the covariates' shifts of the varying parameters
     (least squares), their spread and the noise are taken again. A
     common parameter stays at its median."""
-    layout = model.layout
     path_model = model.path.model
+    # The marker's part alone: no effect of it on a hazard, nor failure modes
+    path = PathFunction(path_model, ())
+    layout = replace(
+        model.layout,
+        links=(),
+        n_causes=1,
+        survival="PH",
+        shared_beta=False,
+        shared_hazard=None,
+        shared_links=None,
+    )
     _, fits, _, sigma2 = per_item_fits(path_model, ages, values)
     V = list(layout.varying)
     w = arrays.w
@@ -255,9 +266,7 @@ def settled_marker_start(
     for _ in range(_SETTLE_ROUNDS):
         try:
             with np.errstate(all="ignore"):
-                b, root = modes(
-                    theta, layout, model.path, arrays, zero, zero, model.centre
-                )
+                b, root = modes(theta, layout, path, arrays, zero, zero, 0.0)
         except np.linalg.LinAlgError:
             break
         cov = np.einsum("nij,nkj->nik", root, root)
@@ -335,7 +344,10 @@ def each_mode(model: Model, arrays: JointArrays) -> list:
     known age by a known mode or is still running, and the modes have no
     parameter in common. The start of the joint fit takes it for the other
     kinds of item too: one found failed by another mode as still running
-    when last seen working.)"""
+    when last seen working, and one that is in the data because it failed by
+    some age as there for a failure by its own mode only. For another mode
+    it would be one that is still running, given that it fails: the less
+    that mode's hazard the likelier, and its fit ran off to none.)"""
     layout = model.layout
     single = Model(
         replace(
@@ -358,6 +370,7 @@ def each_mode(model: Model, arrays: JointArrays) -> list:
         }
         fields["d"] = np.where(mine, arrays.d, 0.0)
         fields["U"] = np.where(other, np.inf, arrays.U)
+        fields["Rt"] = np.where(mine, arrays.Rt, np.inf)
         fields["e"] = np.full(len(arrays.w), -1, dtype=int)
         # found failed by another mode before it was ever seen working:
         # nothing about this one
