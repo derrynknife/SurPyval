@@ -174,3 +174,12 @@ Other baselines have no such mirror; `odds_peaks.py` looks for two peaks there, 
 **`_never_rises`, a second fault.** The weight halved on the steep side was carried to the other side, where the largest law's odds then counted half of
 a failure's harm: `PO(GumbelLEV)`, `v = (3.692, 6.976)`, `s = (0.797, -0.525)`, one failed and one running, certified with a slope of 0.268 at the arc. The function
 is now tested by itself against the slope that it bounds, for every curve; whole fits had shown nothing.
+
+## A covariate far from 0: the ordinary peak is kept
+
+`moved_far.py OUT FROM TO` in two checkouts, `moved_far_compare.py NEW OLD`: 220 small samples (LogLogistic, Logistic),
+means of the covariate 20, 60, 300. The look over every baseline (`best_start`) used to move 12 ordinary peaks to a
+baseline with 98% of its failures in 0.025 of the range of the ages or less (ordinary peaks: 0.37 or more), and 3 to a shape
+of 1e16 and "no finite maximum". Now none of them moves. The 12 say "local maximum", warn, name `center=True`, and
+`maximum_check()` gives the higher point; the 3 are as they were. The line is drawn at 0.05 (`closes_on_one_age`).
+Where the first search settles nowhere, the look still helps (4 end higher).
