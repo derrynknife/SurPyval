@@ -100,12 +100,13 @@ EXPONENTIAL = Family(
 def _gompertz_h(pt: Any, x: Any, a: Any, b: Any) -> Any:
     y = a * x
     small = pt.abs(y) < 1e-3
-    ys = pt.switch(small, y, 0.0)
+    # (stand-ins that are not 0, for the reason given at ``_gg_stirlerr``)
+    ys = pt.switch(small, y, 5e-4)
     series = 1.0 + ys * (
         1.0 / 2 + ys * (1.0 / 6 + ys * (1.0 / 24 + ys * (1.0 / 120)))
     )
     a_l = pt.switch(small, 1.0, a)
-    x_l = pt.switch(small, 0.0, x)
+    x_l = pt.switch(small, 1.0, x)
     return pt.switch(small, b * x * series, b / a_l * pt.expm1(a_l * x_l))
 
 

@@ -121,63 +121,69 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
     size = len(seen.index)
     centre = _still(family.centre(pt, *p) * pt.ones(size))
 
-    def at(log: Any, x: np.ndarray, use: Any) -> tuple[Any, Any]:
-        """``log(x)`` on the rows to ``use`` where it is finite, with which
-        those are."""
+    def logs(
+        log: Any, ages: list[np.ndarray], use: Any, some: Any = None
+    ) -> tuple[Any, Any]:
+        """``log`` at each of the ``ages`` (one a row) that are inside the
+        support, on the rows to ``use``, and which of them are finite. All
+        are worked out as one vector: the graph of some families is large,
+        and pytensor takes long over many copies of it."""
+        x = np.stack(ages)
         inside = np.isfinite(x)
+        x = np.where(inside, x, 0.0)
+        own = [v if v.ndim == 0 else v[None, :] for v in p]
         use = pt.and_(use, inside)
-        ages = np.where(inside, x, 0.0)
-        first = _still(log(pt, pt.switch(use, ages, centre), *p))
-        use = pt.and_(use, ~pt.isinf(first))
-        return log(pt, pt.switch(use, ages, centre), *p), use
+        if some is None:
+            some = ~pt.isinf(_still(log(pt, pt.switch(use, x, centre), *own)))
+        use = pt.and_(use, some)
+        return log(pt, pt.switch(use, x, centre), *own), use
 
     def side(
         log: Any, edge: np.ndarray, other: np.ndarray, allowed: Any
     ) -> tuple[Any, Any, Any, Any, Any]:
-        """Which rows are taken from ``edge``, those for which it rounds
-        to 0, its log, their own log chance
-        given it and that of the rest of the window. ``log`` is the survival's
-        or the distribution function's, which falls from ``edge`` on to
-        ``near`` and ``far``, the ends of what is known of the row."""
-        from_entry = edge is seen.entry
+        """Which rows are taken from ``edge``, those for which its chance
+        rounds to 0, the log of it, their own given it and that of the rest
+        of the window. ``log`` is the survival's or the
+        distribution function's, which falls from ``edge`` on to ``near``
+        and ``far``, the ends of what is known of the row."""
         near, far = (
             (seen.opens, seen.closes)
-            if from_entry
+            if edge is seen.entry
             else (seen.closes, seen.opens)
         )
-        at_edge, known = at(log, edge, allowed)
-        on = pt.and_(known, _still(at_edge) < STEEP)
-        lost = pt.and_(allowed, np.isfinite(edge)) & ~known
-        at_edge, _ = at(log, edge, on)
-        at_edge = pt.switch(on, at_edge, 0.0)
+        plain, known = logs(log, [edge, near, far, other], allowed)
+        plain = _still(plain)
+        on = pt.and_(known[0], plain[0] < STEEP)
+        lost = pt.and_(allowed, np.isfinite(edge)) & ~known[0]
+        values, use = logs(log, [edge, near, far, other], on, known)
+        at_edge = values[0]
 
-        def beyond(x: np.ndarray, start: Any, some: Any) -> Any:
+        def beyond(value: Any, start: Any, some: Any) -> Any:
             """``log(1 - G(x) / G(start))``: 0 where nothing is beyond."""
-            value, use = at(log, x, some)
-            gap = pt.switch(use, value - start, -1.0)
-            return pt.switch(use, log1mexp(pt, gap), 0.0)
+            gap = pt.switch(some, value - start, -1.0)
+            return pt.switch(some, log1mexp(pt, gap), 0.0)
 
         apart = ~seen.exact & (near != edge)
-        at_near, reached = at(log, near, pt.and_(on, apart))
         moved = pt.and_(on, apart)
         row = pt.switch(
-            moved, pt.switch(reached, at_near - at_edge, -np.inf), 0.0
+            moved, pt.switch(use[1], values[1] - at_edge, -np.inf), 0.0
         )
         row = row + beyond(
-            far,
-            pt.switch(apart, at_near, at_edge),
-            pt.and_(on, pt.or_(~apart, reached) & ~seen.exact),
+            values[2],
+            pt.switch(apart, values[1], at_edge),
+            pt.and_(use[2], ~seen.exact & (~apart | use[1])),
         )
         if seen.exact.any():
-            density, some = at(
-                family.log_df, seen.opens, pt.and_(on, seen.exact)
+            density, some = logs(
+                family.log_df, [seen.opens], pt.and_(on, seen.exact)
             )
             row = row + pt.switch(
                 pt.and_(on, seen.exact),
-                pt.switch(some, density - at_edge, -np.inf),
+                pt.switch(some[0], density[0] - at_edge, -np.inf),
                 0.0,
             )
-        return on, lost, at_edge, row, beyond(other, at_edge, on)
+        rest = beyond(values[3], at_edge, use[3])
+        return on, lost, pt.switch(on, at_edge, 0.0), row, rest
 
     out = None
     for log, edge, other in (

@@ -133,3 +133,101 @@ def test_every_kind_of_row_and_both_ends():
     ):
         term = log_likelihood(sp.Normal, mu=centre, sigma=sigma, **data)
         assert float(term.eval()) == pytest.approx(right, rel=1e-9)
+
+
+FAR = dict(
+    x=[4.0, 5.0, 5.5, 6.0, 24.2], c=[0, 0, 0, 1, -1], tl=[*[-INF] * 4, 24.0]
+)
+
+
+@pytest.mark.parametrize(
+    "kind, name, own, right",
+    [
+        (
+            "PH",
+            "Gumbel",
+            (5.0, 0.6, 0.3),
+            (
+                -9.9873807895922378,
+                13.310873879261462,
+                18.912295469053716,
+                -7.4966728338264898,
+            ),
+        ),
+        (
+            "AFT",
+            "Gumbel",
+            (5.0, 0.6, 0.3),
+            (
+                -192.11512731255879,
+                321.716268189428,
+                1591.1293894596233,
+                -2558.7408582708126,
+            ),
+        ),
+        (
+            "PH",
+            "Gompertz",
+            (1.2, 0.002, 0.3),
+            (
+                -6.2846913181458214,
+                -11.216242894720314,
+                -1170.4335114396228,
+                -2.916524344944733,
+            ),
+        ),
+    ],
+)
+def test_regressions_against_120_digits(kind, name, own, right):
+    fitter = getattr(sp, kind)(getattr(sp, name))
+    names = [*fitter.dist.parameter_names, "coef_0"]
+    variables = [pt.dscalar(p) for p in names]
+    term = log_likelihood(
+        fitter,
+        Z=[[0.0], [1.0], [0.0], [1.0], [0.5]],
+        **FAR,
+        **dict(zip(names, variables)),
+    )
+    assert value_and_slopes(term, variables, own) == pytest.approx(
+        right, rel=1e-9
+    )
+
+
+def test_a_mixture_against_120_digits():
+    x = [4.0, 4.2, 4.4, 5.0, 5.5, 6.0, 9.0, 9.5, 10.0, 10.4, 24.5]
+    mu, sigma = pt.dvector("mu"), pt.dvector("sigma")
+    term = mixture_log_likelihood(
+        sp.Gumbel,
+        x=x,
+        c=[*[0] * 9, 1, -1],
+        tl=[*[-INF] * 10, 24.0],
+        weights=np.array([0.6, 0.4]),
+        mu=mu,
+        sigma=sigma,
+    )
+    at = [np.array([5.0, 10.0]), np.array([0.3, 0.2])]
+    # (the slopes in both mu, then in both sigma)
+    assert value_and_slopes(term, [mu, sigma], at) == pytest.approx(
+        [
+            -43.515091682742209,
+            5.9301323504941939,
+            22.43453805767105,
+            34.623683022319715,
+            189.3383360392392,
+        ],
+        rel=1e-9,
+    )
+
+
+def test_a_gompertz_with_windows_has_slopes_at_its_estimate():
+    """A stand-in for a bound had an endless hazard there: they were nan."""
+    data = dict(
+        x=[4.0, 5.0, 5.5, 6.0], c=[0, 0, 0, 1], tl=[1.0, 2.0, 0.0, 3.0]
+    )
+    fitted = sp.Gompertz.fit(**data)
+    names = sp.Gompertz.parameter_names
+    variables = [pt.dscalar(p) for p in names]
+    term = log_likelihood(sp.Gompertz, **data, **dict(zip(names, variables)))
+    value, *slopes = value_and_slopes(term, variables, fitted.params)
+    assert -value == pytest.approx(fitted.neg_ll(), rel=1e-10)
+    assert slopes == pytest.approx([0.0, 0.0], abs=1e-2)
