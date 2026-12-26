@@ -16,13 +16,23 @@ from scipy.special import erfcx, log_ndtr
 import surpyval as sp
 from surpyval import AcceleratedLife, life_models
 from surpyval.univariate.regression import _no_maximum
+from surpyval.utils import windowed_maximum_proof as windowed
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
-from surpyval.utils.windowed_maximum_proof import windowed_proof
+from surpyval.utils.windowed_maximum_proof import (
+    Seen,
+    _early_in_every_group,
+    _flat,
+    _flat_probit,
+    _held_right,
+    _top,
+    _Top,
+    windowed_proof,
+)
 
 mp = pytest.importorskip("mpmath")
 
@@ -806,3 +816,144 @@ def test_not_asked_without_a_window(monkeypatch):
 
     monkeypatch.setattr(_no_maximum, "windowed_proof", asked)
     sp.LogNormalAFT.fit(x=[15, 16, 12, 17, 19, 14], Z=Z)
+
+
+# -- a top that is one --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "power, exists, none", [(10, 1, 1), (20, 1, 0), (40, 0, 0)]
+)
+def test_no_answer_from_a_climb_that_stops_short(power, exists, none):
+    """Three groups, two of which differ by ``apart`` in one covariate. The
+    best flat law gives each group its own rate, failures over time watched,
+    and its slope tells whether there is a maximum. A climb whose steps are
+    damped moves the two nearly equal groups together, and stopped at another
+    law: of 200 samples 12 were answered wrongly. Data are only refused where
+    the likelihood bends well in every direction."""
+    apart = 2.0**-power
+    group = np.array([0, 0, 1, 1, 2, 2, 2])
+    X = np.array([[1, 0, 0], [1, 1, 1], [1, 0, apart]], float)[group]
+    ones, ever = np.ones(7), np.full(7, INF)
+    for seed in range(200):
+        rng = np.random.default_rng([21, seed])
+        s = np.round(rng.random(7), 2) + 0.01
+        entry = np.round(s * rng.random(7), 2) * 0.9
+        seen = Seen(s, s.copy(), entry, ever, X, ones, 1e-10, 0.0)
+        watched = s - entry
+        rate = (np.bincount(group) / np.bincount(group, watched))[group]
+        slope = np.sum(s / rate + 1 / rate**2)
+        slope -= np.sum((s**2 - entry**2) / 2 + watched / rate)
+        with np.errstate(all="ignore"):
+            way = _flat(seen, "probit")
+        assert (way is None) is not (exists or none)
+        if way is not None:
+            # (the rows alone can show it too)
+            shown = none or _early_in_every_group(seen)
+            assert way.rises == (slope > 0)
+            assert way.top == bool(slope < 0 and shown)
+
+
+def test_a_point_short_of_the_top_is_not_taken_for_it(monkeypatch):
+    def hill(k):
+        off = k - np.array([1.0, 2.0])
+        return -0.5 * float(off @ off), -off, -np.eye(2)
+
+    assert _top(hill, np.zeros(2)).firm
+    monkeypatch.setattr(windowed, "_climb", lambda f, k: k)
+    near = np.array([1.0, 2.0])
+    assert _top(hill, near + 1e-9) is not None
+    assert _top(hill, near + 1e-7) is None
+
+
+def test_a_refusal_allows_for_what_is_missing():
+    one, none = np.ones(2), np.full(2, INF)
+    seen = Seen(one, one, 0 * one, none, np.eye(2), one, 1e-10, 0.0)
+    top, slope = _Top(one, bend=np.eye(2)), -2e-6
+    assert top.none(slope, seen)
+    assert top._replace(missing=1e-14).none(slope, seen)
+    assert not top._replace(missing=1e-13).none(slope, seen)
+    # and for rows that count for less than a unit
+    light = seen._replace(n=np.array([1.0, 0.01]))
+    assert not top._replace(missing=1e-14).none(slope, light)
+    assert not top._replace(firm=False).none(slope, seen)
+
+
+def test_whether_the_top_is_near():
+    top = _Top(np.ones(2), missing=1e-6, bend=np.diag([1.0, 1e-4]))
+    assert top.near(np.eye(2), np.array([1.0, 1.0]))
+    # the third derivative bound that a half of A allows, and one beyond
+    assert top.near(np.eye(2), np.array([1.0, 4.9]))
+    assert not top.near(np.eye(2), np.array([1.0, 5.1]))
+
+
+def test_whether_units_are_rightly_held_at_the_corner():
+    """Two failures, at z = 0 and 1, and a unit still running at z = -1 that
+    pulls between. By hand: with ``x'k = (a, 2 a, 0)`` the slopes are 0 for
+    a share ``c`` of its 0.6 where ``1/a - 0.5 + 1/(2 a) - 0.9 = 0.6 c``
+    and ``1/(2 a) - 0.9 = -0.6 c``."""
+    X = np.array([[1, 0], [1, 1], [1, -1]], float)
+    s = np.array([0.5, 0.9, 0.6])
+    e, never = np.array([0.5, 0.9, INF]), np.full(3, INF)
+    seen = Seen(s, e, 0 * s, never, X, np.ones(3), 1e-10, 0.0)
+    corner = np.array([False, False, True])
+    a = 2 / 2.3
+    share = (0.9 - 0.5 / a) / 0.6
+    assert 0 < share < 1
+    assert _held_right(seen, np.array([a, a]), corner)
+    # another rate, or a unit that runs for too short a time to balance it
+    assert not _held_right(seen, np.array([a, a]) * 1.001, corner)
+    s[2] = 0.3
+    assert not _held_right(seen, np.array([a, a]), corner)
+
+
+def test_a_best_value_with_units_at_the_corner_is_the_best_or_not_known():
+    """The fourth unit still ran with next to the covariates of the failure
+    before it. Held at 0 it leaves a value 0.54 below another flat law's."""
+    X = np.array(
+        [[1, -0.3, -0.1, -0.4]] * 2
+        + [[1, -1.2, -1.3, 0.2]]
+        + [[1, -1.2000014216419435, -1.3000009046812369, 0.19999870759823324]]
+        + [[1, -0.3, 0.3, 0.7]] * 2
+        + [[1, 1.5, 0.3, 0.4]] * 2
+    )
+    failed = np.array([1, 1, 1, 0, 1, 1, 1, 0], dtype=bool)
+    n = np.array([105630, 297004, 3, 33974, 14628, 175, 836193, 977.0])
+    s = np.array(
+        [0.15166461159062883, 0.2651048088779285, 1.0, 0.5745992601726264]
+        + [0.39950678175092474, 0.23674475955610355]
+        + [0.016029593094944512, 0.7299630086313192]
+    )
+    entry = np.array([0.08645, 0.03135, 0.06175, 0.13015])
+    entry = np.r_[entry, 0.09785, 0.0969, 0.01045, 0.15675]
+    e, never = np.where(failed, s, INF), np.full(8, INF)
+    seen = Seen(s, e, entry, never, X, n, 1e-10, 0.0)
+    with np.errstate(all="ignore"):
+        found = _flat_probit(seen)
+    assert found is None or found[0] > 3677738.06
+
+
+def test_a_group_with_a_failure_is_not_held_at_the_corner():
+    """The last group's rate is a millionth of the first's. With its unit that
+    still ran held at 0, the best value came out 39 too low."""
+    group = np.repeat(np.arange(4), 2)
+    X = np.array(
+        [[1, -0.6, 1.3, -2.5], [1, -0.6749999999999999, 1.1875, -2.45]]
+        + [[1, -1.6, 1.1, -0.7], [1, -1.1, 0.3, 0.6]]
+    )[group]
+    n = np.array([552774, 7788, 13, 88, 173765, 3890, 2, 178565.0])
+    failed = np.array([1, 1, 1, 1, 1, 0, 1, 0], dtype=bool)
+    ages = [0.134, 0.457, 0.043, 0.716, 0.944, 0.918, 0.975, 0.85]
+    s = np.array(ages) / 0.975
+    entry = 0.95 * np.array(
+        [0.11, 0.175, 0.03, 0.149, 0.429, 0.447, 0.457, 0.34]
+    )
+    e, none = np.where(failed, s, INF), np.full(8, INF)
+    seen = Seen(s, e, entry, none, X, n, 1e-10, 0.0)
+    rate = np.bincount(group, n * failed)
+    rate = (rate / np.bincount(group, n * (s - entry)))[group]
+    assert rate.min() < 1e-6 * rate.max()
+    with np.errstate(all="ignore"):
+        value, _ = _flat_probit(seen)
+    best = np.sum(n * failed * np.log(rate) - n * rate * (s - entry))
+    assert value == pytest.approx(best, rel=1e-9)

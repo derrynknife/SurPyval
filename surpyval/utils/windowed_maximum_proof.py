@@ -51,6 +51,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import erfcx
 
+from surpyval.utils.law_above_the_limit import law_above
 from surpyval.utils.linalg import finite_svd
 
 from .no_maximum_proof import (
@@ -68,6 +69,18 @@ from .no_maximum_proof import (
 
 #: Nothing is told of a comparison closer than this share of its terms.
 _MARGIN = 1e-10
+#: The least that a likelihood has to bend in each direction at a point taken
+#: for its top, as a share of what it bends in all (:func:`_top`); and for the
+#: top to be a firm one.
+_LEAST_BEND, _FIRM_BEND = 1e-14, 1e-10
+#: The most that a step from there may still promise, as a share of the value.
+_LEFT = 1e-17
+#: What a slope taken there has to be below 0 by for data to be refused, with
+#: covariates, beside what the point can be off by: a share of its terms.
+_CLEAR = 1e-6
+#: The most that a step from a law with units held at the rate 0 may gain, a
+#: unit (:func:`_held_right`).
+_FLOOR = 1e-10
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -75,6 +88,55 @@ Array = npt.NDArray
 #: A concave function's value, slope and second slope at a point; a value of
 #: minus infinity (and no slopes) where it is not defined.
 Concave = Callable[[Array], tuple[float, Array, Array]]
+
+
+class _Top(NamedTuple):
+    """A point taken for the top of a concave function (:func:`_top`)."""
+
+    k: Array
+    #: Whether the function bends well in every direction there.
+    firm: bool = True
+    #: What a whole step from there still promises, ``s' B^-1 s``.
+    missing: float = 0.0
+    #: The curvature ``B`` there. (None with one number, or at a corner.)
+    bend: Array | None = None
+
+    def near(self, X: Array, turns: Array) -> bool:
+        """Whether the top is near for certain. ``turns`` is, for each row,
+        the most that its term's third derivative in ``x'k`` can be over its
+        second. With ``A = max(turns (x' B^-1 x)^0.5) missing^0.5`` below 1
+        there is a top, at most ``M / (1 - e^-M)`` times the root of
+        ``missing`` away as ``B`` measures it, ``M = -log(1 - A)``: along the
+        way the curvature is at least ``e^-M`` of what it was. With ``A`` at
+        most a half that is 1.4 times, and as much of ``missing`` is the most
+        that the function still rises."""
+        if self.bend is None:
+            return self.k.size == 1
+        reach = np.sum(X * np.linalg.solve(self.bend, X.T).T, axis=1)
+        with np.errstate(invalid="ignore"):
+            A = float(np.max(turns**2 * reach)) * max(self.missing, 0.0)
+        return A <= 0.25
+
+    def ceiling(self, value: float) -> float:
+        """The most that the function is anywhere, being ``value`` here."""
+        return value + 1.5 * max(self.missing, 0.0)
+
+    def none(self, slope: float, seen: Seen) -> bool:
+        """Whether the slope at the top itself, as a law of exact failures
+        begins to gather, is below 0 for certain: ``slope`` is that here, as
+        a share of its terms.
+
+        Of ``T`` the slope, that is off by at most the distance to the top
+        times the root of ``dT' B^-1 dT`` and twice that for the change of
+        ``B`` on the way (Cauchy and Schwarz). That root is at most 2 times
+        the terms for the flat law of a LogNormal, and ``2 * 2**0.5`` times in
+        windows that end, for rows of one unit or more. Rounding has no bound
+        written out: ``_CLEAR`` is for it, and that the top is ``firm``."""
+        if self.bend is None:
+            return slope < -seen.margin
+        least = min(1.0, float(np.min(seen.n)))
+        off = 8.0 * float(np.sqrt(max(self.missing, 0.0) / least))
+        return self.firm and slope < -max(seen.margin, _CLEAR) - off
 
 
 class Seen(NamedTuple):
@@ -173,7 +235,8 @@ def _seen(model: Model, rows: Rows) -> Seen:
 
 def _climb(f: Concave, k: Array, steps: int = 200) -> Array | None:
     """The top of the concave ``f``, from ``k``; ``None`` where the search
-    does not arrive.
+    does not arrive. (It can stop short of it where ``f`` hardly bends along
+    some direction: :func:`_top` is for what an answer rests on.)
 
     Near the top, what a step promises is lost in the rounding of the
     values of ``f``: the last steps are taken whole, without comparing them,
@@ -215,6 +278,45 @@ def _climb(f: Concave, k: Array, steps: int = 200) -> Array | None:
     return None
 
 
+def _top(f: Concave, k: Array) -> _Top | None:
+    """The top of the concave ``f`` from ``k`` (:func:`_climb`), where it can
+    be taken for one; else ``None``. What is said of the data rests on it.
+
+    ``_climb`` steps with ``1e-14`` of the curvature's trace added in every
+    direction. Where ``f`` bends far less than that along one (two covariates
+    that agree to 1e-11), its steps along it are cut to nothing and it stops,
+    though ``f`` still rises that way. So two things are looked at there:
+
+    - *The bend.* It is ``_LEAST_BEND`` of its trace in each direction, as
+      much as was added: a step was then half of the whole one at least.
+    - *What is missing.* What a whole step still promises, without anything
+      added, has to be next to nothing. :class:`_Top` says how far away the
+      top can then be, and what follows.
+
+    Rounding is not in it: that of ``x'k`` grows as the bend falls, and has no
+    bound written out. It was compared with exact slopes, on some 6,000
+    samples with weights up to 1e6: with a firm bend none was off by more
+    than 1e-10.
+
+    (The regressions leave out a column that the others give to 1e-7, so no
+    fit is known that was answered wrongly without this.)"""
+    k_top = _climb(f, k)
+    if k_top is None or k_top.size == 1:
+        # (one number: far out the terms cannot cancel, and the damping is a
+        # share of the only curvature there is)
+        return None if k_top is None else _Top(k_top)
+    value, slope, bend = f(k_top)
+    if not bend.size or not np.all(np.isfinite(bend)):
+        return None
+    least = float(np.linalg.eigvalsh(-bend)[0]) / float(np.trace(-bend))
+    if not least >= _LEAST_BEND:
+        return None
+    missing = float(slope @ np.linalg.solve(-bend, slope))
+    if not missing <= _LEFT * (1.0 + abs(value)):
+        return None
+    return _Top(k_top, least >= _FIRM_BEND, missing, -bend)
+
+
 def _log_certain(x: Array) -> Array:
     """:math:`\\log(1 - e^{-x})`, for ``x`` above 0."""
     with np.errstate(divide="ignore"):
@@ -230,7 +332,7 @@ def _share(x: Array) -> Array:
 # -- the best flat law --------------------------------------------------------
 
 
-def _flat_cloglog(seen: Seen) -> tuple[float, Array] | None:
+def _flat_cloglog(seen: Seen) -> tuple[float, _Top] | None:
     """The highest value of the flat limit of a Weibull or a Gumbel, over
     units that all entered late, and the ``k`` where it is."""
     X, n, w, E = seen.X, seen.n, seen.watched, seen.width
@@ -253,8 +355,8 @@ def _flat_cloglog(seen: Seen) -> tuple[float, Array] | None:
 
     k = np.zeros(X.shape[1])
     k[0] = np.log(n[seen.failed].sum() / float(n @ (w + E)))
-    top = _climb(f, k)
-    return None if top is None else (f(top)[0], top)
+    top = _top(f, k)
+    return None if top is None else (f(top.k)[0], top)
 
 
 def _opposed(X: Array, above: Array, below: Array) -> bool:
@@ -287,7 +389,43 @@ def _apart(X: Array, above: Array, below: Array) -> Array | None:
     return k if np.all(S @ k < 0) else None
 
 
-def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
+def _held_right(seen: Seen, k: Array, corner: Array) -> bool:
+    """Whether the flat law ``k`` of a LogNormal, with the units at the
+    ``corner`` held at the rate 0, is the best: whether their pulls balance
+    what is left of the slope of the others.
+
+    A late unit still running pulls down with its whole time watched above 0
+    and not at all below, so at 0 with any share of that; one that ran from
+    the start with any weight, as its rate is not to be above 0; and one found
+    failed from the start the other way. What the best shares leave is
+    measured by how the terms bend, as what a step would still gain."""
+    from scipy.optimize import lsq_linear
+
+    X, n, w = seen.X, seen.n, seen.watched
+    P, runs = seen.late & seen.failed, seen.late & ~seen.failed
+    eta = np.where(corner, 0.0, X @ k)
+    x = np.where(P, eta, 1.0)
+    ranges = P & ~seen.exact
+    q = np.where(ranges, _share(np.where(ranges, x * seen.width, 1.0)), 1.0)
+    pull = np.where(P, q / x - w, np.where(runs & (eta > 0), -w, 0.0))
+    # (a unit at the corner by its own time watched: 1 where it has none)
+    own = np.where(w > 0, w, 1.0)
+    size = n * np.where(P, 1.0 / x**2, np.where(corner, own**2, 0.0))
+    try:
+        root = np.linalg.cholesky((X.T * size) @ X)
+        left = np.linalg.solve(root, X.T @ (n * pull))
+        held = np.linalg.solve(root, (X[corner].T * (n * own)[corner]))
+    except np.linalg.LinAlgError:
+        return False
+    sign = np.where(~seen.late & seen.failed, -1.0, 1.0)[corner]
+    most = np.where(runs, 1.0, np.inf)[corner]
+    # (the terms' own size, as steps are measured)
+    found = lsq_linear(held * sign, left, (0.0, most), tol=1e-14)
+    gain = float(found.fun @ found.fun)
+    return gain <= _FLOOR * float(n.sum())
+
+
+def _flat_probit(seen: Seen) -> tuple[float, _Top | None] | None:
     """The highest value of the flat limit of a LogNormal or a Normal, and the
     ``k`` where it is: ``x'k`` above 0 at the units that failed, and below at
     those from the start that still run. (Minus infinity, ``None``) where
@@ -358,10 +496,16 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
 
         reached = _climb(priced, k, 60)
         k = k if reached is None else reached
-    best: tuple[float, Array] | None = None
+    best: tuple[float, _Top] | None = None
+    at_corner = np.zeros(n.size, dtype=bool)
     unit = float(np.max(np.abs(X @ k)))
-    for cut in (1e-3, 1e-4, 1e-5, 1e-6, 1e-2):
-        corner = (np.abs(X @ k) < cut * unit) & ~P
+    # (a unit with the covariates of one that failed late is not at the
+    # corner, however small its rate: at 0 that failure has no chance)
+    rates = {tuple(x) for x in X[P].tolist()}
+    beside = np.array([tuple(x) in rates for x in X.tolist()])
+    # (and last with none held there)
+    for cut in (1e-3, 1e-4, 1e-5, 1e-6, 1e-2, 0.0):
+        corner = (np.abs(X @ k) < cut * unit) & ~beside
         V = np.eye(size)
         if corner.any():
             _, held, Vt = finite_svd(X[corner])
@@ -385,10 +529,10 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
         start = V.T @ k
         if not np.all((X @ (V @ start))[P] > 0):
             continue
-        top = _climb(held_there, start)
+        top = _top(held_there, start)
         if top is None:
             continue
-        eta = X @ (V @ top)
+        eta = X @ (V @ top.k)
         eta = np.where(corner, 0.0, eta)
         if np.any(eta[below] > 0) or np.any(eta[sure] < 0):
             continue
@@ -399,7 +543,14 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
         lost = (n * w * np.maximum(eta, 0.0))[runs]
         value = float(smooth(eta)[0].sum() - lost.sum())
         if best is None or value > best[0]:
-            best = value, V @ top
+            # (nothing is told by a slope at a corner, nor how near it is)
+            bend = None if corner.any() else top.bend
+            best = value, top._replace(k=V @ top.k, bend=bend)
+            at_corner = corner
+    if best is not None and at_corner.any():
+        # (else the best value may be higher, and is not known)
+        if not _held_right(seen, best[1].k, at_corner):
+            return None
     return best
 
 
@@ -439,6 +590,21 @@ def _slope(seen: Seen, link: str, k: Array) -> tuple[float, bool]:
         clear = bool(least >= _CORNER * np.max(np.abs(eta)))
     size = float(sum(n @ np.abs(term) for term in terms))
     return float(sum(n @ term for term in terms)) / size, clear
+
+
+def _turns(seen: Seen, link: str, k: Array) -> Array:
+    """The most that the third derivative of each row's term under a flat law
+    can be over its second, near ``k``, in ``x'k``."""
+    eta, ranges = seen.X @ k, seen.failed & ~seen.exact
+    if link == "cloglog":
+        # (twice, for how the rate changes on the way)
+        return np.where(
+            ranges, np.maximum(1.0, 2 * np.exp(eta) * seen.width), 1
+        )
+    late = seen.failed & seen.late
+    pace = 2.0 / np.where(late, eta, 1.0)
+    # (one still running adds a line, which does not bend)
+    return np.where(late, pace + seen.width * ranges, 0.0)
 
 
 def _no_rising_hazard_is_better(seen: Seen, link: str, k: Array) -> bool:
@@ -553,18 +719,25 @@ def _flat(seen: Seen, link: str) -> _Way | None:
     best = _flat_cloglog(late) if link == "cloglog" else _flat_probit(late)
     if best is None:
         return None
-    value, k = best
-    if k is None:
+    value, at = best
+    if at is None:
         return _CLOSED
-    slope, clear = _slope(late, link, k)
-    if slope > late.margin and clear:
+    slope, clear = _slope(late, link, at.k)
+    near = at.near(late.X, _turns(late, link, at.k))
+    if at.k.size == 1:
+        above = slope > late.margin
+    else:
+        # one law above every flat one is enough
+        above = slope > 0 and near and clear
+        above = above and law_above(seen, link, at.k, at.ceiling(value))
+    if above and clear:
         return _Way(value, rises=True)
     top = link == "probit" and (
-        bool(seen.exact.all() and slope < -late.margin)
+        bool(seen.exact.all() and near and at.none(slope, late))
         or _early_in_every_group(seen)
     )
     if not top and alone and not new.any():
-        top = _no_rising_hazard_is_better(seen, link, k)
+        top = _no_rising_hazard_is_better(seen, link, at.k)
     return _Way(value, top=top)
 
 
@@ -632,14 +805,25 @@ def _ended(seen: Seen) -> _Way | None:
         slope = X.T @ (n * (mean - seen.s))
         return total, slope, -(X.T * (n * variance)) @ X
 
-    top = _climb(f, k)
+    top = _top(f, k)
     if top is None:
         return None
-    square = _tilted(seen, X @ top)[2]
+    square = _tilted(seen, X @ top.k)[2]
     slope = 0.5 * float(n @ (square - seen.s**2))
     size_of = 0.5 * float(n @ (square + seen.s**2))
-    near = seen.margin * size_of
-    return _Way(f(top)[0], slope > near, slope < -near, why="window")
+    slope, value = slope / size_of, f(top.k)[0]
+    if size == 1:
+        above, below = slope > seen.margin, slope < -seen.margin
+    else:
+        # (how fast a term's bend changes: a shut window's by its width)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            open_ = rises | falls
+            turns = np.where(open_, 2.0 / np.abs(X @ top.k), seen.r - seen.l)
+        near = top.near(X, turns)
+        above = slope > 0 and near
+        above = above and law_above(seen, "probit", top.k, top.ceiling(value))
+        below = near and top.none(slope, seen)
+    return _Way(value, above, below, why="window")
 
 
 # -- no exact failure ---------------------------------------------------------
