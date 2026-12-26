@@ -29,6 +29,7 @@ from surpyval.recurrent.parametric._inflection_cover import (
     prove_inflection,
 )
 from surpyval.recurrent.parametric._rising_change_proof import rises_first
+from surpyval.recurrent.parametric.software_growth import starts_early
 from surpyval.recurrent.software._gap_cover import (
     CELLS,
     no_best_gaps,
@@ -74,6 +75,14 @@ def intensity_exists(model: Any) -> Any:
     if _change_of(dist) is not None:
         return _change_exists(model, data)
     answer = best_answer(dist, data)
+    early = answer.exists is None and is_judged(dist, data)
+    if early and starts_early(dist, data):
+        return (
+            True,
+            "the events come earlier, on average, than the model's limit "
+            "would have them, though by next to nothing",
+            f"{_PAGE}: Theorem 5",
+        )
     by = "" if answer.exists is None else f"{_PAGE}: Theorem 5"
     return answer.exists, answer.reason, by
 

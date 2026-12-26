@@ -3,6 +3,7 @@
 
 import copy
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -31,6 +32,7 @@ from surpyval.recurrent.parametric._inflection_cover import (
     best_inflection_exists,
     no_best_inflection,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
 TIMES = [1.0, 2.0, 3.0, 5.0, 8.0, 14.0, 30.0]
@@ -182,3 +184,20 @@ def test_a_change_at_its_limit_says_what_the_limit_is(tau):
     (message,) = [str(w.message) for w in said]
     assert "a constant rate on each side of the change at tau = " in message
     assert "fit ChangePoint(HPP, tau=...)" in message
+
+
+@pytest.mark.parametrize("dist", [GoelOkumoto, MusaOkumoto])
+def test_a_tie_of_the_mean_times_is_decided_exactly(dist):
+    # Whole numbers with their mean just in the middle: no best fit
+    with pytest.raises(NoFiniteMaximumError):
+        dist.fit([1, 2, 3, 4], c=[0, 0, 0, 1])
+    # A hair early there is one, though no search can tell it from the limit.
+    # In tenths the tie is not one of the numbers held: those are 6e-17 early
+    for x, end in (([1, 2, 3 - 1e-12], 4), ([0.1, 0.2, 0.3], 0.4)):
+        assert 2 * sum(map(Fraction, map(float, x))) < 3 * Fraction(end)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = dist.fit([*x, end], c=[0, 0, 0, 1])
+        assert model.maximum_exists is True
+    with pytest.raises(NoFiniteMaximumError):
+        GoelOkumoto.fit([1, 2, 3 + 1e-12, 4], c=[0, 0, 0, 1])

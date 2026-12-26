@@ -350,6 +350,23 @@ def refuse_late(fitter: Any, data: EventHistoryData) -> None:
         raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
 
 
+def starts_early(fitter: Any, data: Any) -> bool:
+    """Whether the likelihood of the growth model ``fitter`` rises from its
+    limit, by the mean time of the events, and falls at the other end, so that
+    it has a highest point: decided in fractions where it is close."""
+    if not isinstance(fitter, GrowthNHPPFitter):
+        return False
+    means = fitter._mean_times(data)
+    if means is None:
+        return False
+    s = fitter._on_clock(data.split_for_nhpp_likelihood())
+    if fitter._likelihood_edge(s) is not None or order_of_counts(s) == "same":
+        return False
+    if 0 in fitter._limits(s):
+        return False  # (the rate c / t is a limit at that end)
+    return not _is_late(fitter, data, means)
+
+
 def _is_late(fitter: Any, data: Any, means: tuple) -> bool:
     """Whether the failures' mean time is no earlier than the limit's, the two
     being ``means``: in fractions where they are close, as rounding can hide

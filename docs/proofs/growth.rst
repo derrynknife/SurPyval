@@ -1119,6 +1119,9 @@ can be the best has to be below the fit. *That there is none* is said where ever
 is either below the greatest :math:`P(0, p)` or has a slope in :math:`r` at 0 that is nowhere
 above 0: there each curve is below the limit with its own :math:`p`.
 
+A fit with ``tau`` given is proven as it is made for GoelOkumoto and CoxLewis. For the
+other two, and wherever ``tau`` is estimated, ``maximum_check()`` makes the proof.
+
 For the other models with ``tau`` estimated nothing is proven here.
 
 LittlewoodVerrall
