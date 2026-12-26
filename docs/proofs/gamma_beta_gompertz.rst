@@ -816,7 +816,8 @@ With :math:`\omega^2 = v^2 + 2 v \beta + \beta^2` this makes
     \omega^2 - E - \frac{1}{f} \frac{d}{dz} (R f) = \Psi := \frac{\omega^2 + \beta^2}{2} + \frac{\sigma \delta}{N} v -
     \frac{\delta v^2}{2} - E .
 
-*If* :math:`\Psi \ge 0` *for all* :math:`z \le -3`, *then* :math:`A(q) \ge R(q) f(q) \ge 0` *there.* Now write :math:`x`
+*If* :math:`\Psi \ge 0` *for all* :math:`z \le -3`, *then* :math:`A(q) \ge R(q) f(q) \ge 0` *there, as* :math:`R f \to 0`
+*as* :math:`z \to - \infty`. Now write :math:`x`
 for :math:`- \epsilon z`, so that :math:`t = e^{-x}`, :math:`x \ge 3 \epsilon`. :math:`\Psi` is an elementary function of
 :math:`(x, x_0, \epsilon)`.
 
@@ -863,7 +864,8 @@ So :math:`t \lambda_0^2 k \le 0.138 D^2`, and :math:`E \le 0.2 + t + 0.138 D^2`.
     \Psi \ge \frac{D^2 + \ell^2}{2} - 0.077 D^2 - \left( 0.071 D^2 + 0.014 \right) - 0.2 - t - 0.138 D^2 \ge 0.21 D^2 -
     0.09 - t .
 
-:math:`|D| \ge 2.7 \cdot 11 \sqrt t / 0.7072 = 42 \sqrt t`. For :math:`x \le 6` that makes :math:`D^2 \ge 1700 t` and
+:math:`|D| \ge 2.7 \cdot 11 \sqrt t / 0.7072`, more than :math:`41.9 \sqrt t`. For :math:`x \le 6` that makes
+:math:`D^2 \ge 1700 t` and
 :math:`D^2 \ge 4`. For :math:`x \ge 6`, :math:`|D| \ge k (x_0 \nu - x) \ge 11` and :math:`t \le 0.003`. So :math:`\Psi > 0`.
 
 *(c)* :math:`x_0 \le 12`, :math:`x \ge 18`. Then :math:`|w| \ge 6`, and :math:`D \ge k (|w| - 1) \ge \frac56 k |w| \ge 10`, as
@@ -884,7 +886,8 @@ e^{-p} (1 - p \, r / Q) dp = 1 - 2 r / Q`. So
 
 with :math:`r` and :math:`Q` at :math:`q`. :math:`\omega` has the slope :math:`1 + \sigma t / Q` in :math:`p`, in size at most :math:`G = 1 +
 \sigma r` for :math:`\sigma \ge 0` and :math:`\max(1, |\sigma| r)` below. So :math:`\text{Var}(\omega | z > q) \le G^2 \, \text{Var}(p)`, while
-the mean of :math:`E` is at least :math:`E` at :math:`q`, as :math:`a, b \ge 0`. From :math:`z_1` on the bound of the variance falls
+the mean of :math:`E` is at least :math:`E` at :math:`q`, as :math:`a, b \ge 0`. From :math:`z_1` on :math:`2 r / Q`, at most
+0.3 there, falls, so the bound of the variance falls
 and :math:`E` rises. That :math:`E \ge G^2 [2 - (1 - 2 r / Q)^2]` at :math:`z_1` is shown *by enclosures* in :math:`(\epsilon,
 \sigma)`.
 
@@ -910,8 +913,8 @@ Parts 3 to 5 cover every :math:`q` and :math:`\sigma`. :math:`\blacksquare`
 an interval, rounded outwards, and every box is a ceiling or a floor over all of its points, never a value at one. A box on which the
 sign is not shown is cut in two. **What is assumed** is that ``exp``, ``log`` and ``expm1`` are right to four units of the last digit.
 
-So for these data Theorem 9 holds as well: a climb converges to the best answer from any start, and by Theorem 2 there is one exactly when
-no age explains every row.
+So for these data there is a best answer exactly when no age explains every row (Theorem 2), and where there is one a climb
+converges to it from any start: Theorem 9 holds as well.
 
 Convergence
 -----------
