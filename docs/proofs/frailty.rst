@@ -337,6 +337,138 @@ log-likelihood rises. The better of the two best points is the highest of all.
 :math:`\theta > 0`, :math:`\chi` is the log of a mean of :math:`z^D e^{-z}` over
 more than one value of :math:`z`, which is lower. :math:`\blacksquare`
 
+**Units inspected.** The rest of this section is about a Weibull or an Exponential
+baseline with one cause, where units may also be *inspected*: found to have failed
+between the ages :math:`L < R`. With :math:`L = 0` a unit is *found failed*. Write
+:math:`y_x` for the atom of a unit at the age :math:`x`. A failure has one atom,
+:math:`y_f`, a unit still running one, and a unit inspected two, :math:`y_L` and
+:math:`y_R` (:math:`y_R` alone where :math:`L = 0`). Call the atoms of the running
+units and the :math:`y_L` *floors* (their hazard may only be small) and the
+:math:`y_R` *roofs*. All of them span :math:`\mathbb{R}^d`. Given its frailty a unit
+has, with :math:`H_m = e^{y_m \cdot \phi + o_m}`, the likelihood
+:math:`b \, u H_f e^{-u H_f}` but for a constant, :math:`e^{-u H}`, or
+:math:`e^{-u H_L} - e^{-u H_R}`.
+
+A direction :math:`v` now *separates* if :math:`v \cdot y = 0` for every failure,
+:math:`v \cdot y \le 0` for every floor and :math:`v \cdot y \ge 0` for every roof,
+no shape falls, and one of these is strict or a shape with a failure rises. For
+failures and running units this is the definition above.
+
+**Theorem 16.** *(Units inspected, a variance in a bounded range.)* *Take the gamma,
+lognormal or inverse Gaussian. (a) If some direction separates,* :math:`\ell` *has
+no highest point, over all parameters or at any one* :math:`\theta`. *(b) If none
+does, and for a Weibull some unit is a failure or was inspected with* :math:`L >
+0`, *then* :math:`\ell` *has a highest point at each* :math:`\theta` *and over each
+range* :math:`[0, \Theta]`.
+
+*Proof.* (a) Go along :math:`v`. Given the frailties no unit's likelihood falls:
+:math:`H_f` stays, floors fall, roofs rise. One rises strictly, at every
+:math:`u > 0`, or :math:`\log b` does. So the mean over the
+frailties rises.
+
+(b) Take :math:`(\phi_n, \theta_n)` with :math:`\theta_n \le \Theta`,
+:math:`\ell \ge -M`, and :math:`r_n = |\phi_n| \to \infty`, and pass to a part with
+:math:`\phi_n / r_n \to v`. No shape falls along :math:`v`. Every unit's
+likelihood given :math:`u` is at most a constant, times :math:`b \le r_n` for a
+failure. Suppose that :math:`v` breaks one of the conditions, by :math:`\delta >
+0`, at some unit. With the :math:`c` of Lemma 1's proof, for which
+:math:`E[u^{\pm c}]` is bounded, and a constant :math:`K`, that unit's likelihood is
+at most
+
+- :math:`K b \min((u H_f)^c, (u H_f)^{-c})` for a failure;
+- :math:`e^{-u H} \le K (u H)^{-c}` for a floor (for :math:`y_L` too, as
+  :math:`e^{-u H_L} - e^{-u H_R} \le e^{-u H_L}`);
+- :math:`1 - e^{-u H_R} \le (u H_R)^c` for a roof (:math:`c \le 1`).
+
+The mean is at most :math:`K' r_n e^{-c \delta r_n / 2}` for large :math:`n`, and all
+the other units together add at most a power of :math:`r_n`. So :math:`\ell \to
+-\infty`, a contradiction. Hence :math:`v` keeps every condition. As the atoms span
+and :math:`v \ne 0`, some :math:`v \cdot y \ne 0`, and that condition is strict:
+:math:`v` separates, a contradiction. So the points as good as a given one are
+bounded. A Weibull's shape stays away from 0 on them: as :math:`b \to 0` with
+:math:`\phi` bounded, a failure's :math:`\log b \to -\infty`, and
+:math:`H_R - H_L \to 0` for a unit inspected with :math:`L > 0`, whose likelihood then
+goes to 0. As in Theorem 2, :math:`\ell` is continuous, and there is a best point.
+:math:`\blacksquare`
+
+*Where a Weibull has only running units and units found failed,* the best shape can be
+0, which is no Weibull: *open here*.
+
+What is left is a variance without end. A group is *held* if it has a failure, or
+a floor and a roof (of one unit or of two). A group that is not held has only
+running units, or only units found failed, and a frailty near 0 or a very large one
+explains it whole. Let :math:`U` be the directions that keep the shape and along
+which, in each held group, all atoms move alike (:math:`v \cdot y` is one number for
+the group). Call :math:`v` *gathering* if it is not in :math:`U`, no shape falls
+along it, and in every held group no floor is above a roof, no failure below a floor
+and none above a roof, in :math:`v \cdot y`, and the failures are level. (For
+failures and running units a gathering direction as defined above is one here.)
+
+**Theorem 17.** *(Units inspected, gamma and lognormal, a variance without end.)*
+*If no direction separates and none is gathering, some group is held, and for a
+Weibull some unit is a failure or was inspected with* :math:`L > 0`, *then*
+:math:`\ell` *has a highest point over all* :math:`\phi` *and* :math:`\theta`, *at
+a* :math:`\theta` *that is 0 or finite.*
+
+*Proof.* By Theorem 16 it is enough that :math:`\ell(\phi_n, \theta_n) \to -\infty`
+whenever :math:`\theta_n \to \infty`. A group that is not held adds at most 0. As
+the density of :math:`w` is at most :math:`M_\theta \to 0` (Theorem 3), a held one
+has at most the likelihood :math:`M_\theta J_g(\phi)`, :math:`J_g` the integral of
+its likelihood over all :math:`w`. That does not change along :math:`U`: adding one
+number to all :math:`y_m \cdot \phi` of a group only moves :math:`w`. So let
+:math:`\phi_n'` be :math:`\phi_n` less its part in :math:`U`, and
+:math:`r_n = |\phi_n'|`. The shape is the same in both, so :math:`b \le r_n`.
+
+For a failure alone the integral is :math:`b` but for a constant; for a floor
+:math:`H` and a roof :math:`H'` it is
+
+.. math::
+
+    \int_{-\infty}^{\infty} e^{-e^w H} (1 - e^{-e^w H'}) \, dw = \log\left( 1 +
+    \frac{H'}{H} \right) ,
+
+and for the unit with both, :math:`e^{-u H_L} - e^{-u H_R}`, it is
+:math:`\log(H_R / H_L)`, less than that. With the other units of the group at most a
+constant, or that times :math:`b` for a failure, :math:`J_g \le K (1 + r_n)^{N}`,
+:math:`N` the units.
+
+*If* :math:`r_n` *is bounded on a part,* so is every :math:`J_g`, and
+:math:`\ell \to -\infty` with :math:`\log M_\theta`. *Otherwise*
+:math:`\phi_n' / r_n` tends on a part to some :math:`v` of length 1, at right angles
+to :math:`U` and so not in it, along which no shape falls. It is not gathering, so in some
+held group it breaks a condition by :math:`\delta > 0`. If a floor is above a roof,
+:math:`J_g` is at most :math:`K r_n^N \log(1 + e^{-\delta r_n / 2})`. If a failure is
+below a floor, or above a roof, :math:`u H_f e^{-u H_f} e^{-u H} \le u H_f e^{-u H}`
+has the integral :math:`H_f / H`, and :math:`u H_f e^{-u H_f} (1 - e^{-u H'}) \le u^2
+H_f H' e^{-u H_f}` has :math:`H' / H_f`. If two failures are not level, :math:`u^2 H_f
+H_{f'} e^{-u (H_f + H_{f'})}` has at most :math:`\min(H_f, H_{f'}) / \max(H_f,
+H_{f'})`. All go to 0 faster than any power of :math:`r_n`, while the other
+:math:`J_g` grow by powers of it at most. So :math:`\ell \to -\infty`.
+:math:`\blacksquare`
+
+**Theorem 18.** *(Units inspected, inverse Gaussian.)* *If no direction separates,
+for a Weibull some unit is a failure or was inspected with* :math:`L > 0`, *and every
+group has a unit that is not one found failed, then* :math:`\ell` *has a highest
+point, at a* :math:`\theta` *that is 0 or finite.*
+
+*Proof.* As Theorem 5. With :math:`\kappa = 1 / \theta`, :math:`u = \kappa y` and
+every :math:`S = \kappa H`, which only moves the level, a group adds
+:math:`\kappa + \log \int_0^\infty \mathcal{L}_g(y) \, e^{-\kappa^2 y / 2} \, p(y) \,
+dy`, :math:`\mathcal{L}_g(y)` its likelihood given :math:`y` with :math:`S` in place
+of :math:`H`. As :math:`E[y^{\pm 1/4}]` is finite, the proof of Theorem 16 (b) holds
+for all :math:`\kappa \in [0, 1]`, and there is a best point over them. It is not at
+:math:`\kappa = 0`: the slope there of a group's part is the limit of :math:`1 -
+\kappa E[y]`, the mean given the data. A unit that is a failure, still running or
+inspected with :math:`L > 0` puts a factor :math:`e^{-S y}`, :math:`S > 0`, in
+:math:`\mathcal{L}_g`, so that mean stays bounded and the slope is 1. With Theorem 16
+for :math:`\theta \le 1` the better of two best points is the highest of all.
+:math:`\blacksquare`
+
+A group in which every unit was found failed is left out for a reason: there
+:math:`E[y]` grows as :math:`1 / \kappa`, and the slope is :math:`1 - 1 / P`, with
+:math:`P < 1` the chance of its data at :math:`\kappa = 0`: below 0. With enough of
+such groups the likelihood may be highest where the variance has no end: *open*.
+
 **What this says of each model.**
 
 .. list-table::
@@ -1120,8 +1252,9 @@ What is not proven here
   :math:`\theta = 0` and another at 0.64.
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
-  variances can be had. On which data there is a best answer, the two ends of the
-  variance, and the integrals' error are not written out.
+  variances can be had. Theorems 16 to 18 say on which data there is a best answer;
+  with a gathering direction it is not known. A bound next to a variance of 0, and
+  the integrals' error, are not written out, and nothing is claimed of a fit.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of
