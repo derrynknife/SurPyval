@@ -117,9 +117,24 @@ that from a variance of about 3. 60 nodes keep within 1e-6 up to about 10,
   0.024 higher than the one at 0.191 that is reported.
 - **Late entry, `"units"`, Weibull.** Convexity in `nu` holds. Concavity in
   `phi` is not shown for `H(x) - H(tl)`.
-- **Intervals and left censoring.** Both halves of the argument hold for gamma,
-  lognormal and inverse Gaussian. Not coded: the integral has no closed form,
-  and the bound next to a variance of 0 has to be written for it.
+- **Intervals and left censoring.** Concave at each variance (Theorem 15), convex
+  plus known over `nu` (Theorem 9a). What is left, and how it might go:
+  - *A variance without end.* `P(0)` is infinite: a group with units still running
+    only, or found failed only, has a likelihood that goes to 1 as its effect runs
+    off, so the integral over `w` diverges. Such groups add at most 0 at any
+    variance. The others add at most `log M_theta` plus the log of a finite
+    integral, as in Theorem 3. That bounds the end for gamma and lognormal; the
+    inverse Gaussian has its form in `mu = nu^2`.
+  - *Next to 0.* With `l(w)` the log-likelihood of a group given its effect, the
+    lognormal's slope in theta is `E[l'^2 + l''] / 2` given the data. An inspected
+    unit has `l' = E[1 - t]`, `t` an exponential variable between `H(L)` and `H(R)`:
+    between `1 - H(R)` and `1 - H(L)`. The gamma and the inverse Gaussian want a
+    formula of their own. The plane at the best fit without a frailty bounds all
+    variances at once, `l_0 + sum log E[u^(r_g)]`, but its slope at 0 is never
+    below 0 for the lognormal: it loses `l''`, so it can't show that 0 is best.
+  - *The integrals* have no closed form for the gamma either. Lemma 4's rule wants a
+    bound on `|exp(-u A) - exp(-u B)|` in a strip.
+  - *Existence*: which directions separate, with inspected units.
 - **Gamma and LogNormal baselines.** The log of the cumulative hazard is not
   convex in the parameters. The convexity in `nu` holds, so a box proof would
   need boxes in the baseline's parameters only, at a few values of `nu`.
