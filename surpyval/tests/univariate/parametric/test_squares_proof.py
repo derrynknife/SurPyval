@@ -13,7 +13,7 @@ from scipy.optimize import brentq
 from scipy.special import expit, gammainc, gammaincinv, ndtr
 
 import surpyval as sp
-from surpyval.univariate.parametric.fitters import squares_proof
+from surpyval.univariate.parametric.fitters import mse, squares_proof
 from surpyval.univariate.parametric.fitters.squares_proof import (
     best_exists,
     least_squares_ceiling,
@@ -260,3 +260,37 @@ def test_what_it_is_not_known_for():
     assert best_exists(sp.Weibull, [1.0, 2.0, 3.0], [0.5, 0.4, 0.6])[0] is None
     assert sp.Gamma.fit([1, 2, 5, 9], how="MSE")._proof is None
     assert sp.Weibull.fit([4, 5, 7], how="MSE", offset=True)._proof is None
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_the_member_through_two_points(name):
+    # Any fit of two ages that is off both points is beaten by the one
+    # through them, and was called proven with a sum of 0.13
+    dist = getattr(sp, name)
+    x, p = np.array([1.21e7, 3.46e7]), np.array([0.53, 0.88])
+    if name not in LOGS:
+        x = x / 1e6
+    off = _params(name, 1.2, 0.8) if name not in LOGS else [2e7, 0.5]
+    found = least_squares_ceiling(dist, x, p, off)
+    assert found.better is not None
+    assert dist.ff(x, *found.better) == pytest.approx(p, abs=1e-12)
+    at = least_squares_ceiling(dist, x, p, found.better)
+    assert at.better is None
+    assert at.short_by <= 1e-11
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+def test_a_fit_to_two_tied_ages_passes_through_both(name):
+    x, n = [1.21e7, 3.46e7], [3, 1]
+    model = getattr(sp, name).fit(x, n=n, how="MSE")
+    points = mse.plotted_points(
+        *(getattr(model.surv_data, k) for k in ("x", "c", "n", "t"))
+    )
+    assert model.ff(points[0]) == pytest.approx(points[1], abs=1e-6)
+    assert model.maximum_check().status == "proven"
+
+
+def test_points_level_or_at_0_but_for_rounding_are_not_judged():
+    x = [1.0, 2.0, 5.0]
+    for p in ([0.4, 0.4, 0.4 + 1e-13], [1e-13, 0.2, 0.4]):
+        assert best_exists(sp.Weibull, x, p)[0] is None

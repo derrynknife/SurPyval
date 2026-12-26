@@ -94,6 +94,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import ndtri
 
 from . import _line_laws as laws
 from .concave import family_of
@@ -115,6 +116,8 @@ _MOST = 20_000_000
 #: (or in all, for one next to 0), in a fit proven to be the best
 PROVEN_SHARE = 1e-6
 _NOTHING = 1e-12
+#: Chances that differ by less may do so by rounding (Turnbull's)
+_LEVEL = 1e-9
 
 
 class Points(NamedTuple):
@@ -211,11 +214,15 @@ def best_exists(
         return True, ""
     if share.size < 2:
         return None, "one age: many laws pass through its point"
+    if share[0] != share[-1] and share[-1] - share[0] < _LEVEL:
+        return None, "the points are level but for rounding"
     if share[0] == share[-1]:
         return (
             False,
             f"the same chance of failure, {share[0]:.3g}, at every age",
         )
+    if np.any((share > 0) & (share < _LEVEL)):
+        return None, "a point is at 0 but for rounding"
     k = int(np.argmax(share > 0))
     if k == share.size - 1:
         at = np.exp(points.y[k]) if line.logs else points.y[k]
@@ -430,11 +437,7 @@ def least_squares_ceiling(
     with np.errstate(all="ignore"):
         m, b = line.to(params)
         if line.only is None and points.y.size == 2:
-            # (one member passes through both, where they are inside (0, 1))
-            off = _chance(line.law, b * (points.y - m)) - points.p
-            if not points.p[0] > 0:
-                return None
-            return Ceiling(float(points.weight @ off**2) + _NOTHING)
+            return _through_both(line, points, float(m), float(b))
         if line.only is not None:
             return _along(line, points, float(m), most // points.y.size)
         given = b * (points.y[[0, -1]] - m)
@@ -442,6 +445,33 @@ def least_squares_ceiling(
             return None
         plane = _Plane(line.law, points)
         return _search(plane, line, given, most // points.y.size)
+
+
+def _through_both(
+    line: Any, points: Points, m: float, b: float
+) -> "Ceiling | None":
+    """Two ages: one member passes through both points, where they are inside
+    (0, 1), and leaves only ``points.rest``."""
+    if not 0 < points.p[0] < points.p[1] < 1:
+        return None
+    z = _quantile(line.law, points.p)
+    slope = float(z[1] - z[0]) / float(points.y[1] - points.y[0])
+    better = np.array(line.back(points.y[0] - z[0] / slope, slope))
+    off = _chance(line.law, b * (points.y - m)) - points.p
+    more = float(points.weight @ off**2)
+    close = max(PROVEN_SHARE * points.rest, _NOTHING)
+    # (not a number is not close)
+    return Ceiling(more + _NOTHING, None if more <= close else better)
+
+
+def _quantile(law: laws.Law, p: _Array) -> _Array:
+    if law is laws.NORMAL:
+        return ndtri(p)
+    if law is laws.LOGISTIC:
+        return np.log(p) - np.log1p(-p)
+    if law is laws.SMALLEST:
+        return np.log(-np.log1p(-p))
+    return -np.log(-np.log(p))
 
 
 def _search(plane: _Plane, line: Any, given: _Array, most: int) -> Ceiling:

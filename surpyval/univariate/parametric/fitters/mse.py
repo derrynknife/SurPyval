@@ -158,6 +158,8 @@ def _prove(
         if found is None or found.short_by is None:
             break
         if found.better is None:
+            if not found.short_by <= 1e-6 * max(1.0, value):
+                break
             if not best_exists(model.dist, x, ff, value)[0]:
                 break
             if at is not res.x:
