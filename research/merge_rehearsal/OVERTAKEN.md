@@ -24,6 +24,8 @@ pass, on this branch: copy them from there.
 | #2360 after truncated-regressions | `tests/univariate/regression/test_covering.py::test_nothing_is_said_of_another_likelihood` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
 | #2360 after joint-existence | `tests/degradation/test_destructive_maximum.py::test_a_response_of_the_users_own_is_not_judged` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
 | #2360 after multistate | `tests/univariate/competing_risks/test_shape_ratio_proof.py::test_the_name_alone_of_a_law_proves_nothing` | a law of the user's gets a function of its own (`Hf`): an unchanged class counts as ours | #2360 |
+| #2360 after growth, repair | `tests/recurrent/`: `test_growth_checks.py::test_what_is_fitted_is_the_likelihood_of_the_theorems`, `test_growth_proof.py::test_what_is_not_judged`, `test_change_point_region.py::test_a_base_model_of_the_users_own_says_what_it_is`, `test_repair_proof.py::test_nothing_is_claimed_for_a_law_of_the_users_own` | a process of the user's gets a `cif` of its own: an unchanged class counts as ours | #2360 |
+| gompertz-frailty-any-unit and regressions (whichever is second) | `tests/univariate/regression/test_gompertz_any_unit.py::test_a_regression[PH-...]` | `"verified"` in every unit | regressions proves the plain Gompertz PH fit |
 | #2360 after equivalence | `tests/univariate/test_profile_proof.py::test_nothing_is_claimed_of_another_life_by_the_same_name` | refused with `ValueError` ("Weibull (changed)") | #2360: a changed law is no longer the family of its name, and both models need a law whose scale the clock can stretch |
 | #2360 after regressions, multistate | the doctests of `name_of_ours` (`regression/_log_age.py`) and `own_name` (`utils/aliases.py`) | the class `Mine` changes `Hf` | #2360 |
 | #2360 after regressions | `tests/univariate/regression/test_users_law_by_our_name.py::test_it_is_not_replaced_by_ours` | the refusal says "Weibull (changed)" | both mend the cure models; #2360's `name_here` and `called` stay, and regressions' `shown_name` goes |
@@ -60,14 +62,18 @@ Not in the list: failures of one branch by itself, which its author has.
   (multistate brings the same rule.)
 - larger-families with other-measures, `fitters/spacings_proof.py`,
   `best_exists`: an answer with `level` is `True`, many equally good, not none.
-  (`test_one_age_for_other_families` waits for larger-families' own mend of
-  `ExpoWeibull.fit([5, 5], c=[-1, 1])`; it fails here on purpose.)
 - #2361 with #2367, `ParametricFitter._ll_from_entry`: whichever is second
   returns `ll + ParametricFitter._log_likelihood(self, rest, *params, hr=hr)`,
-  else a Gompertz's bounds raise `AttributeError`. (Not tried here: neither is
-  in this tree.)
+  else a Gompertz's bounds raise `AttributeError`.
+  (Both are in this tree.)
+- gompertz-frailty-any-unit with frailty, `frailty_fitter.py`: the search is a
+  class now, so `in_age_units` goes into `_Search.__init__`, after `self.floor`.
+- penalised-gompertz-any-unit with gamma-beta, `distributions/gompertz.py`,
+  `_alternative_base_starts`: gamma-beta's wider condition (any window that
+  ends) and the third start of the other.
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
-  out of `_fit_from_surpyval_data`, to keep flake8's limit of 25.
+  out of `_fit_from_surpyval_data`, and `_search_units` out of
+  `fit_log_linear`, to keep flake8's limit of 25.
 - `own_law.is_a_law` must not import `surpyval.recurrent`: regressions asks
   `is_own` while the package is imported, and `import surpyval.bayes` then fails.
 - multistate after frailty, `utils/maximum_check.py`: both assign `_MULTI_STATE`.

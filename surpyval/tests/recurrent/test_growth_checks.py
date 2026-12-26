@@ -152,7 +152,8 @@ def test_what_is_fitted_is_the_likelihood_of_the_theorems():
     x, i = [1, 2, 3, 5, 9, 2, 4, 7, 1, 3], [1] * 5 + [2] * 3 + [3] * 2
 
     class Own(type(GoelOkumoto)):
-        pass
+        def cif(self, x, *params):
+            return super().cif(x, *params)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

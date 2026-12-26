@@ -384,7 +384,8 @@ def test_a_time_the_data_do_not_bound_stays_infinite():
 
 def test_a_base_model_of_the_users_own_says_what_it_is():
     class Own(type(GoelOkumoto)):
-        pass
+        def cif(self, x, *params):
+            return super().cif(x, *params)
 
     data = _data("GoelOkumoto", 0)
     model = ChangePoint(Own(), tau=TAU).fit(data.x, i=data.i, c=data.c)

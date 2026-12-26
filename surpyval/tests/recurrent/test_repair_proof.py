@@ -1018,6 +1018,9 @@ def test_an_exponential_life_is_proven_with_failures_at_one_instant(fitter):
 class _OwnPowerLaw(type(CrowAMSAA)):  # type: ignore[misc]
     """A user's own rate, that is still called a Crow-AMSAA."""
 
+    def cif(self, x, *params):
+        return super().cif(x, *params)
+
 
 def _own_baseline():
     own = _OwnPowerLaw()

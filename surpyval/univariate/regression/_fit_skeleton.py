@@ -4009,8 +4009,8 @@ def fit_log_linear(
     ) = prep
 
     coefs = free_coefficients(fitter, fixed, pmap)
-    free = free_parameters(fitter, fixed, pmap)
-    floor = _search_units(fitter, data, coefs, free, log_linear)
+    searched_for = free_parameters(fitter, fixed, pmap)
+    floor = _search_units(fitter, data, coefs, searched_for, log_linear)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)

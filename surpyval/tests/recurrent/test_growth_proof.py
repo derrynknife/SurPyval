@@ -332,7 +332,8 @@ def test_what_is_not_judged():
 
     # A curve of the user's own may have the name of one here
     class GoelOkumoto_(type(GoelOkumoto)):
-        pass
+        def cif(self, x, *params):
+            return super().cif(x, *params)
 
     assert prove_shape(GoelOkumoto_(), data, [9.0, 0.3]) is None
 

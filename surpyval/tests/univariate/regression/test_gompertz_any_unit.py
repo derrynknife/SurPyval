@@ -101,7 +101,7 @@ def test_causes_found_at_inspections(unit):
         )
 
     one, other = fit(1.0), fit(unit)
-    assert other.maximum == one.maximum == maximum
+    assert other.maximum == one.maximum == "not proven"
     assert other.neg_ll() == pytest.approx(one.neg_ll(), abs=1e-6)
 
 
