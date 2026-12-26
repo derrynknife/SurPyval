@@ -877,8 +877,11 @@ def _schur_by_products(
     answer to rounding and one product is taken; on a runaway's plateau,
     a few. The error in the minimum is ``r' H_oo^{-1} r`` for the residual
     ``r``, which is run down to :data:`_SCHUR_RTOL` of it. ``None`` where
-    a product is not finite or it has not converged in as many steps as
-    there are parameters, plus one."""
+    ``H`` or a product is not finite, or it has not converged in as many
+    steps as there are parameters, plus one."""
+    if not np.all(np.isfinite(H)):
+        # (LAPACK can fail to return from a matrix with an infinity in it)
+        return None
     others = [i for i in range(H.shape[0]) if i != j and np.any(H[i] != 0.0)]
     try:
         with ignoring_warnings(message="Output seems independent"):
