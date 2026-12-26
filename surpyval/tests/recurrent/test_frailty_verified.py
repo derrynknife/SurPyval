@@ -14,6 +14,7 @@ from surpyval.recurrent import (
     CoxLewis,
     CrowAMSAA,
     Duane,
+    JointFrailty,
     ProportionalIntensityNHPP,
     RecurrentCoxFrailty,
     SharedFrailtyModel,
@@ -25,6 +26,7 @@ from surpyval.recurrent._frailty_proof import (
     check_shared,
     has_maximum,
 )
+from surpyval.recurrent._joint_frailty_proof import joint_has_maximum
 from surpyval.recurrent.regression._cox_frailty_proof import (
     check_recurrent_cox_frailty,
     cox_frailty_has_maximum,
@@ -364,18 +366,82 @@ def test_whether_there_is_a_maximum():
     assert cox_frailty_has_maximum(cox)[0] is True
 
 
-def test_events_at_the_end_of_every_watch_are_not_known_to_have_one():
-    """Each system watched to its one failure: the shape can run off with the
-    variance."""
-    x, i = [10.0, 14.0, 30.0, 55.0], [1, 2, 3, 4]
-    for family, known in (
-        ("gamma", None),
-        ("lognormal", None),
-        ("inverse_gaussian", True),
-    ):
-        model = fitted(lambda: CrowAMSAA.fit(x, i, frailty=family))
+def test_events_at_the_end_of_every_watch():
+    """Each system watched to its one failure. The shape can run off with the
+    variance: to a limit that the first of these is below everywhere with a
+    gamma frailty, and the second is not."""
+    i, short, enough = [1, 2, 3, 4], [10.0, 14, 30, 55], [10.0, 28, 30, 33]
+    with pytest.raises(NoFiniteMaximumError, match="only rises to a limit"):
+        fitted(lambda: CrowAMSAA.fit(short, i, frailty="gamma"))
+    model = fitted(lambda: CrowAMSAA.fit(enough, i, frailty="gamma"))
+    assert model.maximum == "verified"
+    for family, known in (("lognormal", None), ("inverse_gaussian", True)):
+        model = fitted(lambda: CrowAMSAA.fit(short, i, frailty=family))
         assert has_maximum(model)[0] is known
         assert (model.maximum == "verified") <= bool(known)
+
+
+def test_ends_skewed_to_the_left_with_a_lognormal_frailty():
+    """Next to the limit as the shape runs off, a Normal law of the logs of
+    the ends, the likelihood is above it if they are skewed to the left and
+    below it if to the right."""
+    v = np.array([-3.0, -0.6, -0.2, 0.1, 0.4])
+    for sign, known in ((1.0, True), (-1.0, None)):
+        y = sign * v
+        end = np.exp(y)
+        model = fitted(
+            lambda: CrowAMSAA.fit(end, np.arange(5), frailty="lognormal")
+        )
+        assert has_maximum(model)[0] is known
+        family = _frailty_proof._LAWS["lognormal"](
+            Histories(
+                np.array([5.0, y.sum()]),
+                np.ones(5),
+                Windows(
+                    np.full(5, -np.inf),
+                    y,
+                    np.column_stack([np.ones(5), np.zeros(5)]),
+                    np.ones(5, dtype=int),
+                    np.arange(5),
+                ),
+            )
+        )
+        limit = -5 * np.log(y.std() * np.sqrt(2 * np.pi)) - 2.5
+        b = 8.0  # (the mean and the variance as those of the limit)
+        theta = b**2 * y.var() - np.pi**2 / 6
+        a = np.log(b) - b * y.mean() - np.euler_gamma
+        at = family.h.at(np.array([[a, b]]))
+        value = family.value(at, np.array([[theta]]))[0]
+        predicted = -2 * 1.2020569031595942 / (6 * b**3 * y.std() ** 6)
+        predicted *= np.sum((y - y.mean()) ** 3)
+        np.testing.assert_allclose(value - limit, predicted, rtol=0.35)
+
+
+def test_a_joint_frailty_with_every_terminal_event_seen():
+    """Counts that differ more than Poisson counts about their regression on
+    the log of the terminal age: enough for a maximum. Counts that do not:
+    nothing is said."""
+    end = np.exp([0.1, 0.4, 0.8, 1.1, 1.5, 1.9, 2.2, 2.6])
+    for counts, known in (
+        ([9, 1, 8, 0, 6, 1, 3, 0], True),
+        # (more too, but the other way out is not ruled out)
+        ([0, 0, 1, 2, 2, 9, 3, 14], None),
+        ([1, 2, 2, 3, 3, 4, 5, 6], None),
+    ):
+        x = [
+            np.r_[e * np.arange(1, n + 1) / (n + 1), e]
+            for n, e in zip(counts, end)
+        ]
+        model = fitted(
+            lambda: JointFrailty.fit(
+                np.concatenate(x),
+                i=np.repeat(np.arange(8), np.array(counts) + 1),
+                c=np.concatenate([np.r_[np.zeros(n), 1] for n in counts]),
+                terminal={k: 1 for k in range(8)},
+                family="lognormal",
+            )
+        )
+        assert joint_has_maximum(model)[0] is known, joint_has_maximum(model)
 
 
 # What the data need for a maximum: for each, a sample with just enough and
@@ -424,6 +490,116 @@ def test_events_tied_at_the_end_have_no_bound(law):
     ]
     # Two clusters of two events: 2 log b, near enough
     np.testing.assert_allclose(np.diff(value), 2 * np.log(3.0), rtol=0.05)
+
+
+def one_to_a_cluster(rng, late, covariate, twins):
+    """Clusters with one failure at most, each at the end of its watch."""
+    G = int(rng.integers(5, 13))
+    end = np.exp(rng.normal(size=G)) + 1.0
+    failed = rng.uniform(size=G) < 0.6
+    failed[:2] = True
+    z = np.where(np.arange(G) % 2 == 0, 1.0, 0.0) * covariate
+    start = rng.uniform(0.1, 0.9, G) * late
+    items = np.repeat(np.arange(G), 1 + (np.arange(G) % 3 == 0) * twins)
+    first = np.r_[True, np.diff(items) > 0]
+    return {
+        "x": end[items],
+        "i": np.arange(items.size),
+        "c": np.where(failed[items] & first, 0, 1),
+        "tl": start[items],
+        "z": z[items],
+        "cluster": dict(enumerate(items.tolist())),
+    }
+
+
+def limit_at_the_end(d, log_age):
+    """The limit of ``AtTheEnd``, by a search of its exponential law."""
+    v = np.log(d["x"]) if log_age else d["x"]
+    g = np.array([d["cluster"][i] for i in d["i"]])
+    first = np.r_[True, np.diff(g) > 0]
+    count = np.bincount(g)
+    v, z, e = v[first], d["z"][first], d["c"][first] == 0
+    m = e.sum()
+    slopes = [0.0]
+    if z.any():
+        # (piecewise linear: the least is where two of the ends are level)
+        apart = v[:, None] - v[None]
+        slopes = np.unique(apart[(z == 0) & e][:, (z == 1) & e])
+        slopes = np.r_[slopes, np.unique(apart[z == 0][:, z == 1])]
+    T = min(
+        np.clip(s - s[e].min(), 0, None).sum()
+        for s in (v + slope * z for slope in slopes)
+    )
+    if T < 1e-9:
+        return np.inf
+    return -m * np.log(T / m) - m - np.log(count[e]).sum()
+
+
+@pytest.mark.parametrize("dist", [CrowAMSAA, CoxLewis])
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("covariate", [False, True])
+@pytest.mark.parametrize("twins", [False, True])
+def test_one_event_to_a_cluster_at_its_end(dist, late, covariate, twins):
+    """There is a best answer if and only if some point reaches the limit:
+    searched for here in the likelihood written out."""
+    log_age = dist is CrowAMSAA
+    rng = np.random.default_rng([20270103, log_age, late, covariate, twins])
+    told = []
+    for _ in range(4):
+        d = one_to_a_cluster(rng, late, covariate, twins)
+        limit = limit_at_the_end(d, log_age)
+        g = np.array([d["cluster"][i] for i in d["i"]])
+        event, n = d["c"] == 0, np.bincount(
+            g[d["c"] == 0], minlength=g[-1] + 1
+        )
+        with np.errstate(divide="ignore"):
+            v, w = (np.log(a) if log_age else a for a in (d["x"], d["tl"]))
+
+        def lower(p):
+            b = np.exp(p[1]) if log_age else p[1]
+            theta = np.exp(min(p[2], 50.0))
+            with np.errstate(all="ignore"):
+                part = np.exp(p[0] + b * v) * -np.expm1(b * (w - v)) / b
+                A = np.bincount(g, np.exp(p[3] * d["z"]) * part)
+                out = np.sum((p[0] + b * v + p[3] * d["z"])[event])
+                out -= np.sum((n + 1 / theta) * np.log1p(theta * A))
+            return -out if np.isfinite(out) else 1e10
+
+        lowest = v[event].min()
+        found = -min(
+            minimize(
+                lower,
+                [-b * lowest, np.log(b) if log_age else b, np.log(t), 0.0],
+                method="Nelder-Mead",
+                options={"maxiter": 3000, "maxfev": 3000, "fatol": 1e-10},
+            ).fun
+            for b in (1.0, 4.0)
+            for t in (0.05, 3.0)
+        )
+
+        def fit():
+            data = {k: d[k] for k in ("x", "i", "c", "tl", "cluster")}
+            if covariate:
+                return ProportionalIntensityNHPP.fit(
+                    Z=d["z"][:, None], baseline=dist, frailty="gamma", **data
+                )
+            return dist.fit(frailty="gamma", **data)
+
+        try:
+            model = fitted(fit)
+        except NoFiniteMaximumError as refusal:
+            # (no limit, 0 to its power, where a direction has none at any
+            # variance; and a power law watched late has another way out)
+            assert found < limit or "falls to 0" in str(refusal)
+            told.append(False)
+            continue
+        told.append(model.maximum)
+        if model.maximum == "verified":
+            assert found > limit
+            # (a rate per unit of age, not of its log)
+            unit = v[event].sum() if log_age else 0.0
+            assert model.log_likelihood >= found - unit - 1e-5
+    assert "not proven" not in told and "unverified" not in told
 
 
 def test_a_cox_frailty_needs_an_event_in_each_group():

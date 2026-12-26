@@ -99,7 +99,7 @@ that falls without end. Where that best is finite the log-likelihood has a
 maximum, whatever the number of clusters without an event, unless a direction
 of :mod:`surpyval.recurrent.regression._separation` has none at any variance.
 It is infinite where the shape can run off with a rate for each cluster:
-every event at the very end of its own cluster's watch. Nothing is said then.
+every event at the very end of its own cluster's watch (:class:`AtTheEnd`).
 
 *Inverse Gaussian.* The law does not spread out without end: with its scale
 taken into ``a`` it tends to the positive stable law of index 1/2. With
@@ -144,6 +144,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.optimize import linprog
 from scipy.special import gammaln
 
 from surpyval.utils.linalg import finite_svd
@@ -238,7 +239,10 @@ class Histories:
         n: NDArray,
         windows: Windows,
         slopes: "NDArray | None" = None,
+        at_end: bool = False,
     ) -> None:
+        #: Whether every event is at the very end of its cluster's watch
+        self.at_end = at_end
         self.S = np.asarray(S, dtype=float)
         #: For a spline in the log of age, whose log intensity has the log of
         #: its slope too, concave in ``phi``: the slope at each event, by the
@@ -398,6 +402,128 @@ def _roots(minus: NDArray) -> "tuple[NDArray, NDArray]":
                 good[k] = False
     S = np.swapaxes(np.linalg.inv(root), 1, 2) / unit[:, :, None]
     return S, good
+
+
+class AtTheEnd(NamedTuple):
+    r"""Gamma frailties of clusters with one event at most, each at the very
+    end of its cluster's watch, as the slope ``b`` runs off with the variance.
+
+    With :math:`\theta = \kappa b` the end :math:`v_g` of a cluster tends to a
+    shifted exponential law: an event adds :math:`-\log\kappa - s_g / \kappa`
+    and a cluster without one :math:`-(s_g)_+ / \kappa`, with
+    :math:`s_g = v_g + x_g \cdot \eta`, not below 0 at an event. Let ``m`` be
+    the events, ``T`` the least of :math:`\sum (s_g)_+` over :math:`\eta`, and
+    ``I`` the windows of a cluster that end last. The best of that limit is
+
+    .. math::
+        B = -m \log(T / m) - m - \sum_{events} \log I_g .
+
+    For a variance of ``G`` or more the log-likelihood is at most
+    :meth:`beyond`, which falls to ``B``; and from :meth:`from_where` on it is
+    below ``B``. So there is a maximum if and only if some point reaches ``B``.
+    """
+
+    m: float
+    G: int
+    T: float
+    #: The shortest of the windows that end last
+    width: float
+    #: The sum of ``log I`` over the events, and the largest
+    tied: float
+    most_tied: float
+
+    @property
+    def limit(self) -> float:
+        m = self.m
+        return float(-m * np.log(self.T / m) - m - self.tied)
+
+    def _steepest(self, theta: float) -> "tuple[float, float]":
+        """The slope at which the bound without its last term is highest, and
+        that highest value. It is concave in the slope."""
+        m, w = self.m, self.width
+
+        def value(b: float) -> float:
+            short = -np.expm1(-b * w)
+            return float(m * np.log(b / (theta * short)) - b * self.T / theta)
+
+        if not np.isfinite(w):
+            b = m * theta / self.T
+            return b, value(b)
+        fall = self.T / (m * theta)
+        if fall >= 0.5 * w:
+            return 0.0, float(-m * np.log(theta * w))
+        low, high = 0.0, 1.0 / fall
+        for _ in range(200):
+            b = 0.5 * (low + high)
+            x = b * w
+            rises = 1.0 / b - (w / np.expm1(x) if x < 700 else 0.0) > fall
+            low, high = (b, high) if rises else (low, b)
+        return high, value(high)
+
+    def beyond(self, theta: float) -> float:
+        """A ceiling on the log-likelihood at every variance from ``theta``
+        on; infinite below ``G``."""
+        if not theta >= self.G:
+            return np.inf
+        extra = self.G * self.most_tied / theta
+        return self._steepest(theta)[1] - self.tied + extra
+
+    def from_where(self) -> "float | None":
+        """A variance from which on the log-likelihood is below ``limit``."""
+        for theta in 2.0 * self.G * 2.0 ** np.arange(12):
+            b, value = self._steepest(theta)
+            p = self.m / theta
+            under = -p * np.log(p) - (1.0 - p) * np.log1p(-p)
+            over = value - self.tied - self.limit
+            over += self.G * self.most_tied / theta
+            flat = -self.m * np.log(theta * self.width) - self.tied
+            if (
+                b * self.width >= np.log(2.0)
+                and flat < self.limit
+                and over < 0.5 * under
+            ):
+                return float(theta)
+        return None
+
+
+def at_the_end(h: Any) -> "AtTheEnd | None":
+    """:class:`AtTheEnd` of ``h``; ``None`` where a cluster has two events or
+    covariates that change within it, or an event is before the end."""
+    if not getattr(h, "at_end", False) or h.rises is not None:
+        return None
+    w, first = h.windows, h.first
+    if h.most > 1 or len(h.slopes) != 1 or h.slopes[0] < 0:
+        return None
+    if np.any(w.X != w.X[first[h.of]]):
+        return None
+    v = np.maximum.reduceat(w.high, first)
+    last = w.high == v[h.of]
+    ties = np.log(np.add.reduceat(last.astype(float), first))
+    event, X = h.n > 0, w.X[first]
+    X = X[:, np.any(X != 0, axis=0)]
+    # The least of the sum, as its dual: a weight to each cluster, of at most
+    # 1, and not below 0 without an event
+    found = linprog(
+        -v,
+        A_eq=X.T,
+        b_eq=np.zeros(X.shape[1]),
+        bounds=[(None if e else 0.0, 1.0) for e in event],
+        method="highs",
+    )
+    if not found.success:
+        return None
+    room = 1e-9 * max(1.0, float(np.abs(v).max())) * h.G
+    T = float(-found.fun) - room
+    if not T > room:
+        return None
+    return AtTheEnd(
+        float(h.n.sum()),
+        h.G,
+        T,
+        float((w.high - w.low)[last].min()),
+        float(ties[event].sum()),
+        float(ties.max()),
+    )
 
 
 class Family:
@@ -710,7 +836,13 @@ class Gamma(Family):
         return u, theta * u / (1.0 + theta * A)
 
     def kept(self, A: NDArray, theta: NDArray) -> NDArray:
-        return A * self.moments(A, theta)[0]
+        # (it is below n + 1 / theta, past which there is no ceiling: with
+        # an ``A`` so large that rounding takes it there, by a hair)
+        edge = self.h.n + 1.0 / np.where(theta > 0, theta, 1e-300)
+        return np.minimum(
+            A * self.moments(A, theta)[0],
+            edge * (1.0 - 64.0 * np.finfo(float).eps),
+        )
 
     def _highest(
         self, m: NDArray, at: NDArray
@@ -794,6 +926,16 @@ class Gamma(Family):
 
     def far(self, theta: NDArray) -> NDArray:
         return self._highest(self.h.n[None], theta[None])[0][0]
+
+    def furthest(self, here: Ceilings, start: float) -> "float | None":
+        if not getattr(self.h, "at_end", False):
+            return super().furthest(here, start)
+        end = at_the_end(self.h)
+        if end is None or not start > end.limit:
+            return None
+        grid = end.G * 1.5 ** np.arange(40)
+        fine = [t for t in grid if end.beyond(t) < start]
+        return float(fine[0]) if fine else None
 
 
 def _own_rates(h: Histories, phi: NDArray) -> "float | None":
@@ -1434,6 +1576,26 @@ def _proves_none(family: Family, phi: NDArray) -> bool:
             return False
         taken, free = taken.joined(one), free.joined(two)
     return False
+
+
+def runs_to_the_end(family: Family, phi: NDArray) -> bool:
+    """Whether the log-likelihood of ``family``, with a gamma frailty, is
+    proven to be below the limit of :class:`AtTheEnd` at every point, and so
+    to have no maximum. Every ceiling is over all ``phi``, from one near the
+    best with no frailty."""
+    end = at_the_end(family.h) if isinstance(family, Gamma) else None
+    last = None if end is None else end.from_where()
+    if end is None or last is None:
+        return False
+    with np.errstate(all="ignore"):
+        first = family.ceilings(np.asarray(phi, float)[None], np.zeros(1))
+        if first is None:
+            return False
+        lost = _ROUNDING * family.scale(end.limit)
+        target = end.limit - 1e-9 * max(1.0, abs(end.limit)) - lost
+        knots = np.geomspace(1e-2, last, 40)
+        found = _cover(family, first, knots, 0.0, target, target)
+    return found.gap is not None
 
 
 def _higher(taken: Ceilings, target: float) -> "Verdict | None":

@@ -51,6 +51,7 @@ from surpyval.utils.frailty_proof import (
     Windows,
     prove,
     proves_none,
+    runs_to_the_end,
 )
 from surpyval.utils.intensity_proof import process_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -110,6 +111,7 @@ def histories(
     n: NDArray,
     windows: Windows,
     slopes: "NDArray | None" = None,
+    at_end: bool = False,
 ) -> "Histories | None":
     """The :class:`Histories` of the clusters that were watched for some
     time; ``None`` where one that was not has an event, or where a count is
@@ -121,7 +123,7 @@ def histories(
         return None
     if not n.sum() > 0:
         return None
-    return Histories(S, n, windows, slopes)
+    return Histories(S, n, windows, slopes, at_end)
 
 
 def shared_histories(
@@ -160,8 +162,17 @@ def shared_histories(
             np.ones(first.size, dtype=int),
             layout.group[first],
         ),
+        at_end=_all_at_the_end(layout),
     )
     return None if found is None else (found, line)
+
+
+def _all_at_the_end(layout: Any) -> bool:
+    """Whether every event is at the last age of its own cluster."""
+    last = np.full(layout.n_events.size, -np.inf)
+    np.maximum.at(last, layout.group, layout.x)
+    at = layout.event
+    return bool(np.all(layout.x[at] == last[layout.group[at]]))
 
 
 #: The clusters up to which a proof is made at every fit, by the frailty. The
@@ -388,6 +399,11 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
             "highest as the shape goes to 0"
         )
     family = law(h)
+    if h.at_end and runs_to_the_end(family, phi):
+        return False, (
+            "the likelihood only rises to a limit as the shape and the "
+            "variance run off"
+        )
     with np.errstate(all="ignore"):
         # (a ceiling at one variance is only found where no direction leaves
         # the likelihood level or rising, and these are the same at each)
@@ -395,6 +411,11 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
         off = None if some is None else family.runs_off(some.phi[0])
     if some is None:
         return None, "without a frailty there may be no maximum"
+    if off is None and _skewed_to_the_left(family):
+        return True, (
+            "the logs of the ends are skewed to the left, so that some "
+            "point is above the limit as the shape and the variance run off"
+        )
     if off is None:
         return None, (
             "the shape may run off with a variance that does, as where every "
@@ -403,6 +424,24 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
     return True, (
         "the likelihood falls away as the intensity or a variance runs off"
     )
+
+
+def _skewed_to_the_left(family: Family) -> bool:
+    """Whether a log-normal frailty has a maximum though every event is at
+    the end of its cluster's watch: every cluster has one, was watched once
+    and from age 0 on a power law, without covariates. The limit as the
+    shape runs off is a Normal law of the ends, on the log of age, and next
+    to it the likelihood is that of a law skewed to the left."""
+    h = family.h
+    if not (isinstance(family, LogNormal) and h.at_end):
+        return False
+    v = h.windows.high
+    if np.any(h.n != 1) or v.size != h.G or h.S.size != 2:
+        return False
+    if np.any(np.isfinite(h.windows.low)) or not np.ptp(v) > 0:
+        return False
+    z = (v - v.mean()) / v.std()
+    return bool(np.mean(z**3) < -1e-9)
 
 
 def prove_shared(
@@ -454,10 +493,7 @@ def tied_at_the_end(dist: Any, layout: Any, family: str) -> "str | None":
     without a bounded number. So the likelihood has no bound."""
     if family not in ("gamma", "lognormal") or process_of(dist) is None:
         return None
-    last = np.full(layout.n_events.size, -np.inf)
-    np.maximum.at(last, layout.group, layout.x)
-    at_end = layout.x[layout.event] == last[layout.group[layout.event]]
-    if not (np.all(at_end) and np.any(layout.n_events >= 2)):
+    if not (np.any(layout.n_events >= 2) and _all_at_the_end(layout)):
         return None
     shape = getattr(dist, "_shape_parameter", "the shape")
     return (
@@ -475,8 +511,10 @@ def no_best_shape(
     """Why a shared-frailty process has no maximum with ``dist`` as its
     intensity, where that is proven: :func:`tied_at_the_end`; or a power law
     where nothing was watched from age 0, and the likelihood rises as the
-    shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`). It
-    needs no fit.
+    shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`); or
+    one event at most to a cluster, at its end, and a gamma frailty
+    (:func:`surpyval.utils.frailty_proof.runs_to_the_end`). It needs no
+    fit.
     """
     tied = tied_at_the_end(dist, layout, family)
     if tied is not None:
@@ -486,14 +524,25 @@ def no_best_shape(
     if law is None or found is None:
         return None
     h, _ = found
+    phi = np.zeros(h.S.size)
+    phi[1] = 1.0
+    phi[0] = np.log(h.S[0] / h.at(phi[None]).A.sum())
+    shape = getattr(dist, "_shape_parameter", "the shape")
+    if h.at_end and runs_to_the_end(law(h), phi):
+        return (
+            "The shared-frailty fit has no maximum: the likelihood only "
+            f"rises to a limit as {shape} and the variance of the frailty "
+            "run off (every event is at the very end of what was watched of "
+            "its own cluster, one to a cluster). Watch for longer, or leave "
+            "out 'frailty'."
+        )
     edges = _edge_of(dist, h, 1)
     if not edges:
         return None
-    phi = np.zeros(h.S.size)
+    phi[1] = 0.0
     phi[0] = np.log(h.S[0] / h.at(phi[None]).A.sum())
     if not proves_none(law(h, edges), phi):
         return None
-    shape = getattr(dist, "_shape_parameter", "the shape")
     return (
         "The shared-frailty fit has no maximum: the likelihood keeps rising "
         f"as {shape} falls to 0, whatever the variance of the frailty "
