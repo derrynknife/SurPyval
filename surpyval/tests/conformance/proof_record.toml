@@ -2035,7 +2035,7 @@ cases = [
     "GaussianCopula[D=3,exchangeable]",
 ]
 peaks = "more than one"
-peaks_on = "and one best answer where the fit is proven"
+peaks_on = "and one best answer where the fit is verified"
 climb = "no"
 
 [row.proofs]
@@ -2104,7 +2104,7 @@ measure = "likelihood"
 exists = "not known"
 none_where = "Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused."
 proven = "no"
-on = "of two series, one is proven to exist where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found and not proven to be"
+on = "of two series, there is known to be one where a Student-t copula is likelier than every Gaussian: the rows must show joint extremes. Else the fit runs to the Gaussian, its limit, which is then the best that was found, and may not be the best"
 where = ["proofs/copulas", "multivariate/parametric/copula/_existence.py"]
 cases = [
     "StudentTCopula",
@@ -2123,7 +2123,7 @@ data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
-on = "but where every tree after the first is independence and every row is seen in every series: there the vine is proven where each of its pairs is"
+on = "but where every tree after the first is independence and every row is seen in every series: there the vine is verified where each of its pairs is"
 where = ["proofs/copulas", "multivariate/parametric/copula/_proof.py"]
 cases = [
     "VineCopula[D=3]",

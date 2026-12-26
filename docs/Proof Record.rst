@@ -1284,7 +1284,7 @@ Copulas and other multivariate models
      - ``how="IFM"``, given the fitted margins
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 6 </proofs/copulas>`
-     - More than one, the most not known, and one best answer where the fit is proven, *argued*
+     - More than one, the most not known, and one best answer where the fit is verified, *argued*
      - No, *argued*
      - At the fit, *proven*: :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>` (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
