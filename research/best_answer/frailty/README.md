@@ -70,6 +70,44 @@ All small samples; the seeds are those of the tests.
 
 The fit returned the lower one in the first four. The search now compares.
 
+**How often, on 50 to 500 units** (`two_peaks.py`, seeds 0 to 19 per design,
+fixed first). Weibull with a gamma frailty, one covariate, 30% censored; 50, 100,
+200 and 500 units, in groups of 2, 5 and 10, with a true variance of 0, 0.1 and
+0.5: 36 designs of 20 samples. None of the 720 had two peaks. So for data like
+these it is rarer than about 1 in 240 (the 95% limit for 0 in 720). The script
+finds the two peaks of `[1, 315]`. A peak that is lower than one next to 0 by
+less than the grid of 40 variances can show would be missed. Other families,
+Cox, heavier censoring and variances above 0.5 were not tried at these sizes.
+
+## The lognormal fit's 30 nodes
+
+`nodes.py`: Weibull, 20 groups of 2 or 5, 20% censored, 4 seeds a row, seeds
+fixed first. The largest difference from the proof's own integral, at the fitted
+parameters; and how far the best variance moves, with the other parameters at
+the best of the proof's integral (so not a refit by each rule).
+
+| Fitted variance | Size | Fits | Log-likelihood, 30 / 60 / 120 nodes | Variance, %, 30 / 60 / 120 |
+|---|---|---|---|---|
+| 0.21 to 1.64 | 2 | 3 | 4e-8 / 2e-12 / 0 | below 1e-4 |
+| 0.04 to 0.50 | 5 | 3 | 2e-12 / 4e-14 / 4e-14 | below 1e-4 |
+| 0.69 to 1.23 | 2 | 3 | 7e-9 / 2e-13 / 1e-14 | below 1e-4 |
+| 0.66 to 1.30 | 5 | 4 | 5e-10 / 3e-14 / 3e-14 | below 1e-4 |
+| 2.66 to 5.43 | 2 | 4 | 1e-6 / 6e-9 / 7e-13 | 0.0005 / - / - |
+| 1.91 to 3.04 | 5 | 4 | 1e-7 / 4e-12 / 6e-14 | below 1e-4 |
+| 2.06 to 5.08 | 2 | 4 | 6e-7 / 5e-9 / 6e-13 | 0.0005 / - / - |
+| 1.44 to 5.04 | 5 | 4 | 2e-7 / 9e-11 / 6e-14 | below 1e-4 |
+| 7.65 to 10.8 | 2 | 4 | 2e-5 / 2e-7 / 1e-10 | 0.002 / - / - |
+| 4.56 to 7.89 | 5 | 4 | 4e-6 / 5e-9 / 2e-12 | 0.0004 / - / - |
+| 8.36 to 41.0 | 2 | 4 | 7e-5 / 3e-5 / 1e-7 | 0.084 / 0.0002 / - |
+| 11.3 to 28.3 | 5 | 4 | 2e-4 / 3e-7 / 6e-10 | 0.005 / 0.0003 / - |
+
+(`-`: below 1e-4.) By the limits set beforehand, 1e-4 in log-likelihood and 0.1%
+in the variance: the first is passed only in the last row, variances of 11 to 28,
+and the second in none of these 45 fits. It is passed further out: 2% at a
+variance of 161 (below). For "verified" the limit is 1e-6, and 30 nodes pass
+that from a variance of about 3. 60 nodes keep within 1e-6 up to about 10,
+120 in every fit here.
+
 ## What is open
 
 - **Late entry, `entry_selects="groups"`.** A group is divided by its chance of
