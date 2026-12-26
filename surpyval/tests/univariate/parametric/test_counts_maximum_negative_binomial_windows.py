@@ -540,8 +540,7 @@ def test_a_maximum_on_a_ridge_to_the_poisson_is_found():
     )
     best = nbw.member_above(data, poisson)
     assert best is not None
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = sp.NegativeBinomial.fit(data)
+    model = sp.NegativeBinomial.fit(data)
     assert -model.neg_ll() > poisson + 2e-6
-    assert model.maximum != "no finite maximum"
+    # (too level for the checks of where it stopped: the ceiling says it)
+    assert model.maximum == "verified"

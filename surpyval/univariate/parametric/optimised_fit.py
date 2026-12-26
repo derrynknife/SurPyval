@@ -1296,12 +1296,12 @@ turnbull_estimator, hr
     def _unless_proven(
         self, surv_data: SurpyvalData, results: dict, plain: bool, said: tuple
     ) -> tuple:
-        """What is ``said`` of a search that ran off (which parameters did,
-        the warning, whether that is unverified, and the maximum), unless a
-        ceiling proves of a ``plain`` fit that it is at the top of a long
-        ridge and not on its way to a limit."""
+        """What is ``said`` of a search that ran off, or stopped where the
+        checks could not verify it (which parameters ran, the warning, whether
+        it is unverified, and the maximum), unless a ceiling proves of a
+        ``plain`` fit that it is at the top of a long ridge."""
         gap = None
-        if said[0] and plain:
+        if (said[0] or said[2]) and plain:
             gap = self._gap_where_it_ran(surv_data, results)
         if gap is None:
             return said
