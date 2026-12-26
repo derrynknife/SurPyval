@@ -18,6 +18,9 @@
    * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with ``Linear`` or ``GeneralLinear``
      - As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. *Exact, argued.*
      - Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open
+   * - ``AcceleratedLife`` of a Weibull, Exponential or LogNormal with ``Linear``, or ``GeneralLinear`` of one stress
+     - Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) (proven: :doc:`Theorem L4 </proofs/additive_distributional>`)
+     - Fit shown to be the best: any censoring but intervals, without windows (proven: :doc:`Theorem L1 </proofs/additive_distributional>`, :doc:`Theorem L2 </proofs/additive_distributional>`, :doc:`Theorem L3 </proofs/additive_distributional>`). Else open
    * - ``AcceleratedLife`` with any other life model
      - Not known in advance
      - Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open
@@ -31,11 +34,11 @@
      - Not known in advance
      - Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation
    * - The other parametric additive hazards models
-     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure
-     - Known, and said (``"local maximum"``). Else open
+     - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure (proven: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) (proven: :doc:`Theorem A3 </proofs/additive_distributional>`)
+     - Known, and said (``"local maximum"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is (proven: :doc:`Theorem 6 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`). Else open
    * - ``Distributional`` regressions
-     - Not known. With covariates on the spread some data have *none*: the spread shrinks to 0 at one end of a covariate
-     - Fit argued with covariates on the life only. Else open
+     - Where the covariates name groups, what each group needs by itself (proven: :doc:`Theorem D1 </proofs/additive_distributional>`). Else some data have *none*: every failure on one side of the middle of a covariate of the spread, and at it, is at the age that one line in the covariates of the life gives it (proven: :doc:`Theorem D3 </proofs/additive_distributional>`)
+     - Fit argued with covariates on the life only, and in groups. With one covariate on the spread, small samples of failures and running units, fit shown to be the best (proven: :doc:`Theorem D4 </proofs/additive_distributional>`, :doc:`Theorem D5 </proofs/additive_distributional>`, :doc:`Theorem D6 </proofs/additive_distributional>`). Else open
    * - Zero-inflated regressions (``WeibullZeroInflated``, ...)
      - Not known in advance
      - Fit argued for the Weibull, LogNormal, LogLogistic and Exponential, where it is said which units failed at 0. ``GammaZeroInflated``: open
@@ -58,8 +61,8 @@
      - Not known
      - Open
    * - ``ExcessHazard``
-     - Not known; some data have *none*
-     - Open
+     - Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none (proven: :doc:`Theorem E3 </proofs/additive_distributional>`). Else *none* where the covariates separate the units with more events from the others (proven: :doc:`Theorem E4 </proofs/additive_distributional>`)
+     - Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave (proven: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>`). Else open
    * - Equivalent time scales (``WeibullEquivalence``, ...)
      - A failure seen; no ``k``, nor the second clock alone, gives every failure one combined age that every other unit allows; some ``k`` does as well as the second clock alone; and the failures and the units running are not all at 0 on one of the clocks. *Exact*, without covariates and late entry (proven: :doc:`Theorem 1 </proofs/equivalence_ageing>`, :doc:`Theorem 2 </proofs/equivalence_ageing>`, :doc:`Theorem 3 </proofs/equivalence_ageing>`). An Exponential doesn't need the first
      - Condition checked. The fit, proven: :doc:`Theorem 11 </proofs/equivalence_ageing>`, :doc:`Theorem 12 </proofs/equivalence_ageing>`, :doc:`Theorem 13 </proofs/equivalence_ageing>`, :doc:`Theorem 14 </proofs/equivalence_ageing>`, but for a Gamma with units running, and most late entry
