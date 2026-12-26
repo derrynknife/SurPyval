@@ -146,8 +146,8 @@ One core, seconds, one sample a size (`times.py`). The fit's time is SurPyval's.
 | Goel-Okumoto | 1 | 30 / 3,000 / 30,000 | 0.02 / 0.01 / 0.06 | 0.08 / 0.12 / 0.11 | 6 to 16 |
 | Kijima I | 2 | 60 / 300 / 1,500 | 0.07 / 0.09 / 0.18 | 1.7 / 6.7 / 39 | 1,700 to 4,500 |
 | Gamma frailty | 3 | 100 / 300 / 1,000 | 0.05 | 5.3 / 14 / 46 | 23,000 to 26,000 |
-| Offset, local | 3 | 300 / 3,000 / 30,000 | 0.04 / 0.06 / 0.16 | 0.01 / 0.04 / 0.5 | - |
-| Two Weibulls, local | 5 | 300 / 3,000 / 30,000 | 0.2 / 0.3 / 1.0 | 0.04 / 0.13 / 1.8 | - |
+| Offset, local | 3 | 1,000 / 3,000 / 10,000 | 0.051 / 0.061 / 0.088 | 0.006 / 0.010 / 0.027 | - |
+| Two Weibulls, local | 5 | 1,000 / 3,000 / 10,000 | 0.21 / 0.27 / 0.41 | 0.020 / 0.033 / 0.080 | - |
 
 An easy function in 1 to 5 parameters (three normal bumps, 20 rows, over a
 region 8 wide) takes 10, 214, 1,310, 12,552 and 100,508 boxes, and 0.03, 0.1, 0.2,
@@ -167,5 +167,8 @@ hardly do. From the times above, on request:
 A flat likelihood (few failures, a limit law almost as good) costs far more than
 these, and one closer than about 0.1 to a limit law may not finish.
 
-The local proof is under a fifth of the fit's time only to some hundreds of rows;
-the whole proof is so for none of these.
+The local proof is under a fifth of the fit's time to 3,000 rows for the offset and
+to 10,000 for two Weibulls (the medians of repeated runs of one sample a size). That
+is the proof alone, at SurPyval's own answer: `check_at_fit.py` finds it to hold
+there with no Newton steps first in 79 of 80 samples, the other having no
+maximum. The whole proof is under a fifth of the fit's time for none of these.
