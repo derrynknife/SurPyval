@@ -300,8 +300,9 @@ def _check_latency(latency: Any) -> None:
 
 #: Where on the search's scale of any link the share is 1 in floating point
 _AT_ONE = 40.0
-#: A share of 1 is looked at where the log-likelihood there, the other
-#: parameters as the search left them, is at most this much lower.
+#: A bootstrap's refit looks at a share of 1 only where the log-likelihood
+#: there, the other parameters as the search left them, is at most this much
+#: lower. (A fit always looks.)
 _WITHIN_REACH = 5.0
 
 
@@ -374,10 +375,14 @@ class MixtureCureFitter(DistributionalFitter):
         the covariates' means, and a share that goes from few to all, or from
         all to few, over two standard deviations of one covariate. A share
         with covariates that are numbers can have several peaks, and one that
-        switches at some value of a covariate can be likelier than any."""
+        switches at some value of a covariate can be likelier than any. A
+        share without covariates can have a peak at 1 and a higher one below,
+        so it is started from other shares there too."""
         k = self.k_dist - 1
         if k not in space.positions_free:
             return []
+        if self._share_is_constant(held) and onp.any(data.c == 1):
+            return self._inside_starts(data, space, x)
         Z = onp.asarray(data.Z, dtype=float)
         first = self.k_dist + sum(
             c.size for c in self._require_positions()[:k]
@@ -401,6 +406,35 @@ class MixtureCureFitter(DistributionalFitter):
                 start[pos] = turn / sd
                 out.append(start)
         return out
+
+    def _inside_starts(
+        self, data: SurpyvalData, space: Any, x: npt.NDArray
+    ) -> list[npt.NDArray]:
+        """The answer ``x`` with other shares, and the life that fits best the
+        units that failed as if no other could fail, with their share."""
+        k = self.k_dist - 1
+        place = space.positions_free[k]
+
+        def at(share: float, x: npt.NDArray) -> npt.NDArray:
+            start = onp.array(x, dtype=float)
+            start[place] = _links.link(self.links[k], share)
+            return start
+
+        starts = [at(0.9, x), at(0.6, x)]
+        failed = onp.asarray(data.c) != 1
+        n = onp.asarray(data.n, dtype=float)
+        rows, end = data[onp.flatnonzero(failed)], onp.array([_AT_ONE])
+
+        def alone(life: Any) -> Any:
+            v = np.concatenate([life[:place], end, life[place:]])
+            return self.neg_ll(rows, *space.to_natural(v))
+
+        with onp.errstate(all="ignore"):
+            found = optimise_ph(alone, onp.delete(x, place), quiet=True).x
+        if onp.all(onp.isfinite(found)):
+            share = float(onp.sum(n[failed]) / onp.sum(n))
+            starts.append(at(share, onp.insert(found, place, 0.0)))
+        return starts
 
     def _likelier_limit(
         self, data: SurpyvalData, space: Any, res: Any
@@ -535,7 +569,9 @@ class MixtureCureFitter(DistributionalFitter):
             if float(space.to_natural(at)[k]) != 1.0:
                 return None
             f = float(verdict.res.fun)
-            if not float(fun(at)) <= f + _WITHIN_REACH:
+            if estimates_only_active() and not (
+                float(fun(at)) <= f + _WITHIN_REACH
+            ):
                 return None
 
             def none_better(at: Any) -> bool:
@@ -637,12 +673,17 @@ class MixtureCureFitter(DistributionalFitter):
             )
             return
         if p == 1.0 and verdict.res.x is not None and _at_one(verdict):
-            warn_at_an_end(
-                {INCIDENCE: 1.0},
+            why = (
                 "the data show no units that never fail (every unit failed, "
                 "or the follow-up is too short to show them), and no share "
-                "below 1 is more likely",
+                "below 1 is more likely"
             )
+            if verdict.maximum != "verified":
+                why = (
+                    "no share next to 1 is more likely, nor one that the "
+                    "search found, though it is not proven that none is"
+                )
+            warn_at_an_end({INCIDENCE: 1.0}, why)
         super()._say_verdict(verdict, values)
 
     def _repr_details(self) -> list[str]:

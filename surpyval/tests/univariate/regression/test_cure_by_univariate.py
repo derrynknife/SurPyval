@@ -246,3 +246,52 @@ def test_a_share_of_1_is_proven_only_of_the_theorems_likelihood():
                 plain.model, data, held, np.r_[plain.params[: k + 1], 0.0]
             )
             assert found is None
+
+
+#: Data with several peaks: the age, whether it still ran, and the groups
+#: (one unit in each in turn). A search from one start missed the higher.
+_PEAKS = {
+    "LogNormal": (
+        [0.124, 1.467, 5.277, 4.033, 5.277, 5.277, 5.277, 5.277, 5.277],
+        2,
+    ),
+    "Gamma": (
+        [12.153, 16.846, 7.321, 16.846, 6.434, 16.846, 1.51, 2.556]
+        + [2.458, 16.846, 9.284, 3.439, 5.468, 16.846, 6.349],
+        2,
+    ),
+    "LogLogistic": (
+        [6.506, 10.776, 10.776, 5.863, 10.776, 10.776, 9.686]
+        + [2.69, 10.776, 10.776, 7.198, 4.883, 3.356, 10.776],
+        3,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _PEAKS)
+def test_a_share_of_1_and_one_below_it_are_compared(name):
+    """Whichever is the likelier is the fit."""
+    ages, groups = _PEAKS[name]
+    x = np.array(ages)
+    c, of = (x == x.max()).astype(int), np.arange(x.size) % groups
+    Z = np.column_stack([of == k for k in range(1, groups)]).astype(float)
+    dist = getattr(surv, name)
+    life = {"LogNormal": "mu", "Gamma": "beta"}.get(name, "alpha")
+    fitter = surv.MixtureCure(dist, covariates={life: list(range(groups - 1))})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, Z, c=c)
+        for share in (0.3, 0.5, 0.7, 1.0):
+            held = fitter.fit(x, Z, c=c, fixed={"lfp_p": share})
+            assert model._neg_ll <= held._neg_ll + 1e-5
+
+
+def test_the_warning_says_no_more_than_is_known():
+    x, c, Z = _lives(1, 60, 0.0, 40.0)
+    fitter = surv.MixtureCure(surv.Weibull, covariates={"alpha": [0]})
+    with pytest.warns(UserWarning, match="no share below 1 is more likely"):
+        assert fitter.fit(x, Z, c=c).maximum == "verified"
+    with pytest.warns(UserWarning, match="it is not proven that none") as said:
+        model = fitter.fit(x, Z, c=c, fixed={"beta": 1.5})
+    assert model.maximum == "not proven" and model.params[2] == 1.0
+    assert "show no units that never fail" not in str(said[0].message)

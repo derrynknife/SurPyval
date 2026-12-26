@@ -898,7 +898,8 @@ convex functions: :math:`U` is concave. The natural parameters of the groups (on
 fill a convex set. :math:`\blacksquare`
 
 For a Weibull or LogLogistic, and where some :math:`W_g > R_g`, a best share of 1 is **not proven**
-here, and the fit says ``"not proven"``.
+here. The fit then says ``"not proven"``, but for a Weibull with one life for all units, for which the
+argument is in the code (``regression/distributional/_one_shape.py``) and not on this page.
 
 **How many peaks:** not known. (With a covariate on the share alone an Exponential can have two:
 ``test_the_higher_of_two_peaks_is_found``.) **Convergence:** not proven.
