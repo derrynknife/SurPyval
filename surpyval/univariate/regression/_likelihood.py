@@ -635,7 +635,9 @@ def _steep_entries(
     """The rows of ``data`` that entered late at so steep a hazard that they
     are read from there on (``parametric._since_entry``), or ``None``."""
     late = onp.isfinite(data.x_tl) & (data.x_tl > support_start(model))
-    if model.dist.discrete or not late.any():
+    # (a cure model's distribution does not say whether it is discrete)
+    discrete = getattr(model.dist, "discrete", False)
+    if discrete or not late.any():
         return None
     own = [unboxed(v) for v in params]
     at = model.log_sf(data.x_tl[late], data.Z_t[late], *own)
