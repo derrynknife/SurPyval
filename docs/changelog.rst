@@ -27,8 +27,9 @@ described below.
   maximum, now ``nan``. Each entry says how to have the earlier numbers, where that is
   possible.
 - **Likelihood-ratio bounds of a regression on truncated data take longer**, as they are
-  followed to their ends: mostly two to seven times, and ten to twenty times with a
-  ``LogNormalPH`` or ``LogisticPH``. ``method="wald"`` is as fast as it was.
+  followed to their ends: mostly up to seven times, up to about twenty for ``hf`` and
+  ``df``, and up to fifty with a ``LogNormalPH`` or ``LogisticPH`` (some 20 s a bound).
+  ``method="wald"`` is as fast as it was.
 - **Fit again, or compute again, if you used:**
 
   - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
@@ -1750,10 +1751,10 @@ described below.
   covariates 28 of 800 ends were, and none is now. Fewer right bounds have a warning. Most
   of the slowest bands take a fraction of the time. On an ordinary fit a band takes two to
   seven times as long; with a ``LogNormalPH`` about ten times with one covariate and more
-  than fifteen with two, some minutes for 20 ages (#2043).
+  than fifteen with two (53 on one fit), some minutes for 20 ages (#2043).
 - Those on ``hf`` and ``df`` are followed to their ends too. With one or two covariates, none
   of 1,140 ends (of ``hf``, ``df``, the survival and quantiles) on 55 random fits was short
-  without a warning (#2043).
+  without a warning (#2043). They take up to about twenty times as long as in 0.35.
 - With three covariates or more, all these bounds could be short with no warning: 35 of 534
   ends on 45 random fits, and none of 237 on 26 others now. A bound can still miss a part of
   the region there. They no longer depend on the covariates' units, and warn where the
