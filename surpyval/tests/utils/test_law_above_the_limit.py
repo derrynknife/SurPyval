@@ -77,6 +77,22 @@ def test_the_log_likelihood_beside_many_digits(adds, link, ended):
     assert compared > 100
 
 
+@pytest.mark.parametrize("wide", [1e-3, 1e-5, 1e-7])
+def test_a_failure_known_to_a_short_range(wide):
+    """Its hazard is far below what it was the difference of."""
+    s = np.array([0.1, 0.4, 0.7, 0.9])
+    entry, never = 0.5 * s, np.full(4, INF)
+    seen = Seen(s, s + wide, entry, never, np.eye(4), np.ones(4), 1e-10, 0.0)
+    eta = np.array([0.5, 1.0, 2.0, 4.0])
+    for adds, link in ((laws._rising, "cloglog"), (laws._gathered, "probit")):
+        for b in 4.0 ** -np.arange(5):
+            with mp.workdps(600), np.errstate(all="ignore"):
+                terms, size = adds(seen, eta, b)
+                for i in range(4):
+                    exact = _term(seen, i, eta[i], b, link)
+                    assert abs(terms[i] - float(exact)) <= 1e-12 * size[i]
+
+
 @pytest.mark.parametrize("link", ["cloglog", "probit"])
 @pytest.mark.parametrize(
     "s, found", [([0.8, 0.9], True), ([0.01, 0.02, 0.03, 0.9], False)]

@@ -26,11 +26,13 @@ from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 from surpyval.utils.windowed_maximum_proof import (
     Seen,
     _early_in_every_group,
+    _ended,
     _flat,
     _flat_probit,
     _held_right,
     _top,
     _Top,
+    _turns,
     windowed_proof,
 )
 
@@ -877,6 +879,9 @@ def test_a_refusal_allows_for_what_is_missing():
     light = seen._replace(n=np.array([1.0, 0.01]))
     assert not top._replace(missing=1e-14).none(slope, light)
     assert not top._replace(firm=False).none(slope, seen)
+    # (a weight so small that the bound itself does not hold)
+    light = seen._replace(n=np.array([1.0, 1e-15]))
+    assert not top._replace(missing=1e-17).none(-0.95, light)
 
 
 def test_whether_the_top_is_near():
@@ -885,6 +890,67 @@ def test_whether_the_top_is_near():
     # the third derivative bound that a half of A allows, and one beyond
     assert top.near(np.eye(2), np.array([1.0, 4.9]))
     assert not top.near(np.eye(2), np.array([1.0, 5.1]))
+    # what the function still rises to, by the lemma
+    assert top.ceiling(0.0) >= 1.39e-6
+
+
+def test_how_fast_a_bend_falls():
+    """The bend a step ``d`` away beside ``exp(-c |d|)`` of it."""
+    s, entry = np.array([0.5, 0.5, 0.5]), np.array([0.2, 0.2, 0.2])
+    e, never = np.array([0.5, 0.9, INF]), np.full(3, INF)
+    seen = Seen(s, e, entry, never, np.eye(3), np.ones(3), 1e-10, 0.0)
+
+    def bend(link, eta):
+        # of an exact failure and of a range, by the definition
+        if link == "probit":
+            half = 0.2 * eta[1]
+            return np.array([eta[0] ** -2, (0.2 / np.sinh(half)) ** 2])
+        x = 0.4 * np.exp(eta[1])
+        q = x / np.expm1(x)
+        found = q * (x + q - 1) + 0.3 * np.exp(eta[1])
+        return np.array([0.3 * np.exp(eta[0]), found])
+
+    for link, places in (("probit", (0.3, 3, 30)), ("cloglog", (-3, 1, 3))):
+        for place in places:
+            k = np.full(3, float(place))
+            turns = _turns(seen, link, k)[:2]
+            for part in (-1.0, -0.3, 0.3, 1.0):
+                step = part * np.log(2) / turns
+                there = bend(link, k[:2] + step)
+                least = np.exp(-turns * np.abs(step)) * bend(link, k)
+                assert np.all(there >= least * (1 - 1e-12))
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_slope_alone_does_not_show_a_maximum(monkeypatch, ended):
+    """With covariates a law has to be found above every flat one."""
+    s, one = np.array([0.5, 0.6, 0.4, 0.55]), np.ones(4)
+    X = np.array([[1, 0], [1, 0], [1, 1], [1, 1]], float)
+    end = one if ended else np.full(4, INF)
+    seen = Seen(s, s, 0 * s, end, X, one, 1e-10, 0.0)
+
+    def rises():
+        with np.errstate(all="ignore"):
+            return (_ended(seen) if ended else _flat(seen, "probit")).rises
+
+    assert rises()
+    monkeypatch.setattr(windowed, "law_above", lambda *asked: False)
+    assert not rises()
+
+
+def test_nothing_is_told_where_the_top_may_be_far(monkeypatch):
+    s, one = np.array([0.5, 0.9, 0.4, 0.8]), np.ones(4)
+    X = np.array([[1, 0], [1, 0], [1, 1], [1, 1]], float)
+    for end in (np.full(4, INF), one):
+        seen = Seen(s, s, 0 * s, end, X, one, 1e-10, 0.0)
+        ways = [_ended] if end is one else [_flat]
+        for way in ways:
+            asked = (seen,) if way is _ended else (seen, "probit")
+            with np.errstate(all="ignore"):
+                assert way(*asked) is not None
+                with monkeypatch.context() as held:
+                    held.setattr(_Top, "near", lambda self, X, turns: False)
+                    assert way(*asked) is None
 
 
 def test_whether_units_are_rightly_held_at_the_corner():

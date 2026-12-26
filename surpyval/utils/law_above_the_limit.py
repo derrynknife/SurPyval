@@ -88,6 +88,18 @@ def _between(eta: Array, q: float, low: Array, high: Array) -> Array:
     return np.where(known, p1 - p0 - fall, p1 - 0.5 * z1**2 * up1)
 
 
+def _over(eta: Array, q: float, low: Array, high: Array) -> Array:
+    """The hazard of a unit from ``low`` to ``high``, both known. Over a short
+    range it is far below the logs that :func:`_between` takes the difference
+    of, and all of it would be rounding: it is integrated there."""
+    root, half = np.sqrt(q), 0.5 * (high - low)
+    v = low[:, None] + half[:, None] * (1.0 + _NODES)
+    z = eta[:, None] / root + root * v
+    hazard = root * np.sqrt(2 / np.pi) / erfcx(z / _ROOT)
+    short = root * (high - low) < 1.0
+    return np.where(short, half * (hazard @ _WEIGHTS), -np.inf)
+
+
 def _gathered(seen: Any, eta: Array, q: float) -> tuple[Array, Array]:
     """What each unit adds under a LogNormal or a Normal in windows that do
     not end, and the size of the terms of that."""
@@ -104,6 +116,9 @@ def _gathered(seen: Any, eta: Array, q: float) -> tuple[Array, Array]:
     ranges = seen.failed & ~seen.exact
     e = np.where(ranges, seen.e, 0.0)
     fall = np.where(ranges, -_between(eta, q, seen.s, e), 1.0)
+    known = ranges & np.isfinite(seen.s)
+    over = _over(eta, q, np.where(known, seen.s, 0.0), np.where(known, e, 0))
+    fall = np.where(known & np.isfinite(over), over, fall)
     found = np.where(ranges, _log_certain(fall), 0.0)
     size = np.abs(start) + np.abs(lived) + np.abs(found) + 1.0
     return start + lived + found, size
