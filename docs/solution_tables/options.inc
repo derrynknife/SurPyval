@@ -10,8 +10,8 @@
      - What the data need
      - In the package
    * - A limited share, ``lfp=True``
-     - With an exact failure: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted past age 0.) Without an exact failure, some member has to beat the best law whose units fail at one age or never.
-     - Condition checked, fit argued: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Condition checked with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta argued on failures and running units, as an InverseGaussian is. Others open.
+     - With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never.
+     - On failures at known ages and running units, condition checked and fit proven (:doc:`Theorems 1, 3 and 6 </proofs/limited_share>`): Normal, LogNormal, Exponential, Rayleigh. Condition checked, *argued*, and fit proven: Gamma, Beta; fit proven: InverseGaussian. On other rows, and for the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV, condition checked (:doc:`Theorems 1 to 4 </proofs/limited_share>`), fit argued. Gompertz: condition checked, with a failure at a known age. Others open.
    * - Zeros, ``zi=True``
      - Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros.
      - Condition checked as said; argued for each family on the data that it is argued on without zeros.
