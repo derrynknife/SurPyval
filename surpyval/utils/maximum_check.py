@@ -217,6 +217,11 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         theorem="surpyval.univariate.regression._baseline_exists:"
         "theorem_of_fit",
     ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression._covering:exists",
+        check="surpyval.univariate.regression._covering:check",
+    ),
 )
 
 # -- frailty, of lives and of recurrent events

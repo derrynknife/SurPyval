@@ -800,6 +800,22 @@ Parametric regression
      - Open
      - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, and ``AcceleratedLife`` of the same laws with a life model that is a sum
+     - With truncation, other than above
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/truncated_regressions>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 12 </proofs/truncated_regressions>`
+     - No, *argued*
+     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+   * - ``ExponentialPH`` and ``ExponentialAFT``
+     - With truncation, other than above
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`
+     - Open
+     - Open
+     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
    * - ``GammaAFT``
      - Any
      - Likelihood
@@ -1094,6 +1110,18 @@ Parametric regression
   - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
   - *Just enough:* ``sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])``
   - *Just short:* ``sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.LogNormalAFT.fit([4, 9], Z=[[0], [1]])``
+
+- **WeibullPH, WeibullAFT, GumbelPH, LogNormalAFT, AFT(LogLogistic), LogisticPO, and AcceleratedLife of the same laws with a life model that is a sum** (With truncation, other than above)
+
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/truncated_regressions>`) Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart; and no rule that gives each unit a (log) age linear in its covariates agrees with every row. Weaker conditions are in the proof.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) One such rule agrees with every row, one of them a failure at a known age; or the coefficients can be moved for ever in a direction that makes no row less likely and one likelier.
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, 4, 5], Z=[[0], [0], [1], [1]], tr=[float('inf')] * 3 + [6])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4, 4], Z=[[0], [1], [1]], tr=[float('inf')] * 2 + [6])``
+
+- **ExponentialPH and ExponentialAFT** (With truncation, other than above)
+
+  - *Enough:* (*proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`) Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart. Weaker conditions are in the proof.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) The coefficients can be moved for ever in a direction that makes no row less likely and one likelier.
 
 - **GammaAFT** (Any)
 
