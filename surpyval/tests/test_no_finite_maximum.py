@@ -421,13 +421,22 @@ def test_abutting_intervals_are_refused(dist, data, share):
 def test_abutting_intervals_that_are_truncated_warn(dist):
     # A window can lift a row's probability above what a spike at 3 gives,
     # so the fit is made, and held to the spike's likelihood: here the
-    # window of the first row is so wide that it changes nothing
-    data = dict(x=[[1.0, 3.0], [3.0, 5.0]], c=[2, 2], tl=[1e-3, 0.0])
+    # window of the second row is so wide that it changes nothing
+    data = dict(x=[[1.0, 3.0], [3.0, 5.0]], c=[2, 2], tl=[0.0, 1e-3])
     model, caught = _caught(dist.fit, **data)
     _one_no_maximum(caught, "abut", "flat ridge", "0.5 of its mass")
     assert model.maximum == "no finite maximum"
     # The likelihood is at (or a hair below) the spike's
     assert model.log_likelihood <= 2 * np.log(0.5) + 1e-6
+
+
+@pytest.mark.parametrize("dist", _FAMILIES)
+def test_abutting_intervals_whose_windows_lift_nothing_are_refused(dist):
+    # The first row entered later than the second, so its chance is at most
+    # that of (0, 3] from 0, and no law gives that and (3, 5] both more than
+    # a half
+    with pytest.raises(NoFiniteMaximumError, match="ends at 3, starts there"):
+        dist.fit([[1.0, 3.0], [3.0, 5.0]], c=[2, 2], tl=[1e-3, 0.0])
 
 
 @pytest.mark.parametrize("dist", [sp.Weibull, sp.Normal, sp.LogNormal])

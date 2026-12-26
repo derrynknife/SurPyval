@@ -2229,6 +2229,11 @@ class SerialisableMixin:
         them; a class that writes its own ``fit`` answers for what that
         returns.
 
+        For a distribution fitted to truncated data it takes about 0.1 s for
+        tens of units, and seconds for a thousand. A Gamma or a Beta with few
+        failures among many units still running, entered late, can take half
+        a minute, and end in not known.
+
         Returns
         -------
         MaximumCheck
