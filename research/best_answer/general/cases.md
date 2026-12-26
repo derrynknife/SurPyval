@@ -7,6 +7,14 @@ region searched is lower. `low` is the least that the log-likelihood `L` can be
 at the fit, rounding included. Every bound below is worked out with ranges
 (`enclosures.py`), rounded outwards.
 
+How each answers the list in `box_proof.py` is in the text of each case. In short:
+the `terms` are compared with the model's own likelihood in every chart
+(`check_charts.py`); every ceiling for the outside is of the same `terms`, with the
+same constants left out; an end of a region that is no value of the model is named
+(`b = 0` in case 1, `w = 0` in 2: a limit law, and `exists` is True only where
+nothing in that chart but the peak is as high as the fit; `w = 0` and `v = 0` in
+3, where the terms are minus infinity).
+
 ## 1. Goel-Okumoto (events at known times, and counts)
 
 `N` events, some at known times, some counted in `(l, r]`; stretches `[s, e]`
@@ -149,6 +157,14 @@ from SurPyval's fit).
 | Goel-Okumoto | 60 | 56, and 4 with the top at the limit (SurPyval refuses those 4 too) | 0 | 4e-14 |
 | Kijima I | 50 | 44 | 1 below `B`; 4 with `q` past 1e304; 1 with too few failures | 6e-14 |
 | Gamma frailty | 26 | 26 | 0 | 1.2e-13 |
+
+The local proofs, by `check_cases.py` too: 300 random points and three climbs in
+each box.
+
+| | samples | local maximum proven | no proof | highest in a box, less fit and gap |
+|---|---|---|---|---|
+| Offset | 40 | 39 | 1, which SurPyval too calls "no finite maximum" (a shape below 1) | -5e-13 |
+| Two Weibulls | 40 | 40 | 0 | -1e-10 |
 
 On the five Kijima samples of the "no proof" column that are below `B` or run off,
 and one more whose top is proven at `q = 4e162`, SurPyval's own fit ends at a `q`

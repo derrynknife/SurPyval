@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import gammaln
 
-from surpyval import WeibullFrailty
+from surpyval import MixtureModel, Weibull, WeibullFrailty
 from surpyval.recurrent import GeneralizedRenewal, GoelOkumoto
 
 warnings.simplefilter("ignore")
@@ -124,6 +124,81 @@ def frailty(rng):
     return lambda: cases.weibull_gamma_frailty(x, c, g), own, fit, far
 
 
+def offset(rng):
+    n = int(rng.integers(20, 200))
+    a, b, g = 10 ** rng.uniform(-1, 3), rng.uniform(1.3, 4), rng.uniform(0, 3)
+    x = a * (g + rng.weibull(b, n))
+    m = Weibull.fit(x, offset=True)
+    start = [float(m.alpha), float(m.beta), float(m.gamma)]
+
+    def own(p):
+        z = (x - p[2]) / np.exp(p[0])
+        b = np.exp(p[1])
+        with np.errstate(all="ignore"):
+            each = p[1] - p[0] + (b - 1) * np.log(z) - z**b
+        return np.sum(np.where(z > 0, each, -np.inf))
+
+    return lambda: cases.weibull_offset(x, start), own, m
+
+
+def mixture(rng):
+    n = int(rng.integers(30, 200))
+    k = rng.binomial(n, rng.uniform(0.25, 0.75))
+    a = 10 ** rng.uniform(-1, 3) * np.array([1, np.exp(rng.uniform(0.7, 2))])
+    b = np.exp(rng.uniform(0.3, 1.6, 2))
+    x = np.r_[a[0] * rng.weibull(b[0], k), a[1] * rng.weibull(b[1], n - k)]
+    m = MixtureModel(dist=Weibull, m=2)
+    m.fit(x)
+    start = [m.w[0], *m.params[0], *m.params[1]]
+
+    def own(p):
+        share = 1 / (1 + np.exp(-p[0]))
+        total = 0.0
+        for w, u, v in ((share, p[1], p[2]), (1 - share, p[3], p[4])):
+            z, b = x / np.exp(u), np.exp(v)
+            total = total + w * b / np.exp(u) * z ** (b - 1) * np.exp(-(z**b))
+        return np.sum(np.log(total))
+
+    return lambda: cases.two_weibulls(x, start), own, m
+
+
+def local(case, first, last):
+    """The local proofs: nothing in the box is above the fit, by random
+    points of it and by a climb kept inside it, and every climb from inside
+    ends at the fit."""
+    tally, worst, away, times, inside = Counter(), -np.inf, 0.0, [], []
+    for seed in range(first, last):
+        rng = np.random.default_rng([{"offset": 4}.get(case, 5), seed])
+        prove, own, m = globals()[case](rng)
+        t = time.perf_counter()
+        found = prove()
+        times.append(time.perf_counter() - t)
+        tally[found["status"] + " | " + str(m.maximum)] += 1
+        if found["status"] != "local":
+            print(seed, found["status"], m.maximum, found["at"])
+            continue
+        box, at = found["box"], found["at"]
+        value = own(at)
+        points = rng.uniform(box.lo, box.hi, (300, at.size))
+        worst = max(worst, max(own(p) for p in points) - value - box.gap)
+        half = 0.5 * (box.hi - box.lo)
+        inside.append(np.min(half))
+        for p in points[:3]:
+            end = minimize(
+                lambda u: -own(at + u * half),
+                (p - at) / half,
+                method="L-BFGS-B",
+                bounds=[(-1, 1)] * at.size,
+                options=dict(ftol=1e-15, gtol=1e-9),
+            )
+            worst = max(worst, -end.fun - value - box.gap)
+            away = max(away, float(value + end.fun))
+    print(case, dict(tally))
+    print("highest in a box above its fit and gap:", worst)
+    print("most a climb inside a box ends below its fit:", away)
+    print("seconds: median %.3f, most %.3f" % (np.median(times), max(times)))
+
+
 def main(case, first, samples):
     tally, worst, slow, times = Counter(), -np.inf, 0.0, []
     for seed in range(first, samples):
@@ -184,4 +259,5 @@ def main(case, first, samples):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+    run = local if sys.argv[1] in ("offset", "mixture") else main
+    run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
