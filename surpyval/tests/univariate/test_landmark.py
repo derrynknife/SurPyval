@@ -25,6 +25,7 @@ from surpyval import (
     landmark,
     landmark_kaplan_meier,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _switching(n=150, seed=3):
@@ -785,3 +786,27 @@ def test_1825_beta_cb_method_contract():
             return model.beta_cb(S_CB, **kw)
 
     assert method_contract_problems(call, {"wald"}, {"bootstrap"}) == []
+
+
+def test_a_coefficient_that_runs_off_has_no_standard_error():
+    # No unit of the second group fails within the window: the partial
+    # likelihood rises as its coefficient falls without end. The robust
+    # variance of the point where the search stopped was given as its own.
+    rng = np.random.default_rng(3)
+    z = np.repeat([0.0, 1.0], 30)
+    x = np.where(z == 1, 20 + rng.random(60), 5 * rng.weibull(1.5, 60) + 1.5)
+    Z = np.column_stack([z, rng.normal(size=60)])
+    life = SurpyvalData(x=x, c=(z == 1).astype(int), Z=Z)
+    kwargs = dict(at=[1.0, 2.0], horizon=4.0)
+    with pytest.raises(NoFiniteMaximumError):
+        LandmarkCox.fit(life, **kwargs)
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = LandmarkCox.fit(life, **kwargs)
+    for m in (model, LandmarkCox.from_dict(model.to_dict())):
+        assert m.maximum == "no finite maximum"
+        for robust in (True, False):
+            off = np.isnan(m.standard_errors(robust))
+            assert off.tolist() == [True, False, True, False]
+    # a fit with a maximum says so
+    assert LandmarkCox.fit(LIFE, at=2, horizon=3).maximum == "verified"

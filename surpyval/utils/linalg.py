@@ -813,6 +813,35 @@ def warn_wald_undefined(
     )
 
 
+def no_wald_at_an_end(
+    name: str, bound: str = "two-sided", end: float = 0.0
+) -> npt.NDArray:
+    """The Wald bound on the parameter ``name`` whose estimate is the ``end``
+    of its range: ``nan``, with the one warning. No scale has an interval
+    there, and one of the end alone would say that it is known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.linalg import no_wald_at_an_end
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     no_wald_at_an_end("theta")
+    array([nan, nan])
+    >>> str(caught[0].message)[-67:]
+    "nan is returned; use method='lr', whose interval starts at the end."
+    """
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warn_wald_undefined(
+        param_name(name),
+        f"its estimate, {end:g}, is the end of its range",
+        stacklevel=caller_stacklevel(),
+        advice="use method='lr', whose interval starts at the end",
+    )
+    return np.full(2 if bound == "two-sided" else 1, np.nan)
+
+
 def param_name(name: "str | None") -> str:
     """How :func:`warn_wald_undefined` names a parameter."""
     return "the parameter" if name is None else f"the parameter {name!r}"
