@@ -181,6 +181,13 @@ def test_a_serviced_life_asks_the_fit_it_is_made_from():
         np.testing.assert_array_equal(life.cb(10.0, method="lr"), lr)
 
 
+def test_a_warning_of_another_kind_names_the_callers_line():
+    model = _said_to_have_none(sp.Weibull.fit([2, 3, 4, 5, 6, 7]))
+    with pytest.warns(UserWarning, match="tested up to") as said:
+        model.cb([5.0], alpha_ci=0.005, method="lr")
+    assert [w.filename for w in said] == [__file__]
+
+
 def test_a_difference_of_restricted_means_takes_no_error_from_such_a_fit():
     a = _said_to_have_none(sp.Weibull.fit([2, 3, 4, 5, 6, 7]))
     b = sp.Weibull.fit([1, 2, 2, 3, 4, 5])

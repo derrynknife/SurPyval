@@ -226,18 +226,20 @@ def wald_is_nan() -> bool:
 _WALD_INSTEAD = " method='wald' gives a bound in its place."
 
 
-@contextlib.contextmanager
-def _no_wald_advised() -> Iterator[None]:
+class _no_wald_advised:
     """Give the warnings of another kind of bound without the advice to take
-    the Wald one, which is ``nan``."""
-    caught: list = []
-    token = _WALD_IS_NAN.set(True)
-    try:
-        with collecting_warnings() as caught:
-            yield
-    finally:
-        _WALD_IS_NAN.reset(token)
-        for found in caught:
+    the Wald one, which is ``nan``. (A class, as a generator's end is called
+    from ``contextlib``, whose line the warnings would name.)"""
+
+    def __enter__(self) -> None:
+        self._token = _WALD_IS_NAN.set(True)
+        self._collecting = collecting_warnings()
+        self._caught = self._collecting.__enter__()
+
+    def __exit__(self, *raised: Any) -> None:
+        self._collecting.__exit__(*raised)
+        _WALD_IS_NAN.reset(self._token)
+        for found in self._caught:
             text = str(found.message)
             told: Any = found.message
             if _WALD_INSTEAD in text:
