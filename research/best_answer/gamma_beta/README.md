@@ -66,6 +66,11 @@ alone would need a ceiling over the one number `b`, not over triangles.
   number, so easy by the same ceilings.
 - *A limited share with left censored or interval rows.* A running unit adds
   `log(1 - p F(c))`, which mixes the share with the law.
-- *Regressions of a Gamma* with no exact failure, or with a coefficient held
-  beside few failures.
+- *Regressions of a Gamma with the rate held* beside few failures, and
+  weighted `ZeroInflated` fits with few failures.
+- *The Gompertz's own likelihood of a late, short interval* at a shape near -31
+  in units of the last age (the hazard has all but gone by then) is a difference
+  of two chances, off by about 4e-6 in two samples. Every family takes that
+  difference in one shared place (`_window_log_probs`), so it was left alone.
+  The proof works the interval out from the hazard in it, and has its digits.
 - *Data above the work allowed at a fit*: `gap(data, params)` of each module.
