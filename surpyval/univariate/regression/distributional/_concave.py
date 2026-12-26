@@ -63,6 +63,9 @@ class Concave(NamedTuple):
     back: Callable
     #: Whether a point is in the convex set they fill.
     inside: Callable[[npt.NDArray], bool]
+    #: Where the log-likelihood is a sum of functions of a block of the
+    #: coordinates each, those (``_by_groups.Blocks``).
+    blocks: Any = None
 
 
 class Layout(NamedTuple):
