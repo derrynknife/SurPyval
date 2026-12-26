@@ -2145,28 +2145,209 @@ cases = [
 
 [[row]]
 section = "Semi-parametric regression"
-models = "``CoxPH`` by its full likelihood, ``IntervalCoxPH``"
-data = "Interval censored or right truncated"
+models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
+data = "One cause, any censoring, without truncation"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "CoxPH[interval]",
-    "CoxPH[interval, causes]",
-    "CoxPH[right-truncated]",
-    "IntervalCoxPH",
+exists = "tested"
+exists_on = "a coefficient that drops out of the likelihood is reported as aliased, as every value of it is equally good; there can be more than one best answer, and data on which that is a whole half-line are refused"
+proven = "yes"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
 ]
+cases = ["CoxPH[interval]", "IntervalCoxPH"]
+needs = "No covariate, and no combination of them, separates the units that had failed from those still running. Compare each unit known to have failed by some time with each known to be running at that time or later: some failure has to have a higher value than some unit that it is compared with, and some failure a lower one, whichever covariate or combination is taken. A failure in an interval had failed by its end, and was running at its start. A group in which nothing failed is separated; so are groups whose failures all come before every other group's."
+needs_is = "exact"
+just_enough = [
+    "sp.IntervalCoxPH.fit([1, 2, 1, 2], [0, 0, 1, 1], c=[-1, 1, -1, 1])",
+    "sp.IntervalCoxPH.fit([1, 2, 3], [1, 0, 2])",
+]
+just_short = [
+    "sp.IntervalCoxPH.fit([1, 2, 2, 1], [0, 0, 1, 1], c=[-1, 1, 1, 1])",
+    "sp.IntervalCoxPH.fit([1, 2, 3], [0, 1, 2])",
+]
+peaks = "one"
+peaks_on = "which can be a segment of values that are equally good"
+climb = "yes"
+climb_on = "where there is one highest point"
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 1"]
+peaks = ["proofs/semiparametric: Theorem 1"]
+climb = ["proofs/semiparametric: Theorem 1"]
+fit = ["proofs/semiparametric: Theorem 3", "proofs/semiparametric: Theorem 3a", "proofs/semiparametric: Theorem 7"]
 
 [[row]]
 section = "Semi-parametric regression"
-models = "``ProportionalOdds``"
-data = "Any that it takes"
+models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
+data = "One cause, failures at known ages and right censored rows, with late entry"
 measure = "likelihood"
-exists = "not known"
+exists = "tested"
+exists_on = "a coefficient that drops out of the likelihood is reported as aliased, as every value of it is equally good; data where the likelihood never falls along some direction are refused"
+proven = "yes"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
+]
+examples = ["sp.IntervalCoxPH.fit([1, 2, 3, 2, 3], [1, 0, 2, 2, 0], tl=[0, 0, 1, 1, 1])"]
+needs = "Every failure age that no unit ran through is followed by no entry. At the other failure ages no covariate, and no combination of them, separates the failures from the units that were under watch and ran through that age: some failure has a higher value than some unit that it is compared with, and some failure a lower one, whichever covariate or combination is taken."
+needs_is = "exact"
+just_enough = [
+    "sp.IntervalCoxPH.fit([1, 2, 3, 2, 3], [1, 0, 2, 2, 0], tl=[0, 0, 1, 1, 1])",
+]
+just_short = [
+    "sp.IntervalCoxPH.fit([1, 2, 3, 2, 3], [0, 0, 1, 1, 2], tl=[0, 0, 1, 1, 1])",
+]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 2"]
+peaks = ["proofs/semiparametric: Theorem 2"]
+fit = ["proofs/semiparametric: Theorem 3", "proofs/semiparametric: Theorem 3b", "proofs/semiparametric: Theorem 7"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
+data = "One cause, late entry and intervals, but no unit that entered inside the interval of a failure; several causes, where no failure of another cause may lie in the interval of a failure"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "some data that have none are refused"
+proven = "yes"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
+]
+examples = [
+    "sp.CoxPH.fit([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [6, 6]], [0, 1, 1, 0, 0, 1], c=[0, 0, 0, 0, 2, 1], e=['a', 'a', 'b', 'b', 'a', None])",
+]
+needs = "The condition for one cause, of each cause by itself: its failures, compared with every unit that was running through all of the time in which the failure may lie, whatever that unit failed of later."
+needs_is = "enough"
+none_where = "A covariate separates the failures of one cause from the units that they are compared with."
+just_short = [
+    "sp.CoxPH.fit([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [6, 6]], [0, 0, 1, 1, 1, 1], c=[0, 0, 0, 0, 2, 1], e=['a', 'a', 'b', 'b', 'b', None])",
+]
+peaks = "one"
+peaks_on = "of the baselines that rise at the steps that the fit gives each cause, and no others are better"
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 5"]
+peaks = ["proofs/semiparametric: Theorem 3", "proofs/semiparametric: Theorem 3a", "proofs/semiparametric: Theorem 3b"]
+fit = ["proofs/semiparametric: Theorem 3", "proofs/semiparametric: Theorem 3a", "proofs/semiparametric: Theorem 3b", "proofs/semiparametric: Theorem 7"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``IntervalCoxPH``, and ``CoxPH`` by its full likelihood"
+data = "One cause, a unit that entered inside the interval of a failure, no right truncation"
+measure = "likelihood"
+exists = "depends"
+exists_on = "some data that have none are refused; most of the rest are known to have one"
 proven = "no"
-where = []
+on_request = "with one covariate or two that have a coefficient, unless the cover takes too many boxes"
+peak = "no"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_hazards/_profile_cover.py",
+    "proofs/semiparametric",
+]
+examples = [
+    "sp.IntervalCoxPH.fit([[1, 4], [2, 6], [3, 3], [5, 5], [2, 7], [6, 6], [7, 7], [4, 5]], [0, 1, 0, 1, 0, 0, 1, 1], c=[2, 2, 0, 0, 2, 0, 1, 2], tl=[0, 0, 2, 3, 0, 4, 2, 0])",
+]
+needs = "The condition of the row above. With one covariate it is enough that some failure has, at each time at which it may lie, a unit running then with a higher value, and some failure one with a lower."
+needs_is = "enough"
+none_where = "A covariate separates the units running at each time from the failures that may lie at it."
+just_enough = [
+    "sp.IntervalCoxPH.fit([[1, 4], [2, 6], [3, 3], [5, 5], [2, 7], [6, 6], [7, 7], [4, 5]], [0, 1, 0, 1, 0, 0, 1, 1], c=[2, 2, 0, 0, 2, 0, 1, 2], tl=[0, 0, 2, 3, 0, 4, 2, 0])",
+]
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 5"]
+fit = ["proofs/semiparametric: Theorem 5", "proofs/semiparametric: Theorem 9"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``CoxPH`` by its full likelihood"
+data = "Several causes, where a failure of another may lie in the interval of one; or right truncation"
+measure = "likelihood"
+exists = "depends"
+exists_on = "some data that have none are refused; most of the rest are known to have one. Of several causes, one among the baselines that rise at the steps the fit gives each cause: others can be better"
+proven = "no"
+peak = "no"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_hazards/_concave_baseline.py",
+    "proofs/semiparametric",
+]
+cases = ["CoxPH[interval, causes]", "CoxPH[right-truncated]"]
+needs = "The condition of the row above, for each cause by itself; and under right truncation also a failure, of a unit that would have been seen however late it failed, inside each window that closes."
+needs_is = "enough"
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 5"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``ProportionalOdds``, without a penalty"
+data = "Failures and right censored rows; late entry only before the first failure"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "univariate/regression/proportional_odds/_proof.py",
+    "proofs/semiparametric",
+]
 cases = ["ProportionalOdds"]
+needs = "No covariate, and no combination of them, separates the failures from the units at risk with them: some failure has a higher value than another unit still under watch at its age, or failing at it, and some failure a lower one, whichever covariate or combination is taken. (Units censored before the first failure say nothing.)"
+needs_is = "exact"
+just_enough = [
+    "sp.ProportionalOdds.fit([1, 2, 3], [1, 0, 2])",
+    "sp.ProportionalOdds.fit([1, 1], [0, 1])",
+]
+just_short = [
+    "sp.ProportionalOdds.fit([1, 2, 3], [0, 1, 2])",
+    "sp.ProportionalOdds.fit([1, 2, 2], [0, 1, 0], c=[0, 1, 1])",
+]
+peaks = "one"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 4"]
+peaks = ["proofs/semiparametric: Theorem 4"]
+climb = ["proofs/semiparametric: Theorem 4"]
+fit = ["proofs/semiparametric: Theorem 8"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``ProportionalOdds``, without a penalty"
+data = "Some unit entered after the first failure"
+measure = "likelihood"
+exists = "depends"
+exists_on = "some data that have none are refused; most of the rest are known to have one"
+proven = "no"
+peak = "no"
+where = [
+    "univariate/regression/_baseline_runoff.py",
+    "univariate/regression/_baseline_exists.py",
+    "proofs/semiparametric",
+]
+examples = [
+    "sp.ProportionalOdds.fit([1, 2, 3, 4, 5, 6], [0, 1, 1, 0, 1, 0], tl=[0, 0, 0, 1, 2, 3])",
+]
+needs = "The condition without late entry, with each failure compared only with the units that were under watch before the first failure."
+needs_is = "enough"
+none_where = "A covariate has the same value in every failure, and that value is the highest, or the lowest, among the units under watch with one of them."
+
+[row.proofs]
+existence = ["proofs/semiparametric: Theorem 6"]
 
 # ==== _FRAILTY ==========================================================
 
@@ -4471,9 +4652,15 @@ state = "Fit argued"
 
 [[line]]
 table = "covariates"
-models = "``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``"
-needs = "Not known"
-state = "Open"
+models = "``IntervalCoxPH``, ``CoxPH`` by its full likelihood"
+needs = "No combination of the covariates separates the units known to have failed by some time from those known to be running then or later. *Exact* without truncation ([[proofs/semiparametric: Theorem 1]]); with late entry, for failures at known ages ([[proofs/semiparametric: Theorem 2]]). Else *enough*, with each failure compared only with units running through its whole interval ([[proofs/semiparametric: Theorem 5]])"
+state = "Condition checked. Fit shown to be the best ([[proofs/semiparametric: Theorem 3; proofs/semiparametric: Theorem 3a; proofs/semiparametric: Theorem 3b; proofs/semiparametric: Theorem 7]]), but where a unit entered inside the interval of a failure (then by ``maximum_check()``, with one covariate or two: [[proofs/semiparametric: Theorem 5; proofs/semiparametric: Theorem 9]]), where a failure of another cause may lie in it, or with right truncation: open"
+
+[[line]]
+table = "covariates"
+models = "``ProportionalOdds``"
+needs = "No combination of the covariates separates the failures from the units at risk with them. *Exact* without entries after the first failure ([[proofs/semiparametric: Theorem 4]]). Else *enough*, with units that entered before the first failure ([[proofs/semiparametric: Theorem 6]])"
+state = "Condition checked. Fit shown to be the best without entries after the first failure ([[proofs/semiparametric: Theorem 8]]). Else open"
 
 [[line]]
 table = "covariates"
@@ -4678,11 +4865,6 @@ covers = "The answer"
 table = "checking"
 models = "Additive hazards, ``Distributional``, ``AcceleratedLife`` with a life that is a line in the stress, ``ExcessHazard``"
 covers = "The answer, and some data that have none"
-
-[[line]]
-table = "checking"
-models = "``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``"
-covers = "The answer"
 
 [[line]]
 table = "checking"

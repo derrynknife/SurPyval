@@ -54,9 +54,12 @@
    * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
      - As for ``CoxPH``, but not worked out in advance
      - Fit argued
-   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``
-     - Not known
-     - Open
+   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood
+     - No combination of the covariates separates the units known to have failed by some time from those known to be running then or later. *Exact* without truncation (proven: :doc:`Theorem 1 </proofs/semiparametric>`); with late entry, for failures at known ages (proven: :doc:`Theorem 2 </proofs/semiparametric>`). Else *enough*, with each failure compared only with units running through its whole interval (proven: :doc:`Theorem 5 </proofs/semiparametric>`)
+     - Condition checked. Fit shown to be the best (proven: :doc:`Theorem 3 </proofs/semiparametric>`, :doc:`Theorem 3a </proofs/semiparametric>`, :doc:`Theorem 3b </proofs/semiparametric>`, :doc:`Theorem 7 </proofs/semiparametric>`), but where a unit entered inside the interval of a failure (then by ``maximum_check()``, with one covariate or two: proven: :doc:`Theorem 5 </proofs/semiparametric>`, :doc:`Theorem 9 </proofs/semiparametric>`), where a failure of another cause may lie in it, or with right truncation: open
+   * - ``ProportionalOdds``
+     - No combination of the covariates separates the failures from the units at risk with them. *Exact* without entries after the first failure (proven: :doc:`Theorem 4 </proofs/semiparametric>`). Else *enough*, with units that entered before the first failure (proven: :doc:`Theorem 6 </proofs/semiparametric>`)
+     - Condition checked. Fit shown to be the best without entries after the first failure (proven: :doc:`Theorem 8 </proofs/semiparametric>`). Else open
    * - Frailty models, ``CoxMixedEffects``
      - Not known
      - Open
