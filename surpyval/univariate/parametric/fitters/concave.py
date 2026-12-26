@@ -35,6 +35,8 @@ parameter at a value is, where it is a linear equation in them.
   linear in ``u`` and ``v``, and so is its slope in ``x``.
 - *NegativeBinomial with* ``r`` *held, any censoring*: a count's place is
   that of a gamma variable between two arrival times.
+- *PromotionTime*: the log hazard is linear in numbers of some laws
+  (``promotion_time_proof``).
 - *Discretize of any of these that has intervals above*: the same
   log-likelihood, each count a range (:mod:`.count_rows`).
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
@@ -338,6 +340,13 @@ def coordinates(
     """The coordinates in which the log-likelihood of ``dist`` on ``data``
     is concave, with the parameters ``fixed`` (by position) held at their
     values; ``None`` where none are known."""
+    if family_of(dist) == "PromotionTimeFitter":
+        from .promotion_time_proof import promotion_coordinates
+
+        one = promotion_coordinates(dist)
+        fits = one is not None and not fixed
+        kinds = kinds_of_data(data, dist.support)
+        return one if fits and one is not None and kinds <= one.data else None
     behind = continuous_law(dist)
     name = family_of(dist if behind is None else behind)
     known = _FAMILIES.get(name)

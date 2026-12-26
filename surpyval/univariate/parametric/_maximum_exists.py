@@ -102,6 +102,12 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
 A ``Discretize`` of a family is that family on interval data
 (``fitters.count_rows``), and is read as it: each count is a range.
 
+- PromotionTime of a Rayleigh, Gamma, LogNormal or InverseGaussian, on
+  failures and running units: exact, by the slope at the law whose hazard
+  never levels off (``fitters.promotion_time_proof``). Of a Weibull a rise
+  from it proves a maximum, and no rise with a search over the shapes that
+  there is none.
+
 **One option at a time** (or a limited share with zeros) changes what the
 rows ask of the law, with the rest of the argument as above:
 
@@ -669,6 +675,57 @@ def _two_stages(dist: Any, rows: Ranges) -> Answer:
             "fit with fewer stages (stages=1) and compare the AIC",
         )
     )
+
+
+def _promotion_time(dist: Any, rows: Ranges) -> Answer:
+    """A PromotionTime on failures and running units, by its slope at the law
+    whose hazard has no ceiling (``fitters.promotion_time_proof``)."""
+    from .fitters.promotion_time_proof import edge_of, weibull_has_none
+
+    failed = np.isfinite(rows.end)
+    ages = np.where(failed, rows.end, rows.start)
+    edge = edge_of(dist, ages, failed, rows.weight)
+    if edge is None or edge.slope > ROUNDING:
+        # (none is known only where :func:`_promotion_reader` says that it
+        # is not read)
+        return Answer()
+    advice = (
+        "watch more of the units for longer, or fit the law it tends to "
+        "(a Weibull, or a Rayleigh)"
+        if "theta" in edge.what
+        else "watch more of the units until they fail, or use another F0"
+    )
+    limit = LimitLaw(edge.log_likelihood, edge.what, advice)
+    settled = edge.slope <= -ROUNDING
+    if settled and type(dist.latency).__name__ == "Weibull_":
+        # (another shape can have one all the same)
+        settled = weibull_has_none(ages, failed, rows.weight)
+    if not settled:
+        return Answer(limit=limit)
+    return Answer(
+        edge_law_refusal(
+            dist.name,
+            edge.what,
+            "the failures do not slow down enough before the units still "
+            "running were last seen to show that some never fail",
+            advice[0].upper() + advice[1:],
+        ),
+        limit,
+    )
+
+
+def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a PromotionTime's data are read, or ``None``: another F0, rows
+    other than failures and running units, or failures all at one age."""
+    from .fitters.promotion_time_proof import edge_of
+
+    rows = failure_ranges(dist, surv_data, False)
+    exact = (rows.start == rows.end) & (rows.end > 0)
+    failed = np.isfinite(rows.end) & (rows.end > 0)
+    if not np.any(exact) or np.any(failed & ~exact):
+        return None
+    known = edge_of(dist, rows.end[exact], exact[exact], rows.weight[exact])
+    return None if known is None else _promotion_time
 
 
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
@@ -1307,6 +1364,10 @@ def _option_reader(
     if lfp:
         return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
+    if zi and name == "PromotionTimeFitter":
+        return _split_reader(
+            _promotion_reader(dist, surv_data), dist, surv_data
+        )
     if zi:
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
@@ -1379,6 +1440,8 @@ def covered(
         return None
     if name == "GeneralizedGamma_":
         return _generalized_gamma(dist, surv_data)
+    if name == "PromotionTimeFitter":
+        return _promotion_reader(dist, surv_data) if hr == 1 else None
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio
