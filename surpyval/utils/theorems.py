@@ -15,6 +15,7 @@ _AGEING = "proofs/equivalence_ageing"
 _REPAIR = "proofs/repair"
 _GROWTH = "proofs/growth"
 _COPULAS = "proofs/copulas"
+_FRAILTY = "proofs/frailty"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -51,6 +52,7 @@ READ = frozenset(
             )
         ),
         *(f"{_COPULAS}: Theorem {k}" for k in range(1, 16)),
+        *(f"{_FRAILTY}: Theorem {k}" for k in (*range(1, 20), "9a", "13a")),
     }
 )
 

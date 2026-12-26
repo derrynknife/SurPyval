@@ -64,7 +64,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    reached,
+)
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -96,6 +100,17 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
+)
+from ._variance_proof import (
+    NOT_COMPARED,
+    OTHER_KIND,
+    Cause,
+    Ceiling,
+    prove_gamma,
+    proven_name,
+    refuse_tied,
+    watched,
+    without_is_higher,
 )
 from .families import (
     LAPLACE_FAMILIES,
@@ -258,6 +273,12 @@ def _group_frailty_ll(
 
 _EPS = float(np.finfo(float).eps)
 
+#: ``theta`` on the search's scale where every group's term is that of no
+#: frailty (``theta`` of 1e-26).
+_NO_FRAILTY = -60.0
+#: The variance from which the peak at, or next to, no frailty is searched.
+_BESIDE_NONE = 1e-3
+
 #: Each group's frailty term, under the name other packages import (the
 #: Bayesian fit's group log-likelihoods, :mod:`surpyval.bayes.frailty`).
 group_frailty_ll = _group_frailty_ll
@@ -328,12 +349,18 @@ def _held_covariance(
     return out
 
 
+def why_no_frailty(n_groups: int, than: str) -> str:
+    """Why a fit is one without a frailty."""
+    if n_groups == 1:
+        return "one group says nothing of how groups differ"
+    return f"the {n_groups} groups differ no more than {than}"
+
+
 def _warn_boundary(family: str, n_groups: int) -> None:
     """Say that ``theta`` is on its boundary 0 (no detectable frailty) and
     what that means for its inference."""
     warnings.warn(
-        "The {} frailty's theta is estimated at its boundary 0: the {} "
-        "groups differ no more than the model without frailty allows, so "
+        "The {} frailty's theta is estimated at its boundary 0: {}, so "
         "the fit is that model (every frailty 1). theta has no Wald "
         "standard error or interval there (nan), and those of the other "
         "parameters take it as known; use method='lr', whose interval "
@@ -341,7 +368,10 @@ def _warn_boundary(family: str, n_groups: int) -> None:
         "likelihood ratio against the fit without frailty, whose null "
         "distribution on the boundary is a 50:50 mixture of 0 and "
         "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
-        "p-value.".format(family.replace("_", " "), n_groups),
+        "p-value.".format(
+            family.replace("_", " "),
+            why_no_frailty(n_groups, "the model without frailty allows"),
+        ),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -549,7 +579,18 @@ class GroupedRows:
         return _EntryIntervalData(rows=rows, **data)
 
 
-def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
+#: Why a Laplace approximation takes no single group.
+FLAT = (
+    "The lognormal Cox frailty needs at least two groups: with one, its "
+    "likelihood is the same at every variance, so every variance is as good "
+    "as any other. Use CoxPH, or another family, whose answer for one group "
+    "is no frailty."
+)
+
+
+def grouped_data(
+    x: Any, Z: Any, c: Any, n: Any, groups: Any, one_group: bool = False
+) -> tuple[
     npt.NDArray,
     "npt.NDArray | None",
     npt.NDArray,
@@ -562,7 +603,9 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
     Z, c, w, labels, inv)``, with ``Z`` ``None`` when not given, ``w`` the
     counts, and ``labels`` the distinct groups and ``inv`` each row's index
     into them."""
-    rows = grouped_rows(x, Z, c, n, groups, exact_only=True)
+    rows = grouped_rows(
+        x, Z, c, n, groups, exact_only=True, one_group=one_group
+    )
     return rows.x, rows.Z, rows.c, rows.w, rows.labels, rows.inv
 
 
@@ -575,11 +618,19 @@ def grouped_rows(
     tl: Any = None,
     entry_selects: Any = None,
     exact_only: bool = False,
+    one_group: bool = False,
 ) -> GroupedRows:
     """The data of a shared-frailty fit, checked. Rows with a missing or
     infinite covariate, or a missing group label, are dropped with a
-    warning; at least one failure and two groups are required.
-    ``exact_only`` refuses left- and interval-censored rows.
+    warning; at least one failure and, but for ``one_group``, two groups are
+    required. ``exact_only`` refuses left- and interval-censored rows.
+
+    A likelihood with ``one_group`` has a maximum as any other, and without
+    late entry it is always the one without a frailty, whatever the frailty's
+    law. With the level of the hazard free, the group's ``D`` failures and
+    cumulative hazard ``H`` give ``E[(u H)^D exp(-u H)]`` times what does not
+    depend on the level, and ``z^D exp(-z)`` is at most ``D^D exp(-D)``: what
+    the fit without a frailty has, whose ``H`` is ``D``.
 
     The rows are returned sorted by every column (time, censoring,
     covariates, group and count, as ``canonical_order`` sorts, and entry),
@@ -666,10 +717,10 @@ def grouped_rows(
 
     labels, inv = np.unique(groups, return_inverse=True)
     n_groups = labels.shape[0]
-    if n_groups < 2:
+    if n_groups < 2 and not one_group:
         raise ValueError(
-            "The frailty variance is not identifiable from a single "
-            "group; at least two groups are required."
+            "One group says nothing of how groups differ: at least two are "
+            "required here."
         )
 
     # (``canonical_order``'s keys, the group by its place among the
@@ -701,6 +752,148 @@ def _refuse_bayes_rows(name: str, what: str, given: str) -> ValueError:
         "parameters; this posterior is built on the likelihood of exact and "
         "right-censored rows."
     )
+
+
+class _Search:
+    """The search for the maximum of a fit: the likelihood of the rows
+    ``data`` on the search's scale, with the coefficients of ``Z``, which are
+    those of ``columns`` in the covariates given."""
+
+    def __init__(
+        self,
+        fitter: "FrailtyFitter",
+        data: Mapping[str, Any],
+        Z: npt.NDArray,
+        columns: "list[int]",
+        to_unc: Callable,
+        to_nat: Callable,
+    ) -> None:
+        self.fitter, self.data, self.columns = fitter, data, columns
+        self.n_beta = n_beta = Z.shape[1]
+        self.to_unc, self.to_nat = to_unc, to_nat
+        # Each coefficient searched and judged in its own covariate's
+        # units (#577)
+        self.floor = coefficient_floor(
+            fitter.k_dist + n_beta + 1,
+            [(fitter.k_dist + i, i) for i in range(n_beta)],
+            Z,
+        )
+
+    def plain(self, u: npt.NDArray) -> float:
+        nat = self.to_nat(u, self.n_beta)
+        return self.fitter._neg_ll_of(nat, self.data, self.n_beta)
+
+    def traced(self, u: npt.NDArray) -> Any:
+        nat = self.to_nat(u, self.n_beta, _AUTOGRAD)
+        return self.fitter._neg_ll_of(nat, self.data, self.n_beta, _AUTOGRAD)
+
+    def start_from(self, u0: npt.NDArray) -> tuple:
+        """The maximum found from ``u0``, and whether the variance is held
+        at 0 there."""
+        res = None
+        with np.errstate(all="ignore"):
+            # The gradient ladder first, on the likelihood's exact gradient,
+            # as for the AFT and PO fits (#499): Nelder-Mead took 1800 to
+            # 4000 evaluations and BFGS then differenced the gradient, 44.6 s
+            # for a gamma baseline at 10 000 rows (#515). Its answer is kept
+            # when it is a verified optimum; otherwise the derivative-free
+            # search below runs as before.
+            if _gradient(self.traced, u0) is not None:
+                fast = optimise_ph(
+                    self.traced, u0, quiet=True, floor=self.floor
+                )
+                if np.isfinite(fast.fun) and not getattr(
+                    fast, "stopped_short", False
+                ):
+                    res = _settle_on_zero_variance(self.plain, fast)
+                    converged = True
+            if res is None:
+                res = minimize(
+                    self.plain,
+                    u0,
+                    method="Nelder-Mead",
+                    options={"maxiter": 10000, "xatol": 1e-8, "fatol": 1e-8},
+                )
+                polished = minimize(self.plain, res.x, method="BFGS")
+                # BFGS often stops on "precision loss" at the optimum
+                # Nelder-Mead already found; keep whichever is better, and
+                # say so only if neither converged.
+                converged = bool(res.success or polished.success)
+                if np.isfinite(polished.fun) and (
+                    polished.fun <= res.fun or not np.isfinite(res.fun)
+                ):
+                    res = polished
+        require_finite_fit(float(res.fun))
+        # One warning: a coefficient with no finite maximum (a level with no
+        # events, #392), or else a search that did not reach a verified
+        # maximum -- with theta left out of that check where it is a
+        # maximum on its boundary, 0.
+        res.stopped_short = not converged
+        n_weighted = float(np.sum(self.data["w"]))
+        stable = self.fitter.family == "positive_stable"
+        away_at = np.log(1e-6 / (1 - 1e-6)) if stable else np.log(1e-6)
+        at_0 = _at_zero_variance(self.plain, res, n_weighted, away_at)
+        held = (res.x.size - 1,) if at_0 else ()
+        verdict = finish_search(
+            self.traced,
+            res,
+            [
+                (self.fitter.k_dist + i, column)
+                for i, column in enumerate(self.columns)
+            ],
+            u0,
+            n_weighted,
+            held=held,
+            floor=self.floor,
+        )
+        return verdict, held
+
+    def without(self, res: Any) -> "npt.NDArray | None":
+        """The best parameters without a frailty, from the maximum ``res``
+        with one, where that is lower; ``None`` where it is not."""
+        near = np.asarray(res.x, dtype=float)[:-1]
+
+        def held_at_0(v: npt.NDArray) -> Any:
+            return self.traced(anp.append(v, _NO_FRAILTY))
+
+        with np.errstate(all="ignore"):
+            if _gradient(held_at_0, near) is None:
+                return None
+            none = optimise_ph(
+                held_at_0, near, quiet=True, floor=self.floor[:-1]
+            )
+        if not none.fun < res.fun - 1e-6:
+            return None
+        nat = self.to_nat(np.r_[none.x, _NO_FRAILTY], self.n_beta)
+        return np.r_[nat[:-1], _BESIDE_NONE]
+
+    def highest(self, u0: npt.NDArray) -> "tuple[Any, tuple, Ceiling]":
+        """:meth:`start_from` ``u0``, and what is proven of it. The likelihood
+        can have a peak without a frailty beside one with, and the search
+        end at the lower: where the proof, or the best fit without a
+        frailty, is higher, the search goes on from there."""
+        verdict, held = self.start_from(u0)
+        if verdict.maximum not in PASSED_CHECKS or estimates_only_active():
+            return verdict, held, Ceiling(None)
+        proof = self.prove(verdict, held)
+        there = None
+        if proof.better is not None:
+            t, [(params, beta)], _ = proof.better
+            there = np.r_[params, beta, max(t, _BESIDE_NONE)]
+        elif proof.reason in NOT_COMPARED and not held:
+            there = self.without(verdict.res)
+        if there is not None:
+            other = self.start_from(self.to_unc(there, self.n_beta))
+            if (
+                other[0].maximum in PASSED_CHECKS
+                and other[0].res.fun < verdict.res.fun
+            ):
+                return *other, self.prove(*other)
+        return verdict, held, proof
+
+    def prove(self, verdict: Any, held: tuple) -> Ceiling:
+        nat = self.to_nat(verdict.res.x, self.n_beta)
+        return self.fitter._prove(nat, self.data, held)
 
 
 class FrailtyFitter(FitterRepr):
@@ -836,6 +1029,63 @@ class FrailtyFitter(FitterRepr):
         # tend to 1) as theta -> 0
         return (1.0 + D * theta) / (1.0 + H * theta)
 
+    # -- the proof ---------------------------------------------------------
+
+    def _exact_rows(
+        self, data: Mapping[str, Any]
+    ) -> "tuple[npt.NDArray, npt.NDArray] | None":
+        """The ages (or the times watched, ``_variance_proof.watched``) and
+        which rows are failures, where all are failures and units still
+        running; ``None`` for rows of another kind."""
+        rows = data.get("rows")
+        if rows is None:
+            return data["x"], data["c"] == 0
+        if not rows.by_unit or not np.isin(rows.c, (0, 1)).all():
+            return None
+        x = watched(rows.x[:, 0], rows.tl, [proven_name(self.dist)])
+        return None if x is None else (x, rows.c == 0)
+
+    def _prove(
+        self,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        held: Any = (),
+        in_fit: bool = True,
+    ) -> Ceiling:
+        """Whether the parameters ``nat`` of a fit to the rows ``data`` are
+        proven to be the maximum (``_variance_proof``), with the variance at
+        0 where it is ``held``. ``in_fit`` gives up on a proof that would
+        take more than about a fifth of the fit's time."""
+        read = self._exact_rows(data)
+        if read is None:
+            return Ceiling(None, reason=OTHER_KIND)
+        x, failed = read
+        k, Z = self.k_dist, data["Z"]
+        if held:
+            nat = np.r_[nat[:-1], 0.0]
+        beta, theta = nat[k:-1], float(nat[-1])
+        name = proven_name(self.dist)
+        cause = Cause(name, nat[:k], beta, np.arange(beta.size))
+        w, inv = data["w"], data["inv"]
+        neg_ll = float(self._neg_ll_of(nat, data, beta.size))
+        if self.family == "gamma":
+            number = np.where(failed, 0, -1)
+            proof = prove_gamma(
+                x, number, w, Z, inv, [cause], theta, neg_ll, in_fit
+            )
+            if not in_fit or proof.gap is not None or proof.better:
+                return proof
+        if in_fit:
+            if held:
+                return Ceiling(None, reason="proven on request only")
+            return without_is_higher(x, failed, w, Z, inv, cause, neg_ll)
+        # (it takes about as long as the fit)
+        from ._other_variance_proof import prove_other
+
+        return prove_other(
+            x, failed, w, Z, inv, cause, self.family, theta, neg_ll
+        )
+
     # -- fit ---------------------------------------------------------------
 
     @penalty_argument("_fit_penalised")
@@ -932,6 +1182,12 @@ class FrailtyFitter(FitterRepr):
         less likely that its group was kept, and the likelihood can have a
         maximum.
 
+        A Weibull baseline with a gamma, lognormal or positive stable
+        frailty has none either where all failures of every group come at
+        the group's last age, two or more of them together in some group,
+        and is refused: the shape and the spread of the frailty grow
+        without end.
+
         Returns
         -------
         FrailtyModel
@@ -965,7 +1221,9 @@ class FrailtyFitter(FitterRepr):
         >>> seen.beta.round(3), round(seen.theta, 3)
         (array([0.332]), 0.487)
         """
-        rows = grouped_rows(x, Z, c, n, groups, tl, entry_selects)
+        rows = grouped_rows(
+            x, Z, c, n, groups, tl, entry_selects, one_group=True
+        )
         Zm, c, w = rows.Z, rows.c, rows.w
         labels, inv = rows.labels, rows.inv
         if self.family in LAPLACE_FAMILIES:
@@ -1049,83 +1307,22 @@ class FrailtyFitter(FitterRepr):
                     ]
                 )
 
-        def obj_unc(u: npt.NDArray) -> float:
-            return self._neg_ll_of(to_nat(u, n_beta), data, n_beta)
-
-        def obj_traced(u: npt.NDArray) -> Any:
-            nat = to_nat(u, n_beta, _AUTOGRAD)
-            return self._neg_ll_of(nat, data, n_beta, _AUTOGRAD)
-
-        u0 = to_unc(init_nat, n_beta)
-        # Each coefficient searched and judged in its own covariate's
-        # units (#577)
-        floor = coefficient_floor(
-            u0.size, [(self.k_dist + i, i) for i in range(n_beta)], Zc
-        )
-        res = None
-        with np.errstate(all="ignore"):
-            # The gradient ladder first, on the likelihood's exact gradient,
-            # as for the AFT and PO fits (#499): Nelder-Mead took 1800 to
-            # 4000 evaluations and BFGS then differenced the gradient, 44.6 s
-            # for a gamma baseline at 10 000 rows (#515). Its answer is kept
-            # when it is a verified optimum; otherwise the derivative-free
-            # search below runs as before.
-            if _gradient(obj_traced, u0) is not None:
-                fast = optimise_ph(obj_traced, u0, quiet=True, floor=floor)
-                if np.isfinite(fast.fun) and not getattr(
-                    fast, "stopped_short", False
-                ):
-                    res = _settle_on_zero_variance(obj_unc, fast)
-                    converged = True
-            if res is None:
-                res = minimize(
-                    obj_unc,
-                    u0,
-                    method="Nelder-Mead",
-                    options={"maxiter": 10000, "xatol": 1e-8, "fatol": 1e-8},
-                )
-                polished = minimize(obj_unc, res.x, method="BFGS")
-                # BFGS often stops on "precision loss" at the optimum
-                # Nelder-Mead already found; keep whichever is better, and
-                # say so only if neither converged.
-                converged = bool(res.success or polished.success)
-                if np.isfinite(polished.fun) and (
-                    polished.fun <= res.fun or not np.isfinite(res.fun)
-                ):
-                    res = polished
-        require_finite_fit(float(res.fun))
-        # One warning: a coefficient with no finite maximum (a level with no
-        # events, #392), or else a search that did not reach a verified
-        # maximum -- with theta left out of that check where it is a
-        # maximum on its boundary, 0.
-        res.stopped_short = not converged
-        n_weighted = float(np.sum(w))
-        held = (
-            (res.x.size - 1,)
-            if _at_zero_variance(
-                obj_unc,
-                res,
-                n_weighted,
-                (
-                    np.log(1e-6 / (1 - 1e-6))
-                    if self.family == "positive_stable"
-                    else np.log(1e-6)
-                ),
+        # (after the baseline's own refusal, of failures all at one age)
+        weibull = proven_name(self.dist) == "Weibull"
+        if refuse and weibull and "rows" not in data:
+            refuse_tied(
+                data["x"],
+                c == 0,
+                w,
+                inv,
+                self.family,
+                "else use a baseline with no shape of its own, such as "
+                "ExponentialFrailty",
             )
-            else ()
-        )
-        verdict = finish_search(
-            obj_traced,
-            res,
-            [
-                (self.k_dist + i, int(kept[i]) if len(aliased) else i)
-                for i in range(n_beta)
-            ],
-            u0,
-            n_weighted,
-            held=held,
-            floor=floor,
-        )
+        # (each coefficient named by its column of Z)
+        columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
+        found = _Search(self, data, Zc, list(columns), to_unc, to_nat)
+        verdict, held, proof = found.highest(to_unc(init_nat, n_beta))
         res = verdict.res
         no_maximum, derivatives = verdict.no_maximum, verdict.derivatives
         nat = to_nat(res.x, n_beta)
@@ -1208,6 +1405,9 @@ class FrailtyFitter(FitterRepr):
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
         model.maximum = verdict.maximum
+        if proof.gap is not None:
+            model.maximum = reached(True, proven=True)
+            model.maximum_gap = proof.gap
         # (the frailty's variance, or the baseline, is no covariate's: with
         # it nothing is known to be still)
         model._ran_off = frozenset(

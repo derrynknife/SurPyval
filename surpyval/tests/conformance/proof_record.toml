@@ -2220,48 +2220,297 @@ existence = ["proofs/semiparametric: Theorem 6"]
 
 [[row]]
 section = "Frailty"
-models = "Shared frailty with a parametric baseline"
+models = "Shared frailty, gamma: ``WeibullFrailty``"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty"]
+examples = [
+    "sp.WeibullFrailty.fit(X, groups=[0, 0, 0, 0, 0])",
+]
+needs = "At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0."
+needs_is = "enough"
+none_where = "Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. It is refused. With one failure to a group, at its end, nothing is known."
+just_enough = [
+    "sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])",
+    "sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])",
+]
+just_short = ["sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])"]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, gamma: ``ExponentialFrailty``"
+data = "Failures and right censored rows; also late entry with entry_selects=\"units\""
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["ExponentialFrailty"]
+examples = [
+    "sp.ExponentialFrailty.fit(X, groups=[0, 0, 1, 1, 1], tl=2, entry_selects='units')",
+]
+needs = "What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept among the covariates). The best variance is then 0 or finite; with a single group it is always 0."
+needs_is = "exact"
+just_enough = [
+    "sp.ExponentialFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])",
+    "sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[0], [1], [0], [1]], c=[0, 0, 1, 1], groups=[0, 0, 1, 1])",
+]
+just_short = [
+    "sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1], groups=[0, 1, 0, 1])",
+]
+peaks = "no limit"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+peaks = ["proofs/frailty: Theorem 14"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, lognormal, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and on the data that the row of the gamma frailty names"
+proven = "some"
+on = "by model.maximum_check() alone; not where the variance is above about 3, as the fit's own integral is not close enough there"
+where = [
+    "univariate/regression/frailty/_other_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[lognormal]"]
+needs = "As for the gamma: what its row says."
+needs_is = "enough"
+none_where = "As for the gamma. It is refused."
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and where the fit without a frailty is"
+proven = "some"
+on = "by model.maximum_check() alone"
+where = [
+    "univariate/regression/frailty/_other_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[inverse_gaussian]"]
+needs = "What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units (as for the gamma)."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, positive stable, with a Weibull or an Exponential baseline"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "and on the data that the row of the gamma frailty names"
+proven = "no"
+where = ["univariate/regression/frailty/_on_request.py"]
+cases = ["WeibullFrailty[positive_stable]"]
+needs = "As for the gamma: what its row says."
+needs_is = "enough"
+none_where = "As for the gamma. It is refused."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["WeibullFrailty[interval]"]
+needs = "No direction of the parameters that separates the units; none that puts the units of every group in an order that a frailty alone explains; a group with an age at which a unit was still running and one by which a unit had failed (or a failure at a known age); and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+just_enough = [
+    "sp.WeibullFrailty.fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 17"]
+none = ["proofs/frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
+data = "Some units inspected: left or interval censored rows"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "up to 400 rows and 60 groups"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_inspected_existence.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = [
+    "sp.univariate.regression.frailty.frailty_fitter.FrailtyFitter.create(sp.Weibull, 'inverse_gaussian').fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])",
+]
+needs = "No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0."
+needs_is = "enough"
+none_where = "Where some direction separates the units."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 18"]
+none = ["proofs/frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "Shared frailty with another baseline, and with late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "WeibullFrailty",
-    "ExponentialFrailty",
     "GammaFrailty",
     "LogNormalFrailty",
     "WeibullFrailty[entry]",
-    "WeibullFrailty[interval]",
-    "WeibullFrailty[lognormal]",
-    "WeibullFrailty[inverse_gaussian]",
-    "WeibullFrailty[positive_stable]",
 ]
 
 [[row]]
 section = "Frailty"
-models = "``CoxFrailty``"
+models = "``CoxFrailty``, gamma"
 data = "Any that it takes"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-on = "the Cox fit without a frailty is settled, not the fit with one"
-where = []
-cases = [
-    "CoxFrailty",
-    "CoxFrailty[inverse_gaussian]",
-    "CoxFrailty[positive_stable]",
+exists = "tested"
+proven = "some"
+on = "where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check()"
+where = [
+    "univariate/regression/frailty/_cox_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
 ]
+cases = ["CoxFrailty"]
+needs = "What the Cox fit without a frailty needs: at least one failure, and no combination of the covariates that separates the failures (none for which, at every failure time, those that fail have the largest value of all at risk, and at one of them some other unit at risk has a smaller one). The best variance is then always 0 or finite; with a single group it is always 0."
+needs_is = "exact"
+just_enough = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[0, 0, 1, 1])"]
+just_short = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])"]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 11"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 11", "proofs/frailty: Theorem 12"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, inverse Gaussian"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_cox_laplace.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CoxFrailty[inverse_gaussian]"]
+needs = "As for the gamma: what the Cox fit without a frailty needs."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, positive stable"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_cox_laplace.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CoxFrailty[positive_stable]"]
+needs = "As for the gamma: what the Cox fit without a frailty needs."
+needs_is = "exact"
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+
+[[row]]
+section = "Frailty"
+models = "``CoxFrailty``, lognormal"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "tested"
+exists_on = "by its Laplace approximation, and where some failure has units of two groups at risk"
+proven = "no"
+where = [
+    "univariate/regression/frailty/_mixed_cox.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = []
+examples = ["sp.CoxFrailty.fit(X, groups=[0, 1, 0, 1, 1], family='lognormal')"]
+needs = "What the Cox fit without a frailty needs, and a failure with units of two groups at risk."
+needs_is = "enough"
+none_where = "Where the Cox fit without a frailty has none. It is refused."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 13"]
+none = ["proofs/frailty: Theorem 13a"]
 
 [[row]]
 section = "Frailty"
 models = "``CoxMixedEffects``"
 data = "Any that it takes"
 measure = "partial likelihood"
-exists = "not known"
+exists = "when proven"
+exists_on = "and with one random intercept, without strata or late entry"
 proven = "no"
-where = []
+where = [
+    "univariate/regression/frailty/_mixed_cox.py",
+    "univariate/regression/frailty/_on_request.py",
+]
 cases = ["CoxMixedEffects"]
+needs = "With one random intercept: what the Cox fit without it needs, and a failure with units of two groups at risk."
+needs_is = "enough"
+none_where = "Where the Cox fit without random effects has none, whatever the random effects are. It is refused."
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 13"]
+none = ["proofs/frailty: Theorem 13a"]
 
 [[row]]
 section = "Frailty"
@@ -2937,16 +3186,37 @@ cases = [
 
 [[row]]
 section = "Competing risks and multi-state"
-models = "``CompetingRisksFrailty``"
+models = "``CompetingRisksFrailty``, every cause a Weibull or an Exponential"
+data = "Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects=\"units\""
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 400 rows times causes in the fit; model.maximum_check() for more"
+where = [
+    "univariate/regression/frailty/_variance_proof.py",
+    "univariate/regression/frailty/_on_request.py",
+]
+cases = ["CompetingRisksFrailty"]
+needs = "For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)"
+needs_is = "enough"
+none_where = "Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. It is refused."
+just_enough = ["sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])"]
+just_short = ["sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])"]
+
+[row.proofs]
+existence = ["proofs/frailty: Theorem 3"]
+none = ["proofs/frailty: Theorem 4"]
+fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
+
+[[row]]
+section = "Competing risks and multi-state"
+models = "``CompetingRisksFrailty`` with another baseline, or with late entry"
 data = "Any that it takes"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
-cases = [
-    "CompetingRisksFrailty",
-    "CompetingRisksFrailty[entry]",
-]
+cases = ["CompetingRisksFrailty[entry]"]
 
 [[row]]
 section = "Competing risks and multi-state"

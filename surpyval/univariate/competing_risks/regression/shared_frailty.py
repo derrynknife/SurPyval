@@ -96,6 +96,14 @@ from surpyval.univariate.regression.frailty._entry_interval import (
 from surpyval.univariate.regression.frailty._frailty_bounds import (
     refit_bounds,
 )
+from surpyval.univariate.regression.frailty._variance_proof import (
+    Cause,
+    Ceiling,
+    prove_gamma,
+    proven_name,
+    refuse_tied,
+    watched,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     AUTOGRAD_OPS,
     at_zero_variance,
@@ -124,9 +132,13 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
+    estimates_only_active,
     maximum_entry,
+    reached,
     refused_in,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.shapes import (
@@ -310,9 +322,11 @@ class CompetingRisksFrailty(
         With delayed entry, the sampling the fit assumed (see
         :meth:`fit`).
     maximum : str
-        What the fit reached: ``"not proven"`` (it passes the checks of a
-        maximum; that none is higher is not proven), ``"unverified"`` or
-        ``"no finite maximum"``.
+        What the fit reached: ``"verified"`` (no parameters have a
+        log-likelihood more than ``maximum_gap`` higher, proven where every
+        baseline is a Weibull or an Exponential and no unit entered late),
+        ``"not proven"`` (it passes the checks of a maximum; that none is
+        higher is not proven), ``"unverified"`` or ``"no finite maximum"``.
 
     Examples
     --------
@@ -353,6 +367,7 @@ class CompetingRisksFrailty(
     frailties: dict
     entry_selects: str | None = None
     maximum: str = "unknown"
+    maximum_gap: "float | None" = None
     n_groups: int
     n_obs: int
     n_events: int
@@ -1475,7 +1490,7 @@ class CompetingRisksFrailty(
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),
             "k": int(self.k),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._neg_ll is not None:
             out["_neg_ll"] = float(self._neg_ll)
@@ -1522,6 +1537,7 @@ class CompetingRisksFrailty(
         cov = model_dict.get("covariance")
         out._covariance = None if cov is None else np.array(cov, dtype=float)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         selects = model_dict.get("entry_selects")
         if selects is not None and selects not in ENTRY_SELECTS:
             raise ValueError(
@@ -1816,6 +1832,7 @@ def _read(
         None if tl is None else np.asarray(t, dtype=float)[first, 0],
         selects,
         exact_only=True,
+        one_group=True,
     )
     cause = cause[first][held.given]
     # (a cause whose failures were all on rows left out is not in the data)
@@ -1987,7 +2004,20 @@ def _fit_rows(
                 "init must be finite, and above 0 for the baselines' "
                 f"positive parameters and theta; got {given.tolist()}."
             )
+    if refusal_wanted() and rows.tl is None:
+        _refuse_tied(rows, dists)
     found_at = _maximise(lik, start, rows)
+    proof = _prove(lik, found_at)
+    if proof.better is not None:
+        # There is a higher peak: up that one
+        t, parts, _ = proof.better
+        there = np.concatenate([np.r_[p, b] for p, b in parts])
+        other = _maximise(lik, np.r_[there, max(t, 1e-6)], rows)
+        if (
+            other["maximum"] in PASSED_CHECKS
+            and other["neg_ll"] < found_at["neg_ll"]
+        ):
+            found_at, proof = other, _prove(lik, other)
     at, theta_zero = found_at["at"], found_at["theta_zero"]
     params = expand(at, free, len(model.parameter_names))
     model._set_params(params)
@@ -2011,8 +2041,61 @@ def _fit_rows(
     model._neg_ll = found_at["neg_ll"]
     model._ic_n = float(np.sum(rows.n[rows.cause >= 0]))
     model.maximum = found_at["maximum"]
+    if proof.gap is not None:
+        model.maximum = reached(True, proven=True)
+        model.maximum_gap = proof.gap
     model._lik = lik
     return model
+
+
+def _refuse_tied(rows: Rows, dists: list) -> None:
+    """Refuse failures that are all together at the last age of their
+    groups, where every cause's baseline is a Weibull
+    (``_variance_proof.tied_at_the_end``)."""
+    if all(proven_name(dist) == "Weibull" for dist in dists):
+        refuse_tied(
+            rows.x,
+            rows.cause >= 0,
+            rows.n,
+            rows.inv,
+            "gamma",
+            "else use baselines with no shape of their own, such as the "
+            "Exponential",
+        )
+
+
+def _prove(lik: Likelihood, found: dict, in_fit: bool = True) -> Ceiling:
+    """Whether what a search ``found`` is proven to be the maximum
+    (``regression.frailty._variance_proof``)."""
+    if found["maximum"] not in PASSED_CHECKS or estimates_only_active():
+        return Ceiling(None, reason="the fit does not pass its own checks")
+    x = None
+    if lik.tl is None or lik.by_unit:
+        x = watched(
+            lik.x, lik.tl, [proven_name(part.dist) for part in lik.parts]
+        )
+    if x is None:
+        return Ceiling(None, reason="late entry")
+    at = found["at"]
+    return prove_gamma(
+        x,
+        lik.cause,
+        lik.n,
+        lik.Z,
+        lik.inv,
+        [
+            Cause(
+                proven_name(part.dist),
+                at[part.base],
+                at[part.coef],
+                part.kept,
+            )
+            for part in lik.parts
+        ],
+        float(at[-1]),
+        found["neg_ll"],
+        in_fit,
+    )
 
 
 def _maximise(lik: Likelihood, start: npt.NDArray, rows: Rows) -> dict:
