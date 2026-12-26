@@ -1658,7 +1658,7 @@ def _square(value: Any) -> np.ndarray:
     return np.array(value, dtype=float).reshape(len(value), len(value))
 
 
-def same_parameters(value: Any) -> Any:
+def _same(value: Any) -> Any:
     return value
 
 
@@ -1675,7 +1675,7 @@ def _float_or_none_list(value: Any) -> list:
 
 
 #: The value as it is: text, a flag, or plain lists and numbers already.
-RAW = Codec(same_parameters, same_parameters)
+RAW = Codec(_same, _same)
 #: A number, written and read as a float.
 FLOAT = Codec(float, float)
 #: A count, written and read as an int.
@@ -1693,7 +1693,7 @@ SQUARE = Codec(_float_list, _square)
 FLOATS = Codec(_float_or_none_list, list)
 #: Numpy scalars and arrays as native types (:func:`to_native`), read as
 #: they were written.
-NATIVE = Codec(lambda value: to_native(value), same_parameters)
+NATIVE = Codec(lambda value: to_native(value), _same)
 #: A sequence, written and read as a list.
 LIST = Codec(list, list)
 #: An array written in its own type (``array.tolist()``), read as floats.
