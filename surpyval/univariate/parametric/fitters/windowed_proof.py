@@ -1386,6 +1386,11 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     InverseGaussian or BirnbaumSaunders, on truncated ``data`` (a
     ``SurpyvalData``), over every parameter value there is.
 
+    It is about the family itself, with all its parameters free. It cannot
+    see a parameter that was held fixed, an offset, a limited share, zeros or
+    a known hazard ratio: who asks it of a fitted model asks for those first
+    (``windowed_check``).
+
     Examples
     --------
     Three groups of failures, each watched from a late age on. A Logistic
@@ -1418,8 +1423,10 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
         return Verdict(None, None, "not such data")
-    if not limits_bound(dist, data) or windows_prove_none(dist, data):
+    if windows_prove_none(dist, data):
         return Verdict(None, None, "no maximum")
+    if not limits_bound(dist, data):
+        return Verdict(None, None, "a failure at the end of its own window")
     place, spread = place_and_spread(dist, params)
     if not (np.isfinite(place) and 0 < spread < np.inf):
         return Verdict(None, None, "no member")

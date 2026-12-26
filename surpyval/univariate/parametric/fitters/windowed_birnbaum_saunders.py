@@ -340,7 +340,8 @@ def below_everywhere(
     budget: int,
 ) -> None:
     """Show that the log-likelihood is under ``below`` at every member, and
-    under ``at_most`` in the limits, or raise :class:`NotBelow`."""
+    under ``at_most`` in the limits and far out, where some of them are, or
+    raise :class:`NotBelow`."""
     other, there = look.mirrored(), None
     if touching is not None:
         there = 1.0 / touching[0], *touching[1:]
@@ -348,8 +349,8 @@ def below_everywhere(
             raise NotBelow("no higher than a limit")
     far = 8.0
     while not (
-        _steep_is_under(look, far, below, touching)
-        and _steep_is_under(other, far, below, there)
+        _steep_is_under(look, far, at_most, touching)
+        and _steep_is_under(other, far, at_most, there)
     ):
         far *= 2.0
         if far > 1e6:

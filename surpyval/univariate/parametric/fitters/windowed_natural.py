@@ -694,7 +694,8 @@ def below_everywhere(
 ) -> int:
     """Show that the log-likelihood is under ``below`` at every member, or
     raise :class:`NotBelow`; and under ``at_most``, a lower level, in the
-    limits. ``touching`` is the age that ranges touch at, how far the nearest
+    limits and in what lies beyond the triangles, where some of them are.
+    ``touching`` is the age that ranges touch at, how far the nearest
     other is, and the units' best split."""
     f, U = look.f, look.u
     without, first = None, 8.0
@@ -710,12 +711,12 @@ def below_everywhere(
         if touching is not None:
             lost = look.lacking(first, c, near)
             units = float(np.sum(U.n))
-            done = lost < 0.5 and split - units * np.log1p(-lost) < below
-        if done and _late_is_under(look, first, below, without):
+            done = lost < 0.5 and split - units * np.log1p(-lost) < at_most
+        if done and _late_is_under(look, first, at_most, without):
             break
         first *= 2.0
     second = 8.0
-    while not look.early(first, second) < below:
+    while not look.early(first, second) < at_most:
         second *= 2.0
         if second > 1e12:
             raise NotBelow("early members")

@@ -11,6 +11,7 @@ import re
 
 _FIRST = "Proofs That a Fit Has a Solution"
 _SHARE = "proofs/limited_share"
+_WINDOWS = "proofs/truncated"
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold. A theorem or a proof that is changed
@@ -19,6 +20,8 @@ READ = frozenset(
     {
         *(f"{_FIRST}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6)),
         *(f"{_SHARE}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 9)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in (1, 2, 3, 4, 5, 6, 8, 10)),
+        *(f"{_WINDOWS}: Theorem {k}" for k in ("4a", "8a", 11, 12, 19)),
     }
 )
 

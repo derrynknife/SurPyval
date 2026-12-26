@@ -10,18 +10,24 @@ for them.
 The proofs are written out in ``docs/proofs/truncated.rst``.
 """
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._truncated_maximum import (
+    Limit,
     Rows,
+    _only_touch,
+    at_own_end,
     best_limit,
     limits_bound,
     settled,
+    spread_out_fits,
     truncated_rows,
     windows_prove_none,
 )
@@ -34,12 +40,32 @@ from .windowed_proof import check_fit, check_fit_with_zeros, has_maximum
 #: who did not write it.
 REFUSE_BY_PROOF = False
 
+#: The page of the proofs, by its path under ``docs``
+WINDOWS_PAGE = "proofs/truncated"
+
 _ROWS_SAY = "the data rule out every edge that the family could run to"
 _BEATS = "the fit is more likely than every law that the family tends to"
 _ANY_SHARE = (
     "every unit has a tr, so every share that ever fails has the same "
     "likelihood, and the data cannot choose among them"
 )
+
+
+def theorem(name: str) -> str:
+    """``name``, such as ``"Theorem 5"``, with its page, once somebody has
+    read it (``utils.theorems.READ``); ``""`` until then, as what a model
+    says of its fit names no other.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters.windowed_check import (
+    ...     theorem,
+    ... )
+    >>> theorem("Theorem 5"), theorem("Theorem 99")
+    ('proofs/truncated: Theorem 5', '')
+    """
+    found = f"{WINDOWS_PAGE}: {name}"
+    return found if is_read(found) else ""
 
 
 def share_cancels(dist: Any, data: Any) -> bool:
@@ -103,7 +129,10 @@ def exists_in_windows(model: Any) -> Existence:
             return Existence(None)
         # (the likelihood is that without a share)
         found = _of_the_plain_fit(model, rows)
-        return found._replace(why=_ANY_SHARE) if found.exists else found
+        if not found.exists:
+            return found
+        # (that it cancels is a remark on the page and no theorem)
+        return Existence(True, _ANY_SHARE)
     return _of_the_plain_fit(model, rows)
 
 
@@ -115,21 +144,71 @@ def _of_the_plain_fit(model: Any, rows: Rows) -> Existence:
         return Existence(None)
     name = type(dist).__name__
     if name in ("Gamma_", "Beta_") and settled(rows):
-        return Existence(True, _ROWS_SAY)
+        return Existence(True, _ROWS_SAY, theorem("Theorem 13"))
     if name == "Gompertz_":
+        named = theorem("Theorem 16")
         known, why = gompertz_has_maximum(data)
         if known is not None:
-            return Existence(known, _ROWS_SAY if known else why)
+            return Existence(known, _ROWS_SAY if known else why, named)
         if above_its_limits(data, model.params):
-            return Existence(True, _BEATS)
+            return Existence(True, _BEATS, named)
     limit = best_limit(dist, data)
-    if limit is not None and limits_bound(dist, data):
-        if limit.passed or limit.log_likelihood == -np.inf:
-            return Existence(True, _ROWS_SAY)
-        value = -float(model.neg_ll()) / mean_weight(data.n, data.w)
-        if limit.beaten_by(value):
-            return Existence(True, _BEATS)
+    if limit is None or not limits_bound(dist, data):
+        return Existence(None)
+    value = -float(model.neg_ll()) / mean_weight(data.n, data.w)
+    return against_the_limit(dist, data, limit, value)
+
+
+def against_the_limit(
+    dist: Any, data: Any, limit: Limit, value: float
+) -> Existence:
+    """Whether a plain fit of a family of a place and a spread to truncated
+    ``data``, of log-likelihood ``value``, shows that there is a highest
+    one, by its best ``limit`` (``best_limit``, where ``limits_bound``)."""
+    rows = truncated_rows(dist, data)
+    ends = "Theorems 5 and 9" if _own_ends(dist, rows) else "Theorem 5"
+    if limit.log_likelihood == -np.inf:
+        return Existence(True, _ROWS_SAY, theorem(ends))
+    if limit.passed:
+        return Existence(True, _ROWS_SAY, theorem("Theorem 7"))
+    if limit.beaten_by(value):
+        ends = "Theorems 2 and 9" if _own_ends(dist, rows) else "Theorem 2"
+        return Existence(True, _BEATS, theorem(ends))
     return Existence(None)
+
+
+def _own_ends(dist: Any, rows: "Rows | None") -> bool:
+    """Whether a GumbelLEV has a failure at the end of its own window."""
+    if rows is None or not at_own_end(rows):
+        return False
+    return type(dist).__name__ == "GumbelLEV_"
+
+
+def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
+    """The theorem by which ``windows_prove_none`` refuses ``data``; ``""``
+    where there is none."""
+    rows, name = truncated_rows(dist, data), type(dist).__name__
+    if rows is None:
+        return ""
+    others = {
+        **dict.fromkeys(("Gamma_", "Beta_"), "Theorem 13"),
+        "InverseGaussian_": "Theorem 14",
+        "BirnbaumSaunders_": "Theorem 15",
+        "Gompertz_": "Theorem 16",
+    }
+    if name in others:
+        return theorem(others[name]) if hr == 1 else ""
+    if settled(rows) is False:
+        number = "3"
+    elif _own_ends(dist, rows):
+        number = "9"
+    elif _only_touch(rows):
+        number = "4"
+    elif spread_out_fits(rows):
+        number = "4a"
+    else:
+        number = "7"
+    return theorem(f"Theorem {number if hr == 1 else '21'}")
 
 
 def check_in_windows(model: Any) -> MaximumCheck:
@@ -165,9 +244,13 @@ def check_in_windows(model: Any) -> MaximumCheck:
         why = "a ceiling over all the parameter values, a region at a time"
         if cancels:
             why += f"; {_ANY_SHARE}"
-        return MaximumCheck.proven(
-            found.gap * mean_weight(data.n, data.w), why
-        )
+        named = "Theorem 12" if best_limit(dist, data) else "Theorem 18"
+        if model.zi:
+            named = named.replace("Theorem", "Theorems") + " and 19"
+        gap = found.gap * mean_weight(data.n, data.w)
+        # (that a share cancels is a remark on the page and no theorem)
+        answer = MaximumCheck.proven(gap, why)
+        return answer if cancels else _named(answer, named)
     if found.higher is not None and not model.zi:
         by = _more_likely(model, found.higher)
         if by > 0:
@@ -175,10 +258,16 @@ def check_in_windows(model: Any) -> MaximumCheck:
     if _plain(model):
         known, why = has_maximum(dist, data)
         if known is False:
-            return MaximumCheck.none(why)
+            number = "16" if type(dist).__name__ == "Gompertz_" else "12"
+            return _named(MaximumCheck.none(why), f"Theorem {number}")
         if known:
             return MaximumCheck.exists(why)
     return MaximumCheck.not_known(f"the proof did not end: {found.why}")
+
+
+def _named(answer: MaximumCheck, name: str) -> MaximumCheck:
+    """``answer`` with the theorem of the page that it rests on."""
+    return replace(answer, theorem=theorem(name))
 
 
 def _more_likely(model: Any, params: Any) -> float:
