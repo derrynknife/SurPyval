@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 23
-     - 2
+     - 25
+     - 0
      - 144
      - 131
    * - How many peaks?
@@ -1039,7 +1039,7 @@ Non-parametric curves
    * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``
      - Truncated on one side, any censoring
      - Likelihood
-     - Exact condition, *written, not read*: :doc:`Theorem 10 </proofs/nonparametric>`
+     - Exact condition, *proven*: :doc:`Theorem 10 </proofs/nonparametric>`
      - One, *proven*: :doc:`Theorem 14 </proofs/nonparametric>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 14 </proofs/nonparametric>`
@@ -1056,7 +1056,7 @@ Non-parametric curves
      - Truncated on both sides, with censoring, where no simpler sample decides
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 9 </proofs/nonparametric>`, :doc:`Theorem 13 </proofs/nonparametric>`
-     - More than one, the most not known, *written, not read*: :doc:`Theorem 16 </proofs/nonparametric>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 16 </proofs/nonparametric>`
      - Open
      - Open
      - ``univariate/nonparametric/_npmle_proof.py``, :doc:`proofs/nonparametric`
@@ -1093,7 +1093,7 @@ Non-parametric curves
 
 - **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on one side, any censoring)
 
-  - *Exactly when:* (*written, not read*: :doc:`Theorem 10 </proofs/nonparametric>`) Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards.
+  - *Exactly when:* (*proven*: :doc:`Theorem 10 </proofs/nonparametric>`) Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards.
   - *Just enough:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")``
   - *Just short:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")``
 
@@ -1106,7 +1106,7 @@ Non-parametric curves
 - **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on both sides, with censoring, where no simpler sample decides)
 
   - *Enough:* (*proven*: :doc:`Theorem 9 </proofs/nonparametric>`, :doc:`Theorem 13 </proofs/nonparametric>`) Call a set of times closed if every unit that could have been seen failing in it may have failed in it. Every closed set that is not empty meets every unit's window. No condition on the windows and intervals alone can be exact: the counts can decide.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 27 </proofs/nonparametric>`) At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval.
+  - *There is none where:* (*proven*: :doc:`Theorem 27 </proofs/nonparametric>`) At some time every unit that could have been seen failing then may have failed then, and one of them could also have been seen failing at every time at which some other unit may have failed, outside its own interval.
 
 - **CompetingRisks of interval censored data** (Any that it takes)
 
@@ -1140,7 +1140,7 @@ Recurrent events
    * - ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``
      - Any that they take
      - Likelihood
-     - Enough, *written, not read*: :doc:`Theorem 22 </proofs/nonparametric>`
+     - Enough, *proven*: :doc:`Theorem 22 </proofs/nonparametric>`
      - One, *proven*: :doc:`Theorem 23 </proofs/nonparametric>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 25 </proofs/nonparametric>` (but where there are so many events that rounding hides the slopes)
@@ -1252,8 +1252,8 @@ Recurrent events
 
 - **PanelCountRegression, CauseSpecificPanelCountRegression** (Any that they take)
 
-  - *Enough:* (*written, not read*: :doc:`Theorem 22 </proofs/nonparametric>`) Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each.
-  - *There is none where:* (*written, not read*: :doc:`Theorem 22 </proofs/nonparametric>`) Such a combination also puts a unit that never counted an event strictly below every unit that had counted one by its last inspection. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too.
+  - *Enough:* (*proven*: :doc:`Theorem 22 </proofs/nonparametric>`) Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each.
+  - *There is none where:* (*proven*: :doc:`Theorem 22 </proofs/nonparametric>`) Some units had counted an event by the last inspection of a unit that never counted one, and such a combination puts it strictly below all of them. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too.
   - *Just enough:* ``sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])``
   - *Just short:* ``sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])``
 

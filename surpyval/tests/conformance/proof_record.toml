@@ -1697,7 +1697,7 @@ proven = "some"
 on = "but where there are so many events that rounding hides the slopes"
 needs = "Some unit counted an event, and no combination of the covariates (that differs between units) puts every unit that has counted an event at or above all the units inspected with it or after it. For a model of several causes, of the counts of each."
 needs_is = "enough"
-none_where = "Such a combination also puts a unit that never counted an event strictly below every unit that had counted one by its last inspection. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too."
+none_where = "Some units had counted an event by the last inspection of a unit that never counted one, and such a combination puts it strictly below all of them. With any other such combination there may be best answers, but then without end: no single best fit, and such data are refused too."
 just_enough = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [1, 1, 0, 0], i=[1, 2, 3, 4])"]
 just_short = ["sp.recurrent.PanelCountRegression.fit([5] * 4, [0, 1, 0, 1], [0, 1, 0, 1], i=[1, 2, 3, 4])"]
 peaks = "one"

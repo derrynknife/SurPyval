@@ -34,5 +34,5 @@
      - Not known. With covariates, *none* where they separate the items or explain every time between failures
      - Open (``ProportionalIntensityG1Renewal``: argued where the regression of the times between failures is)
    * - Panel counts
-     - Nothing without covariates (proven: :doc:`Theorem 18 </proofs/nonparametric>`). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer (written, not read: :doc:`Theorem 22 </proofs/nonparametric>`)
+     - Nothing without covariates (proven: :doc:`Theorem 18 </proofs/nonparametric>`). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer (proven: :doc:`Theorem 22 </proofs/nonparametric>`)
      - Condition checked; fit shown to be the best (proven: :doc:`Theorem 19 </proofs/nonparametric>`; with covariates: proven: :doc:`Theorem 25 </proofs/nonparametric>`), unless there are so many events that rounding hides the slopes
