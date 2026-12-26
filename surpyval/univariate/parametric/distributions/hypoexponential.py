@@ -569,8 +569,6 @@ def _slowest_first(model: Parametric) -> None:
     if np.array_equal(order, np.arange(k)):
         return
     model.params = params[order]
-    # (what was proven is of the same law)
-    model._keep_proven(anew=True)
     for name in ("_covariance", "hess_inv"):
         cov = getattr(model, name, None)
         if cov is None:
@@ -907,6 +905,8 @@ turnbull_estimator, hr, stages
         )
         if not fixed:
             _slowest_first(model)
+            # (what was proven is of the same law)
+            model._keep_proven(anew=True)
         return model
 
     def _ceiling_above_fit(
