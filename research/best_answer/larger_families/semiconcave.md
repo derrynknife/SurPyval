@@ -171,3 +171,81 @@ isn't bounded.
   incomplete gamma at a denormal argument (0.0012 read as 0), and a search
   that read rounding as a rise. Each claim of a point above a bound was worked
   out again in 60 digits, and the bound was right each time.
+
+## 6. GeneralizedF
+
+`_generalized_f_maximum`. "Yes" is proven where a member is above the
+GeneralizedGammas (their ceiling, whose first cell reaches the cut-off laws)
+and above every law with two exponential tails.
+
+**Along a ray.** With `p = s1/s` held, `L - N c(s)` is jointly concave in `(s,
+rho, a)`. Checked on 25 random samples, three rays each: the second difference
+never above -0.0016.
+
+**Across the rays, at any fixed `s`** (used only for `s` to 0). With `h(x) = x
+log x - x - log Gamma(x)` and `ht = h - log`:
+
+- `Lam - N (h(s1) + ht(s - s1))` never rises with `s1`;
+- `Lam - N (ht(s1) + h(s - s1))` never falls.
+
+*Proof.* With `P = e^z/(1+e^z)`, the slopes in the place and the spread are 0
+at the best point: over the units' conditional laws, `mean P = p` and `mean
+z (P - p) = 1/s`. The slope in `s1` at fixed `s` is `N (mean z - psi(s1) +
+psi(s2))`. Now `z (1 - P) = (1 - P) log P - (1 - P) log(1 - P)`. The first is
+concave in `P`, so its mean is at most `(1 - p) log p`. The second is convex,
+so its mean is at least `(1 - p) log(1 - p)`. And `mean z (1 - P) = (1 - p)
+mean z - 1/s`. So `mean z <= log(p/(1-p)) + 1/s2`, and by symmetry `mean z >=
+log(p/(1-p)) - 1/s1`. ∎ (Checked on the same samples: never broken.)
+
+**Open: a ceiling over both shapes, and so "no" and "the fit is it".** The two
+facts above bound any bounded set of shapes, though slowly next to a peak.
+What is missing is the edge `P = 0`:
+
+- no joint concavity but for a known function can hold across the rays. An
+  affine change of `z` with the shapes can hold only one of the two tail
+  slopes, `s1` or `s2`, still. The second derivative then grows like
+  `e^|z|` in the other tail, against a density that falls like `e^(-s2 z)`;
+- no multiple of a GeneralizedGamma's density is above the members next to it,
+  as `(1 + x)^-s` falls more slowly than `e^(-s x)`. So the ExpoWeibull's way
+  (`_Beyond`) has no counterpart.
+
+A bound with held slopes, as next to the Normal, is the way that is left. The
+sign of the slope in `P` at the best GeneralizedGamma (README, section 3)
+decides near it, but its remainder isn't bounded.
+
+## 7. Beta4
+
+`_beta4_maximum` has the exact rule for an upper limit. With failures at known
+ages alone, or with running units or units found failed beside them, there is
+never one. "The fit is the highest of all" is then not possible, because
+nothing is.
+
+**What an interior peak can be.** With both shapes at least 1 the density is
+log-concave, so section 1 of the README on the research branch applies: the
+highest likelihood over those members and their limits (gamma laws of a shape
+of at least 1 from either end, and the Normal) is reached. "The fit is the
+highest of the members with both shapes at least 1" is a well-posed claim, and
+the only one of its kind.
+
+**The same decomposition holds.** With `A = alpha - 1`, `B = beta - 1`, `z =
+(x - a)/(b - a) = rho x - c`:
+
+    log density = log rho + [A log(z/A) + B log((1-z)/B)] + C(A, B),
+    C = A log A + B log B - log Beta(A + 1, B + 1).
+
+`A log(z/A)` is jointly concave in `(A, z)` (a relative entropy), so `L - N C`
+is jointly concave in `(A, B, rho, c)` for every kind of row. `C` is convex: its
+second derivatives are `u + s`, `v + s` and `s` off the diagonal, with `u = 1/A
+- psi'(A+1)`, `v` the same of `B` and `s = psi'(A+B+2)`, all above 0. So on a
+rectangle of shapes `L` is at most the highest over its corners of `N C` plus a
+plane. (4,000 lots of 50 chords, and 100,000 points for `C`: none broken.)
+
+**Open.** A bounded set of shapes could be covered so. What is missing is
+large shapes, towards the gamma laws and the Normal. For `B` large against
+`A^2` a gamma's density times a constant near 1 is above the member's
+(`log(1 - z) <= -z`). With `A` and `B` both large there is nothing yet; it needs
+section 2's kind of bound in two shapes.
+
+**For the maintainer.** A Beta4 fit with an interior peak says "not proven".
+Principle 13 has "local maximum" for a fit on a likelihood with no highest
+point.
