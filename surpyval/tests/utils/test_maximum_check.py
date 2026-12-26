@@ -268,7 +268,15 @@ def test_better_parameters_need_not_be_named(plugged):
     # saved with a model, and of a model in parts
     model._proof = better
     again = sp.from_dict(json.loads(model.to_json()))
-    assert (again._proof.status, again._proof.by) == ("beaten", 0.3)
+    assert again._proof == better
+    # (parameters that were named are not kept, and that is what is said)
+    model._proof = MaximumCheck.beaten([1, 2], 0.3)
+    once = sp.from_dict(json.loads(model.to_json()))
+    twice = sp.from_dict(json.loads(once.to_json()))
+    for each in (once, twice):
+        text = repr(each._proof)
+        assert "Better parameters: not kept with the saved model" in text
+        assert "not named" not in text and "argued" not in text
     parts = {"a": better, "b": MaximumCheck.beaten([1, 2], 0.5)}
     both = mc._checked_parts(parts)
     assert both.params == {"a": None, "b": [1, 2]} and both.by == 0.8
@@ -402,6 +410,7 @@ def test_a_proof_is_of_the_parameters_that_were_proven():
         {"status": "peak", "maximum_exists": False},
         {"status": "peak", "distance": "near"},
         {"status": "beaten"},
+        {"status": "beaten", "by": 0.3, "params": [1, 2]},
         {"status": "none", "maximum_exists": True},
         {"status": "root"},
         {"status": "proven", "maximum_exists": True, "gap": 0.0, "why": 3},

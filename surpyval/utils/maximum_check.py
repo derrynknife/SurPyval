@@ -234,6 +234,9 @@ def _grounds(theorem: str) -> str:
     return "argued: the proof is not written out yet"
 
 
+#: In place of the better parameters of an answer that was read back
+_NOT_KEPT = "not kept with the saved model"
+
 #: The answers that say of the fit itself what it is.
 SETTLED = ("proven", "peak", "root")
 #: Those that only estimating equations have, and those that they do not.
@@ -280,8 +283,8 @@ class MaximumCheck:
     params : object
         With ``"beaten"``, the better parameters, in the order of the
         model's own; by part, a dictionary, for a model fitted in parts.
-        ``None`` where they are not named (of a part too), and of a saved
-        answer, which does not keep them.
+        ``None`` where they are not named (of a part too). A saved model
+        does not keep them: read back, the words that say so are here.
     distance : float or None
         With ``"peak"`` and ``"root"``, the most that any estimate can be
         from it, in standard errors, where that is known.
@@ -1172,6 +1175,8 @@ def existence_entry(model: Any) -> dict:
             and (value != "" or field.name == "exists_theorem")
             and field.name not in ("params", "measure")
         }
+        if proof.params is not None:
+            out["maximum_check"]["params"] = _NOT_KEPT
     try:
         known = existence(model)
     except Exception:
@@ -1220,6 +1225,8 @@ def _read_check(entry: Any) -> MaximumCheck:
     settled = {"exists": True, "root": True, "none": False}
     if status in settled and exists is not settled[status]:
         raise refuse(f"says {status!r} and maximum_exists {exists!r}")
+    if entry.get("params") not in (None, _NOT_KEPT):
+        raise refuse(f"can say of params only that they are {_NOT_KEPT!r}")
     names = ("why", "region", "theorem")
     texts = {name: entry.get(name, "") for name in names}
     there_is = entry.get("exists_theorem")
@@ -1233,6 +1240,7 @@ def _read_check(entry: Any) -> MaximumCheck:
         gap=entry.get("gap"),
         by=entry.get("by"),
         distance=entry.get("distance"),
+        params=entry.get("params"),
         exists_theorem=there_is,
         **texts,
     )

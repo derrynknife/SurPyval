@@ -318,7 +318,7 @@ Keys any model writes when they apply
    * - ``maximum_check``
      - A fit by another measure than a likelihood, shown to be the best when
        it was made: what ``model.maximum_check()`` returns, as a dictionary, without
-       the measure.
+       the measure. Better parameters are not kept: ``params`` says so.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
