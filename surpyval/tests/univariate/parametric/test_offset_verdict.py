@@ -33,8 +33,15 @@ def test_data_without_a_peak_are_refused(name):
 def test_a_tail_to_the_left_is_sent_to_the_limit():
     x = [1, 14, 17, 18, 19, 19.5, 20, 20.2]
     for dist in (surv.LogNormal, surv.Gamma):
-        with pytest.raises(NoFiniteMaximumError, match="Fit a Normal"):
+        with pytest.raises(NoFiniteMaximumError, match="Fit a Normal") as e:
             dist.fit(x, offset=True)
+        assert "surpyval.Normal.fit(" in str(e.value)
+        assert "with fit_anyway():" in str(e.value)
+        # The bounds it names are there, measured from the limit
+        with fit_anyway(), pytest.warns(UserWarning, match="No finite"):
+            model = dist.fit(x, offset=True)
+        low, high = np.ravel(model.quantile_cb(0.5, method="lr"))
+        assert low < surv.Normal.fit(x).qf(0.5) < high
 
 
 @pytest.mark.parametrize(
@@ -100,3 +107,12 @@ def test_a_check_says_what_it_does_not_cover():
     model = surv.Weibull.fit(x, offset=True)
     model.params = np.asarray(model.params) * [1.0, 1.05]
     assert model.maximum_check().status in ("beaten", "none")
+
+
+def test_a_sample_on_each_side_of_the_condition():
+    """Those that the proof record names."""
+    rest = [15, 17, 18, 20, 21, 22, 25, 26, 30]
+    model = surv.Weibull.fit([14.197, *rest], offset=True)
+    assert model.maximum_check().status == "peak"
+    with pytest.raises(NoFiniteMaximumError, match="no peak"):
+        surv.Weibull.fit([14.198, *rest], offset=True)

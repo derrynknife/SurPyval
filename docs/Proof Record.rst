@@ -352,7 +352,7 @@ One sample, with an option
      - Likelihood
      - The data decide it: none where the first failure is exact and no unit is known to have failed by then, as the likelihood rises without limit while the offset closes on it
      - No
-     - On some data: for the Gamma, failures alone; for the others failures, right and left censored rows
+     - On some data: for the Gamma, failures alone; for the others failures, right and left censored rows. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak of a Weibull can stay open (2 of 31 random fits)
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_formula.py``, :doc:`Parametric Estimation`
    * - With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
      - Without windows, any censoring
@@ -436,7 +436,7 @@ One sample, with an option
 
 - **With an offset: Weibull, LogLogistic, LogNormal, Gamma** (Without windows, any censoring)
 
-  - *There is none where:* The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. Data proven to leave none are refused: a Gamma's before the search, the others' after one that ended without a peak.
+  - *There is none where:* The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. For a Weibull, failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data proven to leave none are refused: a Gamma's before the search, the others' after one that ended without a peak.
   - *Still refused by a count:* those whose peaks the proof does not settle
   - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
 
