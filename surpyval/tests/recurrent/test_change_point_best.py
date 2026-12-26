@@ -229,6 +229,7 @@ CURVES = {
         [(b - np.log(T), q) for b in _WIDE[::2] for q in (0.0, 1.5, 3.0, 6.0)],
     ),
 }
+_PROVEN = ("CoxLewis", "GoelOkumoto", "YamadaDelayedS", "RayleighDefects")
 _NO_HIGHEST = ("MusaOkumoto", "CrowAMSAA", "Duane")
 
 
@@ -343,7 +344,7 @@ def test_no_other_change_is_better(name, s):
         power = 2 if name in ("YamadaDelayedS", "RayleighDefects") else 1
         assert fitted <= _best_limit(x, power) + 1e-5
         return
-    if name in ("CoxLewis", "GoelOkumoto"):
+    if name in _PROVEN:
         assert model.maximum == "verified" and model.maximum_gap <= 1e-6
         return
     says = "local maximum" if name in _NO_HIGHEST else "not proven"
