@@ -279,6 +279,22 @@ def test_between_two_peaks_the_second_order_does_not_forget_the_other():
     assert problem.rise(l, np.maximum(u, low), LOWER, floor) is None
 
 
+@pytest.mark.parametrize("n", [[5.0, 7, 4, 2], [6.0, 7.7, 4, 2]])
+def test_the_windows_bend_most_where_they_are_least_likely(n):
+    """Theorem 30: with these counts the lower peak has the window that is
+    nearly the whole, and is not the highest in a box with both."""
+    problem = Windows(PEAKS._replace(n=np.array(n)))
+    low, high = (
+        problem.settled(problem.climb(p, 20000)) for p in (HIGHER, LOWER)
+    )
+    floor, by = problem.value(low), problem.value(high) - problem.value(low)
+    assert by > 0.02
+    a, b = problem.V @ low, problem.V @ high
+    l, u = np.minimum(a, b) * 0.9999, np.minimum(np.maximum(a, b) * 1.0001, 1)
+    rise = problem.rise(l, u, low, floor)
+    assert rise is None or rise >= by
+
+
 @pytest.mark.parametrize("ends", [2, 5, 7])
 @pytest.mark.parametrize("cut", [1, 2])
 def test_a_piece_left_without_the_mass_it_needs_is_not_forgotten(ends, cut):
@@ -332,6 +348,13 @@ def test_what_the_other_rows_need_is_asked_for():
     # Beside rows of failures that have none (Theorem 11)
     at, end = np.array([0, 1]), np.array([1, 1])
     none = proof.Rows(at, at, at, end, np.ones(2), 2)
+    assert npmle_existence(*none)[0] == "does not exist"
+    assert not _searched(_beside(PEAKS, none)).exists
+    # (and of failures of which a row more is left when they are simplified)
+    at, start = np.array([1, 2, 0]), np.array([1, 1, 0])
+    none = proof.Rows(
+        at, at, start, np.array([2, 2, 1]), np.array([2.0, 1, 3]), 3
+    )
     assert npmle_existence(*none)[0] == "does not exist"
     assert not _searched(_beside(PEAKS, none)).exists
     # With a row left out that a best answer of the others leaves no mass
