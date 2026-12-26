@@ -1,0 +1,3 @@
+while [ $# -gt 1 ]; do n=$1; h=$2; shift 2; bash ../w/one.sh $n $h
+if [ -n "$(git diff --name-only --diff-filter=U -z | xargs -0 grep -l '^<<<<<<<' 2>/dev/null | grep -v 'docs/Proof Record\|solution_tables')" ]; then echo "STOP at $n; still to do: $*"; exit; fi
+python3 -m compileall -q surpyval/utils surpyval/univariate surpyval/recurrent surpyval/multistate surpyval/multivariate >/dev/null || { echo "BROKEN at $n"; exit; }; bash ../w/gen.sh; python3 ../w/dup.py; bash ../w/chk.sh | grep -v "^docs/\|Skipped"; git add -A; git diff --cached --quiet HEAD 2>/dev/null; git commit -q --no-edit 2>/dev/null; git log -1 --oneline; done
