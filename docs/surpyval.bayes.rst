@@ -114,7 +114,6 @@ failure cause:
 
 .. autoclass:: surpyval.recurrent.BayesianProportionalIntensity
    :members:
-   :exclude-members: center
 
 .. automethod:: surpyval.recurrent.CauseSpecificNHPP.fit_bayes
 

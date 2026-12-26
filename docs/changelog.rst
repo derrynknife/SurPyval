@@ -1511,8 +1511,20 @@ described below.
   more where the marker acts strongly; it now takes about 0.1 GB. ``sf``,
   ``ff``, ``Hf`` and ``mean`` of a prediction are faster too, as the hazard is
   no longer worked out for them. The values are the same to rounding.
-- A ``WeibullJointAFT`` fit whose likelihood rises as its shape goes to 0 says "no
-  finite maximum" and gives the limit. It was "unverified".
+- **A joint fit whose likelihood rises without end says "no finite maximum" and gives the
+  limit**: as the shape of a ``WeibullJointAFT`` goes to 0, or as the hazard of either model
+  gets steeper and steeper. It was "unverified", at times at a log-likelihood that meant
+  nothing (25,223 on one sample where the limit is 24.04). The steep end is looked for with
+  50 items or fewer, where a fit is not at a maximum, and can take minutes. See "Fits that
+  run off" in :doc:`Joint Models`.
+- **Joint fits of lifetimes nearly on one Weibull law**, failures within about a thousandth
+  of the ages that it and the covariates give, reach their maximum. ``WeibullJointPH``
+  stopped far from it, "unverified", at a log-likelihood that meant nothing: 185,791 on one
+  sample of ten items, where the maximum is 48.5.
+- **A** ``WeibullPH`` **fit of such lifetimes** reaches its maximum too. It was refused
+  ("The baseline at Z = 0 cannot be represented"), or said "no finite maximum" and stopped
+  18 to 26 below the highest log-likelihood in four samples. ``WeibullAFT``, the same model,
+  was right.
 - A joint fit along a path with a corner that its class does not name in ``breaks``
   is "unverified" where the corner leaves its log-likelihood more than 1e-6 out, and
   says by how much.
