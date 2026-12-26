@@ -221,9 +221,9 @@ def count_quantiles(
         return out
     goal, at = H_target[todo], onp.asarray(rows, dtype=float)[todo]
     with onp.errstate(all="ignore"):
-        phi = onp.asarray(fitter.phi_at(at, *params[k_dist:]), dtype=float)
+        phi = onp.asarray(fitter._phi_at(at, *params[k_dist:]), dtype=float)
         guess = fitter._invert_cumulative_hazard(
-            fitter.baseline_target(goal, phi), onp.asarray(params[:k_dist])
+            fitter._baseline_target(goal, phi), onp.asarray(params[:k_dist])
         )
 
         def reached(k: npt.NDArray) -> npt.NDArray:

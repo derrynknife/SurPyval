@@ -330,7 +330,7 @@ class ProportionalHazardsFitter(
             params,
         )
 
-    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """``log F`` where ``F`` is below the smallest numbers: there it is
         ``phi F_0``, with the baseline's own ``log F_0``
         (``_likelihood.log_window``)."""
@@ -338,7 +338,7 @@ class ProportionalHazardsFitter(
         phi = self.phi(Z, *params[self.k_dist :])
         return self.dist.log_ff(x, *dist_params) + np.log(phi)
 
-    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density there, ``phi f_0``."""
         dist_params = params[: self.k_dist]
         phi = self.phi(Z, *params[self.k_dist :])
@@ -365,12 +365,12 @@ class ProportionalHazardsFitter(
             return np.exp(self.log_df(x, Z, *params))
         return super().df(x, Z, *params)
 
-    def phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
+    def _phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
         """The covariate multiplier at the rows ``Z``."""
         return self.phi(Z, *phi_params)
 
     @staticmethod
-    def baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
+    def _baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
         """The baseline cumulative hazard at the time where the model's,
         with the multiplier ``phi``, is ``h``."""
         return h / phi

@@ -88,7 +88,7 @@ class AFTFitter(
             return law.hf(y, *own) / x
         return phi * self.hf_dist(phi * x, *dist_params)
 
-    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """``log F`` where ``F`` is below the smallest numbers, from the
         baseline's own (``_likelihood.log_window``)."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
@@ -98,7 +98,7 @@ class AFTFitter(
             return law.log_ff(y, *own)
         return self.dist.log_ff(phi * x, *dist_params)
 
-    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density there, from the baseline's own."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         by_log = self._by_the_log_age(x, Z, phi, params)
@@ -120,10 +120,10 @@ class AFTFitter(
             self.dist, x, phi, log_phi, params[: self.k_dist]
         )
 
-    def ages_in_range(
+    def _ages_in_range(
         self, x: npt.NDArray, Z: npt.NDArray, *params: float
     ) -> npt.NDArray:
-        """``RegressionFitter.ages_in_range``, of the scaled age."""
+        """``RegressionFitter._ages_in_range``, of the scaled age."""
         ages, dist_params, phi = split_log_linear(self, x, Z, params)
         if takes_logs(self.dist, dist_params):
             return np.ones(x.shape, dtype=bool)  # (never formed)
