@@ -119,15 +119,16 @@ def better_start(dist: Any, surv_data: Any, value: float) -> Any | None:
     return params if type(dist).__name__[0] == "G" or min(params) > 0 else None
 
 
-def has_one(dist: Any, surv_data: Any) -> bool:
-    """Whether data are proven to have a maximum, of a fit with every
-    parameter free and no option (:func:`shown` has the families)."""
+def has_one(dist: Any, surv_data: Any) -> bool | None:
+    """Whether data are proven to have a maximum (``True``) or none
+    (``False``), of a fit with every parameter free and no option
+    (:func:`shown` has the families); ``None`` where neither is."""
     proof = _with_a_proof().get(type(dist).__name__)
     if proof is None or _scaled_rows(dist, surv_data) is None:
-        return False
+        return None
     from ._maximum_exists import failure_ranges
 
-    return bool(proof.exists_on(*failure_ranges(dist, surv_data)[:3]))
+    return proof.exists_on(*failure_ranges(dist, surv_data)[:3])
 
 
 def _with_a_proof() -> dict[str, Any]:

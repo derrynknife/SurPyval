@@ -193,6 +193,10 @@ def _log_tails(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:
     )
 
 
+#: The same, for the modules outside this package
+log_tails = _log_tails
+
+
 #: The series of the reverse hazard ``gamma(q, u) e^u / u^q`` (below)
 #: is summed to this many terms, for ``u`` below ``_SERIES_U``.
 _SERIES_TERMS = 60

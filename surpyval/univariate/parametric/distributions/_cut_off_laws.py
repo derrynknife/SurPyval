@@ -37,7 +37,7 @@ class CutOffLaw(NamedTuple):
     rate: float
 
 
-class _Rows(NamedTuple):
+class CutRows(NamedTuple):
     """The failures at a known value, and the ranges of the other units, with
     their counts."""
 
@@ -47,8 +47,8 @@ class _Rows(NamedTuple):
     end: npt.NDArray
     n: npt.NDArray
 
-    def mirrored(self) -> _Rows:
-        return _Rows(
+    def mirrored(self) -> CutRows:
+        return CutRows(
             -self.failed, self.n_failed, -self.end, -self.start, self.n
         )
 
@@ -71,7 +71,7 @@ def best_cut_off_law(
         with np.errstate(divide="ignore"):
             return np.log(np.maximum(values, 0.0)) if logs else values
 
-    rows = _Rows(
+    rows = CutRows(
         v(data.x_o),
         np.asarray(data.n_o, dtype=float),
         np.concatenate(
@@ -84,7 +84,7 @@ def best_cut_off_law(
     )
     found = []
     for side in sides:
-        best = _from_a_cut(rows if side > 0 else rows.mirrored())
+        best = from_a_cut(rows if side > 0 else rows.mirrored())
         if best is not None:
             value, cut, rate = best
             found.append(CutOffLaw(value, side, side * cut, rate))
@@ -96,7 +96,7 @@ def best_cut_off_law(
     return best_law._replace(log_likelihood=best_law.log_likelihood - jacobian)
 
 
-def _from_a_cut(rows: _Rows) -> tuple[float, float, float] | None:
+def from_a_cut(rows: CutRows) -> tuple[float, float, float] | None:
     """``(log-likelihood, cut, rate)`` of the best law from a cut on."""
     bounded = np.isfinite(rows.end)
     # A failure is not before the cut, and one by some age is after it
@@ -147,7 +147,7 @@ def _from_a_cut(rows: _Rows) -> tuple[float, float, float] | None:
     return max((f for f in found if f is not None), default=None)
 
 
-def _best_rate(rows: _Rows, cut: float) -> tuple[float, float, float] | None:
+def _best_rate(rows: CutRows, cut: float) -> tuple[float, float, float] | None:
     """``(log-likelihood, cut, rate)`` at the best rate for ``cut``, or
     ``None`` where there is none."""
     bounded = np.isfinite(rows.end)

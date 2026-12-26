@@ -225,9 +225,12 @@ def _shown_to_have_none(
     if offset and offset_has_no_ceiling(dist, surv_data, fixed, zi):
         return True
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if answer is None or answer.refusal is None or answer.level:
-        return False
-    return True
+    if answer is None and not any(options) and hr == 1:
+        # (not worked out before a fit that is made whatever the answer)
+        from ._maximum_on_request import has_one
+
+        return has_one(dist, surv_data) is False
+    return bool(answer and answer.refusal and not answer.level)
 
 
 #: The same, of a search that ran off where there is a maximum.
@@ -1476,7 +1479,7 @@ turnbull_estimator, hr
 
         if not plain or estimates_only_active():
             return False
-        return has_one(self, surv_data)
+        return has_one(self, surv_data) is True
 
     @staticmethod
     def _better_fit(

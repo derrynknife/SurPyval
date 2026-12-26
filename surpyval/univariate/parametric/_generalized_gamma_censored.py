@@ -174,9 +174,9 @@ def _tails(w: npt.NDArray, Q: npt.NDArray) -> tuple:
     # (a gamma variable next to the least number held has lost its digits)
     own |= ~(g > 1e-290)
     if np.any(own):
-        from .distributions.generalized_gamma import _log_tails
+        from .distributions.generalized_gamma import log_tails
 
-        log_s, log_f = _log_tails(w[own], Q[own])
+        log_s, log_f = log_tails(w[own], Q[own])
         out_s[own] = np.asarray(log_s, dtype=float)
         out_f[own] = np.asarray(log_f, dtype=float)
     return out_s, out_f

@@ -55,14 +55,13 @@ class Cut(NamedTuple):
 def cut_off(rows: Rows, small: Small) -> Cut | None:
     """The law of :class:`Cut` on ``rows``; ``None`` where there is no best
     one."""
-    from .distributions._cut_off_laws import _from_a_cut
-    from .distributions._cut_off_laws import _Rows as CutRows
+    from .distributions._cut_off_laws import CutRows, from_a_cut
 
     none = np.full(len(rows.r), np.inf)
     start = np.r_[rows.r, np.full(len(rows.l), -np.inf), rows.s]
     end = np.r_[none, rows.l, rows.e]
     n = np.r_[rows.n_r, rows.n_l, rows.n_i]
-    found = _from_a_cut(CutRows(-rows.x, rows.n_x, -end, -start, n))
+    found = from_a_cut(CutRows(-rows.x, rows.n_x, -end, -start, n))
     if found is None:
         return None
     value, cut, rate = found
