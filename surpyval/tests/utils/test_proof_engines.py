@@ -12,7 +12,12 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
-from surpyval.utils.maximum_check import MaximumCheck, options_of
+from surpyval.utils import maximum_check as mc
+from surpyval.utils.maximum_check import (
+    MaximumCheck,
+    ProofEntry,
+    options_of,
+)
 from surpyval.utils.maximum_proof import (
     Proof,
     _corners,
@@ -58,6 +63,25 @@ def test_the_ceiling_at_the_top_of_a_parabola(d):
     The fault: ``SLOPES_OFF`` of 0, or allowed for once, or taken off."""
     short = ceiling(lambda t: -t, np.zeros(d), np.eye(d), everywhere)
     assert short == pytest.approx(1e-8 * (1 + 0.5 / d), rel=1e-9, abs=0)
+
+
+def test_an_edge_among_the_points_that_a_maximum_is_known_from():
+    """With two parameters and points 1e-5 away the highest point is known to
+    be in a triangle of 6.7e-5: ``2 most / falls``, with the ``most`` of the
+    test above and ``falls`` of ``(1/2 - 1/8) 1e-5``. An edge at 5.5e-5 cuts
+    that, and could take the highest point away. (Points at 1e-4 are past it.)
+
+    The fault: the triangle is not looked at, or is a half as large, or the
+    error of the slopes is left out of ``falls``."""
+    out = _corners(2)[0]
+
+    def found(edge):
+        return ceiling(
+            lambda t: -t, np.zeros(2), np.eye(2), lambda t: out @ t < edge
+        )
+
+    assert found(5.5e-5) is None
+    assert found(6.8e-5) == pytest.approx(1.25e-10, rel=1e-9, abs=0)
 
 
 def test_a_gap_above_the_limit_is_no_proof():
@@ -107,3 +131,61 @@ def test_parts_by_two_measures_are_not_the_best_of_one():
     assert mixed.maximum_check().status == "proven"
     mixed.models["b"] = other.models["b"]
     assert mixed.maximum_check().status == "not known"
+
+
+def _shown(model, proof):
+    """``model`` as a fit that only a proof made with it has settled."""
+    model.maximum, model.maximum_gap = "not proven", None
+    model._proof = proof
+    return model
+
+
+def test_what_the_parts_are_short_by():
+    """The fault: a whole is said to be as close as its best or its worst
+    part, where the gaps add up, or as the nearest of its peaks."""
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
+    for name, gap in (("a", 4e-7), ("b", 5e-7)):
+        _shown(model.models[name], MaximumCheck.proven(gap))
+    answer = model.maximum_check()
+    assert answer.status == "proven" and answer.gap == pytest.approx(9e-7)
+    for name, distance in (("a", 3e-4), ("b", 1e-4)):
+        _shown(model.models[name], MaximumCheck.peak(distance))
+    answer = model.maximum_check()
+    assert (answer.status, answer.distance) == ("peak", 3e-4)
+
+
+def test_a_proof_has_to_allow_every_option(monkeypatch):
+    """The fault: a proof that allows one of a fit's options is asked, though
+    it is not about the other."""
+    entry = ProofEntry("ParametricRegressionModel", "a:b", allows=("fixed",))
+    monkeypatch.setattr(mc, "PROOFS", (entry,))
+    model = sp.WeibullPH.fit(X, [[0], [1], [0], [1], [1], [0]])
+    for options, asked in (
+        (set(), [entry]),
+        ({"fixed"}, [entry]),
+        ({"fixed", "distribution"}, []),
+    ):
+        monkeypatch.setattr(mc, "options_of", lambda model: options)
+        assert list(mc._entries(model, "likelihood")) == asked
+
+
+def test_a_proof_is_not_saved_with_other_parameters():
+    """The fault: it is, and the restored model says that they are proven."""
+    model = _shown(sp.Weibull.fit(X), MaximumCheck.proven(1e-9))
+    again = sp.from_dict(model.to_dict())
+    assert again.maximum_check().status == "proven"
+    model.params = np.array([1.0, 9.0])
+    again = sp.from_dict(model.to_dict())
+    assert again.maximum_check().status != "proven"
+
+
+def test_no_highest_point_by_a_search_is_not_enough():
+    """The fault: "there is none" is said of a regression whose search ended
+    so in doubles, and not from the data."""
+    plain = sp.Weibull.fit(X)
+    regression = sp.WeibullPH.fit(X, [[0], [1], [0], [1], [1], [0]])
+    for model, said in ((plain, True), (regression, False)):
+        model.maximum, model.maximum_gap = "local maximum", None
+        model._no_highest_point = True
+        assert mc._no_highest_point(model) is said
