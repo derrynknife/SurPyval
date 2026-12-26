@@ -23,6 +23,7 @@ two; for the Student-t of two, Theorem 9.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -110,10 +111,15 @@ def total(dims: list, weights: Any, turned: tuple = ()) -> float:
     """``S``, the sum of the rows' powers by weight: ``-inf`` where some row
     cannot be at perfect dependence, ``nan`` where that is open."""
     n = np.asarray(weights, dtype=float)
-    p = powers(dims, turned)[n > 0]
+    p, n = powers(dims, turned)[n > 0], n[n > 0]
     if np.isneginf(p).any():
         return -np.inf
-    return float(n[n > 0] @ p)
+    if np.isnan(p).any():
+        return np.nan
+    # (a refusal hangs on the sign, which a rounded sum of weights that are
+    # not whole can miss)
+    times = np.abs(p).astype(int)
+    return math.fsum(np.repeat(np.copysign(n, p), times))
 
 
 def windowed(dims: list) -> bool:

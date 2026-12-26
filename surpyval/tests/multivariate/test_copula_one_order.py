@@ -26,7 +26,10 @@ from surpyval.multivariate import (
     StudentT,
     Vine,
 )
-from surpyval.multivariate.parametric.copula._perfect import in_one_order
+from surpyval.multivariate.parametric.copula._perfect import (
+    in_one_order,
+    one_from_the_other,
+)
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
@@ -400,3 +403,60 @@ def test_rows_that_touch_the_line_at_a_corner_are_outweighed():
     with fit_anyway():
         assert fit([1, 1, 1, 1])[0] == "no finite maximum"
     assert fit([1, 1, 3, 1])[0] != "no finite maximum"
+
+
+# -- near the line is not on it ----------------------------------------------
+def _sorted_ages():
+    return np.sort(np.random.default_rng(20261226).weibull(1.5, 8) * 10)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", [Clayton, Frank])
+@pytest.mark.parametrize("off", [3e-11, 3e-7])
+def test_a_row_just_off_the_line_of_held_margins(family, off):
+    """The margins are held, so one row that is off the line, however little,
+    makes the likelihood fall to nothing at the end: there is a maximum."""
+    x = _sorted_ages()
+    y = x.copy()
+    y[3] *= 1 + off
+    model = family.fit(np.c_[x, y], margins=[W, W])
+    assert model.maximum != "no finite maximum"
+    assert model.maximum_exists is True
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("sign", [1, -1])
+def test_margins_that_only_their_accuracy_keeps_off_the_line(sign):
+    """One series is the other as its law goes along with: the likeliest
+    margins put every row on the line, and those found nearly."""
+    x = _sorted_ages()
+    LN = sp.LogNormal
+    y = 3.7 * x ** (0.6 * sign)
+    with fit_anyway():
+        model = Frank.fit(np.c_[x, y], margins=[LN, LN])
+        assert model.maximum == "no finite maximum"
+        # laws of two kinds do not go along with it
+        model = Frank.fit(np.c_[x, y], margins=[LN, W])
+    assert model.maximum != "no finite maximum"
+
+
+@pytest.mark.parametrize(
+    "change, sign, same",
+    [
+        (lambda x: x / 3, 1, True),
+        (lambda x: 2 * x**1.7, 1, True),
+        (lambda x: 2 * x**-1.7, -1, True),
+        (lambda x: 2 * x**-1.7, 1, False),
+        (lambda x: x + 1, 1, False),
+        (lambda x: x * (1 + 1e-12 * (x > 5)), 1, False),
+    ],
+)
+def test_one_series_from_the_other(change, sign, same):
+    x = _sorted_ages()
+    data = MultivariateSurpyvalData(np.c_[x, change(x)])
+    models = [sp.LogNormal.from_params([1, 1])] * 2
+    assert one_from_the_other(sign, models, data, 0, 1) is same
+    # and only a law with two like tails is turned over
+    models = [W.from_params([1, 1])] * 2
+    found = one_from_the_other(sign, models, data, 0, 1)
+    assert found is (same and sign > 0)

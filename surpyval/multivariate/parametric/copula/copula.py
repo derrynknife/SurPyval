@@ -1561,8 +1561,8 @@ class Copula:
             for name, value in zip(self.parameter_names, theta)
         )
         margins = (
-            "margins of these families can map one series exactly onto the "
-            "other in them"
+            "margins of these families can map one series onto the "
+            "other in them, as near as a search can tell"
             if joint
             else "the margins map one series exactly onto the other in them"
         )

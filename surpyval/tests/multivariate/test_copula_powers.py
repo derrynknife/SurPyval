@@ -163,3 +163,12 @@ def test_a_turned_family_is_counted_on_its_own_side():
     x, c = np.array([[0.25, 0.75], [0.5, 0.5]]), np.array([[0, 0], [0, 1]])
     with pytest.raises(NoFiniteMaximumError, match="opposite"):
         mv.Clayton.rotated(90).fit(x, c=c, margins=[Itself()] * 2)
+
+
+def test_the_sum_of_weights_that_are_not_whole():
+    # ten times the double 0.1 is a little more than 1, and is lost in a sum
+    # of doubles
+    away = rows([(0.5, 0.5)] * 10 + [(0, 0.3)], [(0.5, 0.5)] * 10 + [(0.3, 1)])
+    n = [0.1] * 10 + [1.0]
+    assert not np.sum(n[:10]) - 1.0 > 0
+    assert _powers.total(away, n) > 0

@@ -52,6 +52,7 @@ none: of three rows, two are on one line.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -195,7 +196,7 @@ def mostly_tied(family: Any, dims: list, weights: Any) -> str | None:
         # (a row at an end of what it says of the other series keeps a
         # chance; a window's mass is at most 1, and divides)
         p = _powers.powers(dims, turned)
-        if n[p > 0].sum() > n[(n > 0) & ~(p >= 0)].sum():
+        if math.fsum(np.r_[n[p > 0], -n[(n > 0) & ~(p >= 0)]]) > 0:
             return "tied" + mark
     return None
 
@@ -220,7 +221,7 @@ def student_t(
     tied = float(n[both][np.abs(u - v) <= _proof._APART].sum())
     opposite = float(n[both][np.abs(u + v - 1.0) <= _proof._APART].sum())
     plain = float(n[both].sum()) - tied - opposite
-    if not plain > max(tied, opposite):
+    if not plain > max(tied, opposite) * (1.0 + _APART):
         return Existence(None, "too few rows observed in both series")
     if params is None or not np.isfinite(params).all():
         return Existence(
@@ -267,6 +268,8 @@ _KINDS = {
 }
 #: Points this near to a line, as a share of their spread, count as on it
 _ON_A_LINE = 1e-9
+#: By what share one sum of weights has to be above another
+_APART = 1e-12
 _BLOCK = 400
 
 
@@ -351,7 +354,7 @@ def joint(family: Any, margins: list, data: Any) -> Existence:
     if not len(y) or not np.isfinite(y).all():
         return Existence(None, "no rows observed in both series")
     most = most_on_a_line(y, n)
-    if n.sum() > 2.0 * most:
+    if n.sum() > 2.0 * most * (1.0 + _APART):
         return Existence(
             True,
             "fewer than half of the rows observed in both series are on any "
