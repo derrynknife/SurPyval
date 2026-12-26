@@ -2106,7 +2106,16 @@ class SerialisableMixin:
         """Set an attribute, and keep a copy of the parameters
         (``PARAMETER_ATTRIBUTES``) that a proof (``maximum_gap``,
         ``_proof``) is about: ``maximum_check`` does not repeat it of
-        parameters that were changed since."""
+        parameters that were changed since. A proof is not about a
+        distribution of the user's own, whatever its name: a fit of one is
+        never ``"verified"``."""
+        if (name == "maximum" and value == "verified") or (
+            name == "maximum_gap" and value is not None
+        ):
+            from surpyval.utils.maximum_check import only_own_laws
+
+            if not only_own_laws(self):
+                value = "not proven" if name == "maximum" else None
         super().__setattr__(name, value)
         if name in _PROOFS:
             self._keep_proven()
@@ -2120,9 +2129,15 @@ class SerialisableMixin:
         own = self.__dict__
         if all(own.get(proof) is None for proof in _PROOFS):
             return
+        from surpyval.utils.maximum_check import same_parameters
+
         kept = {} if anew else dict(own.get("_proven_params") or {})
         for name in names or PARAMETER_ATTRIBUTES:
-            if own.get(name) is not None and name not in kept:
+            if own.get(name) is None:
+                continue
+            # (a coefficient that the data cannot tell is written as nan
+            # later, by the same fit, and is nan from then on)
+            if name not in kept or same_parameters(kept[name], own[name]):
                 kept[name] = copy.deepcopy(own[name])
         own["_proven_params"] = kept
 

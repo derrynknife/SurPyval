@@ -58,6 +58,36 @@ def canonical_name(dist: Any) -> Any:
     return _LOWER.get(dist.lower(), dist)
 
 
+def is_own(dist: Any) -> bool:
+    """Whether ``dist`` is one of SurPyval's own distributions, or processes
+    of events, which are what its theorems are about. A user's subclass, or
+    custom distribution, can have any name, and any density under it. (Of a
+    distribution made of another, a ``Discretize`` or a ``PromotionTime``,
+    both have to be.)
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import is_own
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    >>> is_own(surv.Weibull), is_own(Mine("Weibull"))
+    (True, False)
+    """
+    from surpyval.univariate.parametric.parametric import (
+        is_custom_distribution,
+    )
+
+    module = f"{type(dist).__module__}."
+    ours = module.startswith("surpyval.")
+    if not ours or module.startswith("surpyval.tests."):
+        return False
+    within = (getattr(dist, "dist", None), getattr(dist, "latency", None))
+    return not is_custom_distribution(dist) and all(
+        is_own(inner) for inner in within if inner is not None
+    )
+
+
 def canonical_life_model_name(life_model: Any) -> Any:
     """The canonical name of a life model, or of a life-model name:
     ``"Arrhenius"`` gives ``"Exponential"``, any other name itself."""
