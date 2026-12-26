@@ -102,10 +102,17 @@ def wald_as_computed() -> Iterator[None]:
 
 def has_no_maximum(model: Any) -> bool:
     """Whether the rule acts on ``model``'s Wald bounds: its fit has no
-    finite maximum, and nobody asked for them as computed."""
-    return (
-        getattr(_fit_of(model), "maximum", None) == "no finite maximum"
-        and not _AS_COMPUTED.get()
+    finite maximum, or stopped at a limit short of it, and nobody asked for
+    them as computed."""
+    return ran_off(_fit_of(model)) and not _AS_COMPUTED.get()
+
+
+def ran_off(fit: Any) -> bool:
+    """Whether ``fit`` ended at a limit of its family, where the curvature
+    says nothing of the estimate: with no finite maximum, or short of one
+    that is shown to exist."""
+    return getattr(fit, "maximum", None) == "no finite maximum" or bool(
+        getattr(fit, "_stopped_short", "")
     )
 
 
@@ -262,7 +269,7 @@ def stays_in_every_part(parts: Iterable[Any], name: str, given: dict) -> Any:
     finite maximum."""
     out: Any = True
     for part in parts:
-        if getattr(part, "maximum", None) == "no finite maximum":
+        if ran_off(part):
             out = np.logical_and(out, _stays(part, name, given))
     return out
 
@@ -342,9 +349,12 @@ def _warn(
     advice = f" Use {ways} for this bound." if ways else ""
     if said is not None:
         advice += f" The advice of the fit: {said}."
+    why = "the likelihood of this fit has no finite maximum"
+    if getattr(_fit_of(model), "_stopped_short", ""):
+        why = "this fit did not reach the maximum of its likelihood"
     warnings.warn(
-        f"The Wald bound of {name} is nan{where}: the likelihood of this fit "
-        "has no finite maximum (as its fit warned), and a Wald bound comes "
+        f"The Wald bound of {name} is nan{where}: {why} "
+        "(as its fit warned), and a Wald bound comes "
         f"from the curvature at one.{advice}",
         UserWarning,
         stacklevel=caller_stacklevel(),

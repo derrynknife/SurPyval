@@ -26,13 +26,16 @@ its own words.
 
 import contextlib
 import contextvars
+import functools
 import math
 import re
 import warnings
-from collections.abc import Iterable, Iterator
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any, TypeVar, cast
 
 from surpyval.utils.warnings import caller_stacklevel
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 #: The values of a fitted model's ``maximum``: whether the log-likelihood
 #: it reports is at a maximum (principles 12 and 13), and how that is
@@ -628,6 +631,44 @@ def no_maximum_said() -> "str | None":
     return _SAID.get()
 
 
+#: What a fit asks before it says that there is no finite maximum
+_ASK_FIRST: "contextvars.ContextVar[Callable[[], bool] | None]" = (
+    contextvars.ContextVar("surpyval_ask_first", default=None)
+)
+
+
+def ask_first(exists: Callable[[], bool]) -> None:
+    """Have :func:`warn_no_maximum` say nothing, for the rest of the fit it
+    is called in (:func:`asking_first`), where ``exists()`` is true: where
+    the likelihood is shown to have a highest value after all."""
+    _ASK_FIRST.set(exists)
+
+
+def asking_first(fit: F) -> F:
+    """A decorator of a fit that may call :func:`ask_first`: nothing asked
+    in it, or before it, is asked of another."""
+
+    @functools.wraps(fit)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        token = _ASK_FIRST.set(None)
+        try:
+            return fit(*args, **kwargs)
+        finally:
+            _ASK_FIRST.reset(token)
+
+    return cast(F, wrapper)
+
+
+#: What is known of a fit that stopped short of a best answer that is shown
+#: to exist, by whether another start ended higher
+STOPPED_SHORT = {
+    "level": "There is a best answer, but it is no better than a limit of "
+    "the family to the accuracy of the computer, so these data say little "
+    "about the parameters",
+    "short": "There is a best answer, and this fit stopped short of it",
+}
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -660,7 +701,8 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     No finite maximum: theta runs away. theta means nothing; stop.
     """
     _SAID.set(advice)
-    if _QUIET.get():
+    exists = _ASK_FIRST.get()
+    if _QUIET.get() or (exists is not None and exists()):
         return
     warnings.warn(
         f"No finite maximum: {what}. {consequence}; {advice}.",

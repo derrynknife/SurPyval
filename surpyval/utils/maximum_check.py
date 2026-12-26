@@ -68,6 +68,7 @@ import numpy as np
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import STOPPED_SHORT
 from surpyval.utils.theorems import is_quoting, is_read
 
 #: What a fit can optimise, or solve, with the words for it.
@@ -863,6 +864,11 @@ _STOPPED_SHORT = (
     "this fit stopped short of it, at the limit of its parameters: try "
     "another start (init)"
 )
+_LEVEL = (
+    "it is no better than a limit of the family to the accuracy of the "
+    "computer, where this fit stopped: these data say little about the "
+    "parameters"
+)
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
     "the parameters were changed after the fit, and what was found is not "
@@ -941,7 +947,12 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     answer = _agreed(answer, known)
-    if answer.status == "exists" and model.maximum == "no finite maximum":
+    short = getattr(model, "_stopped_short", "")
+    if answer.status == "exists" and short == "level":
+        answer = replace(answer, why=_both(_LEVEL, answer.why))
+    elif answer.status == "exists" and (
+        short or model.maximum == "no finite maximum"
+    ):
         answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
     return replace(answer, measure=measure)
 
@@ -1232,6 +1243,8 @@ def existence_entry(model: Any) -> dict:
         }
         if proof.params is not None:
             out["maximum_check"]["params"] = _NOT_KEPT
+    if short := getattr(model, "_stopped_short", ""):
+        out["stopped_short"] = short
     try:
         known = existence(model)
     except Exception:
@@ -1312,8 +1325,16 @@ def restore_existence(model: Any, model_dict: dict) -> None:
         )
     proof = model_dict.get("maximum_check")
     check = None if proof is None else _read_check(proof)
+    short = model_dict.get("stopped_short", "")
+    if short and short not in STOPPED_SHORT:
+        raise ValueError(
+            f"The serialised 'stopped_short' must be one of "
+            f"{list(STOPPED_SHORT)}; got {short!r}."
+        )
     try:
         model._read_back = True
+        if short:
+            model._stopped_short = short
         if check is not None:
             model._proof = check
         if exists is not None:

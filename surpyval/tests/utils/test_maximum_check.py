@@ -16,6 +16,7 @@ import surpyval as sp
 from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
@@ -1149,6 +1150,60 @@ def test_every_fitter_tells_a_class_of_the_users_own_apart():
         if not issubclass(kind, (ToldApart, SerialisableMixin))
     }
     assert left == NOT_TOLD_APART
+
+
+#: A chance of failure that hardly rises with age: the best Gompertz is
+#: above a constant one by less than a double can tell
+LEVEL = {"x": [27, 28, 29], "c": [1, -1, 1], "n": [7, 32, 28]}
+#: The default start ends in the Geometric limit, 2e-4 below the best
+SHORT = {
+    "x": [2, 9, 15, 16, 20, 27],
+    "c": [1, 0, 0, 1, 0, 1],
+    "n": [1, 23, 1, 7, 7, 34],
+}
+
+
+def test_no_fit_denies_a_best_answer_that_is_shown_to_exist():
+    with pytest.warns(UserWarning, match="There is a best answer") as said:
+        model = sp.Gompertz.fit(**LEVEL)
+    assert len(said) == 1 and "No finite maximum" not in str(said[0].message)
+    assert "say little about the parameters" in str(said[0].message)
+    assert model.maximum == "unverified" and model.maximum_exists is True
+    assert "no better than a limit" in model.maximum_check().why
+    # its curvature is no better than that of one with no finite maximum
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    for each in (model, copy.deepcopy(model), again):
+        assert each.maximum == "unverified" and each.maximum_exists is True
+        with pytest.warns(UserWarning, match="did not reach the maximum"):
+            assert np.isnan(each.param_cb("rate")).all()
+    saved = {**model.to_dict(), "stopped_short": "by a mile"}
+    with pytest.raises(ValueError, match="'stopped_short' must be one of"):
+        sp.from_dict(saved)
+    # (a refit whose caller reads its label ends as it did)
+    with quiet_maximum_warnings():
+        assert sp.Gompertz.fit(**LEVEL).maximum == "no finite maximum"
+
+
+def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
+    with quiet_maximum_warnings():
+        stopped = sp.BetaGeometric.fit(**SHORT)
+    assert stopped.maximum == "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    assert model.neg_ll() < stopped.neg_ll() - 1e-4
+
+
+def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
+    monkeypatch,
+):
+    monkeypatch.setattr(optimised_fit, "PASSED_CHECKS", ())
+    with pytest.warns(UserWarning, match="this fit stopped short of it"):
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "unverified"
+    assert model.to_dict()["stopped_short"] == "short"
+    assert "stopped short of it" in model.maximum_check().why
 
 
 def _own(name):

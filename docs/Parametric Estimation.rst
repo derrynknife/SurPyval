@@ -1268,7 +1268,11 @@ worth knowing what they are, because they explain the warnings you may see.
    that a limit of the family fits better, or, with an offset or a mixture,
    the likelihood has no highest point), ``'unverified'`` (it warned that it
    is not verifiably a maximum)
-   or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
+   or ``'no finite maximum'`` (it warned "No finite maximum"). Where a fit
+   ends so though a best answer is shown to exist (``model.maximum_exists``),
+   it is made again from other starts. If none ends higher it is
+   ``'unverified'``: the best is then no better than a limit of the family to
+   the accuracy of the computer, and its Wald bounds are ``nan``. A fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
 6. **Proof.** For the common families the fit is then proven to be the

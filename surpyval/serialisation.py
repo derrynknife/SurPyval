@@ -2119,6 +2119,11 @@ class SerialisableMixin:
     #: ``maximum_exists``, with the reason.
     _read_back: bool = False
     _saved_existence: tuple[bool, str] | None = None
+    #: Of a fit that ended at a limit of its family though a best answer is
+    #: shown to exist, a key of ``utils.no_maximum.STOPPED_SHORT``: it is
+    #: "unverified", and its Wald bounds are ``nan`` as those of a fit with
+    #: no finite maximum are (``utils.wald_maximum``).
+    _stopped_short: str = ""
     #: What was proven when the model was fitted by another measure than a
     #: likelihood, of which ``maximum`` does not speak.
     _proof: "MaximumCheck | None" = None
