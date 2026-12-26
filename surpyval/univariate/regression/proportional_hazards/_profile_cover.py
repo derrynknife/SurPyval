@@ -70,6 +70,7 @@ from ._concave_baseline import (
     Rows,
     _best_ends,
     _never_passed,
+    places_do_not_matter,
     rows_of_atoms,
     rows_of_structure,
 )
@@ -479,6 +480,15 @@ def higher_peak(
     return out
 
 
+#: Why nothing is proven of some fits of several causes.
+OTHER_PLACES = (
+    "a failure of another cause may lie in the interval of a failure: the fit "
+    "is sought among baselines that rise at the ages it gives each cause "
+    "(model.innermost_intervals), and one that rises elsewhere in such an "
+    "interval can be better"
+)
+
+
 def maximum_check(model: Any) -> MaximumCheck:
     """``model.maximum_check()`` of an ``IntervalCoxPH`` model, or a ``CoxPH``
     one of the full likelihood, that its fit did not prove. Where a higher
@@ -501,6 +511,10 @@ def maximum_check(model: Any) -> MaximumCheck:
     """
     if model._fit_data is None:
         return MaximumCheck.not_known(NO_DATA)
+    if len(getattr(model, "causes", [None])) > 1:
+        data = model._fit_data
+        if not places_do_not_matter(data.xl, data.xr, data.cause):
+            return MaximumCheck.not_known(OTHER_PLACES)
     found = check(model)
     short = found.value - model.log_likelihood
     if short > PROVEN_WITHIN:

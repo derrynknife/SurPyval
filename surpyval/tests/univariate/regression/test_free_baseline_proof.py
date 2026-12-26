@@ -579,6 +579,9 @@ def test_several_causes_are_not_proven_where_the_places_matter():
     e = np.array([None, *"baaaabb"], dtype=object)
     model = CoxPH.fit(x, Z, c=c, n=n, e=e)
     assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    answer = model.maximum_check()
+    assert answer.status in ("exists", "not known")
+    assert "rises elsewhere" in answer.why
     ages = np.array([4, 8, 14, 18.5, 19, 21, 38])
     better = np.full((2, 7), 1e-300)
     better[0, [1, 3, 6]] = 2e-4, 0.4604, 54.6
