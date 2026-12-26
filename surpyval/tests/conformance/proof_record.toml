@@ -1657,7 +1657,7 @@ just_short = [
 [[row]]
 section = "Parametric regression"
 models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
-data = "Any censoring; or failures and right censored rows with left truncation"
+data = "Any censoring"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
@@ -1675,9 +1675,8 @@ cases = [
 ]
 examples = [
     'sp.PH(sp.Geometric).fit(X, Z=Z, c=C)',
-    'sp.WeibullPH.fit(X, Z=Z, c=C, tl=1)',
 ]
-needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age."
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
 needs_is = "exact"
 just_enough = [
     "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])",
@@ -1688,6 +1687,32 @@ just_short = [
     "sp.WeibullPH.fit([4, 9], Z=[[0], [1]])",
     "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])",
 ]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with every unit looked at once, from one better than every flat law"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
+peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``"
+data = "Failures and right censored rows with left truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+examples = ["sp.WeibullPH.fit(X, Z=Z, c=C, tl=1)"]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age."
+needs_is = "exact"
 
 [[row]]
 section = "Parametric regression"
@@ -1714,6 +1739,16 @@ just_short = [
     "sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
     "sp.LogNormalAFT.fit([4, 9], Z=[[0], [1]])",
 ]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with every unit looked at once, from one better than every flat law"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3"]
+peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3"]
+climb = ["proofs/regressions: Theorem 4"]
+fit = ["proofs/regressions: Theorem 5"]
 
 [[row]]
 section = "Parametric regression"
@@ -1870,6 +1905,158 @@ just_short = ["sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], 
 
 [[row]]
 section = "Parametric regression"
+models = "``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``"
+data = "Any censoring"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/parametric/fitters/concave.py",
+]
+examples = [
+    "sp.PH(sp.Rayleigh).fit(X, Z=Z, c=C)",
+    "sp.AFT(sp.Rayleigh).fit(X, Z=Z, c=C)",
+    "sp.PO(sp.LogLogistic).fit(X, Z=Z, c=C)",
+]
+needs = "No mix of a constant and the covariates (for ``PO(LogLogistic)`` of the log age too, with a factor not below 0) is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed, but one that leaves the age out and is 0 at every row. (A unit that failed between two ages counts as running at the first and found failed by the second.) A group in which nobody failed breaks it. For ``PO(LogLogistic)`` with every unit looked at once, the chance of having failed has to rise with age once the covariates are allowed for."
+needs_is = "exact"
+just_enough = [
+    "sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]])",
+    "sp.PO(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])",
+]
+just_short = [
+    "sp.PH(sp.Rayleigh).fit([7, 4], Z=[[0], [1]], c=[0, 1])",
+    "sp.PO(sp.LogLogistic).fit([7, 4], Z=[[0], [1]])",
+]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with every unit looked at once, from one better than every flat law"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
+peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[[row]]
+section = "Parametric regression"
+models = "``PH(Gompertz)``"
+data = "Failures and right censored rows"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/parametric/fitters/concave.py",
+]
+examples = ["sp.PH(sp.Gompertz).fit(X, Z=Z, c=C)"]
+needs = "No mix of a constant, the age (with a factor not below 0) and the covariates is 0 at every failure and at most 0 at every unit still running, but one that leaves the age out and is 0 at every row. One failure age in each group breaks it, and so does a group in which nobody failed."
+needs_is = "exact"
+just_enough = ["sp.PH(sp.Gompertz).fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = ["sp.PH(sp.Gompertz).fit([7, 4], Z=[[0], [1]])"]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 7"]
+peaks = ["proofs/regressions: Theorem 7"]
+climb = ["proofs/regressions: Theorem 7"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[[row]]
+section = "Parametric regression"
+models = "``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``"
+data = "Any censoring"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "covariates that only name groups"
+where = ["univariate/regression/_grouped_ages.py"]
+cases = ["NormalAFT", "GumbelAFT", "LogisticAFT"]
+examples = [
+    "sp.NormalAFT.fit([-4, 7, 9, 3], Z=[[0], [0], [1], [1]])",
+    "sp.AFT(sp.GumbelLEV).fit([4, 7, 9, 3], Z=[[0], [0], [1], [1]], c=[0, 0, 0, -1])",
+]
+needs = "With covariates that only name groups, and a failure at a known age in each: the rows are not all explained by one age in each group, these ages all above 0 or all below it; and no group is explained by the age 0. (An age explains a group if every failure is at it, nobody ran beyond it and nobody was found failed before it.) With a covariate that is a measurement nothing is known."
+needs_is = "exact"
+just_enough = ["sp.NormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = ["sp.NormalAFT.fit([7, 4], Z=[[0], [1]])"]
+peaks = "one"
+peaks_on = "for data that are fitted, with covariates that only name groups and a failure at a known age in each"
+climb = "yes"
+climb_on = "from any start, on those data"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 8"]
+peaks = ["proofs/regressions: Theorem 8"]
+climb = ["proofs/regressions: Theorem 8"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullPO``, ``LogNormalPO``, ``ExponentialPO``, ``NormalPO``, ``GumbelPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``"
+data = "Any censoring, with a failure at a known age"
+measure = "likelihood"
+exists = "depends"
+exists_on = "data shown to have none are refused; where the data do not say, ``model.maximum_check()`` can"
+proven = "no"
+on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
+peak = "no"
+where = [
+    "univariate/regression/_data_say.py",
+    "univariate/regression/_baseline_cover.py",
+    "univariate/regression/_no_maximum.py",
+]
+cases = ["WeibullPO", "LogNormalPO", "ExponentialPO", "NormalPO", "GumbelPO"]
+needs = "Two different ages, no covariate that is a mix of a constant and the others, and no way out: no function of the age that never falls, together with a mix of the covariates, is 0 at every failure at a known age, at most 0 at every unit still running and at least 0 at every one found failed. (A unit that failed between two ages is both; one still running before anything failed is left out, and so is one found failed after all else.) A failure among the units with every covariate at 0, and ages of the groups that overlap, go far towards it."
+needs_is = "enough"
+none_where = "The function of the age is a constant or 0: the covariates alone separate the units."
+just_enough = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [1], [0]])"]
+just_short = ["sp.LogNormalPO.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+peaks = "more than one"
+peaks_on = "for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 9", "proofs/regressions: Theorem 10"]
+peaks = ["proofs/regressions: Theorem 16"]
+fit = ["proofs/regressions: Theorem 15"]
+
+[[row]]
+section = "Parametric regression"
+models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
+data = "Any censoring, with a failure at a known age"
+measure = "likelihood"
+exists = "depends"
+exists_on = "where the data do not say, ``model.maximum_check()`` can"
+proven = "no"
+on_request = "any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say)"
+peak = "no"
+where = [
+    "univariate/regression/_data_say.py",
+    "univariate/regression/_baseline_cover.py",
+    "univariate/regression/_no_maximum.py",
+]
+cases = ["LogNormalPH", "NormalPH", "LogisticPH"]
+needs = "What the odds models above need, and that the units which failed at the first age are not set apart by their covariates. In numbers, for every ``e`` below 1: add ``e`` to a mix of the covariates at the first age at which a unit failed or was found failed, and 1 at every later one, the mix chosen so that no failure and no unit still running is above 0. The least that the sum over the failures, and over the units found failed that are below 0, of how far they are below 0 can be, times 2 for a Normal or LogNormal baseline and 1 for the others, is more than the smaller of 1 and ``1 - e`` times the number of failures at the first age. Less for some ``e`` means no upper limit."
+needs_is = "enough"
+none_where = "That sum is less than the number of failures at the first age: the likelihood then has no upper limit, as the baseline tightens about that age. Or the covariates alone separate the units."
+just_enough = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [1], [0]])"]
+just_short = [
+    "sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.LogisticPH.fit([1, 5, 6, 7, 8], Z=[[0], [1], [1.1], [1], [1.1]])",
+]
+peaks = "more than one"
+climb = "no"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 10", "proofs/regressions: Theorem 11", "proofs/regressions: Theorem 12"]
+fit = ["proofs/regressions: Theorem 15"]
+
+[[row]]
+section = "Parametric regression"
 models = "The other proportional hazards, accelerated failure time and proportional odds models"
 data = "Any"
 measure = "likelihood"
@@ -1878,22 +2065,11 @@ exists_on = "data shown to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = [
-    "LogNormalPH",
     "GammaPH",
-    "NormalPH",
-    "LogisticPH",
-    "NormalAFT",
-    "GumbelAFT",
-    "LogisticAFT",
-    "WeibullPO",
-    "LogNormalPO",
-    "ExponentialPO",
     "GammaPO",
-    "NormalPO",
-    "GumbelPO",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
-just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+just_short = ["sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
@@ -4910,14 +5086,14 @@ state = "Condition checked, and a formula"
 [[line]]
 table = "covariates"
 models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
-needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*"
-state = "Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open"
+needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5; proofs/regressions: Theorem 6]]): any censoring. Failures and running units with left truncation: condition checked, fit argued. Other truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``"
-needs = "As above. *Exact, argued.*"
-state = "Condition checked, fit argued: any censoring. Truncation: open"
+needs = "As above. *Exact.*"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5]]): any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
@@ -4942,6 +5118,30 @@ table = "covariates"
 models = "``GammaAFT``, and ``AcceleratedLife`` of a Gamma"
 needs = "*None* where there is such a direction"
 state = "Fit argued on failures only, and on any censoring with the shape ``fixed``. Else open"
+
+[[line]]
+table = "covariates"
+models = "``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``; ``PH(Gompertz)``"
+needs = "As above. *Exact.*"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 6; proofs/regressions: Theorem 7]]): any censoring; for the Gompertz failures and running units. Else open"
+
+[[line]]
+table = "covariates"
+models = "``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``"
+needs = "With covariates that only name groups, and a failure in each: no age in each group, all above 0 or all below it, explains every row, and the age 0 explains no group. *Exact.*"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 8]]) for such covariates. With a measured covariate: open"
+
+[[line]]
+table = "covariates"
+models = "``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``"
+needs = "A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*"
+state = "Known from the data ([[proofs/regressions: Theorem 9; proofs/regressions: Theorem 10]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Truncation: open"
+
+[[line]]
+table = "covariates"
+models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
+needs = "As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say"
+state = "Known from the data ([[proofs/regressions: Theorem 10; proofs/regressions: Theorem 11; proofs/regressions: Theorem 12]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``\"local maximum\"``. Truncation: open"
 
 [[line]]
 table = "covariates"

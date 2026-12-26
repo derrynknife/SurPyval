@@ -120,6 +120,11 @@ _LOG_CONCAVE = (
 )
 
 
+#: The baselines with one parameter, the log of a rate that a linear
+#: predictor adds to (a Rayleigh's: that of the squared age).
+_ONE_RATE = ("Exponential", "Rayleigh")
+
+
 def refusal_wanted() -> bool:
     """Whether data with no maximum are to be refused: not inside
     :func:`~surpyval.utils.no_maximum.fit_anyway`, nor where the caller
@@ -240,6 +245,20 @@ def truncated_answer(rows: Rows, model: Model) -> Proof | None:
     return windowed_proof(model, rows) if rows.windows else None
 
 
+#: A Gompertz's proportional hazards, on failures and running units watched
+#: from the start. The log hazard is ``w = a + s x + gamma'Z``, with a shape
+#: ``s`` of either sign, and the log-likelihood the failures' ``w`` less the
+#: integral of ``exp(w)`` over each unit's time: concave. Along a direction
+#: ``(da, ds, dgamma)`` it never falls only if ``dw`` is 0 at each failure
+#: and at most 0 over all of each unit's time. With ``ds >= 0`` that is so
+#: where it is at most 0 at the end of the time, which is what
+#: ``no_maximum_proof`` looks for with the age itself for ``y``. With ``ds <
+#: 0`` a failure's ``dw`` would be above 0 before it. And such a direction
+#: raises it, as the integral falls. Without one there is a maximum.
+#: (Held coefficients only add a number to each ``w``.)
+_GOMPERTZ_WATCHED = Model(True, True, False, True, concave=True)
+
+
 def _model_of(
     kind: str, name: str, fitter: Any, fixed: dict, rows: Rows
 ) -> Model:
@@ -253,6 +272,10 @@ def _model_of(
         names[i] in fixed for i in entry[0]
     )
     free = constant and not any(name in fixed for name in names)
+    if free and (kind, name) == (PROPORTIONAL_HAZARD, "Gompertz"):
+        watched = not rows.windows and not np.any(rows.has_high & ~rows.exact)
+        if watched:
+            return _GOMPERTZ_WATCHED
     given = any(value != 0 for key, value in fixed.items())
     link = _LINEAR.get((kind, name))
     spread = free and (link is not None or name == _SPLINE)
@@ -273,7 +296,7 @@ def _model_of(
         and not given
         and (
             link is not None
-            or (name == "Exponential" and kind != PROPORTIONAL_ODDS)
+            or (name in _ONE_RATE and kind != PROPORTIONAL_ODDS)
         ),
         link=link,
     )

@@ -84,6 +84,8 @@ from .count_rows import continuous_law
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
 _ANY = _WATCHED | {"left", "interval"}
+#: The same, for the regressions' own modules.
+ANY_CENSORING = _ANY
 _ENTRY = frozenset({"entry"})
 _WINDOWS = _ENTRY | {"end"}
 
@@ -421,14 +423,18 @@ _REGRESSIONS = {
     ("Proportional Hazard", "Weibull_"),
     ("Proportional Hazard", "Exponential_"),
     ("Proportional Hazard", "Gumbel_"),
+    ("Proportional Hazard", "Gompertz_"),
+    ("Proportional Hazard", "Rayleigh_"),
     ("Proportional Hazard", "DiscreteWeibull_"),
     ("Proportional Hazard", "Geometric_"),
     ("Accelerated Failure Time", "Weibull_"),
     ("Accelerated Failure Time", "Exponential_"),
+    ("Accelerated Failure Time", "Rayleigh_"),
     ("Accelerated Failure Time", "LogNormal_"),
     ("Accelerated Failure Time", "LogLogistic_"),
     ("Accelerated Failure Time", "Gamma_"),
     ("Proportional Odds", "Logistic_"),
+    ("Proportional Odds", "LogLogistic_"),
     # (covariates on the life alone)
     ("Distributional", "Weibull_"),
     ("Distributional", "Exponential_"),
@@ -455,6 +461,14 @@ _LOG_COUNT_RATE = _LOG_RATE._replace(
     back=lambda t: np.array([-np.expm1(-np.exp(t[0]))]),
     held={0: lambda v: ((1.0,), onp.log(-onp.log1p(-v)))},
 )
+#: A Rayleigh in the log of ``1 / (2 sigma^2)``, the rate of the Exponential
+#: that the squared age has. A linear predictor adds to it, twice where it
+#: multiplies the age.
+_LOG_SQUARE_RATE = _LOG_RATE._replace(
+    to=lambda p: np.array([-np.log(2.0) - 2.0 * np.log(p[0])]),
+    back=lambda t: np.array([np.exp(-0.5 * (t[0] + np.log(2.0)))]),
+    held={0: lambda v: ((1.0,), -onp.log(2.0) - 2.0 * onp.log(v))},
+)
 #: The baselines of one parameter. With late entry a failure on count ``k``
 #: that entered after ``t`` is ``log(1 - exp(-r))`` less ``r (k - 1 - t)``
 #: at the rate ``r``: concave in ``log r`` too.
@@ -463,6 +477,7 @@ _LOG_RATES = {
     for family, each in (
         ("Exponential_", _LOG_RATE),
         ("Geometric_", _LOG_COUNT_RATE),
+        ("Rayleigh_", _LOG_SQUARE_RATE),
     )
 }
 #: A Gamma's shape ``k`` and ``k`` times the log of its mean, which a linear

@@ -1,0 +1,84 @@
+"""A distribution of the user's own with the name of one of SurPyval's: no
+theorem on ours is asked of it, and no formula of ours moves its baseline."""
+
+import warnings
+
+import autograd.numpy as anp
+import numpy as np
+import pytest
+
+import surpyval as surv
+
+
+def _mine(name):
+    """A Weibull whose shape is ``2 b / (1 + b)``, so below 2 for every
+    ``b``, called ``name``."""
+    base = type(surv.Weibull)
+
+    class Mine(base):
+        __module__ = "users_own"
+
+        def Hf(self, x, alpha, beta):
+            return base.Hf(self, x, alpha, 2 * beta / (1 + beta))
+
+        def hf(self, x, alpha, beta):
+            return base.hf(self, x, alpha, 2 * beta / (1 + beta))
+
+        def sf(self, x, *params):
+            return anp.exp(-self.Hf(x, *params))
+
+        def ff(self, x, *params):
+            return 1 - self.sf(x, *params)
+
+        def df(self, x, *params):
+            return self.hf(x, *params) * self.sf(x, *params)
+
+        def log_hf(self, x, *params):
+            return anp.log(self.hf(x, *params))
+
+        def log_sf(self, x, *params):
+            return -self.Hf(x, *params)
+
+        def log_ff(self, x, *params):
+            return anp.log(self.ff(x, *params))
+
+        def log_df(self, x, *params):
+            return self.log_hf(x, *params) - self.Hf(x, *params)
+
+    own = Mine.__new__(Mine)
+    own.__dict__.update(surv.Weibull.__dict__)
+    own.name = name
+    return own
+
+
+def _fit(kind, name, x, Z):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = getattr(surv, kind)(_mine(name)).fit(x, Z)
+    return model, [str(w.message) for w in caught]
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+def test_it_is_not_refused_by_a_theorem_on_ours(kind):
+    """The covariate explains every age: a shape without a limit closes on
+    them, and one that stays below 2 cannot."""
+    x, Z = [2, 4, 8, 2, 4, 8], [0, 1, 2, 0, 1, 2]
+    with pytest.raises(ValueError, match="one law reproduce every failure"):
+        getattr(surv, kind)(surv.Weibull).fit(x, Z)
+    model, said = _fit(kind, "Weibull", x, Z)
+    other, as_said = _fit(kind, "Mine", x, Z)
+    assert model.neg_ll() == pytest.approx(other.neg_ll(), abs=1e-6)
+    assert model.maximum == other.maximum and len(said) == len(as_said)
+    assert model.maximum_exists is None
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH", "PO"])
+def test_the_name_changes_nothing(kind):
+    """The Weibull's formula for the scale at ``Z = 0`` was used of it, and
+    the proportional hazards fit refused."""
+    x = [2.0, 4.0, 8.0, 3.0, 5.0, 9.0, 3.5, 14.0, 1.2, 6.0]
+    Z = np.array([0, 1, 1, 0, 1, 0, 1, 0, 1, 0]) + 3.0
+    model, _ = _fit(kind, "Weibull", x, Z)
+    other, _ = _fit(kind, "Mine", x, Z)
+    np.testing.assert_array_equal(model.params, other.params)
+    assert model.maximum == other.maximum

@@ -380,6 +380,9 @@ class ParametricRegressionModel(
     #: the data has no highest point (``no_maximum.state_of_checks``): some
     #: ``Distributional`` fits.
     _no_highest_point: bool = False
+    #: Parameters with a higher likelihood that the fit knows of and passed
+    #: over; not saved.
+    _higher_point: "npt.NDArray | None" = None
     #: The most the log-likelihood can be below its maximum, over every
     #: parameter value, where that is proven (at most 1e-6, or 1e-6 times
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
@@ -617,6 +620,8 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        if self._no_highest_point:
+            out["no_highest_point"] = True
         out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
@@ -895,6 +900,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
@@ -1395,7 +1401,21 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
-        if self._no_highest_point:
+        if self._no_highest_point and self.kind == PROPORTIONAL_HAZARD:
+            out += (
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data:"
+                "\n                      the covariates set the first "
+                "failures apart, and it"
+                "\n                      rises without limit as the baseline "
+                "closes on their age."
+                "\n                      These are the usual estimates. To be "
+                "sure of a best fit"
+                "\n                      use another baseline, hold a "
+                "parameter with fixed=, or"
+                "\n                      use CoxPH."
+            )
+        elif self._no_highest_point:
             out += (
                 "\nMaximum             : local. The likelihood has no "
                 "highest point for this data:"

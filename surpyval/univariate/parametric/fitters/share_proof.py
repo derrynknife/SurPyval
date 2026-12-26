@@ -241,6 +241,8 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
     "Exponential_": ("smallest", True, _rate, _rate_back),
     "Rayleigh_": ("smallest", True, _rayleigh, _rayleigh_back),
 }
+#: The same, for the regressions' own modules.
+POSITION_AND_SPREAD = _FAMILIES
 
 
 # -- the log-likelihood ------------------------------------------------------
