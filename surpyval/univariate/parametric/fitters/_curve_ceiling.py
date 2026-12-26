@@ -27,12 +27,18 @@ The ages on the law's own scale, as doubles, are taken for the data.
 """
 
 from collections.abc import Callable, Sequence
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric.fitters._one_curve import Curve, follow
+from surpyval.univariate.parametric.fitters._one_curve import (
+    Curve,
+    curve_of,
+    follow,
+    likelihood,
+    member_at,
+)
 from surpyval.utils.enclosures import (
     Iv,
     _choose,
@@ -348,12 +354,13 @@ def _chi(v: Array) -> "tuple[Array, Array]":
 
 def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     """The least that minus the second derivative in ``k`` is over the strips,
-    for ``k`` in units of the line's from ``1 - far`` to ``1 + far``. In those
-    units it is the count of the failures in no shut window over ``k^2``, and
-    for each shut window :func:`_chi` over ``k^2``, less the same for a range.
-    """
+    for ``k`` in units of the line's from ``1 - far``, or 0, to ``1 + far``. In
+    those units it is the count of the failures in no shut window over ``k^2``,
+    and for each shut window :func:`_chi` over ``k^2``, less the same for a
+    range."""
     _, across, window = sizes
-    up, down = Iv(1.0 + far[:, None]), Iv(1.0 - far[:, None])
+    up = Iv(1.0 + far[:, None])
+    down = Iv(np.maximum(1.0 - far[:, None], 0.0))
     failed = side.exact + side.across.there
     # (a shut window is of a unit that failed)
     alone = float(np.sum(side.n * failed) - np.sum(side.n * side.window.there))
@@ -398,8 +405,8 @@ def _better(side: Side, sizes: "Sequence[Iv]", off: Iv) -> Array:
         top = (Iv(slope).square() / (2.0 * some)).hi
         out = np.where(holds, np.minimum(out, top), out)
         # Again with a range that is as wide as need be
-        far = np.where(bend > 0, np.minimum(2.0 * reach, 1.0), far * 0.1)
-        far = np.maximum(far, 1e-12)
+        far = np.where(bend > 0, 2.0 * reach, 0.1 * far)
+        far = np.clip(far, 1e-12, 1e6)
     return out
 
 
@@ -728,6 +735,10 @@ def prove(
             done = tops < aim
             top = max(top, float(np.max(tops[done], initial=-np.inf)))
             lo, hi = lo[~done], hi[~done]
+            if len(lo):
+                found = follow(curve, sign * 0.5 * (lo + hi)).value
+                if np.max(found) > aim:
+                    return Proof(None, "another member is higher", work)
             if np.any(hi - lo <= 1e-12 * hi):
                 return Proof(None, "a strip could not be settled", work)
             part = np.linspace(lo, hi, _CUT + 1)
@@ -738,3 +749,18 @@ def prove(
 
 #: Strips that nearly every proof looks at
 _FEWEST = 40
+
+
+def ceiling_above(
+    dist: Any, data: Any, params: npt.ArrayLike, neg_ll: float, most: int
+) -> Proof:
+    """How far any member of ``dist`` can be above the fit ``params``, whose
+    negative log-likelihood is ``neg_ll``, on truncated ``data``
+    (:func:`prove`)."""
+    curve = curve_of(dist, data)
+    if curve is None:
+        return Proof(None, "no ceiling is known for this family", 0)
+    b, log_k = member_at(curve, params)
+    # (far out the two are apart by the rounding of either)
+    level = min(-neg_ll, float(likelihood(curve, b, log_k)[0]))
+    return prove(curve, level, b, most=most)

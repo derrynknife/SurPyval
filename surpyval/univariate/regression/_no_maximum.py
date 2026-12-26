@@ -22,7 +22,6 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric._other_peaks import as_a_start
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
@@ -1196,11 +1195,7 @@ def baseline_start(
     at one age. Where some units never fail (``cured``) those still running
     say nothing against it, whatever their ages, where a failure's age is
     known."""
-
-    def fit(data: Any, **kwargs: Any) -> Any:
-        with as_a_start():
-            return dist._fit_from_surpyval_data(data, **kwargs)
-
+    fit = dist._fit_from_surpyval_data
     own = getattr(dist, "param_map", {})
     held = {key: v for key, v in (held or {}).items() if key in own}
     gathers = gathers and not held

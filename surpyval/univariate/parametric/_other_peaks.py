@@ -7,14 +7,12 @@ They are found for the families whose likelihood has one best second parameter
 at each value of the first (:mod:`.fitters._one_curve`)."""
 
 import warnings
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.stats import chi2
+from scipy.special import chdtri
 
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -24,21 +22,6 @@ from .fitters._one_curve import Top, others
 
 #: The level of the region that a peak is told of within, at the fit.
 _LEVEL = 0.95
-
-
-#: Whether the fits now made are only starts of another (:func:`as_a_start`).
-_A_START: ContextVar[bool] = ContextVar("a_start_of_a_fit", default=False)
-
-
-@contextmanager
-def as_a_start() -> Iterator[None]:
-    """For the fits that only give another fit its start: nothing is said of
-    their own likelihood's other peaks, as it is not the user's model."""
-    token = _A_START.set(True)
-    try:
-        yield
-    finally:
-        _A_START.reset(token)
 
 
 class OtherPeak(NamedTuple):
@@ -58,21 +41,25 @@ class OtherPeak(NamedTuple):
 
 
 def other_peaks_of(
-    maximum: str, results: dict, n: Any, w: Any
+    dist: Any, model: Any, results: dict
 ) -> "tuple[OtherPeak, ...]":
     """The peaks found (``results["_peaks"]``, taken out) that the fit of
-    ``results`` is not at; none where it has no ``maximum``. How far they are
-    below it is of the log-likelihood with the weights ``w`` as given, as
-    ``neg_ll()`` is."""
+    ``results`` is not at; none where it has no maximum. How far they are below
+    it is by the package's own log-likelihood, with the weights as given, as
+    ``neg_ll()`` is. One that is no lower is not listed: the fit is no peak
+    above it."""
     peaks: "list[Top]" = results.pop("_peaks", None) or []
-    if not peaks or maximum == "no finite maximum":
+    if len(peaks) < 2 or model.maximum == "no finite maximum":
         return ()
-    level = -float(results["_neg_ll"])
-    unit = mean_weight(n, w)
-    return tuple(
-        OtherPeak(one.params, (level - one.log_likelihood) * unit)
-        for one in others(peaks, results["params"], level)
-    )
+    data, level = model.surv_data, -float(results["_neg_ll"])
+    unit = mean_weight(data.n, data.w)
+    out = []
+    with np.errstate(all="ignore"):
+        for one in others(peaks, results["params"], level):
+            own = -float(dist._neg_ll_func(data, *one.params, 0.0, 0.0, 1.0))
+            if own < level:
+                out.append(OtherPeak(one.params, (level - own) * unit))
+    return tuple(sorted(out, key=lambda one: one.below))
 
 
 def in_words(names: Any, params: Any) -> str:
@@ -109,11 +96,11 @@ def warn_of_a_near_one(
     from the fit's: within the likelihood-ratio region of all the parameters
     at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
     a peak, in their order."""
-    if not model.other_peaks or maximum_warnings_quiet() or _A_START.get():
+    if not model.other_peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
-    region = float(chi2.ppf(_LEVEL, len(names)))
+    region = float(chdtri(len(names), 1.0 - _LEVEL))
     near = [p for p in model.other_peaks if 2.0 * p.below < region]
     if not near:
         return
@@ -167,7 +154,7 @@ def warn_if_left_out(
     tail = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
     if not 0 < tail < 1:
         return
-    region = float(chi2.ppf(1.0 - tail, 1))
+    region = float(chdtri(1, tail))
     ends = np.asarray(bounds, dtype=float)
     pair = bound == "two-sided"
     ends = ends.reshape(-1, 2 if pair else 1)
