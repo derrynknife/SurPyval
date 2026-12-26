@@ -166,11 +166,11 @@ def shared_histories(
 
 #: The clusters up to which a proof is made at every fit, by the frailty.
 #: The rule is that it takes at most a fifth of the rest of the fit's time or
-#: so, in nine fits of ten: up to these it was 0.15 to 0.22. A log-normal's needs an
-#: integral to each cluster (0.25 with 50 clusters), and an inverse Gaussian's
-#: fit is the quickest of the three (0.23 or more from 10 clusters on). With
-#: more clusters only a proof of a few ceilings is made (one of no frailty,
-#: mostly), and :func:`check_shared` makes the rest.
+#: so, in nine fits of ten: up to these it was 0.15 to 0.22. A log-normal's
+#: needs an integral to each cluster (0.25 with 50 clusters), and an inverse
+#: Gaussian's fit is the quickest of the three (0.23 or more from 10 clusters
+#: on). With more clusters only a proof of a few ceilings is made (one of no
+#: frailty, mostly), and :func:`check_shared` makes the rest.
 _AT_A_FIT = {"gamma": 100, "lognormal": 25, "inverse_gaussian": 8}
 _FEW = 8
 
