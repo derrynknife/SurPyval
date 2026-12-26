@@ -194,4 +194,4 @@ def test_the_page_has_every_theorem_named():
     assert len(named) == 24
     for theorem in named:
         number = theorem.rsplit(" ", 1)[1]
-        assert f"**Theorem {number}" in text
+        assert f"**Theorem {number}." in text

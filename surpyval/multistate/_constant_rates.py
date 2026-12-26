@@ -228,9 +228,9 @@ def has_maximum(data: Any, design: Any = None) -> "tuple[bool | None, str]":
             sums = _two_way_shares(data)
             if sums is not None:
                 return sums < 1.0, f"the shares seen to move add to {sums:g}"
-            gaps = _two_way_proof.gaps_of(data)
-            if gaps is not None and not len(data.cuts):
-                exists = _two_way_proof.has_maximum(gaps)
+            two = _two_way_proof.gaps_of(data)
+            if two is not None and not len(data.cuts):
+                exists = _two_way_proof.has_maximum(two)
                 return exists, "as the ceilings on the likelihood show"
         return None, "the unit can go on from a state it has moved into"
     gaps = GapRows(data)
@@ -927,5 +927,6 @@ def lives_of(model: Any) -> "tuple[list, tuple] | None":
         into, n = data.h, data.n
     if model.clock == "reset":
         x, since = x - since[:, None], np.zeros(c.size)
-    names = np.where(c == 1, None, into.astype(object))
+    names = into.astype(object)
+    names[c == 1] = None
     return [int(k) for k in to], (x, c, n, names, since)

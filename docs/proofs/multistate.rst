@@ -287,7 +287,7 @@ So rates that give the shares seen are best, and a fit is short of the best by a
 it is short of that sum. This says nothing where no rates give the shares: then the ceiling
 is above every member.
 
-**Theorem 7 (no way back).** *Suppose that no state can be come back to, that the rates are
+**Theorem 7.** (No way back.) *Suppose that no state can be come back to, that the rates are
 the same for every unit at every time, and that no time of a move is known. If every state
 that is left, and that a unit can have been in, was seen at some visit that is not its unit's
 first, there is a best answer.*
@@ -331,7 +331,7 @@ before. :math:`\blacksquare`
 The condition is enough, and not needed: a move that is never made out of a state that nobody
 stayed in can have the rate 0, for one. The next theorem has a part of the other half.
 
-**Theorem 8 (a state seen only at first visits, or not at all).** *Let the state* :math:`r`
+**Theorem 8.** (A state seen only at first visits, or not at all.) *Let the state* :math:`r`
 *be left only for final states, let no visit but a unit's first have seen it, and let no move
 into the states it is left for have a known time. Let* :math:`p` *be the last period at the end
 of whose gaps a unit can have been in one of those states after being in* :math:`r`. *(Without
@@ -459,7 +459,7 @@ and :math:`n_{11} n_{22} > n_{12} n_{21}` is :math:`\hat p + \hat q < 1`.
 (c) Then :math:`B = 0`, a chance of 1 for every gap, and that of a unit that moved is at most
 :math:`F < 1` at any rates. Use (a). :math:`\blacksquare`
 
-**Theorem 11 (no limit to the number of peaks).** *For every* :math:`J` *there are visits of two states,
+**Theorem 11.** (No limit to the number of peaks.) *For every* :math:`J` *there are visits of two states,
 of* :math:`J + 1` *lengths of gap, with a best answer and at least* :math:`J + 1` *peaks. And there are
 visits of two lengths with two different best answers.*
 
@@ -502,7 +502,7 @@ limit for large :math:`s`. :math:`\blacksquare`
 So a climb can stop at a lower peak: that it reaches the best answer from any start is *false* for gaps of several
 lengths. For gaps of one length it is true by Theorem 9, in the chances :math:`(p, q)`.
 
-**Theorem 12 (the fit in hand).** *Let* :math:`0 < s_0 < s_1 < \infty`, :math:`s_m` *the middle, and
+**Theorem 12.** (The fit in hand.) *Let* :math:`0 < s_0 < s_1 < \infty`, :math:`s_m` *the middle, and
 let* :math:`F_t(s) = 1 - e^{-s t}`. *For every* :math:`\pi` *and every* :math:`s` *from* :math:`s_0` *to*
 :math:`s_1`, :math:`\ell(s, \pi)` *is at most the larger of the two numbers, for* :math:`e = 0` *and* :math:`1`,
 
@@ -532,7 +532,7 @@ within that of the best. The range without end is asked to be *below* the fit; a
 others, which are closed. So there is a best answer. Rounding is allowed for by 100 units in the last place of the
 number of units and the log-likelihood together: an estimate, not a bound proven step by step.
 
-**Theorem 13 (none).** *Let* :math:`0 < \hat\pi < 1`, :math:`S > 0` *and* :math:`\delta > 0` *with* :math:`0 < \hat\pi - \delta`
+**Theorem 13.** (None.) *Let* :math:`0 < \hat\pi < 1`, :math:`S > 0` *and* :math:`\delta > 0` *with* :math:`0 < \hat\pi - \delta`
 *and* :math:`\hat\pi + \delta < 1`, *and let* :math:`\bar c_t` *be the larger of* :math:`c_t(\hat\pi \pm \delta)`. *There is no
 best answer if*
 
@@ -570,7 +570,7 @@ and after it was seen in the second: there with :math:`e^{-\mu t}`, in the last 
 
 When there is a best answer is in Theorems 7 and 8.
 
-**Theorem 14 (more than one peak).** *Let the only moves be from healthy to ill and from ill to dead, and let* :math:`n` *units be
+**Theorem 14.** (More than one peak.) *Let the only moves be from healthy to ill and from ill to dead, and let* :math:`n` *units be
 seen healthy, and then only their deaths, at the known times* :math:`t_1, \dots, t_n` *later. There is a best answer. If*
 :math:`\sum t_i^2 / n > 1.5 \, (\sum t_i / n)^2`, *there are at least two, equally good.*
 
@@ -602,7 +602,7 @@ at some finite rates, and the points as good as those are a closed and bounded s
 The ages 1 and 7 are such data. The most peaks that visits to these states can have is *not known*. A climb can so end in either of
 two; which, is by the start.
 
-**Theorem 15 (a box of finite values).** *Let* :math:`c = (\lambda_c, \mu_c, p_c)` *be the middle of a box in the parameters, with the half widths*
+**Theorem 15.** (A box of finite values.) *Let* :math:`c = (\lambda_c, \mu_c, p_c)` *be the middle of a box in the parameters, with the half widths*
 :math:`r_1, r_2, r_3`, *every chance that is asked for above 0 at* :math:`c`. *In the box* :math:`\ell` *is at most* :math:`\ell(c) + \sum_i
 |\partial_i \ell(c)| \, r_i` *and, for each unit,*
 
@@ -643,7 +643,7 @@ lowest rates and :math:`g_1` at the highest; :math:`|k''| \le t (2 + \lambda_1 t
 :math:`g` brings a factor of at most :math:`t` under the integral, :math:`|\phi_{\lambda\lambda}| \le \mu_1 (2 t + \lambda_1 t^2) g_0`, :math:`|\phi_{\mu\mu}|
 \le \lambda_1 (2 t + \mu_1 t^2) g_0` and :math:`|\phi_{\lambda\mu}| \le (1 + \lambda_1 t)(1 + \mu_1 t) g_0`.
 
-**Theorem 16 (any box).** *For* :math:`\lambda_0 \le \lambda \le \lambda_1`, :math:`\mu_0 \le \mu \le \mu_1`, :math:`p_0 \le p \le p_1`, *with ends
+**Theorem 16.** (Any box.) *For* :math:`\lambda_0 \le \lambda \le \lambda_1`, :math:`\mu_0 \le \mu \le \mu_1`, :math:`p_0 \le p \le p_1`, *with ends
 that can be 0 or infinite,*
 
 - :math:`e^{-\lambda t} \le e^{-\lambda_0 t}`, :math:`e^{-\mu t} \le e^{-\mu_0 t}`, :math:`1 - e^{-\mu t} \le 1 - e^{-\mu_1 t}`;
@@ -766,7 +766,7 @@ and one in a window from a cause not known, :math:`\prod_j S_j(y_1) - \prod_j S_
 *The rows of the cause* :math:`k` *alone* are: its own failures, as they are, and every other unit as still running, at its known age, or at the age at which its window
 opened.
 
-**Theorem 19 (enough).** *There is a best answer if for each cause* :math:`k`
+**Theorem 19.** (Enough.) *There is a best answer if for each cause* :math:`k`
 
 - *with a given slope: some row alone knows its unit to have been running for some time, and there is a failure from* :math:`k`;
 - *with a slope of its own: a failure from* :math:`k` *is at a known age or in a window that opens after the start, and no one age is allowed by every row alone.*
@@ -785,7 +785,7 @@ not be alone. And it stays away from :math:`b_k = 0`, where the density at a kno
 It holds for any number of causes. It is *not* needed: a cause can fail it, and the causes together have a best answer, where its law, to gather, would have to do so in
 another cause's window. SurPyval says that there is none only by
 
-**Theorem 20 (none).** *There is no best answer if, for some cause* :math:`k` *with a slope of its own, one of these holds:*
+**Theorem 20.** (None.) *There is no best answer if, for some cause* :math:`k` *with a slope of its own, one of these holds:*
 
 1. *its failures at a known age are all at one age* :math:`\tau` *inside the support, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
    of another cause opens at* :math:`\tau` *or later;*
@@ -815,7 +815,7 @@ For the last: as the rate grows without end each row's chance tends to 1. :math:
 
 *Not proven*: data that meet neither theorem.
 
-**Theorem 21 (the ratio of the slopes held).** *Let there be two causes, no window of a cause not known, and* :math:`b_2 = \rho b_1` *with a given* :math:`\rho > 0`, *or both slopes given.
+**Theorem 21.** (The ratio of the slopes held.) *Let there be two causes, no window of a cause not known, and* :math:`b_2 = \rho b_1` *with a given* :math:`\rho > 0`, *or both slopes given.
 Then* :math:`\ell` *is concave in the parameters that are left.*
 
 *Proof.* A failure at a known age adds :math:`\log b_k + \log \varphi_k(z_k) + \log S_j(z_j)`, and a unit running :math:`\sum \log S_j(z_j)`, each concave of linear functions. In
@@ -831,7 +831,7 @@ at least the geometric mean of its two values. (This is a theorem of Prékopa's.
 
 So for two causes of given slopes there is one peak. With slopes that are free it is *not known* how many peaks there can be.
 
-**Theorem 22 (a range of ratios).** *Let* :math:`\rho_0 \le b_j / b_k \le \rho_1`. *For* :math:`y_1 \le y \le y_2`
+**Theorem 22.** (A range of ratios.) *Let* :math:`\rho_0 \le b_j / b_k \le \rho_1`. *For* :math:`y_1 \le y \le y_2`
 
 .. math::
 
@@ -850,7 +850,7 @@ with :math:`\nu` the multiplier there, and bounds :math:`U + \nu(\dots)` from ab
 log-likelihood is at most :math:`10^{-6}` below every one of these numbers. But next to the fit that would need ranges without end, as :math:`U` is above :math:`\ell` by some multiple of the
 width of the range, and :math:`\ell` below its peak only by the square of the distance. So
 
-**Theorem 23 (next to the fit).** *Let* :math:`\theta = \theta_0 + S u`, *and let* :math:`Q` *be the box of all* :math:`u` *with every* :math:`|u_i| \le R`. *For a window let* :math:`g(y; \theta)` *be
+**Theorem 23.** (Next to the fit.) *Let* :math:`\theta = \theta_0 + S u`, *and let* :math:`Q` *be the box of all* :math:`u` *with every* :math:`|u_i| \le R`. *For a window let* :math:`g(y; \theta)` *be
 the log of the function under its integral over* :math:`y`, *but for* :math:`\log b_k`, *and let* :math:`M(y)` *be at least the size of the change of* :math:`g` *from* :math:`\theta_0` *in* :math:`Q`,
 :math:`e(y)` *a vector field at least as large, along each* :math:`v`, *as the change of its slope* :math:`v^{\mathsf T} g'` *there. Then in* :math:`Q` *minus the second derivative of the log
 of the integral is, along* :math:`v`, *at least*
@@ -898,7 +898,7 @@ States recorded wrongly
 Now each visit records a state that need not be the true one. The parameters are the rates, the chances :math:`e_{ab}` that a unit in :math:`a` is recorded as :math:`b`, and the chances of the
 first states; those not allowed are 0.
 
-**Theorem 24 (every peak twice).** *Let* :math:`r` *and* :math:`o` *be two states such that, with their names exchanged everywhere (in the moves that are allowed, in what a true state can be recorded as, in the
+**Theorem 24.** (Every peak twice.) *Let* :math:`r` *and* :math:`o` *be two states such that, with their names exchanged everywhere (in the moves that are allowed, in what a true state can be recorded as, in the
 first states, and in which parameters are given or shared), the model is the same. For any parameters* :math:`\theta` *let* :math:`\theta'` *be those with the rates into and out of* :math:`r` *and* :math:`o`,
 *the rows* :math:`e_{r \cdot}` *and* :math:`e_{o \cdot}` *and the first chances of the two exchanged. Then* :math:`\ell(\theta') = \ell(\theta)`. *So* :math:`\theta'` *is a peak if* :math:`\theta` *is, equally
 high, and is another unless the two true states are alike in everything:* :math:`\theta' = \theta`.

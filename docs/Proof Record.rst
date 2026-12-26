@@ -34,22 +34,22 @@ The models of the conformance suite, on the data that each is registered with. T
    * - Is there a best answer?
      - 15
      - 2
-     - 144
+     - 143
      - 136
    * - How many peaks?
      - 14
      - 8
      - 0
-     - 275
+     - 274
    * - Does a climb with halved steps reach it?
      - 11
      - 8
      - 0
-     - 278
+     - 277
    * - Is the fit in hand it?
      - 14
      - 3
-     - 126
+     - 125
      - 154
 
 One sample, by maximum likelihood

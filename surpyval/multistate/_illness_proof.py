@@ -119,9 +119,12 @@ def _log(n: npt.NDArray, value: npt.NDArray) -> npt.NDArray:
         return np.where(n > 0, n * np.log(value), 0.0)
 
 
-def _at_middle(d: Seen, c: npt.NDArray, r: npt.NDArray) -> npt.NDArray:
+def _at_middle(
+    d: Seen, c: npt.NDArray, r: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
     """The ceilings of boxes with the middles ``c`` and the half widths
-    ``r``, each ``(boxes, 3)`` for the two intensities and the share."""
+    ``r``, each ``(boxes, 3)`` for the two intensities and the share; and
+    what each of the three adds by its slope."""
     lam, mu, p = (c[:, k : k + 1] for k in range(3))
     r1, r2, r3 = (r[:, k : k + 1] for k in range(3))
     t = d.t[None, :]

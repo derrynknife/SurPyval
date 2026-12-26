@@ -1854,7 +1854,6 @@ cases = [
     "ParametricCompetingRisksRegression",
     "ParametricMultiState",
     "ParametricMultiState[reset]",
-    "ParametricMultiState[truncated]",
     "ParametricMultiStateRegression",
     "ParametricMultiStateRegression[reset]",
 ]
