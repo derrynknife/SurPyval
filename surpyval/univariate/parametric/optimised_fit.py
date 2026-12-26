@@ -18,7 +18,9 @@ from autograd.tracer import getval
 
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    NoFiniteMaximumError,
     estimates_only_active,
+    fitted_anyway,
     forget_no_maximum,
     maximum_warnings_quiet,
     no_maximum_said,
@@ -49,6 +51,7 @@ from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
 from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_verdict import no_peak_refusal
 from .parametric import Parametric
 
 
@@ -1031,6 +1034,16 @@ turnbull_estimator, hr
                 )
             else:
                 model.fitting_info = fitting_info
+
+        # Data proven to leave an offset fit no peak at all (told after the
+        # search, as the proof can take longer than one that finds a peak)
+        no_peak = results.pop("_no_peak", None)
+        if no_peak is not None and not (
+            maximum_warnings_quiet() or fitted_anyway()
+        ):
+            raise NoFiniteMaximumError(
+                no_peak_refusal(self, surv_data, no_peak)
+            )
 
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not

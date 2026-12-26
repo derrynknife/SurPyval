@@ -59,6 +59,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import logsumexp
 
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     inverse_root,
@@ -217,15 +218,12 @@ def peak_beside(
     return Peak(np.asarray(w, dtype=float), given, short_by, within)
 
 
-def _short_by(
-    rows: _Rows, t: _Array, m: int
-) -> "tuple[tuple[float, float] | None, _Array | None]":
-    """How far the log-likelihood at ``t``, the ``e``, ``a`` and ``b`` of the
-    ``m`` parts, is below a peak at most, and how far from it in standard
-    errors, or ``None`` where no peak is shown; and the Newton step."""
+def _at(rows: _Rows, t: _Array, m: int) -> tuple:
+    """At ``t``: each part's ``z``, its log chance of each row and the first
+    two derivatives of that in ``z``, the chances of the parts for each row,
+    their weights, the slope of the log-likelihood and minus its second
+    derivative, with the first ``e`` held."""
     e, a, b = t[:m], t[m : 2 * m], t[2 * m :]
-    if not (np.all(np.isfinite(t)) and np.all(b > 0)):
-        return None, None
     n, y, N = rows.n, rows.y, float(np.sum(rows.n))
     exact = (rows.kind == 0).astype(float)
     z = a[:, None] + b[:, None] * y
@@ -253,7 +251,22 @@ def _short_by(
     H[:m, :m] -= N * (np.diag(w) - np.outer(w, w))
     # (adding to every e changes nothing: the first is held)
     free = np.arange(1, 3 * m)
-    minus = -H[np.ix_(free, free)]
+    return z, h, first, second, p, w, slope, -H[np.ix_(free, free)]
+
+
+def _short_by(
+    rows: _Rows, t: _Array, m: int
+) -> "tuple[tuple[float, float] | None, _Array | None]":
+    """How far the log-likelihood at ``t``, the ``e``, ``a`` and ``b`` of the
+    ``m`` parts, is below a peak at most, and how far from it in standard
+    errors, or ``None`` where no peak is shown; and the Newton step."""
+    a, b = t[m : 2 * m], t[2 * m :]
+    if not (np.all(np.isfinite(t)) and np.all(b > 0)):
+        return None, None
+    n, y, N = rows.n, rows.y, float(np.sum(rows.n))
+    exact = (rows.kind == 0).astype(float)
+    z, h, first, second, p, w, slope, minus = _at(rows, t, m)
+    free = np.arange(1, 3 * m)
     S = inverse_root(minus)
     if S is None:
         return None, None
@@ -326,3 +339,56 @@ def better_than_one_law(dist: Any, data: Any, neg_ll: float) -> "bool | None":
     if one.maximum != "verified" or one.maximum_gap is None:
         return None
     return bool(-neg_ll > -float(one.neg_ll()) + one.maximum_gap)
+
+
+def check_mixture(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a mixture: whether there is a peak beside the
+    fit, and whether it is better than its family's best single law.
+
+    Examples
+    --------
+    >>> from surpyval import MixtureModel, Weibull
+    >>> x = [1, 2, 3, 4, 5, 6, 6, 7, 8, 10, 13, 15, 16, 17, 17, 18, 19]
+    >>> check = MixtureModel.fit(x, dist=Weibull, m=2).maximum_check()
+    >>> check.status, check.maximum_exists, check.distance < 1e-3
+    ('peak', False, True)
+    """
+    dist, data = model.dist, model.data
+    if family_of(dist) not in _PLACED:
+        return MaximumCheck.not_known(
+            "a mixture of an Exponential, Rayleigh, Geometric or Poisson is "
+            "proven when it is fitted, and only where no further part would "
+            "make it more likely; of other families than the Weibull, "
+            "LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV "
+            "nothing is known"
+        )
+    peak = peak_beside(dist, data, model.w, model.params)
+    if peak is None or peak.short_by > PROVEN_WITHIN:
+        return MaximumCheck.not_known(
+            "no peak is shown beside the fit: the proof is for failures, "
+            "units still running and units found failed by an age, without "
+            "windows, and for parts that the data tell apart"
+        )
+    why = "bounds on how fast the slope can change show one beside the fit"
+    if better_than_one_law(dist, data, float(model.neg_ll())):
+        why += f", which is more likely than any single {dist.name}"
+    return MaximumCheck.peak(peak.within + _moved(model, peak), why)
+
+
+def _moved(model: Any, peak: Peak) -> float:
+    """How far Newton's method went from the fit to the point that the peak
+    is beside, in standard errors: 0, as a rule."""
+    rows = _rows_of(model.dist, model.data)
+    given = np.asarray(model.params, dtype=float)
+    if rows is None or np.array_equal(peak.params, given):
+        return 0.0
+    m = len(peak.w)
+
+    def at(w: Any, params: Any) -> _Array:
+        places = np.array([rows.to(*(float(v) for v in p)) for p in params])
+        return np.concatenate([np.log(w), places[:, 0], places[:, 1]])
+
+    off = at(np.asarray(model.w), given) - at(peak.w, peak.params)
+    off = off - np.repeat([off[0], 0.0], [m, 2 * m])
+    H = _at(rows, at(peak.w, peak.params), m)[-1]
+    return float(np.sqrt(max(float(off[1:] @ H @ off[1:]), 0.0)))

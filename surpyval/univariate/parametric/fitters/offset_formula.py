@@ -84,7 +84,7 @@ _Range = tuple[_Array, _Array]
 
 _ROUNDING = 1e-12
 #: The most times that the cells are halved
-_HALVED = 40
+_HALVED = 24
 #: The most cells times ages worked through
 _WORK = 3_000_000
 
@@ -241,7 +241,7 @@ def _turns(f: _Slope, end: float) -> "_Turns | None":
     done = []
     work = 0
     for _ in range(_HALVED):
-        work += low.size * f.ages.d.size
+        work += low.size * max(f.ages.d.size, 100)
         if work > _WORK:
             return None
         middle, half = 0.5 * (low + high), 0.5 * (high - low)
@@ -350,10 +350,10 @@ def formula_peak(dist: Any, data: Any) -> "Found | None":
     >>> data = SurpyvalData([12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 38])
     >>> found = formula_peak(InverseGaussian, data)
     >>> found.peaks, found.highest, round(found.gamma, 3)
-    (1, True, -9.186)
+    (1, True, 2.814)
     >>> found = formula_peak(Gamma, data)
     >>> found.peaks, found.highest, round(found.gamma, 3)
-    (1, False, 4.744)
+    (1, False, 9.241)
     >>> formula_peak(Gamma, SurpyvalData([1, 14, 17, 18, 19, 20])).peaks
     0
     """

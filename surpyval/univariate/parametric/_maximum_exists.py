@@ -1003,7 +1003,12 @@ def _offset_inverse_gaussian(
         if found is not None and found.highest is False:
             why = "no offset leaves a member as likely as that"
             return Answer(
-                edge_law_refusal(dist.name, limit.what, why, limit.advice),
+                edge_law_refusal(
+                    dist.name,
+                    limit.what,
+                    why,
+                    limit.advice[0].upper() + limit.advice[1:],
+                ),
                 limit,
             )
     return Answer(limit=limit)

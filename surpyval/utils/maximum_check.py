@@ -90,6 +90,15 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
     ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric.fitters.offset_verdict:"
+        "check_offset",
+    ),
+    ProofEntry(
+        "MixtureModel",
+        check="surpyval.univariate.parametric._mixture_peak:check_mixture",
+    ),
 )
 
 # -- regression, parametric and semi-parametric

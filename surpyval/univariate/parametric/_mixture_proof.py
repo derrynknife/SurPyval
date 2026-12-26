@@ -403,7 +403,7 @@ def prove_mixture(
     >>> data = SurpyvalData([1, 1.2, 1.9, 2.5, 3, 40, 55, 90, 160])
     >>> found = prove_mixture(Exponential, data, [0.5, 0.5], [0.5, 0.01])
     >>> found.w.round(3).tolist(), found.params.round(3).tolist()
-    ([0.544, 0.456], [0.537, 0.012])
+    ([0.523, 0.477], [0.525, 0.012])
     >>> found.short_by < 1e-6
     True
     """

@@ -39,9 +39,9 @@ The models of the conformance suite, by the two answers for the data that each i
      - No
      - Models
    * - Tested before the fit
-     - 54
+     - 55
      - 14
-     - 8
+     - 7
      - 76
    * - Known where the fit is proven
      - 17
@@ -347,7 +347,14 @@ One sample, with an option
      - On some data: the families of a limited share, on its data
      -
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
-   * - With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
+   * - With an offset: Weibull, LogLogistic, LogNormal, Gamma
+     - Without windows, any censoring
+     - Likelihood
+     - The data decide it: none where the first failure is exact and no unit is known to have failed by then, as the likelihood rises without limit while the offset closes on it
+     - No
+     - On some data: for the Gamma, failures alone; for the others failures, right and left censored rows
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_formula.py``, :doc:`Parametric Estimation`
+   * - With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
      - Without windows, any censoring
      - Likelihood
      - The data decide it: none where the first failure is exact and no unit is known to have failed by then, as the likelihood rises without limit while the offset closes on it
@@ -358,16 +365,16 @@ One sample, with an option
      - Failures and right censored rows
      - Likelihood
      - Tested before the fit
-     - No
+     - Yes
      -
-     - ``univariate/parametric/_maximum_exists.py``
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
    * - With an offset: InverseGaussian
      - Failures
      - Likelihood
-     - Tested before the fit: where the data do not settle it, the fit has to beat the limits
-     - No
+     - Tested before the fit: with exactly three failures for each one at the first age the fit has to beat the limits
+     - On some data: more than three failures for each one at the first age
      -
-     - ``univariate/parametric/_maximum_exists.py``
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_formula.py``
    * - With the position or the spread ``fixed``: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV
      - Without windows, any censoring
      - Likelihood
@@ -387,8 +394,15 @@ One sample, with an option
      - Likelihood
      - The data decide it: none where a component can shrink onto one exact failure, which that of an Exponential or a Rayleigh cannot
      - No
-     - No
-     - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
+     - On some data: for the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV, with failures, right and left censored rows
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/_mixture_peak.py``, :doc:`Parametric Estimation`
+   * - MixtureModel of an Exponential, Rayleigh, Geometric or Poisson
+     - Any censoring (of a Poisson, failures alone)
+     - Likelihood
+     - Known where the fit is proven
+     - On some data: where no further component would make it more likely
+     -
+     - ``univariate/parametric/_mixture_proof.py``
    * - RoystonParmar
      - Any censoring
      - Likelihood
@@ -420,11 +434,16 @@ One sample, with an option
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
-- **With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF** (Without windows, any censoring)
+- **With an offset: Weibull, LogLogistic, LogNormal, Gamma** (Without windows, any censoring)
+
+  - *There is none where:* The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. Data proven to leave none are refused: a Gamma's before the search, the others' after one that ended without a peak.
+  - *Still refused by a count:* those whose peaks the proof does not settle
+  - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
+
+- **With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF** (Without windows, any censoring)
 
   - *There is none where:* The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is proven.
   - *Still refused by a count:* all, and a Hypoexponential
-  - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
 
 - **With an offset: Exponential, Rayleigh, Gompertz** (Failures and right censored rows)
 
@@ -435,7 +454,7 @@ One sample, with an option
 - **With an offset: InverseGaussian** (Failures)
 
   - *Enough:* More than three failures for each one at the first age, and ages that are skewed to the right.
-  - *There is none where:* Fewer than three failures for each one at the first age: two in all, say.
+  - *There is none where:* Fewer than three failures for each one at the first age: two in all, say. Or more than three, not skewed to the right, and no member, at any offset, as likely as the Normal of the same mean and variance.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5, 6, 9], offset=True)``
   - *Just short:* ``sp.InverseGaussian.fit([4, 5], offset=True)``
 

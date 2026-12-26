@@ -711,8 +711,10 @@ def _covered(
     low, high = edges[:-1], edges[1:]
     t = start
     done: list = []
+    turn = 0
     while low.size:
-        budget[0] -= low.size * rows.d.size
+        # (a cell of few rows takes no less time than one of 100)
+        budget[0] -= low.size * max(rows.d.size, 100)
         if budget[0] < 0:
             return None
         middle = 0.5 * (low + high)
@@ -720,6 +722,9 @@ def _covered(
         found = _cells(rows, chart, low, high, t)
         sign = _signs(found)
         ok = sign != 0
+        turn += 1
+        if turn >= _HALVED and not np.all(ok):
+            return None
         done.append((low[ok], high[ok], sign[ok], t[ok]))
         low, high, middle, t = low[~ok], high[~ok], middle[~ok], t[~ok]
         if np.any(high - low < 1e-6 * (1.0 + high)):
@@ -740,6 +745,8 @@ def _path(rows: _Rows, chart: Any, s: _Array, t: _Array) -> _Array:
     return out
 
 
+#: The most times that a cell is halved
+_HALVED = 14
 #: The most rows times cells worked through
 _WORK = 4_000_000
 
@@ -787,6 +794,11 @@ def _read(dist: Any, data: Any, hr: float) -> "_Data | None":
     unit = float(np.max(d))
     if not unit > 0 or np.any(d[kinds_ == -1] <= 0):
         return None
+    # One failure age that explains every row, as those still running stopped
+    # by it: a law can gather there, whatever the offset
+    exact = kinds_ == 0
+    if not np.any(d[exact] > 0) and not np.any(d[kinds_ == 1] > 0):
+        return None
     name, _, to, back = _FAMILIES[family]
     law = _LAWS[name]
     rows = _Rows(
@@ -820,7 +832,8 @@ def _cover(rows: _Rows) -> "tuple[list[_Turn], int] | None":
     mean = float(np.average(ages, weights=n))
     sd = float(np.sqrt(np.average((ages - mean) ** 2, weights=n)))
     if not sd > 0:
-        return None
+        # (one failure age: only a start, from every row)
+        mean, sd = float(np.mean(rows.d)), float(np.std(rows.d))
     path = _path(
         rows, _Far, 0.5 * (s[1:] + s[:-1]), np.array([-mean / sd, 1.0 / sd])
     )
@@ -961,7 +974,7 @@ def highest_peak(
     >>> data = SurpyvalData([12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 35])
     >>> found = highest_peak(Weibull, data)
     >>> found.peaks, round(found.gamma, 3), found.params.round(3).tolist()
-    (1, 9.063, [14.539, 2.158])
+    (1, 10.539, [12.76, 1.807])
     >>> data = SurpyvalData([12, 12.1, 12.3, 12.8, 14, 16, 20, 31])
     >>> highest_peak(Weibull, data).peaks
     0

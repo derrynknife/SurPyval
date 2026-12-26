@@ -49,12 +49,18 @@ from surpyval.univariate.parametric.fitters.concave import (
 from surpyval.univariate.parametric.fitters.hazard_ratio_proof import (
     coordinates_with_ratio,
 )
+from surpyval.univariate.parametric.fitters.no_ceiling import (
+    offset_has_no_ceiling,
+)
 from surpyval.univariate.parametric.fitters.offset_formula import (
     higher_by_formula,
 )
 from surpyval.univariate.parametric.fitters.offset_proof import (
     prove_offset,
     seen_from,
+)
+from surpyval.univariate.parametric.fitters.offset_verdict import (
+    offset_verdict,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
@@ -2412,6 +2418,47 @@ def _prove_the_offset(
 _FAR_OFFSET = 2.0
 
 
+def _peaks_of_none(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> "tuple[_Search, bool | None]":
+    """``search``, of a fit with an offset that ended without a peak, and
+    whether the likelihood is proven to have none (``True`` where it rises
+    from far below the data, else ``False``), or ``None``. Where it is proven
+    to have one after all, the search is taken there."""
+    info = model.fitting_info
+    if (
+        not model.offset
+        or model.lfp
+        or model.zi
+        or info["fixed_idx"]
+        or (search.verified and not search.runaway)
+        or not offset_has_no_ceiling(
+            model.dist, model.surv_data, None, bool(model.zi)
+        )
+    ):
+        return search, None
+    kept = _ONE_FIT.get()
+    kept = {} if kept is None else kept
+    if "offset" not in kept:
+        kept["offset"] = offset_verdict(
+            model.dist, model.surv_data, float(model.hr)
+        )
+    known = kept["offset"]
+    if known is None:
+        return search, None
+    if not known.peaks:
+        return search, bool(known.rises)
+    res = OptimizeResult(search.res)
+    with np.errstate(all="ignore"):
+        u = info["transform"](np.append(known.gamma, known.params))
+        res.x = np.asarray(u, dtype=float)
+        res.fun = float(fun(res.x, True, False, False, True))
+    if not (np.all(np.isfinite(res.x)) and np.isfinite(res.fun)):
+        return search, None
+    res.success = True
+    return _Search(res, search.optimizer, True), None
+
+
 def _to_the_formula(
     model: "Parametric", fun: Callable[..., Any], search: _Search
 ) -> _Search:
@@ -2611,8 +2658,11 @@ def mle(model: "Parametric") -> Any:
             search, gap, on_an_end = _prove_the_offset(
                 model, fun, search, on_an_end
             )
+        no_peak = None
+        if offset and gap is None and not estimates_only_active():
+            search, no_peak = _peaks_of_none(model, fun, search)
         proven = gap is not None
-        if not proven and not on_an_end:
+        if not proven and not on_an_end and no_peak is None:
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
             if ceiling is not None:
@@ -2680,6 +2730,7 @@ def mle(model: "Parametric") -> Any:
         # (nothing is estimated where every parameter is fixed)
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
+        results["_no_peak"] = no_peak
         # (whether there would be a proof if this were a maximum)
         results["_unproven"] = known is not None and not proven
         results["_higher_peak"] = (
