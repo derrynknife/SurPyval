@@ -10,29 +10,29 @@
      - What the data need
      - In the package
    * - ``HPP``, ``ProportionalIntensityHPP``
-     - An event; with covariates, none that separate the events. *Exact.*
-     - Tested, proven: all but right truncated data
+     - An event; with covariates, none that separate the events. *Exact, argued.*
+     - Condition checked, fit argued: all but right truncated data
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them, on events at known times
-     - Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact.*
-     - Tested, proven. Counts over intervals: open
+     - Not all events at the latest age that any system was watched to (for ``CoxLewis``, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. *Exact, argued.*
+     - Condition checked, fit argued. Counts over intervals: open
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, on failures at known times
-     - The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact.*
-     - Tested. Counts over intervals: open
+     - The failures come early enough. For one system watched to :math:`T`: their mean time is below :math:`T / 2` (``GoelOkumoto``) or :math:`2T / 3` (``YamadaDelayedS``), or the mean of its square below :math:`T^2 / 2` (``RayleighDefects``). *Exact, argued.*
+     - Condition checked. Counts over intervals: open
    * - ``JelinskiMoranda``
-     - The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact.*
-     - Tested, proven
+     - The :math:`n` failures' mean time is below :math:`(n + 1) T / (2 n)`. *Exact, argued.*
+     - Condition checked, fit argued
    * - ``SplineNHPP`` without covariates, every system watched from 0
      - Not known in advance
-     - Proven
+     - Fit argued
    * - ``InflectionS``, ``MusaOkumoto``, ``EffortClock``, ``LittlewoodVerrall``, ``ChangePoint``
      - Not known
      - Open
    * - ``GhoshLin``
      - Not known in advance
-     - Proven, with its weights held as estimated
+     - Fit argued, with its weights held as estimated
    * - Renewal and imperfect repair
-     - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known
-     - Proven with a Weibull or Rayleigh life, and for ``ARI``; open for the others
+     - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known. *Exact*, written, not read: :doc:`Theorem 1 </proofs/repair>`, :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`, :doc:`Theorem 12 </proofs/repair>`
+     - Condition checked with a Weibull or Rayleigh life, and for ``ARI``; open for the others
    * - Panel counts
      - Not known
      - Open

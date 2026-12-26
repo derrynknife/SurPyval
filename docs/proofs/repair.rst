@@ -175,14 +175,11 @@ row that ends without one, and either* :math:`e_b > 0` *or* :math:`e \cdot X_r <
 0` *at some row. It is then the only one, there is no other peak, and no other
 point with a slope of zero.*
 
-In words: no maximum if
-
-- *the trend runs off*: the gaps that ended in a failure are told apart from
-  those that did not by how many failures came before (and the covariates), as
-  where no item failed twice; or
-- *the life gathers on one time*: some :math:`q` (and :math:`\gamma`) stretches one
-  life to every gap that ended in a failure, and to none longer than one that
-  did not.
+(In words: no maximum if *the trend runs off*, as the gaps that ended in a failure
+are told apart from those that did not by how many failures came before (and the
+covariates), as where no item failed twice; or if *the life gathers on one time*,
+as some :math:`q` (and :math:`\gamma`) stretches one life to every gap that ended in
+a failure, and to none longer than one that did not.)
 
 *Proof.* *None if there is such an* :math:`e`. From any :math:`t` go to
 :math:`t + s e`, :math:`s > 0`. No failure's :math:`w` moves, no other's rises.
@@ -748,13 +745,13 @@ the sign of :math:`-c^* \Delta`. :math:`p \to B` by Lemma 4. :math:`\blacksquare
 **Theorem 11.** (the two together). *Let* :math:`V` *be the bound of Theorem 8 on*
 :math:`[0, Q]`.
 
-- *If Theorem 9 bounds the tail by* :math:`V'`, *or Theorem 10 says that* :math:`p`
-  *falls there* (:math:`V' = V`), *or rises* (:math:`V' = B`), *then no
-  parameter values have a log-likelihood above* :math:`\max(V, V')`. *A fit within*
-  :math:`10^{-6}` *of that is proven.*
-- *If* :math:`p` *rises in the tail and* :math:`V < B`, *there is no maximum
-  (Theorem 4).*
-- *If* :math:`p` *falls in the tail, there is one.*
+1. *If Theorem 9 bounds the tail by* :math:`V'`, *or Theorem 10 says that* :math:`p`
+   *falls there* (:math:`V' = V`), *or rises* (:math:`V' = B`), *then no
+   parameter values have a log-likelihood above* :math:`\max(V, V')`. *A fit within*
+   :math:`10^{-6}` *of that is proven.*
+2. *If* :math:`p` *rises in the tail and* :math:`V < B`, *there is no maximum
+   (Theorem 4).*
+3. *If* :math:`p` *falls in the tail, there is one.*
 
 *Proof.* The two ranges cover :math:`q \ge 0`. In the second case every value is
 below :math:`B`. In the third :math:`B` is the limit of a :math:`p` that falls
@@ -896,9 +893,9 @@ covariates, has a highest point if and only if*
 *With CoxLewis: the same with* :math:`M_i` *for* :math:`\log M_i`. *Without covariates 2 says: not every failure is at the last age
 that anyone was watched to. (With a constant baseline 1 alone.)*
 
-A failure at age 0, which only CoxLewis could take, is left out here, as every
+(A failure at age 0, which only CoxLewis could take, is left out here, as every
 first gap is above 0. If every failure is at age 0 there is no highest point (the
-end of the first half of the proof). With some there and some not, *not proven*.
+end of the first half of the proof). With some there and some not, *not proven*.)
 
 *Proof that each is needed.* 1: as in Theorem 3; every :math:`E_i > 0`, as nothing
 is taken off before the first failure. 2: at :math:`s = 1` it is a Poisson process

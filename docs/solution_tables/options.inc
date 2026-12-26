@@ -10,32 +10,32 @@
      - What the data need
      - In the package
    * - A limited share, ``lfp=True``
-     - With an exact failure: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh: a failure, and a unit that lasted past age 0.) Without an exact failure, some member has to beat the best law whose units fail at one age or never.
-     - Tested, proven: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh. Tested with an exact failure: Gamma, Beta, Gompertz; the Gamma and Beta proven on failures and running units, as an InverseGaussian is. Others open.
+     - With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never.
+     - Failures at known ages and running units: condition checked, for the Normal and LogNormal (written, not read: :doc:`Theorem 1 </proofs/limited_share>`), the Exponential and Rayleigh (written, not read: :doc:`Theorem 3 </proofs/limited_share>`), and the Gamma and Beta (argued); fit shown to be the best for these six and the InverseGaussian (written, not read: :doc:`Theorem 6 </proofs/limited_share>`). Other rows, and the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV on any: condition checked (written, not read: :doc:`Theorem 1 </proofs/limited_share>`, :doc:`Theorem 2 </proofs/limited_share>`; Exponential and Rayleigh: written, not read: :doc:`Theorem 3 </proofs/limited_share>`, :doc:`Theorem 4 </proofs/limited_share>`), fit argued. Gompertz: condition checked, with a failure at a known age (argued). Others open.
    * - Zeros, ``zi=True``
      - Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros.
-     - Tested as said; proven for each family on the data that it is proven on without zeros.
+     - Condition checked as said; argued for each family on the data that it is argued on without zeros.
    * - An ``offset``: Exponential, Rayleigh, Gompertz
      - Exponential and Rayleigh: some unit lasted beyond the first failure. Gompertz: failures at two different ages.
-     - Tested, on failures and running units.
+     - Condition checked, on failures and running units.
    * - A limited share with zeros, ``lfp=True, zi=True``
      - The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.
-     - Tested where only the zeros can be zeros; proven as a limited share is.
+     - Condition checked where only the zeros can be zeros; argued as a limited share is.
    * - An ``offset``: InverseGaussian
      - More than three failures for each one at the first age, and ages skewed to the right, are *enough*. Fewer than three for each: none.
-     - Mostly tested, on failures.
+     - Condition mostly checked, on failures.
    * - An ``offset``: Weibull, LogNormal, LogLogistic, Gamma, BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF
      - There is *no* solution where the first failure is at a known age and no unit is known to have failed by then: the likelihood rises without limit as the offset closes on it. The fit returns a lower peak.
      - Known, and said (``"local maximum"``, or ``"no finite maximum"`` where the search found no lower peak).
    * - The spread ``fixed`` (``beta``, ``sigma``)
      - Some unit is known to have failed, and some to have been running at some age.
-     - Tested, proven: the seven families from Weibull to GumbelLEV.
+     - Condition checked, fit argued: the seven families from Weibull to GumbelLEV.
    * - The position ``fixed`` (``alpha``, ``mu``)
      - A failure at the fixed value does not explain every row; and, with no exact failure and no interval, the chance of failure rises with age about it (units all looked at once, at that age, leave a whole curve).
      - The same.
    * - A parameter of another family ``fixed``
      - No condition is worked out in advance
-     - Proven on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
+     - Fit argued on some data: a Gamma with its shape fixed, on failures; an InverseGaussian with its mean fixed and a BirnbaumSaunders with ``beta`` fixed, on failures and running units. Else open.
    * - ``MixtureModel``
      - *No* solution where a component can shrink onto one exact failure; those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
      - Known, and said (``"local maximum"``).

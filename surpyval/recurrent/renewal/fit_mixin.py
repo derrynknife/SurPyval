@@ -478,7 +478,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         known = getattr(neg_ll, "known", None)
         answer = None if known is None else known[1]
         none = answer is not None and answer.exists is False
-        if answer is not None and none and not answer.spike:
+        if known and answer is not None and none and not answer.spike:
             # An ordinary peak is kept, though a limit fits better. The
             # search can have gone past it, so it is looked for as well.
             def peak(at: np.ndarray) -> bool:

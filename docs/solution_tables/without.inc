@@ -12,57 +12,57 @@
      - Any mix with an exact failure or an interval
      - Only units found failed or still running
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
-     - Tested, argued
-     - Tested, argued
-     - Tested, argued
-     - Tested, argued
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (written, not read: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (written, not read: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (written, not read: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (written, not read: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - Exponential, Rayleigh, Poisson, Geometric, BirnbaumSaunders
-     - Tested, argued
-     - Tested, argued
-     - Tested, argued
-     - Tested, argued
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
    * - InverseGaussian
-     - Tested, argued
-     - Tested, argued
-     - Mostly tested
-     - Mostly tested
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - Gamma, Beta
-     - Tested, argued
-     - Tested
-     - Tested
-     - Tested
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
    * - Gompertz
-     - Tested, argued
-     - Tested, argued
-     - Tested
-     - Mostly tested
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued); fit shown to be the best (argued)
+     - Condition checked (argued)
+     - Condition mostly checked (argued)
    * - GeneralizedGamma
-     - Tested, argued (but for near ties with a limit, and with weights)
+     - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
      - Open
      - Open
      - Open
    * - Hypoexponential, two stages
-     - Tested
-     - Tested
+     - Condition checked (argued)
+     - Condition checked (argued)
      - Open
      - Open
    * - NegativeBinomial
-     - Tested
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
+     - Condition checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - BetaGeometric
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
-     - Mostly tested
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
+     - Condition mostly checked (argued)
    * - ``Discretize`` of a family with a condition
-     - Tested
-     - Tested
-     - Tested
-     - Tested (as the family)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued)
+     - Condition checked (argued) (as the family)
    * - Uniform
-     - Tested, argued
+     - Condition checked (argued); fit shown to be the best (argued)
      - Not taken
      - Not taken
      - Not taken
