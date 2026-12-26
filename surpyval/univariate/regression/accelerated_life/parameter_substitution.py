@@ -41,6 +41,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import (
     SMALL_EFFECTIVE_SIZE,
+    as_weighted,
     effective_sample_size,
     few_effective_said_later,
 )
@@ -52,7 +53,9 @@ from .._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from .._every_peak import higher_than, keep_other_peaks, peaks_of
 from .._fit_skeleton import (
+    GAIN_TOL,
     FixedWithAliased,
     HazardIdentitiesMixin,
     SearchVerdict,
@@ -75,6 +78,7 @@ from .._fit_skeleton import (
     one_sided_positions,
     prove_verdict,
     require_finite_fit,
+    say_local,
     say_verdict,
     uniform_draws,
     verdict_limits,
@@ -90,6 +94,7 @@ from .._no_maximum import (
 )
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
+from .._second_peak import HIGHER
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from .lifemodel import LifeModel
@@ -1293,17 +1298,46 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         require_finite_fit(float(res.fun))
         verdict = None
         if n_levels >= len(free_phi):
-            verdict = self._judge(
-                fun,
-                (res, verified, start),
-                searcher,
-                data,
-                fixed,
-                phi_param_map,
-                (to_search, lambda u: natural(const(u))),
-                not_fixed.tolist(),
-                (n_obs, floor, one_sided),
-            )
+
+            def judged(
+                res: Any, verified: bool, start: npt.NDArray
+            ) -> SearchVerdict:
+                return self._judge(
+                    fun,
+                    (res, verified, start),
+                    searcher,
+                    data,
+                    fixed,
+                    phi_param_map,
+                    (to_search, lambda u: natural(const(u))),
+                    not_fixed.tolist(),
+                    (n_obs, floor, one_sided),
+                )
+
+            verdict = judged(res, verified, start)
+            peaks = None
+            if verdict.gap is None:
+                # (where every peak of truncated data can be found)
+                at = np.asarray(inv_trans(const(verdict.res.x)), dtype=float)
+                peaks = peaks_of(
+                    self.kind, self, data, at, fixed, phi_param_map
+                )
+            for top in higher_than(
+                peaks,
+                float(verdict.res.fun),
+                verdict.maximum in PASSED_CHECKS,
+                GAIN_TOL,
+            ):
+                there = transform(np.asarray(top.params))[not_fixed]
+                further = judged(
+                    *_search(fun, there, n_obs, floor, one_sided), there
+                )
+                if (
+                    further.maximum in PASSED_CHECKS
+                    and further.res.fun < verdict.res.fun - GAIN_TOL
+                ):
+                    verdict = further
+                    break
             res = verdict.res
         else:
             # Fewer levels than free life-model parameters: the likelihood
@@ -1368,6 +1402,19 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             )
             model.maximum = verdict.maximum
             model.maximum_gap = verdict.gap
+            passed = verdict.maximum in PASSED_CHECKS
+            if passed and higher_than(peaks, float(res.fun), True, HIGHER):
+                # (one that the search from it did not arrive at)
+                gain = float(res.fun) + peaks[0].log_likelihood
+                say_local(model, peaks[0].params, gain, data, None)
+            keep_other_peaks(
+                model,
+                peaks,
+                np.asarray(inv_trans(const(res.x)), dtype=float),
+                float(res.fun),
+                np.asarray,
+                as_weighted(1.0, data.n, data.w),
+            )
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(

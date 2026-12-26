@@ -522,14 +522,16 @@ def every_peak(
     curve: Curve,
     along_it: "Callable[[Curve, npt.ArrayLike], Along]" = follow,
     params_of: "Callable[[Curve, float, float], Array]" = params_at,
+    grid: "Array | None" = None,
 ) -> "list[Top]":
     """The peaks that are found, the highest first. (``along_it`` and
     ``params_of`` are another likelihood's, with one best value of all its
-    other parameters at each ``b``: a regression's.) One alone is given as the
+    other parameters at each ``b``: a regression's; and ``grid`` other ``b``
+    to look at first.) One alone is given as the
     grid has it, near its top: a search from there, or the one that a fit has
     made already, does the rest. (Not one beside a ``b`` without a best
     ``k``: its top can be over there, and is no peak then.)"""
-    b = _grid(curve)
+    b = _grid(curve) if grid is None else grid
     along = along_it(curve, b)
     known = np.isfinite(along.log_k)
     at = _humps(along.value, known)

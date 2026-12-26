@@ -15,6 +15,13 @@ from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
 )
+from surpyval.univariate.parametric._other_peaks import (
+    OtherPeak,
+)
+from surpyval.univariate.parametric._other_peaks import (
+    from_entry as saved_peaks,
+)
+from surpyval.univariate.parametric._other_peaks import to_entry as peaks_entry
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
@@ -384,6 +391,9 @@ class ParametricRegressionModel(
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
     #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
+    #: ``other_peaks``: the peaks that are known of the likelihood of a fit to
+    #: truncated data, but for its own.
+    _other_peaks: tuple[OtherPeak, ...] = ()
     #: The time of the observation that holds an additive hazards fit on the
     #: boundary of its support, where the hazard or its integral is 0 there;
     #: ``None`` for a fit inside it, and for every other family's. The
@@ -616,6 +626,7 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        out.update(peaks_entry(self._other_peaks))
         out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
@@ -893,6 +904,7 @@ class ParametricRegressionModel(
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
+        out._other_peaks = saved_peaks(model_dict)
         out.maximum_gap = restored_gap(model_dict)
         out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
@@ -2848,6 +2860,55 @@ class ParametricRegressionModel(
         """
         return list(self.parameter_names)
 
+    @property
+    def other_peaks(self) -> list[OtherPeak]:
+        """The other peaks of the likelihood that are known, the highest
+        first, each with its ``params``, in the order of the fit's own, and
+        how far its log-likelihood is ``below`` that of the fit (less than 0
+        where the search could not settle at a higher one, of which the fit
+        warns, its ``maximum`` ``"local maximum"``).
+
+        On truncated data a likelihood can have more than one. All that
+        matter are found for the regressions that have one best value of the
+        other parameters at each shape or spread: a Weibull in proportional
+        hazards or accelerated failure time and a Gumbel in proportional
+        hazards where no unit is in the data only because it failed by some
+        age, or where the covariates only name groups, one for each
+        coefficient and one more; and a LogNormal in accelerated failure
+        time, and a Normal or LogNormal accelerated life model, on any data.
+        (One more than 30 lower in log-likelihood may not be listed.) For
+        every other fit the list is empty, and says nothing.
+
+        Examples
+        --------
+        Two groups of units found failed or still running, some of them only
+        in the data because they failed in a window:
+
+        >>> import warnings
+        >>> import numpy as np
+        >>> from surpyval import WeibullPH
+        >>> inf = np.inf
+        >>> x = np.array([[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+        ...               [5, 250], [5, 5], [10, 10]])
+        >>> c = np.array([-1, -1, -1, -1, 2, 2, 1, 1])
+        >>> n = np.array([2, 20, 4, 60, 12, 7, 65, 30])
+        >>> t = np.array([[0, 600], [0, 30], [0, 600], [0, 600], [0, 600],
+        ...               [2, inf], [2, inf], [2, inf]])
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = WeibullPH.fit(
+        ...         np.r_[x, 2 * x], Z=np.repeat([0, 1], 8), c=np.r_[c, c],
+        ...         n=np.r_[n, n], t=np.r_[t, 2 * t],
+        ...     )
+        >>> model.params.round(2)
+        array([36.23,  0.91, -0.63])
+        >>> for peak in model.other_peaks:
+        ...     print(peak.params.round(2), round(peak.below, 2))
+        [679.47   0.13  -0.09] 1.38
+        [11.24  4.58 -3.17] 9.64
+        """
+        return list(self._other_peaks)
+
     def _estimates(self) -> npt.NDArray:
         """The fitted parameters in the order of
         :attr:`covariance_names` (``params``; an aliased coefficient is
@@ -2860,6 +2921,7 @@ class ParametricRegressionModel(
         "data",
         "res",
         "maximum_gap",
+        "_other_peaks",
         "fun",
         "_neg_ll",
         "_aic",

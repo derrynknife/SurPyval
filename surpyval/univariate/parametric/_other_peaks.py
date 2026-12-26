@@ -82,13 +82,20 @@ def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     )
 
 
-def warn_of_a_near_one(model: Any) -> None:
+def warn_of_a_near_one(
+    model: Any,
+    names: "Any | None" = None,
+    params: "Any | None" = None,
+    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+) -> None:
     """Warn of the highest of the other peaks where the data cannot tell it
     from the fit's: within the likelihood-ratio region of all the parameters
-    at 95 %."""
+    at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
+    a peak, in their order."""
     if not model.other_peaks or maximum_warnings_quiet():
         return
-    names = model.dist.parameter_names
+    names = model.dist.parameter_names if names is None else names
+    params = model.params if params is None else params
     region = float(chi2.ppf(_LEVEL, len(names)))
     near = [p for p in model.other_peaks if 2.0 * p.below < region]
     if not near:
@@ -102,8 +109,8 @@ def warn_of_a_near_one(model: Any) -> None:
     )
     warnings.warn(
         f"The data fit two sets of {model.dist.name} parameters nearly as "
-        f"well. The fit is the better, {in_words(names, model.params)}; the "
-        f"likelihood has another peak at {in_words(names, first.params)}, "
+        f"well. The fit is the better, {in_words(names, params)}; the "
+        f"likelihood has another peak at {in_words(names, at(first))}, "
         f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
         f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
@@ -122,11 +129,21 @@ def warn_if_left_out(
     what: str,
     alpha_ci: float,
     bound: str,
+    rebuilt: "Callable[[OtherPeak], Any] | None" = None,
+    names: "Any | None" = None,
+    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
 ) -> None:
     """Warn where the likelihood-ratio ``bounds`` leave out a peak that their
     own test does not reject: the values it keeps are then in more than one
     piece, and ``bounds`` are the piece of the fit. ``values`` gives what is
-    bounded, of a model."""
+    bounded, of a model. A regression gives how a model is ``rebuilt`` at a
+    peak, its ``names`` and the parameters ``at`` a peak, in their order."""
+    if rebuilt is None:
+
+        def rebuilt(peak: OtherPeak) -> Any:
+            return model.dist.from_params(list(peak.params))
+
+    names = model.dist.parameter_names if names is None else names
     peaks = model.other_peaks
     if not peaks:
         return
@@ -141,7 +158,7 @@ def warn_if_left_out(
         if not 2.0 * peak.below < region:
             continue
         with np.errstate(all="ignore"), ignoring_warnings():
-            other = model.dist.from_params(list(peak.params))
+            other = rebuilt(peak)
             there = np.asarray(values(other), dtype=float).reshape(-1)
         if there.size != len(ends):
             continue
@@ -158,7 +175,7 @@ def warn_if_left_out(
             f"This {level:.4g} likelihood-ratio bound on {what} leaves out "
             f"values that the data do not rule out{place}. The likelihood has "
             "another peak at "
-            f"{in_words(model.dist.parameter_names, peak.params)}, with a "
+            f"{in_words(names, at(peak))}, with a "
             f"log-likelihood {peak.below:.3g} below the fit's, where {what} "
             f"is {there[i]:.4g}. The values that the test keeps are in more "
             "than one piece, and the bound is the piece around the fit. Take "

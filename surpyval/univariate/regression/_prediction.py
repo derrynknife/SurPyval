@@ -35,6 +35,8 @@ from surpyval.utils.validation import (
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._every_peak import warn_if_left_out
+
 
 def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
     """Whether the engine's past-half rule refuses each column of
@@ -1225,9 +1227,19 @@ class RestrictedMeanMixin:
                 if constant and self._is_additive()
                 else rmst_cb_lr
             )
-            return search(
-                self, t, np.asarray(rows, float), alpha_ci, bound, undefined
+            rows = np.asarray(rows, float)
+            found = search(self, t, rows, alpha_ci, bound, undefined)
+            warn_if_left_out(
+                self,
+                found,
+                lambda m: m._rmst_at(
+                    t, np.asarray(m._centred(rows), float), m._eval_params()
+                ),
+                "the restricted mean",
+                alpha_ci,
+                bound,
             )
+            return found
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -1950,6 +1962,9 @@ class RestrictedMeanMixin:
                 asked = np.where(np.isnan(mean)[:, None], np.nan, rows)
             with bound_as_asked(instead=instead):
                 out = mean_cb_lr(self, asked, alpha_ci, bound)
+            warn_if_left_out(
+                self, out, lambda m: m.mean(asked), "the mean", alpha_ci, bound
+            )
             if self._is_additive():
                 out = self._undefined_mean_bounds(
                     rows, mean, params, center, out, method
@@ -2787,6 +2802,19 @@ class ConditionalBoundsMixin:
 
             with bound_as_asked(bound):
                 Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
+            warn_if_left_out(
+                self,
+                Hd,
+                lambda m: m._window_H(
+                    xs,
+                    gs,
+                    np.asarray(m._centred(rows), float),
+                    m._eval_params(),
+                ),
+                "the cumulative hazard over the window",
+                alpha_ci,
+                side,
+            )
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
