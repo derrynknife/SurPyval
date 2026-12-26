@@ -53,6 +53,7 @@ def test_a_better_member_is_shown():
     model, _ = _fit("Weibull", RIGHT, how="MSE")
     model._proof = None
     # (set past the model, which would say that they were changed)
+    vars(model)["_proven_params"] = None
     vars(model)["params"] = model.params * 1.2
     found = model.maximum_check()
     assert found.status == "beaten"
