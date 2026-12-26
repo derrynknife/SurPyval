@@ -127,7 +127,11 @@ def _convex(at: Times, v: NDArray) -> tuple[NDArray, NDArray, NDArray]:
         -v * q * at.a2,
         at.fixed,
     )
-    return sum(terms), p, sum(np.abs(term) for term in terms)
+    return (
+        np.sum(terms, axis=0),
+        p,
+        np.sum(np.abs(np.array(terms)), axis=0),
+    )
 
 
 def _concave(n: NDArray, v: NDArray) -> tuple[NDArray, NDArray]:
