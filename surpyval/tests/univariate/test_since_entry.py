@@ -170,7 +170,7 @@ def test_ordinary_data_are_added_up_as_they_were(monkeypatch):
     before = sp.Gumbel._neg_ll_func(data, 6.0, 3.0, 0.0, 0.0, 1.0)
     monkeypatch.undo()
     for module in ("parametric.parametric_fitter", "regression._likelihood"):
-        monkeypatch.setattr(f"surpyval.univariate.{module}.is_steep", never)
+        monkeypatch.setattr(f"surpyval.univariate.{module}.ways_of", never)
     assert before == sp.Gumbel._neg_ll_func(data, 6.0, 3.0, 0.0, 0.0, 1.0)
     sp.PH(sp.Gumbel).neg_ll(data, 6.0, 3.0, 0.4)
 
@@ -323,3 +323,144 @@ def test_the_checks_of_a_regression(kind):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert str(model.diagnose())
+
+
+def mirrored(rows):
+    """The rows with time run backwards: a late entry is a window that ends
+    long before the others failed."""
+    flip = {0: 0, 1: -1, -1: 1, 2: 2}
+    return [
+        (-xr, -xl, flip[c], n, -tr, -tl, z) for xl, xr, c, n, tl, tr, z in rows
+    ]
+
+
+@pytest.mark.parametrize("kind", ["", "PH", "PO"])
+@pytest.mark.parametrize("rows", [ROWS, ROWS + MORE], ids=["sure", "all"])
+@pytest.mark.parametrize("own", LIVES["Gumbel"][1])
+def test_a_window_that_ends_long_before(own, rows, kind):
+    """The GumbelLEV is the Gumbel with time run backwards, and its value and
+    slopes are that one's (#2388)."""
+    if kind:
+        # (whose covariates act on the survival: at none of them)
+        rows = [(*row[:6], 0) for row in rows]
+    data = data_of(mirrored(rows))
+    if kind:
+        fitter = getattr(sp, kind)(sp.GumbelLEV)
+
+        def ours(v):
+            return -fitter.neg_ll(data, -v[0], v[1], 0.0)
+
+    else:
+
+        def ours(v):
+            return -sp.GumbelLEV._neg_ll_func(data, -v[0], v[1], 0, 0, 1)
+
+    at = np.array(own)
+    assert ours(at) == pytest.approx(exactly(rows, gumbel, own), rel=1e-9)
+    slope = grad(ours)(at)
+    for i in range(2):
+        step = np.zeros(2)
+        step[i] = 1e-6 * at[i]
+        rise = exactly(rows, gumbel, at + step)
+        rise -= exactly(rows, gumbel, at - step)
+        rise /= 2e-6 * at[i]
+        assert slope[i] == pytest.approx(rise, rel=1e-5, abs=1e-5)
+
+
+@pytest.mark.parametrize("share", [0.7, 1.0])
+def test_a_window_that_ends_long_before_with_a_share(share):
+    """A unit seen to fail by the end of its window is of the share that
+    can: it says nothing of how large that is."""
+    early = mirrored(ROWS[:1] + MORE[:3])
+    data = data_of(early)
+    alone = sp.GumbelLEV._neg_ll_func(data, -5.0, 0.6, 0.0, 0.0, 1.0)
+    ours = sp.GumbelLEV._neg_ll_func(data, -5.0, 0.6, 0.0, 0.0, share)
+    assert ours == pytest.approx(alone, rel=1e-12)
+
+
+FAILURES = [4.0, 5.0, 5.5, 6.0]
+
+
+@pytest.mark.parametrize("far", [18.0, 24.0, 60.0])
+def test_fits_with_a_share_and_with_a_window_that_ends(far):
+    """A log-likelihood of 0 was reported for -9.62, and for -46.68."""
+    alone = sp.Gumbel.fit(FAILURES, c=[0, 0, 0, 1])
+    x, c = [*FAILURES, far + 0.5], [0, 0, 0, 1, -1]
+    late = [*[-np.inf] * 4, far]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        share = sp.Gumbel.fit(x, c=c, tl=late, lfp=True)
+        ends = sp.GumbelLEV.fit(
+            [-v for v in x], c=[-v for v in c], tr=[-v for v in late]
+        )
+    assert share.lfp_p == 1
+    assert share.params == pytest.approx(alone.params, rel=1e-3)
+    mu, sigma = ends.params
+    assert (-mu, sigma) == pytest.approx(tuple(alone.params), rel=1e-3)
+    for model in (share, ends):
+        assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
+
+
+def mixture_exactly(rows, params, w):
+    """The log-likelihood of a mixture of Gumbels, with 300 digits."""
+    with mp.workdps(300):
+        parts = [
+            (mpf(float(v)), mpf(float(m)), mpf(float(s)))
+            for v, (m, s) in zip(w, params)
+        ]
+
+        def alive(x):
+            if np.isinf(x):
+                return mpf(1 if x < 0 else 0)
+            return sum(
+                v * mpmath.exp(-gumbel(x, m, s)[0]) for v, m, s in parts
+            )
+
+        total = mpf(0)
+        for xl, xr, c, n, tl, tr, _ in rows:
+            if c == 0:
+                seen = mpf(0)
+                for v, m, s in parts:
+                    H, log_h = gumbel(mpf(xl), m, s)
+                    seen += v * mpmath.exp(log_h - H)
+            else:
+                since, until = {-1: (tl, xr), 1: (xl, tr), 2: (xl, xr)}[c]
+                seen = alive(since) - alive(until)
+            seen /= alive(tl) - alive(tr)
+            total += n * mpmath.log(seen)
+        return float(total)
+
+
+@pytest.mark.parametrize("entry", [14.0, 17.0, 24.0, 60.0])
+def test_a_mixture_with_a_late_unit(entry):
+    """No component explained the unit found failed long after the others,
+    and it cost 10,000 (#2388)."""
+    x = [4, 4.2, 4.4, 5, 5.5, 6, 9, 9.5, 10, 10.4]
+    c, before = [0] * 9 + [1], [-np.inf] * 10
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.MixtureModel.fit(
+            np.array([*x, entry + 0.5]),
+            dist=sp.Gumbel,
+            m=2,
+            c=[*c, -1],
+            tl=[*before, entry],
+        )
+    assert model.maximum == "local maximum"
+    rows = [(v, v, k, 1, -np.inf, np.inf, 0) for v, k in zip(x, c)]
+    rows.append((entry + 0.5, entry + 0.5, -1, 1, entry, np.inf, 0))
+    exact = mixture_exactly(rows, model.params, model.w)
+    assert -model.neg_ll() == pytest.approx(exact, abs=1e-9)
+    assert exact == pytest.approx(-18.23039, abs=1e-4)
+
+    def value(v):
+        return -model.neg_ll_of(model.w, v.reshape(2, 2))
+
+    # (away from the maximum, where the slopes are not 0)
+    at = np.array([5.0, 0.8, 10.0, 0.7])
+    slope = grad(value)(at)
+    for i in range(4):
+        step = 1e-6 * np.eye(4)[i]
+        rise = mixture_exactly(rows, (at + step).reshape(2, 2), model.w)
+        rise -= mixture_exactly(rows, (at - step).reshape(2, 2), model.w)
+        assert slope[i] == pytest.approx(rise / 2e-6, rel=1e-5, abs=1e-6)

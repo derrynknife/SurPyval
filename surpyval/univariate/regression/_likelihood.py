@@ -23,9 +23,10 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval.univariate.parametric._since_entry import (
+    Life,
     is_huge,
-    is_steep,
-    ll_since_entry,
+    ll_given_windows,
+    ways_of,
     without,
 )
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -622,48 +623,64 @@ def regression_neg_ll(
 
     windows = truncation_correction(model, data, *params)
     if is_huge(windows):
-        late = _steep_entries(model, data, params)
-        if late is not None:
-            return _neg_ll_from_entry(model, data, late, params)
+        ways = _steep_windows(model, data, params)
+        if ways is not None:
+            return _neg_ll_given_windows(model, data, ways, params)
     ll = ll - windows
 
     return -ll
 
 
-def _steep_entries(
+def _steep_windows(
     model: Any, data: Any, params: tuple[Boxable, ...]
 ) -> npt.NDArray | None:
-    """The windows (of ``data.x_tl``) of units that entered late at so steep
-    a hazard that they are read from there on (``parametric._since_entry``),
-    or ``None``."""
-    late = onp.isfinite(data.x_tl) & (data.x_tl > support_start(model))
+    """How the rows of each window (of ``data.x_tl``) are taken where some
+    have next to no chance (``parametric._since_entry``), or ``None`` where
+    none has."""
     # (a cure model's distribution does not say whether it is discrete, and a
     # model of a check, ``diagnostics``, may have none)
-    discrete = getattr(getattr(model, "dist", None), "discrete", False)
-    if discrete or not late.any():
+    if getattr(getattr(model, "dist", None), "discrete", False):
         return None
     own = [unboxed(v) for v in params]
-    at = model.log_sf(data.x_tl[late], data.Z_t[late], *own)
-    late[late] = is_steep(at)
-    return late if late.any() else None
+
+    of = _at_rows(model, data.Z_t, tuple(own))
+
+    late = onp.asarray(data.x_tl > support_start(model))
+    every = onp.ones(len(late), dtype=bool)
+    ways = ways_of(
+        data.x_tl, data.x_tr, of("log_sf"), _deep_log_ff(of), (late, every)
+    )
+    return ways if ways.any() else None
 
 
-def _neg_ll_from_entry(
+def _neg_ll_given_windows(
     model: Any,
     data: SurpyvalData,
-    late: npt.NDArray,
+    ways: npt.NDArray,
     params: tuple[Boxable, ...],
 ) -> Boxable:
-    """:func:`regression_neg_ll` with the rows of the windows ``late`` read
-    from their entry on."""
+    """:func:`regression_neg_ll` with the rows that their windows' ``ways``
+    take given those windows."""
     of = _at_rows(model, data.Z_t, params)
 
     def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
         # (asked for only where it is needed: not every model has one)
         return of("hf")(x, rows)
 
-    ll = ll_since_entry(data, late, of("log_df"), of("log_sf"), hf)
-    rest: Any = without(data, late)
+    def log_df(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        plain = of("log_df")(x, rows)
+        lost = ~onp.isfinite(unboxed(plain))
+        if not (lost.any() and _has_far(of)):
+            return plain
+        far = of("_log_df_far")(x[lost], rows[lost])
+        if lost.all():
+            return far
+        kept = of("log_df")(x[~lost], rows[~lost])
+        return _put(kept, ~lost, _put(far, lost, onp.zeros(len(x))))
+
+    life = Life(log_df, of("log_sf"), _deep_log_ff(of), hf)
+    ll = ll_given_windows(data, ways, life, support_start(model))
+    rest: Any = without(data, ways)
     if not len(rest.truncated_mask):
         return -ll
     return regression_neg_ll(model, rest, *params) - ll

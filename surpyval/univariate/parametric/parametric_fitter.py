@@ -37,7 +37,7 @@ from ._fit_inputs import (  # noqa: F401
 )
 from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
-from ._since_entry import is_huge, is_steep, ll_since_entry, without
+from ._since_entry import Life, is_huge, ll_given_windows, ways_of, without
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
 
@@ -1553,9 +1553,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             data.tl_unique, data.tr_unique, data.n_t_unique, *params
         )
         if is_huge(windows):
-            late = self._steep_entries(data, params, hr)
-            if late is not None:
-                return self._ll_from_entry(data, late, params, hr)
+            ways = self._steep_windows(data, params, hr)
+            if ways is not None:
+                return self._ll_given_windows(data, ways, params, hr)
         return (
             self.ll_observed(data.x_o, data.n_o, *params)
             + self.ll_right_censored(data.x_r, data.n_r, *params)
@@ -1566,52 +1566,69 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             - windows
         )
 
-    def _steep_entries(
+    def _steep_windows(
         self, data: SurpyvalData, params: tuple, hr: float
     ) -> npt.NDArray | None:
-        """The windows (of ``data.x_tl``) of units that entered late at so
-        steep a hazard that they are read from there on (``_since_entry``),
-        or ``None``. With a limited share a unit is alive at its entry with
-        at least the share that never fails, and none is."""
+        """How the rows of each window (of ``data.x_tl``) are taken where
+        some have next to no chance (``_since_entry``), or ``None`` where
+        none has. With a limited share a unit is alive at its entry with at
+        least the share that never fails; one that fails by its window's end
+        is of the share that does, in its row as in its window. (At a share
+        of 1 to the last digit all can fail, and the search has no slope in
+        the share.)"""
         *dist_params, gamma, f0, p = params
-        if self.discrete or isinstance(p, ArrayBox) or p != 1:
+        if self.discrete:
             return None
+        shift, zeros = float(unboxed(gamma)), float(unboxed(f0)) != 0
+        own = [unboxed(v) for v in dist_params]
 
-        def steep(entry: npt.NDArray) -> npt.NDArray:
-            out = onp.zeros(len(entry), dtype=bool)
-            late = onp.isfinite(entry) & (entry > unboxed(gamma))
-            if unboxed(f0) != 0:
-                # (the zeros are still ahead of one that entered before 0)
-                late = late & (entry > 0)
-            if late.any():
-                own = [unboxed(v) for v in dist_params]
-                at = self.log_sf(entry[late] - unboxed(gamma), *own)
-                out[late] = is_steep(hr * unboxed(at))
-            return out
+        def log_sf(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return hr * unboxed(self.log_sf(x - shift, *own))
 
-        if not steep(onp.asarray(data.tl_unique, dtype=float)).any():
+        def log_ff(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return unboxed(self.log_ff(x - shift, *own))
+
+        def ways(entry: npt.NDArray, end: npt.NDArray) -> npt.NDArray:
+            entry, end = onp.asarray(entry), onp.asarray(end)
+            # (a mass of zeros is behind one that entered after 0, and in a
+            # window that begins before it)
+            behind = (entry > 0) | (not zeros)
+            alive = behind & (entry > shift) & (float(unboxed(p)) == 1)
+            return ways_of(entry, end, log_sf, log_ff, (alive, behind))
+
+        if not ways(data.tl_unique, data.tr_unique).any():
             return None
-        return steep(onp.asarray(data.x_tl, dtype=float))
+        return ways(data.x_tl, data.x_tr)
 
-    def _ll_from_entry(
-        self, data: SurpyvalData, late: npt.NDArray, params: tuple, hr: float
+    def _ll_given_windows(
+        self, data: SurpyvalData, ways: npt.NDArray, params: tuple, hr: float
     ) -> Any:
-        """:meth:`_log_likelihood` with the rows of the windows ``late`` read
-        from their entry on, which the zeros are behind."""
+        """:meth:`_log_likelihood` with the rows that their windows' ``ways``
+        take given those windows."""
         *own, gamma, _, _ = params
 
-        def log_sf(x: Any, rows: npt.NDArray) -> Any:
+        def log_sf(x: Any, of: npt.NDArray) -> Any:
             return hr * self.log_sf(x - gamma, *own)
 
-        def log_df(x: Any, rows: npt.NDArray) -> Any:
+        def log_ff(x: Any, of: npt.NDArray) -> Any:
+            # (asked for where next to none have failed: with a hazard ratio
+            # that is as many times the chance)
+            return np.log(hr) + self.log_ff(x - gamma, *own)
+
+        def log_df(x: Any, of: npt.NDArray) -> Any:
             power = (hr - 1.0) * self.log_sf(x - gamma, *own) if hr != 1 else 0
             return np.log(hr) + self.log_df(x - gamma, *own) + power
 
-        def hf(x: Any, rows: npt.NDArray) -> Any:
+        def hf(x: Any, of: npt.NDArray) -> Any:
             return hr * self.hf(x - gamma, *own)
 
-        ll = ll_since_entry(data, late, log_df, log_sf, hf)
-        rest: Any = without(data, late)
+        start = float(self.support[0])
+        start = (
+            start + float(unboxed(gamma)) if np.isfinite(start) else -np.inf
+        )
+        life = Life(log_df, log_sf, log_ff, hf)
+        ll = ll_given_windows(data, ways, life, start)
+        rest: Any = without(data, ways)
         if not len(rest.truncated_mask):
             return ll
         # (not a family's own, which can ask for the rows as they were given)
@@ -1784,9 +1801,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 )
             )
             if is_huge(windows):
-                late = self._steep_entries(data, params, hr)
-                if late is not None:
-                    return self._ll_from_entry(data, late, params, hr)
+                ways = self._steep_windows(data, params, hr)
+                if ways is not None:
+                    return self._ll_given_windows(data, ways, params, hr)
             ll = ll - windows
         return ll
 

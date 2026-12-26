@@ -170,9 +170,10 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
         windows, n = truncated
         inside = dist._window_log_likelihood(windows, n, params, extra, fns)
         if is_huge(inside):
-            late = dist._steep_entries(data, (*params, *extra), 1.0)
-            if late is not None:
-                return dist._ll_from_entry(data, late, (*params, *extra), 1.0)
+            at = (*params, *extra)
+            ways = dist._steep_windows(data, at, 1.0)
+            if ways is not None:
+                return dist._ll_given_windows(data, ways, at, 1.0)
         ll = ll - inside
     return ll
 

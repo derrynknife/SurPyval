@@ -1,21 +1,24 @@
-"""Units that entered late at a steep hazard, read from their entry on.
+"""Rows taken given their windows, where a window has next to no chance.
 
-The likelihood of such a unit is its row over its window, and both hold the
-survival to the entry. Its log is a huge number where the hazard is steep, and
-it cancels: a unit found failed long after the others has a chance of 1. But
-all rows are added first and the windows are taken off after them, and beside
-a number of 1e17 the other rows are less than its last place. A Gumbel's
-log-likelihood of -13.26 was reported as 0 (#2367).
+The likelihood of a unit in a window is its row over the window, and both hold
+the same number: the survival to its entry, or the chance to fail by its
+window's end. The log of that is huge where the hazard is steep, and it
+cancels: a unit found failed long after the others has a chance of 1. But all
+rows are added first and the windows are taken off after them, and beside a
+number of 1e17 the other rows are less than its last place. A Gumbel's
+log-likelihood of -13.26 was reported as 0 (#2367), and so was that of a
+GumbelLEV with a window that ends long before the others failed (#2388).
 
-So where the windows add up to a huge number (:data:`HUGE`), each unit alive at
-an entry with a log survival below :data:`STEEP` has the chance of what it did
-from its entry on, in which the survival to the entry is one and the same
-double and goes away. Everything else is added as it was, to the last bit.
+So where the windows add up to a huge number (:data:`HUGE`), each row whose
+window has a log chance below :data:`STEEP` is taken as what the unit did given
+that window: alive at its entry, or failed by the window's end. The common
+number is then never formed. Everything else is added as it was, to the last
+bit.
 """
 
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 import autograd.numpy as np
 import numpy as onp
@@ -27,11 +30,38 @@ from surpyval.utils.share_window import FEW_DIGITS
 #: The size of the sum of the windows' logs from which their rows are looked
 #: at: at 1e5 a last place is 1e-11
 HUGE = 1e5
-#: The log survival to an entry below which a unit is read from it on
+#: The log chance below which a window's rows are taken given it
 STEEP = -1e4
 
-#: A function of ages and of the positions of their rows
-AtRows = Callable[[npt.NDArray, npt.NDArray], Any]
+#: How a window's rows are taken: as they were, from the survival to its
+#: start, or from the chance to have failed by its end
+AS_IT_WAS, ALIVE, FAILED = 0, 1, 2
+
+#: A function of ages and of the places of their windows
+AtRows = Callable[[Any, npt.NDArray], Any]
+#: A part of a sum over rows: which they are, and a value for each
+Part = tuple[npt.NDArray, Any]
+
+
+class Life(NamedTuple):
+    """The functions of a life, each called with ages and the places of
+    their windows."""
+
+    log_df: AtRows
+    log_sf: AtRows
+    log_ff: AtRows
+    hf: AtRows
+
+
+class Ages(NamedTuple):
+    """What is known of each row: it lived to ``opens`` (for an exact
+    failure, that is its age) and failed by ``closes``, in the window from
+    ``entry`` to ``end``."""
+
+    opens: npt.NDArray
+    closes: npt.NDArray
+    entry: npt.NDArray
+    end: npt.NDArray
 
 
 def _plain(value: Any) -> Any:
@@ -43,39 +73,140 @@ def _plain(value: Any) -> Any:
 
 def is_huge(windows: Any) -> bool:
     """Whether the sum of the ``windows``' logs is so large that rows
-    beside it lose digits. (An infinite one is no matter of digits.)"""
-    size = abs(float(_plain(windows)))
-    return HUGE < size < onp.inf
+    beside it lose digits, or is no number at all."""
+    return not abs(float(_plain(windows))) <= HUGE
 
 
-def is_steep(log_sf: npt.ArrayLike) -> npt.NDArray:
-    """Whether each log survival to an entry is far down the upper tail, and
-    still a number."""
-    at = onp.asarray(_plain(log_sf), dtype=float)
-    return onp.isfinite(at) & (at < STEEP)
+def is_steep(log_chance: npt.ArrayLike) -> npt.NDArray:
+    """Whether each log chance is next to none."""
+    return onp.asarray(_plain(log_chance), dtype=float) < STEEP
 
 
-def _places(data: Any) -> npt.NDArray:
+def ways_of(
+    entry: npt.NDArray,
+    end: npt.NDArray,
+    log_sf: Callable[[npt.NDArray, npt.NDArray], Any],
+    log_ff: Callable[[npt.NDArray, npt.NDArray], Any],
+    may_be: tuple[npt.NDArray, npt.NDArray],
+) -> npt.NDArray:
+    """How the rows of each window from ``entry`` to ``end`` are taken
+    (:data:`ALIVE`, ...). ``may_be`` says of which windows the survival to
+    the entry, and the chance to fail by the end, are in their rows too. The
+    functions are called without boxes, with ages and the windows' places."""
+    ways = onp.full(len(entry), AS_IT_WAS)
+    alive, failed = may_be
+    for way, log, ages, some in (
+        (ALIVE, log_sf, entry, alive & onp.isfinite(entry)),
+        (FAILED, log_ff, end, failed & onp.isfinite(end)),
+    ):
+        of = onp.flatnonzero(some & (ways == AS_IT_WAS))
+        if of.size:
+            ways[of[is_steep(log(ages[of], of))]] = way
+    return ways
+
+
+def parts_given_window(
+    life: Life,
+    ages: Ages,
+    of: npt.NDArray,
+    exact: npt.NDArray,
+    way: int,
+    start: float,
+) -> tuple[list[Part], list[Part]]:
+    """The log-likelihood of rows given that the unit was alive at its entry,
+    or had failed by its window's end (``way``), in parts that add up; and
+    that of the rest of the window. ``of`` are the places of the windows and
+    ``start`` is where the life starts: an age at it or before is no bound.
+
+    Only what a row needs is evaluated, so that a gradient passes."""
+    # (which itself imports this module)
+    from .parametric_fitter import log1mexp
+
+    opens, closes, entry, end = ages
+    log = life.log_sf if way == ALIVE else life.log_ff
+
+    def rate(x: npt.NDArray, rows: npt.NDArray) -> Any:
+        if way == ALIVE:
+            return life.hf(x, rows)
+        return np.exp(life.log_df(x, rows) - life.log_ff(x, rows))
+
+    def between(near: Any, far: Any, rows: npt.NDArray) -> list[Part]:
+        """``log(1 - G(far) / G(near))``, ``G`` the survival or the chance to
+        have failed."""
+        if not rows.size:
+            return []
+        beyond = log(far[rows], of[rows])
+        # (where next to nothing is beyond, the chance is 1)
+        some = onp.flatnonzero(~onp.isneginf(_plain(beyond)))
+        if not some.size:
+            return []
+        rows, beyond = rows[some], beyond[some]
+        at = log(near[rows], of[rows])
+        gap = at - beyond
+        # (a difference that has few digits left is the rate times the time)
+        few = _plain(gap) <= FEW_DIGITS * onp.abs(_plain(at))
+        if few.any():
+            width = onp.abs(far[rows] - near[rows])
+            middle = 0.5 * (far[rows] + near[rows])
+            gap = np.where(few, rate(middle, of[rows]) * width, gap)
+        return [(rows, log1mexp(gap))]
+
+    edge = entry if way == ALIVE else end
+    row: list[Part] = []
+    rows = onp.flatnonzero(exact)
+    if rows.size:
+        by = of[rows]
+        value = life.log_df(opens[rows], by) - log(edge[rows], by)
+        row.append((rows, value))
+    if way == ALIVE:
+        near, apart = opens, ~exact & (opens > entry)
+        row += between(
+            opens, closes, onp.flatnonzero(~exact & (closes < onp.inf))
+        )
+        rest = between(entry, end, onp.flatnonzero(end < onp.inf))
+    else:
+        near, apart = closes, ~exact & (closes < end)
+        row += between(
+            closes, opens, onp.flatnonzero(~exact & (opens > start))
+        )
+        rest = between(end, entry, onp.flatnonzero(entry > start))
+    rows = onp.flatnonzero(apart)
+    if rows.size:
+        by = of[rows]
+        row.append((rows, log(near[rows], by) - log(edge[rows], by)))
+    return row, rest
+
+
+def added_up(parts: list[Part], size: int, least: float) -> Any:
+    """The sum of the ``parts`` for each of ``size`` rows, no lower than
+    ``least``."""
+    out: Any = onp.zeros(size)
+    for rows, value in parts:
+        some = onp.zeros(size, dtype=bool)
+        some[rows] = True
+        out = out + np.where(some, value[onp.cumsum(some) - 1], 0.0)
+    return np.maximum(np.where(onp.isnan(_plain(out)), least, out), least)
+
+
+def places_of(data: Any) -> npt.NDArray:
     """Of each row of ``data``, its place among those with a window (the
     order of ``data.x_tl``), and -1 where it has none."""
     truncated = onp.asarray(data.truncated_mask)
     return onp.where(truncated, onp.cumsum(truncated) - 1, -1)
 
 
-def _which(
-    places: npt.NDArray, mask: npt.NDArray, late: npt.NDArray
-) -> npt.NDArray:
-    """Which rows of one kind, of ``mask``, are of the windows ``late``."""
-    at = places[mask]
-    return (at >= 0) & late[at] if late.size else at >= 0
+def _ways_of_rows(places: npt.NDArray, ways: npt.NDArray) -> npt.NDArray:
+    """How each row is taken, from its window's place and the ``ways``."""
+    out = onp.full(len(places), AS_IT_WAS)
+    out[places >= 0] = ways[places[places >= 0]]
+    return out
 
 
-def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
-    """The split rows of ``data`` that a likelihood adds up, but for those of
-    the windows ``late``. (Its windows are those of rows, not the distinct
-    ones.)"""
-    places = _places(data)
-    gone = _which(places, onp.ones(len(places), dtype=bool), late)
+def without(data: Any, ways: npt.NDArray) -> SimpleNamespace:
+    """The split rows of ``data`` that a likelihood adds up as they were: not
+    those that their windows' ``ways`` take. (Its windows are those of rows,
+    not the distinct ones.)"""
+    kept_rows = _ways_of_rows(places_of(data), ways) == AS_IT_WAS
     out: dict = {}
     for name, names in (
         ("mask_o", ("x_o", "n_o", "Z_o")),
@@ -85,8 +216,8 @@ def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
         ("truncated_mask", ("x_tl", "x_tr", "n_t", "Z_t")),
     ):
         mask = onp.asarray(getattr(data, name))
-        kept = ~gone[mask]
-        out[name] = mask[~gone]
+        kept = kept_rows[mask]
+        out[name] = mask[kept_rows]
         for of in names:
             if getattr(data, of, None) is not None:
                 out[of] = getattr(data, of)[kept]
@@ -95,66 +226,42 @@ def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
     return SimpleNamespace(**out)
 
 
-def ll_since_entry(
-    data: Any,
-    late: npt.NDArray,
-    log_df: AtRows,
-    log_sf: AtRows,
-    hf: AtRows,
+def ll_given_windows(
+    data: Any, ways: npt.NDArray, life: Life, start: float
 ) -> Any:
-    """The log-likelihood of the rows of ``data`` that have the windows
-    ``late``, from their entry on. The functions are those of the life itself,
-    each called with ages and the places of their windows.
+    """The log-likelihood of the rows of ``data`` that their windows'
+    ``ways`` take, given those windows.
 
     Only the split rows of ``data`` are read (``x_o``, ``n_o``, ..., with the
     masks that say whose they are), as the likelihood reads them: a caller can
     have put counts of its own there, to take a derivative in them."""
-    # (which itself imports this module)
-    from .parametric_fitter import log1mexp
-
-    places = _places(data)
-
-    def failed_by(since: Any, until: Any, of: npt.NDArray) -> Any:
-        """The log chance to fail from ``since`` to ``until``, of one alive."""
-        at_since, at_until = log_sf(since, of), log_sf(until, of)
-        sure = onp.isneginf(_plain(at_until))
-        gap = at_since - np.where(sure, 0.0, at_until)
-        # (a difference that has few digits left is the hazard times the time)
-        few = ~sure & (_plain(gap) <= FEW_DIGITS * onp.abs(_plain(at_since)))
-        if few.any():
-            width = until - since
-            middle = onp.where(few, since + 0.5 * width, since)
-            gap = np.where(few, hf(middle, of) * width, gap)
-        return np.where(sure, 0.0, log1mexp(np.where(sure, 1.0, gap)))
-
+    places = places_of(data)
+    ways_of_rows = _ways_of_rows(places, ways)
     ll: Any = 0.0
-    # What is known of each: it lived to the first age, and failed by the
-    # second (one found failed is a range from its entry on, and one still
+    # (a unit found failed is a range from its entry on, and one still
     # running in a window that ends a range to that end)
     for mask, first, last, n in (
         (data.mask_o, data.x_o, data.x_o, data.n_o),
         (data.mask_r, data.x_r, None, data.n_r),
+        (data.mask_l, None, data.x_l, data.n_l),
         (data.mask_i, data.x_il, data.x_ir, data.n_i),
     ):
-        rows = onp.flatnonzero(_which(places, mask, late))
-        if not rows.size:
-            continue
-        of = places[mask][rows]
-        n = n[rows]
-        opens, entry, end = first[rows], data.x_tl[of], data.x_tr[of]
-        if first is last:
-            term = log_df(opens, of) - log_sf(entry, of)
-            ll = ll + np.sum(n * term)
-        else:
-            lived = opens > entry
-            if lived.any():
-                at, by = of[lived], opens[lived]
-                term = log_sf(by, at) - log_sf(entry[lived], at)
-                ll = ll + np.sum(n[lived] * term)
-            if last is not None:
-                ll = ll + np.sum(n * failed_by(opens, last[rows], of))
-        ends = onp.isfinite(end)
-        if ends.any():
-            term = failed_by(entry[ends], end[ends], of[ends])
-            ll = ll - np.sum(n[ends] * term)
+        for way in (ALIVE, FAILED):
+            rows = onp.flatnonzero(ways_of_rows[mask] == way)
+            if not rows.size:
+                continue
+            of = places[mask][rows]
+            size = rows.size
+            ages = Ages(
+                onp.full(size, -onp.inf) if first is None else first[rows],
+                onp.full(size, onp.inf) if last is None else last[rows],
+                data.x_tl[of],
+                data.x_tr[of],
+            )
+            exact = onp.full(size, first is last)
+            row, rest = parts_given_window(life, ages, of, exact, way, start)
+            for some, value in row:
+                ll = ll + np.sum(n[rows[some]] * value)
+            for some, value in rest:
+                ll = ll - np.sum(n[rows[some]] * value)
     return ll
