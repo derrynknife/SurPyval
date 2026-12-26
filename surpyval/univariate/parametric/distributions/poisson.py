@@ -20,6 +20,7 @@ from surpyval.utils.saddle_point import log_poisson_mass
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from ._discrete_tails import poisson_log_tails, refine_quantile
+from ._stable import _value
 
 
 class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
@@ -42,6 +43,9 @@ class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
 
         from surpyval import Poisson
     """
+
+    #: ``mu = 0``: every count is 0 (``_mle_at_an_end``)
+    _law_at_end = 0.0
 
     def __init__(self, name: str) -> None:
         super().__init__(
@@ -135,6 +139,8 @@ class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
             lambda k: self.log_ff(k, mu),
             first=0.0,
         ).reshape(u_arr.shape)
+        # (with a mean of 0 every count is 0, the largest too)
+        k = np.where((_value(mu) == 0.0) & (k == np.inf), 0.0, k)
         return k[()] if k.ndim == 0 else k
 
     def mean(self, mu: Boxable) -> Boxable:
@@ -219,6 +225,15 @@ class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
         from the mass where scipy's is not accurate (see
         ``poisson_log_tails``; values only, a fit differentiates the
         incomplete gamma)."""
+        none = _value(mu) == 0.0
+        if np.any(none):
+            # (every count is 0)
+            log_sf, log_ff = self._log_tails(x, np.where(none, 1.0, mu))
+            here = np.where(x < 0.0, 0.0, -np.inf)
+            return (
+                np.where(none, here, log_sf),
+                np.where(none, np.where(x < 0.0, -np.inf, 0.0), log_ff),
+            )
         safe_a = np.where(x < 0.0, 1.0, np.floor(x) + 1.0)
         log_sf = gammaincln(safe_a, mu)
         log_ff = gammainccln(safe_a, mu)

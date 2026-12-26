@@ -44,6 +44,12 @@ parameter at a value is, where it is a linear equation in them.
   (``fitters.beta_proof``).
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
+- *NegativeBinomial with* ``r`` *held, any censoring*: a count's place is
+  that of a gamma variable between two arrival times.
+- *PromotionTime*: the log hazard is linear in numbers of some laws
+  (``promotion_time_proof``).
+- *Discretize of any of these that has intervals above*: the same
+  log-likelihood, each count a range (:mod:`.count_rows`).
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
   path with drift ``nu`` that has stayed below ``h``, a convex set of paths,
   drifts and levels. A range of ages is not concave in the two, but in the
@@ -72,6 +78,8 @@ from autograd import hessian, jacobian, value_and_grad
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
+
+from .count_rows import continuous_law
 
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
@@ -291,6 +299,19 @@ _FAMILIES: "dict[str, tuple[Coordinates, ...]]" = {
     ),
 }
 
+#: Those that are concave only with one parameter held at a value, by the
+#: class and the parameter's position. A NegativeBinomial's in the log odds
+#: at a given ``r``: ``_negative_binomial_maximum``, step 1.
+_ONE_HELD: "dict[tuple[str, int], Coordinates]" = {
+    ("NegativeBinomial_", 0): Coordinates(
+        _ANY,
+        (0,),
+        lambda p: _both(p[0], np.log(p[1]) - np.log1p(-p[1])),
+        lambda t: _both(t[0], 1.0 / (1.0 + np.exp(-t[1]))),
+        {0: lambda v: ((1.0, 0.0), v)},
+    ),
+}
+
 
 def kinds_of_data(data: Any, support: npt.ArrayLike) -> frozenset:
     """The kinds of rows and windows in ``data`` (a ``SurpyvalData``), as
@@ -330,13 +351,45 @@ def family_of(dist: Any) -> str:
     return kind.__name__ if kind.__module__.startswith(ours) else ""
 
 
+def lost_proof_tells(dist: Any) -> bool:
+    """Whether a fit of ``dist`` that passes the checks where it stopped, and
+    is not proven though its likelihood is concave, is taken not to be a
+    maximum. So for the families of :data:`_FAMILIES`. Of a ``Discretize``, a
+    PromotionTime and a NegativeBinomial with ``r`` held, a proof lost (in
+    rounding, say) leaves the fit "not proven": their data are tested for a
+    maximum by other means.
+
+    Examples
+    --------
+    >>> from surpyval import Discretize, Weibull
+    >>> from surpyval.univariate.parametric.fitters.concave import (
+    ...     lost_proof_tells,
+    ... )
+    >>> lost_proof_tells(Weibull), lost_proof_tells(Discretize(Weibull))
+    (True, False)
+    """
+    return family_of(dist) in _FAMILIES
+
+
 def coordinates(
     dist: Any, data: Any, fixed: "dict[int, float]"
 ) -> "Coordinates | None":
     """The coordinates in which the log-likelihood of ``dist`` on ``data``
     is concave, with the parameters ``fixed`` (by position) held at their
     values; ``None`` where none are known."""
-    known = _FAMILIES.get(family_of(dist))
+    if family_of(dist) == "PromotionTimeFitter":
+        from .promotion_time_proof import promotion_coordinates
+
+        one = promotion_coordinates(dist)
+        fits = one is not None and not fixed
+        kinds = kinds_of_data(data, dist.support)
+        return one if fits and one is not None and kinds <= one.data else None
+    behind = continuous_law(dist)
+    name = family_of(dist if behind is None else behind)
+    known = _FAMILIES.get(name)
+    if known is None and len(fixed) == 1:
+        one = _ONE_HELD.get((name, next(iter(fixed))))
+        known = None if one is None else (one,)
     if known is None:
         return None
     if family_of(dist) == "Gamma_":
@@ -350,6 +403,9 @@ def coordinates(
     if family_of(dist) == "Beta_" and len(fixed) == 1:
         known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)
+    if behind is not None and "exact" in kinds:
+        # (a count is a range of the continuous law's, never an exact age)
+        kinds = kinds - {"exact"} | {"interval"}
     for each in known:
         if kinds <= each.data and set(fixed) <= set(each.held):
             return each

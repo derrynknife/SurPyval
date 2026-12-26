@@ -120,6 +120,9 @@ def one_sample_exists(model: Any) -> Existence:
     if offset and offset_has_no_ceiling(dist, data, fixed, zi):
         # (whatever the search reached)
         return Existence(False, _NO_CEILING)
+    if type(dist).__name__ == "Hypoexponential_" and dist.k > 3:
+        # (the best with one stage fewer is not itself proven to be that)
+        return Existence(None)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
     if answer is not None:
         found = _read(answer, model)
@@ -187,6 +190,34 @@ def _share_alone(model: Any) -> bool:
     return bool(model.lfp and not others and not model._user_fixed_idx())
 
 
+_COUNTS_PAGE = "proofs/counts"
+
+
+def _count_theorem(model: Any) -> str:
+    """The theorem on the page of the count models by which there is a best
+    value, for data without windows and a fit with no option; ``""`` for
+    another model. (That of the BetaGeometric is not read yet.)"""
+    dist = model.dist
+    name = type(dist).__name__
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if not plain or model._user_fixed_idx() or model.data is None:
+        return ""
+    model._ensure_surv_data()
+    data = model.surv_data
+    if truncated_rows(dist, data) is not None:
+        return ""
+    kinds = set(np.asarray(data.c).tolist())
+    if name in ("Poisson_", "Geometric_"):
+        number = "1"
+    elif name == "NegativeBinomial_":
+        number = "4" if kinds == {0} else "3"
+    elif name == "Hypoexponential_" and dist.k in (2, 3):
+        number = "10" if dist.k == 2 and kinds <= {0, 1} else "9"
+    else:
+        return ""
+    return f"{_COUNTS_PAGE}: Theorem {number}"
+
+
 _LARGER = ("GeneralizedGamma_", "ExpoWeibull_")
 
 
@@ -200,6 +231,9 @@ def _without_options(model: Any) -> bool:
 def _theorem_of_rows(model: Any, exists: bool) -> str:
     """The theorem by which the rows, or the fit against the best limit, say
     whether there is a best value; ``""`` where none is written."""
+    counts = _count_theorem(model) if exists else ""
+    if counts:
+        return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
     name = type(model.dist).__name__
@@ -277,6 +311,11 @@ def theorem_of_fit(model: Any) -> str:
             return ""
         return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
     if not _on_the_page(model):
+        if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
+            theorem = _count_theorem(model)
+            if theorem and model.maximum_gap != 0:
+                theorem += f"; {_PROOFS_PAGE}: Theorems 5 and 6"
+            return theorem
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()
             fit = (model.dist, model.surv_data, model.params, model.lfp_p)
@@ -296,5 +335,11 @@ def _read(answer: Answer, model: Any) -> Existence:
     if answer.limit is None:
         return Existence(True, _ROWS_SAY)
     if answer.limit.beaten_by(_log_likelihood(model)):
+        if not answer.limit.proven:
+            return Existence(
+                None,
+                f"the family can run to {answer.limit.what}, and that is not "
+                "proven to be the best law of its kind",
+            )
         return Existence(True, _BEATS)
     return Existence(None, f"the family can run to {answer.limit.what}")

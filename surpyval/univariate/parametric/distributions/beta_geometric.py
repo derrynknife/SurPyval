@@ -59,6 +59,10 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import BetaGeometric
     """
 
+    #: A verified fit is taken the rest of the way to its maximum: the
+    #: search can stop 1e-6 short, too far for the proof of it
+    _can_be_level = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -78,6 +82,16 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         # A neutral, proper starting point; the Beta(1, 1) mixing is the
         # uniform prior over p, i.e. a diffuse heterogeneity.
         return np.array([1.0, 1.0])
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` is, where
+        that is proven to be within ``PROVEN_WITHIN``, for any censoring and
+        late entry (``_beta_geometric_maximum``)."""
+        from .._beta_geometric_maximum import shortfall
+
+        return shortfall(surv_data, params)
 
     def _warn_if_at_limit(
         self,

@@ -46,6 +46,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
     coordinates,
     flat_of,
+    lost_proof_tells,
     prove_in,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
@@ -2609,7 +2610,10 @@ def mle(model: "Parametric") -> Any:
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
         results["_unproven"] = (
-            known is not None and not known.quiet and not proven
+            known is not None
+            and not known.quiet
+            and not proven
+            and lost_proof_tells(model.dist)
         )
         above = _over_the_valley(model)
         if above is None and not proven:

@@ -44,6 +44,7 @@ from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import (
     LimitLaw,
     covered,
+    failure_ranges,
     limit_to_beat,
     position_is_fixed,
     read_data,
@@ -367,6 +368,42 @@ class FitInputsMixin:
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
+
+    #: The end of the range of a family's one parameter at which it still has
+    #: a law of its own, under which every unit has the first possible value;
+    #: ``None`` for a family with no such law (an Exponential's units never
+    #: fail as its rate falls to 0).
+    _law_at_end: float | None = None
+
+    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
+        """The parameter at that end, where every row allows the first
+        possible value; else ``None``. The data are then certain, and under
+        any other value they are not, so it is the maximum, and the only one:
+        no law of any kind gives data more than a probability of 1."""
+        if self._law_at_end is None:
+            return None
+        if np.any(np.isfinite(data.tr)) or np.any(data.tl > self.support[0]):
+            return None
+        rows = failure_ranges(self, data)
+        if not rows.start.size or np.any(np.isfinite(rows.start)):
+            return None
+        return np.array([self._law_at_end])
+
+    #: The fits that a count of the failures refuses only after a search that
+    #: ran to no peak (:meth:`_refuse_few_without_a_peak`): ``"all"``, or
+    #: those with ``"zi"``, as of every discrete family
+    _counted_after: str = ""
+
+    def _refuse_few_without_a_peak(
+        self, surv_data: SurpyvalData, how: str, maximum: str, options: tuple
+    ) -> None:
+        """Refuse data with too few failures of which nothing was known
+        before the fit, and whose search ran to no peak: such a fit has no
+        meaning, and says no more than the count."""
+        after = self._counted_after or ("zi" if self.discrete else "")
+        asked = after == "all" or (after == "zi" and options[2])
+        if asked and how == "MLE" and maximum == "no finite maximum":
+            self._check_identifiable(surv_data, *options)
 
     def _check_identifiable(
         self,
@@ -1054,7 +1091,10 @@ class FitInputsMixin:
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
-        if not (read and position_is_fixed(self, fixed)):
+        # (or their answer is known, at the end of a parameter's range)
+        plain = how == "MLE" and not (offset or lfp or zi or fixed)
+        known = plain and self._mle_at_an_end(surv_data) is not None
+        if not (known or (read and position_is_fixed(self, fixed))):
             self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
@@ -1590,7 +1630,12 @@ class FitInputsMixin:
             # f0's bounds, which the optimiser's arctanh transform maps to
             # -inf: every evaluation then warned (35 RuntimeWarnings for a
             # small lfp + zi fit). Start just inside instead.
-            init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
+            f0 = np.clip(f_0_init, 1e-3, 0.999)
+            if lfp and init[-1] <= f0:
+                # (p is the share of all of the units that ever fail, the
+                # zeros among them: at or below f0 there is no likelihood)
+                init[-1] = 0.5 * (1.0 + f0)
+            init = np.concatenate([init, [f0]])
 
         return init
 
@@ -1653,6 +1698,20 @@ class FitInputsMixin:
         ``results`` (``_neg_ll``), searched from once more; ``None`` by
         default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
         return None
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """How far a fit whose search looked like running off to a limit is
+        below the maximum, at most, where the family can prove that it is at
+        it all the same; ``None`` by default. A slower proof than that of
+        every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
+        return None
+
+    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
+        """Whether the family knows, of a plain fit whose search ran off all
+        the same, that the likelihood has a maximum; not by default."""
+        return False
 
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
