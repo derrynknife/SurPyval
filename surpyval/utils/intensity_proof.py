@@ -159,7 +159,7 @@ def _prove(
         given[0] = np.log(given[0])
         still = [1, *(i + 1 for i in held)]
     else:
-        base = _process_of(dist)
+        base = process_of(dist)
         given, still = params, held
         if not windows.known:
             return None
@@ -230,7 +230,7 @@ def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
     of the process ``dist`` that is not proven, more than of any other: of a
     Duane process whose best ``b`` no float holds (``beyond``;
     :func:`held_by_the_model`), an age to the power of minus the shape."""
-    process = _process_of(dist) if beyond else None
+    process = process_of(dist) if beyond else None
     if process is crow_amsaa_coordinates:
         return {
             "reason": "its best alpha, the age by which one event is "
@@ -249,8 +249,17 @@ def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
     }
 
 
-def _process_of(dist: Any) -> "Coordinates | None":
-    """The coordinates of the process ``dist``, one of the package's own."""
+def process_of(dist: Any) -> "Coordinates | None":
+    """The coordinates of the process ``dist``, one of the package's own;
+    ``None`` for any other.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import HPP, CoxLewis
+    >>> from surpyval.utils.intensity_proof import process_of
+    >>> process_of(CoxLewis) is None, process_of(HPP) is None
+    (False, True)
+    """
     return _PROCESSES.get((type(dist).__module__, type(dist).__name__))
 
 

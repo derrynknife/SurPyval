@@ -2398,12 +2398,13 @@ cases = ["CoxMixedEffects"]
 
 [[row]]
 section = "Frailty"
-models = "Frailty models of recurrent events"
+models = "``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with a gamma, log-normal or inverse Gaussian frailty"
 data = "Any that they take"
 measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
+exists = "when proven"
+proven = "some"
+on = "up to 100, 25 and 8 clusters"
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
 cases = [
     "CrowAMSAA[frailty=gamma]",
     "CoxLewis[frailty=gamma]",
@@ -2411,11 +2412,55 @@ cases = [
     "CrowAMSAA[frailty=inverse_gaussian]",
     "ProportionalIntensityNHPP[frailty=gamma]",
     "ProportionalIntensityNHPP[frailty=lognormal]",
-    "CrowAMSAA[frailty=gamma,nested]",
-    "ProportionalIntensityNHPP[frailty=gamma,nested]",
+]
+
+[row.proofs]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "``CauseSpecificFrailty``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "up to 100 clusters"
+where = ["utils/frailty_proof.py", "recurrent/_frailty_proof.py"]
+cases = [
+    "CauseSpecificFrailty",
+]
+
+[row.proofs]
+fit = ["proofs/recurrent_frailty: Theorem 9"]
+
+[[row]]
+section = "Frailty"
+models = "``RecurrentCoxFrailty``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "a variance that is given"
+where = ["recurrent/regression/_cox_frailty_proof.py"]
+cases = [
     "RecurrentCoxFrailty",
     "RecurrentCoxFrailty[lognormal]",
-    "CauseSpecificFrailty",
+]
+
+[row.proofs]
+fit = ["proofs/recurrent_frailty: Theorem 16"]
+
+[[row]]
+section = "Frailty"
+models = "Nested gamma frailty, positive stable frailty and ``JointFrailty``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "CrowAMSAA[frailty=gamma,nested]",
+    "ProportionalIntensityNHPP[frailty=gamma,nested]",
     "JointFrailty",
 ]
 
