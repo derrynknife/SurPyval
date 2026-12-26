@@ -221,7 +221,7 @@ class Curve:
     """``psi`` of a ``link`` (``"hazard"`` or ``"odds"``) and a ``law``."""
 
     def __init__(self, link: str, law: str) -> None:
-        self.link, self.law = link, _LAWS[law]
+        self.link, self.law_name, self.law = link, law, _LAWS[law]
         self.mirror = _LAWS[_MIRROR[law]]
         self.sides = _SIDES[link, law]
         grid = np.arange(-REACH, REACH + STEP / 2.0, STEP)
@@ -287,6 +287,22 @@ class Curve:
         else:
             bend = bend - at.slope * at.lam_slope
         return at.slope * at.lam_slope, bend
+
+    def turns(self, low: _Array, high: _Array) -> tuple[_Array, _Array]:
+        """The most that the third and the fourth derivative of ``psi`` can be
+        in size over each range from ``low`` to ``high``: the third moves from
+        what it is at an end by no more than the fourth allows."""
+        number, times = _FOURTH[self.link, self.law_name][0]
+        below, above = self.sides
+        fourth = np.full(low.shape, number)
+        for side, far in ((below, -low), (above, high)):
+            if side.steep:
+                fourth = fourth + times * np.exp(np.maximum(far, 0.0))
+        third = [
+            np.abs(at.slope * (at.lam_slope**2 + self._second(v)[1]))
+            for v, at in ((v, self.at(v)) for v in (low, high))
+        ]
+        return np.minimum(*third) + fourth * (high - low), fourth
 
     def bends(
         self, low: _Array, high: _Array

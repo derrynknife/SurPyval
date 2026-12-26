@@ -2,8 +2,8 @@ r"""Proof that a proportional hazards or odds regression is at its maximum,
 over every parameter value there is, for a baseline of a position and a
 spread that the linear predictor does not add to.
 
-Failures at known ages, units still running and units found failed by an
-age, watched from the start. With ``y`` the age or its log, ``v = a + b y``
+Failures at known ages, at least one, and units censored in any way, watched
+from the start. With ``y`` the age or its log, ``v = a + b y``
 has a known law (``b > 0``) and each row reads it through one curve,
 :math:`z = \psi(v) + \gamma' Z` (:mod:`._baseline_curves`; ``gamma`` is
 ``beta``, or ``-beta`` for the odds). It adds
@@ -71,8 +71,11 @@ What is worked out in floating point: the coefficients are taken to where
 the next step promises less than 1e-20, and 1e-12 of the size of the terms is
 added to each ceiling for the rounding of the sums.
 
-What is not proven: truncated units; units that failed between two ages;
-covariates that take in a constant, or are next to doing so (coded 30 and 31),
+A unit that failed between two ages is one still running at the first and
+one failed by the second, and a term free of the coefficients
+(:meth:`Problem._joined`). At least one failure is at a known age.
+
+What is not proven: truncated units; covariates that take in a constant, or are next to doing so (coded 30 and 31),
 and data in which no unit with every covariate at 0 failed, for which the
 likelihood need not fall far out; and data of some thousands of different
 rows.
@@ -94,6 +97,10 @@ _Array = npt.NDArray
 
 #: The kinds of rows.
 EXACT, RUNNING, FAILED = 0, 1, 2
+#: Failed between two ages: given to :class:`Problem` with the later one, and
+#: the first in ``since``. There it becomes a unit running at the first and
+#: one failed by the later, and what is left (:meth:`Problem._joined`).
+BETWEEN = 3
 
 #: How far above the fit the ceiling of a cell may be.
 _ALLOWED = 0.25 * PROVEN_WITHIN
@@ -265,6 +272,121 @@ class Inner(NamedTuple):
     H: _Array
 
 
+class _Ranges(NamedTuple):
+    """The ranges of :meth:`Problem._joined` in some cells: how ``omega(d)``
+    goes with ``d``, and ``d`` with the edges.
+
+    Along a line in the cell the second derivative of ``d`` is ``psi''(v2)
+    V2^2 - psi''(v1) V1^2``, the ``V`` the slopes of the two ``v``. With ``V2 =
+    V1 + G`` it is ``(psi''(v2) - psi''(v1)) V1^2 + psi''(v2) (2 V1 G +
+    G^2)``. For a narrow range both are small, as ``d`` is: the first bracket
+    is off its value in the middle by at most ``psi``'s fourth derivative
+    times the range times ``V1``, and its third times ``G``."""
+
+    #: ``omega`` in the middle, its slope there, and the least of minus its second
+    #: derivative in the cell.
+    omega: _Array
+    slope: _Array
+    curve: _Array
+    #: How ``d``, the first ``v`` and the range of ``v`` move along each edge.
+    moves: _Array
+    first: _Array
+    gap: _Array
+    #: The two numbers of the second derivative in the middle, and how far
+    #: each can be off.
+    square: _Array
+    square_off: _Array
+    cross: _Array
+    cross_off: _Array
+    #: The most that ``d`` can be off its line.
+    off: _Array
+
+    @classmethod
+    def of(
+        cls, problem: "Problem", t: _Array, E: _Array, clear: _Array
+    ) -> "_Ranges":
+        """The ranges in the cells of the middles ``t`` and edges ``E``. In
+        one that is not ``clear`` of ``b = 0``, where every ``d`` is 0,
+        ``omega`` is the most that it can be."""
+        curve = problem.curve
+        one = t[:, :1] + t[:, 1:] * problem.first
+        two = t[:, :1] + t[:, 1:] * problem.second
+        V = E[:, :, :1] + E[:, :, 1:] * problem.first
+        G = E[:, :, 1:] * (problem.second - problem.first)
+        w, g = (np.sum(np.abs(part), axis=1) for part in (V, G))
+        at, by = curve.at(one), curve.at(two)
+        # The most that d can be: from the ends' own extremes, and by the
+        # range times the largest slope, which is at an end
+        low, high = one - w, two + w + g
+        ends = curve.at(low), curve.at(high)
+        wide = np.maximum(two - one, 0.0) + g
+        most = np.minimum(
+            ends[1].psi - ends[0].psi,
+            wide * np.maximum(ends[0].slope, ends[1].slope),
+        )
+        third, fourth = curve.turns(low, high)
+        up, down, _ = curve.bends(two - w - g, two + w + g)
+        cross = by.slope * by.lam_slope
+        square = cross - at.slope * at.lam_slope
+        square_off = fourth * wide * w + third * g
+        cross_off = np.maximum(np.maximum(up - cross, down + cross), 0.0)
+        off = (np.abs(square) + square_off) * w**2
+        off = off + (np.abs(cross) + cross_off) * (2.0 * w * g + g**2)
+        on = clear[:, None]
+        d = np.where(on, by.psi - at.psi, most)
+        return cls(
+            np.log(-np.expm1(-d)),
+            np.where(on, 1.0 / np.expm1(d), 0.0),
+            np.where(on, np.exp(-most) / np.expm1(-most) ** 2, 0.0),
+            by.slope[:, None] * (V + G) - at.slope[:, None] * V,
+            V,
+            G,
+            square,
+            square_off,
+            cross,
+            cross_off,
+            0.5 * off,
+        )
+
+    def most(
+        self, low: _Array, high: _Array, n: _Array
+    ) -> tuple[_Array, _Array]:
+        """The second derivative of a parabola above ``omega`` times a number
+        from ``low`` to ``high``, summed with the weights ``n``, and what to
+        add to it; without the slope. (Infinite where ``low`` is below 0.)
+
+        ``omega`` is concave: at most its line in ``d``, less half of
+        ``curve`` times the square of how far ``d`` has moved. And ``(x +
+        e)^2 >= (1 - share) x^2 - (1 / share - 1) e^2``, ``|2 x g + g^2| <= k
+        x^2 + (1 + 1 / k) g^2``."""
+        middle, spread = 0.5 * (low + high), 0.5 * (high - low)
+        w = np.sum(np.abs(self.first), axis=1)
+        g = np.sum(np.abs(self.gap), axis=1)
+        k = np.clip(g / np.maximum(w, 1e-300), 1e-9, 1e9)
+        # What the two numbers can be off, with the number that multiplies
+        square = high * self.square_off + spread * np.abs(self.square)
+        cross = high * self.cross_off + spread * np.abs(self.cross)
+        moved = np.sum(np.abs(self.moves), axis=1)
+        share = np.clip(2.0 * self.off / moved, 1e-6, 0.5)
+        share = np.where(np.isfinite(share), share, 0.5)
+
+        def form(V: _Array, W: _Array, weight: _Array) -> _Array:
+            return np.einsum("mkr,mlr->mkl", V * weight[:, None], W)
+
+        by = n * self.slope
+        V, G = self.first, self.gap
+        across = form(V, G, by * middle * self.cross)
+        M = form(V, V, by * (middle * self.square + square + k * cross))
+        M = M + across + np.swapaxes(across, 1, 2)
+        ends = middle * self.cross + (1.0 + 1.0 / k) * cross
+        M = M + form(G, G, by * ends)
+        bend = n * low * self.curve * (1.0 - share)
+        M = M - form(self.moves, self.moves, bend)
+        rise = 0.5 * high * self.curve * (1.0 / share - 1.0) * self.off**2
+        rise = np.sum(n * np.where(self.curve > 0, rise, 0.0), axis=1)
+        return M, np.where(np.all(low >= 0, axis=1), rise, np.inf)
+
+
 class Problem:
     """The rows, with ``y`` from its mean in units of its spread, and equal
     ones put together."""
@@ -278,19 +400,45 @@ class Problem:
         kind: _Array,
         n: _Array,
         offset: "_Array | None" = None,
+        since: "_Array | None" = None,
     ) -> None:
         self.link = link
         self.curve: Curve = curve_of(link, law)
         known = np.zeros(len(y)) if offset is None else offset
-        self.middle = float(np.mean(y))
-        self.spread = float(np.std(y)) or 1.0
-        y = (y - self.middle) / self.spread
-        rows, of = np.unique(
-            np.column_stack([y, kind, known, Z]), axis=0, return_inverse=True
+        between = kind == BETWEEN
+        first = np.zeros(0) if since is None else since[between]
+        every = np.concatenate([y, first])
+        self.middle = float(np.mean(every))
+        self.spread = float(np.std(every)) or 1.0
+        y, first = ((one - self.middle) / self.spread for one in (y, first))
+        # Each range as two rows. For the hazards the second has a ``psi`` of
+        # its own, and is kept apart by the range's first age
+        mate = np.full(len(y), -np.inf)
+        if link == "hazard":
+            mate[between] = first
+        rows = np.column_stack(
+            [y, np.where(between, FAILED, kind), mate, known, Z]
         )
+        more = rows[between].copy()
+        more[:, 0], more[:, 1], more[:, 2] = first, RUNNING, -np.inf
+        rows, of = np.unique(
+            np.vstack([rows, more]), axis=0, return_inverse=True
+        )
+        of = np.ravel(of)
         self.kind = rows[:, 1].astype(int)
-        self.y, self.known, self.Z = rows[:, 0], rows[:, 2], rows[:, 3:]
-        self.n = np.bincount(np.ravel(of), weights=n)
+        self.y, self.known, self.Z = rows[:, 0], rows[:, 3], rows[:, 4:]
+        self.n = np.bincount(of, weights=np.r_[n, n[between]])
+        #: The part of the weights that is not of ranges
+        self.alone = np.bincount(
+            of, np.r_[np.where(between, 0.0, n), np.zeros(len(more))]
+        )
+        ranges = np.column_stack([first, y[between], of[: len(y)][between]])
+        if link == "odds":
+            ranges[:, 2] = -1.0
+        ranges, where = np.unique(ranges, axis=0, return_inverse=True)
+        self.first, self.second = ranges[:, 0], ranges[:, 1]
+        self.row = ranges[:, 2].astype(int)
+        self.many = np.bincount(np.ravel(where), n[between], len(ranges))
         p = self.Z.shape[1]
         self.pairs = (self.Z[:, :, None] * self.Z[:, None, :]).reshape(
             len(self.y), p * p
@@ -300,6 +448,33 @@ class Problem:
         #: Where each different ``y`` begins among the rows
         self.begins = np.flatnonzero(np.diff(self.y, prepend=-np.inf))
         self._terms = _hazard_terms if link == "hazard" else _odds_terms
+
+    def _joined(self, t: _Array) -> _Array:
+        """What a range adds beside its two rows at each ``(a, b)``, with
+        ``d`` the difference of ``psi`` between its ages: ``omega = log(1 -
+        exp(-d))``. For the odds that is a term of the likelihood without the
+        coefficients. For the hazards it is a part of the second row's
+        ``psi``: the log of the hazard accumulated between the two ages."""
+        ends = [
+            self.curve.psi_and_lam(t[:, :1] + t[:, 1:] * y)[0]
+            for y in (self.first, self.second)
+        ]
+        return np.log(-np.expm1(ends[0] - ends[1]))
+
+    def _with_ranges(
+        self, t: _Array, psi: _Array, omega: "_Array | None" = None
+    ) -> tuple[_Array, _Array]:
+        """``psi`` of the rows with that of the ranges put in, and what the
+        ranges add to the log-likelihood by themselves."""
+        if not self.many.size:
+            return psi, np.zeros(len(t))
+        if omega is None:
+            omega = self._joined(t)
+        if self.link == "odds":
+            return psi, omega @ self.many
+        psi = psi.copy()
+        psi[:, self.row] += omega
+        return psi, np.zeros(len(t))
 
     # -- the coefficients at given (a, b) -----------------------------------
 
@@ -421,8 +596,9 @@ class Problem:
             start = np.zeros((len(t), self.Z.shape[1]))
         v = t[:, :1] + t[:, 1:] * self.y
         psi, lam = self.curve.psi_and_lam(v)
+        psi, more = self._with_ranges(t, psi)
         found = self.inner(psi, start)
-        own = lam @ self.exact + self.failures * np.log(t[:, 1])
+        own = lam @ self.exact + self.failures * np.log(t[:, 1]) + more
         return own + found.value, found
 
     def settles(self, t: _Array, gamma: _Array) -> bool:
@@ -442,21 +618,22 @@ class Problem:
         ``t``, minus infinity where they are not found, and those."""
         v = t[:, :1] + t[:, 1:] * self.y
         psi, lam = self.curve.psi_and_lam(v)
+        psi, more = self._with_ranges(t, psi)
         one = np.ones(len(t))
         start = np.zeros((len(t), self.Z.shape[1]))
         found = self._tempered(psi, one, start, self.n, True)
         own = lam @ self.exact + self.failures * np.log(t[:, 1])
-        value = own + found.value
+        value = own + found.value + more
         good = found.found & np.isfinite(value) & (t[:, 1] > 0)
         return np.where(good, value, -np.inf), found.gamma
 
     def value(self, t: _Array, gamma: _Array) -> float:
         """The log-likelihood at one ``(a, b)`` and coefficients."""
-        v = t[0] + t[1] * self.y
-        psi, lam = self.curve.psi_and_lam(v)
-        terms = self._terms(psi + self.known + self.Z @ gamma, self.kind)[0]
-        own = lam @ self.exact + self.failures * np.log(t[1])
-        return float(own + terms @ self.n)
+        psi, lam = self.curve.psi_and_lam(t[0] + t[1] * self.y)
+        shown, more = self._with_ranges(t[None], psi[None])
+        z = shown[0] + self.known + self.Z @ gamma
+        own = lam @ self.exact + self.failures * np.log(t[1]) + more[0]
+        return float(own + self._terms(z, self.kind)[0] @ self.n)
 
     # -- cells --------------------------------------------------------------
 
@@ -475,31 +652,36 @@ class Problem:
         n, y, exact = self.n, self.y, self.exact
         v = t[:, :1] + t[:, 1:] * y
         at = self.curve.at(v)
-        tau = self._tau(at.psi)
-        found = self._tempered(at.psi, tau, start, self.n)
-        s, curve = found.slope, found.curve
         reach = np.sum(np.abs(E[:, :, 1]), axis=1)
         high_b = t[:, 1] + reach
         # ``log b`` is below its tangent at any point: that in the middle, if
         # it is clear of 0
         clear = t[:, 1] > 0.2 * high_b
         base = np.where(clear, t[:, 1], 0.5 * high_b)
+        joined = _Ranges.of(self, t, E, clear) if self.many.size else None
+        shown, more = self._with_ranges(
+            t, at.psi, None if joined is None else joined.omega
+        )
+        tau = self._tau(shown)
+        found = self._tempered(shown, tau, start, self.n)
+        s, curve = found.slope, found.curve
         lam = at.lam @ exact
         # (where the slopes are the best ones it is the likelihood; where they
         # are not, what they give is above it)
-        psi = at.psi + self.known
+        psi = shown + self.known
         terms = found.value + np.sum(n * s * (psi - found.z), axis=1)
-        value = np.where(tau > 1.0, terms, found.value) + lam
+        value = np.where(tau > 1.0, terms, found.value) + lam + more
         value = value + self.failures * (np.log(base) + t[:, 1] / base - 1.0)
         size = found.size + np.abs(at.lam) @ exact
         size = size + np.sum(n * np.abs(s * psi), axis=1)
-        size = size + self.failures * (1.0 + np.abs(np.log(base)))
+        size = size + self.failures * (1.0 + np.abs(np.log(base))) - more
 
         # The edges as they move v, z and s
         V = E[:, :, :1] + E[:, :, 1:] * y
-        moves = at.slope[:, None] * V
         wide = np.sum(np.abs(V), axis=1)
-        own = moves
+        own = at.slope[:, None] * V
+        if joined is not None and self.link == "hazard":
+            own[:, :, self.row] += joined.slope[:, None] * joined.moves
         moves = self._moved(own, curve, found.H)
         if self.link == "hazard":
             # The slope of a unit found failed long after the law had passed
@@ -518,8 +700,9 @@ class Problem:
 
         up, down, lam_up = self.curve.bends(v - wide, v + wide)
         slopes = E[:, :, 1] * (self.failures / base)[:, None] + np.einsum(
-            "mki,mi->mk", V, at.lam_slope * exact + s * at.slope * n
+            "mki,mi->mk", V, at.lam_slope * exact
         )
+        slopes = slopes + np.einsum("mki,mi->mk", own, s * n)
         log_b = np.where(clear, -self.failures / high_b**2, 0.0)
         M_b = log_b[:, None, None] * E[:, :, None, 1] * E[:, None, :, 1]
 
@@ -534,12 +717,28 @@ class Problem:
             lam_part = np.where(exact > 0, lam_up, 0.0) * exact
             still = lam_part + bent(s, s) * n
             M = np.einsum("mki,mli->mkl", V * still[:, None], V) + M_b
-            top_still = _top(slopes, M)
+            rise = rise_still = 0.0
+            if joined is not None:
+                if self.link == "odds":
+                    pull = np.broadcast_to(1.0, joined.slope.shape)
+                    pulls = pull, pull, pull
+                    slopes = slopes + np.einsum(
+                        "mkr,mr->mk", joined.moves, joined.slope * self.many
+                    )
+                else:
+                    pulls = tuple(
+                        one[:, self.row] for one in (s, low_s, high_s)
+                    )
+                M_ranges, rise_still = joined.most(
+                    pulls[0], pulls[0], self.many
+                )
+                M = M + M_ranges
+            top_still = _top(slopes, M) + rise_still
             moving = lam_part + bent(low_s, high_s) * n
             conjugate = _most_conjugate(self.link, low_s, high_s, self.kind)
             # (nothing is asked of a slope that is held)
             conjugate = np.where(room > 0, conjugate, 0.0)
-            across = np.einsum("mki,mli->mkl", D * (at.slope * n)[:, None], V)
+            across = np.einsum("mki,mli->mkl", D * n, own)
             M = (
                 np.einsum("mki,mli->mkl", V * moving[:, None], V)
                 + across
@@ -547,7 +746,10 @@ class Problem:
                 + np.einsum("mki,mli->mkl", D * (conjugate * n)[:, None], D)
                 + M_b
             )
-            top = np.where(tau > 1.0, np.inf, _top(slopes, M))
+            if joined is not None:
+                M_ranges, rise = joined.most(pulls[1], pulls[2], self.many)
+                M = M + M_ranges
+            top = np.where(tau > 1.0, np.inf, _top(slopes, M) + rise)
         top = np.where(np.isfinite(top), top, np.inf)
         top_still = np.where(np.isfinite(top_still), top_still, np.inf)
         highest = value + np.minimum(top, top_still)
@@ -623,7 +825,8 @@ class Problem:
             out |= (self.kind == RUNNING) & (low < 0)
         if above.power:
             out |= (self.kind == FAILED) & (high > 0)
-        n = np.where(out, 0.0, self.n)
+        # (what a range adds is at most 0 as a whole: it is left out)
+        n = np.where(out, 0.0, self.alone)
         psi, lam = self.curve.psi_and_lam(t[:, :1] + t[:, 1:] * self.y)
         by = psi
         if even is not None and even.any():
@@ -636,9 +839,10 @@ class Problem:
         s, z = found.slope, found.z
         g_star = self._terms(z, self.kind)[0] - s * z
         most = own + np.sum(n * (g_star + s * psi), axis=1)
-        every = self._terms(psi + found.gamma @ self.Z.T, self.kind)[0]
+        shown, more = self._with_ranges(t, psi)
+        every = self._terms(shown + found.gamma @ self.Z.T, self.kind)[0]
         size = np.sum(self.n * (np.abs(every) + np.abs(psi)), axis=1)
-        here = own + every @ self.n - _ROUNDING * size
+        here = own + every @ self.n + more - _ROUNDING * size
         return n, most, here, found
 
     def beyond(

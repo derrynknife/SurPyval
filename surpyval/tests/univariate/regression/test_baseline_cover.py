@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 
 import surpyval as surv
 from surpyval.univariate.regression._baseline_cover import (
+    BETWEEN,
     EXACT,
     FAILED,
     RUNNING,
@@ -61,8 +62,33 @@ def quiet_fit(fitter, *args, **kwargs):
         return fitter.fit(*args, **kwargs)
 
 
-def log_likelihood(link, law, t, eta, y, kind, n):
+def log_likelihood(link, law, t, eta, y, kind, n, since=None):
     """That of the ``y``, by scipy's own functions of the baseline."""
+    some = kind == BETWEEN
+    if np.any(some):
+        # from the nearer tail: a difference of two chances next to 1 is lost
+        def each(ends, code):
+            one = np.ones(1)
+            return np.array(
+                [
+                    log_likelihood(
+                        link, law, t, e[None], v[None], np.array([code]), one
+                    )
+                    for e, v in zip(eta[some], ends[some])
+                ]
+            )
+
+        after, by = each(since, RUNNING), each(y, RUNNING)
+        before, until = each(since, FAILED), each(y, FAILED)
+        inside = np.where(
+            until < by,
+            until + np.log(-np.expm1(before - until)),
+            after + np.log(-np.expm1(by - after)),
+        )
+        rest = ~some
+        return log_likelihood(
+            link, law, t, eta[rest], y[rest], kind[rest], n[rest]
+        ) + float(inside @ n[some])
     g, v = LAWS[law], t[0] + t[1] * y
     log_S, log_F, log_f = g.logsf(v), g.logcdf(v), g.logpdf(v)
     if link == "hazard":
@@ -82,10 +108,20 @@ def _problem(rng, link, law):
     Z = np.column_stack([rng.normal(size=n).round(1), rng.integers(0, 2, n)])
     y = rng.normal(size=n).round(int(rng.integers(0, 3)))
     y[:2] = 0.0, 1.0
-    kind = rng.choice([EXACT, EXACT, RUNNING, FAILED], n)
+    kind = rng.choice([EXACT, EXACT, RUNNING, FAILED, BETWEEN], n)
     kind[0] = EXACT
     count = rng.integers(1, 4, n).astype(float)
-    return Problem(link, law, y, Z[:, :p], kind, count)
+    since = y - rng.choice([0.1, 0.5, 2.0], n)
+    Z = Z[:, :p]
+    problem = Problem(link, law, y, Z, kind, count, since=since)
+    ages = [(one - problem.middle) / problem.spread for one in (y, since)]
+
+    def likelihood(t, gamma):
+        return log_likelihood(
+            link, law, t, Z @ gamma, ages[0], kind, count, ages[1]
+        )
+
+    return problem, likelihood
 
 
 @pytest.mark.parametrize("link, law", CURVES)
@@ -94,8 +130,12 @@ def test_nothing_in_a_cell_is_above_its_ceiling(link, law):
     looked = 0
     with np.errstate(all="ignore"):
         for _ in range(8):
-            p = _problem(rng, link, law)
+            p, likelihood = _problem(rng, link, law)
             m, q = 15, p.Z.shape[1]
+            own = p.value(np.array([0.2, 0.8]), np.full(q, 0.3))
+            assert own == pytest.approx(
+                likelihood(np.array([0.2, 0.8]), np.full(q, 0.3)), rel=1e-12
+            )
             t = np.c_[3 * rng.normal(size=m), np.exp(rng.normal(size=m))]
             size = 10 ** rng.uniform(-3, 0.5, m)
             E = rng.normal(size=(m, 2, 2)) * size[:, None, None]
@@ -107,8 +147,7 @@ def test_nothing_in_a_cell_is_above_its_ceiling(link, law):
                     if not at[1] > 0:
                         continue
                     best = p.highest(at[None], found.gamma[j : j + 1])[1]
-                    eta = p.Z @ best.gamma[0]
-                    here = log_likelihood(link, law, at, eta, p.y, p.kind, p.n)
+                    here = likelihood(at, best.gamma[0])
                     looked += 1
                     assert not here > top[j] + 1e-10 * (1 + abs(here))
     assert looked > 400
@@ -120,7 +159,7 @@ def test_nothing_in_a_wedge_is_above_its_ceiling(link, law):
     beyond = 0
     with np.errstate(all="ignore"):
         for _ in range(8):
-            p = _problem(rng, link, law)
+            p, likelihood = _problem(rng, link, law)
             m = 24
             first = rng.uniform(0, np.pi, m)
             wide = 10 ** rng.uniform(-3, 0, m)
@@ -146,8 +185,7 @@ def test_nothing_in_a_wedge_is_above_its_ceiling(link, law):
                     if not at[1] > 0:
                         continue
                     best = p.highest(at[None])[1]
-                    eta = p.Z @ best.gamma[0]
-                    here = log_likelihood(link, law, at, eta, p.y, p.kind, p.n)
+                    here = likelihood(at, best.gamma[0])
                     assert not here > top[j] + 1e-9 * (1 + abs(here))
     assert beyond > 40
 
@@ -193,9 +231,11 @@ def test_no_search_goes_above_a_proven_fit(name):
     one = {"ExponentialPO": 1.0, "PO(Rayleigh)": 2.0}.get(name)
     sign = -1.0 if link == "odds" else 1.0
     proven = 0
-    for k in range(4):
+    for k in range(6):
         x, Z, c = _sample(rng, k)
-        m = quiet_fit(fitter, x, Z, c=c)
+        since = np.where(c == 2, x - 0.5 * np.minimum(x, 6.0), x)
+        given = np.c_[since, x] if np.any(c == 2) else x
+        m = quiet_fit(fitter, given, Z, c=c)
         assert m.maximum == "not proven"
         found = check_maximum(m)
         if found.gap is None:
@@ -204,19 +244,22 @@ def test_no_search_goes_above_a_proven_fit(name):
         proven += 1
         assert found.exists and 0 < found.gap <= PROVEN_WITHIN
         y = np.log(x) if log else x
-        kind = np.choose(c + 1, [FAILED, EXACT, RUNNING])
+        kind = np.choose(c + 1, [FAILED, EXACT, RUNNING, BETWEEN])
+        first = np.log(since) if log else since
         less = np.sum(np.log(x[c == 0])) if log else 0.0
 
         def negative(q):
             b = np.exp(q[1]) if one is None else one
             t = q[0] - b * np.mean(y), b
             eta = sign * (Z @ q[2:] if one is None else Z @ q[1:])
-            value = log_likelihood(link, law, t, eta, y, kind, np.ones(len(x)))
+            value = log_likelihood(
+                link, law, t, eta, y, kind, np.ones(len(x)), first
+            )
             return less - value if np.isfinite(value) else 1e300
 
         size = Z.shape[1] + (2 if one is None else 1)
         with np.errstate(all="ignore"):
-            for _ in range(3):
+            for _ in range(2):
                 q = rng.normal(size=size)
                 for _ in range(3):
                     q = minimize(
@@ -226,7 +269,7 @@ def test_no_search_goes_above_a_proven_fit(name):
                         options={"maxiter": 1500, "fatol": 1e-11},
                     ).x
                 assert m.neg_ll() - negative(q) <= found.gap + 1e-8
-    assert proven >= 3
+    assert proven >= 5
 
 
 @pytest.mark.parametrize(

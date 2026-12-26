@@ -21,7 +21,7 @@ from surpyval.univariate.parametric.fitters.share_proof import (
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.weights import as_weighted
 
-from ._baseline_cover import EXACT, FAILED, RUNNING, Problem, cover
+from ._baseline_cover import BETWEEN, EXACT, FAILED, RUNNING, Problem, cover
 from ._baseline_scan import best_of_all
 from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
 
@@ -89,7 +89,7 @@ def _terms_of(
     if (link, law) in _STRAIGHT:
         return None
     kinds = kinds_of_data(data, dist.support)
-    if not (kinds <= ANY_CENSORING - {"interval"} and "exact" in kinds):
+    if not (kinds <= ANY_CENSORING and "exact" in kinds):
         return None
     k = len(dist.param_map)
     Z = np.asarray(data.Z, dtype=float)
@@ -105,19 +105,25 @@ def _terms_of(
         (data.mask_l, data.x_l, FAILED),
     ):
         code[mask], x[mask] = row, value
+    since = np.zeros(len(Z))
+    code[data.mask_i] = BETWEEN
+    since[data.mask_i], x[data.mask_i] = data.x_il, data.x_ir
     n = np.asarray(data._likelihood_counts(), dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
         y = np.log(x) if log else x
+        since = np.log(since) if log else since
+    # (after age 0 and by another is by that one)
+    code = np.where((code == BETWEEN) & np.isneginf(since), FAILED, code)
     # (running at age 0 says nothing)
     keep = ~((code == RUNNING) & np.isneginf(y))
     y, Z, code, n = y[keep], Z[keep], code[keep], n[keep]
+    since = since[keep]
     if not (np.all(np.isfinite(y)) and np.ptp(y) > 0):
         return None
     loose = [j for j in range(Z.shape[1]) if j + k not in held]
     fixed = [j for j in range(Z.shape[1]) if j + k in held]
-    problem = Problem(
-        link, law, y, Z[:, loose], code, n, Z[:, fixed] @ params[k:][fixed]
-    )
+    known = Z[:, fixed] @ params[k:][fixed]
+    problem = Problem(link, law, y, Z[:, loose], code, n, known, since)
     middle, spread = problem.middle, problem.spread
     a, b = to(*params[:k])
     failed = code == EXACT
@@ -256,8 +262,8 @@ _MISSING = {
     "higher": "the likelihood is higher at other parameters",
 }
 _NOT_COVERED = (
-    "no proof is known for this model with these rows (truncated or "
-    "interval-censored ones, say, or none that failed at a known age)"
+    "no proof is known for this model with these rows (truncated ones, say, "
+    "or none that failed at a known age)"
 )
 
 
