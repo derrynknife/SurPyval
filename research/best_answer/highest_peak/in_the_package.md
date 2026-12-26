@@ -82,21 +82,22 @@ The Gamma not proven needs more than 30,000 triangles: a unit still running from
 start has a chance that goes to 1 as `v^u`, and `u` is 0.3 there. The Beta was a fault,
 put right since.
 
-## BirnbaumSaunders: what is missing
+## BirnbaumSaunders
 
-`z = u sqrt(x) - v / sqrt(x)`, `u = 1 / (alpha sqrt(beta))`, `v = sqrt(beta) / alpha`. The
-log mass of a stretch and the log density are concave in `(u, v)`, so triangles work as
-for the location-scale laws, up to the edges `u = 0` and `v = 0`. Two parts are not
-written:
+`windowed_birnbaum_saunders.py`. `z = u sqrt(x) - v / sqrt(x)`, linear in `u = 1 / (alpha
+sqrt(beta))` and `v = sqrt(beta) / alpha`. Triangles as for the location-scale laws, with
+the edges `u = 0` and `v = 0` among their sides. Two parts needed an argument of their own:
 
-- the corner `u = v = 0` (`alpha` without end with `beta` held). The mass of a stretch
-  with two ends goes to 0 there, and its log is not bounded below by a plane. The share
-  only depends on `v / u` there, to second order, so it needs cells of that ratio;
-- large `u` or `v`. The likelihood ratios are monotone in `v` and in `u` only where `u v
-  >= 1` (`alpha <= 1`), so the argument for steep members holds there, and `u` large with
-  `u v < 1` needs one of its own.
+- the corner `u = v = 0`, where every chance goes to 0: a share there is the log of a ratio
+  of two lines in `v / u`, to second order, so it is bounded by cells of that ratio;
+- large `u` or `v`: likelihood ratios are only monotone where `u v >= 1`, so the bounds go
+  by distances in `z` from `beta` instead, with `beta` at most the largest age in one chart
+  and the mirror image `x -> 1 / x` for the rest.
 
-Its limits are all proper laws or level, so no rows alone show that a maximum exists.
+On the first 381 samples: 273 fits above their limits, 272 proven, one lower peak found,
+none open, 0.04 s (median), 0.08 s (90%). The limits agree with `birnbaum_saunders_limit`,
+which was written before and apart. (An edge law puts half of the failures at age 0, and a
+window that begins at 0 holds them: left out at first, that made the limits too high.)
 
 ## A limited share and windows: what is missing
 
