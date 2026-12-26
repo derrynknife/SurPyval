@@ -9,7 +9,7 @@ looked for along a line, and counted. This page says for which data that is so.
 
 - **No right truncation** (late entry is allowed, and failures, running units, units found failed and intervals): one curve for any covariates, or no best answer at any shape (Theorem 2).
 - **Right truncation:** a row whose range is, on the scale :math:`t^\beta`, not in the earlier half of its window does no harm. That is exact for the
-  row (Theorem 3). So there is a shape, worked out from the ages alone, up to which there is one curve for any covariates (Corollary 1). Rows with the same covariates can
+  row (Theorem 3). If every row is so at some shape, there is a shape, worked out from the ages alone, up to which there is one curve for any covariates (Corollaries 1 and 1a). Rows with the same covariates can
   make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5), also with
   the shape free: then no one curve in the shape has all the peaks (Theorem 5a).
 - **Covariates that name groups**, each with a rate of its own: always one curve, any rows, any windows; it is the sum of the groups' curves (Theorem 6).
@@ -194,7 +194,12 @@ end; that does not depend on* :math:`\beta`. *So all peaks with a shape below* :
 most, from :math:`+` to :math:`-`. For :math:`l = 0` and :math:`a = b` it is 0 where :math:`2 a^\beta = r^\beta`. (b) Theorem 3 and the proof of Theorem 2. In a window that ends the slope as :math:`s \to -\infty` is 0, as :math:`-g(\theta C)` takes off the 1 that the row has; as :math:`s \to \infty` it is :math:`-\infty` if :math:`A > 0`, and 0 if not. Theorem 1 on
 :math:`I = (0, \bar\beta]`, whose inner points are open in it. :math:`\blacksquare`
 
-A unit found failed in a window that ends has (2) at no shape. With one in the data :math:`\bar\beta = 0`, and the corollary says nothing.
+**Corollary 1a.** (*which rows have a shape*) *A row in a window that ends has (2) at some shape if and only if* :math:`l = 0 < a`, *or* :math:`l > 0` *and* :math:`a b > l r`.
+
+*Proof.* By Corollary 1 (a) the shapes with (2) are all those up to some shape, if there are any. So it is asked for :math:`\beta \to 0`. Let :math:`D(\beta) = a^\beta + b^\beta - l^\beta - r^\beta`. If :math:`l = 0 < a`, :math:`D \to 1`. If :math:`l = a = 0`, :math:`D = b^\beta - r^\beta < 0`, as the row is not its window. If :math:`l > 0`,
+:math:`D = \beta \log \frac{a b}{l r} + O(\beta^2)`, which settles it unless :math:`a b = l r`. Then with :math:`\log a = m - u`, :math:`\log b = m + u`, :math:`\log l = m - v`, :math:`\log r = m + v`, :math:`0 \le u < v`, and :math:`D = 2 e^{\beta m} (\cosh \beta u - \cosh \beta v) < 0`. :math:`\blacksquare`
+
+So a range that starts with its window, as that of a unit found failed, has (2) at no shape; and an exact failure that entered late can have none: one at 5 that entered at 4, in a window to 10. With one such row in the data :math:`\bar\beta = 0`, and Corollary 1 says nothing.
 
 **Theorem 4.** (*rows with the same covariates*) *At a held* :math:`\beta` *let, for each value of the covariates in the data, the rows with that value have*
 
