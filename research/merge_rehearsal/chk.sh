@@ -1,4 +1,4 @@
-P=/tmp/claude-0/s/829236739211/scratchpad/v12/bin/python; export OMP_NUM_THREADS=1 PYTHONPATH=$PWD
+P=python; export OMP_NUM_THREADS=1 PYTHONPATH=$PWD
 git diff --name-only --diff-filter=U
 grep -rnE "^(<<<<<<<|>>>>>>>) " --include=* surpyval docs scripts tests .github DECISIONS.md 2>/dev/null | head
 $P -m flake8 surpyval scripts conftest.py | head -20
