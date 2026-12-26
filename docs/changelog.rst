@@ -791,6 +791,8 @@ described below.
   distribution's own fit gives 1.63. Use that fit, ``Poisson.fit(x, tr=...)``. With covariates
   and continuous transitions, a fit whose hazard runs to 0 for one group now says "no finite
   maximum".
+- Multi-state fits with right truncation in which each unit has a window (``tr``) of its own
+  can take up to about twice as long as in 0.35. The estimates are the same.
 - ``diagnose()`` **of a proportional odds or additive hazards fit with weights**
   (``PO``, ``AH``, ``RoystonParmarPO``) **is refused**, as for the other weighted fits. Its
   simulated refits left the weights out: with every weight 3 it gave a p-value of 0, where
