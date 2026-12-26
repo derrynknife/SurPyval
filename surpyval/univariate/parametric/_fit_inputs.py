@@ -396,7 +396,7 @@ class FitInputsMixin:
         if answer.few:
             if not at_a_peak:
                 distinct = too_few_distinct(surv_data, self.k)
-                raise ValueError(self._too_few(self.k, distinct))
+                raise NoFiniteMaximumError(self._too_few(self.k, distinct))
             assert answer.limit is not None
             beaten = answer.limit.beaten_by(-float(results["_neg_ll"]))
             return None if beaten else answer.limit

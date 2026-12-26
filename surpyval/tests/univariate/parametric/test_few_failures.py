@@ -5,9 +5,11 @@ ordinary peak."""
 
 import warnings
 
+import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval import AFT, PH
 from surpyval.univariate.parametric import _expo_weibull_maximum as E
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -51,16 +53,41 @@ def test_proven_to_have_none_is_refused_before_the_search(
     "dist", [sp.ExpoWeibull, sp.Discretize(sp.ExpoWeibull)]
 )
 def test_where_nothing_is_proven_the_count_stays(dist):
-    """The fit ends at no peak: refused in the count's words, and not with
-    the error that says that there is no maximum."""
+    """The fit ends at no peak: refused in the count's words, which claim no
+    proof, and with the count's error: a regression's start catches it."""
     answer = read_data(dist, sp.SurpyvalData(**ONE))
     assert answer.few and answer.refusal is None
     assert (
         "power laws that stop at an age and the Frechet" in answer.limit.what
     )
-    with pytest.raises(ValueError, match="contains only 1 distinct") as error:
+    with pytest.raises(NoFiniteMaximumError, match="contains only 1 distinct"):
         dist.fit(**ONE)
-    assert not isinstance(error.value, NoFiniteMaximumError)
+
+
+@pytest.mark.parametrize(
+    "fitter, fixed",
+    [
+        (PH(sp.ExpoWeibull), {"beta": 1.5, "mu": 1.2}),
+        (AFT(sp.GeneralizedGamma), {"sigma": 0.8, "Q": 0.5}),
+    ],
+)
+def test_a_regression_starts_where_its_baseline_alone_is_refused(
+    fitter, fixed
+):
+    """Each group was looked at once: with the shapes held the best fit has
+    the shares found failed, 2 of 5 and 3 of 4."""
+    shares = [(2, 5), (3, 4)]
+    model = fitter.fit(
+        x=[4, 4, 6, 6],
+        c=[-1, 1, -1, 1],
+        n=[2, 3, 3, 1],
+        Z=[[0], [0], [1], [1]],
+        fixed=fixed,
+    )
+    best = -sum(
+        k * np.log(k / n) + (n - k) * np.log(1 - k / n) for k, n in shares
+    )
+    assert model.neg_ll() == pytest.approx(best, abs=1e-7)
 
 
 @pytest.mark.parametrize("above", [True, False])
