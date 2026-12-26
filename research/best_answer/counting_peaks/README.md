@@ -38,3 +38,32 @@ What was tried beside it, not proofs:
 
 The integral of Theorem 6, by plain numbers on 40,000 shapes, is 3.000 for the
 example with two peaks (two peaks and a pass).
+
+## The ceiling (`ceiling.py`, Theorems 10 and 11)
+
+Proves that no Weibull is more than 1e-6 above the best point found, without
+counting peaks. Any rows in any windows. `python ceiling.py` runs the three-peak
+sample and the data of Theorem 8 for K = 3, 5, 7 (a quarter of a minute).
+
+- `Stretch`: the log of the hazard over a stretch of age, and its slope in the
+  shape. `Rows.terms`: value, slope in the rate, slope along the line.
+  `Rows.ceiling`: Theorem 10. `bottom`, `beyond`: Theorem 11. `prove`: the walk.
+- `plain`, `ridge`, `small` and `best_found` are plain numbers. They choose where
+  to look; nothing in a ceiling rests on them. The value to beat does: it is
+  `plain`'s, not an enclosure.
+- The likelihood is that of the log age: for failures at known ages it differs
+  from the usual one by the sum of their log ages.
+
+What was tried beside it, not proofs (random samples of 2 to 8 different rows, all kinds, mixed
+windows):
+
+- 153 samples: 120 proven. In the other 33 the best is at an edge (one time
+  explains every row, or the likelihood still rises towards the shape 0), so
+  there is nothing to prove.
+- In all 120, asked to prove a point 0.001 lower, it did not.
+- On pieces, and at both ends, no ceiling was below a plain value in it.
+- Pieces: 217 to 257 at the median, 2,226 at the most.
+
+It is slow with many different rows: 100 units with an age each took 26 s
+(2,552 pieces), and 1,000 were not done in a minute. Nothing was done to group
+rows or to make the arithmetic fast.
