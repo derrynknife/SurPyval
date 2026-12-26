@@ -174,7 +174,8 @@ def promotion_coordinates(dist: Any) -> "Coordinates | None":
     known = _LINEAR.get(family_of(latency_of(dist)))
     if known is None:
         return None
-    return Coordinates(_WATCHED | _ENTRY, *known, {})
+    positive, to, back = known
+    return Coordinates(_WATCHED | _ENTRY, positive, to, back, {})
 
 
 def weibull_shortfall(
