@@ -540,6 +540,8 @@ def _refit(data: FitData, keep: npt.NDArray, counts: npt.NDArray) -> Any:
             if data.readings is None
             else [r for r, k in zip(data.readings, keep) if k]
         ),
+        # (minutes for a resample that runs off, and it is kept as it is)
+        steep_end=False,
     )
 
 

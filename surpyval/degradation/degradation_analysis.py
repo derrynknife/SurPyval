@@ -37,6 +37,10 @@ from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
 )
 from surpyval.utils.dataframe import refuse_column_names
+from surpyval.utils.distribution_argument import (
+    require_distribution,
+    which_was_meant,
+)
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import psd_project, safe_inv
 from surpyval.utils.no_maximum import (
@@ -48,6 +52,7 @@ from surpyval.utils.readings_entry import readings_column, takes_readings
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
 from surpyval.utils.warnings import caller_stacklevel, named
+from surpyval.utils.ways_out import public_name
 
 from ._clock import stress_row
 from ._measurements import validate_xy
@@ -445,6 +450,19 @@ class DegradationAnalysis_(FitterRepr):
                 )
             )
         is_best = isinstance(path, str) and path.lower() == "best"
+        if (
+            isinstance(distribution, type)
+            or not hasattr(distribution, "fit")
+            or not _is_regression_fitter(distribution)
+        ):
+            require_distribution(distribution, "DegradationAnalysis.fit")
+        elif Z is None:
+            raise ValueError(
+                f"{public_name(distribution, '')} is a regression, for units "
+                "at different stresses, and no stress was given: give each "
+                "unit's as Z, or a distribution."
+                + which_was_meant(distribution, "distribution={}")
+            )
         if acceleration == "clock":
             self._check_clock_arguments(Z, links, is_best, distribution, x_arr)
 

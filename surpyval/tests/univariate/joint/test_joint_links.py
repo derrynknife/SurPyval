@@ -162,7 +162,7 @@ def _known_path(link, zeta, a, b, alpha, beta, t):
     layout = Layout(2, 0, (0, 1), links=links)
     path = PathFunction(PATH_MODELS["linear"], links)
     theta = {
-        "alpha": alpha,
+        "log_alpha": np.log(alpha),
         "beta": beta,
         "gamma": np.zeros(0),
         "zeta": np.array([zeta]),

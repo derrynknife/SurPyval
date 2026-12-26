@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from typing import Any, Literal, overload
 
 import numpy as np
@@ -10,6 +11,7 @@ from surpyval.utils.data_formats import (
     format_truncation,
     refuse_boolean_censoring,
 )
+from surpyval.utils.distribution_argument import described, which_was_meant
 from surpyval.utils.ways_out import who_takes
 
 from .event_history_data import EventHistoryData
@@ -388,7 +390,12 @@ def validate_lifetime_dist(dist: object, fitter: str) -> None:
     :func:`validate_intensity_model`: an intensity model passed here would
     be read as a distribution and fail with an unrelated message.
     """
-    if hasattr(dist, "fit") and hasattr(dist, "hf"):
+    if (
+        hasattr(dist, "fit")
+        and hasattr(dist, "hf")
+        and not isinstance(dist, type)
+        and "Z" not in inspect.signature(getattr(dist, "fit")).parameters
+    ):
         return
     name = getattr(dist, "name", repr(dist))
     if _is_intensity_model(dist):
@@ -401,7 +408,9 @@ def validate_lifetime_dist(dist: object, fitter: str) -> None:
         )
     raise ValueError(
         "{}'s `dist` must be a lifetime distribution (e.g. Weibull, "
-        "Exponential, LogNormal, Gamma); got {!r}.".format(fitter, dist)
+        "Exponential, LogNormal, Gamma); got {}.{}".format(
+            fitter, described(dist), which_was_meant(dist)
+        )
     )
 
 

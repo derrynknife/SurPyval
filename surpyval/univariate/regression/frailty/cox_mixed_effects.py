@@ -119,9 +119,11 @@ _ORIGIN_HINT = (
 _NO_RANDOM = (
     "random() is not available for a mixed-effects Cox model: its baseline "
     "is a step function that stops at the last event time. Draw from a "
-    "parametric frailty model of the same data instead, "
-    "Frailty(Weibull, family='lognormal').fit(...).random(...), or from "
-    "CoxPH."
+    "regression without the random effects, fitted to the same data: "
+    "WeibullPH.fit(x, Z, c).random(size, Z), or CoxPH.fit(x, Z, "
+    "c).random(size, Z), whose draws past the last event time are inf. A "
+    "group's own lives are its predicted quantiles at random "
+    "probabilities, qf(p, Z, group=group), nan past that time."
 )
 
 

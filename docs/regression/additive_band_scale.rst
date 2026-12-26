@@ -94,19 +94,22 @@ Over the three kinds of bound at the 132 ages, 8 are below 93% for
 ``"mixed"``, 44 for ``"log-log"``, 124 for ``"log"`` and 114 for ``"plain"``.
 Of all the predictions above 0.9, at every time of every fitted curve, 8.6% of
 the ``"log-log"`` bands have a lower end below 0.01, and fewer than 0.05% of
-the others'. For the median life of the unit of low hazard, by ``CoxAalen``,
-the lower end of ``quantile_cb`` is 0.48 of the true median in the middle
-sample, and 0.03 of it by ``"log-log"``.
+the others' (in the study's samples, of 50 to 200 units). For the median life
+of the unit of low hazard in the design of three levels (100 units, none
+censored), by ``CoxAalen``, the lower end of ``quantile_cb`` is 0.48 of the
+true median in the middle sample, and 0.03 of it by ``"log-log"``.
 
 **What it costs.** The two-sided interval of ``"mixed"`` is 1.16 times as
 wide as that of ``"log-log"`` on average (over the 117 ages where both cover
 93% or more), and at most ages it holds the truth more often than it says: a
 95% interval held it in 97.1% of samples. It is most cautious where few have
-failed: of 90% intervals for one of two arms, 200 units in all, 96.8% held the
-truth at the age by which 5% of the arm have failed (93.5% by ``"log-log"``),
-and 91.0% at its median life (89%). Where a unit lies well inside the
-data, or in an arm of its own, ``"log-log"`` keeps its 95% with a narrower
-interval, and is one word away.
+failed: of 90% intervals of ``AdditiveHazards`` for one of two arms, 200 units
+in all, about 97% held the truth at the age by which 5% of the arm have failed
+(94% by ``"log-log"``), and 91% at its median life (89%), in 400 samples.
+Where a unit lies well inside the data, or in an arm of its own, the two-sided
+``"log-log"`` interval keeps its 95% and is narrower, and is one word away.
+(Its one-sided upper bound of the survival can fall short there too: 0.900 to
+0.922 at four ages of ``AdditiveHazards`` in two arms.)
 
 **Where no scale helps.** Before about 5 failures have been seen among units
 like the one asked about, every scale can fall well short. At such ages the

@@ -549,7 +549,8 @@ def _refuse_unidentified(
         aliased = _cox_aliased(info0, Z, n, n_events, strata)
     if aliased.size:
         raise ValueError(
-            "CoxPH.fit_firth: the partial likelihood does not depend on "
+            "CoxPH.fit(..., firth=True): the partial likelihood does not "
+            "depend on "
             "column(s) {} of Z (a constant column -- a Cox model has no "
             "intercept --, one constant within each stratum, or a linear "
             "combination of the others), so their information is 0 and "
@@ -586,7 +587,8 @@ def fit_cox_firth(
     p = Zs.shape[1]
     if p == 0:
         raise ValueError(
-            "CoxPH.fit_firth needs at least one covariate column in Z."
+            "CoxPH.fit(..., firth=True) needs at least one covariate column "
+            "in Z."
         )
     mean = covariate_center(Zs, ns)
     Zc = Zs - mean
