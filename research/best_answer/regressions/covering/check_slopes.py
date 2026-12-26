@@ -1,6 +1,6 @@
 """slope_ranges and tails against the slopes at random points of random cells.
 
-    python check_slopes.py LAW COVARIATES FIRST LAST
+python check_slopes.py LAW COVARIATES FIRST LAST
 """
 
 import sys
@@ -27,14 +27,18 @@ for seed in range(first, last):
         high[rng.random((C, m)) < 0.05] = np.inf
         b = np.sort(np.exp(rng.normal(size=(C, 2)) * 2), 1)
         b[rng.random(C) < 0.3, 0] = 0.0
-        r = M.slope_ranges(low, high, b[:, 0], b[:, 1])
+        # (cells that go on for ever in b)
+        ever = rng.random(C) < 0.3
+        top = np.where(ever, np.inf, b[:, 1])
+        r = M.slope_ranges(low, high, b[:, 0], top)
         finite += np.isfinite(r[0]).mean() / 3 / (last - first)
         for _ in range(30):
             t = rng.random((C, m))
             lo = np.where(np.isfinite(low), low, a - 40 * rng.random((C, m)))
             hi = np.where(np.isfinite(high), high, a + 5 * rng.random((C, m)))
             mu = lo + t * (hi - lo)
-            at = b[:, 0] + rng.random(C) * (b[:, 1] - b[:, 0])
+            far = np.where(ever, np.exp(3 * rng.random(C)), 1.0)
+            at = b[:, 0] + rng.random(C) * (b[:, 1] - b[:, 0]) * far
             y, z = M.slopes(mu, at[:, None])
             lost = 1e-9 * (1 + np.abs(mu) + at[:, None])
             for x, k in ((y, 0), (z, 2)):
