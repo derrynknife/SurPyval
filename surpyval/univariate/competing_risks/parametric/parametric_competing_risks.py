@@ -71,6 +71,7 @@ from surpyval.univariate.competing_risks._ties import (
     Cause,
     Ties,
     at_points_only,
+    at_risk_table,
     check_masses_at_zero,
     cross_covariance,
     describe,
@@ -394,6 +395,12 @@ class ParametricCompetingRisks(
                     self._joint["covariance"], dtype=float
                 ).tolist()
             out["joint"] = fitted
+        tied = None if self._joint is not None else self._ties()
+        if tied is not None:
+            # (for the covariance between causes that share instants)
+            out["at_risk"] = [
+                at_risk_table(self.models[k]) for k in self.causes
+            ]
         return stamp_schema(out)
 
     @classmethod
@@ -412,6 +419,8 @@ class ParametricCompetingRisks(
         }
         check_masses_at_zero(out.models)
         _check_whole_offsets(out.models)
+        for cause, table in zip(out.causes, model_dict.get("at_risk", [])):
+            out.models[cause]._at_risk_table = table
         fitted = model_dict.get("joint")
         if fitted is not None:
             cov = fitted.get("covariance")

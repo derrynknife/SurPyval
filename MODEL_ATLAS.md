@@ -481,6 +481,11 @@ In the landscape, and not to be built (`DECISIONS.md` has the reasons):
     `Rayleigh`, `Weibull` and `Gompertz` have them, without right
     truncation), and on the curves of `CoxFrailty`, `CoxMixedEffects`,
     `ProportionalOdds` and `RecurrentCoxFrailty`;
+  - the survival of one life given the other's in `CopulaRegression`
+    (`sf_given_failure`, `sf_given_survival`), the mean life in
+    `CompetingRisksFrailty`, and the chance of ever failing from a cause in
+    `DiscreteTimeCompetingRisks` with a `log` baseline (elsewhere it is the
+    bound of the incidence at infinity);
   - simultaneous bands by the likelihood ratio for `KaplanMeier`,
     `NelsonAalen` and `FlemingHarrington`.
 

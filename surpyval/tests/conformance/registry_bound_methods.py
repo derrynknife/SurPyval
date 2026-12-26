@@ -51,13 +51,17 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "CopulaRegressionModel": {
         "kendall_tau_cb": ("lr", "bootstrap", "bca"),
+        "spearman_rho_cb": ("lr", "bootstrap", "bca"),
     },
     "CompetingRisksFrailty": {
         "cb": ("bca",),
         "param_cb": ("bca",),
+        "quantile_cb": ("bootstrap", "bca"),
+        "iif_cb": ("bootstrap", "bca"),
     },
     "DiscreteTimeCompetingRisksModel": {
         "cb": ("bca",),
+        "iif_cb": ("bca",),
         "param_cb": ("bca",),
     },
     "DiscreteTimeMultiState": {
@@ -136,6 +140,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             method: ("bootstrap", "bca")
             for method in ("quantile_cb", "mean_cb", "param_cb")
         },
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
@@ -149,6 +155,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
         "cb_at_interval": ("wald", "bca"),
         "quantile_cb_at_interval": ("wald", "bca"),
+        "mean_cb_at_interval": ("wald", "bca"),
         "interval_effect_cb": ("wald", "bca"),
         "ageing_rate_cb": ("wald", "bca"),
     },
@@ -161,6 +168,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bca",),
         "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     **{
         model: {

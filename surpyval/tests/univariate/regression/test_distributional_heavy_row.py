@@ -9,6 +9,8 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton as skeleton
+from surpyval.univariate.regression.distributional import fitter as fits
 
 
 def _data(seed, heavy, n=6):
@@ -142,3 +144,33 @@ def test_a_location_alone_always_has_one(heavy):
             covariates={"mu": [0]},
         )
         assert model.maximum == "verified"
+
+
+def _first_verdict(monkeypatch, name, seed, heavy, n):
+    """The judge's word on the fit's first search, and the likelihood there
+    and at the fit's own answer."""
+    said = []
+
+    def judge(*args, **kwargs):
+        said.append(skeleton.judge_search(*args, **kwargs))
+        return said[-1]
+
+    monkeypatch.setattr(fits, "judge_search", judge)
+    x, Z, count = _data(seed, heavy, n=n)
+    model = _quiet(sp.Distributional(getattr(sp, name)), x, Z, n=count)
+    return said[0], _no_limit(Z[:, 0], count), model.neg_ll()
+
+
+# (the search stops 32 and 1,303 below the maximum, on the side of a ridge)
+@pytest.mark.parametrize("seed, heavy", [(18, 1700), (15, 3000)])
+def test_a_climb_that_arrives_has_found_a_maximum(monkeypatch, seed, heavy):
+    verdict, none, best = _first_verdict(monkeypatch, "Gumbel", seed, heavy, 6)
+    assert not none
+    assert verdict.maximum != "no finite maximum"
+    assert float(verdict.res.fun) == pytest.approx(best, abs=1e-6)
+
+
+def test_a_climb_that_goes_on_has_found_none(monkeypatch):
+    verdict, none, _ = _first_verdict(monkeypatch, "Normal", 2, 100, 8)
+    assert none
+    assert verdict.maximum == "no finite maximum"

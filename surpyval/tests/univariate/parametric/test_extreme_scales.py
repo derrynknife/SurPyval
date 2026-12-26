@@ -3,8 +3,8 @@
 The conformance suite changes the time unit by factors from 1e-6 to 731.
 A change of unit only rescales the scale parameter, so the fit should be
 the same far beyond that. These tests widen the range to 1e-150..1e150
-(where it holds) and pin, as strict xfails, the scales where a Weibull
-fit stops being exact or where a warning is given twice.
+and, for the Weibull, to 1e-200 and 1e300, and hold a fit that is not
+verified there to one warning.
 """
 
 import warnings
@@ -14,7 +14,15 @@ import numpy as np
 import pytest
 
 import surpyval
-from surpyval import Exponential, KaplanMeier, LogNormal, Turnbull, Weibull
+from surpyval import (
+    PH,
+    Exponential,
+    KaplanMeier,
+    LogLogistic,
+    LogNormal,
+    Turnbull,
+    Weibull,
+)
 from surpyval.univariate.regression import WeibullPH
 
 SCALES = [1e-150, 1e-100, 1e-50, 1e50, 1e100, 1e150]
@@ -88,15 +96,11 @@ def test_turnbull_scale_invariant(s):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a Weibull fit at scale >= 1e170 is 1.5-3% off and unverified",
-)
 def test_weibull_scale_1e170():
-    """Observed at e3412770: ``Weibull.fit(x * 1e170)`` has alpha / 1e170
-    0.98473 and beta 0.97142 times the unit fit's, ``maximum ==
-    "unverified"``, and warns "did not reach a verified maximum" (x**beta
-    overflows). Expected: the unit fit rescaled, verified, no warning.
+    """At e3412770 ``Weibull.fit(x * 1e170)`` had alpha / 1e170 0.98473 and
+    beta 0.97142 times the unit fit's, ``maximum == "unverified"``, and
+    warned "did not reach a verified maximum": the slope of ``x / alpha``
+    lost its digits, as the square of alpha is no double.
     """
     x, *_ = _data()
     s = 1e170
@@ -108,30 +112,35 @@ def test_weibull_scale_1e170():
     assert m.maximum == "verified"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a Weibull fit at scale 1e-200 is right but reported unverified",
-)
 def test_weibull_scale_1e_minus_200():
-    """Observed at e3412770: ``Weibull.fit(x * 1e-200)`` gives the right
-    parameters to 1e-5 but ``maximum == "unverified"``, with the warning.
-    Expected: verified, no warning.
+    """At e3412770 ``Weibull.fit(x * 1e-200)`` gave the right parameters to
+    1e-5 but ``maximum == "unverified"``, with the warning.
     """
     x, *_ = _data()
     m = _silent(Weibull.fit, x * 1e-200)
     assert m.maximum == "verified"
 
 
-def test_weibull_ph_unverified_warned_once():
-    """``WeibullPH.fit(x * 1e200, Z, c)`` warns "The maximum-likelihood
-    search did not reach a verified maximum" once (Design Principle 22).
-    At e3412770 it warned twice: the baseline's fit for the start values
-    (``optimised_fit.py``) said it too, as well as the regression's own
-    search (``_fit_skeleton.py``)."""
+@pytest.mark.parametrize("scale", [1e170, 1e200, 1e300])
+def test_weibull_ph_far_out_is_the_unit_fit_rescaled(scale):
+    x, c, Z = _data()
+    unit = WeibullPH.fit(x, Z, c)
+    m = _silent(WeibullPH.fit, x * scale, Z, c)
+    assert m.maximum == "verified"
+    assert m.params[0] / scale == pytest.approx(unit.params[0], rel=1e-4)
+    np.testing.assert_allclose(m.params[1:], unit.params[1:], rtol=1e-4)
+
+
+def test_an_unverified_ph_fit_far_out_warns_once():
+    """A regression whose maximum is not verified says so once (Design
+    Principle 22). At e3412770 ``WeibullPH.fit(x * 1e200, Z, c)`` said it
+    twice: the baseline's fit for the start values (``optimised_fit.py``)
+    as well as the regression's own search (``_fit_skeleton.py``)."""
     x, c, Z = _data()
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
-        WeibullPH.fit(x * 1e200, Z, c)
+        model = PH(LogLogistic).fit(x * 1e200, Z, c)
+    assert model.maximum == "unverified"
     found = [w for w in record if str(w.message).startswith(UNVERIFIED)]
     assert len(found) == 1
 
