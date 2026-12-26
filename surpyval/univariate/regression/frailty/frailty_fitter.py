@@ -65,6 +65,7 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
     PASSED_CHECKS,
     estimates_only_active,
     quiet_maximum_warnings,
@@ -353,6 +354,31 @@ def _held_covariance(
     if np.all(np.isfinite(cov)):
         out[:k, :k] = cov
     return out
+
+
+#: A frailty variance above this is said to be very large: at 100 the
+#: hazards of groups a standard deviation of the log frailty apart differ by
+#: a factor of e^10 for a lognormal
+LARGE_VARIANCE = 100.0
+
+
+def warn_large_variance(
+    theta: float, maximum: str, of: str = "frailty"
+) -> None:
+    """Say that a variance ``theta`` of the ``of``, estimated by a fit that
+    ends at a maximum, is above any that groups usually have. (A fit that is
+    not at one warns of that.)"""
+    if not theta > LARGE_VARIANCE or maximum not in AT_A_MAXIMUM:
+        return
+    warnings.warn(
+        f"The estimate of the {of} variance is very large ({theta:.4g}): "
+        "the data hardly tell how much the groups differ, as where the "
+        "failures of a group are all together or all at the end of its "
+        "watch. The other estimates lean on it; compare them with those of "
+        f"the fit without a {of}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def why_no_frailty(n_groups: int, than: str) -> str:
@@ -1522,6 +1548,8 @@ class FrailtyFitter(FitterRepr):
             covariance = _held_covariance(nll_nat, nat)
             if verdict.maximum in (*PASSED_CHECKS, "local maximum"):
                 _warn_boundary(self.family, n_groups, tied is not None)
+        elif self.family != "positive_stable":
+            warn_large_variance(theta, verdict.maximum)
 
         if len(aliased):
             # Back to one entry per column of Z, nan where aliased.

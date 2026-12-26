@@ -130,6 +130,8 @@ def refuse_likelihood_ratio(model: Any) -> None:
     (Nor is a bootstrap named as the way out: failures that are together at
     the end of their groups are so in every resample of the groups, whose
     refits run off.)"""
+    # (60 refits of the usual example of one: an upper bound of 3,161 for the
+    # shape, where Wald's is 19, and 40 of the refits not at a maximum)
     if model.maximum == "local maximum":
         raise ValueError(
             "There is no likelihood-ratio bound here: the fit is a local "

@@ -119,6 +119,7 @@ from ._mixed_cox import (
     TermDesign,
 )
 from .families import lognormal_log_integral
+from .frailty_fitter import warn_large_variance
 
 _TIE_METHODS = ("efron", "breslow")
 _ORIGIN_HINT = (
@@ -1045,6 +1046,8 @@ def _fit(
     # The checked data and the fit's options, for the cluster bootstrap
     model._prep = data
     model._options = (tie_method, variance, center)
+    if engine.n_psi == 1 and not fixed:
+        warn_large_variance(float(psi[0]) ** 2, maximum, "random effect")
     return model
 
 
@@ -2268,4 +2271,6 @@ def lognormal_cox_frailty(
     # pickled)
     model._theta_profile = lambda t: -engine.ilik(np.array([np.sqrt(t)]))
     model.maximum = maximum
+    if theta is None:
+        warn_large_variance(theta_hat, maximum)
     return model
