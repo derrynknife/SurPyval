@@ -200,7 +200,7 @@ One sample, by maximum likelihood
    * - Beta4
      - Without windows: failures, with or without right censored rows
      - Likelihood
-     - No: the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1; a fit with both ends away from the data is at a peak of its own
+     - No: the likelihood has no upper limit as an end of the support closes on a failure, with its shape below 1. A fit with both ends away from the data is at a peak of its own, a local maximum, and is meant as the highest among the members with both shapes at least 1, which is not proven
      - No
      - No
      - ``univariate/parametric/_beta4_maximum.py``
@@ -349,6 +349,7 @@ One sample, by maximum likelihood
 
 - **Beta4** (Without windows: failures, with or without right censored rows)
 
+  - *There is none where:* Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age.
   - *Still refused by a count:* all
 
 - **Uniform** (Failures (it takes no other rows), with or without truncation)

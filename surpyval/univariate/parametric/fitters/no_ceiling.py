@@ -1,6 +1,8 @@
 """The fits whose likelihood has no upper limit, whatever the data: an
-offset on a family whose density can grow without end at its origin, and a
-mixture of a family that can gather at one time.
+offset on a family whose density can grow without end at its origin, a
+mixture of a family that can gather at one time, and a Beta4, whose support
+is estimated, with a failure at a known age (but between a unit found failed
+before the first and one running after the last: ``_beta4_maximum``).
 
 The search finds a peak away from those spikes, and that peak is the usual
 estimate, but it is not the highest point of the likelihood, which has
@@ -12,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.univariate.parametric._beta4_maximum import unbounded
+from surpyval.univariate.parametric._maximum_exists import failure_ranges
 from surpyval.univariate.parametric.fitters.concave import family_of
 
 #: The families whose likelihood grows without end as an offset closes on
@@ -100,6 +104,33 @@ def offset_has_no_ceiling(
         return False
     known_by = np.concatenate([data.x_l, data.x_ir])
     return bool(np.all(known_by > failed.min()))
+
+
+def support_has_no_ceiling(dist: Any, data: Any) -> bool:
+    """Whether the likelihood of a ``dist`` whose support is estimated grows
+    without end on ``data`` as an end of the support closes on a failure:
+    shown for a Beta4 with every parameter free, on data without windows
+    (``_beta4_maximum``, with the proof).
+
+    Examples
+    --------
+    >>> from surpyval import Beta4, SurpyvalData, Weibull
+    >>> from surpyval.univariate.parametric.fitters.no_ceiling import (
+    ...     support_has_no_ceiling,
+    ... )
+    >>> data = SurpyvalData([3.0, 4.0, 6.0, 7.0], c=[0, 0, 0, 1])
+    >>> support_has_no_ceiling(Beta4, data)
+    True
+    >>> support_has_no_ceiling(Weibull, data)
+    False
+    >>> data = SurpyvalData([2.0, 4.0, 6.0, 7.0], c=[-1, 0, 0, 1])
+    >>> support_has_no_ceiling(Beta4, data)
+    False
+    """
+    if family_of(dist) != "Beta4_" or np.any(np.isfinite(data.t)):
+        return False
+    rows = failure_ranges(dist, data)
+    return unbounded(rows.start, rows.end) is not None
 
 
 def mixture_has_no_ceiling(dist: Any, data: Any, m: int) -> bool:

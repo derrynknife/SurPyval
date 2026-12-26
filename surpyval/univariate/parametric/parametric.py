@@ -733,6 +733,13 @@ _MAXIMUM_NOTES = {
         "estimates,"
         "\n                      and nothing is wrong with your data."
     ),
+    "no highest support": (
+        "local. With the ends of the support estimated the"
+        "\n                      likelihood has no highest point. These are "
+        "the sensible"
+        "\n                      estimates, and nothing is wrong with your "
+        "data."
+    ),
     "unverified": (
         "unverified -- not shown to be a maximum of the likelihood; "
         "check the fit (see the warning raised by fit)"
@@ -863,9 +870,10 @@ class Parametric(
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
           data, and the fit warned so; or the likelihood has no highest
-          point, as with an offset on most families, for a mixture and
-          for some additive hazards regressions, where the peak found is
-          the usual estimate and the printout says so;
+          point, as with an offset on most families, for a mixture, for
+          most Beta4 fits and for some additive hazards regressions,
+          where the peak found is the usual estimate and the printout
+          says so;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           end at a point that passes those checks; the parameters are the
           best point it found, and the fit warned so;
@@ -2463,7 +2471,8 @@ class Parametric(
             )
             maximum = getattr(self, "maximum", None)
             if self._no_highest_point:
-                maximum = "no highest point"
+                of = "point" if self.offset else "support"
+                maximum = f"no highest {of}"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
             if self._no_highest_point and not (self.lfp or self.zi):

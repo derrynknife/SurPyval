@@ -48,7 +48,7 @@ from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
-from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.no_ceiling import offset_has_no_ceiling, support_has_no_ceiling
 from .parametric import Parametric
 
 
@@ -1169,18 +1169,25 @@ turnbull_estimator, hr
         maximum, reason = (
             ("unverified", _UNPROVEN) if denied else (maximum, reason)
         )
-        # With an offset the likelihood can have no highest point, whatever
-        # the data: the peak found is the estimate, and a local maximum
+        # With an offset, or a support that is estimated, the likelihood can
+        # have no highest point, whatever the data: the peak found is the
+        # estimate, and a local maximum
+        passed = maximum in PASSED_CHECKS
         model._no_highest_point = (
             how == "MLE"
-            and bool(offset)
-            and maximum in PASSED_CHECKS
-            and offset_has_no_ceiling(self, surv_data, fixed, zi)
+            and passed
+            and (
+                offset_has_no_ceiling(self, surv_data, fixed, zi)
+                if offset
+                else plain
+                and hr == 1
+                and support_has_no_ceiling(self, surv_data)
+            )
         )
         maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
-        if unverified or (plain and maximum in PASSED_CHECKS and not warning):
+        if unverified or (plain and passed and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
