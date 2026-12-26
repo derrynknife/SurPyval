@@ -24,3 +24,8 @@ Recurrent events with every event at the end of its cluster's watch (Theorem
   clusters, events at the end of all that was watched, and the time of a fit.
 - `cv2.py`: which competing risks models warn at a covariance.
 - `law/`: a user's own law that is a changed copy of one of the package's.
+
+`late/`: frailty fits where every group entered late (#2362). `prof.py` is the
+exact profile in the rate for large groups that are alike, `off.py` and
+`cmp.py` compare two versions, `hold.py` looks for a rise with the hazards held
+higher, `boot.py` and `later.py` the bounds afterwards.
