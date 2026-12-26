@@ -2255,7 +2255,8 @@ def _unpenalised(
 def _penalised_note(ctx: Context, tests: str, refit: str) -> str:
     """Why the report of a penalised fit leaves out ``tests``."""
     return (
-        "Left out, because this fit is penalised (penalizer=): {}. The penalised estimates do not maximise the "
+        "Left out, because this fit is penalised (penalizer=): {}. "
+        "The penalised estimates do not maximise the "
         "likelihood, so a likelihood-ratio statistic of this fit is not "
         "chi-squared, and it has no standard errors. To test the model, "
         "diagnose {} on the same data without penalizer, on covariates "
