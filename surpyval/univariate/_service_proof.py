@@ -1,7 +1,8 @@
 """Data on which the likelihood of :mod:`service_ageing
 <surpyval.univariate.service_ageing>` is proven to have no maximum.
 
-Three facts, each a proof and not a sign:
+Three facts, each a proof and not a sign, and looked for before the search
+(what follows is that a fit *is* the maximum, or that ``theta`` runs to 0):
 
 1. **One effective age.** Where some rate puts every exact failure at one
    effective age, with every other row consistent with a failure there, a
@@ -25,6 +26,23 @@ Three facts, each a proof and not a sign:
    ``log(1 + sqrt(p))``: no limit, whatever the other rows. The likelihood
    can still have a peak inside, which is then the estimate, as for a
    distribution with an offset.
+
+**That a fit is the maximum** is shown as for two clocks, by the ceilings of
+:mod:`~surpyval.univariate._profile_proof`:
+
+- *The exponential rate.* The log of an effective age is that of a sum of
+  integrals of ``exp(b s)``, whose slope in ``b`` is a mean of ``s`` and whose
+  bend is a variance: it bends up. A failure adds ``b s_i - y_i``, which bends
+  down. ``b`` to infinity: :meth:`Exponentially._to_infinity`. ``b`` to minus
+  infinity: ``|b| v`` rises to the number of the gaps, and what is left falls
+  as ``b sum n s_i + R log |b|``.
+- *A power rate with* ``p`` *held.* An effective age is linear in ``kappa =
+  (ref / theta)^p``: the ages of two clocks. Its ends are fits of their own,
+  no effect (which the model has) and an age of nothing but the rate's rise
+  (which it does not: where that is highest there is no maximum).
+
+Not proven: late entry, no exact failure, a Gamma with rows that are not exact
+failures, ``theta`` held with ``p`` free, and both free.
 """
 
 from __future__ import annotations
@@ -34,8 +52,29 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate._equivalence_proof import (
+    TwoClocks,
+    Units,
+    rises_to_infinity,
+)
+from surpyval.univariate._profile_proof import (
+    SLACK,
+    Nodes,
+    Path,
+    Rows,
+    Verdict,
+    ceilings,
+    from_z,
+    lowest,
+    rows_of,
+    settle,
+    slopes,
+    to_z,
+)
 from surpyval.univariate._service_data import ServiceData
+from surpyval.univariate._service_rate import to_natural
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
@@ -44,6 +83,8 @@ from surpyval.utils.no_maximum import (
 
 if TYPE_CHECKING:
     from surpyval.univariate.service_ageing import ServiceAgeingFitter
+
+_Array = npt.NDArray
 
 #: How clear of a tie two effective ages must be for a proof to use their
 #: order, relative to their size.
@@ -216,3 +257,331 @@ def _tie(ages: Any, alike: list[int], path: list[tuple]) -> tuple | None:
                     b = mid
             return a
     return None
+
+
+# -- the fit is the maximum: the exponential rate -----------------------------
+class Exponentially(Path):
+    """The log effective age of each point as the rate ``b`` of an
+    exponential rate of ageing moves, ``b`` per longest gap in the data. It
+    is the log of a sum of integrals of ``exp(b s)``, so it bends up."""
+
+    #: The best value found, in units of one over the longest gap
+    best = 0.0
+
+    def __init__(self, rows: Rows, d: ServiceData, points: _Array) -> None:
+        self.rows = rows
+        order = np.lexsort((d.gap, d.point))
+        gap, point = d.gap[order] / d.longest, d.point[order]
+        # Gaps alike within a point are taken once, with their number
+        new = np.concatenate(
+            [[True], (np.diff(gap) != 0) | (np.diff(point) != 0)]
+        )
+        many = np.diff(np.concatenate([np.flatnonzero(new), [gap.size]]))
+        gap, point = gap[new], point[new]
+        first = np.searchsorted(point, points)
+        size = np.searchsorted(point, points, side="right") - first
+        self.at = np.concatenate([[0], np.cumsum(size)[:-1]])
+        self.which = np.repeat(np.arange(points.size), size)
+        where = np.arange(size.sum()) - self.at[self.which]
+        where += first[self.which]
+        self.gap, self.many = gap[where], many[where]
+        self.unique, self.back = np.unique(self.gap, return_inverse=True)
+        self.count = np.add.reduceat(self.many, self.at)
+        self.longest = np.maximum.reduceat(self.gap, self.at)
+        self.since = (d.since[points] / d.longest)[: rows.exact]
+        self.n = rows.n[: rows.exact]
+        self._known: dict[float, tuple[_Array, _Array]] = {}
+
+    def _of(self, b: _Array) -> tuple[_Array, _Array]:
+        """The log ages, and their slopes in ``b``."""
+        known = self._known
+        ask = np.array([v for v in b.tolist() if v not in known])
+        if ask.size:
+            y, slope = self._work_out(ask)
+            if len(known) * y.shape[1] > 20_000_000:
+                known = self._known = {}
+                if ask.size < b.size:
+                    return self._work_out(b)
+            known.update(zip(ask.tolist(), zip(y, slope)))
+        rows = [known[v] for v in b.tolist()]
+        return np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
+
+    def _work_out(self, b: _Array) -> tuple[_Array, _Array]:
+        g = self.unique
+        x = b[:, None] * g
+        small = np.abs(x) < 0.05
+        x2 = x * x
+        safe = np.where(small, 1.0, x)
+        size = np.abs(safe)
+        rest = -np.expm1(-size)
+        # The log of the integral of exp(b s) up to g, and its slope over g:
+        # the mean of s / g with the weights exp(b s)
+        part = np.log(g) + np.where(
+            small,
+            x / 2.0
+            + x2 / 24.0
+            - x2**2 / 2880.0
+            + x2**3 / 181440.0
+            - x2**4 / 9676800.0,
+            np.maximum(safe, 0.0) + np.log(rest / size),
+        )
+        mean = np.where(
+            small,
+            0.5
+            + x
+            * (1.0 / 12.0 - x2 / 720.0 + x2**2 / 30240.0 - x2**3 / 1209600.0),
+            np.where(safe > 0, 1.0 / rest, 1.0 - 1.0 / rest) - 1.0 / safe,
+        )
+        part = part[:, self.back]
+        top = np.maximum.reduceat(part, self.at, axis=1)
+        w = self.many * np.exp(part - top[:, self.which])
+        total = np.add.reduceat(w, self.at, axis=1)
+        w *= (mean * g)[:, self.back]
+        slope = np.add.reduceat(w, self.at, axis=1) / total
+        return top + np.log(total), slope
+
+    def ages(self, q: _Array) -> tuple[_Array, None, _Array]:
+        y, _ = self._of(q)
+        e = self.rows.exact
+        return y, None, (q[:, None] * self.since - y[:, :e]) @ self.n
+
+    def half(self, nodes: Nodes, y: _Array, q: _Array, to: _Array) -> _Array:
+        y_to, _ = self._of(to)
+        _, slope = self._of(q)
+        none = np.zeros(q.size)
+        S, size = lowest(nodes.pull, y, 0.0 * y, 0.0 * y, True)
+        first = ceilings(self.rows, nodes, S, none, size)
+        step = to - q
+        S, size = lowest(nodes.pull, y, slope * step[:, None], y_to - y, True)
+        # (C bends down)
+        rise = (self.since - slope[:, : self.rows.exact]) @ self.n * step
+        return np.maximum(first, ceilings(self.rows, nodes, S, rise, size))
+
+    def to_end(self, nodes: Nodes, y: _Array, q: _Array, up: bool) -> _Array:
+        none = np.zeros(1)
+        if up:
+            return self._to_infinity(nodes, float(q[0]))
+        # log(|b| v) rises to the log of the number of gaps, and C falls
+        # by the time since a service, less log |b|
+        if not (q[0] < 0 and -q[0] * (self.since @ self.n) >= self.n.sum()):
+            return np.array([np.inf])
+        rest = np.log(self.count) - (y + np.log(-q)[:, None])
+        S, size = lowest(nodes.pull, y, 0.0 * y, np.maximum(rest, 0.0), True)
+        return ceilings(self.rows, nodes, S, none, size)
+
+    def _to_infinity(self, nodes: Nodes, b: float) -> _Array:
+        """The highest ceiling at any rate above ``b``.
+
+        With ``m_i`` the longest of a point's gaps (``M_i`` of them), its log
+        age is ``b m_i - log b + e_i``, and ``e_i`` stays between ``log(M_i
+        (1 - exp(-b m_i)))`` and the log of ``M_i`` and the other gaps'
+        ``exp(-b (m_i - g))``, both taken where the range starts. So ``S`` is
+        at least ``A + b T``, ``T = sum pull_i m_i``, and ``C`` at most a
+        constant and ``R log b + b D``, ``D = sum n (s_i - m_i)`` over the
+        failures, 0 or less. What is left to bound is, for an Exponential,
+        ``-b T + R log b + b D``, which falls from where ``T - D >= R / b``;
+        and for the others ``-R log(A + b T) + R log b + b D``, with the slope
+        ``R A / (b (A + b T)) + D``. It falls all the way if that is not above
+        0 at the start; and where ``D = 0`` it goes one way, to ``-R log T``.
+        (A Gamma's ``G(d)`` is at most ``-1 - log d``, which is the same.)"""
+        none = np.array([np.inf])
+        if not b > 0 or not nodes.found[0]:
+            return none
+        rows, pull = self.rows, nodes.pull[0]
+        failures = slice(None, rows.exact)
+        most = self.longest
+        less = np.exp(b * (self.gap - most[self.which]))
+        high = np.log(np.add.reduceat(self.many * less, self.at))
+        top = np.add.reduceat(self.many * (less == 1.0), self.at)
+        low = np.log(top) + np.log(-np.expm1(-b * most))
+        # (about one point's gap: the pulls add up to 0, and gaps all alike
+        # are then a T of exactly 0)
+        apart = most - most[0]
+        T = float(pull @ apart)
+        D = float(self.n @ (self.since - most[failures]))
+        A = float(np.sum(np.where(pull > 0, pull * low, pull * high)))
+        size = float(np.max(np.abs(low)) + np.max(np.abs(high)))
+        A -= float(nodes.loose[0]) * size
+        T -= float(nodes.loose[0]) * float(np.max(np.abs(apart)))
+        fixed = float(nodes.base[0] + nodes.slack[0] - self.n @ low[failures])
+        # (as the ceilings do, it leaves out the C of the node)
+        fixed -= float(self.ages(np.array([b]))[2][0])
+        R = rows.failures
+        if rows.shape == "one":
+            if R / b > T - D:
+                return none
+            return np.array([fixed - A - b * T + R * np.log(b) + b * D])
+        if rows.shape == "gamma":
+            A += float(nodes.base[0])
+            fixed -= float(nodes.base[0])
+        S = A + b * T
+        if not S > 0 or T < 0:
+            return none
+        fixed += R * np.log(R) - R
+        here = fixed - R * np.log(S / b) + b * D
+        if D == 0:
+            if not T > 0:
+                return none
+            return np.array([max(here, fixed - R * np.log(T))])
+        return np.array([here]) if R * A / (b * S) + D <= 0 else none
+
+    def between(self, one: _Array, two: _Array) -> _Array:
+        a, b = one - self.best, two - self.best
+        near, far = np.minimum(np.abs(a), np.abs(b)), np.maximum(
+            np.abs(a), np.abs(b)
+        )
+        root = np.where(near == 0, 0.75 * far, np.sqrt(near * far))
+        side = np.where(a >= 0, 1.0, -1.0)
+        same = (a >= 0) | (b <= 0)
+        return np.where(same, self.best + side * root, 0.5 * (one + two))
+
+    def further(self, q: float, up: bool) -> float | None:
+        q = max(2.0 * q, q + 4.0) if up else min(2.0 * q, q - 4.0)
+        return q if abs(q) < 1e6 else None
+
+    def grid(self, theta: _Array, shape: float) -> _Array:
+        """Where the life is fitted first."""
+        y, slope = self._of(np.array([self.best]))
+        z = (self.rows.X @ theta)[None, :] + shape * y
+        pull = np.abs(self.rows.n * slopes(self.rows, z))
+        width = np.maximum(self.longest, 1e-3) ** 2 / 12.0
+        bend = float(
+            np.sum((shape * pull) @ width) + self.n @ width[: self.n.size]
+        )
+        first = min(np.sqrt(SLACK / max(bend, 1e-300)), 0.1)
+        if not first > 0:
+            first = 0.01
+        far = first * 1.6 ** np.arange(
+            1 + int(np.ceil(np.log(12.0 / first) / np.log(1.6)))
+        )
+        return np.unique(self.best + np.concatenate([-far, [0.0], far]))
+
+
+def _points(dist: Any, d: ServiceData) -> tuple[Rows, _Array] | None:
+    """The rows as the proof takes them, and which of the data's points each
+    of theirs is; ``None`` where the ceiling does not serve."""
+    if d.i_tl.size:
+        return None
+    # (an interval that opens at age 0 is a row found failed)
+    opens = d.x_lo[d.i_int] == 0
+    kinds = {
+        "exact": d.i_obs,
+        "right": d.i_right,
+        "left": np.concatenate([d.i_left, d.i_int[opens]]),
+        "interval": d.i_int[~opens],
+    }
+    made = rows_of(canonical_name(dist), kinds, d.n)
+    if made is None:
+        return None
+    rows, points, lower = made
+    points = points.copy()
+    points[lower] = d.p_int[~opens]
+    return rows, points
+
+
+def path_of(dist: Any, d: ServiceData, b: float) -> Exponentially | None:
+    """The path of the data at the rate ``b``; ``None`` where the ceiling
+    does not serve."""
+    made = _points(dist, d)
+    if made is None:
+        return None
+    rows, points = made
+    path = Exponentially(rows, d, points)
+    path.best = b * d.longest
+    if rows.interval:
+        fewer, kept = rows.without_intervals()
+        path.relaxed = Exponentially(fewer, d, points[kept])
+        path.relaxed.best = path.best
+    return path
+
+
+def power_path_of(
+    dist: Any, d: ServiceData, kappa: float, p: float
+) -> tuple[TwoClocks, Units] | None:
+    """The path of ``kappa`` for a power rate with ``p`` held. An effective
+    age is ``sum g + kappa sum g (g / ref)^p / (p + 1)``: that is two clocks,
+    ``kappa`` the ``k`` of them, and a failure's rate ``1 + kappa (s /
+    ref)^p``."""
+    made = _points(dist, d)
+    if made is None:
+        return None
+    rows, points = made
+    gap = d.gap / d.ref
+    size = d.since.size
+    h = np.bincount(d.point, gap, size)
+    s = np.bincount(d.point, gap ** (p + 1.0) / (p + 1.0), size)
+    units = Units(float(np.max(h)), float(np.max(s)))
+    h, s = h[points] / units.h, s[points] / units.s
+    w = (d.since[points[: rows.exact]] / d.ref) ** p * units.h / units.s
+    best = units.inner(kappa)
+    path = TwoClocks(rows, h, s, best, w)
+    if not (np.all(h > 0) and np.all(s > 0) and np.all(w > 0)):
+        return None
+    if rows.interval:
+        fewer, kept = rows.without_intervals()
+        path.relaxed = TwoClocks(fewer, h[kept], s[kept], best, w)
+    return path, units
+
+
+def judge_power(
+    name: str, dist: Any, d: ServiceData, own: _Array, kappa: float, p: float
+) -> Verdict:
+    """What is proven of a fit with a power rate whose ``p`` was held, of
+    the distribution's parameters ``own`` and ``kappa``."""
+    made = power_path_of(dist, d, kappa, p)
+    if made is None:
+        return Verdict()
+    path, units = made
+    family = canonical_name(dist)
+
+    def shift(q: float) -> float:
+        return units.shift(q) + float(np.log(d.ref))
+
+    with np.errstate(all="ignore"):
+        theta, s = to_z(family, own, np.empty(0), path.rows, shift(path.best))
+        found = settle(path, path.best, theta, s)
+        if found.at_end or (found.gap is None and found.better is None):
+            if rises_to_infinity(path, found.value - PROVEN_WITHIN):
+                return Verdict(refusal=_no_ageing_without_gaps(name))
+            return Verdict()
+        if found.better is None:
+            return Verdict(gap=found.gap)
+        q, theta, s = found.better
+        own, _ = from_z(family, theta, s, path.rows, shift(q))
+    natural = to_natural("power", (units.outer(q), p), d.ref)
+    return Verdict(better=np.concatenate([own, natural]))
+
+
+def _no_ageing_without_gaps(name: str) -> str:
+    return no_maximum_refusal(
+        name,
+        "it rises all the way as theta, in the rate of ageing since a "
+        "service, goes to 0: just after a service an item hardly ages at "
+        "all, beside what it does later",
+        "Check the service times, hold p at another value, or use "
+        "rate='exponential'",
+    )
+
+
+def judge(
+    dist: Any,
+    d: ServiceData,
+    own: _Array,
+    b: float,
+    held: bool,
+) -> Verdict:
+    """What is proven of a fit with an exponential rate, of the
+    distribution's parameters ``own`` and ``b`` (``held`` where it was)."""
+    path = path_of(dist, d, b)
+    if path is None:
+        return Verdict()
+    family = canonical_name(dist)
+    shift = float(np.log(d.longest))
+    with np.errstate(all="ignore"):
+        theta, s = to_z(family, own, np.empty(0), path.rows, shift)
+        found = settle(path, path.best, theta, s, held)
+        if found.better is None:
+            return Verdict(gap=found.gap)
+        q, theta, s = found.better
+        own, _ = from_z(family, theta, s, path.rows, shift)
+    return Verdict(better=np.append(own, q / d.longest))

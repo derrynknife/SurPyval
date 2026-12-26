@@ -1,0 +1,449 @@
+"""Proof of the maximum of the two-clock fits (``Equivalence``) and of the
+lives that age with the time since a service, exponential rate
+(``ServiceAgeing``): :mod:`surpyval.univariate._profile_proof`.
+
+The likelihoods and the search here are written apart from the package's. The
+seeds were fixed before any result was seen."""
+
+import json
+import warnings
+
+import numpy as np
+import pytest
+from scipy import special
+from scipy.optimize import minimize
+
+import surpyval as sp
+from surpyval.univariate import _equivalence_proof as two_clocks
+from surpyval.univariate import _profile_proof as proof
+from surpyval.univariate import _service_proof as service
+from surpyval.univariate._service_data import ServiceData
+from surpyval.univariate.equivalence import _Data
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+FAMILIES = ("Weibull", "LogNormal", "LogLogistic", "Exponential", "Gamma")
+KINDS = np.array([0, 1, -1, 2])
+
+
+def _log_sf(name, t, a, s):
+    z = a + s * np.log(np.where(t > 0, t, 1.0))
+    if name == "LogNormal":
+        out = special.log_ndtr(-z)
+    elif name == "LogLogistic":
+        out = -np.logaddexp(0.0, z)
+    else:
+        out = -np.exp(z)
+    return np.where(t > 0, out, 0.0)
+
+
+def _terms(name, t, low, kind, a, s):
+    """Each row's log-likelihood, a failure's as the density of its log
+    age. For a Gamma ``s`` is its shape, and all rows are failures."""
+    if name == "Gamma":
+        x = a + np.log(t)
+        return s * x - np.exp(x) - special.gammaln(s)
+    if name == "Exponential":
+        s = 1.0
+    z = a + s * np.log(t)
+    density = {
+        "Weibull": z - np.exp(z),
+        "Exponential": z - np.exp(z),
+        "LogNormal": -0.5 * z**2 - 0.5 * np.log(2 * np.pi),
+        "LogLogistic": z - 2.0 * np.logaddexp(0.0, z),
+    }[name] + np.log(s)
+    after, before = _log_sf(name, t, a, s), _log_sf(name, low, a, s)
+    before = np.where(kind == -1, 0.0, before)
+    failed = before + np.log(-np.expm1(after - before))
+    return np.where(kind == 0, density, np.where(kind == 1, after, failed))
+
+
+def _clocks(rng, name):
+    """A small sample on two clocks, awkward on purpose."""
+    size = int(rng.integers(4, 10))
+    h = np.round(rng.exponential(3.0, size) + 0.05, 2)
+    s = np.round(rng.exponential(3.0, size) + 0.05, 2)
+    kind = np.zeros(size, dtype=int)
+    if name != "Gamma" and rng.random() < 0.7:
+        kind = rng.choice(KINDS, size, p=[0.5, 0.25, 0.1, 0.15])
+    kind[0] = 0
+    if rng.random() < 0.3:
+        h[1] = 0.0
+    if rng.random() < 0.3:
+        s[2] = 0.0
+    part = np.where(kind == 2, rng.random(size), 1.0)
+    part_s = np.where(kind == 2, rng.random(size), 1.0)
+    n = rng.integers(1, 4, size)
+    x = np.column_stack([h * part, h])
+    x2 = np.column_stack([s * part_s, s])
+    return x, x2, kind, n
+
+
+def _clock_value(name, x, x2, kind, n, params):
+    """The log-likelihood in the first clock's units."""
+    *own, k = params
+    if name == "Exponential":
+        a, s = np.log(own[0]), 1.0
+    elif name == "Gamma":
+        a, s = np.log(own[1]), own[0]
+    elif name == "LogNormal":
+        a, s = -own[0] / own[1], 1.0 / own[1]
+    else:
+        a, s = -own[1] * np.log(own[0]), own[1]
+    out = _terms(
+        name, x[:, 1] + k * x2[:, 1], x[:, 0] + k * x2[:, 0], kind, a, s
+    )
+    clock = np.where(x[:, 1] > 0, x[:, 1], x2[:, 1])
+    return float(n @ (out - np.where(kind == 0, np.log(clock), 0.0)))
+
+
+def _climbed(value, starts):
+    """The best of Nelder and Mead's climbs from ``starts``."""
+
+    def fall(v):
+        with np.errstate(all="ignore"):
+            out = value(v)
+        return -out if np.isfinite(out) else 1e10
+
+    best = -np.inf
+    for start in starts:
+        found = minimize(
+            fall,
+            start,
+            method="Nelder-Mead",
+            options={"maxiter": 500, "xatol": 1e-7, "fatol": 1e-10},
+        )
+        best = max(best, -found.fun)
+    return best
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_no_search_beats_a_proven_two_clock_fit(name):
+    rng = np.random.default_rng([2026, FAMILIES.index(name)])
+    fitter, proven = getattr(sp, name + "Equivalence"), 0
+    for _ in range(12):
+        x, x2, kind, n = _clocks(rng, name)
+        try:
+            model = fitter.fit(x, x2, c=kind, n=n)
+        except NoFiniteMaximumError:
+            continue
+        except ValueError as refused:
+            assert "same rate" in str(refused)
+            continue
+        own = _clock_value(name, x, x2, kind, n, model.params)
+        assert own == pytest.approx(-model.neg_ll(), abs=1e-7)
+        if model.maximum != "verified":
+            continue
+        proven += 1
+        assert 0.0 <= model.maximum_gap <= 1e-6
+
+        def value(v):
+            head = [v[0]] if name == "LogNormal" else [np.exp(v[0])]
+            tail = [np.exp(u) for u in v[1:]]
+            return _clock_value(name, x, x2, kind, n, [*head, *tail])
+
+        size = len(model.params)
+        starts = [
+            np.r_[np.full(size - 1, 0.5), k] for k in (-5.0, -1.0, 1.0, 5.0)
+        ]
+        best = _climbed(value, starts)
+        assert best <= own + model.maximum_gap + 1e-9
+    assert proven >= 6
+
+
+def _serviced(rng, name):
+    """A small sample of serviced items."""
+    size = int(rng.integers(4, 10))
+    t = np.round(rng.exponential(5.0, size) + 0.3, 2)
+    kind = np.zeros(size, dtype=int)
+    if name != "Gamma" and rng.random() < 0.6:
+        kind = rng.choice(KINDS, size, p=[0.5, 0.25, 0.1, 0.15])
+    kind[0] = 0
+    services = []
+    for end in t:
+        gap = rng.choice([1.0, 2.5, 4.0])
+        some = np.round(np.sort(rng.random(2)) * 0.9 * end + 0.01, 2)
+        services.append(
+            [[], list(np.arange(gap, end, gap)), list(some)][rng.integers(3)]
+        )
+    low = np.where(kind == 2, np.round(t * rng.random(size), 2), t)
+    return np.column_stack([low, t]), services, kind, rng.integers(1, 4, size)
+
+
+def _aged(t, services, b):
+    edges = np.concatenate([[0.0], [u for u in services if u < t], [t]])
+    gaps = np.diff(edges)
+    age = gaps.sum() if b == 0 else np.sum(np.expm1(b * gaps)) / b
+    return age, gaps[-1]
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_no_search_beats_a_proven_service_fit(name):
+    rng = np.random.default_rng([2027, FAMILIES.index(name)])
+    fitter, proven = getattr(sp, name + "ServiceAgeing"), 0
+    for _ in range(12):
+        x, services, kind, n = _serviced(rng, name)
+        if not any(len(q) for q in services):
+            continue
+
+        def value(a, s, b):
+            ages = np.array(
+                [_aged(t, q, b) for t, q in zip(x[:, 1], services)]
+            )
+            low = [
+                _aged(t, q, b)[0] if t else 0.0
+                for t, q in zip(x[:, 0], services)
+            ]
+            out = _terms(name, ages[:, 0], np.array(low), kind, a, s)
+            more = b * ages[:, 1] - np.log(ages[:, 0])
+            return float(n @ (out + np.where(kind == 0, more, 0.0)))
+
+        # (a small sample says little of the rate, which the fit warns of)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                model = fitter.fit(x, services, c=kind, n=n)
+            except NoFiniteMaximumError:
+                continue
+        if model.maximum != "verified":
+            continue
+        proven += 1
+        own = -model.neg_ll()
+        m = max(
+            float(np.max(np.diff([0.0, *q, t])))
+            for t, q in zip(x[:, 1], services)
+        )
+        best = _climbed(
+            lambda v: value(v[0], np.exp(v[1]), v[2] / m),
+            [np.array([-1.0, 0.3, b]) for b in (-6.0, -1.0, 1.0, 6.0)],
+        )
+        assert best <= own + model.maximum_gap + 1e-9
+    assert proven >= 5
+
+
+def _paths(rng, name):
+    """A path of each kind through a sample."""
+    dist = getattr(sp, name)
+    while True:
+        x, x2, kind, n = _clocks(rng, name)
+        try:
+            made = two_clocks.path_of(dist, _Data(x, x2, kind, n), 1.0)
+        except ValueError:
+            continue
+        if made is not None:
+            break
+    x, services, kind, n = _serviced(rng, name)
+    other = service.path_of(dist, ServiceData(x, services, kind, n), 0.0)
+    return made[0], other
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_a_range_is_nowhere_above_its_ceiling(name):
+    """The best fit at any value of the number between two others is at most
+    the ceiling of either's range, wide or narrow, and close to it where the
+    range is narrow."""
+    rng = np.random.default_rng([2028, FAMILIES.index(name)])
+    looked = 0
+    with np.errstate(all="ignore"):
+        for _ in range(15):
+            clocks, serviced = _paths(rng, name)
+            for path, centre in (
+                (clocks, np.exp(rng.normal(0.0, 1.5))),
+                (serviced, rng.normal(0.0, 3.0)),
+            ):
+                for width in (0.02, 0.3, 2.0):
+                    step = width * rng.choice([-1.0, 1.0])
+                    to = (
+                        centre * np.exp(step)
+                        if path is clocks
+                        else centre + step
+                    )
+                    q = np.array([centre])
+                    y, gone, c = path.ages(q)
+                    node = proof.fit_nodes(path.rows, y, None, gone)
+                    if not node.found[0]:
+                        continue
+                    top = path.half(node, y, q, np.array([to]))[0] + c[0]
+                    at = centre + (to - centre) * np.linspace(0.0, 1.0, 9)
+                    y, gone, c = path.ages(at)
+                    inside = proof.fit_nodes(path.rows, y, None, gone)
+                    there = (inside.value + c)[inside.found]
+                    assert np.all(there <= top + 1e-9)
+                    looked += there.size
+                    if width == 0.02 and np.isfinite(top):
+                        assert top - there.max() < 0.1
+    assert looked > 300
+
+
+def test_one_combined_age_is_refused_in_fractions():
+    fit = sp.WeibullEquivalence.fit
+    # 10 + 3 x 1 = 4 + 3 x 3
+    with pytest.raises(NoFiniteMaximumError, match="k = 3 puts every"):
+        fit([10, 4], [1, 3])
+    # ... which a unit running at 17 there does not suit, and one at 13 does
+    model = fit([10, 4, 2], [1, 3, 5], c=[0, 0, 1])
+    assert model.maximum == "verified"
+    with pytest.raises(NoFiniteMaximumError, match="k = 3 puts every"):
+        fit([10, 4, 1], [1, 3, 4], c=[0, 0, 1])
+    # They cross where k would be below 0
+    assert fit([10, 4], [3, 1]).maximum == "verified"
+    # An Exponential can't concentrate: it is likeliest where the mean of
+    # the ages is nearest to their geometric mean, which is there too
+    model = sp.ExponentialEquivalence.fit([10, 4], [1, 3])
+    assert model.maximum == "verified"
+    assert model.k == pytest.approx(3.0, abs=1e-3)
+
+
+def test_no_failure_seen_and_one_age_for_all():
+    x = [[1, 10], [2, 12], [3, 20]]
+    x2 = [[1, 3], [1, 6], [0, 4]]
+    with pytest.raises(NoFiniteMaximumError, match="inside the range"):
+        sp.LogNormalEquivalence.fit(x, x2, c=[2, 2, 2])
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_a_life_of_the_second_clock_alone_is_refused(name):
+    """Lives in starts, on hours that say nothing: k has no best value, and
+    with the clocks swapped it is 0."""
+    rng = np.random.default_rng(0)
+    starts = 20 * rng.weibull(12, 15)
+    hours = rng.exponential(5, 15) + 0.1
+    fitter = getattr(sp, name + "Equivalence")
+    with pytest.raises(NoFiniteMaximumError, match="goes to infinity"):
+        fitter.fit(hours, starts)
+    swapped = fitter.fit(starts, hours)
+    assert swapped.k == 0 and swapped.maximum == "verified"
+
+
+def test_covariates_and_the_gap_are_kept():
+    rng = np.random.default_rng(5)
+    hot = np.tile([0, 1], 30)
+    rate = rng.choice([0.02, 0.1, 0.5], 60)
+    hours = 2000 * rng.weibull(2.0, 60) / (1 + 10 * rate) * 0.7**hot
+    model = sp.WeibullEquivalence.fit(hours, rate * hours, Z=hot)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    back = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    assert back.maximum == "verified"
+    assert back.maximum_gap == model.maximum_gap
+
+
+def test_the_rate_of_ageing_at_both_ends():
+    """The ceilings that go to infinity, against the best fits far out."""
+    rng = np.random.default_rng(17)
+    looked = 0
+    with np.errstate(all="ignore"):
+        for turn in range(60):
+            name = FAMILIES[turn % 5]
+            path = _paths(rng, name)[1]
+            for start in (4.0, -6.0):
+                q = np.array([start])
+                y, _, c = path.ages(q)
+                node = proof.fit_nodes(path.rows, y)
+                top = path.to_end(node, y, q, start > 0)[0] + c[0]
+                if not np.isfinite(top):
+                    continue
+                far = start * np.array([1.0, 1.01, 1.3, 2.0, 5.0, 20.0])
+                y, _, c = path.ages(far)
+                there = proof.fit_nodes(path.rows, y)
+                values = (there.value + c)[there.found]
+                assert np.all(values <= top + 1e-9)
+                looked += values.size
+    assert looked > 100
+
+
+def _aged_by_power(t, services, kappa, p):
+    edges = np.concatenate([[0.0], [u for u in services if u < t], [t]])
+    gaps = np.diff(edges)
+    return np.sum(gaps + kappa * gaps ** (p + 1) / (p + 1)), gaps[-1]
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_no_search_beats_a_proven_fit_with_a_power_rate(name):
+    """With ``p`` held. A refusal is right where the likelihood is higher the
+    larger ``kappa``, one over ``theta^p``, is."""
+    rng = np.random.default_rng([2029, FAMILIES.index(name)])
+    fitter, proven = getattr(sp, name + "ServiceAgeing"), 0
+    for turn in range(12):
+        x, services, kind, n = _serviced(rng, name)
+        if not any(len(q) for q in services):
+            continue
+        p = (0.5, 1.0, 2.5)[turn % 3]
+
+        def value(a, s, kappa):
+            ages = np.array(
+                [
+                    _aged_by_power(t, q, kappa, p)
+                    for t, q in zip(x[:, 1], services)
+                ]
+            )
+            low = [
+                _aged_by_power(t, q, kappa, p)[0] if t else 0.0
+                for t, q in zip(x[:, 0], services)
+            ]
+            out = _terms(name, ages[:, 0], np.array(low), kind, a, s)
+            more = np.log1p(kappa * ages[:, 1] ** p) - np.log(ages[:, 0])
+            return float(n @ (out + np.where(kind == 0, more, 0.0)))
+
+        def climb(at):
+            return _climbed(
+                lambda v: value(v[0], np.exp(v[1]), np.exp(v[2])),
+                [np.array([-1.0, 0.3, u]) for u in at],
+            )
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                model = fitter.fit(
+                    x, services, c=kind, n=n, rate="power", fixed={"p": p}
+                )
+            except NoFiniteMaximumError as refused:
+                if "as theta" in str(refused):
+                    far = [
+                        _climbed(
+                            lambda v: value(v[0], np.exp(v[1]), kappa),
+                            [
+                                np.array([-u * np.log(kappa + 1), np.log(u)])
+                                for u in (0.5, 1.0, 2.0, 4.0)
+                            ],
+                        )
+                        for kappa in (1e2, 1e4, 1e6)
+                    ]
+                    assert far[0] < far[1] + 1e-7 and far[1] < far[2] + 1e-7
+                continue
+        if model.maximum != "verified":
+            continue
+        proven += 1
+        best = climb((-4.0, -1.0, 1.0, 4.0))
+        assert best <= -model.neg_ll() + model.maximum_gap + 1e-9
+    assert proven >= 4
+
+
+@pytest.mark.parametrize("p", [0.3, 1.0, 4.0])
+def test_a_range_of_a_power_rate_is_nowhere_above_its_ceiling(p):
+    rng = np.random.default_rng([2030, int(10 * p)])
+    looked = 0
+    with np.errstate(all="ignore"):
+        for turn in range(40):
+            name = FAMILIES[turn % 5]
+            x, services, kind, n = _serviced(rng, name)
+            d = ServiceData(x, services, kind, n)
+            path = service.power_path_of(getattr(sp, name), d, 1.0, p)[0]
+            centre = float(np.exp(rng.normal(0.0, 2.0)))
+            for to in (0.0, 0.5 * centre, 1.05 * centre, np.inf):
+                for q, end in ((centre, to), (to, centre)):
+                    y, gone, c = path.ages(np.array([q]))
+                    node = proof.fit_nodes(path.rows, y, None, gone)
+                    if not node.found[0]:
+                        continue
+                    top = path.half(node, y, np.array([q]), np.array([end]))[0]
+                    low, high = sorted((centre, to))
+                    share = np.linspace(
+                        low / (1.0 + low),
+                        1.0 if np.isinf(high) else high / (1.0 + high),
+                        9,
+                    )[:-1]
+                    y, gone, c_at = path.ages(share / (1.0 - share))
+                    inside = proof.fit_nodes(path.rows, y, None, gone)
+                    there = (inside.value + c_at)[inside.found]
+                    assert np.all(there <= top + c[0] + 1e-9)
+                    looked += there.size
+    assert looked > 500

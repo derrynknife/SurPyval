@@ -16,7 +16,7 @@ from surpyval.tests.univariate.test_service_ageing import (
     vases,
 )
 from surpyval.univariate._service_data import ServiceData, free_shape_score
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 WEIBULL = sp.WeibullServiceAgeing
 
@@ -51,7 +51,7 @@ def test_items_never_serviced_are_refused(name):
             FITTERS[name].fit(x, [[]] * 40, **kw)
     # ... though the life alone can be fitted, with the rate known
     model = FITTERS[name].fit(x, [[]] * 40, fixed={"b": 1e-4})
-    assert model.rate_share is None and model.maximum == "not proven"
+    assert model.rate_share is None and model.maximum == "verified"
 
 
 def test_never_serviced_any_rate_fits_as_well_with_a_life_to_match():
@@ -253,7 +253,7 @@ def test_failures_that_can_be_of_one_effective_age_are_refused(name):
     np.testing.assert_allclose(np.diff(values)[1:], 2 * np.log(10), atol=0.05)
     # The Exponential can't concentrate.
     model = quiet(sp.ExponentialServiceAgeing.fit, x, services, c)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_one_failure_is_refused_where_the_others_allow_it():
@@ -330,7 +330,7 @@ def test_a_power_rate_with_p_free_is_a_local_maximum_where_it_is_unbounded():
     np.testing.assert_allclose(np.diff(values), 1.5 * np.log(10), rtol=0.02)
     # Holding p, or the other shape, there is none of that.
     held = WEIBULL.fit(days, changes, rate="power", fixed={"p": 2})
-    assert held.maximum == "not proven"
+    assert held.maximum == "verified"
 
 
 def test_a_rate_that_runs_off_is_said():
@@ -340,8 +340,12 @@ def test_a_rate_that_runs_off_is_said():
     true = WEIBULL.from_params([5e4, 4, 0.02, 2], rate="power")
     gap = np.repeat([1.0, 2, 3, 5], 15)
     x = true.random(60, gap, random_state=12)
+    with pytest.raises(NoFiniteMaximumError, match="as theta.* goes to 0"):
+        WEIBULL.fit(x, every(gap, x), rate="power", fixed={"p": 1})
+    # A caller that fits them all the same is told
     with pytest.warns(UserWarning, match="No finite maximum: theta"):
-        model = WEIBULL.fit(x, every(gap, x), rate="power", fixed={"p": 1})
+        with fit_anyway():
+            model = WEIBULL.fit(x, every(gap, x), rate="power", fixed={"p": 1})
     assert model.maximum == "no finite maximum"
     with pytest.raises(ValueError, match="finite maximum of the likelihood"):
         model.param_cb("beta", method="lr")
@@ -361,10 +365,11 @@ def test_a_power_rate_with_no_effect_is_the_edge():
     x, services = no_effect()
     held = WEIBULL.fit(x, services, rate="power", fixed={"p": 1})
     own = sp.Weibull.fit(x)
+    assert held.maximum == "verified"
     for model in (held, WEIBULL.fit(x, services, rate="power")):
         np.testing.assert_allclose(model.dist_params, own.params)
         assert model.rate_params[0] == np.inf
-        assert model.maximum == "not proven"
+        assert model.maximum in ("verified", "not proven")
         assert model.ageing_rate(5) == 1.0
         assert model.log_likelihood == pytest.approx(own.log_likelihood)
         for how, message in (

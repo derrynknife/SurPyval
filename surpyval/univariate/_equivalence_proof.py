@@ -1,0 +1,607 @@
+"""Proofs for :mod:`~surpyval.univariate.equivalence`: that a fit is the
+maximum, or that there is none.
+
+**In logs the two clocks' likelihood is a one-sample fit's.** A failure at
+``(h, s)`` adds ``f(T) (1 + k s / h)``, ``T = h + k s``, which is ``f(T) T /
+h``: the density of ``log T``, and a term without parameters. (With ``h = 0``
+it is ``f(k s) k = f(T) T / s``.) So ``k`` counts only through the ``log T_i``,
+and so does a covariate's pace, which adds to them. The ceilings of
+:mod:`~surpyval.univariate._profile_proof` need no more: ``log(h + k s)``
+bends down in the share ``k / (1 + k)``, being the log of a straight line,
+and up in ``log k``.
+
+**There is a maximum, or none** (at least one exact failure, no late entry;
+Weibull, LogNormal, LogLogistic, and a Gamma with failures alone):
+
+1. *One combined age.* Some ``k`` gives every failure one combined age that
+   every other row allows: no upper limit (:func:`refuse_one_age`). The only
+   candidates are where two failures' ages cross, a ratio of the data's own
+   numbers, so it is decided in fractions. An Exponential can't concentrate.
+2. *k to infinity.* Else the best log-likelihood at each ``k`` is finite and
+   continuous in the share from 0 to 1. At 1 it is that of a fit to the second
+   clock alone, which the model does not have. So there is a maximum exactly
+   where some ``k`` does at least as well, and none where every ``k`` does
+   worse (:func:`rises_to_infinity`). Where some failure, but not every
+   one, has no reading on the second clock, their ages part without limit
+   towards 1, the likelihood falls without limit, and there is a maximum. The
+   same is so towards 0 with the first clock, whose end the model has.
+
+Where *no* failure has a reading on one of the clocks, what happens at that
+clock's end is decided only where the ceilings settle it.
+
+Not proven: late entry, no exact failure (but for the first case), and a
+Gamma with rows that are not exact failures.
+"""
+
+from __future__ import annotations
+
+from fractions import Fraction
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.univariate._profile_proof import (
+    SLACK,
+    Nodes,
+    Path,
+    Rows,
+    Verdict,
+    ceilings,
+    cover,
+    fit_nodes,
+    from_z,
+    lowest,
+    rows_of,
+    settle,
+    slopes,
+    to_z,
+)
+from surpyval.utils.aliases import canonical_name
+from surpyval.utils.linalg import finite_svd
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fitted_anyway,
+    no_maximum_refusal,
+)
+
+_Array = npt.NDArray
+
+
+class TwoClocks(Path):
+    """The log of ``h + k s`` of each point, with ``k`` in units that make
+    the two clocks of one size: from 0 to infinity, where the second clock
+    alone counts. Bends up in ``log k`` and down in ``k / (1 + k)``.
+
+    With ``w`` each failure's density has the factor ``(1 + k w) / (h + k
+    s)`` too (a power rate of ageing). The log of its upper part bends as the
+    log ages do, and that of its lower part the other way, so each is below
+    its tangent or its chord."""
+
+    def __init__(
+        self,
+        rows: Rows,
+        h: _Array,
+        s: _Array,
+        best: float,
+        w: _Array | None = None,
+    ) -> None:
+        self.rows, self.h, self.s, self.best = rows, h, s, best
+        self.w, self.n = w, rows.n[: rows.exact]
+        #: Points that count for nothing at an age of 0
+        self.light = np.zeros(h.size, dtype=bool)
+        self.light[rows.exact : rows.exact + rows.right] = True
+        self.light[rows.low] = True
+        #: Whether the life can be fitted at each end
+        self.at_low = bool(np.all((h > 0) | self.light))
+        self.at_high = bool(np.all((s > 0) | self.light))
+
+    def ages(self, q: _Array) -> tuple[_Array, _Array | None, _Array]:
+        k = q[:, None]
+        end = np.isinf(k)
+        share = np.where(end, 1.0, k / (1.0 + np.where(end, 1.0, k)))
+        T = self.h * np.where(end, 0.0, 1.0 / (1.0 + k)) + self.s * share
+        gone = T == 0
+        y = np.log(np.where(gone, 1.0, T))
+        y = np.where(gone & ~self.light, -np.inf, y)
+        c = np.zeros(q.size)
+        if self.w is not None:
+            c = (np.log(self._rate(q)) - y[:, : self.rows.exact]) @ self.n
+        return y, (gone if gone.any() else None), c
+
+    def _rate(self, q: _Array) -> _Array:
+        """Each failure's ``(1 + k w) / (1 + k)``."""
+        k = q[:, None]
+        end = np.isinf(k)
+        k = np.where(end, 1.0, k)
+        return np.where(end, self.w, (1.0 + k * self.w) / (1.0 + k))
+
+    def in_share(
+        self, nodes: Nodes, y: _Array, q: _Array, to: _Array
+    ) -> _Array:
+        """The ceilings at ``to``, by the bends in ``k / (1 + k)``."""
+        y_to, gone, _ = self.ages(to)
+        if gone is not None:
+            y_to = np.where(gone & self.light, -np.inf, y_to)
+        far, far_to = np.isinf(q), np.isinf(to)
+        a, b = np.where(far, 1.0, q), np.where(far_to, 1.0, to)
+        step = np.where(
+            far,
+            -1.0 / (1.0 + b),
+            np.where(
+                far_to,
+                1.0 / (1.0 + a),
+                (b - a) / ((1.0 + a) * (1.0 + b)),
+            ),
+        )
+        tangent = (self.s - self.h) * np.exp(-y) * step[:, None]
+        S, size = lowest(nodes.pull, y, tangent, y_to - y, False)
+        move = np.zeros(q.size)
+        if self.w is not None:
+            e = self.rows.exact
+            rise = (self.w - 1.0) / self._rate(q) * step[:, None]
+            move = (rise - (y_to - y)[:, :e]) @ self.n
+        return ceilings(self.rows, nodes, S, move, size)
+
+    def _late(self, q: _Array) -> _Array:
+        """The slope of the log age in ``log k``: the second clock's part."""
+        k = q[:, None]
+        with np.errstate(all="ignore"):
+            part = 1.0 / (1.0 + self.h / (k * self.s))
+        return np.where(self.s == 0, 0.0, np.where(k == 0, 0.0, part))
+
+    def half(self, nodes: Nodes, y: _Array, q: _Array, to: _Array) -> _Array:
+        S, size = lowest(nodes.pull, y, 0.0 * y, 0.0 * y, True)
+        first = ceilings(self.rows, nodes, S, np.zeros(q.size), size)
+        out = self.in_share(nodes, y, q, to)
+        both = (q > 0) & (to > 0) & np.isfinite(q) & np.isfinite(to)
+        if both.any():
+            other = self._in_log(
+                nodes, y, np.where(both, q, 1.0), np.where(both, to, 1.0)
+            )
+            out = np.where(both, np.minimum(out, other), out)
+        return np.maximum(first, out)
+
+    def _in_log(
+        self, nodes: Nodes, y: _Array, q: _Array, to: _Array
+    ) -> _Array:
+        """The ceilings at ``to``, by the bends in ``log k``."""
+        y_to = self.ages(to)[0]
+        chord = y_to - y + (np.log1p(to) - np.log1p(q))[:, None]
+        tangent = self._late(q) * np.log(to / q)[:, None]
+        S, size = lowest(nodes.pull, y, tangent, chord, True)
+        move = np.zeros(q.size)
+        if self.w is not None:
+            rise = np.log1p(to[:, None] * self.w)
+            rise -= np.log1p(q[:, None] * self.w)
+            move = (rise - tangent[:, : self.rows.exact]) @ self.n
+        return ceilings(self.rows, nodes, S, move, size)
+
+    def to_end(self, nodes: Nodes, y: _Array, q: _Array, up: bool) -> _Array:
+        if (up and np.isinf(q[0])) or (not up and q[0] == 0):
+            return np.array([-np.inf])
+        # The slope of a log age in log k rises to 1, or stays at 0 (s = 0);
+        # it falls to 0, or stays at 1 (h = 0)
+        here = self._late(q)
+        limit = np.where(self.s > 0, 1.0, 0.0)
+        if not up:
+            here, limit = -here, np.where(self.h > 0, 0.0, -1.0)
+        pull = nodes.pull
+        rise = np.sum(np.where(pull > 0, pull * here, pull * limit), axis=1)
+        steady = rise > 1e-9 * np.sum(np.abs(pull), axis=1)
+        S, size = lowest(pull, y, 0.0 * y, 0.0 * y, True)
+        top = ceilings(self.rows, nodes, S, np.zeros(1), size)
+        return np.where(steady, top, np.inf)
+
+    def between(self, one: _Array, two: _Array) -> _Array:
+        inner = (one > 0) & np.isfinite(two)
+        a, b = np.where(inner, one, 1.0), np.where(inner, two, 2.0)
+        a, b = np.log(a), np.log(b)
+        mid = 0.5 * (a + b)
+        if 0 < self.best < np.inf:
+            c = np.log(self.best)
+            da, db = np.abs(a - c), np.abs(b - c)
+            with np.errstate(all="ignore"):
+                root = np.sqrt(da * db)
+            root = np.where(np.minimum(da, db) == 0, 0.75 * (da + db), root)
+            same = (a >= c) | (b <= c)
+            mid = np.where(same, c + np.where(a >= c, root, -root), mid)
+        # an end: half as far from it
+        with np.errstate(all="ignore"):
+            share = two / (1.0 + two) / 2.0
+            low = share / (1.0 - share)
+            rest = 0.5 / (1.0 + one)
+            high = (1.0 - rest) / rest
+        low = np.where(np.isinf(two), 1.0, low)
+        return np.where(inner, np.exp(mid), np.where(one == 0, low, high))
+
+    def further(self, q: float, up: bool) -> float | None:
+        if up:
+            q = 10.0 * max(q, 1.0) ** 1.7
+            return q if q < 1e280 else None
+        q = 0.1 * min(q, 1.0) ** 1.7
+        return q if q > 1e-280 else None
+
+    def grid(self, theta: _Array, shape: float) -> _Array:
+        """Where the life is fitted first: closer together the nearer to
+        the fit."""
+        ends = ([0.0] if self.at_low else []) + (
+            [np.inf] if self.at_high else []
+        )
+        if not 0 < self.best < np.inf:
+            share = np.geomspace(1e-3, 0.5, 9)
+            inside = np.concatenate([share / (1 - share), (1 - share) / share])
+            return np.unique(np.concatenate([ends, [self.best], inside]))
+        y, gone, _ = self.ages(np.array([self.best]))
+        part = self._late(np.array([self.best]))[0]
+        pull = pulls(self.rows, y, theta, shape, gone)
+        bend = shape * float(np.sum(np.abs(pull) * part * (1.0 - part)))
+        if self.w is not None:
+            bend += 0.25 * float(np.sum(self.n))
+        first = min(np.sqrt(SLACK / max(bend, 1e-300)), 0.1)
+        far = first * 1.7 ** np.arange(
+            1 + int(np.ceil(np.log(14.0 / first) / np.log(1.7)))
+        )
+        at = self.best * np.exp(np.concatenate([-far, [0.0], far]))
+        return np.unique(np.concatenate([ends, at]))
+
+
+def pulls(
+    rows: Rows, y: _Array, theta: _Array, shape: float, gone: Any
+) -> _Array:
+    z = (rows.X @ theta)[None, :] + shape * np.where(np.isfinite(y), y, 0.0)
+    return -rows.n * slopes(rows, z, gone)[0]
+
+
+class Units(NamedTuple):
+    """The units the clocks are measured in on a :class:`TwoClocks`."""
+
+    h: float
+    s: float
+
+    def inner(self, k: float) -> float:
+        """``k`` on the path."""
+        return k * self.s / self.h
+
+    def outer(self, q: float) -> float:
+        """``k`` as the model has it."""
+        return q * self.h / self.s
+
+    def shift(self, q: float) -> float:
+        """What the log of a combined age is above the path's."""
+        return float(np.log(self.h) + np.log1p(q))
+
+
+def path_of(dist: Any, d: Any, k: float) -> tuple[TwoClocks, Units] | None:
+    """The path of the data ``d`` of a fit of ``dist`` at ``k``, and its
+    units; ``None`` where the ceiling does not serve."""
+    if d.i_tl.size:
+        return None
+    kinds = {
+        "exact": d.i_obs,
+        "right": d.i_right,
+        "left": d.i_left,
+        "interval": d.i_int,
+    }
+    made = rows_of(canonical_name(dist), kinds, d.n, d.Z)
+    if made is None:
+        return None
+    rows, row, lower = made
+    h = np.where(lower, d.h_lo[row], d.h[row])
+    s = np.where(lower, d.s_lo[row], d.s[row])
+    units = Units(float(np.max(h)), float(np.max(s)))
+    if not (units.h > 0 and units.s > 0):
+        return None
+    h, s, best = h / units.h, s / units.s, units.inner(k)
+    path = TwoClocks(rows, h, s, best)
+    if rows.interval:
+        fewer, kept = rows.without_intervals()
+        path.relaxed = TwoClocks(fewer, h[kept], s[kept], best)
+    return path, units
+
+
+def judge(
+    name: str, dist: Any, d: Any, own: _Array, k: float, beta: _Array
+) -> Verdict:
+    """What is proven of the fit with the distribution's parameters ``own``,
+    ``k`` and the coefficients ``beta``."""
+    made = path_of(dist, d, k)
+    if made is None:
+        return Verdict()
+    path, units = made
+    family = canonical_name(dist)
+    q = units.inner(k)
+    with np.errstate(all="ignore"):
+        theta, s = to_z(family, own, beta, path.rows, units.shift(q))
+        found = settle(path, q, theta, s)
+        if found.at_end or (found.gap is None and found.better is None):
+            if rises_to_infinity(path, found.value - PROVEN_WITHIN):
+                return Verdict(refusal=_one_clock(name, d))
+            return Verdict()
+        if found.better is None:
+            return Verdict(gap=found.gap)
+        q, theta, s = found.better
+        own, beta = from_z(family, theta, s, path.rows, units.shift(q))
+    return Verdict(better=np.concatenate([own, [units.outer(q)], beta]))
+
+
+def _one_clock(name: str, d: Any) -> str:
+    a, b = d.clocks
+    return no_maximum_refusal(
+        name,
+        f"it rises all the way as k, what one unit of {b} is worth in {a}, "
+        f"goes to infinity: the failures are explained by {b} alone, and "
+        f"{a} adds nothing",
+        f"Fit the distribution to {b} alone, or swap the clocks "
+        f"(fit({b}, {a})), where the same finding is k = 0",
+    )
+
+
+#: How far below its limit a likelihood has to be shown to be, away from it.
+_BELOW = 1e-7
+
+
+def rises_to_infinity(path: TwoClocks, least: float) -> bool:
+    """Whether it is proven that the log-likelihood is nowhere as high as
+    its limit, the best fit to the second clock alone; not looked into where
+    that limit is below ``least``.
+
+    Near the limit, from a share ``k / (1 + k)`` of ``t`` to 1, the ceiling
+    from the limit's own fit is a convex function of the share, equal to the
+    limit at 1. Where it is lower at ``t`` it is lower all the way. The rest
+    is covered as for a fit, with a target below the limit."""
+    if not path.at_high:
+        return False
+    end = np.array([np.inf])
+    y, gone, c = path.ages(end)
+    limit = fit_nodes(path.rows, y, None, gone)
+    if not limit.found[0]:
+        return False
+    value = float(limit.value[0] + c[0])
+    if value < least:
+        return False
+    for rest in 0.5 ** np.arange(1, 40):
+        q = (1.0 - rest) / rest
+        to = np.array([q])
+        top = path.in_share(limit, y, end, to)[0] + c[0]
+        if top < value - 2.0 * _BELOW:
+            break
+    else:
+        return False
+    ends = [0.0] if path.at_low else []
+    grid = np.concatenate([ends, q * 0.5 ** np.arange(12)])
+    path.best = q
+    found = cover(path, grid, value, None, -_BELOW, ends=(True, False))
+    return bool(found.top < value)
+
+
+# -- one combined age for every row ------------------------------------------
+#: How close, relative to their size, two combined ages worked out in doubles
+#: are for their order to be settled in fractions.
+_CLOSE = 1e-9
+
+
+class _Group(NamedTuple):
+    """Units with the same covariates: where each says the failure age was,
+    as readings of the two clocks."""
+
+    exact: _Array
+    #: Rows whose age is at or above theirs, and at or below
+    above: _Array
+    below: _Array
+
+
+def _rank(X: _Array) -> int:
+    size = finite_svd(X / np.maximum(np.max(np.abs(X), axis=0), 1e-300))[1]
+    return int(np.sum(size > 1e-9 * size[0]))
+
+
+def _groups(d: Any) -> list[_Group] | None:
+    """The units by their covariates, where these only name groups; else
+    ``None``: a group's scale can then be anything, whatever the others'."""
+    if d.Z.shape[1]:
+        rows, which = np.unique(d.Z, axis=0, return_inverse=True)
+        X = np.column_stack([np.ones(len(rows)), rows])
+        if len(rows) > X.shape[1] or _rank(X) < len(rows):
+            return None
+        which = np.ravel(which)
+    else:
+        which = np.zeros(d.h.size, dtype=int)
+    end, start = np.column_stack([d.h, d.s]), np.column_stack([d.h_lo, d.s_lo])
+    out = []
+    for g in range(int(which.max()) + 1):
+        here = which == g
+        out.append(
+            _Group(
+                np.unique(end[here & (d.c == 0)], axis=0),
+                np.concatenate(
+                    [end[here & (d.c == 1)], start[here & (d.c == 2)]]
+                ),
+                np.concatenate(
+                    [end[here & (d.c == -1)], end[here & (d.c == 2)]]
+                ),
+            )
+        )
+    return out
+
+
+def _combined(rows: _Array, k: Fraction | None) -> _Array:
+    """The combined ages at ``k`` in doubles; at ``None``, k at infinity, the
+    second clock alone."""
+    if k is None:
+        return rows[:, 1]
+    return rows[:, 0] + float(k) * rows[:, 1]
+
+
+def _exactly(row: _Array, k: Fraction | None) -> Fraction:
+    h, s = Fraction(float(row[0])), Fraction(float(row[1]))
+    return s if k is None else h + k * s
+
+
+def _agrees(group: _Group, k: Fraction | None, strictly: bool) -> bool:
+    """Whether at ``k`` one age above 0 suits every row of the group,
+    ``strictly`` inside each row's range or at an end of it. In fractions, for
+    the rows that doubles do not settle."""
+    if len(group.exact):
+        at = {_exactly(row, k) for row in group.exact}
+        if len(at) > 1:
+            return False
+        low = high = at.pop()
+        above, below = [low], [high]
+    else:
+        above, below = [Fraction(0)], []
+    for rows, side, top in (
+        (group.above, above, True),
+        (group.below, below, False),
+    ):
+        if len(rows):
+            ages = _combined(rows, k)
+            end = np.max(ages) if top else np.min(ages)
+            near = np.abs(ages - end) <= _CLOSE * max(1.0, abs(end))
+            near |= np.abs(ages - end) <= _CLOSE * np.max(np.abs(ages))
+            kept = np.unique(rows[near], axis=0)
+            side += [_exactly(row, k) for row in kept]
+    least = max(above)
+    if not below:
+        return True
+    most = min(below)
+    return least < most if strictly else 0 < most and least <= most
+
+
+def _where_alike(groups: list[_Group]) -> list[Fraction | None]:
+    """Values of ``k`` at which every exact failure of a group has one
+    combined age, with the other rows of its group on their sides: the only
+    one there can be, or the ends of a range of them and one inside."""
+    for group in groups:
+        if len(group.exact) > 1:
+            (h1, s1), (h2, s2) = [
+                [Fraction(float(v)) for v in row] for row in group.exact[:2]
+            ]
+            if s1 == s2:
+                return [None]
+            k = (h1 - h2) / (s2 - s1)
+            return [k] if k >= 0 else []
+    # h - h0 + k (s - s0) is at most 0 above, at least 0 below
+    least, most = Fraction(0), None
+    for group in groups:
+        if not len(group.exact):
+            continue
+        h0, s0 = group.exact[0]
+        for rows, sign in ((group.above, 1.0), (group.below, -1.0)):
+            a, b = sign * (rows[:, 0] - h0), sign * (rows[:, 1] - s0)
+            with np.errstate(all="ignore"):
+                ends = -a / b
+            for part, last in ((b > 0, True), (b < 0, False)):
+                if not part.any():
+                    continue
+                at = ends[part]
+                row = rows[part][np.argmin(at) if last else np.argmax(at)]
+                k = (Fraction(float(h0)) - Fraction(float(row[0]))) / (
+                    Fraction(float(row[1])) - Fraction(float(s0))
+                )
+                if last:
+                    most = k if most is None else min(most, k)
+                else:
+                    least = max(least, k)
+    if most is None:
+        return [least, least + 1, None]
+    if most < least:
+        return []
+    return [least, (least + most) / 2, most]
+
+
+def _where_apart(groups: list[_Group]) -> list[Fraction | None]:
+    """With no exact failure: a ``k`` at which the ranges of each group's
+    rows have most in common. What they lack is the largest of straight
+    lines in ``k``, a convex function, so its lowest point is found by
+    thirds."""
+
+    def lacking(k: float) -> float:
+        worst = -np.inf
+        for group in groups:
+            above = group.above[:, 0] + k * group.above[:, 1]
+            below = group.below[:, 0] + k * group.below[:, 1]
+            if below.size:
+                worst = max(
+                    worst, float(np.max(above, initial=0.0) - np.min(below))
+                )
+        return worst
+
+    ends = np.concatenate([np.vstack([g.above, g.below]) for g in groups])
+    unit = float(np.max(ends[:, 0]) / max(np.max(ends[:, 1]), 1e-300))
+    low, high = 0.0, 1e6 * max(unit, 1e-300)
+    for _ in range(200):
+        one, two = low + (high - low) / 3.0, high - (high - low) / 3.0
+        if lacking(one) <= lacking(two):
+            high = two
+        else:
+            low = one
+    return [Fraction(0), Fraction((low + high) / 2.0), None]
+
+
+def refuse_one_age(name: str, dist: Any, d: Any) -> None:
+    """Raise :class:`NoFiniteMaximumError` where some ``k`` gives every
+    group of units one combined age that suits all of its rows.
+
+    *With an exact failure* (of a life that can be concentrated: not an
+    Exponential) the density of each grows without limit as the life is
+    concentrated there. A row whose range ends at that very age keeps a
+    probability above a constant, and a late entry divides by at most 1. As
+    ``k`` goes to infinity the ages, in units of ``k``, are the readings of
+    the second clock and differ from them by one over ``k``, so there too, if
+    the life is concentrated in proportion to ``k``.
+
+    *With none*, and the age inside every range, the probability of each row
+    goes to 1, which no parameters give."""
+    if fitted_anyway():
+        return
+    exact = d.i_obs.size > 0
+    if exact and canonical_name(dist) == "Exponential":
+        return
+    if d.names:
+        kinds = d.Z[d.i_obs] if exact else d.Z
+        if len(np.unique(kinds, axis=0)) > d.Z.shape[1] + 1:
+            return
+    groups = _groups(d)
+    if groups is None:
+        return
+    if not exact and canonical_name(dist) == "Exponential":
+        # (it can put every failure at 0, and no later)
+        if any(len(g.above) and np.any(g.above > 0) for g in groups):
+            return
+    where = _where_alike(groups) if exact else _where_apart(groups)
+    for k in where:
+        if all(_agrees(group, k, not exact) for group in groups):
+            break
+    else:
+        return
+    a, b = d.clocks
+    failures = int(np.sum(d.n[d.c != 1]))
+    if k is None:
+        what = f"{b} alone (k at infinity) puts"
+    else:
+        what = f"k = {float(k):.6g} puts"
+    many = "the only failure" if failures == 1 else "every failure"
+    each = " of a group" if len(groups) > 1 else ""
+    if exact:
+        why = (
+            f"{what} {many}{each} at one combined age, with every other unit "
+            "on the right side of it, so a life ever more concentrated there "
+            "explains the data ever better"
+        )
+    else:
+        why = (
+            f"{what} one combined age inside the range of every unit{each}, "
+            "so a life ever more concentrated there explains the data ever "
+            "better"
+        )
+    raise NoFiniteMaximumError(
+        no_maximum_refusal(
+            name,
+            why,
+            f"Give the fit more failures, at other ages and other rates of "
+            f"{b} per {a} (it has {failures})",
+            wrong="has no upper limit" if exact else "has no maximum",
+        )
+    )
