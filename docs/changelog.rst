@@ -434,6 +434,9 @@ described below.
     a ``WeibullAH`` of shape 2 or 3 and for ``AH(Rayleigh)``. The Wald interval is not
     too narrow there, but wide. ``AH(Gompertz)`` keeps its level, as do all of them away
     from 0.
+  - ``WeibullEquivalence`` and the others: ``quantile_cb_at_usage(p, 0, method="lr")``
+    has the upper bound ``inf`` where the data allow a life without end. It gave 4.5e307,
+    or a number that depended on the processor.
 
 - **How well the new bounds hold**, simulated at 90%: in 85 to 95 of 100 samples, but for
   these. The bootstrap bounds of ``CoxMixedEffects`` held in 83 to 86. On

@@ -1542,6 +1542,13 @@ def assemble_regression_model(
     model.dist = fitter.dist
     params_arr = np.array(params)
     aliased = getattr(fixed, "aliased", ())
+    for name, value in fixed.items():
+        # As given: on its way through the search's scale and back a value
+        # held can change in its last digit
+        i = fitter.param_map.get(name)
+        i = fitter.k_dist + pmap[name] if i is None else i
+        if np.isclose(params_arr[i], value, rtol=1e-12, atol=0.0):
+            params_arr[i] = value
     if aliased:
         # Reported as nan, R's NA (#476); the model predicts with 0.
         params_arr = np.array(params_arr, dtype=float)

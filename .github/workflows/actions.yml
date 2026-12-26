@@ -275,7 +275,12 @@ jobs:
     # to two parts each of the tests a difference between interpreters is
     # likeliest to break (``QUICK`` in the plan); the four-part sample runs
     # nightly and on the release.
-    timeout-minutes: 120
+    #
+    # On 26 December 2026 (run 51902501307) ten of the twelve parts took 46
+    # to 77 minutes and two took 107 and 108, on runners about half as fast
+    # by the tests' recorded times: with the per-test limit and a margin
+    # that is 160 (it was 120).
+    timeout-minutes: 160
     needs: plan
     strategy:
       fail-fast: false

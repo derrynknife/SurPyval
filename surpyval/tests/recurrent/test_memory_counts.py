@@ -240,9 +240,12 @@ def test_a_count_with_corners_is_not_read_off_a_curve():
     x = np.linspace(0.0, 14.0, 141)
     solver = rc.memory_solver(model, 14.0)
     assert solver._curve(x[1:], 2) is None
-    many = solver.counts(x[1:], 4)
+    # (at the finest level: with corners the error of one in the middle is
+    # itself 1e-4 to 3e-4, and which depends on the processor)
+    finest = len(mc.LEVELS) - 1
+    many = solver.counts(x[1:], finest)
     some = np.array([29, 69, 109, 139])
-    few = solver.counts(x[1:][some], 4)
+    few = solver.counts(x[1:][some], finest)
     np.testing.assert_allclose(many[some], few, rtol=1e-4, atol=1e-4)
 
 
