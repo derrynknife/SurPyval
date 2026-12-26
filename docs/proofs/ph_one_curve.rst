@@ -7,12 +7,35 @@ One Curve for a Weibull Regression
 of all the others, every peak of the whole likelihood lies on one curve, with the shape running along it, however many covariates there are. The hills can then be
 looked for along a line, and counted. This page says for which data that is so.
 
-- **No right truncation** (late entry is allowed, and failures, running units, units found failed and intervals): always one curve, for any covariates (Theorem 2).
+- **No right truncation** (late entry is allowed, and failures, running units, units found failed and intervals): one curve for any covariates, or no best answer at any shape (Theorem 2).
 - **Right truncation:** a row whose range is, on the scale :math:`t^\beta`, not in the earlier half of its window does no harm. That is exact for the
   row (Theorem 3). So there is a shape, worked out from the ages alone, up to which there is one curve for any covariates (Corollary 1). Rows with the same covariates can
   make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5).
 - **Covariates that name groups**, each with a rate of its own: always one curve, any rows, any windows; it is the sum of the groups' curves (Theorem 6).
-- **A LogNormal or a Normal** regression has none of these exceptions: one curve in the spread for any rows, any windows and any covariates (Theorem 7).
+- **A LogNormal or a Normal** regression has none of these exceptions: one curve in the spread for any rows, any windows and any covariates, or no best answer at any spread (Theorem 7). What the
+  curve tends to at both ends is known too (Theorems 7a and 7b).
+- **More groups than coefficients:** nothing is certain any more, already with one group more. The sum of the groups' curves is then a ceiling (Theorem 6a).
+- **Other baselines in proportional hazards** (LogLogistic, LogNormal): Theorems 2, 3, 4 and 6 carry over with *both* numbers of the baseline held, so the peaks lie on a surface over those two. With the
+  shape alone held it is false, with failures alone and no windows (Theorems 9 and 10).
+
+*The rule for right truncation, by eye.* A unit failed at 10, was watched from the start, and is in the data only because it failed before some age. It does no harm up to this shape:
+
+.. list-table::
+   :header-rows: 1
+
+   * - in the data because it failed before
+     - 11
+     - 15
+     - 20
+     - 40
+   * - no harm up to the shape
+     - 7.27
+     - 1.71
+     - 1
+     - 0.50
+
+The number is :math:`\log 2 / \log(r / a)`. At the shape 1 it says: the unit failed in the later half of its window. So an end of the window just after the failure is harmless, and one far beyond it is what can do harm.
+Beyond the shape in the table two best answers are possible, not certain.
 
 *Already known,* from ``truncated_regressions``: with failures and running units and late entry alone, and without windows, there is one peak at most over everything (its Theorem
 10 (a) and (c)). The curve has one hump then. What is new is about the other rows.
@@ -58,7 +81,8 @@ each* :math:`\beta`. *Let* :math:`R` *be the set of the* :math:`\beta` *at which
 
     \ell^{*\prime} = \ell_\beta , \qquad \ell^{*\prime\prime} = \ell_{\beta\beta} - \ell_{\beta k} \, \ell_{kk}^{-1} \, \ell_{k \beta} ,
 
-*and the points at which the slope of* :math:`\ell` *is zero are one to one with the zeros of* :math:`\ell^{*\prime}`.
+*and the points at which the slope of* :math:`\ell` *is zero are one to one with the zeros of* :math:`\ell^{*\prime}`. *(d) If* :math:`\ell` *is also analytic, so are* :math:`k(\beta)` *and* :math:`\ell^*` *on* :math:`R`.
+*On a stretch of* :math:`R` *on which* :math:`\ell^*` *is not level, every top is then a peak.*
 
 *Proof.* (a) Let :math:`\beta_0 \in R`, and let the closed ball of radius :math:`\epsilon` around :math:`k_0 = k(\beta_0)` lie in :math:`J`. On its surface, which is closed and bounded, :math:`\ell(\beta_0, \cdot)` is at most
 :math:`\ell(\beta_0, k_0) - 2 \delta` for some :math:`\delta > 0`. By continuity, on this closed and bounded set, :math:`\ell(\beta, \cdot) < \ell(\beta, k_0) - \delta` on the surface for all :math:`\beta` near
@@ -68,7 +92,12 @@ the ends. So its highest value is that on the ball. It is reached, and by strict
 (b) Let :math:`(\beta, k)` be a top. Then :math:`k` is a top of the strictly concave :math:`\ell(\beta, \cdot)`, so its one highest point. The rest is the proof of Theorem 1 (b) of the counting page word for word, with (a) for its (a).
 
 (c) :math:`\ell_k(\beta, k(\beta)) = 0`, and :math:`\ell_{kk}` can be inverted, so :math:`k(\beta)` has the continuous derivative :math:`-\ell_{kk}^{-1} \ell_{k\beta}`. Then :math:`\ell^{*\prime} = \ell_\beta + \ell_k' k' =
-\ell_\beta`, and once more for the second. Where :math:`\ell_k = 0` the point is the highest at its :math:`\beta`, by concavity. :math:`\blacksquare`
+\ell_\beta`, and once more for the second. Where :math:`\ell_k = 0` the point is the highest at its :math:`\beta`, by concavity.
+
+(d) The theorem on implicit functions, for analytic functions. The zeros of the slope of an analytic function that is not level are isolated, so next to a top it rises strictly before and falls strictly after. :math:`\blacksquare`
+
+In all that follows (c) and (d) can be used at each :math:`\beta > 0` (or :math:`\sigma > 0`): the likelihoods are analytic in all their numbers, and each proof of strict concavity shows that :math:`\ell_{kk}` is negative definite. (a) and (b) use nothing about :math:`I` but that it is a set in
+some :math:`\mathbb R^q`. So they hold as well with several numbers held.
 
 (As on the counting page, a count of peaks does not say that the highest is the best answer: the curve can be higher at an end.)
 
@@ -114,7 +143,7 @@ The condition is that of Theorem 6 (b) of ``truncated_regressions``: there is no
 *How many humps* the curve has is not said. With units found failed or intervals and late entry it can have two already without a covariate (``truncated``, Theorem 9a).
 
 **The ends of the curve.** Let :math:`v` be the log of an age, :math:`d_i = v_{a_i} - v_{l_i}` for the rows that start inside (:math:`\infty` for one watched from the start), and :math:`d` the least of them. A *rule* gives unit :math:`i` the log age
-:math:`x_i' \gamma`. It *misses* a row by :math:`\delta` if the row starts inside at :math:`v_a \ge x_i' \gamma + \delta` or ends inside at :math:`v_b \le x_i' \gamma - \delta`.
+:math:`x_i' c`. It *misses* a row by :math:`\delta` if the row starts inside at :math:`v_a \ge x_i' c + \delta` or ends inside at :math:`v_b \le x_i' c - \delta`. If it misses none by any :math:`\delta > 0`, it *explains* every row.
 
 **Lemma 2.** *With the density taken in the log of the age, an exact failure adds at most* :math:`n_i [ \log \beta - 1 - \log(1 - e^{-\beta d_i}) ]` *whatever* :math:`k` *is, and any other row at most 0. If the rule* :math:`-k / \beta` *misses a row by*
 :math:`\delta > 0`, *it adds at most* :math:`n_i` *times the largest of*
@@ -133,7 +162,7 @@ other row adds at most minus that hazard. A row that ends inside and is missed h
 watched from the start failed at a known age or between two,* :math:`\ell^*(\beta) \to -\infty` *as* :math:`\beta \to 0`. *(c) So with (a) and (b) there is a best answer. (d) If all units entered late, the curve goes on to* :math:`\beta = 0`: *there* :math:`\ell^*` *tends to the
 likelihood of the best law whose hazard is constant in the log of the age. With (a) there is then a best answer if and only if* :math:`\ell^*(\beta)` *is at least that for some* :math:`\beta > 0`.
 
-*Proof.* (a) The most by which a rule misses a row, taken as below 0 where it misses none, is the largest of finitely many linear functions of :math:`\gamma`. As it is bounded from below by 0 it has a least value (linear programming), and that is above 0. Each
+*Proof.* (a) The most by which a rule misses a row, taken as below 0 where it misses none, is the largest of finitely many linear functions of :math:`c`. As it is bounded from below by 0 it has a least value (linear programming), and that is above 0. Each
 :math:`k` has a rule :math:`-k / \beta`, so for each some row is under the second part of Lemma 2, which falls like :math:`-\beta \delta`, while the others add at most :math:`\sum n_i \log^+ [\beta / (1 - e^{-\beta d})]`. (b) That unit adds at most :math:`n (\log \beta - 1)` if it failed at a known
 age. If between :math:`a` and :math:`b`, its chance is :math:`e^{-\theta a^\beta} - e^{-\theta b^\beta} \le (b^\beta - a^\beta) \, \theta e^{-\theta a^\beta} \le ((b / a)^\beta - 1) / e \to 0`. The first bound of Lemma 2 tends to :math:`-1 - \log d_i` for a failure that entered late,
 so no row grows. (c) :math:`\ell^*` is continuous. (d) Put :math:`\mu_i = s_i + \log \beta`, again a one-to-one change of :math:`k` at each :math:`\beta`. The hazard between two log ages is :math:`\int e^{\mu + \beta v} dv`, which is continuous down to :math:`\beta = 0`, and there
@@ -156,13 +185,15 @@ Rows in windows that end
 
 A unit still running, whose range goes on to the end of its window, always has (2). A unit found failed, whose range starts with its window, never has.
 
-**Corollary 1.** *(a) For each row the shapes with (2) are all, none, or those up to some* :math:`\bar\beta_i`. *For an exact failure at* :math:`a` *watched from the start,* :math:`\bar\beta_i = \log 2 / \log(r / a)`. *(b) Let* :math:`\bar\beta` *be the least of them over the rows whose windows end. For*
+**Corollary 1.** *(a) For each row the shapes with (2) are all, none, or those up to some* :math:`\bar\beta_i`. *For an exact failure at* :math:`a` *watched from the start,* :math:`\bar\beta_i = \log 2 / \log(r / a)`. *(b) Let* :math:`\bar\beta` *be the least of them over the rows whose windows end, taken as 0 if one of these rows has (2) at no shape. For* :math:`0 <`
 :math:`\beta \le \bar\beta` *the log-likelihood is strictly concave in* :math:`k`, *for any covariates. It has a highest point there if and only if no* :math:`\kappa \ne 0` *has* :math:`x_i' \kappa \le 0` *for each row that starts inside and* :math:`x_i' \kappa \ge 0` *for each that ends inside a window that does not
 end; that does not depend on* :math:`\beta`. *So all peaks with a shape below* :math:`\bar\beta` *lie on one curve.*
 
 *Proof.* (a) Over :math:`\beta`, :math:`A - (C - A - B)` is :math:`\int_l^a t^{\beta - 1} dt - \int_b^r t^{\beta - 1} dt`. Over :math:`a^{\beta}`, the first integral does not rise with :math:`\beta`, as :math:`t \le a` in it, and the second does not fall, as :math:`t \ge b \ge a`. So the difference changes its sign once at
 most, from :math:`+` to :math:`-`. For :math:`l = 0` and :math:`a = b` it is 0 where :math:`2 a^\beta = r^\beta`. (b) Theorem 3 and the proof of Theorem 2. In a window that ends the slope as :math:`s \to -\infty` is 0, as :math:`-g(\theta C)` takes off the 1 that the row has; as :math:`s \to \infty` it is :math:`-\infty` if :math:`A > 0`, and 0 if not. Theorem 1 on
 :math:`I = (0, \bar\beta]`, whose inner points are open in it. :math:`\blacksquare`
+
+A unit found failed in a window that ends has (2) at no shape. With one in the data :math:`\bar\beta = 0`, and the corollary says nothing.
 
 **Theorem 4.** (*rows with the same covariates*) *At a held* :math:`\beta` *let, for each value of the covariates in the data, the rows with that value have*
 
@@ -211,6 +242,19 @@ if each term has. Theorem 1. The slopes add. :math:`\blacksquare`
 - For failures and running units in any windows, :math:`\ell_j^{*\prime}` and its derivative are given by that page's Theorem 4, and its Theorem 5 counts the peaks with the sums in the place of :math:`g` and :math:`g'`.
 - A sum of curves with one hump each can have several.
 
+**Theorem 6a.** (*more groups than coefficients*) *Let the rows of covariates have* :math:`J > m` *different values. (a) At each* :math:`\beta`
+
+.. math:: \sup_k \ell(\beta, k) \; \le \; \sum_j \sup_\theta \ell_j(\beta, \theta) .
+
+*If each group has a best rate and some* :math:`k` *has* :math:`x_j' k = \log \theta_j(\beta)` *for every* :math:`j`, *the two are equal and that* :math:`k` *is the one highest point. If each group has a best rate and no* :math:`k` *has that, each* :math:`k` *is below the right side. (b) If each group has (3), there is
+one curve all the same (Theorem 4). (c) Without (3) Theorem 6 is false from the first group too many on: for each* :math:`p \ge 1` *there are data with* :math:`p + 2` *groups and two highest points at one shape.*
+
+*Proof.* (a) :math:`\ell(\beta, k) = \sum \ell_j(\beta, e^{x_j' k})`, and each term is at most its highest value, with equality only at :math:`\theta_j(\beta)`. By the full rank only one :math:`k` can have all the equalities. (c) For :math:`p = 1` it is Theorem 5: three groups, two coefficients. For :math:`p > 1` give each of the
+three units 0 for :math:`p - 1` further covariates, and for each of these add one failure at 1, without a window, that has 1 for it and 0 for all others. Its rate is :math:`e^{u + \gamma_j}`, with a :math:`\gamma_j` that is in no other row. It adds at most :math:`-1`, reached at :math:`\gamma_j = -u` alone, whatever the other
+numbers are. So the highest points are those of Theorem 5 with these :math:`\gamma_j`. :math:`\blacksquare`
+
+So with more groups than coefficients the sum of the groups' curves is no longer the curve, but it is a ceiling over the whole likelihood that needs a search along one line only.
+
 The LogNormal and the Normal
 ----------------------------
 
@@ -227,7 +271,54 @@ The slope of a row in :math:`\eta` is the mean of :math:`y` in its range less th
 
 So the regressions of the normal law need no search in several numbers with truncation: at each :math:`\sigma` one climb, safe from any start. For a logistic law it is false, already without a covariate (the counting page, Theorem 3).
 
-*Not worked out:* what the curve tends to as :math:`\sigma \to 0` and :math:`\sigma \to \infty`.
+**The ends of the curve.** Here an age is the (log) age, from :math:`-\infty` to :math:`\infty`, and each exact failure is inside its window, :math:`l < a < r`. Let there be a curve: no :math:`\kappa` is as in Theorem 7. A window is *open* if it has no end on either side. The numbers :math:`d_i > 0` are, for an
+exact failure, the lesser of :math:`a - l` and :math:`r - a`.
+
+**Lemma 3.** *Whatever* :math:`c` *is, an exact failure adds at most* :math:`- n_i \log \int_0^{d_i} e^{-u^2 / (2 \sigma^2)} du`, *which falls in* :math:`\sigma`, *and any other row less than 0.*
+
+*Proof.* Let the mean be :math:`m \ge a`; the other case is the mirror image. With :math:`f` the normal density, for :math:`a \le y \le r`, :math:`(y - m)^2 - (a - m)^2 = (y - a)(y + a - 2 m) \le (y - a)^2`. So :math:`f(y) / f(a) \ge e^{-(y - a)^2 / (2 \sigma^2)}`, and the chance of the window is at least :math:`f(a)` times the integral over
+:math:`[0, r - a]`. :math:`\blacksquare`
+
+**Theorem 7a.** (:math:`\sigma \to \infty`) *(a) If a row with an open window is an exact failure, or a range with two finite ends,* :math:`\ell^*(\sigma) \to -\infty`. *It is at most* :math:`- n \log(\sigma \sqrt{2 \pi})`, *or* :math:`n \log[(b - a) / (\sigma \sqrt{2 \pi})]`, *for that row, and Lemma 3 for the others. (b) If no window is
+open, then*
+
+.. math:: \ell^*(\sigma) \; \to \; \ell^*(\infty) = \sup_\kappa \sum_i n_i L_i(x_i' \kappa) ,
+
+*where* :math:`L_i(\eta)` *is what the row adds under the law with the density in proportion to* :math:`e^{\eta y}` *in the window. Where the window has no end and* :math:`\eta` *is such that this has no finite integral,* :math:`L_i = 0` *for a range that goes on without an end on that side, and* :math:`-\infty` *for all other rows.*
+:math:`\ell^*(\infty)` *can be* :math:`-\infty`. *(c) If some windows are open, and all rows with one are ranges without an end on one side,* :math:`\ell^*(\sigma)` *has no limit point above* :math:`\ell^*(\infty)`, *with, for these rows,* :math:`L_i = 0` *on the closed half line towards the side without an end, and* :math:`-\infty` *on the other.*
+
+*Proof.* (a) The normal density is at most :math:`1 / (\sigma \sqrt{2 \pi})`. (b) Write :math:`\kappa = c / \sigma^2`, one to one with :math:`c`, so that the density is in proportion to :math:`e^{\eta y - y^2 / (2 \sigma^2)}` with :math:`\eta = x_i' \kappa`, and :math:`L_{\sigma, i}(\eta)` for what the row adds.
+
+*First: if* :math:`\sigma \to \infty` *and* :math:`\eta_\sigma \to \eta`, *then* :math:`L_{\sigma, i}(\eta_\sigma) \to L_i(\eta)`. Where :math:`e^{\eta y}` has a finite integral over the window, the integrals over range and window converge, being dominated by :math:`e^{\eta' y}` for an :math:`\eta'` near :math:`\eta`. Where it has not, the integral over the window
+tends to infinity (Fatou), and that over each bounded part of it stays bounded. So an exact failure, or a range that is bounded, has :math:`L_{\sigma, i} \to -\infty`. A range that goes on to the side without an end leaves out only a bounded part of the window: its chance tends to 1.
+
+*Second: if a row ends inside and* :math:`\eta_\sigma \to \infty`, *then* :math:`L_{\sigma, i}(\eta_\sigma) \to -\infty`. Take a finite :math:`r'` with :math:`b < r' \le r`, and let :math:`h = \eta_\sigma - \max(|b|, |r'|) / \sigma^2`, which tends to infinity. For :math:`y \le r'` the log of the density has the slope :math:`\eta_\sigma - y / \sigma^2 \ge h`. So with :math:`f(b)` for the density at :math:`b`, the range has at most :math:`f(b) / h`, and :math:`[b, r']` at least :math:`f(b) (e^{h (r' - b)} - 1) / h`. The chance is at most :math:`1 / (e^{h (r' - b)} - 1)`, and the density at an exact failure :math:`h / (e^{h (r' - b)} - 1)`. Both tend to 0. The mirror image: a row that
+starts inside, and :math:`\eta_\sigma \to -\infty`.
+
+*Now* take :math:`\sigma_j \to \infty` and points :math:`\kappa_j`. If they stay bounded, a part of them converges to some :math:`\kappa`, and by the first step the likelihoods converge to :math:`\sum n_i L_i(x_i' \kappa) \le \ell^*(\infty)` (no term tends to :math:`+\infty`, so the sum is safe). If not, a part of them has :math:`|\kappa_j| \to \infty` and
+:math:`\kappa_j / |\kappa_j| \to \kappa \ne 0`. As :math:`\kappa` is not as in Theorem 7, there is a row that ends inside with :math:`x_i' \kappa > 0`, or one that starts inside with :math:`x_i' \kappa < 0`. By the second step it tends to :math:`-\infty`, and by Lemma 3 the others are bounded from above. So no limit point of :math:`\ell^*(\sigma_j)`
+is above :math:`\ell^*(\infty)`. And :math:`\ell^*(\sigma) \ge \sum n_i L_{\sigma, i}(x_i' \kappa) \to \sum n_i L_i(x_i' \kappa)` for each :math:`\kappa`. (c) The first half of the same proof. For a range :math:`[a, \infty)` in an open window the chance tends to 0 if :math:`\eta < 0`, as the mean :math:`\sigma^2 \eta_\sigma \to -\infty` faster than
+:math:`\sigma`, and it is at most 1 otherwise. :math:`\blacksquare`
+
+**Theorem 7b.** (:math:`\sigma \to 0`) *A rule gives unit* :math:`i` *the age* :math:`x_i' c`; *misses and explains are as before Lemma 2. (a) If no rule explains every row, there is a* :math:`\delta > 0` *by which each misses some row, and* :math:`\ell^*(\sigma) \to -\infty`. *A row that starts inside and is missed by* :math:`\delta` *adds, with* :math:`d =
+\min(\delta, a - l)`, *at most*
+
+.. math:: n \left[ \log^+ \frac{\sigma \sqrt{2 \pi}}{d} + \log^+ \frac{2}{d} - \frac{3 d^2}{8 \sigma^2} \right] ,
+
+*and one that ends inside the same with* :math:`r - b`. *(b) If a rule explains every row and some row is an exact failure,* :math:`\ell^*(\sigma) \to \infty`: *there is no best answer. (c) If no row is an exact failure and a rule explains every row with room (each range that starts inside starts before* :math:`x_i' c`, *and each that ends inside ends after it),*
+:math:`\ell^*(\sigma) \to 0`, *which no member reaches: there is no best answer.*
+
+*Proof.* (a) :math:`\delta` is there by the proof of Theorem 2a (a). Let the row start inside, with the mean :math:`m \le a - \delta`, and :math:`q = a - m \ge \delta \ge d`. The density at :math:`a + u` is at most :math:`f(a) e^{-u^2 / (2 \sigma^2)}`, so the range has at most :math:`f(a) \sigma \sqrt{\pi / 2}`. In :math:`[a - d, a - d / 2]`, which is in the window and not before
+:math:`m`, the density is at least :math:`f(a - d / 2)`. So the chance is at most :math:`\sigma \sqrt{\pi / 2} \cdot \frac2d \cdot \frac{f(a)}{f(a - d / 2)}`, and the density of a failure :math:`\frac2d` times the last factor. That is :math:`e^{-[q^2 - (q - d / 2)^2] / (2 \sigma^2)}`, and :math:`q^2 - (q - d / 2)^2 = \frac d2 (2 q - \frac d2) \ge \frac{3 d^2}{4}`. The
+others add by Lemma 3 at most a multiple of :math:`\log(1 / \sigma)` and a constant. (b) Take the rule for :math:`c`. An exact failure adds :math:`- n \log(\sigma \sqrt{2 \pi})` at least, as the chance of its window is at most 1. The law in a window gathers, as :math:`\sigma \to 0`, at the point of the window nearest to :math:`x_i' c`. For a range explained by the rule that
+point is in the range. If it is inside the range, or :math:`x_i' c` is not in the window, or it is an end of both, the chance of the range tends to 1; if :math:`x_i' c` is an end of the range that is inside the window, to :math:`1/2`. So these rows stay bounded. (c) The same, with 1 for each. A range that is not its window has a chance below 1. :math:`\blacksquare`
+
+**Corollary 2.** *Let there be a curve for the normal law, and let no rule explain every row. If some row with an open window is an exact failure or a range with two finite ends, there is a best answer. If no window is open, there is one if and only if* :math:`\ell^*(\sigma) \ge \ell^*(\infty)` *for some* :math:`\sigma`.
+
+*Proof.* :math:`\ell^*` is continuous and tends to :math:`-\infty` as :math:`\sigma \to 0`. For the "only if": a best member is at least as high as what the likelihood comes near to. For the "if": if :math:`\ell^*(\sigma) > \ell^*(\infty)` for some :math:`\sigma`, the highest value of the curve is reached. If for none,
+:math:`\ell^* \le \ell^*(\infty)` everywhere, and the :math:`\sigma` given has the highest value. :math:`\blacksquare`
+
+*Not worked out:* an exact failure at an end of its window; :math:`\sigma \to 0` with ranges alone, where each rule that explains them all has one of them at an end; the limit itself in Theorem 7a (c).
 
 A search along the curve
 ------------------------
@@ -235,25 +326,75 @@ A search along the curve
 What a program needs where there is one curve (Theorem 2, up to :math:`\bar\beta`, where (3) holds, Theorems 6 and 7):
 
 **Theorem 8.** (*one step*) *Let* :math:`\beta_0 \le \beta \le \beta_1`, *let* :math:`k_0` *be a point,* :math:`S` *a matrix that can be inverted, and* :math:`E` *the ball* :math:`|S^{-1} (k - k_0)| \le \rho`. *Let* :math:`c > 0` *be such that* :math:`S' \ell_{kk} S + c` *has no eigenvalue above 0 on* :math:`E` *for these* :math:`\beta`, *and*
-:math:`\gamma = \max_\beta |S' \ell_k(\beta, k_0)| < c \rho`. *Then all these* :math:`\beta` *are in* :math:`R`, :math:`k(\beta) \in E` *with* :math:`|S^{-1}(k(\beta) - k_0)| \le \gamma / c`, *and*
+:math:`\tau = \max_\beta |S' \ell_k(\beta, k_0)| < c \rho`. *Then all these* :math:`\beta` *are in* :math:`R`, :math:`k(\beta) \in E` *with* :math:`|S^{-1}(k(\beta) - k_0)| \le \tau / c`, *and*
 
-.. math:: \ell(\beta, k_0) \; \le \; \ell^*(\beta) \; \le \; \ell(\beta, k_0) + \frac{\gamma^2}{2 c} .
+.. math:: \ell(\beta, k_0) \; \le \; \ell^*(\beta) \; \le \; \ell(\beta, k_0) + \frac{\tau^2}{2 c} .
 
-*Proof.* Put :math:`h(u) = \ell(\beta, k_0 + S u)`, concave. Along a ray from 0 its slope at the distance :math:`t \le \rho` is at most :math:`\gamma - c t`. At :math:`t = \rho` that is below 0, so by concavity :math:`h` falls from there on, along every ray. So
-its highest value is that on the ball. It is reached there, at one point :math:`u^*`, inside. Along the ray to it the slope is 0 at :math:`|u^*|`, so :math:`\gamma - c |u^*| \ge 0`, and :math:`h(u^*) \le h(0) + \int_0^{|u^*|} (\gamma - c t) \, dt \le h(0) + \gamma^2 / (2 c)`.
+*Proof.* Put :math:`h(u) = \ell(\beta, k_0 + S u)`, concave. Along a ray from 0 its slope at the distance :math:`t \le \rho` is at most :math:`\tau - c t`. At :math:`t = \rho` that is below 0, so by concavity :math:`h` falls from there on, along every ray. So
+its highest value is that on the ball. It is reached there, at one point :math:`u^*`, inside. Along the ray to it the slope is 0 at :math:`|u^*|`, so :math:`\tau - c |u^*| \ge 0`, and :math:`h(u^*) \le h(0) + \int_0^{|u^*|} (\tau - c t) \, dt \le h(0) + \tau^2 / (2 c)`.
 :math:`\blacksquare`
 
 - *The highest.* A step on which the right side is below the best value found holds no better answer. :math:`\ell(\beta, k_0)` and :math:`\ell_k(\beta, k_0)` depend on one number there, :math:`\beta`, and their ranges over a step follow from the terms, each of which is monotone in the hazards, and these in :math:`\beta`.
 - *The peaks.* With :math:`k(\beta)` in :math:`E`, the ranges of :math:`\ell_\beta` and of :math:`\ell_{\beta\beta} - \ell_{\beta k} \ell_{kk}^{-1} \ell_{k\beta}` over the step and :math:`E` hold those of :math:`\ell^{*\prime}` and :math:`\ell^{*\prime\prime}` (Theorem 1 (c)). A step on which one of them is not 0 is of one of the kinds of
   Theorem 5 of the counting page, whose proof uses nothing else.
 - *The ends,* without windows that end: Theorem 2a, with the numbers of Lemma 2. Where all entered late the steps begin at :math:`\beta = 0`, in :math:`\mu`.
+  For the normal law Theorems 7a and 7b.
 - *What it costs.* The number of steps does not grow with the covariates as cells do: one climb in :math:`p + 1` numbers a step, on a concave function.
 
 That the steps come to an end is not proven: as on the counting page they do not where :math:`\ell^{*\prime}` and :math:`\ell^{*\prime\prime}` are both 0.
+
+Other baselines
+---------------
+
+**Theorem 9.** (*proportional hazards, the baseline held*) *Let the cumulative hazard of unit* :math:`i` *be* :math:`e^{x_i' k} H_0(t; \psi)`, *with a baseline that for each* :math:`\psi` *is 0 at the start of its range, continuous, strictly rising and without a bound, with a density. At a held* :math:`\psi` *Theorem 2, Theorem 3, Theorem 4 and Theorem 6 hold with*
+:math:`H_0(t; \psi)` *in the place of* :math:`t^\beta`. *The middle rule is* :math:`H_0(a) + H_0(b) \ge H_0(l) + H_0(r)`. *If* :math:`\ell` *is continuous in* :math:`(\psi, k)`, *all peaks lie, under these conditions, on one surface* :math:`(\psi, k(\psi))` *over the numbers of the baseline, and are the peaks of* :math:`\ell^*(\psi)`.
+
+*Proof.* The proofs use of :math:`t^\beta` that it rises strictly from 0 without a bound, so that :math:`A > 0` if and only if the row starts inside, and so on; and that an exact failure adds :math:`s` and a term that does not depend on :math:`k`, here :math:`\log h_0(a; \psi)`. Theorem 1 (a) and (b), with :math:`\psi` for :math:`\beta`. :math:`\blacksquare`
+
+:math:`x_i` has a 1 in front only if the model has a number of its own for the level. If the baseline has a factor, :math:`H_0 = \lambda H_1`, that is this number, and it goes into :math:`k`. If it has none, :math:`k` is the coefficients alone, and the full rank and the directions :math:`\kappa` are those of the covariates without the 1. So what is left to
+search, however many covariates there are, has
+
+- no number for an Exponential baseline, and one for a Weibull, a Gumbel or a Gompertz whose hazard rises;
+- two for a LogLogistic or a LogNormal baseline.
+
+For a LogLogistic baseline, :math:`H_0 = \log(1 + (t / \alpha)^\beta)`, a failure at :math:`a` watched from the start has the middle rule if and only if :math:`r^\beta \le 2 a^\beta + a^{2 \beta} / \alpha^\beta`: wherever the Weibull with the same shape has it, and further.
+
+**Theorem 10.** (*the shape alone is not enough*) *With a LogLogistic baseline at a held shape, and with a LogNormal baseline at a held spread, a proportional hazards regression can have two peaks in the scale and the coefficient, with failures at known ages alone and no windows.*
+
+*Proof.* There is one covariate, 0 for one unit and 1 for :math:`n` others. By Theorem 9 there is one best coefficient :math:`\gamma` at each scale. (It exists: the units with a 1 start and end inside.) :math:`n` failures at the same age add :math:`n [\log h_0 + \gamma - e^\gamma H_0]`, which is highest at
+:math:`e^\gamma = 1 / H_0`, with :math:`n [\log(h_0 / H_0) - 1]`. The peaks are those of what is left, a function of the scale, by Theorem 1.
+
+*LogLogistic,* shape 1, :math:`w = 1 / \alpha`: :math:`H_0 = \log(1 + w t)`, :math:`h_0 = w / (1 + w t)`. Let :math:`n = 8` units fail at 1, and the one with a 0 at :math:`\epsilon = e^{-20}`. The slope in :math:`\log w` is
+
+.. math::
+
+    1 - \frac{2 \epsilon w}{1 + \epsilon w} + 8 \left[ \frac{1}{1 + w} - \frac{w}{(1 + w) \log(1 + w)} \right] .
+
+As :math:`w \to 0` it tends to 1. At :math:`w = 4` it is below :math:`1 + 8 (0.2 - 0.8 / 1.61) < -1.3`. At :math:`w = e^{10}` it is above :math:`1 - 2 e^{-10} - 8 / 10 > 0.19`. As :math:`w \to \infty` it tends to :math:`-1`. So the signs are :math:`+, -, +, -`, and there is a highest point between the first two and one between the last two. Each is a peak, as the function is
+analytic and not level.
+
+*LogNormal,* spread 1, :math:`v = -\mu`. Let :math:`n = 128` units fail at the log age 0, and the one with a 0 at :math:`-40`. That one adds :math:`-(v - 40)^2 / 2` and a constant. With :math:`h` the hazard of the standard normal law and :math:`H` its cumulative hazard, :math:`h' / h = h - v`, so the slope in :math:`v` is
+
+.. math:: 40 - v + 128 \left[ h(v) - v - h(v) / H(v) \right] .
+
+As :math:`v \to -\infty`, :math:`h / H < |v| + 1 / |v| + 1` and :math:`h - v > |v|`, so it tends to :math:`+\infty`. At :math:`v = 0`, :math:`h = \sqrt{2 / \pi} < 0.798` and :math:`H = \log 2`, so it is :math:`40 + 128 \sqrt{2 / \pi} \, (1 - 1 / \log 2) < 40 - 45`. At :math:`v = 20`, :math:`20 < h < 20.05` and :math:`H > 200`, so it is above :math:`20 - 128 \times 0.101 > 7`. As :math:`v \to
+\infty`, :math:`0 < h - v < 1 / v`, so it tends to :math:`-\infty`. The signs are the same. :math:`\blacksquare`
+
+This says nothing against a fit with the shape free. It says that a search over the shape alone, with one climb in the rest at each, is not safe for these two; one over both numbers of the baseline is.
+
+**Accelerated failure time.** There the covariates move the (log) age, and it is another question.
+
+- *Weibull:* the same as proportional hazards at each shape; all of this page.
+- *LogNormal:* Theorem 7, always one curve.
+- *LogLogistic, no windows:* one curve in the spread. With the spread 1 and the place :math:`m = x_i' c`, a range from :math:`a` to :math:`b` (or a failure, :math:`a = b`) adds :math:`m - \log(e^a + e^m) - \log(e^b + e^m)`, a running unit :math:`- \log(1 + e^{a - m})` and one found failed :math:`- \log(1 + e^{m - b})`, but for constants. Each is strictly concave in
+  :math:`m`, so the sum is in :math:`c`. It has a highest point if and only if no :math:`\kappa \ne 0` is as in Theorem 7:
+  a row that starts inside tends to :math:`-\infty` as its place goes to :math:`-\infty`, so has a slope below 0 there, by concavity, and one that does not is bounded and has the slope 0 at infinity; the mirror image for the other side.
+- *LogLogistic, with late entry:* false already without a covariate (the counting page, Theorem 3).
 
 What is open
 ------------
 
 - The largest number of humps for rows other than failures and running units.
 - Whether, for shapes above :math:`\bar\beta` and without (3), the peaks can lie off every curve in a way that the data show beforehand. (3) is needed for the rows of one value by themselves; for the sum over several values it is only enough.
-- The two ends named as not worked out, and the ends with windows that end.
+- The ends named as not worked out, and for the Weibull the ends with windows that end.
+- For the baselines of Theorem 10: whether the whole likelihood, with the shape free as well, can have two peaks without windows.
