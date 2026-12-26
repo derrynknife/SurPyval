@@ -64,11 +64,28 @@ bounded over an ellipsoid around the fit instead. Where it is below 0 all
 over, the log-likelihood is concave there, and tangent planes at a few points
 close to the fit cap it (:func:`~surpyval.utils.maximum_proof.ceiling`).
 
+No maximum
+----------
+Where a search runs off, the question is another: is there a maximum at all?
+Take a point ``p`` far out, about as high as the log-likelihood gets on its
+way. A maximum would be at least as high, and the slope there would be 0
+whichever way one goes. So there is none if on every cell
+
+- a plane shows that the log-likelihood is below that at ``p``; or
+- along some direction its slope is nowhere 0: each row's slopes in its
+  predictor and in ``b`` are between two bounds on the cell, and so is their
+  sum; or
+- it rises on the way to infinity. There a group's part of the slope goes as
+  the exponential of minus the size of its predictor, and what multiplies that
+  is between two bounds as well (``Law.tails``, :func:`_zones`).
+
 What is not said
 ----------------
 That the search ends without an answer says nothing: the work may have run out
-because two peaks are as high as each other, or because the log-likelihood
-comes as near to the fit's value on its way to infinity.
+because the data are many or the log-likelihood is nearly level far out. And
+where it comes within the tolerance of the fit's value on its way to infinity,
+it is told that it is nowhere more than that above the fit, but not that there
+is a maximum.
 """
 
 from __future__ import annotations
@@ -104,6 +121,9 @@ _LEAST = 0.05
 _TOGETHER, _ROWS = 512, 8_000
 #: What a cell that reaches the edge has to be below the fit by.
 _BELOW = 1e-9
+#: What a slope has to be above 0 by, as a share of its terms; and how many
+#: directions it is tried along.
+_SURE, _WAYS = 1e-9, 4
 
 
 class Cover(NamedTuple):
@@ -112,8 +132,12 @@ class Cover(NamedTuple):
     #: Whether it is proven that there is a maximum and that ``at`` is it, to
     #: within ``gap``. (``False`` says nothing.)
     proven: bool
+    #: Whether it is proven that there is no maximum: ``at`` is then a point
+    #: far out, near the value that the log-likelihood tends to.
+    none: bool
     #: The best point known, its log-likelihood, and the most that any point's
-    #: can be above that.
+    #: can be above that, where that is known. (Without a proof that there is a
+    #: maximum the log-likelihood may be so near only far out.)
     at: Array
     value: float
     gap: "float | None"
@@ -270,6 +294,140 @@ class _Cells:
         return self.way(tuple(p * v + q * w for v, w in zip(a, b)))
 
 
+class _Zone(NamedTuple):
+    """A region far out all over which the log-likelihood rises along one
+    direction (:func:`_zones`)."""
+
+    #: The sign with which each group's predictor runs off, 0 for one that
+    #: does not move; from what size of it on; and for which ``b``.
+    side: Array
+    far: float
+    b0: float
+    b1: float
+
+    def holds(self, look: "_Look", b0: Array, b1: Array) -> Array:
+        """The cells that lie in it."""
+        moves = self.side != 0
+        out = (look.mg * self.side)[..., moves]
+        least = np.where(look.fin[..., None], self.far, 0.0)
+        far = (out >= least).all((1, 2))
+        return np.asarray(far & (b0 >= self.b0) & (b1 <= self.b1))
+
+
+def _positive(c: Array, x: Array) -> bool:
+    """Whether :math:`\\sum_g c_g e^{x_g'a}` is above 0 for every ``a``.
+
+    With one column: a term with ``c`` above 0 is convex in ``a``, so it is
+    above its tangent, and the others are above their chords. So on a stretch
+    of ``a`` the sum is above a line; the stretches are halved until that is
+    above 0 or they are too short. Beyond the first of them the group at that
+    end leads: over its exponential the others only fall. With more columns:
+    where no group has ``c`` below 0."""
+    if np.all(c > 0) or x.shape[1] == 0:
+        return bool(c.sum() > 0 and (x.shape[1] == 0 or np.all(c > 0)))
+    if x.shape[1] > 1:
+        return False
+    v = x[:, 0]
+    edge = 1.0
+    low, high = int(np.argmin(v)), int(np.argmax(v))
+    if not (c[low] > 0 and c[high] > 0):
+        return False
+    while True:
+        # (each term over that of the group at the end)
+        out = [
+            c[k] + np.sum(np.minimum(c, 0) * np.exp(-np.abs(v - v[k]) * edge))
+            for k in (low, high)
+        ]
+        if min(out) > 0:
+            break
+        edge *= 2
+        if edge * np.ptp(v) > 500:
+            return False
+    left = [(-edge, edge)]
+    for _ in range(2000):
+        if not left:
+            return True
+        a0, a1 = left.pop()
+        a = (a0 + a1) / 2
+        # (over the exponential at the middle age)
+        w = v - np.sum(np.abs(c) * v) / np.sum(np.abs(c))
+        ends = np.exp(w * a0), np.exp(w * a1)
+        at = np.exp(w * a)
+        line = [
+            np.where(c > 0, c * at * (1 + w * (e - a)), c * y)
+            for e, y in zip((a0, a1), ends)
+        ]
+        spare = 1e-9 * np.sum(np.abs(c) * np.maximum(*ends))
+        if min(float(x.sum()) for x in line) > spare:
+            continue
+        if a1 - a0 < 1e-6 * edge:
+            return False
+        left += [(a0, a), (a, a1)]
+    return False
+
+
+def _zones(law: Law, at: Array, G: "Array | None") -> list[_Zone]:
+    """Regions far out in which there is no maximum, the point ``at`` being
+    far out in one of them.
+
+    Along a direction ``d`` that leaves ``b`` alone the slope of the
+    log-likelihood is :math:`\\sum_g |x_g'd|\\, e^{-|\\mu_g|} c_g`
+    (``Law.tails``). For the groups that run off to one side :math:`-|\\mu_g|`
+    is linear in the covariates, so what they add has the sign of a sum
+    :math:`\\sum_g |x_g'd|\\, c_g e^{x_g'a}` for some ``a``. If that is above 0
+    for every ``a``, with the least that each :math:`c_g` can be for ``b`` in
+    some range, the slope is above 0 wherever the predictors have the signs of
+    ``d``, are far enough out, and ``b`` is in the range."""
+
+    rows = law.G if G is None else G.astype(float)
+    mu = rows @ at[:-1]
+    constant = np.full(len(mu), -1.0 if np.sum(mu) < 0 else 1.0)
+    ways = [constant, mu]
+    for row in rows:
+        ways.append(mu - rows @ row * (row @ at[:-1]) / (row @ row))
+    zones: list[_Zone] = []
+    seen: set[tuple[float, ...]] = set()
+    b = float(at[-1])
+    for way in ways:
+        way = way / max(float(np.max(np.abs(way))), 1e-300)
+        way = np.where(np.abs(way) < 1e-9, 0.0, way)
+        side = np.sign(way)
+        key = tuple(np.round(way, 9))
+        if key in seen:
+            continue
+        seen.add(key)
+
+        def rises(far: float, b0: float, b1: float) -> bool:
+            low = law.tails(
+                side[None],
+                np.full((1, len(way)), -far),
+                np.array([b0]),
+                np.array([b1]),
+            )[0][0]
+            if not np.all(np.isfinite(low)):
+                return False
+            have = np.where(low > 0, np.abs(way) * low, 0.0)
+            take = np.where(low < 0, -np.abs(way) * low, 0.0)
+            if not have.any():
+                return False
+            for s in (1.0, -1.0):
+                at = (side == s) & (have + take > 0)
+                if at.any() and not _positive(
+                    (have - take)[at], rows[at][:, 1:]
+                ):
+                    return False
+            return True
+
+        for far in (3.0, 6.0, 12.0):
+            for part in (0.3, 0.1, 0.03, 0.01, 0.003, 1e-3):
+                if rises(far, b * (1 - part), b * (1 + part)):
+                    zones.append(
+                        _Zone(side, far, b * (1 - part), b * (1 + part))
+                    )
+                    break
+    return zones
+
+
 class _Search:
     """The cover of :func:`cover`."""
 
@@ -280,6 +438,7 @@ class _Search:
         spread: bool,
         most: int,
         G: "Array | None",
+        none: bool = False,
     ) -> None:
         self.law, self.spread, self.most = law, spread, most
         self.cells = _Cells(law, G)
@@ -288,6 +447,11 @@ class _Search:
         self.fit = _around(law, at, float(law.value(at)[0]), spread)
         self.tops = [self.fit.top]
         self.turn = 0
+        #: Whether what is looked for is a proof that there is no maximum.
+        self.none = none
+        self.zones: list[_Zone] = []
+        if none:
+            self.zones = _zones(law, self.fit.at, G)
         self.together = max(16, min(_TOGETHER, _ROWS // law.n.size))
 
     # -- the first cells ------------------------------------------------------
@@ -295,8 +459,10 @@ class _Search:
     def start(self) -> Array:
         """A box around the fit, in simplices, and what is beyond its sides."""
         f, p, cells = self.fit.at, self.cells.d - 1, self.cells
+        if self.none:
+            f = _nearer(self.law, f, self.spread)
         D, across = np.eye(p), float(f[-1])
-        if self.fit.S is not None:
+        if self.fit.S is not None and not self.none:
             S = self.fit.S
             inside = np.linalg.inv(S[: self.size] @ S[: self.size].T)
             D = np.linalg.inv(np.linalg.cholesky(inside[:p, :p])).T
@@ -591,10 +757,24 @@ class _Search:
     # -- the cover ------------------------------------------------------------
 
     def run(self) -> tuple[bool, int]:
-        """Whether every cell is settled, and how many there were."""
-        front, seen = self.start(), 0
+        """Whether every cell is settled, and how many there were. Those that
+        reach the edge and are only known not to be above the fit by more than
+        the tolerance are kept (``near``)."""
+        self.near: list[Array] = []
+        done, seen = self._cover(self.start(), self.most, False)
+        return done, seen
+
+    def below(self, most: int) -> tuple[bool, int]:
+        """Whether what is left at the edge is below the fit."""
+        if not self.near:
+            return True, 0
+        return self._cover(np.concatenate(self.near), most, True)
+
+    def _cover(self, front: Array, most: int, below: bool) -> tuple[bool, int]:
+        """Cut the cells ``front`` until all are settled."""
+        seen = 0
         while len(front):
-            if seen + len(front) > self.most:
+            if seen + len(front) > most:
                 return False, seen
             seen += len(front)
             out = (~self.cells.fin[front]).any(1)
@@ -602,10 +782,15 @@ class _Search:
             for group in (front[out], front[~out]):
                 for a in range(0, len(group), self.together):
                     best, look = self.settle(group[a : a + self.together])
-                    done = self._done(best, look)
+                    done, near = self._done(best, look)
+                    if below:
+                        done &= ~near
+                    elif near.any():
+                        self.near.append(look.cells[near])
                     self.tops.append(
                         float(np.max(best[done], initial=-np.inf))
                     )
+                    done |= self._level(look, ~done)
                     done |= self._beside(look)
                     if not done.all():
                         left.append(self.cut(look.kept(~done), best[~done]))
@@ -613,18 +798,137 @@ class _Search:
             self.turn += 1
         return True, seen
 
-    def _done(self, best: Array, look: "_Look") -> Array:
-        """The cells whose ceiling settles them. One that reaches the edge of
-        the parameter space has to be below the fit."""
+    def _done(self, best: Array, look: "_Look") -> tuple[Array, Array]:
+        """The cells whose ceiling settles them; and which of those reach the
+        edge of the parameter space and are not known to be below the fit."""
         edge = (~look.fin).any(1)
         if self.spread:
             edge |= (look.b == 0).any(1)
-        low = self.fit.value - _BELOW
-        return best < np.where(edge, low, self.fit.value + TOLERANCE / 2)
+        low = best < self.fit.value - _BELOW
+        if self.none:
+            return low, np.zeros(len(low), dtype=bool)
+        done = low | (best < self.fit.value + TOLERANCE / 2)
+        return done, done & edge & ~low
+
+    # -- no maximum -----------------------------------------------------------
+
+    def _level(self, look: "_Look", left: Array) -> Array:
+        """The cells, of those ``left``, on which the log-likelihood rises all
+        over along one direction, where that is what is looked for: as ``b``
+        falls, or along a direction to infinity that leaves ``b`` alone."""
+        out = np.zeros(len(look.fin), dtype=bool)
+        at = np.flatnonzero(left)
+        if not self.none or not at.size:
+            return out
+        some = look.kept(left)
+        fin, b = some.fin, some.b
+        inside = ~((~fin & (b > 0)).any(1))
+        b0 = np.where(fin, b, np.inf).min(1)
+        b1 = np.where(inside, np.where(fin, b, 0.0).max(1), np.inf)
+        low = np.where(fin[..., None], some.mu, np.inf).min(1)
+        high = np.where(fin[..., None], some.mu, -np.inf).max(1)
+        ways = np.where(fin[..., None], 0.0, some.mu)
+        low = np.where((ways < 0).any(1), -np.inf, low)
+        high = np.where((ways > 0).any(1), np.inf, high)
+        done = self._sloping(some, low, high, b0, b1)
+        for zone in self.zones:
+            done |= inside & zone.holds(some, b0, b1)
+        # along the cell's own directions together, the way its middle lies,
+        # and the directions known to come nearest to that of the point far out
+        far = self.cells.law.G @ self.fit.at[:-1]
+        known = [i for i, way in self.cells.ways.items() if way[-1] == 0]
+        ways = self.cells.mu[known]
+        turn = ways @ far / np.linalg.norm(ways, axis=1)
+        own = np.where(fin[..., None], 0.0, some.mg).sum(1)
+        out_there = np.where(fin[..., None], some.mg, 0.0).sum(1)
+        tried = [own, out_there]
+        tried += [
+            np.broadcast_to(ways[k], own.shape)
+            for k in np.argsort(-turn)[:_WAYS]
+        ]
+        for way in tried:
+            rest = ~done & inside
+            if not rest.any():
+                break
+            done[rest] |= self._runs(
+                some.kept(rest), way[rest], b0[rest], b1[rest]
+            )
+        out[at] = done
+        return out
+
+    def _sloping(
+        self, look: "_Look", low: Array, high: Array, b0: Array, b1: Array
+    ) -> Array:
+        """Whether the slope along some direction is nowhere 0 on each cell:
+        along ``b``, along the steepest way at its middle that leaves ``b``
+        alone, and along both. The slope along ``(w, c)`` is a sum over the
+        rows of :math:`x'w` times their slope in ``mu``, and ``c`` times that
+        in ``b``, each between its least and its most."""
+        law, n = self.law, self.law.n
+        ranges = law.slope_ranges(low, high, b0, b1)
+        mu0, at = law._middle(look.mu, look.b, look.weight)
+        by_k, by_b = law._slopes_at(mu0, np.maximum(at, 1e-12))
+        by_k = np.where(np.isfinite(by_k), by_k, 0.0)
+        inner = (law.X.T * n) @ law.X
+        way = np.linalg.lstsq(inner, by_k.T, rcond=None)[0].T
+        way = way / np.maximum(np.max(np.abs(way), 1), 1e-300)[:, None]
+        up = np.where(by_b < 0, -1.0, 1.0)
+        done = np.zeros(len(b0), dtype=bool)
+        for w, c in (
+            (0 * way, up),
+            (way, 0 * up),
+            (way, up / 4),
+            (way / 4, up),
+        ):
+            if not self.spread:
+                c = 0 * up
+            m = w @ law.X.T
+            least = np.where(m > 0, m * ranges[0], m * ranges[1])
+            least = np.where(m == 0, 0.0, least)
+            side = c[:, None]
+            part = np.where(side > 0, side * ranges[2], side * ranges[3])
+            part = np.where(side == 0, 0.0, part)
+            whole = (np.abs(least) + np.abs(part)) @ n
+            out = (least + part) @ n
+            done |= np.isfinite(whole) & (out > _SURE * whole)
+        return done
+
+    def _runs(self, look: "_Look", way: Array, b0: Array, b1: Array) -> Array:
+        """Whether the log-likelihood rises along the direction on which the
+        groups' predictors move by ``way``, all over each cell. Its slope is
+        :math:`\\sum_g |w_g|\\, e^{-|\\mu_g|} c_g` (``Law.tails``), and no
+        predictor may have the sign that it does not run off to. Over
+        :math:`e^{-|\\mu_j|}` of one group ``j`` each term is between bounds,
+        as the difference of two predictors is linear on a cell."""
+        side = np.sign(way)
+        fin = look.fin[..., None]
+        # -|mu| at the corners, and its slope along the cell's directions
+        minus = -look.mg * side[:, None, :]
+        highest = np.where(fin, minus, -np.inf).max(1)
+        fits = (np.where(fin, -np.inf, minus).max(1) <= 0) | (side == 0)
+        fits = (fits & ((highest <= 0) | (side == 0))).all(1)
+        low, top = self.law.tails(side, np.minimum(highest, 0.0), b0, b1)
+        fits &= (np.isfinite(low) & np.isfinite(top)).all(1)
+        done = np.zeros(len(fits), dtype=bool)
+        size = np.abs(way)
+        for j in np.flatnonzero(side.any(0)):
+            apart = minus - minus[..., j : j + 1]
+            slope = np.where(fin, -np.inf, apart).max(1)
+            most = np.where(fin, apart, -np.inf).max(1)
+            least = np.where(fin, apart, np.inf).min(1)
+            out_there = np.where(fin, 0, apart).min(1) < 0
+            least = np.where(out_there, -np.inf, least)
+            most = np.where(slope > 0, np.inf, most)
+            term = np.where(low < 0, low * np.exp(most), low * np.exp(least))
+            term = np.where(side == 0, 0.0, term)
+            part = size * term
+            whole = np.sum(np.abs(part), 1)
+            done |= fits & (np.sum(part, 1) > _SURE * whole)
+        return done
 
     def _beside(self, look: "_Look") -> Array:
         """The cells inside the ellipsoid around the fit."""
-        if not (self.fit.R > 0 and self.fit.S is not None):
+        if self.none or not (self.fit.R > 0 and self.fit.S is not None):
             return np.zeros(len(look.fin), dtype=bool)
         size = self.size
         inverse = np.linalg.inv(self.fit.S[:size])
@@ -721,12 +1025,97 @@ def cover(
         else:
             value = first
         if not (np.all(np.isfinite(at)) and np.isfinite(value)):
-            return Cover(False, at, value, None, False, 0)
-        search = _Search(law, at, spread, most, exact)
-        done, cells = search.run()
-    fit = search.fit
-    gap = max(0.0, max(search.tops) - fit.value) if done else None
-    proven = gap is not None and gap <= TOLERANCE
-    value = float(law.value(fit.at)[0])
+            return _found(law, at, first, None, 0)
+        cells = 0
+        gap: "float | None" = None
+        if not _far(law, at, spread):
+            search = _Search(law, at, spread, most, exact)
+            settled, cells = search.run()
+            at = search.fit.at
+            if settled:
+                gap = max(0.0, max(search.tops) - search.fit.value)
+                below, more = search.below(most)
+                cells += more
+                if below:
+                    return _found(law, at, first, gap, cells, True)
+        if _far(law, at, spread):
+            # it ran off: is there a maximum at all?
+            at = _further(law, at, spread)
+            search = _Search(law, at, spread, most, exact, True)
+            none, more = search.run()
+            cells += more
+            if none:
+                at = search.fit.at
+                return _found(law, at, first, None, cells, none=True)
+    return _found(law, at, first, gap, cells)
+
+
+def _found(
+    law: Law,
+    at: Array,
+    first: float,
+    gap: "float | None",
+    cells: int,
+    below: bool = False,
+    none: bool = False,
+) -> Cover:
+    """What is said of the point ``at``."""
+    with np.errstate(all="ignore"):
+        value = float(law.value(at)[0])
+    proven = below and gap is not None and gap <= TOLERANCE
     higher = value > first + TOLERANCE
-    return Cover(proven, fit.at, value, gap, higher, cells)
+    return Cover(proven, none, at, value, gap, higher, cells)
+
+
+def _far(law: Law, at: Array, spread: bool) -> bool:
+    """Whether a search seems to have run off. (It only decides what is looked
+    for: a proof that there is a maximum, or that there is none.)"""
+    if spread and at[-1] < 1e-2:
+        return True
+    size = at.size if spread else at.size - 1
+    bend = -law.bend(at)[:size, :size]
+    unit = np.sqrt(np.abs(np.diag(bend)))
+    if not (np.all(np.isfinite(bend)) and np.all(unit > 0)):
+        return True
+    least = np.linalg.eigvalsh(bend / np.outer(unit, unit))[0]
+    return bool(least < 1e-7 or np.min(unit) < 1e-4)
+
+
+def _nearer(law: Law, at: Array, spread: bool) -> Array:
+    """A point near the data, on the way to ``at`` far out: where the
+    predictor that is least of those that run off is 2."""
+    mu = law.G @ at[:-1]
+    i = int(np.argmin(np.abs(mu)))
+    row = law.G[i]
+    way = at[:-1] - row * (row @ at[:-1]) / (row @ row)
+    turn = np.abs(law.G @ way)
+    turn = turn[turn > 1e-9 * max(float(np.max(turn)), 1e-300)]
+    out = np.array(at)
+    if turn.size and np.min(turn) > 2:
+        out[:-1] = at[:-1] - way * (1 - 2 / np.min(turn))
+    if spread:
+        out[-1] = max(float(at[-1]), 1.0)
+    return out
+
+
+def _further(law: Law, at: Array, spread: bool) -> Array:
+    """The point ``at``, or a higher one further out the way it ran."""
+    best, value = at, float(law.value(at)[0] - law.noise(at)[0])
+    ways = [np.r_[at[:-1], 0.0]]
+    for i in range(len(law.G)):
+        # on the same side of the group whose predictor is nearest 0
+        row = law.G[i]
+        ways.append(np.r_[at[:-1] - row * (row @ at[:-1]) / (row @ row), 0.0])
+    for way in ways:
+        for far in (0.5, 1.0, 3.0, 10.0):
+            new = at + far * way
+            there = float(law.value(new)[0] - law.noise(new)[0])
+            if there > value:
+                best, value = new, there
+    if spread:
+        for part in (0.3, 0.1, 0.01, 1e-3):
+            new = np.r_[at[:-1], at[-1] * part]
+            there = float(law.value(new)[0] - law.noise(new)[0])
+            if there > value:
+                best, value = new, there
+    return best

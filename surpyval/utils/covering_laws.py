@@ -155,7 +155,8 @@ def _spread(A: Array, B: Array, b: Any) -> Array:
 
 def _failing(H: Array) -> Array:
     """The slope of :math:`\\log(1 - e^{-H})` in the log of ``H``."""
-    return np.where(H < 1e-8, 1 - H / 2, H / np.expm1(np.minimum(H, 700)))
+    H = np.minimum(H, 700.0)
+    return np.where(H < 1e-8, 1 - H / 2, H / np.expm1(H))
 
 
 def _wide(x: Array) -> Array:
@@ -269,6 +270,42 @@ class Law:
         their values at ``(mu, b)`` and slopes along ``(mu, b)``."""
         raise NotImplementedError
 
+    # -- slopes over a whole cell ---------------------------------------------
+
+    def slope_ranges(
+        self, low: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array, Array, Array]:
+        """The least and the most that each row's slope in ``mu``, and that in
+        ``b``, can be on each cell, its ``mu`` between ``low`` and ``high``
+        (infinite for one that runs off) and ``b`` between ``b0`` and ``b1``;
+        infinite where that is not known. Every age is at least 0."""
+        raise NotImplementedError
+
+    def tails(
+        self, side: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array]:
+        """How the slope along a direction goes that leaves ``b`` alone and
+        moves each group's predictor to infinity on its ``side`` (1, -1, or 0
+        for a group that stays). By group ``g`` the slope is
+        :math:`\\sum_g |x_g'd|\\, e^{-|\\mu_g|} c_g`: the least and the most
+        that :math:`c_g` can be on each cell. ``high`` is the most that
+        :math:`-|\\mu_g|` is there. (Minus infinity where the group's
+        likelihood falls for ever.)"""
+        none = np.full(side.shape, -np.inf)
+        return none, none
+
+    def _slopes_at(self, mu: Array, b: Array) -> tuple[Array, Array]:
+        """The slope at one point a cell, in ``k`` and in ``b``."""
+        by_mu, by_b = self.slopes(mu, b[:, None])
+        return (by_mu * self.n) @ self.X, by_b @ self.n
+
+    def _by_group(self, x: Array) -> Array:
+        """The sum of the rows' numbers over each group."""
+        out = np.zeros(x.shape[:-1] + (len(self.G),))
+        for g in range(len(self.G)):
+            out[..., g] = x[..., self.g == g] @ self.n[self.g == g]
+        return out
+
     def _middle(
         self, mu: Array, b: Array, weight: Array
     ) -> tuple[Array, Array]:
@@ -365,10 +402,11 @@ class Logistic(Law):
         return out - np.where(self.down, down, 0.0)
 
     def slopes(self, mu: Array, b: Array) -> tuple[Array, Array]:
-        p = self.w * expit(mu[self.i] + b * self.v)
+        p = self.w * expit(mu[..., self.i] + b * self.v)
         up = _stretch(self.S, np.where(self.up, self.E, self.S), b)[1]
         down = _stretch(self.L, np.where(self.down, self.R, self.L), b)[1]
-        by_b = self.age + self._by_row(p * self.v) + self.logs / b
+        by_b = self.age + self._by_row(p * self.v)
+        by_b = by_b + np.where(self.logs != 0, self.logs / b, 0.0)
         by_b = by_b + np.where(self.up, up, 0) - np.where(self.down, down, 0)
         return self.lead + self._by_row(p), by_b
 
@@ -443,6 +481,57 @@ class Logistic(Law):
                 rows = np.where(~F & (B == 0), exact, rows)
             out.append(self._summed(rows, mu, b, fin, size))
         return out
+
+    def slope_ranges(
+        self, low: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array, Array, Array]:
+        lo, hi, w, v = b0[:, None], b1[:, None], self.w, self.v
+        less = expit(low[:, self.i] + lo * v)
+        more = expit(high[:, self.i] + hi * v)
+        least = np.where(w > 0, w * less, w * more)
+        most = np.where(w > 0, w * more, w * less)
+        out = [self.lead + self._by_row(x) for x in (least, most)]
+        for x, b, wide, thin in (
+            (least, hi, lo, hi),
+            (most, lo, hi, lo),
+        ):
+            # (the means rise with b)
+            by_b = self.age + self._by_row(x * v)
+            by_b = by_b + np.where(self.logs != 0, self.logs / b, 0.0)
+            E = np.where(self.up, self.E, self.S)
+            up = _stretch(self.S, E, wide)[1]
+            R = np.where(self.down, self.R, self.L)
+            down = _stretch(self.L, R, thin)[1]
+            out.append(
+                by_b
+                + np.where(self.up, up, 0.0)
+                - np.where(self.down, down, 0.0)
+            )
+        return out[0], out[1], out[2], out[3]
+
+    def tails(
+        self, side: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array]:
+        """With :math:`p` the logistic function, a row's slope in ``mu`` is a
+        whole number and a sum of :math:`w p(z)`; as :math:`p(z)` is
+        :math:`e^z/(1 + e^z)`, and 1 less :math:`e^{-z}/(1 + e^{-z})`, what is
+        left when the whole numbers cancel goes as :math:`e^{-|\\mu|}`."""
+        way = side[:, self.g]
+        whole = np.where(way > 0, self.lead + self._by_row(self.w), self.lead)
+        to, v = way[:, self.i], self.v
+        ends = np.exp(-to * b0[:, None] * v), np.exp(-to * b1[:, None] * v)
+        most = np.maximum(*ends)
+        # (1 + e^(-|z|) is between 1 and this)
+        below = 1 + np.exp(high[:, self.g][:, self.i]) * most
+        least = np.minimum(*ends) / below
+        up = np.where(self.w > 0, self.w * least, self.w * most)
+        down = np.where(self.w > 0, self.w * most, self.w * least)
+        low, top = -self._by_row(down), -self._by_row(up)
+        still = way == 0
+        low = np.where(whole != 0, -np.inf, low)
+        top = np.where(whole != 0, -np.inf, top)
+        low, top = np.where(still, 0.0, low), np.where(still, 0.0, top)
+        return self._by_group(low), self._by_group(top)
 
     def curve(self, mu: Array, b: Array, mu0: Array, b0: Array) -> Array:
         z = self._z(mu, b)[..., self.flat]
@@ -592,6 +681,93 @@ class Hazard(Law):
             add(k, mean, mean**2)
             out[-1, -1] += n @ q
         return out
+
+    # -- slopes over a whole cell ---------------------------------------------
+
+    @staticmethod
+    def _integrals(
+        A: Array, B: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array]:
+        """The least and the most that the integral of :math:`e^{b v}` over
+        ``(A, B)`` is: it rises with ``b``, or from the start it is
+        :math:`e^{b B}/b`, least at ``b = 1/B``."""
+        ends = [np.exp(_stretch(A, B, b)[0]) for b in (b0, b1)]
+        turn = np.clip(1 / np.maximum(B, 1e-300), b0, b1)
+        least = np.exp(turn * B) / turn
+        known = np.isfinite(A)
+        return (
+            np.where(known, ends[0], least),
+            np.where(known, ends[1], np.maximum(*ends)),
+        )
+
+    def slope_ranges(
+        self, low: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array, Array, Array]:
+        """The slope in ``mu`` is 1 for a failure, less the hazard run
+        through, and with :math:`f(H) = H/(e^H - 1)`, which falls, :math:`f`
+        of a range's hazard less that of the window's; and in ``b`` each is
+        multiplied by its mean ``v``, which rises with ``b``."""
+        lo, hi = b0[:, None], b1[:, None]
+        e = np.exp(low), np.exp(high)
+        first = np.where(self.exact, 1.0, 0.0)
+        out = [first, first, first * self.S, first * self.S]
+        for on, A, B, sign in (
+            (self.lived, self.l, self.S, 0.0),
+            (self.range, self.s, self.E, 1.0),
+            (self.ends, self.l, self.R, -1.0),
+        ):
+            if not on.any():
+                continue
+            I0, I1 = self._integrals(A, B, lo, hi)
+            H0, H1 = e[0] * I0, np.where(e[1] > 0, e[1] * I1, 0.0)
+            if sign:
+                H0, H1 = _failing(H1), _failing(H0)
+                H0 = np.where(np.isnan(H0), 0.0, H0)
+                H1 = np.where(np.isnan(H1), 1.0, H1)
+            means = _stretch(A, B, lo)[1], _stretch(A, B, hi)[1]
+            sides = [x * m for x in (H0, H1) for m in means]
+            sides = [np.where(np.isnan(x), np.inf, x) for x in sides]
+            m0 = np.minimum.reduce(sides)
+            m1 = np.maximum.reduce(sides)
+            if sign <= 0:
+                H0, H1, m0, m1 = -H1, -H0, -m1, -m0
+            for k, x in enumerate((H0, H1, m0, m1)):
+                out[k] = out[k] + np.where(on, x, 0.0)
+        return out[0], out[1], out[2], out[3]
+
+    def tails(
+        self, side: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array]:
+        """As the hazard falls to 0 a row's slope in ``mu`` is
+        :math:`g(H(l, r)) - g(H(s, e)) - H(l, s)`, where :math:`g(H) = 1 -
+        H/(e^H - 1)` is between :math:`H/2 - H^2/12` and :math:`H/2` (the
+        second for ranges, and not 0 only for them), and each hazard is
+        :math:`e^\\mu` times an integral ``I`` that rises with ``b``."""
+        way, top = side[:, self.g], high[:, self.g]
+        lo, hi = b0[:, None], b1[:, None]
+
+        def part(A: Array, B: Array, on: Array) -> tuple[Array, Array]:
+            if not on.any():
+                return np.zeros(way.shape), np.zeros(way.shape)
+            ends = self._integrals(A, B, lo, hi)
+            return np.where(on, ends[0], 0.0), np.where(on, ends[1], 0.0)
+
+        ran = part(self.l, self.S, self.lived)
+        ranged = part(self.s, self.E, self.range)
+        whole = part(self.l, self.R, self.ends)
+        e = np.exp(top)
+        half = [np.maximum(0.5 - e * x[1] / 12, 0) for x in (whole, ranged)]
+        least = half[0] * whole[0] - ranged[1] / 2 - ran[1]
+        most = whole[1] / 2 - half[1] * ranged[0] - ran[0]
+        # (a failure in a window without an end has no chance in the limit,
+        # nor has any unit whose hazard grows)
+        gone = (way > 0) | ((way < 0) & self.found & ~self.ends)
+        gone = gone | ~np.isfinite(least) | ~np.isfinite(most)
+        low = np.where(gone, -np.inf, -most)
+        up = np.where(gone, -np.inf, -least)
+        still = way == 0
+        low, up = np.where(still, 0.0, low), np.where(still, 0.0, up)
+        return self._by_group(low), self._by_group(up)
 
     # -- ceilings -------------------------------------------------------------
 
@@ -1138,6 +1314,48 @@ class Natural(Law):
                     x = np.where(_wide(lower), other, x)
                 out[k][..., i] = np.where(_wide(judge(x) < 0), x, 0.0)
         return [self._summed(x, mu, b, fin, size) for x in out]
+
+    def slope_ranges(
+        self, low: Array, high: Array, b0: Array, b1: Array
+    ) -> tuple[Array, Array, Array, Array]:
+        """The slopes are the means of ``v`` and :math:`v^2/2` in the window
+        less those in the range, and with every age above 0 all four fall with
+        ``mu`` and ``b``. A unit that ran on loses its hazard,
+        :math:`\\int r h(z)`, ``r`` the root of ``b``: its slope in ``mu`` is
+        minus the integral of :math:`h'`, between 0 and 1, and in ``b`` minus
+        that of :math:`v h' + (h - z h')/(2 r)`, the last between 0 and 1."""
+        known = np.isfinite(low).all(1) & np.isfinite(high).all(1)
+        known &= np.isfinite(b1)
+        low, high = (np.where(known[:, None], x, 1.0) for x in (low, high))
+        lo, hi = b0[:, None], np.where(known, b1, 1.0)[:, None]
+        E = np.where(self.exact, self.s + 1.0, self.e)
+        out = [np.zeros(low.shape) for _ in range(4)]
+        i = np.flatnonzero(~self.runs)
+        if i.size:
+            u0 = np.where((lo > 0) | (low[:, i] > 0), low[:, i], np.nan)
+            u0 = np.where(self.ends[i], low[:, i], u0)
+            most = self._means(self.l[i], self.r[i], u0, lo)[1:]
+            least = self._means(self.l[i], self.r[i], high[:, i], hi)[1:]
+            u0 = np.where(self.found[i] & np.isfinite(E[i]), low[:, i], u0)
+            top = self._means(self.s[i], E[i], u0, lo)[1:]
+            low_of = self._means(self.s[i], E[i], high[:, i], hi)[1:]
+            own = self.S[i], self.S[i] ** 2 / 2
+            for k in range(2):
+                more = np.where(self.exact[i], own[k], top[k])
+                less = np.where(self.exact[i], own[k], low_of[k])
+                out[2 * k][:, i] = least[k] - more
+                out[2 * k + 1][:, i] = most[k] - less
+        i = np.flatnonzero(self.runs)
+        if i.size:
+            s, entry = self.S[i], self.L[i]
+            out[0][:, i] = -(s - entry)
+            extra = (s - entry) / (2 * np.sqrt(lo))
+            out[2][:, i] = -(s * s - entry * entry) / 2 - extra
+        for k, x in enumerate(out):
+            none = -np.inf if k % 2 == 0 else np.inf
+            x = np.where(np.isnan(x) | ~self.late, none, x)
+            out[k] = np.where(known[:, None], x, none)
+        return out[0], out[1], out[2], out[3]
 
     def _corners(self, i: Array, mu: Array, b: Array, fin: Array) -> Array:
         """The log of a range's integral at the corners, or its steepest slope

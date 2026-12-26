@@ -66,15 +66,18 @@ class Maximum(NamedTuple):
     exists: "bool | None"
     #: Whether the fit is it: nowhere is the log-likelihood more than ``gap``,
     #: at most 1e-6, above the fit's. ``None`` where that is not known, and
-    #: ``False`` where ``params`` has a higher one.
+    #: ``False`` where a higher one is, or where there is no maximum.
     verified: "bool | None"
+    #: (Also where it is not known that there is a maximum: a log-likelihood
+    #: may be no more than this above the fit's anywhere, and come as near to
+    #: it far out.)
     gap: "float | None" = None
     #: Parameters with a higher log-likelihood than the fit's, in the order of
     #: the model's, and by how much (``None`` where there are none, or where
     #: they are not worked out).
     params: "Array | None" = None
     higher_by: float = 0.0
-    #: Why nothing more is said.
+    #: Why there is none, or why nothing more is said.
     why: str = ""
 
 
@@ -165,7 +168,7 @@ def _life(model: Any) -> "_Terms | None":
     stress = np.asarray(model.data.Z, dtype=float)
     phi = np.asarray(model.phi_params, dtype=float)
     at = np.asarray(life.phi(stress, *phi), dtype=float).ravel()
-    columns = {
+    columns: dict[str, Callable[[Array], Array]] = {
         "as it is": lambda s: s,
         "log": np.log,
         "inverse": np.reciprocal,
@@ -364,11 +367,18 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     if found.higher and terms.back is not None:
         with np.errstate(all="ignore"):
             params = terms.back(*scaled.back(found.at))
+    if found.none:
+        # (what there is is only come near to, far out)
+        why = "it only comes near its highest value, far out"
+        return Maximum(False, False, why=why)
     if not found.proven:
         verified = False if found.higher else None
+        by, gap = float(max(higher, 0.0)), found.gap
         why = "the work ran out"
-        by = float(max(higher, 0.0))
-        return Maximum(None, verified, None, params, by, why)
+        if gap is not None:
+            why = "it comes as near to the fit's value far out"
+            gap = float(gap + by)
+        return Maximum(None, verified, gap, params, by, why)
     gap = float((found.gap or 0.0) + max(higher, 0.0))
     if found.higher or gap > 1e-6:
         return Maximum(True, False, gap, params, float(max(higher, 0.0)))
