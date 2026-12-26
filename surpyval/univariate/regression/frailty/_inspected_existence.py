@@ -81,7 +81,7 @@ def has_maximum(
     inv: npt.NDArray,
     shaped: bool,
     family: str,
-) -> "tuple[bool | None, str, int]":
+) -> "tuple[bool | None, str, int | str]":
     """Whether there is a best answer, why, and by which theorem (0 for
     none). ``x`` has the two ends of each row (alike but for an interval),
     ``c`` its censoring code, ``n`` its count, ``Z`` the covariates that a
@@ -98,12 +98,12 @@ def has_maximum(
     rows = rows_of(low, high, Z, n)
     if len(low) > MOST_ROWS or np.unique(inv).size > MOST_GROUPS:
         return None, "too many units to ask it of the data", 0
-    if shaped and not np.any(rows.exact | (rows.has_low & rows.has_high)):
-        why = "a Weibull's shape may fall to 0: every unit was looked at once"
-        return None, why, 0
     apart = prove(rows, Model(spread=shaped, concave=True))
     if apart.why:
         return False, "a direction of the parameters separates the units", 16
+    if shaped and not np.any(rows.exact | (rows.has_low & rows.has_high)):
+        why = "a Weibull's shape may fall to 0: every unit was looked at once"
+        return None, why, 0
     if not apart.exists:
         return None, "it is not shown that nothing separates the units", 0
 
@@ -118,6 +118,9 @@ def has_maximum(
     of_held = held[inv]
     if not of_held.any():
         return None, "every group is running, or found failed, as a whole", 0
+    if not shaped and np.all(groups(rows.exact)[inv[of_held]]):
+        why = "every group that says something of the frailty has a failure"
+        return True, f"{why} at a known age", "17a"
     if _nothing_gathers(rows.kept(of_held), inv[of_held], shaped):
         return True, "the likelihood goes to 0 as the variance grows", 17
     why = (

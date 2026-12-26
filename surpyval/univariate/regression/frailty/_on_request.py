@@ -186,7 +186,7 @@ def _mixed_has_maximum(model: Any) -> "tuple[bool | None, str]":
     )
 
 
-def _inspected(model: Any) -> "tuple[bool | None, str, int] | None":
+def _inspected(model: Any) -> "tuple[bool | None, str, int | str] | None":
     """Whether a parametric fit with units inspected has a maximum
     (``_inspected_existence``); ``None`` for a fit of another kind."""
     data = getattr(model, "_fit_data", None)

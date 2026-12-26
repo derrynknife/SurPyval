@@ -76,7 +76,10 @@ def test_a_covariate_can_gather_without_a_shape():
 
 
 def test_what_is_not_known():
-    running, found = [(4, 4), (5, 5)], [(6, 6), (7, 7)]
+    # (a law that lies between 5 and 6 explains these: there is none)
+    x = [(4, 4), (5, 5), (6, 6), (7, 7)]
+    assert ask(x, [1, 1, -1, -1], [0, 1, 0, 1]) == (False, 16)
+    running, found = [(4, 4), (7, 7)], [(6, 6), (5, 5)]
     # looked at once: a Weibull's shape can fall to 0, an Exponential has none
     x, c = running + found, [1, 1, -1, -1]
     assert ask(x, c, [0, 1, 0, 1])[0] is None
@@ -86,6 +89,25 @@ def test_what_is_not_known():
     assert ask(x, c, [0, 0, 1, 1], family="inverse_gaussian")[0] is None
     assert ask(running + found, c=[1, 1, -1, -1], inv=[0, 0, 1, 1])[0] is None
     assert ask(x, c, [0, 0, 1, 1], family="positive_stable") == (None, 0)
+
+
+def test_separation_is_asked_first():
+    """Units each looked at once: a Weibull's shape may fall to 0, and where a
+    covariate separates them there is none all the same."""
+    x, c = [(4, 4), (5, 5), (3, 3), (2, 2)], [1, 1, -1, -1]
+    Z = [[0], [0], [1], [1]]
+    assert ask(x, c, [0, 1, 0, 1], Z) == (False, 16)
+
+
+def test_an_exponential_with_a_failure_in_every_held_group():
+    """Theorem 17a: no direction needs asking. A covariate gathers here."""
+    x = [(2, 2), (3, 3), (4, 4), (1, 1), (5, 5), (1, 3)]
+    c, inv = [0, 1, 1, 0, 1, 2], [0, 0, 1, 2, 2, 3]
+    Z = [[1], [0], [1], [0], [1], [0]]
+    known = ask(x[:5], c[:5], inv[:5], Z[:5], shaped=False)
+    assert known == (True, "17a")
+    # an interval alone in its group is held, and has none
+    assert ask(x, c, inv, Z, shaped=False)[1] != "17a"
 
 
 def test_columns_that_the_levels_make_up():
@@ -172,6 +194,8 @@ def test_gathering_against_its_definition():
             known, _, by = ie.has_maximum(
                 x, c, np.ones(len(x)), Z, inv, shaped, "gamma"
             )
+            if by == "17a":
+                assert not shaped
             if by == 17:
                 assert not gathers(low, high, Z, inv, shaped), seed
                 said += 1
