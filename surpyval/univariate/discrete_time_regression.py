@@ -90,6 +90,7 @@ from surpyval.univariate.trials_maximum import (
     warn_state,
 )
 from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
@@ -2490,7 +2491,7 @@ def _fitted(
     "proportional hazards model that the complementary log-log link "
     "is in discrete time.",
 )
-class DiscreteTimeRegression_(DiscreteTVCFitMixin):
+class DiscreteTimeRegression_(DiscreteTVCFitMixin, ToldApart):
     r"""Discrete-time hazard regression: lives counted in whole units
     (landings, cycles, shots), with covariates on the hazard of failing on
     each count through a ``cloglog`` (the default: grouped proportional

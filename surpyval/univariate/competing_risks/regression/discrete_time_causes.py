@@ -70,6 +70,7 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.univariate.trials_maximum import state, warn_state
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_json import label, label_back
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import numeric_array
@@ -1708,7 +1709,7 @@ def _warn_aliased(
     "Use ParametricCompetingRisksRegression.fit_bayes on the counts as "
     "times, where a life has many of them.",
 )
-class DiscreteTimeCompetingRisks_:
+class DiscreteTimeCompetingRisks_(ToldApart):
     r"""Discrete-time competing-risks regression: lives counted in whole
     units (landings, cycles, shots), each ending from one of several
     causes, with covariates on the hazard of each cause on each count. The

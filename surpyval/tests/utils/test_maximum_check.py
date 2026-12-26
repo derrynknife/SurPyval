@@ -6,26 +6,34 @@ import dataclasses
 import inspect
 import json
 import pickle
+import warnings
 
 import autograd.numpy as anp
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.utils import maximum_check as mc
 from surpyval.utils import theorems
+from surpyval.utils.aliases import ours_behind
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.maximum_check import (
     MEASURES,
     PROOFS,
     MaximumCheck,
     ProofEntry,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 HERE = __name__
 X = [4, 7, 9, 12, 15]
@@ -966,6 +974,8 @@ def test_bounds_silence_a_claim_from_the_data(monkeypatch):
 def _users(base):
     """A law, or a process of events, of the user's own that kept the name
     of SurPyval's class, and what it inherits."""
+    if isinstance(base, type):
+        return type(base.__name__, (base,), {"__module__": "users"})
     kind = type(base)
     own = type(kind.__name__, (kind,), {"__module__": "users"})
     law = own.__new__(own)
@@ -985,6 +995,314 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert (model.maximum_gap is not None) == ours
         assert model.maximum_exists is (True if ours else None)
         assert ("proven" in repr(model.maximum_check())) <= ours
+
+
+# One fit of each kind of fitter: some models keep theirs, and some do not
+USERS_FITS = {
+    "WeibullPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "LogNormalAFT": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "CoxPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "RoystonParmarPH": lambda f: f.fit(T, Z=ONE[:, None], c=T_C),
+    "RoystonParmar": lambda f: f.fit(T, c=T_C),
+    "HPP": lambda f: f.fit(R_X, i=R_I, c=R_C),
+    "ProportionalIntensityHPP": lambda f: f.fit(
+        R_X, Z=R_ONE[:, None], i=R_I, c=R_C
+    ),
+    "AndersenGill": lambda f: f.fit(R_X, Z=R_ONE[:, None], i=R_I, c=R_C),
+    # fitters with a class method, and models that are their own fitters
+    "WienerProcess": lambda f: f.fit(
+        np.tile([0.0, 1, 2, 3], 2),
+        [0, 1.1, 1.9, 3.2, 0, 0.8, 2.1, 2.9],
+        i=np.repeat([1, 2], 4),
+        threshold=9,
+    ),
+    "DiscreteTimeRegression": lambda f: f.fit(
+        [1, 2, 3, 1, 2, 3, 1, 2, 3, 2], Z=ONE[:, None], c=T_C
+    ),
+    "BivariateTurnbull": lambda f: f.fit([[1, 2, 3, 4, 2], [2, 1, 4, 3, 5]]),
+    "ParametricCompetingRisks": lambda f: f.fit(
+        [1, 2, 3, 4, 6, 8, 9, 11], list("abababab"), dist=sp.Weibull
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", USERS_FITS)
+def test_a_class_of_the_users_own_gets_none_of_our_proofs(name):
+    """Any formula can be another in it, on our distributions too."""
+    where = (sp, sp.recurrent, sp.multivariate)
+    ours = next(getattr(m, name) for m in where if hasattr(m, name))
+    theirs = _users(ours)
+    fit = USERS_FITS[name]
+    assert fit(ours).maximum == "verified"
+    model = fit(theirs)
+    for each in (model, copy.deepcopy(model)):
+        assert each.maximum != "verified" and each.maximum_gap is None
+        assert each.maximum_exists is None
+        assert each.maximum_check().status == "not known"
+    # and ours are as they were
+    assert fit(ours).maximum == "verified"
+
+
+#: Fitters whose class says nothing of a user's own derived from it: their
+#: models make no claim by a proof, or keep the fitter or the copula, which
+#: tells. One that gets a proof has to go under ``ToldApart``.
+NOT_TOLD_APART = {
+    *("BinomialRegression_", "EquivalenceFitter", "ServiceAgeingFitter"),
+    *("CrowAMSAADiscrete_", "GompertzGrowth_", "ModifiedGompertzGrowth_"),
+    *("LloydLipow_", "WeibullEffort", "CopulaRegression", "VineFitter"),
+    "Dabrowska",
+}
+
+
+def test_every_fitter_tells_a_class_of_the_users_own_apart():
+    """A fitter under ``ToldApart``, or a model that is its own fitter."""
+    found = set()
+    for module in (sp, sp.recurrent, sp.multivariate):
+        for name in {*dir(module), *getattr(module, "_LAZY", ())}:
+            fitter = getattr(module, name)
+            kind = fitter if isinstance(fitter, type) else type(fitter)
+            if hasattr(fitter, "fit") and not name.startswith("_"):
+                if kind.__module__.startswith("surpyval."):
+                    found.add(kind)
+    assert len(found) > 80
+    left = {
+        kind.__name__
+        for kind in found
+        if not issubclass(kind, (ToldApart, SerialisableMixin))
+    }
+    assert left == NOT_TOLD_APART
+
+
+def _own(name):
+    law = type(getattr(sp, name))
+    return type("Mine", (law,), {"__module__": "mine"})(name)
+
+
+@pytest.mark.parametrize("tl", [None, [0, 1, 1]])
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_a_law_of_the_users_own_that_stops_at_the_spike_is_told(name, tl):
+    """The ranges only touch at 5, and the search ran up to that limit."""
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2], "tl": tl}
+    with pytest.warns(UserWarning, match="intervals that abut there"):
+        model = _own(name).fit(**ranges)
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_law_of_the_users_own_that_cannot_gather_is_not_told_that_it_does():
+    ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2]}
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        Halved("Weibull").fit(**ranges)
+    assert not any("abut" in str(one.message) for one in said)
+
+
+UP_TO_5 = {"x": [1, 2, 3, 4, 5], "c": [1] * 5, "tr": [2, 6, 4, 8, 9]}
+#: Samples on which SurPyval's laws are refused, or warn, each for another
+#: reason, on ages from 1 (a Beta's are a tenth of them)
+NONE_OR_DOUBT = {
+    "times that meet": {"x": [[1, 5], [5, 8], [2, 5]], "tl": [0, 1, 1]},
+    "ranges that share an age": {"x": [[1, 5], [3, 4], [2, 3.5]]},
+    "ranges that only touch": {"x": [[1, 3], [3, 5]]},
+    "found failed early": {"x": [2, 1, 4], "c": [-1, 1, 1]},
+    "found failed late": {"x": [2, 1, 4], "c": [1, -1, -1]},
+    "at their own limits": {"x": [2, 3, 4], "tr": [2, 3, 4]},
+    "one at its own limit": {"x": [1, 2, 3], "tr": [1, 5, 5]},
+    "nothing failed": UP_TO_5,
+    "windows on ages": {
+        "x": [1, 6, 4, 3, 2, 7],
+        "c": [0, 0, 0, 0, 0, 1],
+        "tr": [3, 8, 4, 5, 3, 9],
+    },
+    "windows on two ages": {"x": [3, 4, 4], "tr": [5, 6, 6]},
+    "looked at once": {"x": [1, 2, 3, 4, 5, 6], "c": [1, -1, 1, 1, -1, -1]},
+}
+LAWS = [
+    *("Weibull", "LogNormal", "LogLogistic", "Normal", "Logistic", "Gumbel"),
+    *("GumbelLEV", "Exponential", "Rayleigh", "Gamma", "Beta", "Uniform"),
+    *("Gompertz", "DiscreteWeibull", "Poisson", "Geometric"),
+]
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("share", [False, True], ids=["", "lfp"])
+@pytest.mark.parametrize("which", NONE_OR_DOUBT)
+@pytest.mark.parametrize("name", LAWS)
+def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
+    def outcome(law):
+        data = {k: np.array(v, float) for k, v in NONE_OR_DOUBT[which].items()}
+        for key in {"x", "tl", "tr"} & set(data):
+            data[key] = data[key] / (10 if name == "Beta" else 1)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            try:
+                model = law.fit(**data, lfp=share)
+            except ValueError as refusal:
+                return None, type(refusal), str(refusal)
+        texts = [str(w.message) for w in said]
+        told = [t for t in texts if "maximum" in t]
+        return model, None, " ".join(told)
+
+    _, refused, said = outcome(getattr(sp, name))
+    model, theirs, told = outcome(_own(name))
+    if refused is NoFiniteMaximumError or (refused is None and said):
+        assert told, (refused, said)
+    if model is not None:
+        assert model.maximum != "verified" and model.maximum_exists is None
+    if refused is None:
+        assert theirs is None
+
+
+def test_a_law_with_only_our_name_is_told_too():
+    """A CustomDistribution has no class of ours behind it."""
+    law = sp.CustomDistribution(
+        "Weibull",
+        lambda x, *p: (x / p[0]) ** p[1],
+        ["alpha", "beta"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    with pytest.warns(UserWarning, match="With SurPyval's Weibull") as said:
+        model = law.fit([[1, 5], [3, 4], [2, 3.5]], c=[2, 2, 2], lfp=True)
+    assert "a single failure time" in " ".join(str(w.message) for w in said)
+    assert model.maximum_exists is None
+    named = sp.CustomDistribution(
+        "Nobodys", lambda x, *p: x / p[0], ["a"], ((0, None),), (0, np.inf)
+    )
+    assert ours_behind(named) is None
+
+
+AGES = {"x": [2, 4, 8, 2, 4, 8], "Z": np.array([[0], [1], [2]] * 2, float)}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("family", ["PH", "AFT", "PO"])
+@pytest.mark.parametrize("theirs", ["law", "regression", "both"])
+def test_a_regression_of_the_users_own_is_told_and_not_refused(family, theirs):
+    """The ages are explained exactly: ours tighten without end."""
+    law = "LogLogistic" if family == "PO" else "Weibull"
+    make = getattr(sp, family)
+    with pytest.raises(NoFiniteMaximumError, match="tightens without end"):
+        make(getattr(sp, law)).fit(**AGES)
+    fitter = make(getattr(sp, law) if theirs == "regression" else _own(law))
+    if theirs != "law":
+        fitter = _users(fitter)
+    with pytest.warns(UserWarning, match=f"With SurPyval's {law}") as said:
+        try:
+            model = fitter.fit(**AGES)
+        except NoFiniteMaximumError:
+            raise
+        except ValueError:  # (what the search reached cannot be reported)
+            model = None
+    text = next(str(w.message) for w in said if "With Sur" in str(w.message))
+    assert "tightens without end" in text and "a model of your own" in text
+    assert model is None or model.maximum_exists is None
+
+
+class Waves(type(sp.WeibullPH)):
+    """A hazard of the user's, with many peaks in the coefficient."""
+
+    __module__ = "mine"
+
+    def _times(self, Z, *p):
+        return 1 + 3 * anp.sin(6 * anp.dot(Z, anp.array(p[2:]))) ** 2
+
+    def Hf(self, x, Z, *p):
+        return sp.Weibull.Hf(x, *p[:2]) * self._times(Z, *p)
+
+    def hf(self, x, Z, *p):
+        return sp.Weibull.hf(x, *p[:2]) * self._times(Z, *p)
+
+    def log_sf(self, x, Z, *p):
+        return -self.Hf(x, Z, *p)
+
+    def log_df(self, x, Z, *p):
+        return anp.log(self.hf(x, Z, *p)) - self.Hf(x, Z, *p)
+
+
+def test_a_hazard_of_the_users_own_on_our_weibull_is_not_proven():
+    waves = copy.copy(sp.WeibullPH)
+    waves.__class__ = Waves
+    rng = np.random.default_rng([20461226, 99, 0])
+    Z = rng.normal(size=(25, 1))
+    x = 5 * rng.weibull(1.5, 25) + 0.01
+    c = (rng.random(25) < 0.2).astype(int)
+    model = waves.fit(x, Z=Z, c=c)
+
+    def ll(*p):
+        return float(
+            np.sum((c == 0) * np.log(waves.hf(x, Z, *p)) - waves.Hf(x, Z, *p))
+        )
+
+    # (0 is a peak in their coefficient, and far from the best)
+    assert ll(10.97, 1.166, -0.9903) > ll(*model.params) + 1.8
+    assert model.maximum != "verified" and model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+def test_a_law_of_the_users_own_that_stops_at_a_limit_of_ours_is_told():
+    """Ages in step with the chance of failure: a Beta tends to a constant
+    chance. One of another shape does not come near it, and is not told."""
+    data = {"x": [0.2, 0.1, 0.4], "c": [-1, 1, 1]}
+    with pytest.warns(UserWarning, match="stopped level with it") as said:
+        model = _own("Beta").fit(**data)
+    assert "SurPyval's Beta tends to the same chance" in str(said[0].message)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+    # (a refit whose caller reads the label says nothing)
+    with warnings.catch_warnings(), quiet_maximum_warnings():
+        warnings.simplefilter("error")
+        assert _own("Beta").fit(**data).maximum == "no finite maximum"
+
+    fitted = _own("Beta")
+    surv = sp.SurpyvalData(**data)
+    limit = limit_to_beat(sp.Beta, surv).log_likelihood
+    options = (False, False, False, None, 1.0)
+    for ll, level in ((limit, True), (limit - 0.01, False), (0.0, False)):
+        results = {"_neg_ll": -ll, "params": [1.0, 1.0]}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            told = fitted._warn_as_of_ours(surv, results, *options)
+        assert told is level
+
+
+def test_a_law_of_the_users_own_is_held_to_the_limit_of_a_truncated_fit():
+    ages = {"x": [1, 6, 4, 3, 2, 7], "c": [0, 0, 0, 0, 0, 1]}
+    with pytest.warns(UserWarning, match="stopped level with it"):
+        model = _own("DiscreteWeibull").fit(**ages, tr=[3, 8, 4, 5, 3, 9])
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.filterwarnings("ignore:All-NaN slice")
+def test_a_law_of_the_users_own_is_told_why_ours_rises_without_end():
+    """That limit has no value to be held to, and the proof is not about
+    theirs."""
+    law = _own("Uniform")
+    law.name = "Mine"
+    with pytest.warns(UserWarning) as said:
+        model = law.fit([1, 2, 3], tr=[1, 5, 5])
+    (text,) = [str(w.message) for w in said if "SurPyval's" in str(w.message)]
+    assert text.startswith(
+        "With SurPyval's Uniform the likelihood has no maximum on this data: "
+        "a failure at the end of its own window"
+    )
+    assert "Whether Mine, a distribution of your own, has a max" in text
+    assert model.maximum == "not proven" and model.maximum_exists is None
+
+
+def test_a_users_own_law_that_warns_itself_says_so_once():
+    law = _users(sp.Weibull)
+    with pytest.warns(UserWarning, match="did not reach a verified") as said:
+        model = law.fit([2, 3, 4], tr=[2, 3, 4])
+    assert len(said) == 1 and model.maximum == "unverified"
+    # and one with nothing against it, or with no law of ours behind it, none
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for windows in ({}, {"tl": [1, 2, 3, 4, 5]}):
+            assert law.fit(X, **windows).maximum == "not proven"
+    assert ours_behind(law) is sp.Weibull
+    assert ours_behind(sp.Discretize(law)).dist is sp.Weibull
+    assert ours_behind(object()) is None
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
