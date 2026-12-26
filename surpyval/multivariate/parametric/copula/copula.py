@@ -54,6 +54,7 @@ from surpyval.utils.distribution_argument import (
     distribution_of,
     which_was_meant,
 )
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -238,7 +239,7 @@ def _domain_checked(method: Callable[..., Any]) -> Callable[..., Any]:
     "Use fit and its bounds; each margin alone has a Bayesian fit "
     "(Weibull.fit_bayes).",
 )
-class Copula:
+class Copula(ToldApart):
     """Bivariate copula family.
 
     Subclasses define :meth:`cdf` (and, for speed/stability, may override the

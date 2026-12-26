@@ -268,6 +268,8 @@ class GhoshLinModel(SerialisableMixin):
     array([0.476, 0.667])
     """
 
+    _optimises = "partial likelihood"
+
     #: What the fit made of the data's terminal flags (from a
     #: SurpyvalData); empty from arrays.
     notes: tuple = ()

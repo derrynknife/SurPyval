@@ -1157,6 +1157,16 @@ turnbull_estimator, hr
             )
         ):
             maximum = "local maximum"
+        # A distribution of the user's own is told what is known of ours
+        if (
+            how == "MLE"
+            and maximum in PASSED_CHECKS
+            and warning is None
+            and self._warn_as_of_ours(
+                surv_data, results, offset, lfp, zi, fixed, hr
+            )
+        ):
+            maximum = "no finite maximum"
         # Where the likelihood is concave a maximum can be proven, so an
         # answer without a proof is not called one, whatever its gradient
         denied = unproven and maximum in PASSED_CHECKS
