@@ -400,3 +400,82 @@ def test_a_covariate_on_the_dependence_is_proven_on_request(family):
         g = found.entries + rng.normal(size=2) * rng.choice([1e-3, 0.1, size])
         with np.errstate(all="ignore"):
             assert -dep.neg_ll(g, dims, n) <= best + found.short_by
+
+
+# -- what a theorem asks of the fit is asked first -------------------------
+def _pairs(series=2):
+    return Clayton.from_params([1.5], MARGINS[:series]).random(
+        40, random_state=1
+    )
+
+
+def _entered(x):
+    """Every series watched from 0.5 on."""
+    return np.stack([np.full(x.shape, 0.5), np.full(x.shape, np.inf)], 2)
+
+
+@pytest.mark.parametrize(
+    "margins, options, exists",
+    [
+        # both are fitted again with the copula, one that was given too
+        ([W, W], {}, True),
+        ([W, MARGINS[1]], {}, True),
+        # no location and scale of its own, a shift, a parameter held, laws
+        # of two kinds, late entry, more than two series
+        ([surv.Exponential, surv.Exponential], {}, None),
+        ([surv.Weibull, surv.LogNormal], {}, None),
+        ("offset", {}, None),
+        ("held", {}, None),
+        ([W, W], {"t": True}, None),
+        ([W, W, W], {}, None),
+    ],
+)
+def test_a_joint_fit_that_the_theorem_does_not_cover(margins, options, exists):
+    x = _pairs(3 if margins == [W] * 3 else 2)
+    if margins == "offset":
+        margins = [W.fit(x[:, 0], offset=True), W]
+    elif margins == "held":
+        margins = [W.fit(x[:, 0], fixed={"beta": 2.0}), W]
+    if options:
+        options = {"t": _entered(x)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Clayton.fit(x, margins=margins, how="MLE", **options)
+    found = maximum_exists(model)
+    assert found.exists is exists
+    assert found.theorem == ("proofs/copulas: Theorem 14" if exists else "")
+
+
+def test_a_joint_fit_counts_its_rows_by_weight():
+    # Seven rows, no three on a line, until one of them counts for ten
+    x = _pairs()[:7]
+    n = np.ones(7)
+    for weight, exists in ((1, True), (10, None)):
+        n[0] = weight
+        model = Clayton.fit(x, n=n, margins=[W, W], how="MLE")
+        assert maximum_exists(model).exists is exists
+
+
+def test_late_entry_and_the_gaussian_of_more_series():
+    x = _pairs(3)
+    model = Gaussian.fit(x, t=_entered(x), margins=MARGINS[:3])
+    assert maximum_exists(model).exists is None
+
+
+def test_a_window_that_leaves_room_for_perfect_dependence():
+    x = _pairs()
+    model = Clayton.fit(x, t=_entered(x), margins=MARGINS[:2])
+    # (one row is ruled out, and the windows' masses stay above a number)
+    found = maximum_exists(model)
+    assert found.exists is True and found.theorem.endswith("Theorem 1")
+    # late entry of the first series at a probability above all that the
+    # second is watched at: the window's mass falls too
+    t = _entered(x)
+    t[:, 0, 0], t[:, 1, 1] = 9.0, 5.0
+    dims = Clayton._prepared(
+        MARGINS[:2],
+        surv.multivariate.MultivariateSurpyvalData(
+            np.array([[12.0, 3.0]]), t=t[:1]
+        ),
+    )
+    assert not _existence.rules_out(dims, [1.0])

@@ -460,8 +460,12 @@ with. By Lemma 2 the limit is the sum of :math:`n_i` times the log of
 
 For the Gaussian they are :math:`e^{a^2/2}`, 1 or :math:`\frac12`, :math:`e^{-a^2/2} / (2\pi)` and the length, by Lemma 4.
 
-**What is open.** Truncation: the mass of a window divides, and in (a) it can fall too. It is at most 1, so for
-:math:`S > 0` and no row ruled out :math:`\ell` still has no bound.
+**Truncation.** The mass of a window, a range for each series, divides the likelihood of its row. It is at most 1, so for
+:math:`S > 0` and no row ruled out :math:`\ell` still has no bound. And (a) holds where the ranges of every window share an interval of positive
+length: by the proof of (b) each mass then tends to that length, and it is above 0 and continuous before, so it is at least some number above 0
+everywhere, and the windows add at most a constant.
+
+*Open:* (a) for a window whose ranges share no interval, as its mass falls too; and with any window, :math:`S < 0`, :math:`S = 0` and (c).
 
 **Theorem 2.** *The AMH always has a best answer.*
 

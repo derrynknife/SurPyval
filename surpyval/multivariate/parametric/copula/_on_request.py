@@ -33,6 +33,9 @@ from . import (
 #: families of two series.
 _TIMES = 50.0
 
+#: Why a dependence that names groups is the best
+_GROUPS = "each group has its own"
+
 
 class Checked(NamedTuple):
     """What :func:`check` found."""
@@ -180,7 +183,7 @@ def _regression(model: Any) -> Checked:
         theta = np.broadcast_to(dep.theta(params), n.shape)
         gap = _proof_dependence.by_group(family, dims, n, W, theta)
         if gap is not None:
-            return Checked(True, gap, None, "each group has its own")
+            return Checked(True, gap, None, _GROUPS)
         found = _proof_dependence.prove(family, dims, n, W, params)
         why = (
             "the likelihood falls without bound far out"
@@ -222,7 +225,7 @@ def maximum_check(model: Any) -> MaximumCheck:
         )
     gap, named = found.short_by, {}
     if np.size(model.params):  # (else the copula has nothing to prove)
-        named["the copula"] = _theorem_of(model)
+        named["the copula"] = _theorem_of(model, found.why)
     for d, margin in enumerate(model.margins if model.method == "IFM" else ()):
         if not hasattr(margin, "maximum") or measure_of(margin) is None:
             continue  # (given, or with no likelihood of its own)
@@ -254,15 +257,14 @@ def theorems(model: Any) -> str:
     return shared._of_every_part(named) if named else ""
 
 
-def _theorem_of(model: Any) -> str:
-    """The theorem by which a copula, or a dependence, is the best."""
+def _theorem_of(model: Any, why: str = "") -> str:
+    """The theorem by which a copula, or a dependence, is the best (``why``
+    says by which road, of a dependence)."""
     by = _existence.by
     if hasattr(model, "_dependence"):
-        W = model._dependence.W
-        if W is None:
+        if model._dependence.W is None:
             return by(5)
-        rows = np.unique(W, axis=0)
-        return by(11, 5) if rows.shape[0] == W.shape[1] else by(12, 13)
+        return by(11, 5) if why == _GROUPS else by(12, 13)
     family = model.copula
     if hasattr(family, "edges"):
         return by(10, 5)
