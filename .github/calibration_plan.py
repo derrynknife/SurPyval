@@ -772,8 +772,8 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=7200,
         job_timeout=150,
     ),
-    # The bounds on a transition's parameters: about 45 minutes on four
-    # cores, estimated from one replicate; not yet timed on a runner.
+    # The bounds on a transition's parameters: 55 minutes on four local
+    # cores (26 Dec 2026).
     Group(
         "multistate-parameters",
         (_c("test_coverage_multistate_parameters.py"),),
@@ -916,11 +916,9 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=55,
     ),
     # A vine censored in any series (0.34): a quadrature in every row
-    # censored away from the vine's ends. The study: 254 s for 20
-    # replicates on one local core (16 Dec 2026), so about 42 minutes for
-    # its 200 here and 1.8 to 2.8 hours on a runner (a core 2.5 to 4
-    # times slower); its one fit of four series is weekly only, in a
-    # group of its own (WEEKLY_ONLY).
+    # censored away from the vine's ends. The study took 102 minutes on
+    # the weekly run of 19 Dec 2026; its one fit of four series is weekly
+    # only, in a group of its own (WEEKLY_ONLY).
     Group(
         "new-vine-anywhere",
         (_c("test_coverage_vine_censored_anywhere.py"),),

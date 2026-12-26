@@ -16,6 +16,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The weekly calibration run with v0.36's studies (26 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The study of a joint model of several markers with competing causes (`joint-marker-causes`) is run by hand (`BY_HAND`), and stays in the smoke run. | delegated (the coordinating session) | The weekly run of 19 Dec 2026 stopped it at its 345 minutes, and GitHub ends any job at 360. The way back is the open row "A study that cannot fit GitHub's six hours in one job is to be sharded". | done |
+| A group's limits, for a job and for one test, are about twice the longest time measured, on a runner where there is one and on four local cores otherwise. Raised by that rule: `pool-joint-frailty` (117 minutes on the weekly run, 245 allowed), `new-families-generalized-f-lr` (157, 325), `new-pool-multistate` (70, 140), `growth-frailty` (46 local, 100) and `rest` (59 local, 120). | proposed | A limit is there to stop a hung job. One that a slow runner meets loses the whole result. No replicate count, seed or tolerance changed. | done |
+| The three option sweeps run the tests that share a fit on one worker (`shares_fits`, `--dist loadgroup`), in the weekly run and in the smoke run. | proposed | Each worker repeated the fits: the ExpoWeibull's sweep takes 7.2 minutes for 15.2 on four local cores, with the same 23 tests. | done |
+
 ### Settled while the third round was joined (25 and 26 Dec 2026)
 
 | Decision | By | Reason | Status |
