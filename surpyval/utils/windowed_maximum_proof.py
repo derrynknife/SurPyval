@@ -80,7 +80,7 @@ _LEFT = 1e-17
 _CLEAR = 1e-6
 #: The most that a step from a law with units held at the rate 0 may gain, a
 #: unit (:func:`_held_right`).
-_FLOOR = 1e-10
+_FLOOR = 1e-16
 #: A rate this small beside the largest is at the corner of ``max(x'k, 0)``.
 _CORNER = 1e-7
 
@@ -103,13 +103,12 @@ class _Top(NamedTuple):
 
     def near(self, X: Array, turns: Array) -> bool:
         """Whether the top is near for certain. ``turns`` is, for each row,
-        the most that its term's third derivative in ``x'k`` can be over its
-        second. With ``A = max(turns (x' B^-1 x)^0.5) missing^0.5`` below 1
-        there is a top, at most ``M / (1 - e^-M)`` times the root of
-        ``missing`` away as ``B`` measures it, ``M = -log(1 - A)``: along the
-        way the curvature is at least ``e^-M`` of what it was. With ``A`` at
-        most a half that is 1.4 times, and as much of ``missing`` is the most
-        that the function still rises."""
+        how fast its term's bend can fall (:func:`_turns`). With ``A =
+        max(turns (x' B^-1 x)^0.5) missing^0.5`` at most a half there is a
+        top, at most ``2 log 2 = 1.39`` times the root of ``missing`` away as
+        ``B`` measures it, and the function rises by as many times
+        ``missing`` at the most (Lemma E1 of "The end of a climb",
+        docs/proofs/truncated.rst)."""
         if self.bend is None:
             return self.k.size == 1
         reach = np.sum(X * np.linalg.solve(self.bend, X.T).T, axis=1)
@@ -126,17 +125,18 @@ class _Top(NamedTuple):
         begins to gather, is below 0 for certain: ``slope`` is that here, as
         a share of its terms.
 
-        Of ``T`` the slope, that is off by at most the distance to the top
-        times the root of ``dT' B^-1 dT`` and twice that for the change of
-        ``B`` on the way (Cauchy and Schwarz). That root is at most 2 times
-        the terms for the flat law of a LogNormal, and ``2 * 2**0.5`` times in
-        windows that end, for rows of one unit or more. Rounding has no bound
-        written out: ``_CLEAR`` is for it, and that the top is ``firm``."""
+        That is off by at most 5.4 times the root of ``missing`` over the
+        least weight below 1, where that root is at most 1/40 (Lemma E2, for
+        the flat law of a LogNormal and for windows that end). Rounding has
+        no bound written out: ``_CLEAR`` is for it, and that the top is
+        ``firm``."""
         if self.bend is None:
             return slope < -seen.margin
         least = min(1.0, float(np.min(seen.n)))
-        off = 8.0 * float(np.sqrt(max(self.missing, 0.0) / least))
-        return self.firm and slope < -max(seen.margin, _CLEAR) - off
+        away = float(np.sqrt(max(self.missing, 0.0) / least))
+        if away > 1.0 / 40.0:  # (what the bound asks)
+            return False
+        return self.firm and slope < -max(seen.margin, _CLEAR) - 8.0 * away
 
 
 class Seen(NamedTuple):
@@ -593,8 +593,9 @@ def _slope(seen: Seen, link: str, k: Array) -> tuple[float, bool]:
 
 
 def _turns(seen: Seen, link: str, k: Array) -> Array:
-    """The most that the third derivative of each row's term under a flat law
-    can be over its second, near ``k``, in ``x'k``."""
+    """How fast the bend of each row's term under a flat law can fall from
+    that at ``k``: a step of ``d`` in ``x'k`` leaves ``exp(-c |d|)`` of it at
+    the least, ``c`` this."""
     eta, ranges = seen.X @ k, seen.failed & ~seen.exact
     if link == "cloglog":
         # (twice, for how the rate changes on the way)
@@ -723,7 +724,11 @@ def _flat(seen: Seen, link: str) -> _Way | None:
     if at is None:
         return _CLOSED
     slope, clear = _slope(late, link, at.k)
+    early = link == "probit" and _early_in_every_group(seen)
     near = at.near(late.X, _turns(late, link, at.k))
+    if at.bend is not None and not (near or early):
+        # (the best value may be higher)
+        return None
     if at.k.size == 1:
         above = slope > late.margin
     else:
@@ -732,10 +737,8 @@ def _flat(seen: Seen, link: str) -> _Way | None:
         above = above and law_above(seen, link, at.k, at.ceiling(value))
     if above and clear:
         return _Way(value, rises=True)
-    top = link == "probit" and (
-        bool(seen.exact.all() and near and at.none(slope, late))
-        or _early_in_every_group(seen)
-    )
+    down = seen.exact.all() and near and at.none(slope, late)
+    top = early or (link == "probit" and bool(down))
     if not top and alone and not new.any():
         top = _no_rising_hazard_is_better(seen, link, at.k)
     return _Way(value, top=top)
@@ -819,10 +822,11 @@ def _ended(seen: Seen) -> _Way | None:
         with np.errstate(divide="ignore", invalid="ignore"):
             open_ = rises | falls
             turns = np.where(open_, 2.0 / np.abs(X @ top.k), seen.r - seen.l)
-        near = top.near(X, turns)
-        above = slope > 0 and near
+        if not top.near(X, turns):
+            return None
+        above = slope > 0
         above = above and law_above(seen, "probit", top.k, top.ceiling(value))
-        below = near and top.none(slope, seen)
+        below = top.none(slope, seen)
     return _Way(value, above, below, why="window")
 
 
