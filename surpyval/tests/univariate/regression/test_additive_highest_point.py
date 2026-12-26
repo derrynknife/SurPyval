@@ -191,3 +191,21 @@ def test_the_likelihood_rises_where_that_is_said():
             levels = [_far(x, c, z, b, "Weibull") for b in (50, 100, 200)]
             assert levels[0] < levels[1] < levels[2], seed
     assert seen >= 12
+
+
+@pytest.mark.parametrize(
+    "x, c, Z, exists",
+    [
+        # every earlier failure has a covariate that adds to its hazard
+        ([2, 3, 5, 6], [0, 0, 1, 0], [[1, 0], [0, 1], [1, 1], [0, 0]], False),
+        # as much covariate pulls each way, but for a rounding of 1e-12
+        ([2, 3, 5, 6], [0, 0, 1, 0], [[1], [1], [-1e-12], [0]], None),
+        # units found failed
+        ([2, 3, 4, 6], [0, 0, -1, 0], [[1], [1], [1], [0]], False),
+    ],
+)
+def test_no_highest_point_is_said_on_exact_numbers(x, c, Z, exists):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit(x, Z=Z, c=c)
+    assert model.maximum_exists is exists

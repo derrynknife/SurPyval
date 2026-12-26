@@ -93,7 +93,7 @@ from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 from ..kinds import ADDITIVE_HAZARD
-from ._earlier_ridge import rises_earlier
+from ._earlier_ridge import gathers_last, rises_earlier
 from ._ridge import find_ridge
 
 #: The baselines covered, and whether the hazard grows as the cumulative one.
@@ -240,7 +240,16 @@ def exists(model: Any) -> "tuple[bool | None, str] | None":
         return None, "not known with a parameter held at a value"
     params = np.nan_to_num(np.asarray(model.params, dtype=float))
     aliased = set(range(params.size)) - set(free)
-    if find_ridge(model.model, model.data, params, aliased) is not None:
+    ridge = find_ridge(model.model, model.data, params, aliased)
+    if ridge is not None:
+        start = float(model.model.dist.support[0])
+        at = [j - k for j in free[k:]]
+        if not gathers_last(model.data, start, ridge, at):
+            return None, (
+                "the likelihood seems to rise without limit as the baseline's "
+                "failures gather at the last failure, but that rests on sums "
+                "that rounding could change"
+            )
         return False, (
             "the likelihood rises without limit as the baseline's failures "
             "gather at the last failure"

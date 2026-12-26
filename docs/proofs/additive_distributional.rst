@@ -270,11 +270,13 @@ that is at most 1, and has a limit above 0 for the same reason: that raises the 
 failures at :math:`A` go to :math:`\infty`, and nothing goes to :math:`-\infty`.
 :math:`\blacksquare`
 
-The code decides these conditions in doubles, by a least squares fit and a linear
-programme, and calls a number within :math:`10^{-9}` of 0, in units of the largest, 0. *That
-it is 0 is assumed, not proven.* No data are refused on it: it is what
-``maximum_exists`` and the word ``"local maximum"`` rest on. (The search for the case of an
-earlier :math:`A` ends in exact arithmetic.)
+The code looks for :math:`d` and the :math:`u_r` in doubles, and calls a number within
+:math:`10^{-9}` of 0, in units of the largest, 0. The word ``"local maximum"`` of a fit rests
+on that; no data are refused on it. ``maximum_exists`` says that there is no best answer only
+where the conditions hold in exact arithmetic of the numbers as they were written: that no row
+is moved the wrong way and that each :math:`u_r` cancels are worked out in fractions, and a
+row counts as moved up only by more than :math:`10^{-6}` of the largest. Else, and for dead
+times together with times alive after :math:`A`, it says that it is not known.
 
 **Which side is exact.** Theorems A1, A2 and A11 are *enough* for there to be none. They
 are not shown to be necessary.

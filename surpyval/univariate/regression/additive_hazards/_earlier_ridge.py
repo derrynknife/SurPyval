@@ -66,7 +66,7 @@ from surpyval.utils.no_maximum_proof import (
 )
 
 from .._prediction import baseline_kind
-from ._ridge import RIDGE_PATHS, _lifts
+from ._ridge import RIDGE_PATHS, Ridge, _lifts, _signs
 
 #: The baselines whose losses can be paid, and whether by the logs of the ages.
 _PAID = {"Weibull": True, "Gumbel": False, "Gompertz": False}
@@ -90,7 +90,8 @@ def helped(Z: npt.NDArray) -> npt.NDArray:
         if proof.along is None:
             break
         by = some[:, moved] @ proof.along[2:]
-        out = by > 1e-9 * float(np.max(np.abs(by)))
+        # (far beyond what rounding can do to it: less is not counted)
+        out = by > 1e-6 * float(np.max(np.abs(by)))
         if not out.any():
             break
         left = left[~out]
@@ -111,6 +112,29 @@ def _cancelled(x: npt.NDArray, Z: npt.NDArray, late: npt.NDArray) -> bool:
         if solve_exactly(A, want, free) is None:
             return False
     return True
+
+
+def gathers_last(
+    data: Any, start: float, ridge: Ridge, free: "list[int]"
+) -> bool:
+    """Whether the ridge that :mod:`._ridge` found, by its sums in doubles, is
+    one in exact arithmetic too: the coefficients at ``free`` give each row
+    that needs one a hazard above 0 and take from none, and cancel the baseline
+    at each later age. ``False`` where that is not shown, as with later ages
+    and rows known by when they had failed."""
+    positive, signed = _signs(data, ridge.x_star, start, ridge.lifts)
+    if ridge.lifts:
+        if data.x_l.size or data.x_il.size or data.x_tl.size:
+            return False
+        x = np.concatenate([data.x_o, data.x_r]).astype(float)
+        Z = np.concatenate([data.Z_o, data.Z_r]).astype(float)[:, free]
+        if not _cancelled(x, Z, np.unique(x[x > ridge.x_star])):
+            return False
+    if not len(positive):
+        return True
+    rows = np.vstack([positive, signed]).astype(float)[:, free]
+    each, of = np.unique(rows, axis=0, return_inverse=True)
+    return bool(np.all(helped(each)[of.reshape(-1)[: len(positive)]]))
 
 
 def _pays(
