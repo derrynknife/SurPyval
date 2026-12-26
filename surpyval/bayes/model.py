@@ -2100,10 +2100,13 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not self._mle_known:
             from surpyval.bayes.fitting import _mle_start
 
-            self._mle_fit = (
-                None
-                if self.data is None or self.dist.discrete
-                else _mle_start(
+            if self.data is None:
+                self._mle_fit = None
+            elif self.dist.discrete:
+                # (a Bernoulli, of outcomes that were seen: the share of 1s)
+                self._mle_fit = self.dist.fit(self.data.x, n=self.data.n)
+            else:
+                self._mle_fit = _mle_start(
                     self.dist,
                     self.data,
                     self.offset,
@@ -2111,7 +2114,6 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                     self.zi,
                     self.fixed,
                 )
-            )
             self._mle_known = True
         return self._mle_fit
 
@@ -2149,10 +2151,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                         )
                     else:
                         mle_val = float(getattr(mle, name))
-                    with ignoring_warnings():
-                        iv = np.asarray(
-                            mle.param_cb(name, alpha_ci=alpha_ci), float
-                        )
+                    iv = _mle_interval(mle, name, alpha_ci)
                     mle_iv = (float(iv[0]), float(iv[1]))
                 except (ValueError, AttributeError, KeyError):
                     pass
@@ -2943,7 +2942,11 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
         running = int(n[c == 1].sum())
         other = total - failed - running
         words = f"{total} items ({failed} failed, {running} running"
-        if other:
+        if model.dist.discrete:
+            # (a Bernoulli's data are outcomes, 1 or 0, and no lives)
+            ones = int(n[np.asarray(model.data.x) == 1].sum())
+            words = f"{total} outcomes ({ones} of 1, {total - ones} of 0"
+        elif other:
             words += f", {other} left or interval censored"
         head += f", {words})"
         if np.isfinite(np.asarray(model.data.t)).any():
@@ -3001,6 +3004,11 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
         lines.append(f"  {name:<10}{fmt(med):>10}   {fmt(lo)} - {fmt(hi)}")
     life = float(model.dist.support[0]) == 0
     lab = "B10 life" if life else "10% point"
+    if model.dist.discrete:
+        # (a quantile and a mean of a 0 or a 1 say nothing that p does not)
+        lines += _what_the_prior_did(model, alpha_ci)
+        lines.append(_how_computed(model))
+        return "\n".join(lines)
     with ignoring_warnings():
         try:
             b10 = float(model.quantile_cri(0.1, point=True))
@@ -3011,19 +3019,26 @@ def _summary(model: BayesianParametric, alpha_ci: float) -> str:
             )
         except ValueError:
             pass
-        if not model.dist.discrete:
-            lo, med, hi = model.posterior.wquantile(
-                model._component_means(),
-                [alpha_ci / 2, 0.5, 1 - alpha_ci / 2],
-            )
-            lab = "Mean life" if life else "Mean"
-            lines.append(
-                f"{lab:<12}{fmt(med):>10}{unit}   {fmt(lo)} - "
-                f"{fmt(hi)}{unit}"
-            )
+        lo, med, hi = model.posterior.wquantile(
+            model._component_means(), [alpha_ci / 2, 0.5, 1 - alpha_ci / 2]
+        )
+        lab = "Mean life" if life else "Mean"
+        lines.append(
+            f"{lab:<12}{fmt(med):>10}{unit}   {fmt(lo)} - {fmt(hi)}{unit}"
+        )
     lines += _what_the_prior_did(model, alpha_ci)
     lines.append(_how_computed(model))
     return "\n".join(lines)
+
+
+def _mle_interval(mle: Any, name: str, alpha_ci: float) -> npt.NDArray:
+    """The confidence interval on the parameter ``name`` of the
+    maximum-likelihood fit ``mle``: Wald's, and of a Bernoulli's ``p`` the
+    exact one, which there is where every outcome is the same."""
+    method = "exact" if mle.dist.discrete else "wald"
+    with ignoring_warnings():
+        iv = mle.param_cb(name, alpha_ci=alpha_ci, method=method)
+    return np.asarray(iv, dtype=float)
 
 
 def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
@@ -3049,8 +3064,7 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
                 v = float(mle.params[model.dist.parameter_names.index(name)])
             else:
                 v = float(getattr(mle, name))
-            with ignoring_warnings():
-                iv = np.asarray(mle.param_cb(name, alpha_ci=alpha_ci), float)
+            iv = _mle_interval(mle, name, alpha_ci)
         except (ValueError, AttributeError, KeyError):
             continue
         parts.append(f"{name} {fmt(v)} ({lvl} CI {fmt(iv[0])}-{fmt(iv[1])})")

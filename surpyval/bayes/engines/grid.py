@@ -252,7 +252,8 @@ def lattice_quantile(
         # of cells leaves no ripple where the points are in rows.)
         once = _spread_quantiles(vk[:, j], half, wj, q)
         twice = _spread_quantiles(vk[:, j], 2.0 * half, wj, q)
-        with np.errstate(invalid="ignore"):
+        # (within 4 times of the end of double precision it is infinite)
+        with np.errstate(over="ignore", invalid="ignore"):
             out[j] = np.where(
                 np.isfinite(once) & np.isfinite(twice),
                 (4 * once - twice) / 3,
@@ -732,16 +733,25 @@ def run_grid(
         ua, phia, size_a, la = fit_to_cuts(u, step, phi, lp)
         ub, _, phib, lpb = evaluate(True)
         ub, phib, size_b, lb = fit_to_cuts(ub, step, phib, lpb)
-        wa = np.exp(la - logsumexp(la))
-        wb = np.exp(lb - logsumexp(lb))
+        with np.errstate(invalid="ignore"):
+            wa = np.exp(la - logsumexp(la))
+            wb = np.exp(lb - logsumexp(lb))
         one = (1,) + tuple(int(v) for v in m)
         sa = np.asarray(summary(phia, wa, one), dtype=float)
         sb = np.asarray(summary(phib, wb, one), dtype=float)
-        width = np.abs(0.5 * (sa[2] + sb[2]) - 0.5 * (sa[0] + sb[0]))
-        width = np.where(width > 0, width, 1.0)
-        rel = np.abs(sa - sb) / width
+        # (a quantity past double precision, a rate at covariates of 0 that
+        # are a million away, is infinite by both grids: it is not compared,
+        # and the target says so of it)
+        with np.errstate(over="ignore", invalid="ignore"):
+            width = np.abs(0.5 * (sa[2] + sb[2]) - 0.5 * (sa[0] + sb[0]))
+            width = np.where(width > 0, width, 1.0)
+            rel = np.abs(sa - sb) / width
         rel = np.where(np.isfinite(rel), rel, 0.0)
         err = float(rel.max()) if rel.size else 0.0
+        if not (np.isfinite(la).any() and np.isfinite(lb).any()):
+            # (a ridge that one grid lies along and the other misses: no
+            # comparison, which is not one that found no difference)
+            err = np.inf
         checks = {"difference": err}
         # The answer is the two grids together; half their difference is
         # its error estimate, which must be within ``tol``.
@@ -755,6 +765,15 @@ def run_grid(
         if 0.5 * err > tol and (
             refinements >= max_refinements or np.all(m >= m_max)
         ):
+            if np.isinf(err):
+                raise GridError(
+                    "The grid could not be checked: of two grids of "
+                    f"{' x '.join(str(int(v)) for v in m)} points, offset by "
+                    "half a cell, one has no point in the posterior, a ridge "
+                    "narrower than a cell. Centre the covariates, give the "
+                    "parameters with long tails a prior, or use "
+                    "method='laplace' for an approximation."
+                )
             raise GridError(
                 f"The grid did not reach its accuracy: the summaries of two "
                 f"grids of {' x '.join(str(int(v)) for v in m)} points, "
