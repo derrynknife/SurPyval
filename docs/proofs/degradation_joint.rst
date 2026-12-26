@@ -505,9 +505,10 @@ the slope at which the likelihood of the other rows rises as that path, which is
 
 *(d) If neither is so and there are open ends, each* :math:`M_e` *is reached, once, and there is a best answer if and only if some path and* :math:`b` *have a log-likelihood of at least every* :math:`M_e`.
 
-*(e) In (d) let* :math:`e` *be an open end with the greatest* :math:`M_e`. *If* :math:`D_e > 0` *there is one, for a Weibull response, and for a LogLogistic one if* :math:`\hat b > 1`.
+*(e) In (d) let* :math:`e` *be an open end with the greatest* :math:`M_e`. *If* :math:`D_e > 0` *there is one, for a Weibull response, and for a LogLogistic one if* :math:`\hat b > 1`. *With* :math:`\hat b = 1` *there is one if* :math:`D_e`
+*is above the sum of* :math:`1 / y` *over the readings at* :math:`e`. *With three times in all and both ends open* :math:`D_e > 0` *at each.*
 
-*(f) In (d), with three times in all or two, there is none if* :math:`D_e \le 0` *at an open end* :math:`e`.
+*(f) In (d), with three times in all, there is none if* :math:`D_e \le 0` *at an open end* :math:`e`.
 
 *Proof.* As in Theorem 12, :math:`W = b \log(y / \alpha)`, an exact row adds :math:`\log b + h(W)` with :math:`h` bounded above, and the chance of a censored row rises or falls strictly with :math:`\alpha`.
 
@@ -534,7 +535,8 @@ log-likelihood comes as near to :math:`M_e` as one likes. So a best answer is at
 :math:`M_e`, so at most :math:`L_0`, and that point is best.
 
 *(e)* Lift the path of :math:`M_e` by :math:`\varepsilon`, with :math:`\hat b` kept. The other rows change by :math:`D_e \varepsilon + O(\varepsilon^2)`. A row at :math:`e` loses :math:`- \log(1 - e^{-(y / \varepsilon)^{\hat b}})` for a Weibull response and :math:`\log(1 + (\varepsilon / y)^{\hat b})` for a LogLogistic one: less than any part of :math:`\varepsilon`, for
-the second if :math:`\hat b > 1`. So a small :math:`\varepsilon` gives more than :math:`M_e`. Use (d).
+the second if :math:`\hat b > 1`; if :math:`\hat b = 1`, :math:`\varepsilon / y + O(\varepsilon^2)`. So a small :math:`\varepsilon` gives more than :math:`M_e`. Use (d). *Both ends open, three times:* every exact reading is at the middle one. Let :math:`S_1` and :math:`S_2` be the sums of
+:math:`\partial \ell_i / \partial \log \alpha_i` at the middle time and at the end that is not :math:`e`. The readings at that end are known to be at most a value, so :math:`S_2 < 0`, and :math:`S_1 + S_2 = 0`, as :math:`\hat m` is best. So :math:`D_e = S_1 (1 / \alpha_1 - 1 / \alpha_2) > 0`, as the middle one is nearer to :math:`e`.
 
 *(f)* Let :math:`\ell'` be the log-likelihood without the rows at :math:`e`. With one other time only, all exact readings are at it, and (b) is so. So there are two, at which let the path have the values :math:`\alpha_1, \alpha_2`. In :math:`p_1 = - b \log \alpha_1, p_2 = - b \log \alpha_2` and :math:`b` each :math:`W` is linear, so :math:`\ell'` is concave on all :math:`p_1, p_2, b > 0`, as in Theorem 12 (c).
 The paths that are 0 at :math:`e` have one ratio :math:`\alpha_1 / \alpha_2 = r`: that is the plane :math:`p_1 - p_2 + b \log r = 0`, and those above 0 at :math:`e` lie on one side of it. On the plane :math:`\ell'` is highest, :math:`M_e`, at a point where its slope along the plane is 0. Its slope from there to the side of the paths has the sign of :math:`D_e`, so it is not above 0, and as :math:`\ell'` is
@@ -921,8 +923,8 @@ What is open
   Wiener process in the tie of Theorem 8 with several covariates, or with one where no better clock was found.
 - Gamma process: the number of peaks with increments of 0; a ceiling with increments of 0 and a stress; all of ``gauge=``.
 - Wiener process: the most peaks with several covariates.
-- Destructive degradation: a Weibull or LogLogistic response with no exact reading, or, with four times or more, with readings at the first or last time that are all known only to be at most a value, where Theorem 26 (d) leaves a
-  comparison; its peaks with three times or more; every other response.
+- Destructive degradation: a Weibull or LogLogistic response with no exact reading, or with readings at the first or last time that are all known only to be at most a value, where Theorem 26 (d) leaves a
+  comparison: with four times or more, and with three for a LogLogistic response with :math:`\hat b \le 1`; its peaks with three times or more; every other response.
 - Paths: Gompertz; whether two peaks do happen for Michaelis-Menten and the offset exponential.
 - The population of paths: peaks, convergence, the fit in hand; all four with paths that are not linear, a stress on some of their parameters only, or on the clock.
 - Joint models: existence over all parameters but for the data of Theorems 18, 19, 22, 23 and 25, which have no best answer; peaks, convergence and the fit in hand.
