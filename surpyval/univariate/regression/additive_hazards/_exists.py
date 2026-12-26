@@ -78,7 +78,8 @@ other way off the failures at 0 lose as before.
 Were all the units of a group seen at one age, their baseline could be
 cancelled there. That can leave no highest point even with two failures at 0:
 failures at 4 and 5 there, and three at 20 in the group. The Weibull with
-``alpha = 5`` gains ``3 log 4`` a unit of shape and loses ``log 5/4``.
+``alpha = 5`` gains ``3 log 4`` a unit of shape and loses ``log 5/4``
+(:mod:`._earlier_ridge`).
 """
 
 from __future__ import annotations
@@ -92,6 +93,7 @@ from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
 from ..kinds import ADDITIVE_HAZARD
+from ._earlier_ridge import rises_earlier
 from ._ridge import find_ridge
 
 #: The baselines covered, and whether the hazard grows as the cumulative one.
@@ -242,6 +244,11 @@ def exists(model: Any) -> "tuple[bool | None, str] | None":
         return False, (
             "the likelihood rises without limit as the baseline's failures "
             "gather at the last failure"
+        )
+    if rises_earlier(model.model, model.data, params, aliased) is not None:
+        return False, (
+            "the likelihood rises without limit as the baseline's failures "
+            "gather at one age and the coefficients cancel it after that"
         )
     Z = np.asarray(model.data.Z, dtype=float)[:, [j - k for j in free[k:]]]
     return has_highest_point(model.model.dist, model.data, Z)

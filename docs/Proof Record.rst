@@ -513,7 +513,7 @@ Parametric regression
      - The data decide it: none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit
      - No: the highest with a baseline shape up to, or a scale down to, a stated number: ``maximum_check()``, for all but the Gamma
      - On some data: failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit
-     - ``univariate/regression/additive_hazards/_ridge.py``, ``univariate/regression/additive_hazards/_exists.py``, ``univariate/regression/additive_hazards/_peak.py``
+     - ``univariate/regression/additive_hazards/_ridge.py``, ``univariate/regression/additive_hazards/_earlier_ridge.py``, ``univariate/regression/additive_hazards/_exists.py``, ``univariate/regression/additive_hazards/_peak.py``
    * - ``Distributional`` regressions
      - Any
      - Likelihood
@@ -640,9 +640,9 @@ Parametric regression
 - **The other parametric additive hazards models** (Any)
 
   - *Enough:* For failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age.
-  - *There is none where:* No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen.
+  - *There is none where:* No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
   - *Just enough:* ``sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])``, ``sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)``
-  - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``
+  - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``, ``sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])``
 
 - **Distributional regressions** (Any)
 

@@ -144,6 +144,7 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
+from ._earlier_ridge import rises_earlier
 from ._linear_region import concave
 from ._proof import level_at, prove
 from ._ridge import Ridge, find_ridge
@@ -1417,8 +1418,13 @@ class AdditiveHazardsFitter(
         ):
             # (one held by the barrier says so in its own words)
             self._say_short(data, params, free, center)
-        if maximum == "not proven" and find() is not None:
-            # The likelihood has no highest point (``_ridge``)
+        lost = set(range(len(params))) - set(free)
+        if maximum == "not proven" and (
+            find() is not None
+            or rises_earlier(self, data, params, lost) is not None
+        ):
+            # The likelihood has no highest point (``_ridge``,
+            # ``_earlier_ridge``)
             maximum = "local maximum"
 
         # beta'Z is added to the hazard: the link has no multiplier phi.

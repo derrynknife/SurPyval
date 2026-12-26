@@ -2,11 +2,16 @@
 condition of ``_exists``, against the ridge's and against the likelihood far
 off, worked out here in many digits."""
 
+import warnings
+
 import mpmath
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.regression.additive_hazards._earlier_ridge import (
+    rises_earlier,
+)
 from surpyval.univariate.regression.additive_hazards._exists import (
     balanced,
     has_highest_point,
@@ -46,6 +51,7 @@ def test_never_beside_a_ridge():
             start = np.r_[5.0, 2.0, np.zeros(p)]
             fitter = getattr(sp, f"{name}AH")
             ridge = find_ridge(fitter, data, start, set()) is not None
+            ridge = ridge or bool(rises_earlier(fitter, data, start, set()))
             has = has_highest_point(fitter.dist, data, data.Z)[0]
             assert not (ridge and has), (seed, name)
             both += bool(has)
@@ -135,3 +141,53 @@ def test_the_model_says_so():
     assert model.maximum_exists is True
     ridge = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
     assert ridge.maximum_exists is False
+
+
+def _gathers(name, x, c, z):
+    data = sp.SurpyvalData(
+        np.array(x, float), c, Z=np.array(z, float)[:, None]
+    )
+    fitter = getattr(sp, f"{name}AH")
+    return rises_earlier(fitter, data, [5.0, 2.0, 0.0], set())
+
+
+def test_a_baseline_that_gathers_before_the_last_failures():
+    z = [0, 0, 1, 1, 1]
+    assert _gathers("Weibull", [4, 5, 20, 20, 20], [0] * 5, z) == 5
+    # What the failure at 4 loses is not paid for by a Normal's logs
+    assert _gathers("Normal", [4, 5, 20, 20, 20], [0] * 5, z) is None
+    # With both at 5 nothing is lost
+    assert _gathers("Normal", [5, 5, 20, 20, 20], [0] * 5, z) == 5
+    # One failure after it pays exactly at 25 / 4: 5 / 4 is 25 / 4 over 5
+    assert _gathers("Weibull", [4, 5, 6.25], [0] * 3, [0, 0, 1]) == 5
+    assert _gathers("Weibull", [4, 5, 6.2499], [0] * 3, [0, 0, 1]) is None
+    assert _gathers("Gumbel", [4, 5, 6], [0] * 3, [0, 0, 1]) == 5
+    assert _gathers("Gumbel", [4, 5, 5.99], [0] * 3, [0, 0, 1]) is None
+
+
+def test_the_model_says_that_it_has_none():
+    x, Z = [4, 5, 20, 20, 20], [[0], [0], [1], [1], [1]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit(x, Z)
+    assert model.maximum_exists is False
+    assert model.maximum not in ("verified", "not proven")
+
+
+def test_the_likelihood_rises_where_that_is_said():
+    seen = 0
+    for seed in range(300):
+        rng = np.random.default_rng([63, seed])
+        n = int(rng.integers(3, 7))
+        z = [int(v) for v in rng.integers(0, 2, n)]
+        x = [int(v) for v in rng.integers(2, 8, n)]
+        late = int(rng.integers(6, 15))
+        x = [late if v else t for t, v in zip(x, z)]
+        c = [int(v) for v in rng.random(n) < 0.2]
+        if all(c) or not any(z) or _gathers("Weibull", x, c, z) is None:
+            continue
+        seen += 1
+        if seen <= 12:
+            levels = [_far(x, c, z, b, "Weibull") for b in (50, 100, 200)]
+            assert levels[0] < levels[1] < levels[2], seed
+    assert seen >= 12

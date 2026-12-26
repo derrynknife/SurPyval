@@ -909,6 +909,7 @@ peak = "some"
 peak_on = "failures at known times and units still running, for all but the Gamma, and not where a hazard of 0 at a unit holds the fit"
 where = [
     "univariate/regression/additive_hazards/_ridge.py",
+    "univariate/regression/additive_hazards/_earlier_ridge.py",
     "univariate/regression/additive_hazards/_exists.py",
     "univariate/regression/additive_hazards/_peak.py",
 ]
@@ -921,8 +922,11 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
-none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen."
-just_short = ["sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])"]
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose."
+just_short = [
+    "sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])",
+    "sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])",
+]
 
 [[row]]
 section = "Parametric regression"
