@@ -18,12 +18,17 @@
 #                              against every simpler law it could run to), and
 #                              a model that is returned has one
 #               "when proven"  known only where the fit is proven to be it
-#               "no"           there is none: other values are always better
+#               "depends"      the data decide it, and the model says: its
+#                              maximum is "local maximum", and its
+#                              maximum_exists False, where there is none
+#               "no"           there is none, whatever the data
 #               "not known"
 #   exists_on what "exists" leaves out, or is only true of (optional)
 #   proven    is the fit proven to be the best, where there is one?
 #               "yes", "some" (on the data named in on), or "no"
 #   on        the data on which it is, for "some"; else what to add (optional)
+#   peak      where there can be no best answer ("depends" or "no"): is a peak
+#             near the fit proven? "yes", "some" (say where in peak_on) or "no"
 #   where     the argument: modules (from the package's root) and pages of the
 #             documentation; may be empty only where nothing is claimed
 #   cases     the registered cases whose own fits are of this row. Every case
@@ -35,7 +40,14 @@
 #             maximum attribute, or "not applicable"): the row then rests on
 #             its argument alone
 #
-# exists is held to model.maximum_exists, and proven to model.maximum.
+# The groups below are those of PROOFS in surpyval/utils/maximum_check.py: add
+# a row at the end of its group. docs/Proof Record.rst is never merged by
+# hand: after a merge, run the script again.
+#
+# exists is held to model.maximum_exists, proven to model.maximum, and
+# peak to model.maximum_check().
+
+# ==== _ONE_SAMPLE =======================================================
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -383,12 +395,13 @@ examples = ["sp.Weibull.fit([0, *X, 20, 20], c=[0, *C, 1, 1], lfp=True, zi=True)
 
 [[row]]
 section = "One sample, with an option"
-models = "With an offset: Weibull, Gamma, LogNormal and the other families whose density has no limit at its start"
+models = "With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF"
 data = "Without windows, any censoring"
 measure = "likelihood"
-exists = "no"
-exists_on = "the likelihood rises without limit as the offset closes on the first failure; the estimate is a local maximum"
+exists = "depends"
+exists_on = "none where the first failure is exact and no unit is known to have failed by then, as the likelihood rises without limit while the offset closes on it"
 proven = "no"
+peak = "no"
 where = [
     "univariate/parametric/fitters/no_ceiling.py",
     "Parametric Estimation",
@@ -398,6 +411,7 @@ cases = [
     "Gamma[offset]",
     "LogNormal[offset]",
 ]
+examples = ["sp.LogNormal.fit(X, offset=True)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -443,14 +457,16 @@ section = "One sample, with an option"
 models = "MixtureModel"
 data = "Any"
 measure = "likelihood"
-exists = "no"
-exists_on = "the likelihood rises without limit as a component shrinks onto one failure; not said of a mixture of a family that cannot"
+exists = "depends"
+exists_on = "none where a component can shrink onto one exact failure, which that of an Exponential or a Rayleigh cannot"
 proven = "no"
+peak = "no"
 where = [
     "univariate/parametric/fitters/no_ceiling.py",
     "Parametric Estimation",
 ]
 cases = ["MixtureModel"]
+examples = ["sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.Exponential, m=2)"]
 
 [[row]]
 section = "One sample, with an option"
@@ -466,58 +482,7 @@ where = [
 ]
 cases = ["RoystonParmar"]
 
-[[row]]
-section = "One sample, by other measures"
-models = "Every family with ``how=\"MPS\"``"
-data = "Any that it takes"
-measure = "MPS"
-exists = "not known"
-proven = "no"
-where = []
-examples = [
-    "sp.Weibull.fit(X, how=\"MPS\")",
-    "sp.Gamma.fit(X, how=\"MPS\")",
-    "sp.Weibull.fit(X, how=\"MPS\", offset=True)",
-]
-
-[[row]]
-section = "One sample, by other measures"
-models = "Every family with ``how=\"MSE\"``"
-data = "Any that it takes"
-measure = "MSE"
-exists = "not known"
-proven = "no"
-where = []
-examples = [
-    "sp.Weibull.fit(X, how=\"MSE\")",
-    "sp.Gamma.fit(X, how=\"MSE\")",
-]
-
-[[row]]
-section = "One sample, by other measures"
-models = "Every family with ``how=\"MOM\"``"
-data = "Failures"
-measure = "MOM"
-exists = "not known"
-proven = "no"
-where = []
-examples = [
-    "sp.Weibull.fit(X, how=\"MOM\")",
-    "sp.Gamma.fit(X, how=\"MOM\")",
-]
-
-[[row]]
-section = "One sample, by other measures"
-models = "Every family with ``how=\"MPP\"``"
-data = "Any that it takes"
-measure = "MPP"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "Weibull[MPP]",
-    "LogNormal[MPP]",
-]
+# ==== _REGRESSION =======================================================
 
 [[row]]
 section = "Parametric regression"
@@ -725,9 +690,10 @@ section = "Parametric regression"
 models = "The other parametric additive hazards models"
 data = "Any"
 measure = "likelihood"
-exists = "no"
-exists_on = "on most data: the likelihood rises without limit as the baseline gathers at the last failure, and the estimate is a local maximum"
+exists = "depends"
+exists_on = "none, on most data, where the baseline can gather at the last failure and the likelihood rises without limit"
 proven = "no"
+peak = "no"
 where = ["univariate/regression/additive_hazards/_ridge.py"]
 cases = [
     "WeibullAH",
@@ -737,6 +703,7 @@ cases = [
     "GumbelAH",
     "LogisticAH",
 ]
+examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
 
 [[row]]
 section = "Parametric regression"
@@ -968,35 +935,7 @@ proven = "no"
 where = []
 cases = ["ProportionalOdds"]
 
-[[row]]
-section = "Semi-parametric regression"
-models = "``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``"
-data = "Any that they take"
-measure = "estimating equations"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "AdditiveHazards",
-    "AalenAdditive",
-    "CoxAalen",
-]
-
-[[row]]
-section = "Semi-parametric regression"
-models = "``BuckleyJames``, ``RankAFT``, ``QuantileRegression``"
-data = "Any that they take"
-measure = "estimating equations"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "BuckleyJames",
-    "RankAFT",
-    "RankAFT[logrank]",
-    "QuantileRegression",
-    "QuantileRegression[portnoy]",
-]
+# ==== _FRAILTY ==========================================================
 
 [[row]]
 section = "Frailty"
@@ -1042,6 +981,272 @@ exists = "not known"
 proven = "no"
 where = []
 cases = ["CoxMixedEffects"]
+
+[[row]]
+section = "Frailty"
+models = "Frailty models of recurrent events"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "CrowAMSAA[frailty=gamma]",
+    "CoxLewis[frailty=gamma]",
+    "Duane[frailty=lognormal]",
+    "CrowAMSAA[frailty=inverse_gaussian]",
+    "ProportionalIntensityNHPP[frailty=gamma]",
+    "ProportionalIntensityNHPP[frailty=lognormal]",
+    "CrowAMSAA[frailty=gamma,nested]",
+    "ProportionalIntensityNHPP[frailty=gamma,nested]",
+    "RecurrentCoxFrailty",
+    "RecurrentCoxFrailty[lognormal]",
+    "CauseSpecificFrailty",
+    "JointFrailty",
+]
+
+# ==== _NON_PARAMETRIC ===================================================
+
+[[row]]
+section = "Non-parametric curves"
+models = "``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
+data = "Any that they take"
+measure = "none"
+exists = "not known"
+proven = "no"
+on = "estimates by a formula"
+where = []
+cases = [
+    "KaplanMeier",
+    "NelsonAalen",
+    "FlemingHarrington",
+    "CompetingRisks[Nelson-Aalen]",
+    "CompetingRisks[Kaplan-Meier]",
+    "CompetingRisks[tl]",
+    "MultiState",
+    "NonParametricCounting",
+    "CauseSpecificMCF",
+    "TerminalMCF",
+    "Dabrowska",
+    "Dabrowska[prentice-cai]",
+    "Dabrowska[lin-ying]",
+    "RelativeSurvival",
+]
+silent = true
+
+[[row]]
+section = "Non-parametric curves"
+models = "``Turnbull``, and ``CompetingRisks`` of interval censored data"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "Turnbull",
+    "CompetingRisks[interval]",
+]
+silent = true
+
+# ==== _RECURRENT ========================================================
+
+[[row]]
+section = "Recurrent events"
+models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline"
+data = "Failures at known ages, with or without late entry; covariates may change with time"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "data proven to have none are refused"
+proven = "yes"
+where = [
+    "utils/intensity_proof.py",
+    "recurrent/parametric/nhpp_fitter.py",
+    "Parametric Estimation",
+]
+cases = [
+    "CrowAMSAA",
+    "Duane",
+    "CoxLewis",
+    "ProportionalIntensityNHPP",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``HPP``, ``ProportionalIntensityHPP``"
+data = "Any but right truncated"
+measure = "likelihood"
+exists = "when proven"
+exists_on = "data proven to have none are refused"
+proven = "yes"
+where = [
+    "utils/intensity_proof.py",
+    "recurrent/parametric/hpp.py",
+    "Parametric Estimation",
+]
+cases = [
+    "HPP",
+    "ProportionalIntensityHPP",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``SplineNHPP``, without covariates or a frailty"
+data = "Any but right truncated, with every system watched from 0"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+where = [
+    "recurrent/parametric/spline_nhpp.py",
+    "Parametric Estimation",
+]
+cases = ["SplineNHPP"]
+
+[[row]]
+section = "Recurrent events"
+models = "``GoelOkumoto``, ``YamadaDelayedS``, ``InflectionS``, ``MusaOkumoto``, ``RayleighDefects``, ``EffortClock``, ``LittlewoodVerrall``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+exists_on = "some data proven to have none are refused"
+proven = "no"
+where = ["Software Reliability Growth"]
+cases = [
+    "GoelOkumoto",
+    "YamadaDelayedS",
+    "InflectionS",
+    "MusaOkumoto",
+    "RayleighDefects",
+    "EffortClock",
+    "LittlewoodVerrall",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``ChangePoint``"
+data = "At a time that is estimated"
+measure = "likelihood"
+exists = "not known"
+exists_on = "for some of them there is none: a burst at one failure"
+proven = "no"
+on = "at a time that is given, a constant rate that changes has a formula"
+where = ["recurrent/parametric/clocks.py"]
+cases = ["ChangePoint"]
+
+[[row]]
+section = "Recurrent events"
+models = "``JelinskiMoranda``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "yes"
+where = [
+    "recurrent/software/jelinski_moranda.py",
+    "Parametric Estimation",
+]
+cases = ["JelinskiMoranda"]
+
+[[row]]
+section = "Recurrent events"
+models = "``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "where the fit of each cause is, in the rows above"
+where = [
+    "utils/maximum_check.py",
+    "utils/intensity_proof.py",
+    "Parametric Estimation",
+]
+cases = [
+    "CauseSpecificNHPP",
+    "CauseSpecificNHPP[HPP]",
+    "CauseSpecificProportionalIntensity",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``AndersenGill``, ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``"
+data = "Any that they take"
+measure = "partial likelihood"
+exists = "when proven"
+proven = "yes"
+where = [
+    "univariate/regression/proportional_hazards/cox_ph.py",
+    "utils/maximum_check.py",
+    "Parametric Estimation",
+]
+cases = [
+    "AndersenGill",
+    "PrenticeWilliamsPeterson",
+    "PrenticeWilliamsPeterson[gap]",
+    "WeiLinWeissfeld",
+    "CauseSpecificAndersenGill",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``GhoshLin``"
+data = "Any that it takes"
+measure = "partial likelihood"
+exists = "when proven"
+proven = "yes"
+on = "with the weights of the units that had the terminal event held as estimated"
+where = [
+    "recurrent/regression/ghosh_lin.py",
+    "Parametric Estimation",
+]
+cases = ["GhoshLin"]
+
+[[row]]
+section = "Recurrent events"
+models = "Renewal and imperfect repair"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+exists_on = "some data proven to have none are refused"
+proven = "no"
+where = ["recurrent/renewal/_no_maximum.py"]
+cases = [
+    "GeneralizedRenewal",
+    "GeneralizedRenewal[kijima ii]",
+    "GeneralizedOneRenewal",
+    "ARA",
+    "ARI",
+    "ProportionalIntensityRenewal",
+    "ProportionalIntensityRenewal[kijima ii]",
+    "ProportionalIntensityARA",
+    "ProportionalIntensityARI",
+]
+
+[[row]]
+section = "Recurrent events"
+models = "``ProportionalIntensityG1Renewal``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "where the regression of the gaps that it is fitted by is, in the rows above"
+where = ["recurrent/renewal/renewal_regression.py"]
+cases = ["ProportionalIntensityG1Renewal"]
+
+[[row]]
+section = "Recurrent events"
+models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "PanelCountMCF",
+    "CauseSpecificPanelCountMCF",
+    "PanelCountRegression",
+    "CauseSpecificPanelCountRegression",
+]
+silent = true
+
+# ==== _MULTI_STATE ======================================================
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -1169,304 +1374,10 @@ cases = [
     "ParametricPanelMultiStateRegression",
 ]
 
-[[row]]
-section = "Recurrent events"
-models = "``CrowAMSAA``, ``Duane``, ``CoxLewis``, and ``ProportionalIntensityNHPP`` with one of them as its baseline"
-data = "Failures at known ages, with or without late entry; covariates may change with time"
-measure = "likelihood"
-exists = "when proven"
-exists_on = "data proven to have none are refused"
-proven = "yes"
-where = [
-    "utils/intensity_proof.py",
-    "recurrent/parametric/nhpp_fitter.py",
-    "Parametric Estimation",
-]
-cases = [
-    "CrowAMSAA",
-    "Duane",
-    "CoxLewis",
-    "ProportionalIntensityNHPP",
-]
+# ==== _COPULAS ==========================================================
 
 [[row]]
-section = "Recurrent events"
-models = "``HPP``, ``ProportionalIntensityHPP``"
-data = "Any but right truncated"
-measure = "likelihood"
-exists = "when proven"
-exists_on = "data proven to have none are refused"
-proven = "yes"
-where = [
-    "utils/intensity_proof.py",
-    "recurrent/parametric/hpp.py",
-    "Parametric Estimation",
-]
-cases = [
-    "HPP",
-    "ProportionalIntensityHPP",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "``SplineNHPP``, without covariates or a frailty"
-data = "Any but right truncated, with every system watched from 0"
-measure = "likelihood"
-exists = "when proven"
-proven = "yes"
-where = [
-    "recurrent/parametric/spline_nhpp.py",
-    "Parametric Estimation",
-]
-cases = ["SplineNHPP"]
-
-[[row]]
-section = "Recurrent events"
-models = "``GoelOkumoto``, ``YamadaDelayedS``, ``InflectionS``, ``MusaOkumoto``, ``RayleighDefects``, ``EffortClock``, ``LittlewoodVerrall``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-exists_on = "some data proven to have none are refused"
-proven = "no"
-where = ["Software Reliability Growth"]
-cases = [
-    "GoelOkumoto",
-    "YamadaDelayedS",
-    "InflectionS",
-    "MusaOkumoto",
-    "RayleighDefects",
-    "EffortClock",
-    "LittlewoodVerrall",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "``ChangePoint``"
-data = "At a time that is estimated"
-measure = "likelihood"
-exists = "not known"
-exists_on = "for some of them there is none: a burst at one failure"
-proven = "no"
-on = "at a time that is given, a constant rate that changes has a formula"
-where = ["recurrent/parametric/clocks.py"]
-cases = ["ChangePoint"]
-
-[[row]]
-section = "Recurrent events"
-models = "``JelinskiMoranda``"
-data = "Any that it takes"
-measure = "likelihood"
-exists = "when proven"
-proven = "yes"
-where = [
-    "recurrent/software/jelinski_moranda.py",
-    "Parametric Estimation",
-]
-cases = ["JelinskiMoranda"]
-
-[[row]]
-section = "Recurrent events"
-models = "Intensity models with ``how=\"MSE\"``"
-data = "Any that they take"
-measure = "MSE"
-exists = "not known"
-proven = "no"
-where = []
-examples = ["sp.recurrent.CrowAMSAA.fit([3, 8, 20, 35, 60], how=\"MSE\")"]
-
-[[row]]
-section = "Recurrent events"
-models = "``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "when proven"
-proven = "some"
-on = "where the fit of each cause is, in the rows above"
-where = [
-    "utils/maximum_check.py",
-    "utils/intensity_proof.py",
-    "Parametric Estimation",
-]
-cases = [
-    "CauseSpecificNHPP",
-    "CauseSpecificNHPP[HPP]",
-    "CauseSpecificProportionalIntensity",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "``AndersenGill``, ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``"
-data = "Any that they take"
-measure = "partial likelihood"
-exists = "when proven"
-proven = "yes"
-where = [
-    "univariate/regression/proportional_hazards/cox_ph.py",
-    "utils/maximum_check.py",
-    "Parametric Estimation",
-]
-cases = [
-    "AndersenGill",
-    "PrenticeWilliamsPeterson",
-    "PrenticeWilliamsPeterson[gap]",
-    "WeiLinWeissfeld",
-    "CauseSpecificAndersenGill",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "``GhoshLin``"
-data = "Any that it takes"
-measure = "partial likelihood"
-exists = "when proven"
-proven = "yes"
-on = "with the weights of the units that had the terminal event held as estimated"
-where = [
-    "recurrent/regression/ghosh_lin.py",
-    "Parametric Estimation",
-]
-cases = ["GhoshLin"]
-
-[[row]]
-section = "Recurrent events"
-models = "Frailty models of recurrent events"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "CrowAMSAA[frailty=gamma]",
-    "CoxLewis[frailty=gamma]",
-    "Duane[frailty=lognormal]",
-    "CrowAMSAA[frailty=inverse_gaussian]",
-    "ProportionalIntensityNHPP[frailty=gamma]",
-    "ProportionalIntensityNHPP[frailty=lognormal]",
-    "CrowAMSAA[frailty=gamma,nested]",
-    "ProportionalIntensityNHPP[frailty=gamma,nested]",
-    "RecurrentCoxFrailty",
-    "RecurrentCoxFrailty[lognormal]",
-    "CauseSpecificFrailty",
-    "JointFrailty",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "Renewal and imperfect repair"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-exists_on = "some data proven to have none are refused"
-proven = "no"
-where = ["recurrent/renewal/_no_maximum.py"]
-cases = [
-    "GeneralizedRenewal",
-    "GeneralizedRenewal[kijima ii]",
-    "GeneralizedOneRenewal",
-    "ARA",
-    "ARI",
-    "ProportionalIntensityRenewal",
-    "ProportionalIntensityRenewal[kijima ii]",
-    "ProportionalIntensityARA",
-    "ProportionalIntensityARI",
-]
-
-[[row]]
-section = "Recurrent events"
-models = "``ProportionalIntensityG1Renewal``"
-data = "Any that it takes"
-measure = "likelihood"
-exists = "when proven"
-proven = "some"
-on = "where the regression of the gaps that it is fitted by is, in the rows above"
-where = ["recurrent/renewal/renewal_regression.py"]
-cases = ["ProportionalIntensityG1Renewal"]
-
-[[row]]
-section = "Recurrent events"
-models = "``PanelCountMCF``, ``CauseSpecificPanelCountMCF``, ``PanelCountRegression``, ``CauseSpecificPanelCountRegression``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "PanelCountMCF",
-    "CauseSpecificPanelCountMCF",
-    "PanelCountRegression",
-    "CauseSpecificPanelCountRegression",
-]
-silent = true
-
-[[row]]
-section = "Degradation, joint and multivariate models"
-models = "``WienerProcess``"
-data = "Any that it takes"
-measure = "likelihood"
-exists = "when proven"
-proven = "some"
-on = "without stresses"
-where = [
-    "degradation/process_models.py",
-    "Parametric Estimation",
-]
-cases = ["WienerProcess"]
-
-[[row]]
-section = "Degradation, joint and multivariate models"
-models = "``GammaProcess``, ``DestructiveDegradation``"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "GammaProcess",
-    "DestructiveDegradation",
-]
-
-[[row]]
-section = "Degradation, joint and multivariate models"
-models = "``DegradationAnalysis``: the paths"
-data = "Any that it takes"
-measure = "MSE"
-exists = "not known"
-proven = "no"
-where = []
-cases = [
-    "DegradationAnalysis[linear]",
-    "DegradationAnalysis[power]",
-    "DegradationAnalysis[spline]",
-]
-silent = true
-
-[[row]]
-section = "Degradation, joint and multivariate models"
-models = "Joint models of a marker and a life"
-data = "Any that they take"
-measure = "likelihood"
-exists = "not known"
-exists_on = "some data proven to have none are refused"
-proven = "no"
-where = []
-cases = [
-    "WeibullJointPH",
-    "WeibullJointAFT",
-    "WeibullJointPH[slope]",
-    "WeibullJointPH[cumulative]",
-    "WeibullJointPH[value+slope]",
-    "WeibullJointPH[lag]",
-    "WeibullJointPH[weight]",
-    "WeibullJointPH[diagonal]",
-    "WeibullJointPH[spline]",
-    "WeibullJointPH[causes]",
-    "WeibullJointAFT[causes]",
-    "WeibullJointPH[markers]",
-    "WeibullJointPH[markers+causes]",
-]
-
-[[row]]
-section = "Degradation, joint and multivariate models"
+section = "Copulas and other multivariate models"
 models = "The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
@@ -1490,7 +1401,7 @@ cases = [
 ]
 
 [[row]]
-section = "Degradation, joint and multivariate models"
+section = "Copulas and other multivariate models"
 models = "The Gaussian copula of more series, and a ``Vine`` whose later trees are independence"
 data = "``how=\"IFM\"``, given the fitted margins"
 measure = "likelihood"
@@ -1507,7 +1418,7 @@ cases = [
 ]
 
 [[row]]
-section = "Degradation, joint and multivariate models"
+section = "Copulas and other multivariate models"
 models = "The other copulas, and ``CopulaRegression``"
 data = "Any that they take"
 measure = "likelihood"
@@ -1528,7 +1439,7 @@ cases = [
 ]
 
 [[row]]
-section = "Degradation, joint and multivariate models"
+section = "Copulas and other multivariate models"
 models = "``BivariateTurnbull``"
 data = "Any that it takes"
 measure = "likelihood"
@@ -1541,49 +1452,174 @@ where = [
 ]
 cases = ["BivariateTurnbull"]
 
-[[row]]
-section = "Curves, and models that maximise nothing"
-models = "``KaplanMeier``, ``NelsonAalen``, ``FlemingHarrington``, ``CompetingRisks``, ``MultiState``, the mean cumulative functions, ``Dabrowska``, ``RelativeSurvival``"
-data = "Any that they take"
-measure = "none"
-exists = "not known"
-proven = "no"
-on = "estimates by a formula"
-where = []
-cases = [
-    "KaplanMeier",
-    "NelsonAalen",
-    "FlemingHarrington",
-    "CompetingRisks[Nelson-Aalen]",
-    "CompetingRisks[Kaplan-Meier]",
-    "CompetingRisks[tl]",
-    "MultiState",
-    "NonParametricCounting",
-    "CauseSpecificMCF",
-    "TerminalMCF",
-    "Dabrowska",
-    "Dabrowska[prentice-cai]",
-    "Dabrowska[lin-ying]",
-    "RelativeSurvival",
-]
-silent = true
+# ==== _DEGRADATION_AND_JOINT ============================================
 
 [[row]]
-section = "Curves, and models that maximise nothing"
-models = "``Turnbull``, and ``CompetingRisks`` of interval censored data"
+section = "Degradation and joint models"
+models = "``WienerProcess``"
+data = "Any that it takes"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "without stresses"
+where = [
+    "degradation/process_models.py",
+    "Parametric Estimation",
+]
+cases = ["WienerProcess"]
+
+[[row]]
+section = "Degradation and joint models"
+models = "``GammaProcess``, ``DestructiveDegradation``"
 data = "Any that they take"
 measure = "likelihood"
 exists = "not known"
 proven = "no"
 where = []
 cases = [
-    "Turnbull",
-    "CompetingRisks[interval]",
+    "GammaProcess",
+    "DestructiveDegradation",
+]
+
+[[row]]
+section = "Degradation and joint models"
+models = "Joint models of a marker and a life"
+data = "Any that they take"
+measure = "likelihood"
+exists = "not known"
+exists_on = "some data proven to have none are refused"
+proven = "no"
+where = []
+cases = [
+    "WeibullJointPH",
+    "WeibullJointAFT",
+    "WeibullJointPH[slope]",
+    "WeibullJointPH[cumulative]",
+    "WeibullJointPH[value+slope]",
+    "WeibullJointPH[lag]",
+    "WeibullJointPH[weight]",
+    "WeibullJointPH[diagonal]",
+    "WeibullJointPH[spline]",
+    "WeibullJointPH[causes]",
+    "WeibullJointAFT[causes]",
+    "WeibullJointPH[markers]",
+    "WeibullJointPH[markers+causes]",
+]
+
+# ==== _OTHER_MEASURES ===================================================
+
+[[row]]
+section = "Other measures"
+models = "Every family with ``how=\"MPS\"``"
+data = "Any that it takes"
+measure = "MPS"
+exists = "not known"
+proven = "no"
+where = []
+examples = [
+    "sp.Weibull.fit(X, how=\"MPS\")",
+    "sp.Gamma.fit(X, how=\"MPS\")",
+    "sp.Weibull.fit(X, how=\"MPS\", offset=True)",
+]
+
+[[row]]
+section = "Other measures"
+models = "Every family with ``how=\"MSE\"``"
+data = "Any that it takes"
+measure = "MSE"
+exists = "not known"
+proven = "no"
+where = []
+examples = [
+    "sp.Weibull.fit(X, how=\"MSE\")",
+    "sp.Gamma.fit(X, how=\"MSE\")",
+]
+
+[[row]]
+section = "Other measures"
+models = "Every family with ``how=\"MOM\"``"
+data = "Failures"
+measure = "MOM"
+exists = "not known"
+proven = "no"
+where = []
+examples = [
+    "sp.Weibull.fit(X, how=\"MOM\")",
+    "sp.Gamma.fit(X, how=\"MOM\")",
+]
+
+[[row]]
+section = "Other measures"
+models = "Every family with ``how=\"MPP\"``"
+data = "Any that it takes"
+measure = "MPP"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "Weibull[MPP]",
+    "LogNormal[MPP]",
+]
+
+[[row]]
+section = "Other measures"
+models = "``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``"
+data = "Any that they take"
+measure = "estimating equations"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "AdditiveHazards",
+    "AalenAdditive",
+    "CoxAalen",
+]
+
+[[row]]
+section = "Other measures"
+models = "``BuckleyJames``, ``RankAFT``, ``QuantileRegression``"
+data = "Any that they take"
+measure = "estimating equations"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "BuckleyJames",
+    "RankAFT",
+    "RankAFT[logrank]",
+    "QuantileRegression",
+    "QuantileRegression[portnoy]",
+]
+
+[[row]]
+section = "Other measures"
+models = "Intensity models with ``how=\"MSE\"``"
+data = "Any that they take"
+measure = "MSE"
+exists = "not known"
+proven = "no"
+where = []
+examples = ["sp.recurrent.CrowAMSAA.fit([3, 8, 20, 35, 60], how=\"MSE\")"]
+
+[[row]]
+section = "Other measures"
+models = "``DegradationAnalysis``: the paths"
+data = "Any that it takes"
+measure = "MSE"
+exists = "not known"
+proven = "no"
+where = []
+cases = [
+    "DegradationAnalysis[linear]",
+    "DegradationAnalysis[power]",
+    "DegradationAnalysis[spline]",
 ]
 silent = true
 
+# ==== no proof ==========================================================
+
 [[row]]
-section = "Curves, and models that maximise nothing"
+section = "Models that maximise nothing"
 models = "``NeverOccurs``, ``InstantlyOccurs``, ``InducedFailureDistribution``"
 data = "Nothing is fitted"
 measure = "none"
@@ -1598,7 +1634,7 @@ cases = [
 silent = true
 
 [[row]]
-section = "Curves, and models that maximise nothing"
+section = "Models that maximise nothing"
 models = "Survival trees and forests"
 data = "Any that they take"
 measure = "none"
@@ -1618,7 +1654,7 @@ cases = [
 silent = true
 
 [[row]]
-section = "Curves, and models that maximise nothing"
+section = "Models that maximise nothing"
 models = "Bayesian fits"
 data = "Any that they take"
 measure = "none"

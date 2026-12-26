@@ -30,6 +30,7 @@ EXISTS = {
     "always": "Always",
     "tested": "Tested before the fit",
     "when proven": "Known where the fit is proven",
+    "depends": "The data decide it",
     "no": "No",
     "not known": "Not known",
 }
@@ -141,7 +142,14 @@ def render() -> str:
             "a fit that is proven to be the best shows that there is one. "
             "Of any other it is not known.",
         ),
-        ("no", "other values are always better."),
+        (
+            "depends",
+            "there is none on some data, where other values are always "
+            "better. The model says so: its ``maximum`` is ``'local "
+            "maximum'`` and its ``maximum_exists`` is ``False``. The fit is "
+            "then the usual estimate, a peak.",
+        ),
+        ("no", "other values are always better, whatever the data."),
         ("not known", "no proof either way. It is no sign of a fault."),
     ):
         add(f"- *{EXISTS[word]}*: {meaning}")
@@ -151,6 +159,12 @@ def render() -> str:
         "names, wherever they have a best answer. *No* does not say that the "
         "fit is wrong: it passed the checks where the search stopped, or it "
         "says that it did not."
+    )
+    add("")
+    add(
+        "*Is a peak near it proven?* is asked where there can be no best "
+        "answer: whether the fit is proven to be at a peak all the same, and "
+        "in which region that is the highest."
     )
     add("")
     _heading(add, "Totals", "-")
@@ -171,6 +185,7 @@ def render() -> str:
                 "Measure",
                 "Is there a best answer?",
                 "Is the fit proven to be it?",
+                "Is a peak near it proven?",
                 "The argument",
             ],
             [
@@ -190,12 +205,17 @@ def render() -> str:
                         if row["measure"] == "none"
                         else _answer(PROVEN[row["proven"]], row.get("on", ""))
                     ),
+                    (
+                        _answer(PROVEN[row["peak"]], row.get("peak_on", ""))
+                        if "peak" in row
+                        else ""
+                    ),
                     _where(row["where"]),
                 ]
                 for row in rows
                 if row["section"] == section
             ],
-            [24, 14, 10, 20, 20, 12],
+            [22, 13, 9, 18, 18, 9, 11],
         )
     return "\n".join(lines).rstrip() + "\n"
 

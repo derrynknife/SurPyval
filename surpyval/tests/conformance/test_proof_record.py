@@ -17,7 +17,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASES, fitted
-from surpyval.utils.maximum_check import MEASURES, measure_of
+from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -40,11 +40,12 @@ NAMES = {
     "S": [1, 1, 2, 2, 3, 3],
 }
 
-EXISTS = ("always", "tested", "when proven", "no", "not known")
+EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")
 PROVEN = ("yes", "some", "no")
 KEYS = {
     *("section", "models", "data", "measure", "exists", "exists_on"),
-    *("proven", "on", "where", "cases", "examples", "silent"),
+    *("proven", "on", "peak", "peak_on", "where"),
+    *("cases", "examples", "silent"),
 }
 
 
@@ -65,6 +66,16 @@ def _held_to(model, row):
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
         assert not verified, "the fit is proven, and not by the record"
+    if "peak" in row:
+        peak = model.maximum_check().status == "peak"
+        assert peak or row["peak"] != "yes", "a peak by the record alone"
+        assert not peak or row["peak"] != "no", "a peak, not by the record"
+    exists = model.maximum_exists
+    if row["exists"] == "depends":
+        assert (exists is False) == (
+            model.maximum == "local maximum"
+        ), f"the data decide it, and maximum_exists is {exists}"
+        return
     expected = {
         "always": True,
         "tested": True,
@@ -72,9 +83,9 @@ def _held_to(model, row):
         "no": False,
         "not known": None,
     }[row["exists"]]
-    assert model.maximum_exists is expected, (
+    assert exists is expected, (
         f"does a best answer exist: {row['exists']!r} by the record, and "
-        f"maximum_exists is {model.maximum_exists}"
+        f"maximum_exists is {exists}"
     )
 
 
@@ -116,6 +127,19 @@ def test_a_row_that_is_out_of_date_fails(wrong, why):
         _held_to(model, {**ROW_OF["Weibull"], **wrong})
 
 
+def test_what_the_data_decide_is_held_to_the_fit():
+    row = ROW_OF["Weibull[offset]"]
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
+    model = sp.Weibull.fit(x, offset=True)
+    assert model.maximum_exists is False
+    _held_to(model, row)
+    with pytest.raises(AssertionError, match="by the record alone"):
+        _held_to(model, {**row, "peak": "yes"})
+    model._proof = MaximumCheck.peak(1e-4, exists=False)
+    with pytest.raises(AssertionError, match="not by the record"):
+        _held_to(model, row)
+
+
 def test_a_proof_that_is_lost_fails():
     model = sp.Weibull.fit(NAMES["X"])
     model.maximum, model.maximum_gap = "not proven", None
@@ -138,11 +162,15 @@ def test_a_row_is_whole(row):
     assert row["exists"] in EXISTS and row["proven"] in PROVEN
     # "on some data" says which
     assert row["proven"] != "some" or row.get("on")
+    # a peak is asked of where there can be no best answer
+    assert ("peak" in row) == (row["exists"] in ("depends", "no"))
+    assert row.get("peak", "no") in PROVEN
+    assert row.get("peak") != "some" or row.get("peak_on")
     # a proof is of a maximum that exists
     if row["proven"] != "no":
         assert row["exists"] in ("always", "tested", "when proven")
     # a claim has its argument, and it is there to read
-    claims = row["proven"] != "no" or row["exists"] in EXISTS[:4]
+    claims = row["proven"] != "no" or row["exists"] != "not known"
     assert row["where"] or not claims, "where is the argument?"
     for place in row["where"]:
         if place.endswith(".py"):

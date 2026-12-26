@@ -562,6 +562,10 @@ table. Then change the row, and write the page again:
 
     python scripts/proof_record.py
 
+``PROOFS`` and the record are in the same groups, one for each kind of model.
+Add at the end of a group, so that branches merge. The page itself is never
+merged by hand: after a merge, run the script again.
+
 Mutation testing
 ----------------
 
