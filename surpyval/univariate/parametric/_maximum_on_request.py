@@ -99,6 +99,57 @@ def shown(
     return Shown(said.exists, None, said.reason)
 
 
+def better_start(dist: Any, surv_data: Any, value: float) -> Any | None:
+    """The parameters of a member that is more likely, by more than 1e-6,
+    than a fit whose log-likelihood is ``value``, with every parameter free
+    and no option: the best at a few shapes, as the likelihood can have a
+    peak at more than one. ``None`` where there is none, or for a family or
+    data that no proof here covers."""
+    data = _scaled_rows(dist, surv_data)
+    if data is None:
+        return None
+    best, params = _with_a_proof()[type(dist).__name__].best_seen(data)
+    if not (best > value + 1e-6 and np.all(np.isfinite(params))):
+        return None
+    return params if type(dist).__name__[0] == "G" or min(params) > 0 else None
+
+
+def has_one(dist: Any, surv_data: Any) -> bool:
+    """Whether data are proven to have a maximum, of a fit with every
+    parameter free and no option (:func:`shown` has the families)."""
+    proof = _with_a_proof().get(type(dist).__name__)
+    if proof is None or _scaled_rows(dist, surv_data) is None:
+        return False
+    from ._maximum_exists import failure_ranges
+
+    return bool(proof.exists_on(*failure_ranges(dist, surv_data)))
+
+
+def _with_a_proof() -> dict[str, Any]:
+    from . import _expo_weibull_maximum, _generalized_gamma_censored
+
+    return {
+        "GeneralizedGamma_": _generalized_gamma_censored,
+        "ExpoWeibull_": _expo_weibull_maximum,
+    }
+
+
+def _scaled_rows(dist: Any, surv_data: Any) -> Any | None:
+    """The rows on the scaled log ages where a proof here is for them:
+    without windows, and with no age that explains them all."""
+    from ._maximum_exists import _known_ages, failure_ranges, meeting_time
+    from ._shape_profile import scaled
+
+    if type(dist).__name__ not in _with_a_proof():
+        return None
+    if np.any(np.isfinite(np.asarray(surv_data.t))):
+        return None
+    rows = failure_ranges(dist, surv_data)
+    if not _known_ages(rows) or meeting_time(rows) is not None:
+        return None
+    return scaled(*rows)
+
+
 def _of_a_beta4(unbounded: Any, dist: Any, surv_data: Any) -> Shown | None:
     from ._maximum_exists import failure_ranges
 

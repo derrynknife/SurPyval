@@ -607,6 +607,24 @@ def _looked(rows: Rows, start: tuple, wide: bool, down: bool) -> Shapes:
     return _path(rows, lam, start, RADIUS)
 
 
+def best_seen(data: Scaled) -> tuple[float, tuple[float, float, float]]:
+    """The best member at 9 shapes, a start for a search: its log-likelihood
+    on the ages, less rounding, and its ``(alpha, beta, mu)``. (Shapes whose
+    own search takes long are left where they are.)"""
+    rows = data.rows
+    y = np.concatenate([rows.x, rows.r, rows.l, rows.s, rows.e])
+    lam = np.array([0.0, -3.0, -1.5, 1.5, 3.0, 5.0, 9.0, 16.0, 40.0])
+    with np.errstate(all="ignore"):
+        middle = np.array([float(np.mean(y))])
+        first = climb(LAW, rows, lam[:1], np.ones(1), middle)
+        rho, a = np.repeat(first.rho, 9), np.repeat(first.a, 9)
+        top = climb(LAW, rows, lam, rho, a, 20)
+        low = or_less(top.value - top.error)
+    i = int(np.argmax(low))
+    at = float(lam[i]), float(top.rho[i]), float(top.a[i])
+    return data.on_the_ages(float(low[i])), params(data, at)
+
+
 def exists(data: Scaled, fit: Any = None) -> Verdict:
     """Whether an ExpoWeibull has a maximum likelihood on ``data``, whose
     rows no one age explains, and which are not all left or right censored

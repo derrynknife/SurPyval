@@ -208,6 +208,22 @@ def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
     return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
 
 
+#: The same, of a search that ran off where there is a maximum.
+_STOPPED_SHORT = (
+    "These data are proven to have a maximum, and the search stopped short of "
+    "it, where the likelihood is nearly level towards a limit of the family"
+)
+
+
+def _ran_off_all_the_same(results: dict) -> bool:
+    """Whether the search says that a parameter ran off, which is then taken
+    out of its ``results``."""
+    names = ("_runaway", "_falling_to_0", "_placed", "_runaway_limits")
+    found = any([bool(results.pop(name, False)) for name in names])
+    results.pop("_runaway_by_limit", None)
+    return found
+
+
 def _running_off(
     results: dict, x: npt.ArrayLike, free_offset: bool
 ) -> tuple[list, list]:
@@ -1029,6 +1045,9 @@ turnbull_estimator, hr
                 results = self._searched_again(
                     model, results, fixed, from_start
                 )
+                results = self._from_a_better_member(
+                    model, results, from_start, (offset, zi, lfp, fixed)
+                )
             else:
                 model.fitting_info = fitting_info
 
@@ -1077,10 +1096,20 @@ turnbull_estimator, hr
         none_above = self._refuse_without_a_peak(
             surv_data, results, maximum, plain and hr == 1
         )
+        # (a search that ran off on data proven to have a maximum did not
+        # find that there is none: it stopped short of it)
+        has_one = self._proven_to_have_one(surv_data, plain and hr == 1)
+        short = has_one and _ran_off_all_the_same(results)
+        warning, unverified, reason = (
+            (None, True, _STOPPED_SHORT)
+            if short
+            else (warning, unverified, reason)
+        )
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
             seeks
+            and not has_one
             and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
@@ -1349,6 +1378,49 @@ turnbull_estimator, hr
             out.append(vector)
         return out
 
+    def _from_a_better_member(
+        self,
+        model: Parametric,
+        results: dict,
+        from_start: Callable[[Any], tuple[dict, dict]],
+        options: tuple,
+    ) -> dict:
+        """``results`` of a maximum-likelihood fit without ``options``, or
+        those of one more search from a member that is more likely than they
+        are: the likelihood of a family with a shape beside its place and
+        spread can have more than one peak. (Not in a bootstrap's refits,
+        which start from the fit.)"""
+        from ._maximum_on_request import better_start
+
+        reached = float(results.get("_neg_ll", np.inf))
+        plain = model.method == "MLE" and model.hr == 1 and not any(options)
+        if (
+            not plain
+            or results.get("_proven")
+            or estimates_only_active()
+            or not np.isfinite(reached)
+        ):
+            return results
+        start = better_start(self, model.surv_data, -reached)
+        if start is None:
+            return results
+        with ignoring_warnings():
+            found, info = from_start(start)
+        if not float(found.get("_neg_ll", np.inf)) < reached:
+            return results
+        return self._better_fit(model, results, found, info)
+
+    def _proven_to_have_one(
+        self, surv_data: SurpyvalData, plain: bool
+    ) -> bool:
+        """Whether data are proven to have a maximum, for a ``plain`` fit, with
+        every parameter free (not worked out for a bootstrap's refits)."""
+        from ._maximum_on_request import has_one
+
+        if not plain or estimates_only_active():
+            return False
+        return has_one(self, surv_data)
+
     @staticmethod
     def _better_fit(
         model: Parametric, results: dict, alt: dict, alt_info: dict
@@ -1411,6 +1483,9 @@ turnbull_estimator, hr
         maximum that the rows are known to have, which only a ``plain`` fit
         is asked for (``_truncated_maximum.far_out``)."""
         search = "The maximum-likelihood search"
+        if unverified and reason == _STOPPED_SHORT:
+            warn_unverified(search, known=reason)
+            return
         if unverified:
             known = far_out(self, surv_data) if plain else {}
             warn_unverified(search, reason, **known)

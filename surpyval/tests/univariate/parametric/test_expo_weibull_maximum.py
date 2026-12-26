@@ -371,3 +371,19 @@ def test_data_without_a_maximum_are_refused():
     law = best_cut_off_law(sp.SurpyvalData(x), True, sides=(-1,))
     assert law.log_likelihood == pytest.approx(power)
     assert searched(sp.SurpyvalData(x), 0) < power
+
+
+def test_none_is_not_said_where_there_is_one():
+    """Sixty units, 18 still running at one age. The best member is above the
+    power law that the family tends to by 3e-7 only. The search ran off
+    towards it, and the fit said "No finite maximum"."""
+    rng = np.random.default_rng([20261240, 197])
+    x = rng.weibull(1.5, 60) * 10
+    end = np.quantile(x, 0.7)
+    data = np.minimum(x, end), (x > end).astype(int)
+    with pytest.warns(UserWarning) as said:
+        model = EW.fit(data[0], c=data[1])
+    assert model.maximum == "unverified" and len(said) == 1
+    assert "proven to have a maximum, and the search stopped" in str(
+        said[0].message
+    )

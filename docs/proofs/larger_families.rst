@@ -272,6 +272,16 @@ and -4.25265 (densities do not enter), and the best limit law's is -4.26319, whi
 is what remains as :math:`Q` grows. So there is a peak on either side of 1.4. The
 numbers are bounds by Lemma 2, to the digits given.
 
+*What is proven of their number.* At each shape there is one peak (Lemma 1), so the
+peaks of the log-likelihood are those of :math:`\Lambda`, a function of the shape alone.
+By Theorem 4 below :math:`\Lambda'' \le N c''` in :math:`k`. So a peak that stands
+:math:`\delta` above a valley is at least :math:`\sqrt{2 \delta / (N \max c'')}` from
+it, with the largest :math:`c''` between the two: at the valley the slope is 0, and
+from there :math:`\Lambda` rises by at most :math:`N \max c'' \, (k - k_0)^2 / 2`.
+On a closed range of shapes there are finitely many, or :math:`\Lambda` is constant: it
+is analytic, as the best place and spread are where a strictly concave analytic function
+has the slope 0. The same holds for the ExpoWeibull by Theorems 8 and 9.
+
 *Two can be equally good.* On ages whose logs lie evenly about a middle,
 :math:`Q` and :math:`-Q` are equally likely, so a best answer with
 :math:`Q \ne 0` has a twin. There are such data: 5 failures at each of 1/2 and 2, one

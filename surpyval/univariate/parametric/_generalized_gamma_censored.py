@@ -634,6 +634,27 @@ def _first_look(rows: Rows, cuts: tuple, first: tuple) -> Shapes:
     return out
 
 
+def best_seen(data: Scaled) -> tuple[float, tuple[float, float, float]]:
+    """The best member at 13 shapes, a start for a search: its log-likelihood
+    on the ages, less rounding, and its ``(mu, sigma, Q)``. (Shapes whose own
+    search takes long are left where they are.)"""
+    rows = data.rows
+    size = np.array([1.7, 2.6, 3.8, 5.5])
+    Q = np.r_[-size, size]
+    with np.errstate(all="ignore"):
+        best, at = _quick_look(rows)
+        n = len(Q)
+        rho, a = _moved(
+            np.full(n, at[0]), np.full(n, at[1]), np.full(n, at[2]), Q
+        )
+        top = climb(_LAW, rows, Q, rho, a, 20)
+        low = or_less(top.value - top.error)
+    i = int(np.argmax(low))
+    if low[i] > best:
+        best, at = float(low[i]), (Q[i], float(top.rho[i]), float(top.a[i]))
+    return data.on_the_ages(best), parameters(data, at)
+
+
 def _second_look(rows: Rows, s: Shapes, sign: float, cuts: tuple) -> Shapes:
     """``s`` with shapes further out on the side of ``sign``, and three
     rounds of the shapes halfway to the neighbours of the best."""

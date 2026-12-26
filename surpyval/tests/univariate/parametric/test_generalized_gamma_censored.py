@@ -335,6 +335,23 @@ def test_no_rise_is_refused(dist):
         dist.fit(x, c=[-1, -1, 1, -1, 1, 1])
 
 
+def test_a_fit_ends_at_the_higher_of_two_peaks():
+    """It ended at the one near ``Q = -0.54``, 0.9 lower."""
+    x = [1.251, 0.178, 0.196, 0.118, 6.853, 0.885, 2.369, 0.492, 1.956]
+    x += [1.627, 0.28]
+    n = [5, 8, 7, 1, 1, 8, 6, 4, 3, 2, 4]
+    model = GG.fit(x, n=n)
+    assert model.params[2] == pytest.approx(-2.743, abs=1e-3)
+    assert model.maximum == "verified"
+    data = sp.SurpyvalData(x, n=n)
+    lower = minimize(
+        lambda v: -log_likelihood(data, v[0], np.exp(v[1]), -0.54),
+        [np.mean(np.log(x)), 0.0],
+        method="Nelder-Mead",
+    )
+    assert model.log_likelihood + lower.fun == pytest.approx(0.9, abs=0.1)
+
+
 @pytest.mark.parametrize("dist", [GG, sp.GeneralizedF, sp.ExpoWeibull])
 def test_one_age_has_a_level_best(dist):
     """Units only seen to have failed by an age, or to have lasted past it:
