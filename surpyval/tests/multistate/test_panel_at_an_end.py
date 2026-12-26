@@ -264,3 +264,98 @@ def test_the_furthest_chance_of_a_move_no_one_made():
     a, b = a[keep], b[keep]
     chance = 1 - (b * np.exp(-3 * a) - a * np.exp(-3 * b)) / (b - a)
     assert np.ravel(got)[0] == pytest.approx(np.max(chance), rel=1e-6)
+
+
+def _at_1(name, x, s, i, **kwargs):
+    """The fit whose parameter ``name`` is 1, and the checks of it."""
+    model = _fit(x, s, i, match=f"{name}' is 1, the end", **kwargs)
+    assert model.maximum == "not proven"
+    assert model._at_edge == {name: 1.0}
+    assert model.params[model.parameter_names.index(name)] == 1.0
+    with pytest.warns(RuntimeWarning, match="method='lr'"):
+        assert np.isnan(model.param_cb(name)).all()
+    return model
+
+
+def test_a_state_that_is_always_read_as_another():
+    # No visit reads "worn": it is always read as "ok".
+    x, s, i = _visits(1, units=200)
+    s = np.where(s == 1, 0, s)
+    name = "worn recorded as ok: probability"
+    model = _at_1(name, x, s, i, misclassification=[("worn", "ok")])
+
+    def least(f):
+        return min(
+            minimize(
+                lambda q: _nll([q[0], q[1], 0.0, f], s, i),
+                start,
+                method="L-BFGS-B",
+                bounds=[(1e-6, 20.0)] * 2,
+                options={"ftol": 1e-14, "gtol": 1e-8},
+            ).fun
+            for start in ([0.3, 0.3], [0.1, 1.0], [1.0, 0.1])
+        )
+
+    assert least(1.0) == pytest.approx(model.neg_ll(), abs=1e-6)
+    low, high = model.param_cb(name, method="lr")
+    assert high == 1.0
+    assert 2 * (least(low) - model.neg_ll()) == pytest.approx(CRIT, abs=2e-4)
+
+
+def test_every_unit_starts_in_the_second_state():
+    # (they recover, so that the visits tell of "ok" as well. It was
+    # "unverified": the slope off the end had lost its last digits to 1 - p.)
+    rng = np.random.default_rng([64, 2])
+    Q = np.array([[-0.3, 0.3, 0.0], [0.4, -0.6, 0.2], [0.0, 0.0, 0.0]])
+    P = expm(Q)
+    x, s, i = [], [], []
+    for unit in range(60):
+        state = 1
+        for t in range(6):
+            x.append(float(t)), s.append(state), i.append(unit)
+            if state == 2:
+                break
+            state = int(rng.choice(3, p=P[state]))
+    label = np.array(STATES)[s]
+    given = dict(
+        transitions=[*MOVES, ("worn", "ok")],
+        misclassification={("ok", "worn"): 0.05},
+    )
+    with pytest.warns(UserWarning, match="is 1, the end") as said:
+        model = PanelMultiState.fit(
+            x, label, i, initial_probabilities="estimate", **given
+        )
+    assert len(said) == 1 and model.maximum == "not proven"
+    assert model._at_edge == {"worn: initial probability": 1.0}
+    # the fit that is told so
+    told = PanelMultiState.fit(
+        x, label, i, initial_probabilities=[0.0, 1.0, 0.0], **given
+    )
+    assert model.params[:3] == pytest.approx(told.params, rel=1e-6)
+    assert model.neg_ll() == pytest.approx(told.neg_ll(), abs=1e-9)
+    low, high = model.param_cb("worn: initial probability", method="lr")
+    assert 0 < low < 1 and high == 1.0
+
+
+@pytest.mark.parametrize("far", [5.0, 40.0, 100.0])
+def test_a_derivative_keeps_its_digits_beside_1(far):
+    # p = 1 / (1 + exp(-far) + exp(-far - 1)) by its own logit: p (1 - p),
+    # with 1 - p from the others
+    others = np.exp(-far) * (1 + np.exp(-1.0))
+    p = 1.0 / (1.0 + others)
+    want = p * p * others
+    hidden = PanelMultiState.fit(
+        [0.0, 1.0, 2.0] * 3,
+        ["a", "b", "c", "a", "a", "b", "b", "c", "c"],
+        np.repeat([1, 2, 3], 3),
+        transitions=[("a", "b"), ("b", "c")],
+        misclassification={("a", "b"): 0.1},
+    )._hidden
+    hidden.n_e = 2
+    hidden.pairs, hidden.held = [(0, 1), (0, 2)], np.full(2, np.nan)
+    hidden._rows = [(0, [], [0, 1], np.array([0, 1]))]
+    _, dE = hidden.emission(np.array([far, -1.0]))
+    assert dE[0, 0, 1] == pytest.approx(want, rel=1e-12, abs=0)
+    hidden.n_pi, hidden.initial_free = 2, np.array([0, 1, 2])
+    _, dpi = hidden.initial(np.array([far, -1.0]))
+    assert dpi[0, 1] == pytest.approx(want, rel=1e-12, abs=0)
