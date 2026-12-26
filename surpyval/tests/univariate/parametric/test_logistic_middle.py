@@ -8,7 +8,7 @@ the curvature of ``log_sf`` there was 0 and not 1/4."""
 import autograd.numpy as anp
 import numpy as np
 import pytest
-from autograd import elementwise_grad, grad, hessian, make_jvp
+from autograd import elementwise_grad, grad, hessian, make_jvp, make_vjp
 
 import surpyval as sp
 from surpyval.univariate.parametric import parametric
@@ -29,6 +29,18 @@ def test_the_value_is_the_formulas_to_the_last_bit():
     want = np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
     np.testing.assert_array_equal(softplus(z), want)
     assert softplus(0.0) == np.log(2.0)
+
+
+def test_its_slope_is_what_it_was_to_the_last_bit():
+    # The searches of a GeneralizedF near its limit turn on those bits
+    def formula(z):
+        return anp.maximum(z, 0.0) + anp.log1p(anp.exp(-anp.abs(z)))
+
+    rng = np.random.default_rng(2364)
+    z, g = np.r_[Z, rng.normal(size=5000) * 30], rng.normal(size=5000 + 18)
+    np.testing.assert_array_equal(
+        make_vjp(softplus)(z)[0](g), make_vjp(formula)(z)[0](g)
+    )
 
 
 def test_its_derivatives():

@@ -21,7 +21,6 @@ import autograd.numpy as np
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
-from scipy.special import expit as _sc_expit
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
 from surpyval.utils import normal as norm
@@ -137,13 +136,33 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
 
 
 @primitive
-def _logistic(z: Boxable) -> Boxable:
-    """The logistic function, ``1 / (1 + exp(-z))``."""
-    return _sc_expit(z)
+def _logistic_times(g: Boxable, z: Boxable) -> Boxable:
+    """``g`` times the logistic function of ``z``, step for step as autograd
+    took it from the formula of :func:`softplus`, whose derivative it is: the
+    searches of a GeneralizedF beside its limit, where the terms are 1e8
+    times their sum, end elsewhere if its last bits change."""
+    size = np.abs(z)
+    e = np.exp(-size)
+    whole = g * np.where(z > 0, 1.0, np.where(z == 0, 0.5, 0.0))
+    # (z over its size, and not its sign, which rounds otherwise)
+    return whole - g / (1.0 + e) * e * z / np.where(size > 0, size, 1.0)
 
 
-defvjp(_logistic, lambda ans, z: lambda g: g * ans * _logistic(-z))
-defjvp(_logistic, lambda g, ans, z: g * ans * _logistic(-z))
+def _logistic_slope(z: Boxable) -> Boxable:
+    """The slope of the logistic function."""
+    return _logistic_times(_logistic_times(1.0, z), -z)
+
+
+defvjp(
+    _logistic_times,
+    lambda ans, g, z: lambda h: _logistic_times(h, z),
+    lambda ans, g, z: lambda h: h * g * _logistic_slope(z),
+)
+defjvp(
+    _logistic_times,
+    lambda h, ans, g, z: _logistic_times(h, z),
+    lambda h, ans, g, z: h * g * _logistic_slope(z),
+)
 
 
 @primitive
@@ -157,14 +176,14 @@ def softplus(z: Boxable) -> Boxable:
     Its derivative is that function, and is given to autograd: taken through
     the ``abs`` and the ``maximum`` of the formula the second derivative was
     0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
-    law (#2364).
+    law, and lost its digits beside it (#2364).
     """
     return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
 
 
 # (forward mode too, which the bounds take their gradients by)
-defvjp(softplus, lambda ans, z: lambda g: g * _logistic(z))
-defjvp(softplus, lambda g, ans, z: g * _logistic(z))
+defvjp(softplus, lambda ans, z: lambda g: _logistic_times(g, z))
+defjvp(softplus, lambda g, ans, z: _logistic_times(g, z))
 
 
 @primitive
