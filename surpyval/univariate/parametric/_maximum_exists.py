@@ -830,7 +830,8 @@ def _limited_share_to_the_end(
     """A limited share of a Beta with no exact failure, where some unit is
     only known to have failed by 1, or after an age. In the limit a law has
     one step, or the same share failed at every age inside and all of the
-    units by 1. Nothing is refused: the fit has to beat the best of both."""
+    units by 1. The rows alone refuse nothing here: the fit has to beat the
+    best of both, and there is no best member known where it does not."""
     from ._fit_inputs import _row_sets
 
     start, end, c = _row_sets(surv_data)
