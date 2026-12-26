@@ -34,5 +34,5 @@
      - Not known. With covariates, *none* where they separate the items or explain every time between failures
      - Open (``ProportionalIntensityG1Renewal``: argued where the regression of the times between failures is)
    * - Panel counts
-     - Not known
-     - Open
+     - Nothing without covariates. With them, no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. *Exact.*
+     - Proven

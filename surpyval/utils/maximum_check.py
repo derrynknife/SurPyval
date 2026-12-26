@@ -114,7 +114,51 @@ _REGRESSION: tuple[ProofEntry, ...] = ()
 _FRAILTY: tuple[ProofEntry, ...] = ()
 
 # -- non-parametric
-_NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
+_CURVES = "surpyval.univariate.nonparametric._existence"
+_NON_PARAMETRIC: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "NonParametric",
+        exists=f"{_CURVES}:curve_exists",
+        theorem=f"{_CURVES}:curve_theorem",
+    ),
+    ProofEntry(
+        "CompetingRisks",
+        exists=f"{_CURVES}:incidence_exists",
+        theorem=f"{_CURVES}:incidence_theorem",
+    ),
+    ProofEntry(
+        "MultiState",
+        exists=f"{_CURVES}:always",
+        theorem=f"{_CURVES}:states_theorem",
+    ),
+    ProofEntry(
+        "BivariateTurnbullModel",
+        exists=f"{_CURVES}:always",
+        theorem=f"{_CURVES}:pair_theorem",
+    ),
+    ProofEntry(
+        "PanelCountMCF",
+        exists=f"{_CURVES}:always",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "PanelCountRegression",
+        exists=f"{_CURVES}:panel_regression_exists",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountMCF",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountRegression",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+)
 
 # -- recurrent events
 _RECURRENT: tuple[ProofEntry, ...] = (

@@ -30,11 +30,17 @@
    * - ``GammaProcess``, ``DestructiveDegradation``, joint models
      - Not known; some data have *none*
      - Open
-   * - ``Turnbull``
-     - Not known
-     - Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)
-   * - ``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula
-     - Nothing: they are not found by a search
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data
+     - Nothing without truncation. With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit reached. *Exact.*
+     - Proven
+   * - ``Turnbull`` in the same way, truncated on both sides
+     - Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact.* With censoring: enough conditions only, as the counts can decide
+     - Proven for failures alone; with censoring open, and there can be two peaks
+   * - ``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units
+     - At no time does every unit being watched fail while another enters then or later (``MultiState``: nothing). *Exact.*
+     - Proven
+   * - ``NelsonAalen`` and the other estimates by a formula
+     - Nothing: they are not found by a search, and maximise no likelihood
      - --
    * - ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``
      - Not known

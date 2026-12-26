@@ -63,7 +63,7 @@ function has no peak below its highest value. Halfway between two best answers
 each term. The logarithm is strictly concave, so :math:`(A p)_i` is the same at
 both. Masses that share all of them share :math:`\ell`. :math:`\blacksquare`
 
-**Theorem 3 (the fit in hand).** *Let* :math:`p` *be any masses with*
+**Theorem 3.** (The fit in hand.) *Let* :math:`p` *be any masses with*
 :math:`\ell(p) > -\infty` *and* :math:`G_k = \sum_i n_i A_{ik} / (A p)_i`. *Then
 for every distribution* :math:`P`
 
@@ -80,7 +80,7 @@ N`, so the right side is at least 0. If it is 0, :math:`p` is a best answer. If
 :math:`G_k > N`, moving a little mass to :math:`k` raises :math:`\ell` at the
 rate :math:`G_k - N`, and :math:`p` is not one. :math:`\blacksquare`
 
-**Theorem 4 (convergence).** *Let* :math:`p^0` *have every mass above 0, and*
+**Theorem 4.** (Convergence.) *Let* :math:`p^0` *have every mass above 0, and*
 :math:`p^{t+1}_k = p^t_k G_k(p^t) / N` *(the EM, or self-consistency,
 algorithm). Then* :math:`\ell(p^t)` *never falls, and for every best answer*
 :math:`p^*`
@@ -122,7 +122,7 @@ Multiply by :math:`p^*_k` and add over :math:`k`: with :math:`d_t = \sum_k p^*_k
 Add this over the first :math:`t + 1` steps. The left sides add to at most
 :math:`d_0`, and the last shortfall is the least. :math:`\blacksquare`
 
-**Theorem 5 (one lifetime).** *Without truncation the masses of* ``Turnbull``'s
+**Theorem 5.** (One lifetime.) *Without truncation the masses of* ``Turnbull``'s
 *innermost intervals are the same at every best answer.*
 
 *Proof.* Number the intervals in their order and let :math:`F_k` be the mass of
@@ -146,7 +146,7 @@ inequalities, which the package examines as such.
 Exact formulas
 --------------
 
-**Theorem 6 (Kaplan-Meier).** *The rows are failures at known times and running
+**Theorem 6.** (Kaplan-Meier.) *The rows are failures at known times and running
 units, some first watched at an entry time* :math:`e_i`, *whose likelihood is
 that of its record given survival past* :math:`e_i`. *Let the failure times be*
 :math:`x_1 < \dots < x_m`, *with* :math:`d_j` *failures and* :math:`r_j` *units
@@ -193,7 +193,7 @@ is :math:`\sum_{l < d} 1 / (r - l) \le \sum_{l < d} \log \frac{r - l}{r - l -
 1}`, with :math:`\log \frac{s}{s - 1} > \frac{1}{s}`, and the right side adds to
 :math:`\log \frac{r}{r - d}`.)
 
-**Theorem 7 (Aalen-Johansen).** *With the failures split by cause,*
+**Theorem 7.** (Aalen-Johansen.) *With the failures split by cause,*
 :math:`d_{jk}` *of cause* :math:`k`, *the same holds of the pair of the time and
 the cause, with the shares* :math:`h_{jk} = d_{jk} / r_j`: *the cumulative
 incidences are a best answer, under the condition of Theorem 6.*
@@ -203,7 +203,7 @@ h_{jk})^{r_j - d_j}`. By :math:`\log x \le x - 1`, applied to each share over it
 best value, a product :math:`\prod_k h_k^{d_k}` with shares that add to 1 is
 highest at :math:`h_k = d_k / \sum_l d_l`. :math:`\blacksquare`
 
-**Theorem 8 (several states).** *For spells in the states of a Markov process,
+**Theorem 8.** (Several states.) *For spells in the states of a Markov process,
 each given the state that it was entered in, the Aalen-Johansen transition
 probabilities are always a best answer.*
 
@@ -245,7 +245,7 @@ Existence
 A set :math:`A` of pieces is *closed* if every row whose window meets :math:`A`
 has a support that meets :math:`A`.
 
-**Theorem 9 (enough, for any censoring and any windows).** *If every closed set
+**Theorem 9.** (Enough, for any censoring and any windows.) *If every closed set
 that is not empty meets every window, there is a best answer. The masses with*
 :math:`\ell(p) \ge c` *and sum 1 are then, for each* :math:`c`, *a closed set on
 which every window has a mass above some number above 0.*
@@ -260,7 +260,7 @@ continuous, so :math:`\ell(p^*) \ge c`. A window's mass cannot come close to 0
 on the set, or a sequence would show a limit with none. A continuous function has
 a highest value on a closed and bounded set. :math:`\blacksquare`
 
-**Theorem 10 (windows open on one side: exact).** *Let every window run to the
+**Theorem 10.** (Windows open on one side: exact.) *Let every window run to the
 last piece (late entry), from* :math:`w_i`, *with the support from*
 :math:`a_i` *to* :math:`b_i`. *Let* :math:`w^*` *be the last* :math:`w_i` *and*
 :math:`a^*` *the last* :math:`a_i`. *Call a piece* :math:`k < w^*` *a* gap *if
@@ -312,7 +312,7 @@ With exact failures and running units alone this is Theorem 6's condition: a
 running unit's support reaches the last piece, so the row in question is a
 failure, at a time at which all being watched failed.
 
-**Theorem 11 (exact failures, any windows; Vardi 1985, Wang 1991).** *Let every
+**Theorem 11.** (Exact failures, any windows; Vardi 1985, Wang 1991.) *Let every
 support be one piece. Join two pieces if some window holds both, and call the
 pieces joined, directly or through others, a* block. *There is a best answer
 exactly when, in every block, every closed set that is not empty meets every
@@ -351,7 +351,7 @@ answers :math:`\ell` is linear, so their :math:`\theta` differ by a constant on
 each window, and so on the block: they are the same distribution.
 :math:`\blacksquare`
 
-**Theorem 12 (leaving out what decides nothing).** *Make new rows and pieces from
+**Theorem 12.** (Leaving out what decides nothing.) *Make new rows and pieces from
 the old by any number of these steps:*
 
 - *(a) leave out a row whose support is its window, and then the pieces inside
@@ -411,7 +411,7 @@ The smallest case of (iv): one unit that could only have been seen failing in th
 first period, and one that failed in the second and could have been seen in both.
 The second wants no mass in the first period and the first unit needs some.
 
-**Theorem 13 (closed windows with censoring: the counts can decide).** *Take four
+**Theorem 13.** (Closed windows with censoring: the counts can decide.) *Take four
 pieces and four kinds of rows, with the counts* :math:`1, 1, v, 4`: *support 1 in
 the window 1 to 4; support 2 to 3 in the window 1 to 4; support 1 in the window 1
 to 2; support 4 in the window 3 to 4. With* :math:`v = 1` *there is no best
@@ -464,7 +464,7 @@ is a highest. :math:`\blacksquare`
 How many peaks, and the fit in hand
 -----------------------------------
 
-**Theorem 14 (windows open on one side, any censoring).** *(i) Allowed masses
+**Theorem 14.** (Windows open on one side, any censoring.) *(i) Allowed masses
 with no* :math:`D_k > 0`, *and* :math:`D_k = 0` *where* :math:`p_k > 0`, *are a
 best answer. So every peak is one. (ii) Let* :math:`c_k` *be the count of the rows with* :math:`w_i \le
 k < a_i`, *which are known to have outlived* :math:`k`. *For any numbers*
@@ -531,7 +531,7 @@ are the distributions that share :math:`s_i` for every row and :math:`\sum_k c_k
 u_k`. There is only one exactly when no other distribution does. No simpler
 condition on the data is known, but for Theorem 5 and the gaps of Theorem 10.
 
-**Theorem 15 (exact failures, any windows).** *Every peak is a best answer. In one
+**Theorem 15.** (Exact failures, any windows.) *Every peak is a best answer. In one
 block let* :math:`p` *have every mass above 0,* :math:`q_{ik} = p_k / p(W_i)`
 *for* :math:`k \in W_i`, *and let* :math:`\phi_k = \sum_{j \le k} (d_j - \sum_i
 n_i q_{ij})` *for* :math:`k < K`. *For each such* :math:`k` *choose a row*
@@ -568,7 +568,7 @@ a term :math:`\sum_k q' \log(q' / q)` is at most :math:`\sum_k (q' - q)^2 / q`.
 For a :math:`k` that takes the moves :math:`x` and :math:`y`, :math:`(x + y)^2
 \le 2 x^2 + 2 y^2`. Adding up gives the bound. :math:`\blacksquare`
 
-**Theorem 16 (closed windows with censoring: two peaks).** *Take four pieces and
+**Theorem 16.** (Closed windows with censoring: two peaks.) *Take four pieces and
 19 units: 6 with support 4 and 7 with support 3 to 4, both in the window 2 to 4;
 4 with support 2 to 3 in the window 1 to 4; 2 with support 1 to 2 in the window 1
 to 3. The masses* :math:`(\frac14, 0, \frac14, \frac12)` *are a peak, and*
@@ -586,7 +586,7 @@ is better. Its likelihood is :math:`(\frac23)^6 (\frac14)^4 (\frac12)^2 = 8.57
 ``Turnbull`` ends at the first. The most peaks that such data can have is not
 known.
 
-**Theorem 17 (convergence).** *Let the condition of Theorem 9 hold, and let every
+**Theorem 17.** (Convergence.) *Let the condition of Theorem 9 hold, and let every
 window be open on the same side, or every support be one piece. Let* :math:`p^0`
 *have every mass above 0, and with* :math:`M = \sum_i n_i / p(W_i)` *let*
 :math:`p^{t+1}_k = p^t_k (1 + D_k(p^t) / M(p^t))`, *the EM with truncation. Then*
@@ -685,7 +685,7 @@ every :math:`R_k > 0`, :math:`\ell \to -\infty` as any step grows. So the
 :math:`\ell` is continuous with values in :math:`[-\infty, \infty)`.
 :math:`\blacksquare`
 
-**Theorem 19 (the fit in hand).** *Let* :math:`\delta` *be any steps with*
+**Theorem 19.** (The fit in hand.) *Let* :math:`\delta` *be any steps with*
 :math:`D_r = \sum_{k \in C_r} \delta_k > 0` *for each* :math:`r`, :math:`G_k =
 \sum_{r : k \in C_r} n_r / D_r`, *and* :math:`a \ge \max_k G_k / R_k`,
 :math:`a > 0`. *With* :math:`E = \sum_r n_r`, *for every* :math:`\delta'`
@@ -752,7 +752,7 @@ z_i` (with a term for each inspection, for the pseudo-likelihood). Columns that
 the others and a constant give are left out: no :math:`d \ne 0` has :math:`d'
 z_i` the same for every unit.
 
-**Theorem 22 (existence: exact).** *Some unit counted an event. The best answers
+**Theorem 22.** (Existence: exact.) *Some unit counted an event. The best answers
 are a bounded set, not empty, unless there is a* :math:`d \ne 0` *such that for
 every inspection time* :math:`t`, *each unit that had counted an event by*
 :math:`t` *has* :math:`d' z` *at least as high as every unit inspected at*
@@ -798,7 +798,7 @@ with an event by :math:`t`, inspected at :math:`t`, and one inspected at :math:`
 :math:`t`, use its last inspection before it, by which it had an event.) As
 :math:`|d| = 1` this is a :math:`d` of the kind excluded. :math:`\blacksquare`
 
-**Theorem 23 (one height).** *In* :math:`\alpha_t = \log \Lambda(t)` *and*
+**Theorem 23.** (One height.) *In* :math:`\alpha_t = \log \Lambda(t)` *and*
 :math:`\beta` *both likelihoods are concave. So every peak is a best answer, and
 the highest value over all mean functions at a given* :math:`\beta`,
 :math:`P(\beta)`, *is concave.*
@@ -814,7 +814,7 @@ take the best :math:`\alpha` for each. :math:`\blacksquare`
 
 In the steps :math:`\delta` and :math:`\beta` together they are not concave.
 
-**Theorem 24 (the error of a slope).** *At a given* :math:`\beta` *let* :math:`m`
+**Theorem 24.** (The error of a slope.) *At a given* :math:`\beta` *let* :math:`m`
 *be the means (of each unit at its last inspection, or at each inspection for the
 pseudo-likelihood) under a mean function whose* :math:`\ell` *is at most*
 :math:`\epsilon` *below* :math:`P(\beta)`. *Then* :math:`g = \sum_i (N_i - m_i)
@@ -851,7 +851,7 @@ each term is at least :math:`\frac{3 (m^*_i - m_i)^2}{2 m^*_i + 4 m_i}`. With
 
 so :math:`X \le \frac23 \epsilon V + \sqrt{2 \epsilon Q}`. :math:`\blacksquare`
 
-**Theorem 25 (the fit in hand).** *Let there be* :math:`D` *covariates, in units
+**Theorem 25.** (The fit in hand.) *Let there be* :math:`D` *covariates, in units
 in which lengths are measured (the code takes standard errors). Let* :math:`c_0,
 \dots, c_D` *be directions of length 1,* :math:`\rho > 0`, *and* :math:`\hat
 \beta` *the fit. Let* :math:`g` *be the slope of Theorem 24 at* :math:`\hat\beta`

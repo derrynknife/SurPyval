@@ -171,7 +171,7 @@ def test_a_model_without_its_data_says_so(plugged):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.KaplanMeier.fit(X),
+        lambda: sp.NelsonAalen.fit(X),
     ],
 )
 def test_a_model_with_nothing_to_maximise_refuses(model):
