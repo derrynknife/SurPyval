@@ -87,8 +87,16 @@ Rounding: each row's bounds are widened by more than theirs, and each sum at
 the middle of a cell by 1e-12 of the sizes of its terms.
 
 Open: intervals, late entry (with it there can be two peaks), a limited share,
-zeros, held parameters, and the other families. No data have been found with
-two peaks here, but that there never are is not proven.
+zeros, held parameters, and the other families.
+
+How many peaks
+--------------
+With units still running before the first failure there is no limit to the
+number of peaks of a Weibull or a LogLogistic: for every ``K`` some data have
+``K``. Eight ages give a LogLogistic three, each just before the age of such a
+unit (``test_three_peaks_of_a_loglogistic``). For a LogNormal there is no limit
+with exact failures alone. For a Weibull or LogLogistic on exact failures alone
+it is not known, and no data with two are.
 """
 
 from __future__ import annotations

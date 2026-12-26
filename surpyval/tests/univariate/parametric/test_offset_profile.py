@@ -197,3 +197,49 @@ def test_what_is_not_covered():
     running = surv.SurpyvalData([1, 2, 3, 4.0], c=[0, 0, 1, 0])
     assert highest_peak(surv.LogNormal, running, hr=0.5) is None
     assert highest_peak(surv.Weibull, running, hr=0.5) is not None
+
+
+def test_three_peaks_of_a_loglogistic():
+    """Each is just before the age of a unit still running, and the
+    log-likelihood rises to it from both sides."""
+    running = [10.181100268, 10.13252981, 10.103915733, 7.40014956725]
+    failed = [13.8021217391, 15.9687957282, 10.5709704519, 18.2533957684]
+    x = running + failed + failed
+    c, n = [1] * 4 + [0] * 4 + [1] * 4, [6] * 4 + [1] * 4 + [5] * 4
+    data = surv.SurpyvalData(x, c=c, n=n)
+    found = highest_peak(surv.LogLogistic, data)
+    assert found.peaks == 3
+    assert found.gamma == pytest.approx(7.274978, abs=1e-5)
+    known = profile._read(surv.LogLogistic, data, 1.0)
+    with np.errstate(all="ignore"):
+        turns, _ = profile._cover(known.rows)
+    tops = []
+    for turn in (one for one in turns if one.peak):
+        s, t = profile._at_the_top(known.rows, turn)
+        gap, a, b = profile._from_chart(turn.chart, s, t)
+        gamma = known.first - known.unit * gap
+        params = known.back(a - b * np.log(known.unit), b)
+        # (the best law for offsets a little to either side)
+        there, *beside = (
+            minimize(
+                lambda p, g=g: float(
+                    surv.LogLogistic._neg_ll_func(
+                        data, *(np.abs(p) * params), g, 0.0, 1.0
+                    )
+                ),
+                [1.0, 1.0],
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-13},
+            ).fun
+            for g in (gamma, gamma - 5e-3, gamma + 5e-3)
+        )
+        assert there < min(beside)
+        tops.append(gamma)
+        # Only a fit at the highest is said to be next to it
+        fitted = highest_peak(surv.LogLogistic, data, (gamma, params))
+        assert (fitted.short_by is not None) == (len(tops) == 1) or (
+            gamma != pytest.approx(found.gamma)
+        )
+    np.testing.assert_allclose(
+        sorted(tops), [7.275, 10.132, 10.172], atol=6e-4
+    )
