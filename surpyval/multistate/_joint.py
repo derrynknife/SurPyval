@@ -418,6 +418,34 @@ _OF_SD = 1e-3
 _NEWTON_STEPS = 10
 
 
+def _exact_slope(
+    gradient: Callable[[Packer, npt.NDArray], npt.NDArray],
+    pack: Packer,
+    unit: npt.NDArray,
+    f: Callable[[npt.NDArray], float],
+) -> Callable[[npt.NDArray], npt.NDArray]:
+    """``gradient``'s slope of :func:`fit`'s objective ``f``, on the units
+    searched; central differences of ``f`` where it has none (a step past
+    what the model is defined at)."""
+    from surpyval.utils.warnings import ignoring_warnings
+
+    def slope(u: npt.NDArray) -> npt.NDArray:
+        try:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                g = gradient(pack, u * unit) * unit
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            g = np.full(u.size, np.nan)
+        if not np.all(np.isfinite(g)):
+            g = np.empty(u.size)
+            for j in range(u.size):
+                e = np.zeros(u.size)
+                e[j] = 6e-6 * max(1.0, abs(u[j]))
+                g[j] = (f(u + e) - f(u - e)) / (2.0 * e[j])
+        return g
+
+    return slope
+
+
 def fit(
     models: list,
     neg_ll: Callable[[list], float],
@@ -429,6 +457,7 @@ def fit(
     gtol: float = 1e-5,
     edge: Edge | None = None,
     steps: int | None = None,
+    gradient: Callable[[Packer, npt.NDArray], npt.NDArray] | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -488,7 +517,11 @@ def fit(
                 f,
                 theta0,
                 method="BFGS",
-                jac="3-point",
+                jac=(
+                    "3-point"
+                    if gradient is None
+                    else _exact_slope(gradient, pack, unit, f)
+                ),
                 options={"gtol": gtol, **most},
             )
         theta = res.x

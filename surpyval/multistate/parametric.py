@@ -669,6 +669,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             return within.neg_ll(every)
 
         neg_ll = of_these
+        slope = None
         edge = None
         if any(is_additive(m) for m in starts):
 
@@ -688,6 +689,9 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             what = f"The fit of {cls.__name__} to right-truncated units"
             whole = cls._truncated(lik, data, Z, fitters)
             neg_ll = whole.neg_ll
+            # (an additive hazard below 0 is taken as it is, which the
+            # way back does not: by differences)
+            slope = None if any(map(is_additive, starts)) else whole.gradient
             # (the first-passage grids planned at the starting values, and
             # again at the estimate, the search going on from there where
             # they moved)
@@ -699,6 +703,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 covariance=False,
                 central=True,
                 units=units,
+                gradient=slope,
             ).models
             again = whole.plan(starts)
             if len(again) != len(nodes) or any(
@@ -711,6 +716,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                     covariance=False,
                     central=True,
                     units=units,
+                    gradient=slope,
                 ).models
         joint = _joint.fit(
             starts,
@@ -721,6 +727,7 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             units=units,
             gtol=1e-3 if gathers else 1e-5,
             edge=edge,
+            gradient=slope,
         )
         if not joint.neg_ll < _joint._BAD:
             refuse_undefined_fit(starts, names, what)

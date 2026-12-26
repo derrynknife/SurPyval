@@ -187,6 +187,71 @@ class FirstPassage:
                 out.append(np.log(np.where(p > 0, p, 0.0)))
         return np.concatenate(out) if out else np.zeros(0)
 
+    def term_and_gradient(
+        self, models: list, moved: list
+    ) -> tuple[float, npt.NDArray]:
+        """:meth:`term` and its derivative in each of the search values:
+        ``moved`` has, for each value, ``(h, up, down, width)``, transition
+        ``h``'s model with that value a step up and a step down and the
+        width between them. The probabilities' derivative is taken in one
+        backward pass over each grid (``_gradient``), the hazards' own by
+        differences."""
+        from surpyval.multistate._gradient import evaluate_and_back
+
+        total = 0.0
+        # every group's points and derivatives, by whether of the hazard
+        # or the cumulative hazard: the hazards' own derivatives are then
+        # taken in one call each (a model's function costs much the same
+        # for one time as for thousands)
+        kept: dict = {False: [], True: []}
+        column = {int(h): j for j, h in enumerate(self.keep)}
+        for (t0, row, g0, taus, n), grid in zip(self.groups, self.plans):
+            uniq, inverse = np.unique(taus, return_inverse=True)
+            inverse = np.ravel(inverse)
+            logp = np.empty(taus.size)
+
+            def seed(P: npt.NDArray) -> npt.NDArray:
+                p = P[inverse, g0, self.r]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    logp[:] = np.log(np.where(p > 0, p, 0.0))
+                    share = np.where(p > 0, n / p, 0.0)
+                bar = np.zeros_like(P)
+                at = (inverse, g0, np.full(g0.size, self.r))
+                np.add.at(bar, at, share)
+                return bar
+
+            _, found = evaluate_and_back(
+                self._cumhaz(models, row),
+                grid,
+                self.frm,
+                self.to,
+                self.k,
+                seed,
+            )
+            total += float(np.sum(n * logp))
+            for t, rate, bar in found:
+                kept[rate].append((t, np.full(t.size, row, np.intp), bar))
+        grad = np.zeros(len(moved))
+        for rate, pieces in kept.items():
+            if not pieces:
+                continue
+            t = np.concatenate([p[0] for p in pieces])
+            rows = np.concatenate([p[1] for p in pieces])
+            bar = np.concatenate([p[2] for p in pieces])
+            for i, (h, up, down, width) in enumerate(moved):
+                j = column.get(h)
+                if j is None:
+                    continue
+                used = bar[:, j] != 0
+                if not used.any():
+                    continue
+                with np.errstate(all="ignore"):
+                    high = self.hazard(up, t[used], rows[used], rate)
+                    low = self.hazard(down, t[used], rows[used], rate)
+                slope = (np.ravel(high) - np.ravel(low)) / width
+                grad[i] += float(bar[used, j] @ slope)
+        return total, grad
+
     def term(self, models: list) -> float:
         """``sum n log P``: added to the negative log-likelihood."""
         if not self.groups:
@@ -218,6 +283,33 @@ class TruncatedLikelihood:
         if not np.isfinite(value):
             return np.inf
         return float(value + self.passage.term(models))
+
+    def gradient(self, pack: Any, theta: npt.NDArray) -> npt.NDArray:
+        """The derivative of :meth:`neg_ll` in the search values ``theta``
+        of ``pack`` (a ``_joint.Packer``): the spells' own part by central
+        differences (it needs no grid), the truncation's by the adjoint of
+        its product integrals."""
+        models = pack.rebuild(pack.from_search(theta))
+        if not self.passage.plans:
+            self.passage.plan(models)
+        sizes = np.cumsum([0, *pack.sizes])
+        free = np.flatnonzero(pack.free)
+        moved, base = [], np.empty(theta.size)
+        for i, place in enumerate(free):
+            h = int(np.searchsorted(sizes, place, side="right")) - 1
+            step = 6e-6 * max(1.0, abs(theta[i]))
+            sides = []
+            for sign in (1.0, -1.0):
+                at = theta.copy()
+                at[i] += sign * step
+                sides.append(pack.rebuild(pack.from_search(at)))
+            up, down = sides
+            base[i] = (self.base.neg_ll(up) - self.base.neg_ll(down)) / (
+                2.0 * step
+            )
+            moved.append((h, up[h], down[h], 2.0 * step))
+        _, grad = self.passage.term_and_gradient(models, moved)
+        return base + grad
 
 
 #: A transition whose hazard, at the estimate, expects fewer than this
