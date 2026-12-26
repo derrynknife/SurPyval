@@ -127,7 +127,12 @@ parameters is looked at too, against one of two points fewer a parameter,
 but only a change of more than 0.1 in an item's log-likelihood turns a
 search away. So the log-likelihood of a fit that passes its checks can be
 further off than 1e-6: of 321 such fits of 8 to 13 items, 14 were, two of
-them by more than 0.001 and the furthest by 0.02. On a few items the
+them by more than 0.001 and the furthest by 0.02. The error grows with the
+marker's effect. In simulated sets of 60 items with noisy readings, against a
+grid of 21 points a parameter, the log-likelihood agreed to 1e-5 at a true
+effect of 1, and at 2 it was off by 0.001 to 0.016, which moved no estimate by
+more than 0.02 of its standard error. The fit does not warn of it. It is why a
+joint fit is never ``"verified"``, which would promise 1e-6. On a few items the
 likelihood can also rise without end, or have its highest point where
 ``alpha`` is no number: :ref:`Fits that run off <joint-runs-off>`.
 The fit starts from the path fitted to each item alone (the path model's

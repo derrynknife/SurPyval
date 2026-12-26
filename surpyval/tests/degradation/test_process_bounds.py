@@ -39,6 +39,7 @@ from surpyval.degradation import (
 )
 from surpyval.degradation import _process_bounds as pb
 from surpyval.tests._ratio_reference import furthest
+from surpyval.utils.no_maximum import fit_anyway
 
 CRIT = chi2.ppf(0.95, 1)
 T = np.tile(np.arange(0, 110, 10.0), 5)
@@ -268,9 +269,10 @@ def test_a_pickled_model_keeps_its_data_and_its_bounds():
 
 
 def test_no_finite_maximum_is_refused():
-    # every increment proportional to its step: no finite maximum
+    # every increment proportional to its step: no finite maximum. (Fitted
+    # all the same, as a bootstrap does; refused otherwise.)
     y = 0.5 * T
-    with pytest.warns(UserWarning):
+    with fit_anyway(), pytest.warns(UserWarning):
         model = GammaProcess.fit(T, y, UNITS, threshold=100)
     assert model.maximum == "no finite maximum"
     for method in ("lr", "bootstrap"):

@@ -39,12 +39,15 @@
    * - Vines
      - Not known, but where every later tree is independence: there as for each pair (proven: :doc:`Theorem 10 </proofs/copulas>`).
      - Open, but for that case
-   * - ``WienerProcess`` without stresses
-     - Not known in advance
-     - Fit argued
-   * - ``GammaProcess``, ``DestructiveDegradation``, joint models
-     - Not known; some data have *none*
-     - Open
+   * - ``GammaProcess``, ``WienerProcess``
+     - Two increments of different rates on every stress clock; with increments of 0 and stresses, some more
+     - Condition checked (written, not read: :doc:`Theorem 1 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`). Fit checked (written, not read: :doc:`Theorem 4 </proofs/degradation_joint>`, :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>`, :doc:`Theorem 7 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`, :doc:`Theorem 10 </proofs/degradation_joint>`): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open
+   * - ``DestructiveDegradation``
+     - Three exact readings at two times or more, not all on one path; or censored ones that hold the path
+     - Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked (written, not read: :doc:`Theorem 11 </proofs/degradation_joint>`). Weibull, LogLogistic: a condition that is enough, fit checked at two times (written, not read: :doc:`Theorem 12 </proofs/degradation_joint>`). Other responses: open
+   * - Joint models
+     - Not known; some data have *none*, such as a marker without noise
+     - Open; only the lifetime's parameters can run off (written, not read: :doc:`Theorem 20 </proofs/degradation_joint>`)
    * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data
      - Nothing without truncation (proven: :doc:`Theorem 1 </proofs/nonparametric>`). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* (proven: :doc:`Theorem 10 </proofs/nonparametric>`).
      - Condition checked; fit shown to be the best without truncation (proven: :doc:`Theorem 3 </proofs/nonparametric>`) and with it (proven: :doc:`Theorem 14 </proofs/nonparametric>`)

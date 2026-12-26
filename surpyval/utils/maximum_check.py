@@ -325,7 +325,33 @@ _COPULAS: tuple[ProofEntry, ...] = tuple(
 )
 
 # -- degradation and joint models
-_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
+_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "WienerProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "GammaProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "DestructiveDegradationModel",
+        exists="surpyval.degradation._maximum_answers:destructive_exists",
+        theorem="surpyval.degradation._maximum_answers:destructive_theorem",
+    ),
+    ProofEntry(
+        "DegradationModel",
+        exists="surpyval.degradation._maximum_answers:population_exists",
+    ),
+    ProofEntry(
+        "JointModel",
+        exists="surpyval.univariate.joint._exists:exists",
+    ),
+)
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
 _OTHER_MEASURES: tuple[ProofEntry, ...] = ()
