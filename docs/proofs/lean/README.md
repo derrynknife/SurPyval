@@ -19,6 +19,14 @@ theorem says what it should: its statement and the definitions in it.
   ranges. If a failure has a known age, or the ranges have two different ends, two tops are the same point
   (`one_top_no_windows`), and a top is higher than every other Weibull (`top_is_best_no_windows`). It does not say that there is
   a top. Without the condition there can be a whole curve of best answers (`two_tops_at_one_age`).
+- `SurpyvalProofs/LateEntry.lean`: a Weibull, failures at known ages and units still running, each under watch from an age of its
+  own, and at least one failure. Two tops are the same point (`one_top_followed`), and a top is higher than every other Weibull
+  (`top_is_best_followed`). If every unit came late, there is a best answer exactly if the mean log age of the failures is later
+  than the middle of the time watched and no one age explains every row (`best_iff_late`); if some unit was watched from the
+  start, exactly if no one age explains every row (`best_iff_from_start`).
+
+Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
+Mathlib rests on.
 
 With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
