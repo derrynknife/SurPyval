@@ -33,9 +33,9 @@ The models of the conformance suite, on the data that each is registered with. T
      - 140
      - 131
    * - How many peaks?
-     - 16
+     - 19
      - 3
-     - 277
+     - 274
    * - Does a climb with halved steps reach it?
      - 13
      - 0
@@ -736,10 +736,10 @@ Parametric regression
      - A failure seen; any censoring; no late entry, no covariates
      - Likelihood
      - Exact condition, *proven*
-     - Open
+     - More than one, the most not known, *proven*
      - Open
      - At the fit, *proven* (the rounding of the ceilings is allowed for by an estimate, not a bound)
-     - :doc:`proofs/equivalence_ageing` (Theorem 1, Theorem 11, Theorem 12, Theorem 13); ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
+     - :doc:`proofs/equivalence_ageing` (Theorem 4b, Theorem 1, Theorem 11, Theorem 12, Theorem 13); ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of an Exponential
      - Any censoring, with or without late entry, no covariates
      - Likelihood

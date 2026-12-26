@@ -555,8 +555,11 @@ def _one_clock(name: str, d: Any) -> str:
     )
 
 
-#: How far below its limit a likelihood has to be shown to be, away from it.
+#: How far below its limit a likelihood has to be shown to be, away from it:
+#: at least this, and at least so many times what its rounding is taken to be.
+#: (A refusal is not to rest on an estimate of rounding close to its size.)
 _BELOW = 1e-7
+_TIMES_ROUNDING = 1000.0
 
 
 def rises_to_infinity(path: TwoClocks, least: float) -> bool:
@@ -578,18 +581,19 @@ def rises_to_infinity(path: TwoClocks, least: float) -> bool:
     value = float(limit.value[0] + c[0])
     if value < least:
         return False
+    below = max(_BELOW, _TIMES_ROUNDING * float(np.max(limit.slack)))
     for rest in 0.5 ** np.arange(1, 40):
         q = (1.0 - rest) / rest
         to = np.array([q])
         top = path.in_share(limit, y, end, to)[0] + c[0]
-        if top < value - 2.0 * _BELOW:
+        if top < value - 2.0 * below:
             break
     else:
         return False
     ends = [0.0] if path.at_low else []
     grid = np.concatenate([ends, q * 0.5 ** np.arange(12)])
     path.best = q
-    found = cover(path, grid, value, None, -_BELOW, ends=(True, False))
+    found = cover(path, grid, value, None, -below, ends=(True, False))
     return bool(found.top < value)
 
 

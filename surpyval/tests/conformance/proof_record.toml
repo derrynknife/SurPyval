@@ -1263,6 +1263,8 @@ just_short = [
     "sp.WeibullEquivalence.fit([10, 14, 11], [5, 5, 5])",
     "sp.WeibullEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])",
 ]
+peaks = "more than one"
+proofs.peaks = ["proofs/equivalence_ageing: Theorem 4b"]
 proofs.existence = ["proofs/equivalence_ageing: Theorem 1"]
 proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
 

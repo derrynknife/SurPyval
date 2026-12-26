@@ -792,3 +792,21 @@ def test_an_exponential_that_every_k_fits_is_refused():
         fit(hours, [1, 2, 1, 2], c=c)
     # A Weibull has a shape to tell them by
     assert np.isfinite(sp.WeibullEquivalence.fit(hours, starts, c=c).k)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+def test_two_best_answers_on_two_clocks(name):
+    """k and 1 / k do equally well, and k = 1 worse: Theorem 4b of
+    docs/proofs/equivalence_ageing.rst."""
+    fitter = getattr(sp, name + "Equivalence")
+    model = fitter.fit([1, 0, 1000], [1, 1000, 0], n=[20, 1, 1])
+    assert model.maximum == "verified"
+    assert abs(np.log(model.k)) > 1
+
+    def highest(k):
+        life = getattr(sp, name).fit([1 + k, 1000 * k, 1000], n=[20, 1, 1])
+        ages = 20 * np.log(1 + k) + np.log(1000 * k) + np.log(1000)
+        return ages - life.neg_ll()
+
+    assert highest(1 / model.k) == pytest.approx(highest(model.k), abs=1e-5)
+    assert highest(1 / 999) > highest(1.0) + 1.5

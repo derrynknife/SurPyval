@@ -207,8 +207,37 @@ each :math:`t`: :math:`\alpha \log \alpha - \alpha - \log \Gamma(\alpha)` is str
 being :math:`1 / \alpha - \psi'(\alpha) < 0`. (The failures use the clocks at different rates, or the fit was refused.)
 :math:`\blacksquare`
 
-*Weibull, LogNormal, LogLogistic: not proven,* and no data with two peaks in :math:`k` are
-known to us.
+**Theorem 4b.** (Weibull, LogNormal, LogLogistic: not one.) *Take 20 failures at* :math:`(1, 1)`, *one at*
+:math:`(0, 1000)` *and one at* :math:`(1000, 0)`. *For each of the three families there are two best answers, at
+some* :math:`k^* \neq 1` *and at* :math:`1 / k^*`.
+
+*Proof.* There is a best answer: the Corollary gives 3 of Theorem 1, no :math:`k` gives the three one age, and 2
+holds as neither clock reads 0 on every failure. Going from :math:`k` to :math:`1 / k` divides all ages by
+:math:`k` and swaps the last two units, which count alike. So the highest log-likelihood :math:`P(k)` at :math:`k` is, with the
+known terms of Lemma 1 left out, that at :math:`1 / k`. It is enough that :math:`k = 1` is not best, that is, that
+:math:`P(1 / 999) > P(1)`.
+
+At :math:`k = 1 / 999` the ages are :math:`1000 / 999` twenty-one times and 1000 (and a little), 999 times it: in logs, 21
+points at 0 and one at :math:`L = \log 999 = 6.9068`. At :math:`k = 1` the ages are 2 and 1000: 20 points at 0 and two
+at :math:`l = \log 500 = 6.2146`. Moving all points together changes nothing, and multiplying them by :math:`c`
+changes the highest by :math:`-22 \log c`.
+
+- *LogNormal.* The highest is :math:`-11 \log` of the variance and a constant. The variances are :math:`21 L^2 / 484`
+  and :math:`40 \, l^2 / 484`, and :math:`21 L^2 = 1001.8 < 1544.8 < 40 \, l^2`.
+- *Weibull.* At the best scale and with :math:`x` the shape times :math:`L` or :math:`l`, the two are, but for one constant,
+
+  .. math::
+
+      -22 \log L + 22 \log x + x - 22 \log \frac{21 + e^x}{22} , \qquad
+      -22 \log l + 22 \log x + 2x - 22 \log \frac{20 + 2 e^x}{22} .
+
+  The first is at least :math:`-22 \log L + 13.74`, its value at :math:`x = 2.6`. The second is concave in :math:`x`. At
+  :math:`x = 2.35` it is :math:`-22 \log l + 9.817`, with the slope 0.101, and at 2.4 its slope is below 0. So it is at most
+  :math:`-22 \log l + 9.83`. As :math:`22 \log(L / l) = 2.33` at most, the first is higher by more than 1.5.
+- *LogLogistic.* By computation: higher by 11.39. (At each :math:`k` the likelihood is concave, by the first page's
+  Theorem 1, so that the highest at :math:`k = 1` is bounded by its Theorem 5.) :math:`\blacksquare`
+
+So with these families a climb can stop on either side, and no climb is sure of the best of two peaks in general.
 
 Ageing since a service
 ----------------------
@@ -470,9 +499,10 @@ row :math:`i` by :math:`x_i' H^{-1} r`, :math:`H` the second derivative, makes t
 :math:`\sqrt{\sum n_i w_i} \sqrt{r' H^{-1} r}` (Cauchy and Schwarz; :math:`w_i` the terms' second derivatives). The code adds
 the first, four times the second and twice the root, and to every sum 64 units in the last place of its terms' sizes.
 
-*Not proven:* that these allowances cover the second-order terms and the rounding of sums, logs and exponentials in every
+*An estimate, not a bound:* it is not proven that these allowances cover the second-order terms and the rounding of sums, logs and exponentials in every
 case. That would take interval arithmetic. They are estimates, of the order of :math:`10^{-12}` where the ranges are settled
-with :math:`5 \cdot 10^{-7}` to spare. The slopes and values the ceilings are made of are computed in ordinary double
+with :math:`5 \cdot 10^{-7}` to spare. A refusal asks for more: it is decided in fractions, or, for :math:`k` to infinity and
+:math:`\theta` to 0, with a margin of at least :math:`10^{-7}` and a thousand times the allowance. The slopes and values the ceilings are made of are computed in ordinary double
 precision.
 
 What is proven here
@@ -488,7 +518,7 @@ What is proven here
      - The fit in hand
    * - Two clocks: Weibull, LogNormal, LogLogistic; a failure seen, any censoring
      - Exactly when (Theorem 1)
-     - Not proven
+     - False (4b)
      - Theorems 11 to 13
    * - Two clocks: Exponential; a failure seen, any censoring
      - Exactly when (2)
@@ -504,7 +534,7 @@ What is proven here
      - Theorems 11 to 13
    * - Two clocks: covariates; no failure seen
      - Only as the fit's proof says
-     - Not proven
+     - Not proven (without covariates, with a failure seen, false: 4b)
      - Theorems 11 to 13
    * - Two clocks: Gamma with other rows
      - Not known
