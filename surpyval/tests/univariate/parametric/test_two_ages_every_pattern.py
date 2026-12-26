@@ -6,7 +6,9 @@ With ``p <= q`` for the chances of failure by the two ages the likelihood is
 ``p^a (1 - p)^b q^c (1 - q)^d (q - p)^e``. A family with a position, a spread
 and a shape more has a member through any ``0 < p < q < 1`` at each value of
 the shape. So there is a best answer if and only if the highest point is
-inside, and then a whole curve of members is best."""
+inside, and then a whole curve of members is best. (A Beta4 is no such family:
+an end of its support can be between the ages, for a ``p`` of 0 or a ``q`` of
+1, so its best can be there too.)"""
 
 import itertools
 
@@ -46,7 +48,6 @@ def data(weights):
         sp.ExpoWeibull,
         sp.GeneralizedGamma,
         sp.GeneralizedF,
-        sp.Beta4,
         sp.Discretize(sp.ExpoWeibull),
     ],
     ids=lambda dist: dist.name,
@@ -63,9 +64,9 @@ def test_none_is_said_only_where_there_is_none(dist):
         said += 1
         assert answer.level == (exists and one_age(*weights)), weights
         assert (answer.refusal is None) == (exists and not answer.level)
-    # (the ExpoWeibull and the GeneralizedGamma: all but the two ages at
-    # which a curve of members ties with the limit laws)
-    if dist.name not in ("GeneralizedF", "Beta4"):
+    # (all but the two ages at which a curve of members ties with the limit
+    # laws)
+    if dist.name != "GeneralizedF":
         assert said == 165
 
 
