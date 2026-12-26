@@ -86,10 +86,24 @@ class Answer(NamedTuple):
     spike: bool = False
     #: Whether that is as an item failed twice at one instant
     tied: bool = False
-    #: Whether an ordinary peak is ruled out too: refused before the search
+    #: Whether an ordinary peak is not to be looked for: refused before the
+    #: search
     no_peak: bool = False
     #: The law that is neared, in words, where there is a ``limit``
     law: str = ""
+
+
+#: That there is none for a Weibull life, whatever the covariates, as an item
+#: failed twice at one instant (the first condition of Theorems 3 and 4)
+_TIED = Answer(
+    False,
+    "it has no upper limit as a repair leaves an item as good as "
+    "new under a falling hazard (some item failed again at the "
+    "same instant, and that hazard is infinite at age 0)",
+    "Make the failures of one instant one row",
+    spike=True,
+    tied=True,
+)
 
 
 def _one_age(kind: str, q: float, within: str) -> Answer:
@@ -103,6 +117,9 @@ def _one_age(kind: str, q: float, within: str) -> Answer:
         "the same age, and no item reached a higher one)",
         "Give more failures, or a life whose shape is known "
         "(Exponential or Rayleigh)",
+        # (at q = 0 every time between failures is the same one, and there is
+        # nothing in them to search for)
+        no_peak=q == 0,
     )
 
 
@@ -160,14 +177,8 @@ class RepairProblem:
         if self.name == "Exponential":
             return Answer(True)
         if self.shape is None and np.any(h.gap[h.kept] == 0):
-            return Answer(
-                False,
-                "it has no upper limit as a repair leaves an item as good as "
-                "new under a falling hazard (some item failed again at the "
-                "same instant, and that hazard is infinite at age 0)",
-                "Make the failures of one instant one row",
-                spike=self.pull <= self.reach or self.bounded,
-                tied=True,
+            return _TIED._replace(
+                spike=self.pull <= self.reach or self.bounded
             )
         if self.shape is None:
             q = one_age_at(h, 1.0 if self.bounded else np.inf)
@@ -327,10 +338,12 @@ class RepairProblem:
             if self.name == "Exponential" or (
                 self.pull == 0 and not self.bounded
             ):
-                # at q = 0 (an Exponential's anywhere)
-                value, most, b = self.p.best_at([-np.inf])
+                # at q = 0 (an Exponential's anywhere: at q = 1, where two
+                # failures at one instant are at no age of 0)
+                log_q = 0.0 if self.name == "Exponential" else -np.inf
+                value, most, b = self.p.best_at([log_q])
                 top = float(most[0])
-                best = (float(value[0]), -np.inf, float(b[0]))
+                best = (float(value[0]), log_q, float(b[0]))
             else:
                 if self.shape is not None and not self.bounded:
                     self.top = self._rayleigh_top()
@@ -388,7 +401,13 @@ class RepairProblem:
         if self.name == "Exponential":
             return None
         end = min(self.top, 14.0)
-        grid = np.r_[-np.inf, np.arange(-6.0, end + 0.025, 0.05)]
+        # (With a shape below 1 the likelihood rises from q = 0 like q to that
+        # power, and a peak can be just beside 0: at 4.5e-5, say.)
+        grid = np.r_[
+            -np.inf,
+            np.arange(-30.0, -6.1, 0.25),
+            np.arange(-6.0, end + 0.025, 0.05),
+        ]
         with np.errstate(all="ignore"):
             value, _, b = self.p.best_at(grid)
         # (nothing past the ends of the grid is known: its last is no peak)
@@ -625,7 +644,7 @@ def check_fit(model: Any) -> tuple[Answer, float | None, tuple | None]:
             return _by_boxes(model, data, Z[:, 0], ages)
         return Answer(None), None, None
     answer = problem.has_maximum()
-    if answer.exists is not True:
+    if answer.exists is not True or isinstance(problem, OtherLife):
         return answer, None, None
     return answer, *problem.shortfall(float(model.log_likelihood))
 
@@ -678,7 +697,16 @@ class EndsOfRepair:
         self.bounded = ages[0] == "ara"
 
     def has_maximum(self) -> Answer:
-        return Answer(None)
+        """``False`` for a Weibull life where an item failed twice at one
+        instant, and else not known."""
+        gap = np.asarray(self.data.get_interarrival_times(), dtype=float)
+        tied = np.any((np.asarray(self.data.c) == 0) & (gap == 0))
+        weibull = life_of(self.dist) == "Weibull"
+        return _TIED if tied and weibull else Answer(None)
+
+    def running(self, params: Array) -> bool:
+        """Whether a fit is on its way to no peak."""
+        return not self.bounded and bool(params[0] > 1e6)
 
     def higher(self, params: Array, neg_ll: Any) -> Array | None:
         """The parameters at an end that are better than the fit's."""

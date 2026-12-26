@@ -35,6 +35,7 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
     ProportionalIntensityARA,
     ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
     ProportionalIntensityRenewal,
 )
 from surpyval.recurrent.renewal._ari_proof import check_fit as check_ari
@@ -51,10 +52,12 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_way,
 )
 from surpyval.recurrent.renewal._repair_proof import (
+    EndsOfRepair,
     OtherLife,
     RepairProblem,
     check_fit,
 )
+from surpyval.tests.utils.test_maximum_check import Halved
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -1002,3 +1005,198 @@ def test_a_hair_from_one_stretched_life_g1_is_not_refused(size, hair):
         # (closer than rounding can tell: not known, and so not refused)
         assert found is exists or (exists and abs(hair) < 1e-12 and not found)
         assert found is not False or not exists
+
+
+@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA])
+def test_an_exponential_life_is_proven_with_failures_at_one_instant(fitter):
+    x, item, c = [2, 2, 5, 9, 3, 8], [1, 1, 1, 1, 2, 2], [0, 0, 0, 1, 0, 1]
+    model = fitter.fit(x, item, c, dist=Exponential)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert model.log_likelihood == pytest.approx(4 * np.log(4 / 17) - 4)
+
+
+class _OwnPowerLaw(type(CrowAMSAA)):  # type: ignore[misc]
+    """A user's own rate, that is still called a Crow-AMSAA."""
+
+
+def _own_baseline():
+    own = _OwnPowerLaw()
+    own.__dict__.update(vars(CrowAMSAA))
+    return own
+
+
+@pytest.mark.parametrize("seed", range(100, 106))
+@pytest.mark.parametrize(
+    "fitter, options",
+    [*MODELS.values(), (GeneralizedOneRenewal, {}), (ARI, {})],
+    ids=[*MODELS, "g1", "ari"],
+)
+def test_nothing_is_claimed_for_a_law_of_the_users_own(fitter, options, seed):
+    # (called a Weibull, and not one: the best of these fits was not found)
+    law = Halved("Weibull")
+    options = {**options, "dist": law}
+    if fitter is ARI:
+        options = {"baseline": _own_baseline()}
+    rng = np.random.default_rng(seed)
+    x = np.cumsum(np.round(rng.weibull(1.5, 12) * 10 + 0.5, 2))
+    model = fitter.fit(x, **options)
+    assert model.maximum != "verified" and model.maximum_gap is None
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        ProportionalIntensityRenewal,
+        ProportionalIntensityARA,
+        ProportionalIntensityG1Renewal,
+    ],
+)
+def test_nothing_is_claimed_with_covariates_either(fitter):
+    rng = np.random.default_rng(100)
+    gap = np.round(rng.weibull(1.5, (4, 6)) * 10 + 0.5, 2)
+    x, item = gap.cumsum(axis=1).ravel(), np.repeat(np.arange(4), 6)
+    Z = np.repeat([[0.1], [-0.1], [0.1], [-0.1]], 6, axis=0)
+    model = fitter.fit(x, Z, item, dist=Halved("Weibull"))
+    assert model.maximum != "verified" and model.maximum_exists is None
+    assert model.maximum_check().status == "not known"
+
+
+def test_a_law_of_the_users_own_is_not_refused_as_a_weibull_is():
+    # Every failure at one age: no Weibull is the best, and this law is
+    # a mixture that never gathers there
+    x, item, c = [10.0, 14, 10, 13], [1, 1, 2, 2], [0, 1, 0, 1]
+    refusal(ARA, x, item, c)
+    model = ARA.fit(x, item, c, dist=Halved("Weibull"))
+    assert model.maximum_exists is None
+
+
+def test_a_count_refuses_no_regression_with_another_life():
+    # Two parameters, a repair and a coefficient, one time between failures
+    x, item, c = [10.0, 20, 40, 10, 30], [1, 1, 1, 2, 2], [0, 0, 1, 0, 1]
+    Z = [[0.0]] * 3 + [[1.0]] * 2
+    model = ProportionalIntensityARA.fit(x, Z, item, c, dist=Gamma)
+    assert model.maximum_exists is None and np.isfinite(model.log_likelihood)
+
+
+# -- a move to a higher point ------------------------------------------------
+
+AT_THE_END = {
+    # every event at its item's last age, and a repair seen by a second
+    # failure at that instant
+    "own": ([10, 10, 10, 6, 6, 6, 13, 13, 13], [1] * 3 + [2] * 3 + [3] * 3),
+    "common": ([10.0] * 9, [1] * 3 + [2] * 3 + [3] * 3),
+}
+
+
+@pytest.mark.parametrize("data", AT_THE_END)
+@pytest.mark.parametrize("name", [*MODELS, "ari"])
+@pytest.mark.parametrize("covariate", [False, True])
+def test_events_at_the_end_of_the_watch_lead_a_fit_nowhere(
+    name, data, covariate
+):
+    x, item = AT_THE_END[data]
+    c = [0, 0, 1] * 3
+    fitter, options = MODELS.get(name, (ARI, {}))
+    args = [item, c]
+    if covariate:
+        fitter = {
+            GeneralizedRenewal: ProportionalIntensityRenewal,
+            ARA: ProportionalIntensityARA,
+            ARI: ProportionalIntensityARI,
+        }[fitter]
+        args = [np.repeat([[0.3], [2.0], [1.1]], 3, axis=0), *args]
+    try:
+        model = fitter.fit(x, *args, **options)
+    except NoFiniteMaximumError:
+        return
+    # kept at an ordinary peak, and said to be one; or a best answer (ARI)
+    assert model.q < 1e6 if "kijima" in name else 0 <= model.rho <= 1
+    assert np.all(np.isfinite(model._mle)) and np.max(model._mle) < 1e6
+    if name != "ari":
+        assert model.maximum == "local maximum"
+        assert model.maximum_exists is False
+    elif data == "common":
+        pytest.fail("a baseline that gathers at the end was fitted")
+
+
+@pytest.mark.parametrize(
+    "fitter", [ProportionalIntensityARA, ProportionalIntensityRenewal]
+)
+def test_a_fit_moves_to_a_peak_and_not_along_a_run_off(fitter, monkeypatch):
+    # A higher point from which the way leads nowhere is not taken
+    x, item, c = HISTORY
+    x, item = np.r_[x, np.add(x[:4], 1)], [*item, 3, 3, 3, 3]
+    Z = np.repeat([[0.3], [2.0], [1.1]], 4, axis=0)
+    plain = fitter.fit(x, Z, item, [*c, 0, 0, 0, 1])
+    far = np.array(plain._mle) * [1, 1, 1e5, 1]
+    monkeypatch.setattr(EndsOfRepair, "higher", lambda *a: far)
+    monkeypatch.setattr(
+        fitter, "_polish_unverified", staticmethod(lambda n, at, *a: at)
+    )
+    again = fitter.fit(x, Z, item, [*c, 0, 0, 0, 1])
+    assert again._mle[2] < 1e3
+
+
+# -- what a user meets -------------------------------------------------------
+
+
+@pytest.mark.parametrize("length", [12.3, 1.1, 35.4, 28.3, 0.7, 10.0])
+@pytest.mark.parametrize(
+    "fitter, options",
+    [
+        *MODELS.values(),
+        (GeneralizedOneRenewal, {}),
+        (ARA, {"dist": Gamma}),
+        (GeneralizedOneRenewal, {"dist": LogNormal}),
+    ],
+)
+def test_equal_gaps_are_equal_whatever_their_last_digits(
+    fitter, options, length
+):
+    # 3 * 12.3 is 36.900000000000006. Nothing is warned of beside the refusal
+    x = [length, 2 * length, 3 * length]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        said = refusal(fitter, x, c=[0, 0, 1], **options)
+        refusal(fitter, [*x, 4 * length], **options)
+    assert "concentrates on one" in said
+
+
+def test_gaps_that_double_but_for_their_rounding_are_one_stretched_life():
+    said = refusal(GeneralizedOneRenewal, [1.1, 3.3, 7.7, 16.5])
+    assert "concentrates on one" in said
+    model = GeneralizedOneRenewal.fit([1.1, 3.3, 7.701, 16.5])
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("kijima", ["i", "ii"])
+def test_a_peak_just_beside_perfect_repair_is_found(kijima):
+    # With a shape below 1 the likelihood rises from q = 0, to a peak at 1e-4
+    x = [0.5, 6.17, 20.63, 25.21, 2.69, 3.5, 10.79, 2.93, 12.28, 12.36, 13.33]
+    item = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2]
+    c = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
+    with pytest.warns(UserWarning, match=r"minimal repair \(q = 1\) is like"):
+        model = GeneralizedRenewal.fit(x, item, c, kijima=kijima)
+    assert model.maximum == "local maximum" and 1e-6 < model.q < 1e-3
+    assert model.log_likelihood == pytest.approx(-22.363, abs=1e-3)
+
+
+def test_a_local_maximum_has_no_likelihood_ratio():
+    # Minimal repair is likelier than the peak that is kept
+    x = load_g1_kaminskiy_krivtsov()["x"]
+    with pytest.warns(UserWarning, match="likelier, by 0.08"):
+        model = GeneralizedRenewal.fit(x, kijima="ii")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        text = repr(model)
+    assert "Repair test: not available" in text and "p =" not in text
+    assert "Maximum: local. The likelihood has no highest point" in text
+    assert model.summary().loc["q"].isna().tolist() == [False] + [True] * 3
+    with pytest.warns(UserWarning, match="repair test is not available"):
+        tests = model.repair_test()
+    assert not tests.perfect.available and not tests.minimal.available
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
+        model.param_cb("q", method="lr")
+    assert np.all(np.isfinite(model.param_cb("alpha")))
