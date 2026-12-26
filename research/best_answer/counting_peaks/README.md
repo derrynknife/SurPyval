@@ -66,7 +66,7 @@ windows):
 - On pieces, and at both ends, no ceiling was below a plain value in it.
 - Pieces: 217 to 257 at the median, 2,226 at the most.
 
-The same for the Gumbel, the GumbelLEV and the Gompertz: 112 samples, 78 proven,
+The same for the Gumbel, the GumbelLEV and the Gompertz: 113 samples, 78 proven,
 78 not proven 0.001 lower, no ceiling below a plain value. One sample (a
 GumbelLEV whose best has a rate of growth 100 times the spread of the ages) was
 left at the limit of 6,000 pieces.
