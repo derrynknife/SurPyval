@@ -313,9 +313,6 @@ a Weibull or a Gumbel baseline suppose too that a unit of* :math:`B_2` *was seen
 or after the last failure of all. Then* :math:`\ell` *has a highest point, for each
 of the six baselines above and for a Gamma.*
 
-For a Weibull less is enough: a unit of :math:`B_2` seen as late as the last failure, and that unit after all
-those of :math:`B_1`. The others of :math:`B_2` can have any age (Theorem 5 of :doc:`additive_weibull`).
-
 *Proof.*
 
 **Step 1: a ceiling in the baseline alone.** Let :math:`c` stand for constants that
@@ -464,6 +461,9 @@ points with :math:`\ell \ge \ell_0` are a bounded set that keeps away from the e
 :math:`\ell \to -\infty` along a part. The set is closed, as the support is and
 :math:`\ell` is continuous. So :math:`\ell` has a highest value on it, which is the
 highest of all. :math:`\blacksquare`
+
+For a Weibull less is enough: a unit of :math:`B_2` seen as late as the last failure, and that unit after all
+those of :math:`B_1`. The others of :math:`B_2` can have any age (Theorem 5 of :doc:`additive_weibull`).
 
 The three steps cover every path, straight or not: nothing is assumed of a sequence
 but that it leaves the closed and bounded sets.
