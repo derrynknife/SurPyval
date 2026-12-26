@@ -45,32 +45,22 @@ A first form of Theorem 20 was wrong. It let a law gather at an age after its
 own windows had opened, and took the other causes' survival at the opening;
 4 of 111 samples had an interior best answer.
 
-## What a search costs
+## Further starts
 
-With misclassified states the further starts pay: they ended higher in 22 of
-100 samples of 15 to 60 units (`hidden_cost.py`), 18 of them by more than 0.1
-and up to 12, and the first fit said "not proven" or "unverified", nothing
-sharper (11 of 11 looked at). A start is given up after 50 steps, or half of what
-the first search took if that is less, unless it is higher by then; or when it
-comes to the peak already found. Over other samples: short of the best by 0.1 in
-6 of 32 with the first start alone, in 1 with these, in 0 with every start run to
-its end; 1.4, 2.2 and 2.7 seconds a fit. Four samples of 200 units: 0.7, 1.4, 2.2
-and 1.4 seconds became 1.6, 7.0 (that one ended 1.13 higher), 5.2 and 3.6.
+A fit goes on from further starts only where its first search left a doubt: no
+peak, or a rate or a probability at a limit. How often a further start ended
+higher (`hidden_cost.py`, `second_search.py`, `parametric_starts.py`):
 
-The first form of the change, before starts were given up. Seconds for one fit before and after the two changes of the starts, with the
-same log-likelihood in each:
-
-| Fit | Before | After |
+| Fits | First a clean stop | First with a doubt |
 |---|---|---|
-| `PanelMultiState`, misclassified, the suite's 565 visits | 0.37 | 0.67 |
-| the same, 200 units | 0.67 | 4.54 |
-| `ParametricPanelMultiState`, the suite's 52 visits | 0.26 | 0.25 |
-| the same, 100 units, Weibull, forward | 1.77 | 3.44 |
-| the same, reset | 12.45 | 20.16 |
+| Misclassified, 15 to 150 units | 1 of 63 (by 10) | 20 of 116 (by up to 23) |
+| A shape for each move, forward | 0 of 48 | 5 of 13 |
+| The same, reset clock | 2 of 119 (by 1.7 and 2.6) | 6 of 20 |
 
-Of fits stopped at a lower peak: misclassified 7 of 38 before, 1 after;
-`ParametricPanelMultiState` 6 of 48 on the reset clock before, 2 after, and 2 of
-49 forward, 1 after.
+In 64 more on the reset clock no clean stop was beaten by the second search, and
+one by a random start. `maximum_check()` searches from every start.
+
+The proofs made at the fit take under 1% of it (`split_time.py`).
 
 ## Open
 
