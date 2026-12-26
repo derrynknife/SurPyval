@@ -28,7 +28,7 @@ from surpyval.multivariate import (
 )
 from surpyval.multivariate.parametric.copula._perfect import in_one_order
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
-from surpyval.utils.no_maximum import fit_anyway
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 mp = pytest.importorskip("mpmath")
 
@@ -394,5 +394,9 @@ def test_rows_that_touch_the_line_at_a_corner_are_outweighed():
             )
         return model.maximum, [str(w.message) for w in caught]
 
-    assert fit([1, 1, 1, 1])[0] == "no finite maximum"
+    # (Theorem 1 of docs/proofs/copulas.rst: two rows grow, one falls)
+    with pytest.raises(NoFiniteMaximumError, match="without bound"):
+        fit([1, 1, 1, 1])
+    with fit_anyway():
+        assert fit([1, 1, 1, 1])[0] == "no finite maximum"
     assert fit([1, 1, 3, 1])[0] != "no finite maximum"
