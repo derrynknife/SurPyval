@@ -184,3 +184,12 @@ def test_what_is_refused(name):
     with pytest.raises(ValueError, match=r"is model.mean\(tau=10\)"):
         bare.rmst(10.0)
     assert bare.mean(tau=10) == pytest.approx(model.mean(tau=10))
+
+
+@pytest.mark.parametrize("name", ["mixture", "spline"])
+def test_a_likelihood_ratio_bound_past_the_level_tested_says_so(name):
+    model = FITS[name]()
+    for call in (model.mrl_cb, model.rmst_cb):
+        with pytest.warns(UserWarning, match="are tested up to 99%") as said:
+            call(5.0, alpha_ci=0.005, bound="lower", method="lr")
+        assert len(said) == 1 and said[0].filename == __file__
