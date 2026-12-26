@@ -927,18 +927,17 @@ class Problem:
                     # v lam' is at most |v|. Half of a row's own fall makes up
                     # for that but for a number: v (1 - c exp(v)) is at most
                     # log(1 / c), or 0
-                    own = good & (exact > 0)
+                    own = good & there & (exact > 0)
                     share = 0.5 * np.abs(s)
                     cover = np.log(
                         1.0 / np.minimum(np.where(own, share, 1), 1)
                     )
                     steep_rest = np.where(own, exact * cover, 0.0)
                     steep_line = np.sum(np.where(good, 0, exact) * far, axis=1)
-                    weight = np.where(own, 0.5 * weight, weight)
-                    helps.append(
-                        np.where(good & (near > 0), weight, 0.0) * near
-                    )
-                    harms.append(np.where(there & ~good, weight, 0.0) * far)
+                    # (on this side: the other has the whole weight)
+                    here = np.where(own, 0.5 * weight, weight)
+                    helps.append(np.where(good & (near > 0), here, 0.0) * near)
+                    harms.append(np.where(there & ~good, here, 0.0) * far)
                     helps.append(near)
                     harms.append(far)
                 else:

@@ -187,22 +187,87 @@ def test_nothing_in_a_wedge_is_above_its_ceiling(link, law):
     assert beyond > 40
 
 
-def test_what_falls_at_the_arc_can_rise_further_out():
-    """A rest below 0 is not set against terms that grow without end."""
-    v = np.array([-1.143, 0.544, 3.893])
-    s = np.array([-0.487, 0.834, -11.24])
-    n, Z = np.ones(3), np.zeros((3, 1))
-    p = Problem(
-        "hazard", "largest", v, Z, np.array([RUNNING, EXACT, EXACT]), n
-    )
+def _rise(p, v, s, r):
+    """``r dB/dr`` at ``r`` times the ages ``v``, for the slopes ``s``: what
+    :meth:`Problem._never_rises` claims is at most 0 from 1 on."""
+    v = np.multiply.outer(r, v)
+    at = p.curve.at(v)
+    each = p.exact * v * at.lam_slope + p.n * s * v * at.slope
+    return p.failures + np.sum(np.where(v == 0, 0.0, each), axis=-1)
 
-    def grows(r):
-        at = p.curve.at(r * v)
-        whole = p.failures + p.exact @ (r * v * at.lam_slope)
-        return whole + s @ (r * v * at.slope)
 
-    assert grows(1.0) < 0 < grows(2.0)
+@pytest.mark.parametrize(
+    "link, law, kind, v, s, arc",
+    [
+        # A rest below 0 is not set against terms that grow without end
+        (
+            "hazard",
+            "largest",
+            [RUNNING, EXACT, EXACT],
+            [-1.143, 0.544, 3.893],
+            [-0.487, 0.834, -11.24],
+            -1.0,
+        ),
+        # A weight halved on the steep side is whole on the other
+        (
+            "odds",
+            "largest",
+            [EXACT, RUNNING],
+            [3.692, 6.976],
+            [0.797, -0.525],
+            1,
+        ),
+    ],
+)
+def test_what_rises_further_out_is_not_certified(link, law, kind, v, s, arc):
+    v, s = np.array(v), np.array(s)
+    n = np.ones(len(v))
+    p = Problem(link, law, v, np.zeros((len(v), 1)), np.array(kind), n)
+    rise = _rise(p, v, s, np.array([1.0, 2.0]))
+    assert rise[0] * arc > 0 and rise.max() > 0
     assert not p._never_rises(v[None], v[None], s[None], n)[0]
+
+
+@pytest.mark.parametrize("link, law", CURVES)
+def test_what_is_certified_never_rises(link, law):
+    """The certificate by itself, against the slope that it bounds: at the
+    arc and further out, on both ends of a wedge and inside."""
+    rng = np.random.default_rng([20261226, 9, CURVES.index((link, law))])
+    out = np.array([1.0, 1.1, 1.5, 2.0, 3.0, 6.0, 20.0])
+    certified = 0
+    with np.errstate(all="ignore"):
+        for _ in range(1500):
+            m = int(rng.integers(2, 6))
+            y = np.sort(rng.normal(size=m)) * rng.choice([0.5, 2.0])
+            kind = rng.integers(0, 3, m)
+            kind[rng.integers(m)] = EXACT
+            n = rng.integers(1, 4, m).astype(float)
+            p = Problem(link, law, y, np.zeros((m, 1)), kind, n)
+            if len(p.y) < m:
+                continue
+            size = (8, m)
+            # (at most 1, or from -1 to 1, at a failure)
+            s = np.where(
+                p.kind == EXACT,
+                (
+                    1.0 - rng.exponential(1.0, size)
+                    if link == "hazard"
+                    else rng.uniform(-1.0, 1.0, size)
+                ),
+                np.where(p.kind == RUNNING, -1.0, 1.0) * rng.random(size),
+            )
+            a = rng.normal(size=(8, 1)) * 3.0
+            b = rng.exponential(2.0, (8, 1))
+            ends = a + b * p.y, a + b * rng.uniform(0.9, 1.1, (8, 1)) * p.y
+            low, high = np.minimum(*ends), np.maximum(*ends)
+            sure = p._never_rises(low, high, s, p.n)
+            for k in np.flatnonzero(sure):
+                certified += 1
+                for share in (0.0, 0.5, 1.0):
+                    v = (1.0 - share) * ends[0][k] + share * ends[1][k]
+                    rise = _rise(p, v, s[k], out)
+                    assert not np.any(rise > 1e-9 * p.n.sum()), (v, s[k], n)
+    assert certified > 200
 
 
 @pytest.mark.parametrize("link, law", CURVES)
