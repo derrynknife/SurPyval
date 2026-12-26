@@ -155,15 +155,12 @@ Ranges for the functions
 **Lemma 3.** *For each function* :math:`f` *of the list below, and each range* :math:`U`
 *of its argument, the code gives ranges that hold* :math:`f(t)` *for every* :math:`t`
 *in* :math:`U`, *and* :math:`f'(t)` *and* :math:`f''(t)` *for every* :math:`t` *in*
-:math:`U` *at which they exist.*
-
-The functions are :math:`e^t`, :math:`e^t - 1`, :math:`\log t`,
+:math:`U` *at which they exist. The functions are* :math:`e^t`, :math:`e^t - 1`, :math:`\log t`,
 :math:`\log(1 + t)`, :math:`\log(1 - e^{-t})`, :math:`\log(1 + e^t)`,
 :math:`t^2`, :math:`1/t`, :math:`t^p`, :math:`\log \Phi(t)`,
-:math:`\log \Gamma(t)`, :math:`\log(1 + t) / t`, :math:`(1 - e^{-t}) / t`, the log
-of a sum of exponentials, and the logs of the regularised incomplete gamma and
-beta functions. The log of :math:`\Phi(b) - \Phi(a)` is made of these in two ways, and what is given is the overlap
-of the two ranges: each holds the value, or the derivative, so the overlap does.
+:math:`\log \Gamma(t)`, :math:`\log(1 + t) / t`, :math:`(1 - e^{-t}) / t`, *the log
+of a sum of exponentials, the logs of the regularised incomplete gamma and
+beta functions, and the log of* :math:`\Phi(b) - \Phi(a)`.
 
 *Proof.* The way is the same for all. If a function rises on :math:`U`, its values
 lie between those at the two ends; the same if it falls. So it is enough to know
@@ -236,6 +233,9 @@ ranges, or a series with a bound on what is left out.
 - *The two averages* near 0: their power series. At :math:`|t| \le 1/16` the terms after
   the eighteenth add up to at most 64 times the next power of :math:`|t|`.
 - *The incomplete gamma and beta functions*: Lemma 4.
+
+*The log of* :math:`\Phi(b) - \Phi(a)` is made of the others in two ways, from the left tail and from the right, and what is
+given is the overlap of the two ranges: each holds the value, or the derivative, so the overlap does.
 
 *The log of a sum of exponentials.* With :math:`z_r` the rows and
 :math:`p_r = e^{z_r} / \sum_s e^{z_s}`, the slope is :math:`\sum p_r z_r'`, and as
