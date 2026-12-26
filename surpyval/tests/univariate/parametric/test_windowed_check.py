@@ -8,6 +8,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters import windowed_check as wc
 
 INF = np.inf
@@ -106,6 +107,14 @@ def test_a_gompertz_below_its_limits_says_so():
 def test_a_gompertz_that_a_law_of_entry_explains_has_no_best_answer():
     model = quietly(sp.Gompertz, x=[2, 5], c=[-1, 1], tl=0, tr=[6, INF])
     assert model.maximum_exists is False
+
+
+def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():
+    data = sp.SurpyvalData([5, 7, 2], c=[0, 1, -1], tl=0, tr=[9, 9, 6])
+    kind = type(sp.Gompertz)
+    mine = type("Gompertz_", (kind,), {"__module__": "mine"})("Gompertz")
+    assert tm.limit_to_beat(sp.Gompertz, data) is not None
+    assert tm.limit_to_beat(mine, data) is None
 
 
 # A limited share where every unit has a tr

@@ -1459,7 +1459,7 @@ def limit_to_beat(
     there is a maximum, only where :func:`limits_bound` holds."""
     if offset or lfp or zi or fixed:
         return None
-    if type(dist).__name__ == "Gompertz_":
+    if type(dist).__name__ == "Gompertz_" and is_own(dist):
         # (imported here: it imports this module)
         from .windowed_gompertz import limit_to_beat as of_gompertz
 
