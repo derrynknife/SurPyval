@@ -12,7 +12,7 @@ from scipy.stats import norm
 
 from surpyval.degradation import GammaProcess, WienerProcess
 from surpyval.degradation import _process_proof as proof
-from surpyval.degradation import process_models
+from surpyval.degradation import _zero_proof, process_models
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
@@ -368,3 +368,72 @@ def test_a_zero_increment_far_off_costs_what_it_should():
         assert got == pytest.approx(right, abs=1e-4)
     model = _gamma_case([1, 2, 2], [0.1, 0.2, 0.0])
     assert model.maximum == "not proven" and 1 < model.alpha < 10
+
+
+def _with_zeros_drawn(seed, shape, step, n=40):
+    rng = np.random.default_rng(seed)
+    dt = rng.choice([0.2, 1.0, 2.0], n)
+    dy = np.floor(rng.gamma(shape * dt, 1 / shape) / step) * step
+    return dt, np.round(dy, 6)
+
+
+@pytest.mark.parametrize(
+    "shape, step", [(0.3, 0.1), (2.0, 0.5), (20.0, 1.0), (100.0, 0.3)]
+)
+def test_a_fit_with_zero_increments_is_proven(shape, step):
+    for seed in range(3):
+        dt, dy = _with_zeros_drawn(seed, shape, step)
+        model = _gamma_case(dt, dy)
+        assert np.any(dy == 0) and model.maximum == "not proven"
+        assert model._maximum_exists() == (True, "")
+        found = model._maximum_proof()
+        assert found["maximum"] == "verified", (seed, found)
+        assert 0 <= found["maximum_gap"] <= 1e-6
+        none, delta = np.zeros((len(dt), 0)), dy[dy > 0].min()
+        fit = np.log([model.alpha, model.beta])
+        here = _with_zeros(fit, dt, dy, dy == 0, delta, none)
+        assert here == pytest.approx(-model.neg_ll(), abs=1e-8)
+        for away in ([0, 0], [2, 2], [-2, 0], [1, 3]):
+            other = minimize(
+                lambda v: -_with_zeros(v, dt, dy, dy == 0, delta, none),
+                fit + away,
+                method="Nelder-Mead",
+            )
+            assert -other.fun <= here + 1e-6
+
+
+def test_no_point_of_a_triangle_is_below_its_floor():
+    rng = np.random.default_rng(6)
+    for seed, (shape, step) in enumerate([(0.3, 0.1), (2, 0.5), (50, 0.5)]):
+        dt, dy = _with_zeros_drawn(seed, shape, step)
+        delta, none = dy[dy > 0].min(), np.zeros((len(dt), 0))
+        at = (float(shape), float(shape) * 1.1)
+        problem = _zero_proof._Problem(
+            dt, dy, delta, at, process_models._log_below
+        )
+        centre = np.exp(rng.normal(0, 1, (400, 1, 1)))
+        size = 10.0 ** rng.uniform(-3, 0, (400, 1, 1))
+        cells = centre * np.exp(size * rng.normal(size=(400, 3, 2)))
+        # (it works in units in which the rate given to it is 1)
+        floors = problem.floors(cells) - np.sum(dy > 0) * np.log(at[1])
+        assert np.isfinite(floors).all()
+        for _ in range(5):
+            mix = rng.dirichlet(np.full(3, 0.5), 400)
+            points = np.einsum("mi,mij->mj", mix, cells)
+            for floor, v in zip(floors, points):
+                there = _with_zeros(
+                    np.log(v * at), dt, dy, dy == 0, delta, none
+                )
+                assert -there >= floor - 1e-7 * (1 + abs(there))
+
+
+def test_a_point_that_is_not_the_maximum_is_not_proven():
+    dt, dy = _with_zeros_drawn(1, 2.0, 0.5)
+    model = _gamma_case(dt, dy)
+    delta = dy[dy > 0].min()
+    for share, holds in ((1.0, True), (1.01, False)):
+        at = (model.alpha * share, model.beta * share)
+        gap = _zero_proof.prove_zeros(
+            dt, dy, delta, at, process_models._log_below
+        )
+        assert (gap is not None) == holds

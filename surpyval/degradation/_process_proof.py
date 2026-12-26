@@ -114,6 +114,15 @@ cells (intervals, triangles, ...). On each a function that is linear in
   of any one group's ``c`` against its ``q``. With ``e`` for ``D``, the least
   value of ``N`` over ``K`` is convex in ``g``.
 
+Increments of 0 have a proof of their own without stress
+(:mod:`._zero_proof`), and none with one; nor has a gamma process read off a
+gauge, whose likelihood is that of a path through bins, on a grid of cells:
+whether it has a highest point is not known either (with a coarse gauge the
+best path can be a straight line, which no gamma process is).
+
+Both likelihoods do have two peaks on some small samples
+(``tests/degradation/test_process_maximum.py``).
+
 Rounding is allowed for: each value has a bound on its own (``_ULP`` times
 the size of what is summed), and is lowered, or raised, by it.
 """

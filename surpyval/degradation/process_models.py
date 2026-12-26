@@ -124,6 +124,7 @@ from ._process_proof import (
     prove,
     wiener_exists,
 )
+from ._zero_proof import prove_zeros
 
 __all__ = [
     "WienerProcess",
@@ -442,18 +443,19 @@ def _gamma_terms(log_k: npt.NDArray, log_by: npt.NDArray) -> float:
     return float(np.sum(each))
 
 
-def _log_below(log_k: npt.NDArray, log_b: float) -> npt.NDArray:
+def _log_below(log_k: npt.NDArray, log_b: Any) -> npt.NDArray:
     """``log P(X <= b)`` of gamma increments ``X`` of shape ``k`` and rate
     1. Where that is too small for a double, by the first term of its series
     and the geometric one that the rest lies below, which is as good as
     exact so far down; held at the smallest double instead, an increment
     that was not seen to move cost the same however far off it was."""
+    log_b = np.broadcast_to(log_b, np.shape(log_k))
     k, b = np.exp(log_k), np.exp(log_b)
     below = gammainc(k, b)
     seen = below > 1e-300
     out = np.log(np.where(seen, below, 1.0))
     if not np.all(seen):
-        far = log_k[~seen]
+        far, log_b, b = log_k[~seen], log_b[~seen], b[~seen]
         first = -b * _eta(far - log_b) - _rho(np.exp(far)) - far
         out[~seen] = first - np.log1p(-b / (np.exp(far) + 1.0))
     return out
@@ -2299,8 +2301,25 @@ class FirstPassageProcessModel(
         dt, dy, z = _increments_and_stress(
             given["x"], given["y"], given["i"], given.get("Z")
         )
-        if z is None or (fitter is GammaProcess and np.any(dy == 0)):
-            out["missing"] = "no ceiling is known with increments of 0"
+        if fitter is GammaProcess and np.any(dy == 0):
+            if z is not None:
+                out["missing"] = (
+                    "no ceiling is known for increments of 0 with a stress"
+                )
+                return out
+            gap = prove_zeros(
+                dt,
+                dy,
+                GammaProcess._zero_increments(dy, given.get("resolution"))[1],
+                (float(self.alpha), float(self.beta)),  # type: ignore
+                _log_below,
+            )
+            if gap is None or gap > PROVEN_WITHIN:
+                out["missing"] = "the triangles did not settle it"
+                return out
+            return {"maximum": reached(True, proven=True), "maximum_gap": gap}
+        if z is None:
+            out["missing"] = "the fit's own proof did not hold"
             return out
         s, _, scale = _stress_design(z, given.get("stress_ref"))
         likelihood = (Gamma if fitter is GammaProcess else Wiener)(dt, dy, s)
