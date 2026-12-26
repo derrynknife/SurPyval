@@ -35,12 +35,6 @@ from ._truncated_maximum import (
 from .windowed_gompertz import above_its_limits, gompertz_has_maximum
 from .windowed_proof import check_fit, check_fit_with_zeros, has_maximum
 
-#: Whether a user's own fit that found no finite maximum on truncated data is
-#: refused where the slower proof then shows that there is none
-#: (:func:`shown_to_have_none`). Off: that takes from some hundredths of a
-#: second to 12 s, on 500 units that each entered at an age of their own.
-REFUSE_BY_PROOF = False
-
 #: The page of the proofs, by its path under ``docs``
 WINDOWS_PAGE = "proofs/truncated"
 
@@ -281,11 +275,3 @@ def _more_likely(model: Any, params: Any) -> float:
         )
     by = own - other
     return by if np.isfinite(by) else 0.0
-
-
-def shown_to_have_none(dist: Any, data: Any) -> str:
-    """Why no parameters are the best on truncated ``data``, where the slower
-    proof shows it; ``""`` elsewhere. For a fit that has found no finite
-    maximum: the simpler law it ran to is then the best there is."""
-    known, why = has_maximum(dist, data)
-    return why if known is False else ""

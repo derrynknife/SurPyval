@@ -9,7 +9,6 @@ from numpy.testing import assert_allclose
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import windowed_check as wc
-from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 INF = np.inf
 LATE = {"x": [4, 7, 9, 12, 15], "tl": [0, 2, 2, 3, 5]}
@@ -67,18 +66,11 @@ def test_a_fit_on_its_way_out_has_no_best_answer():
     assert check.status == "none" and check.maximum_exists is False
 
 
-def test_the_refusal_by_the_slower_proof(monkeypatch):
-    """Off; on, it is of the user's own fit alone, and not of one that is
-    asked for all the same or has a known hazard ratio."""
-    data = {"x": [1, 2, 3, 9], "tl": [0, 1, 2, 3]}
-    monkeypatch.setattr(wc, "REFUSE_BY_PROOF", True)
-    with pytest.raises(NoFiniteMaximumError, match="over all the parameter"):
-        quietly(sp.Logistic, **data)
-    with sp.utils.no_maximum.fit_anyway():
-        assert quietly(sp.Logistic, **data).maximum == "no finite maximum"
-    model = quietly(sp.Logistic, **data, hr=2.0)
-    assert model.maximum == "no finite maximum"
-    assert quietly(sp.Logistic, **LATE).maximum != "no finite maximum"
+def test_nothing_is_said_with_a_known_hazard_ratio():
+    """The proof does not cover one."""
+    model = quietly(sp.Logistic, x=[1, 2, 3, 9], tl=[0, 1, 2, 3], hr=2.0)
+    check = model.maximum_check()
+    assert check.status == "not known" and check.maximum_exists is None
 
 
 # Limits of the Gompertz that a fit is held to
