@@ -531,6 +531,9 @@ class Wiener:
         # g' (the sum of s about its mean): what rounding leaves of 0
         self.total = np.bincount(of, minlength=size) @ self.s
         self.reach = float(np.max(np.linalg.norm(self.s, axis=1)))
+        self.logs = 1.0 + float(
+            max(np.abs(self.log_T).max(), np.abs(self.log_a[self.moves]).max())
+        )
 
     def _parts(self, g: Array) -> tuple:
         """At each row of ``g``: ``u = n log A + g' sum s`` and its slope,
@@ -612,7 +615,9 @@ class Wiener:
         u, u_slope, h, h_slope, err_u, err_h = self._parts(at)
         out = corners - at[:, None]
         reach = np.max(np.linalg.norm(out, axis=2), axis=1)
-        slip = _ULP * self.reach * reach
+        # (the slopes are means under weights with logs of this size)
+        size = self.logs + np.abs(at @ self.s.T).max(axis=1)
+        slip = _ULP * self.reach * reach * size
         lines = np.einsum("mij,mj->mi", out, u_slope)
         low_u = (u - err_u - self.n * slip)[:, None] + lines
         lines = np.einsum("mij,mj->mi", out, h_slope)
@@ -727,7 +732,8 @@ def cover(likelihood: Any, at: Array, most: int = _CELLS) -> Proof:
         if not (np.isfinite(value) and err < 0.25 * allowed):
             return Proof(None)
         level = value - _DONE * allowed
-        corners = _enclosed(likelihood, at, level)
+        # (at the value itself, so that the gap is of what lies beyond too)
+        corners = _enclosed(likelihood, at, value)
         if corners is None:
             return Proof(None)
         cells, looked, lowest = _first_cells(likelihood, at, corners), 0, value

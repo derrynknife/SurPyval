@@ -370,9 +370,8 @@ never has it.
 increments of 0 at stresses below 0 that make the mean stress 0. :math:`S > a^*` says that :math:`A_H T > Y^2`, with :math:`A_H` the sum over the two. By Cauchy and
 Schwarz :math:`A_H T` is above the square of their sum :math:`Y_H` at every :math:`g`, as :math:`T` has more terms, and goes to infinity both ways. So it
 is above :math:`Y_H^2` by some fixed number, and :math:`S > a^*` everywhere for a small :math:`\varepsilon`: no best answer. With only the stress 1 in
-the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a). It says that
-there is a best answer where the condition of (b) holds with stresses in :math:`F` that span, or with one covariate, and with one covariate in (c) where it finds
-a :math:`g` with :math:`S(g) < a^*`. It says "not known" for the others.
+the place of the two, :math:`A_H T` tends to :math:`Y_H^2 < Y^2` as :math:`g \to \infty`: there is one. The code decides (a). Without increments of 0 every fit is of kind (b). With them, and with one
+covariate, it says that there is a best answer in (b), and in (c) where it finds a :math:`g` with :math:`S(g) < a^*`. It says "not known" for the others.
 
 **Theorem 9.** (Peaks.) *Without stress there is one peak at most. With one covariate let* :math:`M` *be the number
 of different values of* :math:`s_i - s_j + s_l`. *There are at most* :math:`M / 2` *peaks. There can be two.*
@@ -578,29 +577,37 @@ path. A Michaelis-Menten path with :math:`b \le 0`.
 The population of the paths (REML)
 ----------------------------------
 
-:math:`N` units, :math:`y_i = X_i \theta_i + e_i`, :math:`\theta_i \sim \text{Normal}(\gamma, \Sigma)` in :math:`\mathbb R^p`, noise of variance
-:math:`s`. Every :math:`X_i` has independent columns. :math:`R` is the sum over the units of the squares about each one's own best path, on
-:math:`f = \sum (n_i - p)` degrees of freedom.
+:math:`N` units, :math:`y_i = X_i \theta_i + e_i`, :math:`\theta_i \sim \text{Normal}(\Gamma z_i, \Sigma)` in :math:`\mathbb R^p`, noise of variance
+:math:`s`. :math:`z_i \in \mathbb R^r` holds 1 and the stresses of the unit (1 alone without stress, :math:`r = 1`); the :math:`z_i` span. Every :math:`X_i` has
+independent columns. :math:`R` is the sum over the units of the squares about each one's own best path, on :math:`f = \sum (n_i - p)` degrees of freedom.
 
-**Theorem 17.** *If* :math:`N \ge 2` *and* :math:`R > 0` *the restricted likelihood has a highest point over* :math:`s > 0` *and all covariances*
+**Theorem 17.** *If* :math:`N > r` *and* :math:`R > 0` *the restricted likelihood has a highest point over* :math:`s > 0` *and all covariances*
 :math:`\Sigma`, *singular ones included.*
 
-*Proof.* The own best :math:`\hat \theta_i` are independent of the squares, with the covariances :math:`W_i = \Sigma + s G_i`, :math:`G_i =
-(X_i' X_i)^{-1}`. But for a constant, minus twice the restricted log-likelihood is :math:`f \log s + R / s` plus that of the differences
-:math:`z_i = \hat \theta_i - \hat \theta_1`, :math:`i \ge 2`, which is :math:`\log |V| + z' V^{-1} z`. :math:`V` has the blocks :math:`W_i` on its
-diagonal and :math:`W_1` added to every block, so :math:`|V| \ge \prod_{i \ge 2} |W_i|`. Let :math:`\nu` be the largest eigenvalue of
-:math:`\Sigma` and :math:`\eta > 0` the least of all :math:`G_i`: :math:`|W_i| \ge (s \eta)^{p - 1} \max(s \eta, \nu)`. So it is at least
+*Proof.* The own best :math:`\hat \theta_i` are independent of the squares and of each other, with the covariances :math:`W_i = \Sigma + s G_i`, :math:`G_i =
+(X_i' X_i)^{-1}`. Take :math:`N - r` orthonormal rows :math:`a_1, \dots` in :math:`\mathbb R^N` that are 0 on every column of the matrix of the :math:`z_i`.
+But for a constant, minus twice the restricted log-likelihood is :math:`f \log s + R / s` plus that of the contrasts :math:`u_k = \sum_i a_{k i} \hat \theta_i`, whose
+mean is 0: :math:`\log |V| + u' V^{-1} u`. For any vectors :math:`c_k`, with :math:`\eta > 0` the least eigenvalue of all :math:`G_i`,
 
 .. math::
 
-    f \log s + R / s + (N - 1) [ (p - 1) \log(s \eta) + \log \max(s \eta, \nu) ] .
+    \mathrm{Var} \Big( \sum_k c_k' u_k \Big) = \sum_i \Big( \sum_k a_{k i} c_k \Big)' W_i \Big( \sum_k a_{k i} c_k \Big)
+    \ge \sum_k c_k' (\Sigma + s \eta I) c_k ,
 
-Leave every closed and bounded part of :math:`s > 0`. If :math:`s \to 0`, :math:`R / s` outweighs every :math:`\log s`, and the last term is no
-less than :math:`\log(s \eta)`. If :math:`s` tends to a number above 0, :math:`\nu \to \infty`. If :math:`s \to \infty`, all logs of :math:`s` rise.
-In each case it goes to infinity. :math:`\blacksquare`
+as the rows are orthonormal. So :math:`|V| \ge |\Sigma + s \eta I|^{N - r}`, which with :math:`\nu` the largest eigenvalue of :math:`\Sigma` is at least
+:math:`[(s \eta)^{p - 1} (s \eta + \nu)]^{N - r}`. So minus twice the restricted log-likelihood is at least
 
-(:math:`R = 0` leaves none where :math:`f > 0`: :math:`s \to 0` with :math:`\Sigma` the unit matrix. The fit refuses it.) *Open:* how many peaks,
-convergence, and a ceiling for the fit in hand; with stress in the paths' means, and with paths that are not linear, all four.
+.. math::
+
+    f \log s + R / s + (N - r) [ (p - 1) \log(s \eta) + \log(s \eta + \nu) ] .
+
+Leave every closed and bounded part of the set with :math:`s > 0`. If :math:`s \to 0`, :math:`R / s` outweighs every :math:`\log s`, and the last term is no less than
+:math:`\log(s \eta)`. If :math:`s` tends to a number above 0, :math:`\nu \to \infty`. If :math:`s \to \infty`, all logs of :math:`s` rise. In each case it goes to
+infinity. Lemma 1. :math:`\blacksquare`
+
+(:math:`R = 0` leaves none where :math:`f > 0`: :math:`s \to 0` with :math:`\Sigma` the unit matrix. The fit refuses it.) *Open:* how many peaks, convergence, and a
+ceiling for the fit in hand; and with paths that are not linear, a stress on some of their parameters
+only, or one that speeds up the clock, all four.
 
 Joint models
 ------------
@@ -636,7 +643,8 @@ the readings times that of a Weibull regression, which has no upper limit then (
 :math:`\lambda_i(\theta, C) \le c \, (1 + |\theta| + |C|)` *for an item that failed at a known age, and* :math:`\le 1` *for any other.*
 
 *Proof.* A chance is at most 1. On :math:`[T/2, T]` the log of the hazard, or of the clock's speed :math:`\psi`, changes with the age no faster
-than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- \kappa x}`, so :math:`H(T) \ge h(T) (1 - e^{-\kappa T / 2}) / \kappa
+than :math:`\kappa = c_1 (1 + |\theta| + |C|)`. (With a lag inside that stretch, take what is after it: the slope of a
+path that is followed later jumps there, from 0, which it still is at the lag itself.) *Proportional hazards:* :math:`h(T - x) \ge h(T) e^{- \kappa x}`, so :math:`H(T) \ge h(T) (1 - e^{-\kappa T / 2}) / \kappa
 \ge c_2 h(T) / (1 + \kappa)`, and :math:`h e^{- c_2 h / (1 + \kappa)} \le (1 + \kappa) / (c_2 e)`. *Accelerated:* the age used up :math:`A \ge c_2 \psi(T) / (1 +
 \kappa)` in the same way, and :math:`h_0(A) \psi(T) e^{- H_0(A)} \le \beta \alpha^{-\beta} A^{\beta - 1} \psi(T) e^{-(A / \alpha)^\beta} \le \frac{1 +
 \kappa}{c_2} \beta u e^{-u}`, :math:`u = (A / \alpha)^\beta`. *Several modes:* the hazard of one, with a survival that is at most its own; of
@@ -725,6 +733,6 @@ What is open
 - Destructive degradation: a Weibull or LogLogistic response with an exact reading at fewer than two times, or a reading known to be below a value outside the exact
   ones' times; its peaks with three times or more; every other response.
 - Paths: Gompertz; whether two peaks do happen for Michaelis-Menten and the offset exponential.
-- The population of paths: peaks, convergence, the fit in hand; all four with stress, or with paths that are not linear.
+- The population of paths: peaks, convergence, the fit in hand; all four with paths that are not linear, a stress on some of their parameters only, or on the clock.
 - Joint models: existence over all parameters, peaks, convergence and the fit in hand.
 - That the covers always end, and that the library's functions are as exact as is assumed.

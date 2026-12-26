@@ -168,3 +168,21 @@ def test_a_path_that_falls_can_be_as_good_as_one_that_rises():
     down = max(explained(c) for c in np.linspace(-6.0, -0.5, 200))
     assert up == pytest.approx(down, rel=1e-12)
     assert up > 1.0 > explained(0.0)
+
+
+@pytest.mark.parametrize(
+    "path, y, exists",
+    [
+        # on a line through 0, and level: the limits of the path
+        (dg.MichaelisMentenPath, [2.0, 4.0, 6.0], None),
+        (dg.MichaelisMentenPath, [2.0, 2.0, 2.0], None),
+        # on 3 x / (2 + x)
+        (dg.MichaelisMentenPath, [1.0, 1.5, 1.8], True),
+        (dg.OffsetExponentialPath, [1.0, 2.0, 3.0, 4.0], None),
+        # on 1 + 2^(x - 1)
+        (dg.OffsetExponentialPath, [2.0, 3.0, 5.0, 9.0], True),
+    ],
+)
+def test_readings_on_a_limit_of_the_path_are_on_no_path(path, y, exists):
+    x, y = np.arange(1.0, len(y) + 1), np.array(y)
+    assert path_answer(path, x, y, path.fit(x, y)).exists is exists

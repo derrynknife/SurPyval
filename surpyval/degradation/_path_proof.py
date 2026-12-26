@@ -150,16 +150,18 @@ class _Curve:
             v = 1.0 / (1.0 + np.exp(c[:, None] - np.log(self.u)))
             v = v / v.max(axis=1, keepdims=True)
         else:
-            z = c[:, None] * self.u
-            top = z.max(axis=1, keepdims=True)
+            # (from the time at which it is largest: times such as 2020 would
+            # cost digits)
+            largest = np.where(c > 0, self.u.max(), self.u.min())
+            z = c[:, None] * (self.u - largest[:, None])
             if self.centred:
                 # (from a base next to 1, so that small c keep their digits)
-                v = np.expm1(z - top)
+                v = np.expm1(z)
                 line = self.u - self.u.mean()
                 v = np.where(c[:, None] == 0, line, v)
                 v = v - v.mean(axis=1, keepdims=True)
             else:
-                v = np.exp(z - top)
+                v = np.exp(z)
         return v / np.linalg.norm(v, axis=1, keepdims=True)
 
     def angles(self, v: Array) -> Array:
@@ -218,7 +220,7 @@ def _one_parameter(
     n = len(y)
     at = _c_of(model, params)
     fitted = float(np.arcsin(min(here, 1.0)))
-    if at is not None and here <= 1e-12:
+    if always and here <= 1e-12:
         # through every reading, to rounding: no path is nearer
         return Answer(True, short_by=0.0)
     if at is None or not (np.isfinite(at) and here < 1.0):
@@ -234,6 +236,16 @@ def _one_parameter(
                 "a limit of the path, which is no path of the model, fits "
                 "as well as the path that was found",
             )
+    if curve.centred:
+        # the straight line, at c = 0, is a limit too
+        line = float(curve.angles(curve.directions(np.zeros(1)))[0])
+        if not fitted < line - _ULP:
+            return Answer(
+                None, "the straight line fits as well as the path found"
+            )
+    if here <= 1e-12:
+        # through every reading, to rounding, and no limit is
+        return Answer(True, short_by=0.0)
     looked = 0
     edges = np.unique(np.r_[np.linspace(low[0], high[0], 2049), at])
     edges = edges[(edges >= low[0]) & (edges <= high[0])]
@@ -260,13 +272,6 @@ def _one_parameter(
         a, b = np.r_[a, middle], np.r_[middle, b]
     lowest = min(np.sin(min(least, fitted)), here)
     short_by = max(n * float(np.log(here / lowest)), 0.0)
-    if curve.centred:
-        # the straight line, at c = 0, is a limit too
-        line = float(curve.angles(curve.directions(np.zeros(1)))[0])
-        if not fitted < line - _ULP:
-            return Answer(
-                None, "the straight line fits as well as the path found"
-            )
     return Answer(True, short_by=short_by)
 
 

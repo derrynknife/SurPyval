@@ -3,6 +3,7 @@
 arguments are in ``_process_proof``, ``_zero_proof``, ``_destructive_proof``
 and ``_path_proof``."""
 
+from dataclasses import replace
 from typing import Any
 
 from surpyval.utils.maximum_check import MaximumCheck
@@ -24,38 +25,78 @@ _REASONS = {
 }
 
 
-def _in_words(answer: "tuple[bool | None, str]") -> "tuple[bool | None, str]":
+#: The page of the proofs, and the words of an answer with its theorem.
+_PAGE = "proofs/degradation_joint"
+
+
+def _in_words(
+    answer: "tuple[bool | None, str]", theorem: str, else_why: str
+) -> "tuple[bool | None, str, str]":
     found, why = answer
-    return found, _REASONS.get(why, why)
+    named = "" if found is None else f"{_PAGE}: Theorem {theorem}"
+    return found, _REASONS.get(why, why) or else_why, named
 
 
-def process_exists(model: Any) -> "tuple[bool | None, str]":
+def _is_gamma(model: Any) -> bool:
+    return type(model).__name__ == "GammaProcessModel"
+
+
+def process_exists(model: Any) -> "tuple[bool | None, str, str]":
     """Of a gamma or Wiener process."""
-    found, why = _in_words(model._maximum_exists())
-    return found, why or (
+    return _in_words(
+        model._maximum_exists(),
+        "1" if _is_gamma(model) else "8",
         "the readings are noise-free on no clock, and no stress's clock can "
-        "slow to a stop"
+        "slow to a stop",
     )
+
+
+def process_theorem(model: Any) -> str:
+    """What a proof of a gamma or Wiener fit rests on."""
+    from .process_models import _increments
+
+    stressed = model.gamma is not None
+    if not _is_gamma(model):
+        by = "Theorem 10" if stressed else "Theorem 9"
+    elif stressed:
+        by = "Theorems 5 and 6"
+    else:
+        # (the least of the increments is 0 where one of them is)
+        _, given = model._fit_call
+        dy = _increments(given["x"], given["y"], given["i"])[1]
+        by = "Theorem 7" if min(dy) == 0 else "Theorem 4"
+    return f"{_PAGE}: {by}"
 
 
 def process_check(model: Any) -> MaximumCheck:
     """Of a gamma or Wiener process."""
-    return model._maximum_check()
+    answer = model._maximum_check()
+    if answer.status != "proven":
+        return answer
+    return replace(answer, theorem=process_theorem(model))
 
 
-def destructive_exists(model: Any) -> "tuple[bool | None, str]":
+def destructive_exists(model: Any) -> "tuple[bool | None, str, str]":
     """Of a destructive degradation model."""
-    found, why = _in_words(model._maximum_exists())
-    return found, why or (
+    alpha = model.distribution.name in ("Weibull", "LogLogistic")
+    return _in_words(
+        model._maximum_exists(),
+        "12" if alpha else "11",
         "the measurements were made at two times or more, lie on no one path "
-        "and let none run off"
+        "and let none run off",
     )
 
 
-def population_exists(model: Any) -> "tuple[bool | None, str]":
+def destructive_theorem(model: Any) -> str:
+    """What the proof of a destructive degradation fit rests on."""
+    return "Proofs That a Fit Has a Solution: Theorems 5 and 6"
+
+
+def population_exists(model: Any) -> "tuple[bool | None, str, str]":
     """Of the population of paths of a ``DegradationModel`` fitted with
     ``population_method="reml"``."""
     from ._path_proof import population_exists as of_paths
 
-    found, why = of_paths(model)
-    return found, why or "some unit's readings lie off its own best path"
+    return _in_words(
+        of_paths(model), "17", "some unit's readings lie off its own best path"
+    )

@@ -142,15 +142,18 @@ _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
         "WienerProcessModel",
         exists="surpyval.degradation._maximum_answers:process_exists",
         check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
     ),
     ProofEntry(
         "GammaProcessModel",
         exists="surpyval.degradation._maximum_answers:process_exists",
         check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
     ),
     ProofEntry(
         "DestructiveDegradationModel",
         exists="surpyval.degradation._maximum_answers:destructive_exists",
+        theorem="surpyval.degradation._maximum_answers:destructive_theorem",
     ),
     ProofEntry(
         "DegradationModel",

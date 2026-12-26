@@ -558,3 +558,15 @@ def test_the_mean_stress_at_the_edge_of_what_moved(dy, z, exists):
 
         near = min(spread(g) for g in np.linspace(-8, 8, 321))
         assert near < min(spread(-25.0), spread(25.0))
+
+
+@pytest.mark.parametrize(
+    "fitter, by", [(GammaProcess, "5"), (WienerProcess, "10")]
+)
+def test_a_checked_fit_names_its_theorem(fitter, by):
+    x, y, i = [0, 1, 2] * 2, [0, 1, 3, 0, 4, 6], [1, 1, 1, 2, 2, 2]
+    check = fitter.fit(x, y, i, 20, Z=[0, 0, 0, 1, 1, 1]).maximum_check()
+    assert check.status == "proven"
+    assert (
+        f"degradation_joint: Theorem{'s' * (by == '5')} {by}" in check.theorem
+    )
