@@ -74,3 +74,21 @@ left at the limit of 6,000 pieces.
 It is slow with many different rows: 100 units with an age each took 26 s
 (2,552 pieces), and 1,000 were not done in a minute. Nothing was done to group
 rows or to make the arithmetic fast.
+
+Two samples with an ordinary best, found by the reader, are hard for it, as the
+ceiling is loose where the best rate goes to 0: 25,630 pieces for one, and not
+done with 200,000 for the other. Theorem 10b is the way out; this script does
+not use it.
+
+## The Normal and the LogNormal (`normal_ceiling.py`, Theorems 13 to 15)
+
+`Rows(a, e, l, r, n)` takes the ages (their logs for a LogNormal), with -inf and
+inf. Plain numbers with a margin, not intervals; needs scipy for `log_ndtr` and
+`erfcx`. `ceiling` is Theorem 13 for one mean, `narrow` 14, `wide` 15.
+
+What was tried beside it, not proofs: about 120 random samples of 2 to 8 rows of
+all kinds. No ceiling (pieces and both ends) was below a plain value, none of
+the fits proven was proven 0.001 lower, and none was below the highest value of
+a scan. In the final version all that were not proven have a better value
+towards an edge. The data of Theorem 8 for K = 3 take 13 s, those for K = 5 were
+stopped after six minutes of processor time.
