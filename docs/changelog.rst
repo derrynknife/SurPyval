@@ -1412,16 +1412,17 @@ described below.
   later have far larger hazards.
 - **Competing-risks causes that fail at the same instant lose no failures (#1781).** In
   ``ParametricCompetingRisks``, two causes with an ``f0``, two causes on counts, or two
-  ``ExactEventTime`` at one time now have their discrete hazards added there: a cause's
-  own fit counts a unit that another cause failed at that age as at risk and not failed.
-  The incidences now add to ``ff``. With ``f0`` of 0.2 and 0.3, ``ff(0)`` is 0.5; it was
-  0.44, with incidences that added to 0.38. ``Geometric(0.3)`` with ``Geometric(0.2)``
-  has a mean of 2; it was 1.72. Where the hazards add to more than 1, every unit left
-  fails there, split in proportion to them, with a warning if more than 1% of units get
-  that far. Causes whose ``f0`` add to more than 1 are refused. The Wald bounds take in how
-  the estimates of such causes vary together, and are a little wider. ``method="lr"`` is
-  refused there, and says what to use. So is a fractional offset on a cause on counts
-  beside others. Models whose causes share no instant are unchanged.
+  ``ExactEventTime`` at one time now have their discrete hazards added there: a cause's own
+  fit counts a unit that another cause failed at that age as at risk and not failed. The
+  incidences now add to ``ff``. With ``f0`` of 0.2 and 0.3, ``ff(0)`` is 0.5; it was 0.44,
+  with incidences that added to 0.38. ``Geometric(0.3)`` with ``Geometric(0.2)`` has a mean
+  of 2; it was 1.72. The chance of failing by the first cause within 2 is 0.45; it was
+  0.37. Where the hazards add to more than 1, every unit left fails there, split in
+  proportion to them, with a warning if more than 1% of units get that far. Causes whose
+  ``f0`` add to more than 1 are refused. The Wald bounds take in how the estimates of such
+  causes vary together, and are a little wider. ``method="lr"`` is refused there, and says
+  what to use. So is a fractional offset on a cause on counts beside others, also when a
+  saved model is loaded. Models whose causes share no instant are unchanged.
 - **Multi-state models with several transitions on counts out of one state move every unit
   that is due (#1781).** The hazards of such transitions (``Geometric``, ``DiscreteWeibull``)
   at one count now add, as in competing risks, so ``ParametricMultiState`` agrees with
