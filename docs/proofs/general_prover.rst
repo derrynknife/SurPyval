@@ -162,7 +162,8 @@ The functions are :math:`e^t`, :math:`e^t - 1`, :math:`\log t`,
 :math:`t^2`, :math:`1/t`, :math:`t^p`, :math:`\log \Phi(t)`,
 :math:`\log \Gamma(t)`, :math:`\log(1 + t) / t`, :math:`(1 - e^{-t}) / t`, the log
 of a sum of exponentials, and the logs of the regularised incomplete gamma and
-beta functions.
+beta functions. The log of :math:`\Phi(b) - \Phi(a)` is made of these in two ways, and what is given is the overlap
+of the two ranges: each holds the value, or the derivative, so the overlap does.
 
 *Proof.* The way is the same for all. If a function rises on :math:`U`, its values
 lie between those at the two ends; the same if it falls. So it is enough to know
@@ -479,6 +480,11 @@ sign, and :math:`\pm N` does in the place of each infinite one.) For these the c
 shown, and the range is closed. So it holds in the limit wherever the operation is continuous. (:math:`\phi` at an infinite argument is its
 limit.) Where it is not, it is one of the four. For the first three the range of slopes is everything, or the part that jumps
 does not depend on :math:`x_i`.
+
+If the range of :math:`f` is a single infinity (:math:`-\log y` at :math:`y = 0`), no finite numbers are in it, and
+:math:`f_1 = f_2`. A function of it has the same limit at both points. If that is finite the quotient is 0, which is in the range of the
+result, as that of :math:`\phi'` holds 0 (proof of Theorem 1). A product with it has the same infinity at both, unless the third jump is
+allowed. For a sum the range is not used, and the numbers serve as before.
 
 *The fourth.* At one of the two points let :math:`f = \infty` and :math:`g = -\infty`, so that :math:`f + g` is
 :math:`\infty`. Let the numbers for :math:`f` go to their limits first, and then those for :math:`g`. At that point the sum tends to
