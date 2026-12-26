@@ -354,7 +354,9 @@ def test_the_check_knows_what_it_does_not_cover(options):
 
 
 #: Data on which the search ran to a Poisson past a maximum hardly above it,
-#: with the size of the best member and how far it is above
+#: with the size of the best member, how near a fit is to it, and how far it
+#: is above. (At 379 the likelihood is so level that a fit to 1e-6 of the top
+#: ends a few per cent from it, where depends on the processor.)
 _PAST = {
     "0.17": (
         dict(
@@ -364,6 +366,7 @@ _PAST = {
             tr=[7, 5, 12, 6, 2, 11],
         ),
         0.174670,
+        1e-3,
         4.6e-4,
     ),
     "379": (
@@ -374,6 +377,7 @@ _PAST = {
             tl=[0, 0, 0, 0, 0, 0, 2, 5, 0, 5, 0, 0, 2, 0, 0],
         ),
         379.32,
+        0.2,
         2.9e-4,
     ),
 }
@@ -381,11 +385,11 @@ _PAST = {
 
 @pytest.mark.parametrize("name", _PAST)
 def test_a_maximum_hardly_above_an_edge_is_found(name):
-    data, size, above = _PAST[name]
+    data, size, near, above = _PAST[name]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.NegativeBinomial.fit(**data)
-    assert model.params[0] == pytest.approx(size, rel=1e-3)
+    assert model.params[0] == pytest.approx(size, rel=near)
     best = max(edge[0] for edge in nbw.edges(nbw.windowed(model.surv_data)))
     assert -model.neg_ll() - best == pytest.approx(above, rel=0.05)
     assert model.maximum == "not proven"
@@ -436,9 +440,9 @@ def _late(rows, a, q):
 
 
 def test_a_maximum_on_a_long_ridge_is_not_said_to_run_off():
-    """At ``r = 347`` Newton's method does not converge along ``r``, which
-    looks like a run to the Poisson: 7.7e-5 lower, and the ceiling proves the
-    fit."""
+    """At ``r = 347`` Newton's method may not converge along ``r``, by the
+    last digits, which looks like a run to the Poisson: 7.7e-5 lower, and the
+    ceiling proves the fit."""
     data = sp.SurpyvalData(
         [3, 5, 5, 5, 6, 4, 6, 2],
         [0, 0, 0, 0, 0, 0, 1, 0],
@@ -449,9 +453,16 @@ def test_a_maximum_on_a_long_ridge_is_not_said_to_run_off():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.NegativeBinomial.fit(data)
-    assert model.maximum == "verified" and model.maximum_exists is True
-    assert model.params[0] == pytest.approx(347.4, rel=1e-3)
-    assert model.maximum_gap <= PROVEN_WITHIN
+    assert model.maximum in ("verified", "not proven")
+    assert model.maximum_check().status == "proven"
+    best = max(edge[0] for edge in nbw.edges(nbw.windowed(data)))
+    assert -model.neg_ll() - best == pytest.approx(7.7e-5, abs=2e-6)
+    # where it does look like a run
+    results = {"params": model.params}
+    said = (["r"], None, False, "not proven")
+    said = model.dist._unless_proven(data, results, True, said)
+    assert said == ([], None, False, "verified")
+    assert results["maximum_gap"] <= PROVEN_WITHIN
 
 
 @pytest.mark.parametrize(
