@@ -131,6 +131,12 @@ def curve_of(dist: Any, data: Any) -> "Curve | None":
         rows = rows._replace(
             tl=np.maximum(rows.tl, 0.0), start=np.maximum(rows.start, 0.0)
         )
+    return curve_from(name, rows)
+
+
+def curve_from(name: str, rows: Rows) -> "Curve | None":
+    """The curve of the family ``name`` for ``rows``, in their order;
+    ``None`` where every age is the same."""
     scaled, spans, middle, wide, density = _scaled(rows, FAMILIES[name])
     if not wide > 0:
         return None
@@ -512,13 +518,19 @@ def params_at(curve: Curve, b: float, log_k: float) -> Array:
     return np.array([place, 1.0 / slope])
 
 
-def every_peak(curve: Curve) -> "list[Top]":
-    """The peaks that are found, the highest first. One alone is given as the
+def every_peak(
+    curve: Curve,
+    along_it: "Callable[[Curve, npt.ArrayLike], Along]" = follow,
+    params_of: "Callable[[Curve, float, float], Array]" = params_at,
+) -> "list[Top]":
+    """The peaks that are found, the highest first. (``along_it`` and
+    ``params_of`` are another likelihood's, with one best value of all its
+    other parameters at each ``b``: a regression's.) One alone is given as the
     grid has it, near its top: a search from there, or the one that a fit has
     made already, does the rest. (Not one beside a ``b`` without a best
     ``k``: its top can be over there, and is no peak then.)"""
     b = _grid(curve)
-    along = follow(curve, b)
+    along = along_it(curve, b)
     known = np.isfinite(along.log_k)
     at = _humps(along.value, known)
     if not at:
@@ -529,7 +541,7 @@ def every_peak(curve: Curve) -> "list[Top]":
         each, part = np.arange(len(at)), np.linspace(0.0, 1.0, _ACROSS)
         for _ in range(_ROUNDS):
             fine = low[:, None] + (high - low)[:, None] * part
-            found = follow(curve, fine.ravel())
+            found = along_it(curve, fine.ravel())
             values = found.value.reshape(fine.shape)
             top = np.clip(np.argmax(values, axis=1), 1, _ACROSS - 2)
             low, high = fine[each, top - 1], fine[each, top + 1]
@@ -537,7 +549,7 @@ def every_peak(curve: Curve) -> "list[Top]":
         log_k = found.log_k.reshape(fine.shape)[each, top]
     out = []
     for one, c, v in zip(tops, log_k, value):
-        params = params_at(curve, float(one), float(c))
+        params = params_of(curve, float(one), float(c))
         if np.isfinite(c) and np.all(np.isfinite(params)):
             out.append(Top(params, float(v)))
     return sorted(out, key=lambda one: -one.log_likelihood)
