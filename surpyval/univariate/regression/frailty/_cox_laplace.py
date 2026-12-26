@@ -87,7 +87,7 @@ from .._aliasing import expand
 from .._fit_skeleton import covariate_center
 from ..proportional_hazards.cox_likelihood import baseline_at_origin
 from .families import laplace_log_integral, posterior_mean, whole_counts
-from .frailty_fitter import why_no_frailty
+from .frailty_fitter import warn_large_variance, why_no_frailty
 
 # The search for theta, on its log, as for the gamma frailty: from 1e-6
 # (no detectable frailty) to 100 for the inverse Gaussian's variance, and
@@ -520,4 +520,6 @@ def laplace_cox_frailty(
         em.profile(np.log(t)) if t > 0 else -no_frailty
     )
     model.maximum = maximum
+    if theta is None and family != "positive_stable":
+        warn_large_variance(float(model.theta), maximum)
     return model

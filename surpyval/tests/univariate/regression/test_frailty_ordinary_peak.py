@@ -149,3 +149,51 @@ def test_one_group_is_told_of_no_test():
         lambda: sp.WeibullFrailty.fit([4, 7, 9, 12], groups=[0, 1, 0, 1])
     )
     assert "Test theta = 0" in " ".join(said)
+
+
+#: Groups of ten, one after the other: a variance past 100 is best
+APART = {"x": np.arange(1.0, 41.0), "groups": np.repeat(np.arange(4), 10)}
+
+#: And ages near 1, near 100 and near 9,000
+WORLDS_APART = {
+    "x": np.concatenate(
+        [
+            np.linspace(*ends, 8)
+            for ends in ((1, 1.1), (100, 110), (9e3, 9.9e3))
+        ]
+    ),
+    "groups": np.repeat(np.arange(3), 8),
+}
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda: sp.CoxFrailty.fit(**APART, family="lognormal"),
+        lambda: sp.CoxFrailty.fit(
+            **APART, family="inverse_gaussian", tie_method="breslow"
+        ),
+        lambda: sp.CoxMixedEffects.fit(**APART),
+        lambda: sp.WeibullFrailty.fit(**WORLDS_APART),
+        lambda: FrailtyFitter.create(sp.Exponential, "inverse_gaussian").fit(
+            **WORLDS_APART
+        ),
+    ],
+    ids=["Cox", "Cox, IG", "mixed effects", "Weibull", "Exponential, IG"],
+)
+def test_a_very_large_variance_is_told_of(fit):
+    model, said = told(fit)
+    assert model.maximum in ("not proven", "verified")
+    large = [m for m in said if "variance is very large (" in m]
+    assert len(large) == 1
+
+
+def test_a_usual_variance_or_one_that_was_given_is_not():
+    fits = (
+        lambda: sp.CoxFrailty.fit(**APART, family="lognormal", theta=300),
+        lambda: sp.CoxMixedEffects.fit(**APART, variance=[300.0]),
+        lambda: sp.WeibullFrailty.fit(**PEAK),
+        lambda: sp.CoxFrailty.fit(PEAK["x"], groups=PEAK["groups"]),
+    )
+    for fit in fits:
+        assert not any("very large" in m for m in told(fit)[1])
