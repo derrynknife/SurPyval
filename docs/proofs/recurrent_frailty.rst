@@ -1177,19 +1177,38 @@ It adds :math:`-\log |\sigma| q` to a bounded sum: :math:`L \to -\infty`.
 
 *The same with* :math:`\sigma q` *bounded and* :math:`(\phi, \sigma)` *not.* As
 :math:`x^m e^{-x} \le C`, :math:`R_g(\sigma z) \le C e^{S_g \cdot \phi - m \log
-A_g + (n_g - m) \sigma z}` for :math:`m \ge 0`. If :math:`\sigma` is bounded,
-the integral of :math:`e^{(n_g - m) \sigma z}` is too: against
-:math:`f / q \le 1 / e q` if :math:`q` is bounded below, and otherwise in the
-variable :math:`\epsilon`, with :math:`dz = q \, d\epsilon / |\rho|`. If
-:math:`\sigma` is not, :math:`q \to 0`, :math:`|\rho|` is bounded below, and with
-:math:`z = z_g + q \epsilon / \rho`, :math:`z_g = (c - y_g) / \rho`, the integral
-is at most :math:`C e^{(n_g - m) \sigma z_g} \Gamma(1 + (n_g - m) \sigma q /
-\rho)`. The last is bounded if :math:`m \le n_g + c'` with a small
-:math:`c' > 0`. In both cases what is left is the bound in the proof of Lemma 4
-for the recurrent events with the covariate :math:`z_g` and its coefficient
-:math:`\sigma` (which is bounded in the first case, so that the direction there
-has none). A direction with :math:`z_g` is one with :math:`y_g`. There is none,
-so :math:`L \to -\infty`.
+A_g + (n_g - m) \sigma z}` for :math:`m \ge 0`. Only :math:`m` next to
+:math:`n_g` are used: :math:`|n_g - m| \le c'` for a small :math:`c' < 1`.
+
+- If :math:`\sigma` is bounded, the integral of :math:`e^{(n_g - m) \sigma z}` is
+  too: against :math:`f / q \le 1 / e q` if :math:`q` is bounded below, and
+  otherwise in the variable :math:`\epsilon`, with :math:`dz = q \, d\epsilon /
+  |\rho|`, as :math:`\varphi(z) e^{\kappa z}` is bounded for a bounded
+  :math:`\kappa`.
+- If :math:`\sigma` is not, :math:`q \to 0`, and :math:`|\rho|` is bounded below.
+  With :math:`z = z_g + q \epsilon / \rho`, :math:`z_g = (c - y_g) / \rho`, the
+  integral is at most :math:`C e^{(n_g - m) \sigma z_g} E[e^{t \epsilon}]`, with
+  :math:`t = (n_g - m) \sigma q / \rho`. The mean is :math:`\Gamma(1 + t)`, and
+  finite only for :math:`t > -1`. As :math:`\sigma q / \rho` is bounded, a small
+  :math:`c'` keeps :math:`|t| \le \frac12`, whatever the signs of
+  :math:`\sigma` and :math:`\rho`.
+
+What is left is a bound as in the proof of Lemma 4, for the recurrent events with
+the covariate :math:`z_g` and its coefficient :math:`\sigma`:
+:math:`\sum_g [S_g \cdot \phi + n_g \sigma z_g - m_g (\log A_g + \sigma z_g)]`,
+with :math:`|n_g - m_g| \le c'`. The proof goes through with these. Let
+:math:`d` be the limit of the direction of :math:`(\phi, \sigma)`, and
+:math:`s_g` the supremum of :math:`w \cdot d` over what was watched of :math:`g`,
+the covariate in it. Take :math:`m_g = n_g + c'` where :math:`s_g > 0`. Where
+:math:`s_g \le 0` take :math:`m_g = n_g - c'`, or 0 if :math:`n_g = 0`. The bracket
+of :math:`g` there, :math:`\sum_{e \in g} w_e \cdot d - m_g s_g`, is at most
+:math:`(n_g - m_g) s_g`: that is :math:`-c' s_g < 0` where :math:`s_g > 0`, and
+where :math:`s_g < 0` it is :math:`c' s_g < 0`, or 0 without an event. If every
+bracket is 0, then no :math:`s_g` is above 0, each :math:`g` with an event has
+:math:`s_g = 0`, and its events have :math:`w_e \cdot d = 0`: a direction. (If
+:math:`\sigma` is bounded it has no part in :math:`\sigma`.) A direction with
+:math:`z_g` is one with :math:`y_g`, as :math:`c` and :math:`1 / \rho` are bounded.
+There is none, so :math:`L \to -\infty`.
 
 *What is left* is bounded. Take a part that converges. The recurrent shape does
 not tend to 0, as in Theorem 2. If :math:`q \to 0`, then :math:`\rho` tends to a
@@ -1207,7 +1226,7 @@ is a point of the model, where :math:`L` is continuous. Both suprema are limits 
 :math:`L` at points of the model. The end is that of Theorem 20.
 :math:`\blacksquare`
 
-**Theorem 24.** (enough). *Let* :math:`\mu_g` *be the expected counts of the best
+**Theorem 24.** (enough). *Let the data be as in Theorem 23, and let* :math:`\mu_g` *be the expected counts of the best
 fit of the recurrent events with the covariate* :math:`y_g`, *whose coefficient is
 not 0. If*
 
@@ -1249,8 +1268,8 @@ less, :math:`L` is below :math:`B` next to it, and may be above it elsewhere.
 
 :math:`E[z \mid y]` is monotone in :math:`y`, as :math:`f` has a log-concave
 density. So by summation by parts the slope is not 0 where the partial sums of
-:math:`n_g - A_g`, in the order of the :math:`y_g`, are never of both signs; they
-end at 0. The package asks for that.
+:math:`n_g - A_g`, in the order of the :math:`y_g`, are never of both signs and
+not all 0; they end at 0. The package asks for that.
 
 The nested fit in hand
 ----------------------
