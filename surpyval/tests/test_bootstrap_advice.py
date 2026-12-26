@@ -359,7 +359,10 @@ def test_the_refits_warnings_name_what_a_recurrent_cox_fit_takes(
     said = _said(lambda: call(method="bootstrap", n_boot=40, random_state=1))
     (text,) = [t for t in said if "could not estimate a coefficient" in t]
     followed = _follow(call, text)
-    assert set(followed) == (set() if aliased else {"wald"})
+    # (a type with no event of that item's has no finite maximum, and so no
+    # Wald bound there: ``utils.wald_maximum``)
+    lost = aliased or fitter == "CSAG"
+    assert set(followed) == (set() if lost else {"wald"})
     assert all(np.isfinite(bound).all() for bound in followed.values())
     assert ("Use a fit without the aliased" in text.replace("use", "Use")) is (
         aliased

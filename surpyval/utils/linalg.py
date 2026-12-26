@@ -27,7 +27,7 @@ import numpy.typing as npt
 from scipy.special import expit, log_ndtr, ndtr, ndtri, ndtri_exp
 
 from surpyval.utils.validation import BOUNDS, option_error
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 # -- guarded linear algebra ------------------------------------------------
 
@@ -799,7 +799,7 @@ _WALD_ADVICE = (
 
 
 def warn_wald_undefined(
-    what: str, reason: str, stacklevel: int = 3, advice: "str | None" = None
+    what: str, reason: str, advice: "str | None" = None
 ) -> None:
     """The one warning a Wald bound that does not exist gives (#411):
     the bound on ``what`` is undefined because of ``reason``. ``advice``
@@ -809,7 +809,7 @@ def warn_wald_undefined(
         f"The Wald confidence bound on {what} is undefined: {reason}. "
         f"nan is returned; {_WALD_ADVICE if advice is None else advice}.",
         RuntimeWarning,
-        stacklevel=stacklevel + 1,
+        stacklevel=caller_stacklevel(),
     )
 
 
@@ -831,12 +831,9 @@ def no_wald_at_an_end(
     >>> str(caught[0].message)[-67:]
     "nan is returned; use method='lr', whose interval starts at the end."
     """
-    from surpyval.utils.warnings import caller_stacklevel
-
     warn_wald_undefined(
         param_name(name),
         f"its estimate, {end:g}, is the end of its range",
-        stacklevel=caller_stacklevel(),
         advice="use method='lr', whose interval starts at the end",
     )
     return np.full(2 if bound == "two-sided" else 1, np.nan)
@@ -883,9 +880,7 @@ def wald_bound_on_support(
     reason = wald_undefined(p_hat, var, lower, upper)
     if reason is not None:
         # wald_bound_on_support -> param_cb -> the caller
-        warn_wald_undefined(
-            param_name(name), reason, stacklevel=3, advice=advice
-        )
+        warn_wald_undefined(param_name(name), reason, advice=advice)
         return np.full(signs.shape, np.nan)
     offsets = signs * norm.ppf(1.0 - alpha) * np.sqrt(var)
 

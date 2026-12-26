@@ -89,6 +89,7 @@ from surpyval.univariate.trials_maximum import (
     turned,
     warn_state,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
@@ -99,6 +100,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
@@ -870,6 +872,7 @@ class CountModelMixin(SerialisableMixin):
         is unbounded."""
         return [(None, None)] * self.params.size
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`."""
         with np.errstate(invalid="ignore"):
@@ -1243,6 +1246,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         information of the person-period likelihood, as R's ``vcov`` of
@@ -1433,6 +1437,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         H, _ = self._curve.along(k, j, self._design.at(rows))
         return shaped(np.exp(-H))
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: Any,
@@ -1517,6 +1522,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
 
     # -- bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -1936,6 +1942,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         start = len(names) - self.beta.size
         return [names[start + j] for j in self.aliased.tolist()]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | int,

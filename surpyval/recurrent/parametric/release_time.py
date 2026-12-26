@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from .growth_answers import NeverReached, last_time_above
 
@@ -369,6 +370,7 @@ class ReleaseTimeMixin:
             "band": plan.band(params, share),
         }
 
+    @wald_needs_a_maximum
     def release_time_cb(
         self,
         test_cost: float,

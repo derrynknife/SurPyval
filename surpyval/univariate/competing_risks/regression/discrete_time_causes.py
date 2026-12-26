@@ -68,6 +68,7 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
 )
 from surpyval.univariate.trials_maximum import state, warn_state
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -84,6 +85,7 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
     refuses_other_letters,
@@ -380,6 +382,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         information of the multinomial likelihood, over every cause's
@@ -674,6 +677,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         H, _ = self._path_values(self._curve, at, j, rows)
         return shaped(np.where(np.isnan(k), np.nan, np.exp(-H)))
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: Any,
@@ -735,6 +739,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
 
     # -- bounds -----------------------------------------------------------
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -863,6 +868,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         )
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: Any,
@@ -1134,6 +1140,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             for r in np.flatnonzero(np.isnan(self.params))
         ]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | int,

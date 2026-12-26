@@ -1259,7 +1259,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             wald_undefined,
             warn_wald_undefined,
         )
-        from surpyval.utils.warnings import caller_stacklevel
 
         method, quantity = what
         g = np.asarray(gradient, dtype=float)
@@ -1269,7 +1268,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             warn_wald_undefined(
                 quantity,
                 reason,
-                stacklevel=caller_stacklevel(),
                 advice="method='lr' (the default) needs no variance",
             )
             return np.full(2 if bound == "two-sided" else 1, np.nan)

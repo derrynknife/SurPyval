@@ -39,6 +39,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
@@ -810,6 +811,7 @@ class ParametricRecurrenceModel(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -943,6 +945,7 @@ class ParametricRecurrenceModel(
             return 1.0 / self.dist.iif(x, *self.params)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1042,6 +1045,7 @@ class ParametricRecurrenceModel(
         return log_transformed_cb(self.iif(x), se, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mtbf_cb(
         self,
         x: ArrayLike,
@@ -1306,6 +1310,14 @@ class ParametricRecurrenceModel(
         state.pop("_lr_region_kept", None)
         return state
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it. (A Cox-Lewis rate that has run off has
+        been seen to give none.)"""
+        answers = not str(self.dist.name).startswith("Cox-Lewis")
+        return "method='lr'" if answers and hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

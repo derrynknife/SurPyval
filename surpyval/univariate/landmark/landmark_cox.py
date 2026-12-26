@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
@@ -36,6 +37,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import (
     MEANING,
@@ -720,6 +722,7 @@ class LandmarkCox(SerialisableMixin):
         out[off], out[:, off] = np.nan, np.nan
         return out
 
+    @says_its_state
     def covariance(self, robust: bool = True) -> npt.NDArray:
         """
         The coefficients' covariance: the robust one, clustered on the
@@ -735,6 +738,7 @@ class LandmarkCox(SerialisableMixin):
         out[np.ix_(k, k)] = np.asarray(self.cox.covariance(), dtype=float)
         return out
 
+    @says_its_state
     def standard_errors(self, robust: bool = True) -> npt.NDArray:
         """The coefficients' standard errors (robust by default; see
         :meth:`covariance`)."""
@@ -784,6 +788,7 @@ class LandmarkCox(SerialisableMixin):
         out[:, self.aliased] = np.nan
         return out.reshape(s_arr.shape + (len(self.feature_names),))
 
+    @wald_needs_a_maximum
     def beta_cb(
         self,
         s: npt.ArrayLike,
@@ -1268,6 +1273,7 @@ class LandmarkCox(SerialisableMixin):
         se = np.sqrt(np.sum(U**2, axis=0))
         return np.where(A > 0, se, 0.0)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

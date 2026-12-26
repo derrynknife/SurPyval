@@ -81,6 +81,7 @@ from surpyval.univariate.discrete_time_parts import (
     CountModelMixin,
     profile_ends,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -99,6 +100,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
@@ -695,6 +697,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         """The states, in order."""
         return self.transitions.states
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of :attr:`params`: for each state, the inverse of
@@ -719,6 +722,7 @@ class DiscreteTimeMultiState(CountModelMixin):
             if np.isnan(value)
         ]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str | int,
@@ -1322,6 +1326,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         :meth:`occupancy_se`."""
         return self._standard_error("reach", x, Z, state, s, from_state)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1410,6 +1415,7 @@ class DiscreteTimeMultiState(CountModelMixin):
             random_state,
         )
 
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,
@@ -1439,6 +1445,7 @@ class DiscreteTimeMultiState(CountModelMixin):
             random_state,
         )
 
+    @wald_needs_a_maximum
     def probability_of_reaching_cb(
         self,
         x: npt.ArrayLike,

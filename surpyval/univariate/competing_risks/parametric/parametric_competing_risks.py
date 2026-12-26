@@ -104,6 +104,7 @@ from surpyval.univariate.parametric.mixture_model import MixtureModel
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
@@ -128,6 +129,10 @@ from surpyval.utils.validation import (
     validate_cif_event,
     warn_outside_unit_interval,
     warn_past_tested,
+)
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
@@ -1511,6 +1516,7 @@ class ParametricCompetingRisks(
         )
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of every cause's fitted parameters, in the order of
@@ -1623,6 +1629,7 @@ class ParametricCompetingRisks(
         return cov
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of every cause's fitted parameters, the square
@@ -1737,7 +1744,19 @@ class ParametricCompetingRisks(
         _check_whole_offsets(models)
         return type(self)._assembled(models)
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): as the causes' own models
+        say, the one cause's for a net function and every cause's for the
+        others, which are functions of them all."""
+        event, on = given.get("event"), given.get("on", "cif")
+        if event is not None and on != "cif" and event in self.models:
+            return stays_in_every_part([self.models[event]], name, given)
+        parts = [self.models[k] for k in self.causes]
+        return stays_in_every_part(parts, name, given)
+
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2230,6 +2249,7 @@ class ParametricCompetingRisks(
         var = float(delta_variance(rmtl_of, self._estimates(), cov, 1)[0])
         return mu, max(var, 0.0)
 
+    @wald_needs_a_maximum
     def rmtl(
         self,
         event: Any,

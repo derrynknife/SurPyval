@@ -70,6 +70,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.linalg import (
     delta_method_se,
@@ -100,6 +101,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, covariates_by_name, stress_row
@@ -1646,6 +1648,7 @@ class FirstPassageProcessModel(
             model.gamma = np.asarray(values[k:], dtype=float)
         return model
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters, in the order of
@@ -1692,6 +1695,7 @@ class FirstPassageProcessModel(
             )
         return np.array(self._covariance, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of the fitted parameters, the square roots of
@@ -1718,6 +1722,7 @@ class FirstPassageProcessModel(
         )
         return check_bound_method(self, name, method, offered, **reasons)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1824,6 +1829,7 @@ class FirstPassageProcessModel(
             name=name,
         )
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1944,6 +1950,7 @@ class FirstPassageProcessModel(
         return out.reshape(shape)[()]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -2014,6 +2021,7 @@ class FirstPassageProcessModel(
             [f"p = {v:g}" for v in u],
         )
 
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         Z: Any = None,

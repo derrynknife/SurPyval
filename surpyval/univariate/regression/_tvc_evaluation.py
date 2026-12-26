@@ -26,6 +26,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._count_life import (
@@ -131,9 +132,7 @@ class TVCEvaluationMixin:
             self, rows_c: npt.NDArray, params: Any, center: Any = None
         ) -> npt.NDArray: ...
 
-        def _warn_negative_hazard(
-            self, count: int, size: int, stacklevel: int
-        ) -> None: ...
+        def _warn_negative_hazard(self, count: int, size: int) -> None: ...
 
         def _check_inference(self) -> None: ...
 
@@ -562,14 +561,14 @@ class TVCEvaluationMixin:
         self._tvc_check_age(start, "start")
         if start is None:
             H, falls, accuracy = self._hf_tvc(x, Z, xl)
-            self._warn_tvc(H, falls, accuracy, stacklevel=5)
+            self._warn_tvc(H, falls, accuracy)
             self._warn_missed_change(x, H, Z, None, accuracy)
             return H
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, start)
-        self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_tvc(H, falls, accuracy)
         self._warn_missed_change(x, H, Z, start, accuracy)
         if outside and not falls:
-            self._warn_negative_hazard(1, 1, stacklevel=5)
+            self._warn_negative_hazard(1, 1)
         return H
 
     def _hf_tvc_from(
@@ -621,21 +620,17 @@ class TVCEvaluationMixin:
         H: npt.NDArray,
         falls: int,
         accuracy: tuple[int, int, float, str] | None,
-        stacklevel: int,
     ) -> None:
         """The warnings of ``sf_tvc`` / ``Hf_tvc``: a falling additive
-        hazard (#376), and a quadrature that missed its target (#172);
-        ``stacklevel`` counts from here to the caller of the public
-        method."""
+        hazard (#376), and a quadrature that missed its target
+        (#172)."""
         if falls:
-            self._warn_negative_hazard(falls, H.size, stacklevel=stacklevel)
+            self._warn_negative_hazard(falls, H.size)
         if accuracy is not None:
             from .tvc_path import warn_missed_target
 
             missed, total, worst, limit = accuracy
-            warn_missed_target(
-                missed, total, worst, limit, self._tvc_rtol, stacklevel
-            )
+            warn_missed_target(missed, total, worst, limit, self._tvc_rtol)
 
     def _warn_missed_change(
         self,
@@ -1946,10 +1941,10 @@ class TVCEvaluationMixin:
         """
         self._tvc_check_age(given, "given")
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, given)
-        self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_tvc(H, falls, accuracy)
         self._warn_missed_change(x, H, Z, given, accuracy)
         if outside and not falls:
-            self._warn_negative_hazard(1, 1, stacklevel=4)
+            self._warn_negative_hazard(1, 1)
         return np.exp(-H)
 
     def _edges_of_a_fall(
@@ -2226,9 +2221,7 @@ class TVCEvaluationMixin:
         if seen["falls"]:
             # Somewhere along the path the model is outside its support
             # (nan there, #828): it is not a distribution, and has no mean.
-            self._warn_negative_hazard(
-                seen["falls"], seen["points"], stacklevel=3
-            )
+            self._warn_negative_hazard(seen["falls"], seen["points"])
             return np.nan
         if seen["missed"]:
             from .tvc_path import warn_missed_target
@@ -2245,7 +2238,6 @@ class TVCEvaluationMixin:
                 rel,
                 limit,
                 self._tvc_rtol,
-                stacklevel=3,
             )
         said = bool(seen["missed"] or tail)
         self._warn_mean_missed_change(float(value), *first[0], path, g, said)
@@ -2530,7 +2522,7 @@ class TVCEvaluationMixin:
         accuracy = missed_target(
             res, origin, b, rtol, np.zeros(b.shape, dtype=bool)
         )
-        self._warn_tvc(out, 0, accuracy, stacklevel=6)
+        self._warn_tvc(out, 0, accuracy)
         return out
 
     def _qf_tvc_calls(
@@ -2701,8 +2693,8 @@ class TVCEvaluationMixin:
             if finite.size:
                 fell = fell[fell > finite.min()]
         if fell.size or unfound:
-            self._warn_negative_hazard(1, 1, stacklevel=6)
-        self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
+            self._warn_negative_hazard(1, 1)
+        self._warn_tvc(out, 0, state["accuracy"])
         return out
 
     def _qf_tvc_rise_ends(
@@ -2790,6 +2782,7 @@ class TVCEvaluationMixin:
         return float(u[np.argmax(ok)]) if ok.any() else 1.0
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: npt.ArrayLike,
@@ -2966,7 +2959,7 @@ class TVCEvaluationMixin:
         H, falls, accuracy = self._hf_tvc(
             xq, Z, xl, g if on_path else None, (params, center), frozen
         )
-        self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_tvc(H, falls, accuracy)
         self._warn_missed_change(
             xq, H, Z, g if on_path else None, accuracy, (params, center)
         )

@@ -590,6 +590,43 @@ def fitted_anyway() -> bool:
     return _FIT_ANYWAY.get()
 
 
+#: The advice of the last :func:`warn_no_maximum`, given or held back
+_SAID: contextvars.ContextVar["str | None"] = contextvars.ContextVar(
+    "surpyval_no_maximum_said", default=None
+)
+
+
+def forget_no_maximum() -> None:
+    """Forget what :func:`warn_no_maximum` last advised, before the checks
+    of a fit that will ask :func:`no_maximum_said`."""
+    _SAID.set(None)
+
+
+def no_maximum_said() -> "str | None":
+    """What to do instead of the fit, as the last :func:`warn_no_maximum`
+    since :func:`forget_no_maximum` advised, whether its warning was given
+    or held back; ``None`` where there was none. A fit keeps it for the
+    warnings of its own bounds (``utils.wald_maximum``), which then name the
+    simpler family that the fit named.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import (
+    ...     forget_no_maximum,
+    ...     no_maximum_said,
+    ...     quiet_maximum_warnings,
+    ...     warn_no_maximum,
+    ... )
+    >>> forget_no_maximum()
+    >>> with quiet_maximum_warnings():
+    ...     warn_no_maximum("r runs off", "r means nothing", "fit a Poisson")
+    >>> no_maximum_said()
+    'fit a Poisson'
+    >>> forget_no_maximum()
+    """
+    return _SAID.get()
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -621,6 +658,7 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     >>> print(caught[0].message)
     No finite maximum: theta runs away. theta means nothing; stop.
     """
+    _SAID.set(advice)
     if _QUIET.get():
         return
     warnings.warn(

@@ -50,6 +50,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_names,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -77,6 +78,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 ANDERSEN_GILL = "Andersen-Gill"
@@ -610,6 +612,7 @@ class RecurrentCoxModel(SerialisableMixin):
 
     # -- uncertainty --------------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The coefficients' robust covariance: the sandwich with each item
@@ -654,6 +657,7 @@ class RecurrentCoxModel(SerialisableMixin):
         """
         return np.array(self.cox.covariance(), dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The coefficients' robust standard errors, the square roots of
@@ -814,6 +818,7 @@ class RecurrentCoxModel(SerialisableMixin):
             )
         return np.exp(-self.cif(x, Z, stratum))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -912,6 +917,7 @@ class RecurrentCoxModel(SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: npt.ArrayLike,

@@ -29,6 +29,7 @@ from surpyval.univariate.regression._closed_form_qf import baseline_inverse
 from surpyval.univariate.regression._prediction import paired_probabilities
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import validate_cif_event
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._life_bounds import time_between
@@ -43,6 +44,7 @@ class SharedFrailtyLifeBoundsMixin:
     failure and on the rate of a cause's incidence."""
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self: Any,
         p: npt.ArrayLike,
@@ -165,6 +167,7 @@ class SharedFrailtyLifeBoundsMixin:
         return bounds(alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self: Any,
         x: npt.ArrayLike,

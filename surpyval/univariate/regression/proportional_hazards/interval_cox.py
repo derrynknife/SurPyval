@@ -106,6 +106,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -131,6 +132,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
@@ -848,6 +850,7 @@ class IntervalCoxPHModel(
 
     # -- inference ---------------------------------------------------------
 
+    @says_its_state
     def covariance(
         self,
         method: str = "profile",
@@ -895,6 +898,7 @@ class IntervalCoxPHModel(
             return cov
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(
         self,
         method: str = "profile",
@@ -1115,6 +1119,7 @@ class IntervalCoxPHModel(
         )
         return draws_by_quantile(self, size, rows, random_state)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

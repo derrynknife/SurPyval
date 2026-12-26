@@ -32,6 +32,7 @@ from surpyval.univariate.parametric.fitters.no_ceiling import (
     mixture_has_no_ceiling,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.distribution_argument import require_distribution
@@ -68,6 +69,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_bounds, _mixture_starts
@@ -2948,6 +2950,7 @@ class MixtureModel(
         w, params = self._unpack(theta)
         return np.concatenate([np.ravel(params), w])
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters and weights, in the order
@@ -2984,6 +2987,7 @@ class MixtureModel(
         jac = np.atleast_2d(jacobian(self._natural)(theta))
         return jac @ cov_theta @ jac.T
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of the fitted parameters and weights, the
@@ -3011,6 +3015,7 @@ class MixtureModel(
             self, name, method, ("wald", "lr", "bootstrap", "bca")
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -3166,7 +3171,6 @@ class MixtureModel(
                     f"{on} at x = {where[singular].tolist()}",
                     "its delta-method variance is negative or not finite, "
                     "so the parameter covariance is not positive definite",
-                    stacklevel=caller_stacklevel(),
                 )
             if np.any(overflow):
                 warn_wald_undefined(
@@ -3176,7 +3180,6 @@ class MixtureModel(
                     "mixture's tail for double precision), so it has no "
                     "delta-method variance; the bounds at the other x are "
                     "computed on their own",
-                    stacklevel=caller_stacklevel(),
                 )
         return np.sqrt(np.where(bad, np.nan, var))
 
@@ -3236,6 +3239,7 @@ class MixtureModel(
         return var
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -3391,6 +3395,7 @@ class MixtureModel(
         return out if bound == "two-sided" else out[:, 0]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: Any,
@@ -3495,6 +3500,7 @@ class MixtureModel(
         return out if bound == "two-sided" else out[:, 0]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cs_cb(
         self,
         x: npt.ArrayLike,
@@ -3569,6 +3575,7 @@ class MixtureModel(
             random_state,
         )
 
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         alpha_ci: float = 0.05,

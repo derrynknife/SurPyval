@@ -14,6 +14,7 @@ from surpyval._likelihood_ratio.check import (
     warn_unsettled,
 )
 from surpyval.serialisation import stamp_schema
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -36,6 +37,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._covariate_link import CovariateLink
@@ -290,6 +292,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             names[self.k_dist + j] for j in self._aliased_coefficients.tolist()
         }
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters, in the order of
@@ -349,6 +352,18 @@ class DistributionalRegressionModel(ParametricRegressionModel):
 
     def _exp_meaning(self) -> str | None:
         return None
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """None but a parameter held at the fit (``utils.wald_maximum``):
+        with a coefficient on more than one parameter a covariate can run off
+        in several at once, and the fit's record does not always name them
+        all."""
+        at_rows = given.get("Z") is not None
+        return (
+            name == "param_cb"
+            and not at_rows
+            and given["name"] in self._held()
+        )
 
     def _wald_tested(self) -> list[int]:
         return list(range(self.k_dist, len(self.params)))
@@ -657,6 +672,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         value = self.model._dist_params_at(rows, params)[k]
         return _links.link(self.links[k], value)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

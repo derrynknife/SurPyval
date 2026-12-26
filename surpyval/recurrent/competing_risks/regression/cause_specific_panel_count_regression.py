@@ -64,6 +64,7 @@ from surpyval.utils.validation import (
     check_option,
     unknown_cause_error,
 )
+from surpyval.utils.wald_maximum import wald_by_name_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -606,6 +607,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
             self._boot[key] = (betas, bases)
         return betas, bases
 
+    @wald_by_name_needs_a_maximum
     def cif_cb(
         self,
         x: npt.ArrayLike,
@@ -667,6 +669,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def total_cif_cb(
         self,
         x: npt.ArrayLike,
