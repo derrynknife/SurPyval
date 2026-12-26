@@ -1,85 +1,48 @@
-# A Gamma with failures and running units: is there never more than one peak?
+# A Gamma with failures and running units: one peak at most
 
-**Not closed.** What follows is a reduction that is proven, a computation that
-says the answer is "one at most", and what stands in the way of a proof.
-Theorem 7 of `docs/proofs/gamma_beta_gompertz.rst` has the case in which the
-failures weigh at least as much as the running units. Nothing here changes it.
+Lemma 8 and Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst`. The proof
+rests on three sets of enclosures. Run each script from this folder; it prints
+`shown` only if every box is done, and stops with `NOT SHOWN` and a box if not.
 
-Data: exact failures `x_i`, one at least, and units still running at `l_i`,
-any weights, no windows. Shape `k`, rate `r`, `rho = log r`.
+| script | part of the proof | time |
+|---|---|---|
+| `small_shapes.py` | 1: shapes up to 2, `q >= 0.004` | half a minute |
+| `deep.py` | 3: `Psi > 0`, `x0 <= 12`, `x <= 18` | seconds |
+| `large_shapes.py` | 4 and 5: shapes from 2 on, `z` from -4.2 or -3 | about seven minutes, four cores |
 
-## The reduction (proven)
+`ball.py` has the interval arithmetic, `tables.py` the cut integrals and
+`middle.py` the sign of `T`. They need numpy only.
 
-Fix `k` and let `x` have the Gamma law with shape `k` and rate 1, `y = log x`.
-`psi` and `psi'` are the first two derivatives of `log Gamma` at `k`. For a
-number `s` let `W = y - s x`, and for `alpha >= 0` and `lambda`
+## What the scripts take from the page
 
-    e(x) = psi' - 2 s + s^2 x - alpha (y - psi) + lambda (k - x).
+- `large_shapes.py`, `deep.py`: `e` is epsilon, `z = sqrt(k) log(x / k)`, `ell`
+  and `ess` are `l` and `S`, `PIECES` holds `a` and `b` for sigma from -1 to 0.6.
+- `small_shapes.py`: `j1` is the form for small `q`, `j3` is `k^3 J`.
 
-**Claim.** If for every `k > 0` and every `s` there are `alpha`, `lambda` with
+## The errors that are bounded, and how
 
-1. `e(x) > 0` at every `x > 0`,
-2. `E[e | x > q] >= Var(W | x > q)` for every `q > 0`,
+- **The trapezoid rule of `tables.py`.** On a step `h` it is off by at most
+  `h^3 / 12` times the largest second derivative of `P^n f` there, which has a
+  closed form in `P, Q, t` and is taken over the step and the box. On a step `f`
+  is at most its value at the end nearer the mode.
+- **The tails of `tables.py`.** Beyond `z = -11`, or 7, `|Q|` only grows, so
+  `P - P(start)` is below an exponential law and `L_n <= 1/|Q|`, `(P + 1)/|Q|`,
+  `(P^2 + 2P + 2)/|Q|`.
+- **From one box end of epsilon to the other.** `P(z') - P(z)` is monotone in
+  epsilon for `z, z'` of one sign, as `Q` rises with epsilon at a given `z`.
+- **The trapezoid rule of `small_shapes.py`.** The integral of the bound of the
+  second derivative is taken as 1.5 times its own trapezoid sum. The log of
+  that bound changes by less than 0.8 on a step (while `q e^v <= 60`; beyond,
+  all is below 1e-15, which is added), and `e^0.4 < 1.5`.
+- **`T` between two points of its grid**: page, part 5. `b` is left out for
+  sigma from 300 on: it adds `S b` to `T / f`, more than the `h Q b` that it
+  would add to what is taken off.
 
-then the likelihood has at most one point with a slope of zero.
+`exp`, `log`, `expm1` of numpy are assumed right to 4 units of the last digit.
 
-*Proof.* Scale the ages so that the rate is 1 at the point looked at. A failure
-at `x` adds `k (y + rho) - e^rho x - log Gamma(k)`. Its slopes in `k` and `rho`
-are `y - psi` and `k - x`, and minus its second derivative along `(1, s)` is
-`psi' - 2 s + s^2 x`. A running unit adds the log of an integral of that
-density, so its slopes are `E[y - psi | x > q]` and `E[k - x | x > q]`, and minus
-its second derivative is `E[psi' - 2 s + s^2 x | x > q] - Var(W | x > q)` (the
-slope of the log density along `(1, s)` is `W` and a constant). Where the slope
-of the whole is zero, the sum over the rows of either slope is 0, so `-alpha`
-times the first and `lambda` times the second can be added without a change.
-The sum is then above 0 by 1 and 2. For a given `k` the log-likelihood is
-strictly concave in `rho` and goes to minus infinity both ways, so there is one
-best `rho(k)`, smooth in `k`. The profile over `k` has at each point with a
-slope of zero a second derivative along some `(1, s)`, below 0. So it has one
-such point at most. QED
+## How it was found
 
-With `alpha = 0` the claim is the same as "the profile over `k` is concave".
-
-At `q -> 0` condition 2 is an equality (`E e = psi' - 2 s + s^2 k = Var W`).
-
-## What the computation says (not a proof)
-
-`certificate.py K` finds, on a grid of `s`, `x` and `q`, the `alpha` and
-`lambda` that leave the most room in 1. There was room at every shape tried:
-
-| shape | 0.1 | 0.5 | 1 | 3 | 10 | 40 | 200 |
-|---|---|---|---|---|---|---|---|
-| least room times `k^2` | 0.91 | 0.73 | 0.62 | 0.50 | 0.42 | 0.36 | 0.32 |
-
-So the answer is probably "one at most", for any share of running units. The
-grid does not go below a chance of 1e-9 on either side, and it is a grid.
-
-## What was tried
-
-- **`alpha = 0`.** Then `lambda = (2 s - psi') / k` is the best choice, `e(x) = c x`
-  with `c = (psi' - 2 s + s^2 k) / k`, and all `s` together come to one
-  inequality in `(k, q)`: with `h = q f(q) / P(x > q)`, `V = Var(y | x > q)` and
-  `m = E[y | x > q] - log q`,
-
-      h (m + 1/k)^2 <= (k - q + h) (psi' (1 + h/k) - V).
-
-  By computation it holds up to a shape of about 3 and fails from 3.5 on. So
-  the profile is not concave in general, and `alpha > 0` is needed.
-- **A step for it.** With `T = P(x > q) (E[e | x > q] - Var(W | x > q))`,
-  `T(0) = T(oo) = 0`, and `T' > 0` exactly where `|E[W | x > q] - W(q)| > sqrt(e(q))`.
-  The upper sign changes once. The lower one is crossed too, for most `s`, so
-  "up once, down once" is false and this does not end the proof.
-- **The cube root of the age.** In `v = x^(1/3)`, with `beta = 3 sqrt(k)` for the
-  second coordinate and `tau = v / beta`, the main part of the log density,
-  `-(beta^2 / 9) (tau^3 - 1 - 3 log tau)`, is concave in `(v, beta)` together: the
-  condition is `u^2 + 4 u - 5 - 4 u log u - 2 log u >= 0`, `u = tau^3`, which is 0
-  with a slope of 0 at `u = 1` and has the second derivative `2 (1 - 1/u)^2`. No
-  other power does this. What is left over is of the order `1 / beta^4` and has
-  the wrong sign near `tau = 1`. The failures have room to pay for that. But at
-  ages far below the mode the running units are not concave in these
-  coordinates, and there more than that is needed.
-
-What a proof seems to need is an `alpha` that falls as `s` grows, as in
-Theorem 8a of the page on truncated data, which is the limit of large shapes.
-Or a computation with ceilings over boxes in `(k, s, q)`, with a separate
-argument for large `k`; there is room for one.
+`certificate.py K` searches, on a grid, for the `alpha` and `lambda` of Lemma 8
+that leave the most room. It proves nothing. `alpha = 0`, for which the
+log-likelihood along the best rates would be concave in the shape, does up to a
+shape of about 3 and not from 3.5 on.

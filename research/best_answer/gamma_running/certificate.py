@@ -29,7 +29,6 @@ def cells(k):
     b = x - k
     low = lambda g: np.r_[0, np.cumsum((g[1:] + g[:-1]) / 2)] * dy
     up = lambda g: low(g[::-1])[::-1]
-    out = {}
     F = low(f)
     S = up(f)
     r = [
