@@ -8,7 +8,8 @@ This page is about the best answer of a fit by ``how="MPP"``, ``"MOM"``,
 For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
-marked **Not proven**, in its place. The last section lists them.
+marked **Not proven**, in its place. The last section lists them. Theorems 25
+and 26 were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -66,6 +67,12 @@ The squares of those parts are the right side. The best :math:`s` is :math:`\sum
 (X_i - \bar X)(Y_i - \bar Y) / \sum (X_i - \bar X)^2`, above 0 by Lemma A. With
 one age the second vector is 0: every line through one point of the plot is as
 good. :math:`\blacksquare`
+
+If the ages of units still running are plotted too (``on_d_is_0=True``), each
+has the position of the failure before it. With failures at two different ages
+or more the same proof holds. With failures at one age the plot is level: the
+best line has :math:`s = 0` and is no member, and with ``rr="x"`` every line
+through the mean point is as good. The fit is then refused.
 
 *The Exponential and the Rayleigh.* Without an offset the line goes through the
 origin: a parabola in one number, with one lowest point if some age is not 0.
@@ -230,10 +237,10 @@ changes by at most :math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
 is below :math:`r_0` there. With every other piece's ceiling below :math:`r_0`,
 no offset is best.
 
-**Not proven:** how far rounding can move these ceilings. They
-are worked out from sums of numbers with some 15 correct digits, so that it is
-of the order of :math:`10^{-15}`. The code says that there is none only where
-they are below :math:`r_0` by more than :math:`10^{-11}`.
+**Not proven:** how far rounding can move these ceilings. They are worked out
+from sums of numbers with some 15 correct digits, so that it is of the order of
+:math:`10^{-15}`. The code says that there is none only where they are below
+:math:`r_0` by more than :math:`10^{-11}`.
 
 
 Moments (``MOM``)
@@ -479,6 +486,54 @@ the failures at one age there is no best Uniform if :math:`N > 1`, as the
 measure is :math:`(1 - N) \log t` along :math:`p = q`, and a whole line of them
 if :math:`N = 1`.
 
+**Theorem 25 (a window).** *Let the ages of an Exponential or a Rayleigh be seen
+only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age, or
+half its square, and* :math:`y_l < y_r \le \infty` *its values at the two ends,
+and let there be some exact failure inside. The measure has one peak at most.
+If* :math:`y_r = \infty` *there is exactly one best answer. If not, there is
+exactly one if the mean, over the made-up rows, of the middle of the range of*
+:math:`y` *that each row allows is below* :math:`(y_l + y_r) / 2`, *and none
+otherwise.*
+
+*Proof.* With :math:`W = y_r - y_l` and :math:`k(w) = \log(1 - e^{-\lambda w})`,
+a range from :math:`p` to :math:`q` inside the window adds
+:math:`-\lambda (p - y_l) + k(q - p) - k(W)`, and an exact failure
+:math:`\log \lambda - \lambda (y - y_l) - k(W)`. The second derivative of
+:math:`k(w)` in :math:`\lambda` is
+
+.. math::
+
+    - \frac{1}{\lambda^2} \, m(\lambda w) , \qquad m(x) = \left( \frac{x / 2}{\sinh(x / 2)} \right)^2 ,
+
+and :math:`m` falls from 1 to 0. So that of a range is :math:`-\{ m(\lambda (q -
+p)) - m(\lambda W) \} / \lambda^2 < 0` for :math:`q < \infty`, as
+:math:`q - p < W`. (For :math:`q = y_r = \infty` it is 0.) That of an exact
+failure :math:`-\{ 1 - m(\lambda W) \} / \lambda^2 < 0`. The row of the first
+failure is a range with finite ends, so the sum is strictly concave.
+
+As :math:`\lambda \to \infty` it goes to :math:`-\infty`: a range adds
+:math:`-\lambda (p - y_l)` or less but for something that goes to 0, and the
+made-up row still running at the last failure has :math:`p > y_l`; the exact
+failures add no more than multiples of :math:`\log \lambda`. As
+:math:`\lambda \to 0` with :math:`y_r = \infty`, a range with two finite ends
+has a chance that goes to 0, and the row of the first failure is one; nothing
+grows. So there is a highest point. With :math:`y_r` finite, :math:`k(w) =
+\log(\lambda w) - \lambda w / 2 + O(\lambda^2)`, and each row's slope at
+:math:`\lambda = 0` is :math:`-(p - y_l) - (q - p) / 2 + W / 2`: the middle of
+the window less the middle of the row. The measure is concave down to 0. If the
+sum of those slopes is above 0 it rises from there, and has a highest point; if
+not it falls all the way. :math:`\blacksquare`
+
+The code does not use that condition. It proves the fit in hand, by the planes,
+and then there is a best answer.
+
+*A parameter held at a value.* The members left are those on a line of the
+:math:`(a, b)` for each family above but the Uniform, or a part of one: a held
+:math:`\beta` or :math:`\sigma` fixes :math:`b`, and a held :math:`\mu` or
+:math:`\log \alpha` gives :math:`a = \mu b`. A concave function on a line is
+concave, so Theorems 5 and 6 of the likelihood page prove the fit on that line.
+When there is a best answer with a parameter held is not proven on this page.
+
 For the BirnbaumSaunders, Gamma, Beta and Gompertz, Theorem 6 hands the question
 to the likelihood of the made-up rows. This page adds nothing for them.
 
@@ -627,8 +682,9 @@ answer.
 **Theorem 13 (the fit in hand).** *Take a piece* :math:`[l, h]` *of the*
 :math:`s` *and write* :math:`t = b (s - l) / (h - l)`. *There is a function*
 :math:`U(a, b, t)`, *concave where* :math:`b > 0` *and* :math:`t \ge 0`, *that
-is at least the measure at every member with* :math:`s` *in the piece, and equal
-to it at* :math:`t = 0`.
+is at least the measure at every member with* :math:`s` *in the piece. At*
+:math:`t = 0` *it is the measure at* :math:`s = l`, *if no offset of the piece
+is at or past the age of a unit still running.*
 
 *Proof.* On the piece :math:`0 \le t \le b`. (Where a linear function below that
 bounds a width or a slope is not above 0, :math:`U` is :math:`-\infty`. The
@@ -658,8 +714,10 @@ two linear functions. The highest value of a jointly concave function over a
 convex set of one of its variables, given the others, is concave in the others.
 For a tie do the same with :math:`h(z)`, and add the log of the linear slope. A
 unit found failed is bounded by the upper function, a unit still running by the
-lower one, and one that some offset of the piece reaches by 0. Each is concave,
-at least the row, and equal to it where the bounds meet. :math:`\blacksquare`
+lower one, and one that some offset of the piece reaches by 0, on the whole
+piece. Each is concave and at least the row. Where the bounds meet, at
+:math:`t = 0`, each is equal to its row, but for those counted as 0, which are
+above theirs. :math:`\blacksquare`
 
 *The last piece*, up to :math:`s = 1 / (m - t_0)`, has no chord for an age at
 :math:`t_0`. If :math:`t_0 = x_1`, the first two spacings are bounded by the
@@ -676,8 +734,9 @@ best member met by more than :math:`5 \cdot 10^{-7}` are halved. When none is
 left, no member is better than the best one met by more than that, and if that
 one is above :math:`M_0` Theorem 12 gives existence.
 
-**Theorem 14 (that there is none).** *On the first piece, from* :math:`s = 0`,
-*let* :math:`(a_0, b_0)` *be the best limit law. If the slope of* :math:`U` *in*
+**Theorem 14 (that there is none).** *Let no offset of the first piece, from*
+:math:`s = 0`, *be at or past the age of a unit still running, and let*
+:math:`(a_0, b_0)` *be the best limit law. If the slope of* :math:`U` *in*
 :math:`t` *at* :math:`(a_0, b_0, 0)` *is below 0, every member with* :math:`s`
 *in the piece has a measure below* :math:`M_0`. *With every other piece's
 ceiling below* :math:`M_0` *there is no best answer.*
@@ -749,8 +808,9 @@ the rows of terms with some 15 correct digits, so its rounding is of the order
 of :math:`10^{-15}` for each unit in the data. "None" is said only where the
 bound on it is below :math:`-10^{-9}` for each unit, a million times more, and
 where every other piece's ceiling is below :math:`M_0` by as much. Closer than
-that the answer is "not known". **Not proven:** the size of the rounding, which
-is an estimate and no enclosure.
+that the answer is "not known". A first piece whose offsets reach a unit still
+running is halved until they do not. **Not proven:** the size of the rounding,
+which is an estimate and no enclosure.
 
 
 Least squares (``MSE``)
@@ -899,6 +959,25 @@ O(\alpha^2)`, below 0 in the end by Lemma A.
 :math:`F(x_j) = p_j > 0`, and as :math:`\alpha \to \infty` these members tend to
 the step at :math:`x_j`. The proof of cases 2, 3 and 4 uses nothing else, and in
 case 1 the flat law has :math:`S = 0` and no member has. :math:`\blacksquare`
+
+**Theorem 26.** *For the Exponential and the Rayleigh there is a best answer if
+and only if some* :math:`p_i` *is above 0.*
+
+*Proof.* Let :math:`y` be the age, above 0, or half its square, and
+:math:`F = 1 - e^{-\lambda y}`. :math:`S` is continuous in :math:`\lambda` on
+:math:`(0, \infty)`. As :math:`\lambda \to 0` it goes to :math:`\sum w_i p_i^2`,
+with a slope there of :math:`-2 \sum w_i p_i y_i`. If some :math:`p_i > 0` that
+is below 0, and some member is better than this limit. As
+:math:`\lambda \to \infty`, :math:`S` goes to :math:`\sum w_i (1 - p_i)^2`, and
+with :math:`\delta_i = e^{-\lambda y_i}` it differs from that by :math:`\sum w_i
+\{ \delta_i^2 - 2 (1 - p_i) \delta_i \}`, below 0 once the :math:`\delta_i` are
+small. So neither limit is the greatest lower bound, and a member has it. If all
+:math:`p_i = 0`, :math:`S` goes to 0 as :math:`\lambda \to 0` and no member has
+:math:`S = 0`. :math:`\blacksquare`
+
+These too can have more than one valley. The ceiling for the fit in hand is
+Theorem 18 with one number, :math:`\log \lambda`, in the place of
+:math:`(u, v)`: every :math:`z_i` is that number and a constant.
 
 **How many valleys.** *More than one; the most is not known.* A Gumbel on
 failures at 3, 4, 5 and 19, with the chances 0.2212, 0.4420, 0.6615 and 0.8755,
@@ -1211,9 +1290,9 @@ What is not proven here
   families with three parameters or more.
 - *Spacings:* the most peaks over the offsets; data with fewer than three ages
   and an offset; a bound on rounding in the ceilings; any family in a window but
-  the Exponential and the Rayleigh; the BirnbaumSaunders, Gamma, Beta and
-  Gompertz, which are left to their likelihood; the families with three
-  parameters or more.
+  the Exponential and the Rayleigh; when there is a best answer with a parameter
+  held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
+  left to their likelihood; the families with three parameters or more.
 - *Least squares:* the most valleys; case 4 of Theorem 16 for the Weibull and
   the Gumbel, and for the others at the distances left open; rounding, and the
   numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
