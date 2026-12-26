@@ -103,9 +103,14 @@ def _gl(lo: npt.NDArray, hi: npt.NDArray) -> tuple:
     return lo[:, None] + width[:, None] * GL_X, width[:, None] * GL_W
 
 
-# The rule of :func:`chance_before`, on (0, 1).
-_HEAD_EDGES = np.unique(np.concatenate([PANEL_BASE, PANEL_TO_ZERO]))
-_HEAD_X, _HEAD_W = (v.ravel() for v in _gl(_HEAD_EDGES[:-1], _HEAD_EDGES[1:]))
+# The rule of :func:`chance_before`, for the integral over (0, inf) of
+# exp(-w) times a function of w: the trapezoidal rule in y, w = exp(y -
+# exp(-y)), whose terms die off doubly exponentially at both ends. It holds
+# to 1e-15 for ratios of the slopes up to 3, and to 1e-8 up to 300.
+_y = np.arange(-33, 30) / 8.0
+_BEFORE_W = np.exp(_y - np.exp(-_y))
+_BEFORE_S = np.exp(-_BEFORE_W)
+_BEFORE_WEIGHT = _BEFORE_S * _BEFORE_W * (1.0 + np.exp(-_y)) / 8.0
 
 
 def first_age(smallest: Any, b: Any) -> Any:
@@ -131,11 +136,12 @@ def chance_before(H: Any, log_h: Any, others: list) -> Any:
     .. math::
         H(u) \\int_0^1 \\exp\\{-H(u) s - \\sum_j H_j(u) s^{r_j}\\}\\,ds,
 
-    which needs no age below ``u``. It is exact for Weibull lives, and for
-    any law where no other cause has failures before ``u``.
+    which needs no age below ``u`` (it is taken over :math:`w = -\\log s`).
+    It is exact for Weibull lives, and for any law where no other cause has
+    failures before ``u``.
     """
     H, log_h = anp.reshape(H, (-1, 1)), anp.reshape(log_h, (-1, 1))
-    gone = H * _HEAD_X
+    gone = H * _BEFORE_S
     for H_j, log_h_j in others:
         H_j = anp.reshape(H_j, (-1, 1))
         some = H_j > 1e-300
@@ -143,8 +149,8 @@ def chance_before(H: Any, log_h: Any, others: list) -> Any:
         safe = anp.where(some, H_j, 1.0)
         ratio = anp.exp(anp.reshape(log_h_j, (-1, 1)) - log_h) * H / safe
         ratio = anp.where(some, ratio, 1.0)
-        gone = gone + anp.where(some, H_j, 0.0) * _HEAD_X**ratio
-    return H[:, 0] * anp.dot(anp.exp(-gone), _HEAD_W)
+        gone = gone + anp.where(some, H_j, 0.0) * anp.exp(-ratio * _BEFORE_W)
+    return H[:, 0] * anp.dot(anp.exp(-gone), _BEFORE_WEIGHT)
 
 
 def early_windows(ages: npt.NDArray) -> tuple:

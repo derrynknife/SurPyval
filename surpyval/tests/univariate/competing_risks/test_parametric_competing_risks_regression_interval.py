@@ -6,17 +6,15 @@ covariates (``ParametricCompetingRisks``), with one cause (the regression
 itself), with windows shrinking to a point (the exact-time fit), and with
 no window at all (the fit a cause at a time)."""
 
-import contextlib
 import json
 import math
-import warnings
 from dataclasses import replace
 
 import numpy as np
 import numpy.testing as npt
 import pandas as pd
 import pytest
-from scipy.integrate import IntegrationWarning, quad
+from scipy.integrate import quad
 
 from surpyval import (
     AcceleratedLife,
@@ -39,13 +37,6 @@ from surpyval.univariate.competing_risks.regression import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 Fit = ParametricCompetingRisksRegression.fit
-
-
-@contextlib.contextmanager
-def quietened(kind):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", kind)
-        yield
 
 
 TRUE = {"a": (10.0, 2.0, 0.8, -0.4), "b": (18.0, 1.2, -0.5, 0.3)}
@@ -97,7 +88,9 @@ def mixed_rows(n=120, seed=7):
 
 def brute(theta, X, Z, e, c, n, tl):
     """The negative log-likelihood, a row at a time, each window's
-    integral by adaptive quadrature."""
+    integral by adaptive quadrature: over the age, and in a window from 0
+    over the log of the cause's own cumulative hazard, as the integrand is
+    all but infinite at an age of 0 where a shape is small."""
     a, b = np.split(np.asarray(theta, dtype=float), 2)
     par = {"a": a, "b": b}
 
@@ -111,6 +104,24 @@ def brute(theta, X, Z, e, c, n, tl):
     def S(u, z):
         return math.exp(-H("a", u, z) - H("b", u, z))
 
+    def from_zero(k, hi, z):
+        other = "b" if k == "a" else "a"
+        alpha, beta, _, _ = par[k]
+        gamma, delta, _, _ = par[other]
+        at_1, other_at_1 = H(k, alpha, z), H(other, gamma, z)
+
+        def failing(v):
+            log_age = math.log(alpha) + (v - math.log(at_1)) / beta
+            beside = math.exp(delta * (log_age - math.log(gamma)))
+            return math.exp(v - math.exp(v) - other_at_1 * beside)
+
+        top = math.log(H(k, hi, z))
+        ends = [top - 50.0, top - 10.0, top - 3.0, top]
+        return sum(
+            quad(failing, a, b, epsabs=0, epsrel=1e-11, limit=200)[0]
+            for a, b in zip(ends[:-1], ends[1:])
+        )
+
     total = 0.0
     for (lo, hi), z, k, flag, m, entry in zip(X, Z, e, c, n, tl):
         lo = entry if flag == -1 else lo
@@ -120,6 +131,8 @@ def brute(theta, X, Z, e, c, n, tl):
             p = h(k, lo, z) * S(lo, z)
         elif k is None:
             p = S(lo, z) - S(hi, z)
+        elif lo == 0:
+            p = from_zero(k, hi, z)
         else:
             p = quad(
                 lambda u: h(k, u, z) * S(u, z),
@@ -225,10 +238,8 @@ def test_the_nodes_are_set_again_where_the_search_moved_far(seed):
     with pytest.warns(UserWarning, match="did not reach|No finite maximum"):
         model = Fit(X, Z, e, c=c)
     assert model.maximum not in ("verified", "not proven")
-    with quietened(IntegrationWarning):
-        own = brute(model.params, X, Z, e, c, np.ones(40), np.zeros(40))
-    # (its integrand is all but infinite at 0)
-    assert model.neg_ll() == pytest.approx(own, abs=1e-3)
+    own = brute(model.params, X, Z, e, c, np.ones(40), np.zeros(40))
+    assert model.neg_ll() == pytest.approx(own, abs=1e-6)
 
 
 def test_exponential_causes_have_a_closed_form():
