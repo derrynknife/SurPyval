@@ -160,7 +160,8 @@ def _prove(
         if found.better is None:
             if not is_the_least(found, value):
                 break
-            if not best_exists(model.dist, x, ff, value)[0]:
+            if best_exists(model.dist, x, ff, value) != (True, ""):
+                # (none, not known, or not reached)
                 break
             if at is not res.x:
                 res.x, res.fun, res.success = at, value, True

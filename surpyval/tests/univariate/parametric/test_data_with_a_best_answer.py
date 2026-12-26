@@ -46,7 +46,9 @@ def _said(caught, how):
 
 
 @pytest.mark.parametrize("how", ["MPS", "MSE"])
-@pytest.mark.parametrize("name", ["Weibull", "GumbelLEV", "Gamma"])
+@pytest.mark.parametrize(
+    "name", ["Weibull", "LogNormal", "GumbelLEV", "Gamma"]
+)
 def test_every_small_sample(name, how):
     dist = getattr(sp, name)
     overruled = 0

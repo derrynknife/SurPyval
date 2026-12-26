@@ -1334,7 +1334,7 @@ Other measures
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
 
   - *Enough:* The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's.
-  - *There is none where:* The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, and the fit is compared with the law that has all of its mass at that failure.
+  - *There is none where:* The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal, LogLogistic and Weibull. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure.
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MSE")``
   - *Just short:* ``sp.Weibull.fit([4, 5], c=[-1, 1], how="MSE")``
 

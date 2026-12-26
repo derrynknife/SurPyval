@@ -7,6 +7,7 @@ that knows nothing of them. Seeds were fixed before the first run.
 
 import warnings
 
+import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import brentq
@@ -294,3 +295,46 @@ def test_points_level_or_at_0_but_for_rounding_are_not_judged():
     x = [1.0, 2.0, 5.0]
     for p in ([0.4, 0.4, 0.4 + 1e-13], [1e-13, 0.2, 0.4]):
         assert best_exists(sp.Weibull, x, p)[0] is None
+
+
+@pytest.mark.parametrize(
+    "name, times", [("Normal", 2**0.5), ("Logistic", 2.0)]
+)
+def test_how_near_the_next_age_has_to_be_to_beat_a_step(name, times):
+    # Points at 0, 1 and later, with chances of 0, 0.4 and 0.7. The member with
+    # the chance 0.4 at 1 and a slope b, less the step there, in 400 digits
+    logs = {"Normal": "LogNormal", "Logistic": "LogLogistic"}[name]
+
+    def chance(z):
+        return mpmath.ncdf(z) if name == "Normal" else 1 / (1 + mpmath.exp(-z))
+
+    with mpmath.workdps(400):
+        p, q = mpmath.mpf("0.4"), mpmath.mpf("0.7")
+        level = mpmath.log(p / (1 - p))
+        if name == "Normal":
+            level = mpmath.sqrt(2) * mpmath.erfinv(2 * p - 1)
+        for share, beats in ((0.5, True), (0.95, True), (1.05, False)):
+            up = share * times
+            off = chance(level + 30 * mpmath.mpf(up)) - q
+            change = chance(level - 30) ** 2 + off**2 - (1 - q) ** 2
+            assert (change < 0) is beats
+            x = np.array([0.0, 1.0, 1.0 + up])
+            for dist, ages in (
+                (getattr(sp, name), x),
+                (getattr(sp, logs), np.exp(x)),
+            ):
+                found = best_exists(dist, ages, [0.0, 0.4, 0.7])[0]
+                assert found is (True if beats else None)
+
+
+@pytest.mark.parametrize("name", ["Normal", "LogNormal", "LogLogistic"])
+def test_a_best_answer_that_the_fit_only_comes_near(name):
+    # Withdrawn at 10, failed from 20 on
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = getattr(sp, name).fit(
+            [10, 20, 25, 26, 27], c=[1, 0, 0, 0, 0], how="MSE"
+        )
+    assert model.maximum_exists is True
+    said = any("No best least-squares" in str(w.message) for w in caught)
+    assert model.maximum_check().status == ("exists" if said else "proven")

@@ -49,8 +49,13 @@ has a point above 0 between, whose gain is of the first order in a
 worse than the one at :math:`x_j`. That one is left: the gain is of the order
 of :math:`1 - G` a step up to the next age, and the loss of :math:`G^2` a step
 down to :math:`x_a`. For the GumbelLEV the first is always the larger, and
-there is a best answer. For the others it depends on the ages, and the fit has
-to beat the step.
+there is a best answer. With ``A`` the step up and ``B`` the step down, in
+``y``, the gain falls as :math:`e^{-b A}` and the loss as :math:`e^{-2 b B}`
+for the Logistic and LogLogistic, and as :math:`e^{-b^2 A^2 / 2}` and
+:math:`e^{-b^2 B^2}` for the Normal and LogNormal. So there is a best answer
+where ``A`` is less than twice ``B``, and less than :math:`\sqrt 2` times.
+Otherwise, and for the Weibull and Gumbel, it depends on the ages, and the fit
+has to beat the step.
 
 *A Gamma* has the same limits and no others. With its shape between two
 numbers above 0 its scale has a limit, and the law tends to a member, or to
@@ -109,6 +114,13 @@ _CHANGE = (
     (laws.LOGISTIC, 0.17),
     (laws.SMALLEST, 0.60),
     (laws.LARGEST, 0.60),
+)
+#: Points at 0, then two or more above it: some member beats the step at the
+#: first of these where the next is nearer than this many times the last at 0
+_BEATS_A_STEP = (
+    (laws.NORMAL, float(np.sqrt(2.0))),
+    (laws.LOGISTIC, 2.0),
+    (laws.LARGEST, np.inf),
 )
 #: The most work of a look: rectangles times points
 _MOST = 20_000_000
@@ -197,8 +209,13 @@ def best_exists(
     (True, '')
     >>> best_exists(sp.Weibull, [1.0, 2.0], [0.5, 0.5])
     (False, 'the same chance of failure, 0.5, at every age')
+
+    A unit withdrawn at 1, before the first failure:
+
     >>> best_exists(sp.Weibull, [1.0, 2.0, 4.0], [0.0, 0.5, 0.8])[0] is None
     True
+    >>> best_exists(sp.LogNormal, [1.0, 2.0, 4.0], [0.0, 0.5, 0.8])
+    (True, '')
     """
     found = _plotted(dist, x, p)
     if found is None:
@@ -227,14 +244,22 @@ def best_exists(
     if k == share.size - 1:
         at = np.exp(points.y[k]) if line.logs else points.y[k]
         return False, f"all of its mass at {at:g}, which fits every point"
-    if k == 0 or line.law is laws.LARGEST:
+    if k == 0:
         return True, ""
     after = points.weight[k + 1 :] @ (1.0 - share[k + 1 :]) ** 2
     step = float(points.rest + after)
     if reached < step - PROVEN_SHARE * step:
         return True, ""
     at = np.exp(points.y[k]) if line.logs else points.y[k]
-    return None, f"the fit is not below the law with all of its mass at {at:g}"
+    law = f"the law with all of its mass at {at:g}"
+    up, down = points.y[k + 1] - points.y[k], points.y[k] - points.y[k - 1]
+    # (a Gamma is not one of these)
+    times = next((c for known, c in _BEATS_A_STEP if known is line.law), 0.0)
+    if up < times * down * (1.0 - 1e-9):
+        if np.isfinite(reached):
+            return True, f"some member is below {law}, and the fit is not"
+        return True, ""
+    return None, f"the fit is not below {law}"
 
 
 # -- the ceiling -------------------------------------------------------------

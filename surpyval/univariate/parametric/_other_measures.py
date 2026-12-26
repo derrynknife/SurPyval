@@ -254,6 +254,9 @@ def check_squares(model: Any) -> MaximumCheck:
         return _said(*known)
     value = _squares(model, points, model.params)
     if squares_proof.is_the_least(found, value):
+        if known.exists and known.why:
+            # (nearly as good as the best, but at a law that is no member)
+            return _said(*known)
         if known.exists is None:
             # (the squares may fall by less than that without end)
             return MaximumCheck.not_known(
