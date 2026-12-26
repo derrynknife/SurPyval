@@ -105,8 +105,8 @@ def test_a_fit_no_member_beats_by_much_can_have_no_best():
     model, caught = _fit("Gumbel", x, c=c, n=[1, 3, 2, 2, 3], how="MSE")
     found = model.maximum_check()
     assert "No best least-squares" in str(caught[0].message)
-    assert found.maximum_exists is not True
-    assert "not to say that one is the best" in found.why
+    assert (found.status, found.maximum_exists) == ("not known", None)
+    assert "no member's sum of squares is lower by more than" in found.why
 
 
 @pytest.mark.parametrize("x, said", [([1, 3], False), ([2, 4, 4], True)])

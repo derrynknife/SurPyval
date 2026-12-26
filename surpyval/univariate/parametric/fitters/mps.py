@@ -26,6 +26,7 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import laws_over
+from .offset_spacings import best_offset
 from .spacings_proof import best_exists, prove_best, spacings_of
 
 
@@ -470,6 +471,65 @@ def _no_best(model: "Parametric") -> "str | None":
     return law if exists is False else None
 
 
+def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
+    """The parameters of the same fit made to the ages divided by their
+    median, and whether that search had nothing to warn of; ``None`` where the
+    fit has more to it than ages, or is at that scale. The spacings are
+    chances, the same in any unit, and the density at a tied failure is a
+    constant times what it was: the best answer is the same law. But a Gompertz
+    of ages in the ten thousands has a rate of 1e-5, and the search stopped
+    short of the best there."""
+    data = model.surv_data
+    middle = float(np.median(np.abs(data.x[np.isfinite(data.x)])))
+    if not (np.isfinite(middle) and middle > 0) or 0.5 < middle < 2.0:
+        return None
+    if model.offset or len(model.fitting_info["fixed_idx"]):
+        return None
+    if np.any(np.isfinite([model.tl, model.tr])) and (
+        model.tl > model.dist.support[0] or model.tr < model.dist.support[1]
+    ):
+        return None
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    try:
+        scaled = SurpyvalData(data.x / middle, data.c, data.n)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fit = model.dist._fit_from_surpyval_data(scaled, how="MPS")
+            back = fit.rescale_time(1.0 / middle)
+    except (ValueError, ArithmeticError, TypeError):
+        return None
+    said = any(issubclass(w.category, UserWarning) for w in caught)
+    return np.asarray(back.params, dtype=float), not said
+
+
+def _offset_after_all(
+    model: "Parametric", args: tuple, res: Any, params: npt.NDArray
+) -> "tuple[Any, bool | None]":
+    """What a fit whose offset seems to fall without end has: ``res``, or a
+    better answer, and whether there is a best one, by the ceiling over every
+    offset (``offset_spacings``). A search that meets the long ridge towards
+    the limit law can stop on it though a best offset is there."""
+    info, data = model.fitting_info, model.data
+    if len(info["fixed_idx"]) or np.any(np.isfinite([model.tl, model.tr])):
+        return res, None
+    rows = spacings_of(data["x"], data["c"], data["n"])
+    found = best_offset(model.dist, rows, params)
+    if found is None:
+        return res, None
+    if found.better is not None:
+        at = np.asarray(info["transform"](found.better), dtype=float)
+        value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else None
+        res.success = value is not None and value <= res.fun
+        if res.success:
+            res.x, res.fun = at, value
+        return res, True
+    if found.exists:
+        # (within 1e-6 of the best, or there is one and more is not known)
+        res.success = found.short_by is not None
+    return res, found.exists
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -539,6 +599,23 @@ def mps(model: "Parametric") -> Any:
     none = _no_best(model) if gap is None and not offset else None
     if not (verified or runs_off.found or none) and _usable(res):
         runs_off.found = runs_off.check(res.x)
+    if not verified and none is None and _usable(res):
+        again = _at_a_scale_of_1(model)
+        if again is not None:
+            at = np.asarray(
+                model.fitting_info["transform"](again[0]), dtype=float
+            )
+            value = float(mps_fun(at, *args))
+            if value <= res.fun:
+                res.x, res.fun, params = at, value, again[0]
+                res.success = verified = again[1]
+    # (a search that a runaway offset ended)
+    there_is = None
+    if not verified and toward_limit is not None and _usable(res):
+        if toward_limit.reached(res) or runs_off.found:
+            res, there_is = _offset_after_all(model, args, res, params)
+            params = inv_trans(const(res.x))
+            verified = bool(there_is and res.success)
     if none is not None:
         warn_no_maximum(
             f"on these data the {dist.name}'s product of spacings keeps "
@@ -548,10 +625,12 @@ def mps(model: "Parametric") -> Any:
             "provide more distinct failure times",
         )
     elif (
-        not verified and toward_limit is not None and toward_limit.reached(res)
+        not (verified or there_is)
+        and toward_limit is not None
+        and toward_limit.reached(res)
     ):
         toward_limit.warn(params)
-    elif not verified and runs_off.found:
+    elif not (verified or there_is) and runs_off.found:
         runs_off.warn(params)
     elif (res.success is False) or (np.isnan(res.x).any()):
         from surpyval.utils.warnings import caller_stacklevel
@@ -587,5 +666,10 @@ def mps(model: "Parametric") -> Any:
     elif none is not None:
         results["_proof"] = MaximumCheck.none(
             f"it keeps rising towards {none}"
+        )
+    elif there_is is False:
+        results["_proof"] = MaximumCheck.none(
+            "by a ceiling over every offset: no member is above the law that "
+            "the family tends to as the offset falls without bound"
         )
     return results

@@ -254,13 +254,16 @@ def check_squares(model: Any) -> MaximumCheck:
         return _said(*known)
     value = _squares(model, points, model.params)
     if squares_proof.is_the_least(found, value):
-        why = "by a bound on every member of the family"
         if known.exists is None:
-            why = (
-                "no member is better by more than that, which is not to say "
-                f"that one is the best: {known.why}"
+            # (the squares may fall by less than that without end)
+            return MaximumCheck.not_known(
+                f"no member's sum of squares is lower by more than "
+                f"{found.short_by:.2g}, but whether one is the lowest is "
+                f"open: {known.why}"
             )
-        return MaximumCheck.proven(found.short_by, why, exists=known.exists)
+        return MaximumCheck.proven(
+            found.short_by, "by a bound on every member of the family"
+        )
     if found.better is None:
         return _said(*known)
     by = value - _squares(model, points, found.better)

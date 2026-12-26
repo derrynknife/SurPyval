@@ -205,3 +205,40 @@ def test_every_parameter_fixed(how, offset):
     )
     likelihood = sp.Weibull.fit([3, 8, 9], offset=offset, fixed=fixed)
     assert likelihood.optimizer == model.optimizer
+
+
+@pytest.mark.parametrize(
+    "x, n",
+    [
+        ([16.0, 16.68, 23.95, 36.631], [1, 8, 58, 1]),
+        ([13.77, 15.13, 19.28, 21.143], [1, 1, 54, 1]),
+    ],
+)
+@pytest.mark.parametrize("name", ["LogNormal", "Weibull"])
+def test_an_offset_is_said_to_run_off_only_where_it_does(name, x, n):
+    # Of the first, the search stopped on the ridge at an offset of -510 and
+    # said that there was no finite maximum. A member at -771 is above the
+    # limit law
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = getattr(sp, name).fit(x, n=n, how="MPS", offset=True)
+    found = model.maximum_check()
+    said = any("No finite maximum" in str(w.message) for w in caught)
+    assert found.status == ("none" if said else "proven")
+    if (name, x[0]) == ("LogNormal", 16.0):
+        assert not caught
+        # (the member at -771 in 40 digits, ``test_spacings_proof``)
+        data = [np.array(v) for v in (x, np.zeros(4, int), n)]
+        value = sp.LogNormal.neg_mean_D(
+            data[0] - model.gamma, *data[1:], -np.inf, np.inf, *model.params
+        )
+        assert -value * sum(n) >= -171.10742929564 - 1e-8
+
+
+def test_the_unit_of_the_ages_does_not_decide_the_answer():
+    x, options = np.array([6.0, 5.0, 3.0]), dict(c=[1, 0, 1], n=[2, 3, 3])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        near = sp.Gompertz.fit(x, how="MPS", **options)
+        far = sp.Gompertz.fit(1e4 * x, how="MPS", **options)
+    assert far.sf(1e4 * x) == pytest.approx(near.sf(x), abs=1e-5)
