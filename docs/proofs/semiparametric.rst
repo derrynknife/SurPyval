@@ -6,7 +6,8 @@ Regression With a Free Baseline
 This page is about ``IntervalCoxPH``, ``CoxPH`` where it uses the full
 likelihood (intervals, right truncation), and ``ProportionalOdds``. Their
 baseline is a step function that the data choose. The Cox partial likelihood,
-which has no baseline, is not treated here.
+which has no baseline, is treated only in one point, the accuracy of its slopes
+with exact ties (Theorem 10).
 
 "Lemma 1" without more is that of the page *Proofs That a Fit Has a Solution*:
 for a strictly log-concave density, the log of the chance of an interval is concave
@@ -328,9 +329,8 @@ Here every :math:`(d, h)` with :math:`M (d, h) = 0` has level comparisons, so
 there is one highest point exactly if no direction :math:`d \ne 0` is level at
 every remaining age. Lemma B applies then.
 
-*An open step in the code.* Data as in (a) are refused by the check of the
-Turnbull estimate (``npmle_existence``), which looks at the rows without the
-covariates. That it refuses exactly (a) is **not proven** here.
+Data as in (a) are refused by the check of the Turnbull estimate, exactly
+(Theorem 5a).
 
 Proportional hazards, the general concave case
 ----------------------------------------------
@@ -383,10 +383,31 @@ a convex one, is concave.
 convex.
 
 All :math:`s` are linear in :math:`(\beta, \theta)`. The order of the
-:math:`\theta` within a run is a convex condition. :math:`\blacksquare`
+:math:`\theta` within a run is a convex condition.
+
+*No lower peak* follows from concavity where all :math:`\theta` are finite. A
+peak can also have the first increments of a run at 0, where :math:`\theta =
+-\infty` is no point of the space. Let :math:`x^*` be such a peak, with the
+finite parameters :math:`y^*` and increments :math:`w = 0` held inside runs, and
+take any :math:`x = (y, w)` with all its :math:`\theta` finite. Let :math:`x_K` be
+:math:`x^*` with :math:`-K` for the infinite ones. By concavity
+
+.. math::
+
+    \ell(x) \le \ell(x_K) + g(x_K) \cdot (y - y^*) + h(x_K) \cdot w
+    + \sum_k \Lambda_k \frac{\partial \ell}{\partial \Lambda_k} (\theta_k + K) ,
+    \qquad \Lambda_k = e^{-K} .
+
+As :math:`K \to \infty` the last sum goes to 0, as :math:`K e^{-K}` does (the
+derivatives are bounded near :math:`x^*`, where no failure lies in those steps
+alone), and :math:`\ell(x_K) \to \ell(x^*)`. At a peak the first-order part
+:math:`g \cdot (y - y^*) + h \cdot w` is at most 0. So :math:`\ell(x) \le
+\ell(x^*)`. Points with infinite :math:`\theta` are limits of such :math:`x`.
+:math:`\blacksquare`
 
 **What the steps leave out.** Theorem 3, and all that follows on several causes,
-is about baselines that rise at the steps that the fit gives each cause: without
+is over baselines that rise at the steps that the fit gives each cause, with the
+causes in fixed proportion inside a step: without
 truncation, the ends of the innermost intervals of that cause's failures and the
 running units. For one cause no other baseline does better (Theorem 1, first
 part). For several causes one can: a failure of cause 2 inside an interval of
@@ -512,8 +533,10 @@ failure of cause* :math:`c` *without right truncation has, at each step in which
 it may lie, a unit that ran through it with a strictly higher* :math:`z`; *and
 some such failure has at each step one with a strictly lower* :math:`z`.
 
-*Proof.* Take a sequence along which :math:`\ell` tends to its least upper bound,
-which is finite.
+*Proof.* A step in which no failure may lie and that no unit ran through has a
+hazard that enters the chances of windows alone, by which the rows are divided. At
+0 it makes each of those smallest. So let it be 0 from the outset. Take a sequence
+along which :math:`\ell` tends to its least upper bound, which is finite.
 
 *Hazards that were run through are bounded.* A unit that ran through step
 :math:`j` has a chance of at most :math:`e^{-u_{cj}}`, and with right truncation of
@@ -552,9 +575,37 @@ bound. :math:`\blacksquare`
 :math:`\mu \ge 0` with :math:`|\sum \mu (z_i - z_j) \mp e_k|_1 \le 1/2` in units of
 each covariate's largest difference. Then a :math:`d` with all :math:`d'(z_i -
 z_j) \ge 0` has :math:`\pm d_k \ge -|d|_\infty / 2` for all :math:`k`, so
-:math:`|d|_\infty \le |d|_\infty / 2` and :math:`d = 0`. Condition 1 is not tested
-by itself: the code relies on ``npmle_existence`` having found that the baseline
-has a maximum. That this implies 1 is **not proven** here.
+:math:`|d|_\infty \le |d|_\infty / 2` and :math:`d = 0`. Condition 1 is secured
+by the check of the Turnbull estimate, which every such fit passes first:
+
+**Theorem 5a.** *If* ``npmle_existence`` *answers "exists", condition 1 holds. With
+late entry and failures at known ages it answers "does not exist" exactly on the
+data of Theorem 2 (a).*
+
+*Proof.* That check calls a set :math:`A` of steps *closed* if every unit whose
+window (the steps from its entry to its truncation) meets :math:`A` has a support
+(the steps it may have failed in, or after its last age all of them) that meets
+:math:`A`. It answers "exists" only if in each group of overlapping windows every
+closed set that is not empty meets every window, and there is one group.
+
+Suppose that no unit ran through step :math:`k`, and some unit entered after it.
+Let :math:`A` be the steps up to :math:`k`. A unit whose window meets :math:`A`
+had entered by :math:`k`. It did not run through :math:`k`, so its support starts
+at :math:`k` or before, and not before its entry: it meets :math:`A`. So :math:`A`
+is closed, and it misses the window of the unit that entered later. If that unit is
+in the same group, the condition fails, and if not, there are two groups. Either
+way the answer is not "exists".
+
+Now let the failures be at known ages, with late entry alone. The check then
+answers "does not exist" exactly if some step :math:`k` before the last entry, with
+every unit that had entered by it having its support start by it (no unit ran
+through it), is in a support that ends before the last start of a support. In
+(a), :math:`k` is a failure age that no unit ran through and a unit entered after.
+The support of that failure is :math:`k` alone, and the support of the later unit
+starts after :math:`k`. So the answer is "does not exist". The other way round, the
+support of a running unit reaches the last step, so the support that ends too early
+is that of a failure: it is :math:`k` alone, a failure age that no unit ran
+through, before an entry. That is (a). :math:`\blacksquare`
 
 *What is left open.* Data that fail 2 and in which no separation is proven. Their
 answer is "not known".
@@ -836,6 +887,69 @@ allowance of 256 places of the terms is added to each. **That it bounds every
 operation is not proven.** Steps that no unit ran through are taken as in
 Theorem 7.
 
+Cox regression with exact ties: the slopes
+------------------------------------------
+
+With ``tie_method="exact"`` the likelihood of :math:`d` tied failures, with the
+scores :math:`a_j = e^{\beta' z_j}` beside a total :math:`W` of the others at risk,
+is an integral. In :math:`u = \log t`, with :math:`c_j = a_j / W`,
+
+.. math::
+
+    L = \int_{-\infty}^\infty f(u) \, du , \qquad
+    f(u) = e^{u - e^u} \prod_{j=1}^d \left( 1 - e^{-c_j e^u} \right) ,
+
+and the slope of :math:`\log L` is made of the means :math:`q_j / L`, with
+:math:`q_j` the integral of :math:`f_j = f \cdot c_j e^u / (e^{c_j e^u} - 1)`. The
+code takes these by the trapezoid rule with a step :math:`h`.
+
+**Theorem 10.** *Over the whole line, the trapezoid rule with the step* :math:`h`
+*gives* :math:`L` *and each* :math:`q_j` *with an error of at most* :math:`\epsilon
+L`, *for every* :math:`\alpha` *between 0 and* :math:`\pi / 2`, *with*
+
+.. math::
+
+    \epsilon = \frac{2 \, (\cos \alpha)^{-(d + 1)}}{e^{2 \pi \alpha / h} - 1} .
+
+*Proof.* :math:`f` and :math:`f_j` have no singular point: in :math:`f_j` the
+factor :math:`1 - e^{-x}` cancels against :math:`x / (e^x - 1) = x e^{-x} / (1 -
+e^{-x})`. For a function that is analytic for :math:`|\operatorname{Im} u| \le
+\alpha`, goes to 0 at both ends of that strip, and has :math:`\int |f(u \pm i
+\alpha)| \, du \le N`, the error is at most :math:`2 N / (e^{2 \pi \alpha / h} -
+1)` (the classical bound for the trapezoid rule on the line: the sum is that of
+the Fourier transform at the multiples of :math:`2 \pi / h`, each at most
+:math:`N e^{-2 \pi \alpha k / h}`). It is left to bound :math:`N`. At :math:`u + i
+\alpha` let :math:`\xi = c_j e^{u + i \alpha}`, whose real part is
+:math:`|\xi| \cos \alpha`. Then
+
+.. math::
+
+    |1 - e^{-\xi}| = \left| \xi \int_0^1 e^{-s \xi} ds \right|
+    \le \frac{1 - e^{-|\xi| \cos \alpha}}{\cos \alpha} , \qquad
+    |\xi e^{-\xi}| = \frac{|\xi| \cos \alpha \, e^{-|\xi| \cos \alpha}}
+    {\cos \alpha} ,
+
+and :math:`|e^{u + i \alpha} e^{-e^{u + i \alpha}}| = e^u e^{-e^u \cos \alpha}`.
+Put :math:`v = u + \log \cos \alpha`. The product of these bounds is
+:math:`(\cos \alpha)^{-(d + 1)} f(v)` for :math:`f`, and the same with
+:math:`f_j`. So :math:`N \le (\cos \alpha)^{-(d + 1)} L`, as :math:`q_j \le L`.
+:math:`\blacksquare`
+
+*The ends.* The rule is taken over the ages at which :math:`\log f` is within 60
+of its highest value on a coarse grid, one coarse step wider on each side, with 401
+points. :math:`\log f` is concave, so if it has fallen by 60 within a distance
+:math:`B` of its peak, it falls by at least :math:`60 / B` a unit beyond, and what
+is left out on that side is at most :math:`(B / 60) e^{-60}` times the peak.
+
+*What it means for the ceiling.* With tangent planes, a slope may be wrong by a
+small share of the distance of the points, :math:`10^{-5}` standard errors or
+more. The rule's own error, a multiple of :math:`\epsilon + e^{-60}`, is nothing
+beside that: with :math:`h = 0.061`, the step for two tied failures among a dozen
+units, :math:`\epsilon < 10^{-60}`, and with more ties the step is smaller. The
+bound depends on :math:`h`, which grows where the scores are very unlike one
+another, and **the code does not work it out**. The rounding of the sums is what is
+left, and **that it stays below what the ceiling allows is not proven**.
+
 What is not proven
 ------------------
 
@@ -843,9 +957,9 @@ What is not proven
 - The exact condition for late entry with intervals, for several causes, for right
   truncation, and for proportional odds with late entry. Theorems 5 and 6 are
   enough, and separation is proven to leave none.
-- That the check of the Turnbull estimate refuses exactly the data of Theorem 2
-  (a), and secures condition 1 of Theorem 5.
 - Any ceiling, or one peak, for right truncation, for causes that share an
   interval, and for proportional odds with late entry; for an entry inside an
   interval, any ceiling with three covariates or more.
-- That the allowances for rounding in Theorems 7, 8 and 9 bound every operation.
+- That the allowances for rounding in Theorems 7, 8 and 9 bound every operation,
+  and that the rounding of the slopes with exact ties is below what their ceiling
+  allows.

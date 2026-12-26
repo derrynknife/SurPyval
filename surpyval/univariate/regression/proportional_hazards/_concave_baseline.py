@@ -50,7 +50,8 @@ fit. For one cause no other does better (the block argument of ``docs/proofs/
 semiparametric.rst``). For several causes another can: each cause has atoms of
 its own, at the ends of its innermost intervals, and where a failure of
 another cause lies inside such an interval, a rise before it can be better than
-one after. So of several causes a fit is said to be the maximum only where no
+one after. The theorems on several causes are over those baselines, with the
+causes in fixed proportion inside an atom. So of several causes a fit is said to be the maximum only where no
 failure of another cause may lie in the interval of any failure
 (:func:`places_do_not_matter`).
 
